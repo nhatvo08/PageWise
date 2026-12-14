@@ -1,10 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useCallback } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
+import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
   X,
   Sparkles,
@@ -21,9 +18,6 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { NoteItem, TextSelectionInfo } from "./types";
-
-const REMARK_PLUGINS = [remarkGfm, remarkMath];
-const REHYPE_PLUGINS = [rehypeKatex];
 
 export type QuickCardAction = "explain" | "summarize" | "translate" | "flashcard";
 
@@ -374,12 +368,7 @@ export function SelectionQuickCard({
         ) : (
           <div className="reader-prose text-[13px] leading-relaxed">
             {content ? (
-              <ReactMarkdown
-                remarkPlugins={REMARK_PLUGINS}
-                rehypePlugins={REHYPE_PLUGINS}
-              >
-                {content}
-              </ReactMarkdown>
+              <RichMarkdown content={content} enableRichBlocks={false} bare />
             ) : loading ? (
               <div className="flex items-center gap-2 py-6 text-xs" style={{ color: "var(--text-muted)" }}>
                 <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent)" }} />

@@ -1,0 +1,30 @@
+export const viChat = {
+  chatPlaceholder: "Hỏi bất cứ điều gì về cuốn sách này...",
+  chatSend: "Gửi",
+  chatNewSession: "Cuộc trò chuyện mới",
+  chatRenameSession: "Đổi tên phiên chat",
+  chatRenamePlaceholder: "Nhập tên phiên chat...",
+  chatScopeSelection: "Đoạn chọn",
+  chatScopeUnit: "Trang/Mục hiện tại",
+  chatScopeBook: "Toàn bộ sách (Hybrid Search)",
+  socraticMode: "Gia sư Socratic",
+  socraticHint:
+    "AI sẽ đặt câu hỏi gợi mở giúp bạn tự tư duy thay vì đưa đáp án ngay",
+  tutorModeStandard: "Gia sư chuẩn",
+  tutorModeSocratic: "Socratic gợi mở",
+  tutorModeIntuitive: "Trực quan & Ví dụ",
+  tutorModeExam: "Ôn thi & Chuyên sâu",
+  stopGenerating: "Dừng tạo",
+  regenerateResponse: "Tạo lại",
+  followUpTitle: "Hỏi đào sâu tiếp",
+  continueInChat: "Hỏi sâu trong Chat",
+  quickCardAiFlashcard: "Tạo thẻ nhớ AI",
+  quickCardGenerating: "AI đang phân tích...",
+  noProviderWarning:
+    "Chưa cấu hình AI Provider. Vào Cài đặt để thêm API Key hoặc Custom Base URL.",
+  goToSettings: "Đi tới Cài đặt",
+  citationsLabel: "Nguồn trích dẫn",
+  includeNotesInChat: "Kèm ghi chú của tôi",
+  includeNotesInChatHint:
+    "Cho phép AI tham khảo các ghi chú bạn đã viết cho bài học này",
+} as const;

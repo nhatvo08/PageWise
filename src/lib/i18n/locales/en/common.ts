@@ -1,0 +1,43 @@
+import type { viCommon } from "../vi/common";
+
+export const enCommon = {
+  appName: "PageWise",
+  tagline: "AI-Powered Deep Book Learning Workspace",
+  navLibrary: "Library",
+  navNotes: "Notes",
+  navFlashcards: "Flashcards",
+  navSettings: "Settings",
+  uploadDocument: "Upload Document",
+  importUrl: "Import URL",
+  importUrlPlaceholder: "Paste article URL (https://...)",
+  importUrlBtn: "Import Article",
+  dropzoneTitle: "Drag & drop files here or click to browse",
+  dropzoneSubtitle:
+    "Supports PDF, Markdown (.md), Text (.txt), Word (.docx), EPUB (.epub), HTML, PowerPoint (.pptx)",
+  searchLibrary: "Search books, authors, tags...",
+  allTypes: "All formats",
+  allFolders: "All folders",
+  noDocumentsTitle: "Your library is empty",
+  noDocumentsDesc:
+    "Upload PDF, Markdown, Word, EPUB, PowerPoint files or import an article URL to start studying with AI.",
+  continueReading: "Continue",
+  deleteDoc: "Delete document",
+  confirmDeleteDoc:
+    "Delete this document along with all its highlights, chats, and flashcards?",
+  unitsRead: "Progress",
+  todayStudy: "Studied today",
+  dailyGoal: "Daily goal",
+  dueCards: "Cards due",
+  totalBooks: "Documents",
+  streak: "Streak",
+  days: "days",
+  minutes: "min",
+  save: "Save",
+  cancel: "Cancel",
+  delete: "Delete",
+  jumpToSource: "Jump to source",
+  saved: "Saved",
+  loading: "Processing...",
+  folderLabel: "Folder",
+  tagsLabel: "Tags (comma separated)",
+} as const satisfies Record<keyof typeof viCommon, string>;

@@ -1,0 +1,15 @@
+export const viFlashcards = {
+  createCard: "Tạo thẻ mới",
+  aiGenerateCards: "AI tạo thẻ từ trang/mục này",
+  frontLabel: "Mặt trước (Câu hỏi / Khái niệm)",
+  backLabel: "Mặt sau (Đáp án / Giải thích)",
+  reviewNow: "Bắt đầu ôn tập",
+  showAnswer: "Hiện đáp án",
+  rateAgain: "Quên",
+  rateHard: "Khó",
+  rateGood: "Tốt",
+  rateEasy: "Dễ",
+  allCaughtUp: "Tuyệt vời! Bạn đã hoàn thành tất cả thẻ đến hạn.",
+  cardsCount: "thẻ",
+  dueCount: "đến hạn",
+} as const;
