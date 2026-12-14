@@ -1,0 +1,14 @@
+services:
+  pagewise:
+    build: .
+    container_name: pagewise
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PAGEWISE_DATA_DIR=/app/data
+      # Optional: set a fixed secret for encrypting stored AI API keys
+      # - PAGEWISE_SECRET=change-this-to-a-long-random-string
+    restart: unless-stopped
