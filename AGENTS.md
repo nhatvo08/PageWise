@@ -46,9 +46,12 @@ src/
 
 ## 3. Anti-Conflict Rules for AI Agents
 
-1. **Respect Feature Boundaries**:
+1. **Respect Feature Boundaries (Enforced by ESLint)**:
    - Place all code for a domain inside `src/features/<feature>/`.
-   - Other features MUST import only from `@/features/<feature>` (its `index.ts`), never from deep internal files like `@/features/<feature>/components/...` or `@/features/<feature>/service`.
+   - Use **dual public barrels** to prevent Next.js client/server bundling leaks:
+     - `@/features/<feature>` (`index.ts`) — client-safe exports (components, hooks, client API, types, Zod schemas). NEVER import `@/db` or Node `fs` here.
+     - `@/features/<feature>/server` (`server.ts`) — server-only exports (`service.ts`, `prompts.ts`, schemas). Import only from API route handlers, Server Components, and backend tests.
+   - Never import deep internal paths (`@/features/<feature>/components/...`, `/service`, `/hooks/...`) from outside the feature.
 2. **Keep Files Small & Single-Responsibility**:
    - Target **< 350 lines** per component or service file. Split large UI into subcomponents + hooks before adding major new behavior.
    - Keep `src/app/api/**/route.ts` thin (~30-60 lines): validate input, call the feature's `service.ts`, and wrap with `withApiHandler`.
