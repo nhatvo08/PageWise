@@ -20,6 +20,7 @@ ENV HOSTNAME=0.0.0.0
 ENV PAGEWISE_DATA_DIR=/app/data
 
 COPY --from=builder /app/public ./public
+COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 RUN mkdir -p /app/data/uploads
