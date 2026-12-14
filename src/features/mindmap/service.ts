@@ -1,0 +1,244 @@
+import { and, desc, eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { createId } from "@/lib/utils";
+import {
+  createLanguageModelFromConfig,
+  getActiveChatProvider,
+  getActiveFastProvider,
+} from "@/lib/ai/provider-factory";
+import {
+  buildWholeDocumentContext,
+  formatTocOutline,
+  getChunksForUnit,
+  hybridRetrieve,
+} from "@/lib/ai/retrieval";
+import {
+  generateStructuredJson,
+  repairMermaidWithAi,
+  sanitizeMermaidDiagram,
+} from "@/lib/ai/structured";
+import {
+  buildLearnerProfilePrompt,
+  getLearnerProfile,
+} from "@/lib/ai/learner-profile";
+import { ApiError } from "@/shared/api/route-handler";
+import type { SummaryFormat } from "@/contracts";
+import {
+  summaryOutSchema,
+  type GenerateSummaryInput,
+  type RepairMermaidInput,
+} from "./schemas";
+import { buildSummaryMindmapPrompt } from "./prompts";
+
+export function listSummaries(documentId: string) {
+  const db = getDb();
+  return db
+    .select()
+    .from(schema.summaries)
+    .where(eq(schema.summaries.documentId, documentId))
+    .orderBy(desc(schema.summaries.updatedAt))
+    .all();
+}
+
+export async function repairSummaryMermaid(parsed: RepairMermaidInput) {
+  const db = getDb();
+  const existing = db
+    .select()
+    .from(schema.summaries)
+    .where(eq(schema.summaries.id, parsed.summaryId))
+    .get();
+  if (!existing) {
+    throw new ApiError(404, "Summary not found");
+  }
+
+  const providerCfg = getActiveFastProvider() || getActiveChatProvider();
+  if (!providerCfg) {
+    throw new ApiError(400, "No AI Provider configured.");
+  }
+
+  const model = createLanguageModelFromConfig(providerCfg);
+  const fixedCode = await repairMermaidWithAi(
+    model,
+    existing.mermaidCode,
+    parsed.errorMessage,
+    existing.scopeLabel
+  );
+  const now = Date.now();
+  db.update(schema.summaries)
+    .set({ mermaidCode: fixedCode, updatedAt: now })
+    .where(eq(schema.summaries.id, existing.id))
+    .run();
+
+  return { ...existing, mermaidCode: fixedCode, updatedAt: now };
+}
+
+export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
+  status: number;
+  summary: typeof schema.summaries.$inferSelect;
+}> {
+  const db = getDb();
+  const doc = db
+    .select()
+    .from(schema.documents)
+    .where(eq(schema.documents.id, parsed.documentId))
+    .get();
+  if (!doc) {
+    throw new ApiError(404, "Document not found");
+  }
+
+  const baseScopeKey =
+    parsed.scope === "book" ? "book" : `unit-${parsed.unitIndex}`;
+  const scopeKey = `${baseScopeKey}:${parsed.format}`;
+
+  const formatLabels: Record<SummaryFormat, { vi: string; en: string }> = {
+    overview: { vi: "Tổng quan", en: "Overview" },
+    study_guide: { vi: "Study Guide", en: "Study Guide" },
+    glossary: { vi: "Thuật ngữ", en: "Glossary" },
+    cheatsheet: { vi: "Cheat Sheet", en: "Cheat Sheet" },
+  };
+
+  const scopeLabel =
+    parsed.scope === "book"
+      ? `${parsed.locale === "vi" ? "Toàn bộ tài liệu" : "Whole Document"} · ${formatLabels[parsed.format][parsed.locale]}`
+      : `Mục ${parsed.unitIndex} · ${formatLabels[parsed.format][parsed.locale]}`;
+
+  if (!parsed.forceRegenerate) {
+    const cached = db
+      .select()
+      .from(schema.summaries)
+      .where(
+        and(
+          eq(schema.summaries.documentId, doc.id),
+          eq(schema.summaries.scopeKey, scopeKey)
+        )
+      )
+      .get();
+    if (cached) return { status: 200, summary: cached };
+
+    if (parsed.format === "overview") {
+      const legacy = db
+        .select()
+        .from(schema.summaries)
+        .where(
+          and(
+            eq(schema.summaries.documentId, doc.id),
+            eq(schema.summaries.scopeKey, baseScopeKey)
+          )
+        )
+        .get();
+      if (legacy) return { status: 200, summary: legacy };
+    }
+  }
+
+  const providerCfg = getActiveChatProvider();
+  if (!providerCfg) {
+    throw new ApiError(
+      400,
+      "No AI Provider configured. Please add one in Settings."
+    );
+  }
+
+  const fastCfg = getActiveFastProvider();
+  const model = createLanguageModelFromConfig(providerCfg);
+  const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+
+  let contextText = "";
+  if (parsed.scope === "unit") {
+    let chunks = getChunksForUnit(doc.id, parsed.unitIndex);
+    if (chunks.length === 0) {
+      chunks = await hybridRetrieve(doc.id, doc.title, 6);
+    }
+    contextText = chunks
+      .map(
+        (c) =>
+          `[${c.unitLabel} | unitIndex=${c.unitIndex}${c.heading ? ` | ${c.heading}` : ""}]\n${c.content}`
+      )
+      .join("\n\n")
+      .slice(0, 15000);
+  } else {
+    const whole = await buildWholeDocumentContext({
+      documentId: doc.id,
+      documentTitle: doc.title,
+      mapModel: fastModel,
+      locale: parsed.locale,
+    });
+    contextText = whole.contextText;
+  }
+
+  const tocOutline = formatTocOutline(doc.tocJson, 22);
+  const tocBlock = tocOutline ? `\nDOCUMENT OUTLINE:\n${tocOutline}\n` : "";
+  const profilePrompt = buildLearnerProfilePrompt(
+    getLearnerProfile(),
+    parsed.locale
+  );
+
+  const { data: parsedOut } = await generateStructuredJson({
+    model,
+    repairModel: fastModel,
+    prompt: buildSummaryMindmapPrompt({
+      docTitle: doc.title,
+      locale: parsed.locale,
+      format: parsed.format,
+      profilePrompt,
+      tocBlock,
+      contextText,
+    }),
+    schema: summaryOutSchema,
+    expectedType: "object",
+    temperature: 0.3,
+    maxOutputTokens: 3200,
+  });
+
+  const mermaidCode = sanitizeMermaidDiagram(parsedOut.mermaidCode, doc.title);
+  const now = Date.now();
+
+  const existing = db
+    .select()
+    .from(schema.summaries)
+    .where(
+      and(
+        eq(schema.summaries.documentId, doc.id),
+        eq(schema.summaries.scopeKey, scopeKey)
+      )
+    )
+    .get();
+
+  if (existing) {
+    db.update(schema.summaries)
+      .set({
+        scopeLabel,
+        format: parsed.format,
+        summaryMarkdown: parsedOut.summaryMarkdown,
+        mermaidCode,
+        updatedAt: now,
+      })
+      .where(eq(schema.summaries.id, existing.id))
+      .run();
+    return {
+      status: 200,
+      summary: {
+        ...existing,
+        scopeLabel,
+        format: parsed.format,
+        summaryMarkdown: parsedOut.summaryMarkdown,
+        mermaidCode,
+        updatedAt: now,
+      },
+    };
+  }
+
+  const record = {
+    id: createId("sum"),
+    documentId: doc.id,
+    scopeKey,
+    scopeLabel,
+    format: parsed.format,
+    summaryMarkdown: parsedOut.summaryMarkdown,
+    mermaidCode,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.insert(schema.summaries).values(record).run();
+  return { status: 201, summary: record };
+}

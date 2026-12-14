@@ -1,0 +1,67 @@
+import { z } from "zod";
+import type { BloomLevel } from "@/contracts";
+
+export interface QuizQuestion {
+  id: string;
+  type: "mcq" | "open";
+  question: string;
+  options?: string[];
+  correctAnswer: string;
+  explanation: string;
+  hint?: string;
+  bloomLevel?: BloomLevel;
+  unitIndex: number;
+  unitLabel: string;
+}
+
+export const generateQuizSchema = z.object({
+  documentId: z.string().min(1),
+  startUnit: z.number().int().min(1).optional().default(1),
+  endUnit: z.number().int().min(1).optional().default(1),
+  wholeBook: z.boolean().optional().default(false),
+  scope: z.enum(["unit", "range", "book", "notes", "mistakes"]).optional(),
+  bloomLevel: z
+    .enum(["understand", "apply", "case_study"])
+    .optional()
+    .default("understand"),
+  count: z.number().int().min(2).max(12).optional().default(5),
+  quizType: z.enum(["mcq", "open", "mixed"]).optional().default("mixed"),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+});
+
+export const quizResponseSchema = z.object({
+  title: z.string().optional(),
+  questions: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        type: z.enum(["mcq", "open"]),
+        question: z.string().min(4),
+        options: z.array(z.string()).optional(),
+        correctAnswer: z.string().min(1),
+        explanation: z.string().optional().default(""),
+        hint: z.string().optional().default(""),
+        unitIndex: z.number().int().optional(),
+        unitLabel: z.string().optional(),
+      })
+    )
+    .min(1),
+});
+
+export const gradeQuizSchema = z.object({
+  quizId: z.string().min(1),
+  answers: z.record(z.string(), z.string()),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+});
+
+export const openGradeArraySchema = z.array(
+  z.object({
+    id: z.string(),
+    score: z.number().min(0).max(1),
+    isCorrect: z.boolean(),
+    feedback: z.string(),
+  })
+);
+
+export type GenerateQuizInput = z.infer<typeof generateQuizSchema>;
+export type GradeQuizInput = z.infer<typeof gradeQuizSchema>;
