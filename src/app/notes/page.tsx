@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,39 +17,30 @@ import {
   Download,
   Plus,
   Highlighter,
-  RotateCcw,
   X,
   ExternalLink,
 } from "lucide-react";
 import { TopNav } from "@/components/layout/TopNav";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
-import { NoteEditor } from "@/components/studio/NoteEditor";
+import {
+  NoteEditor,
+  UndoDeleteToast,
+  HIGHLIGHT_COLOR_SWATCH as COLOR_SWATCH,
+  fetchNotesApi,
+  updateNoteApi,
+  useUndoDelete,
+} from "@/features/notes";
 import { NOTE_CATEGORY_META } from "@/lib/learning/note-templates";
 import type {
-  HighlightColor,
   HighlightItem,
   NoteCategory,
   NoteItem,
-} from "@/components/viewer/types";
-
-const COLOR_SWATCH: Record<HighlightColor, string> = {
-  yellow: "#facc15",
-  green: "#4ade80",
-  blue: "#60a5fa",
-  pink: "#f472b6",
-  purple: "#a78bfa",
-};
+} from "@/contracts";
 
 interface DocSummary {
   id: string;
   title: string;
-}
-
-interface PendingDelete {
-  kind: "note" | "highlight";
-  item: NoteItem | HighlightItem;
-  timerId: ReturnType<typeof setTimeout>;
 }
 
 export default function GlobalNotesPage() {
@@ -76,90 +67,57 @@ export default function GlobalNotesPage() {
   const [creatingDocId, setCreatingDocId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Undo toast
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
-  const pendingDeleteRef = useRef<PendingDelete | null>(null);
-  pendingDeleteRef.current = pendingDelete;
+  const restoreNote = useCallback(
+    (restored: NoteItem) =>
+      setNotes((prev) => [
+        restored,
+        ...prev.filter((n) => n.id !== restored.id),
+      ]),
+    []
+  );
+  const restoreHighlight = useCallback(
+    (restored: HighlightItem) =>
+      setHighlights((prev) => [
+        restored,
+        ...prev.filter((h) => h.id !== restored.id),
+      ]),
+    []
+  );
 
-  const commitDeleteNow = useCallback((pd: PendingDelete) => {
-    clearTimeout(pd.timerId);
-    const url =
-      pd.kind === "note"
-        ? `/api/notes/${pd.item.id}`
-        : `/api/highlights/${pd.item.id}`;
-    fetch(url, { method: "DELETE" }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (pendingDeleteRef.current) {
-        commitDeleteNow(pendingDeleteRef.current);
-      }
-    };
-  }, [commitDeleteNow]);
+  const { pendingDelete, scheduleDelete, undoDelete: handleUndoDelete } =
+    useUndoDelete({
+      onRestoreNote: restoreNote,
+      onRestoreHighlight: restoreHighlight,
+    });
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/notes?includeHighlights=true");
-      if (res.ok) {
-        const data = await res.json();
-        setNotes(data.notes || []);
-        setHighlights(data.highlights || []);
-        setDocs(data.documents || []);
-      }
+      const data = await fetchNotesApi({ includeHighlights: true });
+      setNotes(data.notes || []);
+      setHighlights(data.highlights || []);
+      setDocs(data.documents || []);
+    } catch {
+      // ignore
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadAll();
+    void loadAll();
   }, [loadAll]);
 
   const scheduleUndoableDelete = (
     kind: "note" | "highlight",
     item: NoteItem | HighlightItem
   ) => {
-    if (pendingDeleteRef.current) {
-      commitDeleteNow(pendingDeleteRef.current);
-    }
-
     if (kind === "note") {
       setNotes((prev) => prev.filter((n) => n.id !== item.id));
     } else {
       setHighlights((prev) => prev.filter((h) => h.id !== item.id));
     }
-
-    const timerId = setTimeout(() => {
-      const url =
-        kind === "note" ? `/api/notes/${item.id}` : `/api/highlights/${item.id}`;
-      fetch(url, { method: "DELETE" }).catch(() => {});
-      setPendingDelete((curr) =>
-        curr && curr.item.id === item.id ? null : curr
-      );
-    }, 5000);
-
-    setPendingDelete({ kind, item, timerId });
-  };
-
-  const handleUndoDelete = () => {
-    if (!pendingDelete) return;
-    clearTimeout(pendingDelete.timerId);
-    if (pendingDelete.kind === "note") {
-      const restored = pendingDelete.item as NoteItem;
-      setNotes((prev) => [
-        restored,
-        ...prev.filter((n) => n.id !== restored.id),
-      ]);
-    } else {
-      const restored = pendingDelete.item as HighlightItem;
-      setHighlights((prev) => [
-        restored,
-        ...prev.filter((h) => h.id !== restored.id),
-      ]);
-    }
-    setPendingDelete(null);
+    scheduleDelete(kind, item);
   };
 
   const handleTogglePin = async (note: NoteItem) => {
@@ -167,11 +125,7 @@ export default function GlobalNotesPage() {
     setNotes((prev) =>
       prev.map((n) => (n.id === note.id ? { ...n, isPinned: nextPinned } : n))
     );
-    await fetch(`/api/notes/${note.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isPinned: nextPinned }),
-    });
+    await updateNoteApi(note.id, { isPinned: nextPinned }).catch(() => {});
   };
 
   const handleCopyNote = (note: NoteItem) => {
@@ -881,34 +835,11 @@ export default function GlobalNotesPage() {
         </div>
       )}
 
-      {/* Undo Delete Toast */}
-      {pendingDelete && (
-        <div
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-xs shadow-xl"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-strong)",
-          }}
-        >
-          <span>
-            {pendingDelete.kind === "note"
-              ? t("deletedNoteToast")
-              : t("deletedHighlightToast")}
-          </span>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold cursor-pointer"
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              color: "var(--accent)",
-            }}
-          >
-            <RotateCcw className="h-3 w-3" />
-            <span>{t("undoDelete")}</span>
-          </button>
-        </div>
-      )}
+      <UndoDeleteToast
+        pendingDelete={pendingDelete}
+        onUndo={handleUndoDelete}
+        className="fixed bottom-5 right-5 z-50"
+      />
     </div>
   );
 }
