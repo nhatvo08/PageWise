@@ -1,3 +1,5 @@
+import { AuthForm } from "@/features/auth";
+import { currentAccount } from "@/features/auth/server";
 import type { Metadata, Viewport } from "next";
 import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
@@ -43,11 +45,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const account = await currentAccount();
   return (
     <html
       lang="vi"
@@ -55,9 +58,13 @@ export default function RootLayout({
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen">
-        <AppProvider>
-          {children}
-          <QuickChatLauncher />
+        <AppProvider accountEmail={account?.email}>
+          {account ? (
+            <>
+              {children}
+              <QuickChatLauncher />
+            </>
+          ) : <AuthForm registrationOpen={process.env.PAGEWISE_REGISTRATION !== "closed"} />}
         </AppProvider>
       </body>
     </html>

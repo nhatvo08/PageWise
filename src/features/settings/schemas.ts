@@ -8,6 +8,15 @@ import {
 function isValidHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
+    if (process.env.PAGEWISE_DATABASE_URL) {
+      const allowed = new Set([
+        "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com",
+        "openrouter.ai", "api.deepseek.com", "api.groq.com", "api.x.ai",
+        ...(process.env.PAGEWISE_PROVIDER_HOSTS || "").split(",").map(host => host.trim().toLowerCase()),
+      ]);
+      return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+        allowed.has(parsed.host);
+    }
     return parsed.protocol === "http:" || parsed.protocol === "https:";
   } catch {
     return false;
@@ -25,7 +34,7 @@ const optionalHttpUrlSchema = z
   .string()
   .max(500)
   .refine((value) => !value.trim() || isValidHttpUrl(value.trim()), {
-    message: "Base URL must be an HTTP(S) URL",
+    message: "Invalid or disallowed provider URL",
   });
 
 export const createProviderSchema = z.object({

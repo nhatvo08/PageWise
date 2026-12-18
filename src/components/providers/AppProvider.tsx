@@ -21,6 +21,7 @@ export interface ReaderTypography {
 }
 
 interface AppContextValue {
+  accountEmail?: string;
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
   locale: Locale;
@@ -38,10 +39,22 @@ const DEFAULT_TYPOGRAPHY: ReaderTypography = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({ children, accountEmail }: { children: React.ReactNode; accountEmail?: string }) {
   const [theme, setThemeState] = useState<ThemeMode>("light");
   const [locale, setLocaleState] = useState<Locale>("vi");
   const [typography, setTypographyState] = useState<ReaderTypography>(DEFAULT_TYPOGRAPHY);
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) reload(); };
+    window.addEventListener("pageshow", restore);
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pw_session") : null;
+    channel?.addEventListener("message", reload);
+    return () => {
+      channel?.close();
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+
   const userChangedThemeRef = useRef(false);
   const userChangedLocaleRef = useRef(false);
 
@@ -83,7 +96,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Only hit server settings API if localStorage has no saved preference yet
-    if (!hasSavedTheme || !hasSavedLocale) {
+    if (accountEmail && (!hasSavedTheme || !hasSavedLocale)) {
       fetch("/api/settings/app")
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -124,7 +137,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountEmail]);
 
   const setTheme = useCallback((next: ThemeMode) => {
     userChangedThemeRef.current = true;
@@ -150,12 +163,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    fetch("/api/settings/app", {
+    if (accountEmail) fetch("/api/settings/app", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ locale: next }),
     }).catch(() => {});
-  }, []);
+  }, [accountEmail]);
 
   const setTypography = useCallback((patch: Partial<ReaderTypography>) => {
     setTypographyState((prev) => {
@@ -178,6 +191,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      accountEmail,
       theme,
       setTheme,
       locale,
@@ -186,7 +200,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTypography,
       t,
     }),
-    [theme, setTheme, locale, setLocale, typography, setTypography, t]
+    [accountEmail, theme, setTheme, locale, setLocale, typography, setTypography, t]
   );
 
   return (

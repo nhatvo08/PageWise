@@ -1,3 +1,4 @@
+import { verifyTraces } from "./verify-traces.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -68,5 +69,6 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 child.on("exit", (code) => {
-  process.exit(code ?? 0);
+  if (mode === "build" && code === 0) verifyTraces();
+  process.exit(code ?? 1);
 });

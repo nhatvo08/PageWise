@@ -17,7 +17,7 @@ const createHighlightSchema = z.object({
   locatorJson: z.string().optional().default("{}"),
 });
 
-export async function GET(req: Request) {
+export const GET = withApiHandler(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const documentId = searchParams.get("documentId");
   if (!documentId) {
@@ -36,7 +36,7 @@ export async function GET(req: Request) {
     .all();
 
   return NextResponse.json({ highlights: rows });
-}
+});
 
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 

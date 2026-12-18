@@ -1,3 +1,4 @@
+import { uploadedDocument } from "@/features/library/server";
 import { NextResponse } from "next/server";
 import { dailyMinutes } from "@/lib/learning/study-plan";
 import { getCardCounts } from "@/features/flashcards/server";
@@ -8,7 +9,7 @@ import { getTodayKey, safeJsonParse } from "@/lib/utils";
 import { parseFormDataWithLimit } from "@/lib/security/request-body";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
-export async function GET() {
+export const GET = withApiHandler(async () => {
   const db = getDb();
   const sqlite = getSqlite();
 
@@ -135,7 +136,7 @@ export async function GET() {
       streakDays,
     },
   });
-}
+});
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 
@@ -144,7 +145,7 @@ export const POST = withApiHandler(async (req: Request) => {
     req,
     MAX_UPLOAD_BYTES + 2 * 1024 * 1024
   );
-  const file = formData.get("file");
+  const file = await uploadedDocument(formData);
   const folder = String(formData.get("folder") || "").trim();
   const tagsRaw = String(formData.get("tags") || "").trim();
   const tags = tagsRaw

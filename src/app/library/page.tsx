@@ -15,7 +15,7 @@ import { useApp } from "@/components/providers/AppProvider";
 import {
   DocumentCard,
   normalizeLibraryText,
-  uploadFiles,
+  uploadFiles, uploadDocument,
   type LibraryDoc,
 } from "@/features/library";
 
@@ -71,7 +71,7 @@ export default function LibraryPage() {
         fd.append("file", file);
         if (folderInput.trim()) fd.append("folder", folderInput.trim());
         if (tagsInput.trim()) fd.append("tags", tagsInput.trim());
-        const res = await fetch("/api/documents", { method: "POST", body: fd });
+        const res = await uploadDocument(fd);
         const data = (await res.json().catch(() => ({}))) as {
           id?: string;
           error?: string;

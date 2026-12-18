@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { withApiHandler } from "@/shared/api/route-handler";
+import { workspaceScope } from "@/db/data-dir";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 import {
   getVaultSyncConfig,
   syncVaultWithLocalFolder,
@@ -16,6 +17,7 @@ export const GET = withApiHandler(async () => {
 });
 
 export const POST = withApiHandler(async (req: Request) => {
+  if (workspaceScope.getStore()) throw new ApiError(403, "Use vault import or export in a private workspace");
   const body = await req.json();
   const parsed = syncRequestSchema.parse(body);
   const result = syncVaultWithLocalFolder(parsed.directory, {

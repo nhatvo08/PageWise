@@ -1,3 +1,4 @@
+import { currentAccount, renderWorkspace } from "@/features/auth/server";
 import Link from "next/link";
 import { asc, desc, eq } from "drizzle-orm";
 import { AlertCircle, ArrowLeft } from "lucide-react";
@@ -30,6 +31,12 @@ export default async function ReaderPage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
+  const account = await currentAccount();
+  if (!account) return null;
+  return renderWorkspace(account.id, () => renderReader(id, sp));
+}
+
+function renderReader(id: string, sp: { unit?: string; tab?: string; noteId?: string }) {
   const db = getDb();
 
   const row = db

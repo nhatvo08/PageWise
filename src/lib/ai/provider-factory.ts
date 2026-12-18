@@ -159,7 +159,7 @@ export function createLanguageModelFromConfig(
 
   const { providerType, apiKey, model, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
-  const sdkApiKey = cleanBaseUrl ? apiKey : apiKey || undefined;
+  const sdkApiKey = cleanBaseUrl || process.env.PAGEWISE_DATABASE_URL ? apiKey : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
@@ -214,7 +214,7 @@ export function createEmbeddingModelFromConfig(
   if (!cfg.embeddingModel || cfg.decryptError) return null;
   const { providerType, apiKey, embeddingModel, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
-  const sdkApiKey = cleanBaseUrl ? apiKey : apiKey || undefined;
+  const sdkApiKey = cleanBaseUrl || process.env.PAGEWISE_DATABASE_URL ? apiKey : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;

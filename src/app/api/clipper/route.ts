@@ -1,3 +1,4 @@
+import { withApiHandler } from "@/shared/api/route-handler";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ingestDocument } from "@/lib/adapters";
@@ -38,7 +39,7 @@ export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: buildCorsHeaders(req) });
 }
 
-export async function POST(req: Request) {
+export const POST = withApiHandler(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
   try {
     const clipperToken = process.env.PAGEWISE_CLIPPER_TOKEN || "";
@@ -174,4 +175,4 @@ export async function POST(req: Request) {
     }
     return res;
   }
-}
+});

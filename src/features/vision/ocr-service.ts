@@ -285,7 +285,7 @@ Rules:
 
   // Trigger background embedding update for the newly OCR'd chunks if an embedding provider is active
   if (persisted.chunksCreated > 0 && getActiveEmbeddingProvider()) {
-    reindexDocumentEmbeddings(doc.id, { missingOnly: true }).catch((err) => {
+    await reindexDocumentEmbeddings(doc.id, { missingOnly: true }).catch((err) => {
       console.warn(
         "[PageWise OCR Re-embed]",
         err instanceof Error ? err.message : err

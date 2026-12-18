@@ -1,5 +1,7 @@
 "use client";
 
+import { uploadDocument } from "@/features/library";
+
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -143,10 +145,7 @@ export function AddSourceModal({
       for (const file of Array.from(files)) {
         const fd = new FormData();
         fd.append("file", file);
-        const upRes = await fetch("/api/documents", {
-          method: "POST",
-          body: fd,
-        });
+        const upRes = await uploadDocument(fd);
         const upData = await upRes.json().catch(() => ({}));
         if (!upRes.ok || !upData.id) {
           throw new Error(upData.error || `Failed to upload ${file.name}`);

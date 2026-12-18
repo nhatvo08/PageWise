@@ -1,3 +1,5 @@
+import { viAuth } from "./locales/vi/auth";
+import { enAuth } from "./locales/en/auth";
 import { viCommon } from "./locales/vi/common";
 import { viReader } from "./locales/vi/reader";
 import { viChat } from "./locales/vi/chat";
@@ -26,6 +28,7 @@ export type Locale = "vi" | "en";
 
 export const translations = {
   vi: {
+    ...viAuth,
     ...viCommon,
     ...viReader,
     ...viChat,
@@ -39,6 +42,7 @@ export const translations = {
     ...viDashboard,
   },
   en: {
+    ...enAuth,
     ...enCommon,
     ...enReader,
     ...enChat,

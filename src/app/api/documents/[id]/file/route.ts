@@ -1,3 +1,4 @@
+import { withApiHandler } from "@/shared/api/route-handler";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import fs from "fs";
@@ -14,10 +15,10 @@ const MIME_BY_TYPE: Record<string, string> = {
   html: "text/html; charset=utf-8",
 };
 
-export async function GET(
+export const GET = withApiHandler(async (
   _req: Request,
   context: { params: Promise<{ id: string }> }
-) {
+) => {
   const { id } = await context.params;
   const db = getDb();
   const doc = db
@@ -52,4 +53,4 @@ export async function GET(
     status: 200,
     headers,
   });
-}
+});

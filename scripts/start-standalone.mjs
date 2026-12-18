@@ -26,6 +26,8 @@ const appUrl = `http://${displayHost}:${port}`;
 
 const WATCHED_DIRS = ["src", "public", "drizzle"];
 const WATCHED_FILES = [
+  "scripts/run-next.mjs",
+  "scripts/verify-traces.mjs",
   "package.json",
   "next.config.ts",
   "tsconfig.json",

@@ -18,10 +18,10 @@ const patchDocSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
-export async function GET(
+export const GET = withApiHandler(async (
   _req: Request,
   context: { params: Promise<{ id: string }> }
-) {
+) => {
   const { id } = await context.params;
   const db = getDb();
   const doc = db
@@ -72,7 +72,7 @@ export async function GET(
       lastOpenedAt: doc.lastOpenedAt,
     },
   });
-}
+});
 
 export const PATCH = withApiHandler(
   async (req: Request, context: { params: Promise<{ id: string }> }) => {

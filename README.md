@@ -48,10 +48,17 @@ Only needed when actively editing code and wanting instant HMR:
 npm run dev   # Turbopack, isolated in .next-dev
 ```
 
+## Accounts
+
+Open any workspace page to register or sign in. Use a unique password of 12–256 characters. The account icon in the top bar shows the current email and signs out. Sessions expire after seven days. Local accounts are in `data/accounts.db`, with separate SQLite databases and assets under `data/workspaces/<user-id>/`. Legacy files remain private at the original path. See the [operations guide](docs/vercel.md) before upgrading.
+
 ## Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
+| `PAGEWISE_DATABASE_URL` | unset | Managed PostgreSQL connection, required on Vercel |
+| `PAGEWISE_REGISTRATION` | open | Set to `closed` to disable new accounts |
+| `PAGEWISE_CLIPPER_OWNER_ID` | unset | Account UUID for token-based extension requests |
 | `PAGEWISE_DATA_DIR` | `./data` | Directory for SQLite database (`pagewise.db`), `.secret`, and uploaded files |
 | `PAGEWISE_SECRET` | Auto-generated in `<dataDir>/.secret` | Optional fixed encryption secret (minimum 32 characters) for stored AI provider API keys |
 | `PAGEWISE_BASIC_AUTH_USER` | _(unset)_ | Optional HTTP Basic Auth username. Requires `PAGEWISE_BASIC_AUTH_PASS` and is recommended for LAN/Docker access |
@@ -73,20 +80,11 @@ Data is persisted in `./data` mounted to `/app/data`.
 
 The default Compose port mapping only publishes to `127.0.0.1`. If you expose PageWise on your LAN, set `PAGEWISE_BASIC_AUTH_USER` and `PAGEWISE_BASIC_AUTH_PASS` (and map `3000:3000`). All API mutations also require JSON or multipart content types and same-origin browser requests.
 
-For the bundled Web Clipper extension, configure `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (find the ID at `chrome://extensions`). Optionally set `PAGEWISE_CLIPPER_TOKEN` and enter the same token in the extension popup.
+For the bundled Web Clipper extension, configure `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (find the ID at `chrome://extensions`). For token access, set both `PAGEWISE_CLIPPER_OWNER_ID` and `PAGEWISE_CLIPPER_TOKEN` and enter the token in the extension popup.
 
-## Vercel Deployment (Preview / Demo Only)
+## Vercel deployment
 
-The repository includes `vercel.json`, so a Vercel project can build and run it without extra configuration:
-
-- Install command: `npm ci` (the repository uses `package-lock.json`; do not mix in `pnpm install`).
-- Build command: `npm run build`.
-- Node.js: 22.x is recommended (Vercel's default for Next.js 15).
-- No environment variables are required for a first boot.
-
-> **Important — data on Vercel is ephemeral.** PageWise stores its SQLite database, encryption secret, and uploaded files on the local filesystem. Vercel's serverless filesystem is read-only except for a per-instance `/tmp`, so when `VERCEL` is detected the app automatically uses `/tmp/pagewise`. The app boots and works, but documents, notes, flashcards, uploads, and AI provider keys are **not persisted** across deployments, cold starts, or different function instances. Do not use the Vercel deployment as your main data store.
-
-For durable data, run PageWise with Docker (or any VPS) and a persistent volume (see above), or replace the SQLite/disk storage layer with an external database and object storage before treating Vercel as a production host.
+Use Vercel and a dedicated managed PostgreSQL database per environment. No Docker service is needed. Follow [Vercel setup, release and rollback](docs/vercel.md). GitHub Actions checks every PR, deploys `staging` to preview and promotes `main` only after readiness checks. Deployments stay disabled until the repository variable `PAGEWISE_DEPLOY` is set to `true`.
 
 ## Development Scripts
 
@@ -102,6 +100,8 @@ npm run lint         # ESLint check
 npm test             # Run Vitest suite
 npm run check        # Run typecheck + lint + tests
 npm run db:generate  # Generate Drizzle SQLite migrations into ./drizzle
+npm run smoke:cloud  # After build, exercise the production server with disposable PostgreSQL
+npm run db:cloud     # Apply PostgreSQL migrations to PAGEWISE_DATABASE_URL
 npm run db:studio    # Open Drizzle Studio
 ```
 

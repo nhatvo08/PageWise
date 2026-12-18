@@ -1,13 +1,14 @@
+import { withApiHandler } from "@/shared/api/route-handler";
 import fs from "fs";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { resolveSafeDocumentMediaPath } from "@/lib/security/media-path";
 
-export async function GET(
+export const GET = withApiHandler(async (
   _req: Request,
   context: { params: Promise<{ id: string; path: string[] }> }
-) {
+) => {
   const { id, path: segments } = await context.params;
   const db = getDb();
   const doc = db
@@ -35,4 +36,4 @@ export async function GET(
       "X-Content-Type-Options": "nosniff",
     },
   });
-}
+});

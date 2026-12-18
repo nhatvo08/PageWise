@@ -4,3 +4,8 @@ data/
 node_modules/
 browser-screenshots/
 *.tsbuildinfo
+
+.env*
+*.db*
+*.pem
+.git/

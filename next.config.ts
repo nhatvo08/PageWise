@@ -9,17 +9,14 @@ export default function nextConfig(phase: string): NextConfig {
   const useStandalone = process.env.PAGEWISE_STANDALONE === "1";
 
   return {
+    env: {
+      NEXT_PUBLIC_PAGEWISE_CHUNKS: process.env.VERCEL || process.env.PAGEWISE_DATABASE_URL ? "1" : "0",
+    },
     // Isolate dev artifacts so running `dev` never wipes the production `.next` build
     distDir: isDev ? ".next-dev" : ".next",
     ...(useStandalone ? { output: "standalone" as const } : {}),
     outputFileTracingExcludes: {
-      "*": [
-        "**/data/pagewise.db*",
-        "**/data/uploads/**/*",
-        "**/data/note-assets/**/*",
-        "**/data/course-audio/**/*",
-        "**/data/.secret",
-      ],
+      "/**": ["./data/**/*", "./data/.secret"],
     },
     outputFileTracingIncludes: {
       "/api/**": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
@@ -33,6 +30,7 @@ export default function nextConfig(phase: string): NextConfig {
       "/": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
     },
     serverExternalPackages: [
+      "pg",
       "better-sqlite3",
       "sqlite-vec",
       "pdfjs-dist",

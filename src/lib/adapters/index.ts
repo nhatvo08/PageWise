@@ -201,7 +201,7 @@ export async function ingestDocument(params: {
   // Optional background vector embeddings if user enabled an Embedding Provider
   const embedProvider = getActiveEmbeddingProvider();
   if (embedProvider && parsed.chunks.length > 0) {
-    reindexDocumentEmbeddings(docId, { missingOnly: true }).catch((err) => {
+    await reindexDocumentEmbeddings(docId, { missingOnly: true }).catch((err) => {
       console.warn(
         "[PageWise Background Embeddings]",
         err instanceof Error ? err.message : err
