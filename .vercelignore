@@ -1,0 +1,6 @@
+data/
+.next/
+.next-dev/
+node_modules/
+browser-screenshots/
+*.tsbuildinfo

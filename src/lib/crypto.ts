@@ -1,14 +1,11 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { getDataDir } from "@/db/data-dir";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
 const MIN_SECRET_LENGTH = 32;
-
-function getDataDir(): string {
-  return process.env.PAGEWISE_DATA_DIR || path.join(process.cwd(), "data");
-}
 
 let cachedKey: Buffer | null = null;
 let cachedKeyFingerprint: string | null = null;

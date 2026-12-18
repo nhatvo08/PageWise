@@ -9,10 +9,9 @@ import fs from "fs";
 import path from "path";
 import * as schema from "./schema";
 import { tryLoadSqliteVec, type VecExtensionState } from "./vec";
+import { getDataDir } from "./data-dir";
 
-export function getDataDir(): string {
-  return process.env.PAGEWISE_DATA_DIR || path.join(process.cwd(), "data");
-}
+export { getDataDir };
 
 export function getUploadsDir(): string {
   const dir = path.join(getDataDir(), "uploads");

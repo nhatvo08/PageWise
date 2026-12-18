@@ -17,23 +17,23 @@ PageWise is a local-first, AI-powered deep reading and active learning workspace
 
 ## Getting Started (Single Unified Command)
 
-PageWise runs as a single local Node.js server (Next.js production server + SQLite in `./data`) with cross-platform scripts that work identically on Windows, macOS, and Linux using either `pnpm` or `npm`.
+PageWise runs as a single local Node.js server (Next.js production server + SQLite in `./data`) with cross-platform scripts that work identically on Windows, macOS, and Linux using `npm`.
 
 Requires Node.js 22.13 or newer.
 
 ### 1. First-time setup (or after switching OS / WSL → Windows)
 
 ```bash
-pnpm install   # or: npm ci
+npm ci
 ```
 
 ### 2. Run PageWise (recommended single command)
 
 ```bash
-pnpm start     # or: npm start
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (or pass `--open` to launch the browser automatically: `pnpm start -- --open`).
+Open [http://localhost:3000](http://localhost:3000) (or pass `--open` to launch the browser automatically: `npm start -- --open`).
 
 How `start` works:
 - **First run or after code edits**: automatically builds the optimized production bundle once and starts immediately.
@@ -45,7 +45,7 @@ How `start` works:
 Only needed when actively editing code and wanting instant HMR:
 
 ```bash
-pnpm dev       # or: npm run dev (Turbopack, isolated in .next-dev)
+npm run dev   # Turbopack, isolated in .next-dev
 ```
 
 ## Environment Variables
@@ -75,15 +75,28 @@ The default Compose port mapping only publishes to `127.0.0.1`. If you expose Pa
 
 For the bundled Web Clipper extension, configure `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (find the ID at `chrome://extensions`). Optionally set `PAGEWISE_CLIPPER_TOKEN` and enter the same token in the extension popup.
 
+## Vercel Deployment (Preview / Demo Only)
+
+The repository includes `vercel.json`, so a Vercel project can build and run it without extra configuration:
+
+- Install command: `npm ci` (the repository uses `package-lock.json`; do not mix in `pnpm install`).
+- Build command: `npm run build`.
+- Node.js: 22.x is recommended (Vercel's default for Next.js 15).
+- No environment variables are required for a first boot.
+
+> **Important — data on Vercel is ephemeral.** PageWise stores its SQLite database, encryption secret, and uploaded files on the local filesystem. Vercel's serverless filesystem is read-only except for a per-instance `/tmp`, so when `VERCEL` is detected the app automatically uses `/tmp/pagewise`. The app boots and works, but documents, notes, flashcards, uploads, and AI provider keys are **not persisted** across deployments, cold starts, or different function instances. Do not use the Vercel deployment as your main data store.
+
+For durable data, run PageWise with Docker (or any VPS) and a persistent volume (see above), or replace the SQLite/disk storage layer with an external database and object storage before treating Vercel as a production host.
+
 ## Development Scripts
 
 ```bash
-pnpm start           # Unified smart runner: auto-build when code changes, instant start otherwise
-pnpm start -- --open # Same as above and auto-open http://localhost:3000
-pnpm start -- --rebuild # Force a fresh production rebuild before starting
-pnpm dev             # Start Next.js dev server with Turbopack (isolated in .next-dev)
-pnpm dev:webpack     # Fallback dev server using Webpack
-pnpm build           # Production build (standalone)
+npm start           # Unified smart runner: auto-build when code changes, instant start otherwise
+npm start -- --open # Same as above and auto-open http://localhost:3000
+npm start -- --rebuild # Force a fresh production rebuild before starting
+npm run dev         # Start Next.js dev server with Turbopack (isolated in .next-dev)
+npm run dev:webpack # Fallback dev server using Webpack
+npm run build       # Production build
 npm run typecheck    # TypeScript check (tsc --noEmit)
 npm run lint         # ESLint check
 npm test             # Run Vitest suite
