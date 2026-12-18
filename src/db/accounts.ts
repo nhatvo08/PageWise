@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { Pool } from "pg";
 import { dataRoot } from "./data-dir";
+import { databaseUrl } from "./cloud-url.mjs";
 
 const shared = globalThis as typeof globalThis & {
   pwAccounts?: { file: string; db: Database.Database };
@@ -12,7 +13,7 @@ const shared = globalThis as typeof globalThis & {
 };
 
 export function cloudEnabled() {
-  const enabled = Boolean(process.env.PAGEWISE_DATABASE_URL);
+  const enabled = Boolean(databaseUrl());
   if (process.env.VERCEL && !enabled) throw new Error("PAGEWISE_DATABASE_URL is required");
   if (enabled && (process.env.PAGEWISE_SECRET?.trim().length ?? 0) < 32) {
     throw new Error("Cloud storage requires PAGEWISE_SECRET (at least 32 characters)");
@@ -23,7 +24,7 @@ export function cloudEnabled() {
 export function pool() {
   if (!cloudEnabled()) throw new Error("PostgreSQL not configured");
   if (!shared.pwPool) {
-    const url = new URL(process.env.PAGEWISE_DATABASE_URL!);
+    const url = new URL(databaseUrl()!);
     if (process.env.VERCEL && url.searchParams.get("sslmode") !== "verify-full") {
       throw new Error("Set sslmode=verify-full on the managed PostgreSQL URL");
     }

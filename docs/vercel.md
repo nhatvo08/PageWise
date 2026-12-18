@@ -12,6 +12,8 @@ PageWise chạy Next.js trên Vercel và lưu lâu dài trong PostgreSQL đượ
 
 ### Biến trên Vercel
 
+Nếu dùng tích hợp Neon trên Vercel, có thể bỏ qua `PAGEWISE_DATABASE_URL` khi đã có `NEON_PROJECT_ID` và `DATABASE_URL`. PageWise dùng `sslmode=verify-full` và vẫn yêu cầu `PAGEWISE_SECRET`. Khi khởi tạo production bằng CLI, có thể truyền `--build-env PAGEWISE_MIGRATE_ON_BUILD=1` cho một lần deploy để chạy migration qua `DATABASE_URL_UNPOOLED`. Kiểm tra đúng dự án Neon trước khi chạy vì migration diễn ra trước khi chuyển tên miền. Nếu đã đặt `PAGEWISE_DATABASE_URL`, biến này được ưu tiên cho cả ứng dụng và lệnh migration. Với CI/CD, giữ quy trình migration riêng bên dưới.
+
 | Biến | Giá trị |
 | --- | --- |
 | `PAGEWISE_DATABASE_URL` | URL PostgreSQL của tài khoản ứng dụng, ưu tiên endpoint có pool hỗ trợ transaction |

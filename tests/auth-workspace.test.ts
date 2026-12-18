@@ -5,6 +5,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { resetDbForTests, getSqlite } from "@/db";
 import { accountQuery } from "@/db/accounts";
+import { databaseUrl } from "@/db/cloud-url.mjs";
 import { currentAccount, resolveAccount } from "@/features/auth/server";
 import { POST, DELETE } from "@/app/api/auth/route";
 import { GET, POST as createNote } from "@/app/api/notes/route";
@@ -32,6 +33,18 @@ beforeEach(() => {
   vi.stubEnv("VERCEL", "");
   token = "";
   resetDbForTests();
+});
+
+it("uses managed Neon only on Vercel and verifies TLS for both endpoints", () => {
+  vi.stubEnv("NEON_PROJECT_ID", "example");
+  vi.stubEnv("DATABASE_URL", "postgres://pool.neon.tech/db?sslmode=require");
+  vi.stubEnv("DATABASE_URL_UNPOOLED", "postgres://direct.neon.tech/db");
+  expect(databaseUrl()).toBeUndefined();
+  vi.stubEnv("VERCEL", "1");
+  expect(databaseUrl()).toBe("postgres://pool.neon.tech/db?sslmode=verify-full");
+  expect(databaseUrl(true)).toBe("postgres://direct.neon.tech/db?sslmode=verify-full");
+  vi.stubEnv("PAGEWISE_DATABASE_URL", "postgres://custom/db?sslmode=verify-full");
+  expect(databaseUrl()).toBe(process.env.PAGEWISE_DATABASE_URL);
 });
 
 afterEach(() => {
