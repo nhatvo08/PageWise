@@ -8,7 +8,6 @@ import {
   DEFAULT_PROVIDER_OPTIONS,
   type AiProviderOptions,
   type CapabilityOverride,
-  type OpenAiApiMode,
   type ReasoningEffortOption,
 } from "@/lib/ai/provider-options";
 import {
@@ -734,31 +733,6 @@ export function ProviderAdvancedTab({
               {t("advTimeoutHint")}
             </p>
           </div>
-
-          {form.providerType === "openai" && (
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                {t("advOpenAiApiModeLabel")}
-              </label>
-              <select
-                value={opts.openaiApiMode}
-                onChange={(e) =>
-                  patchOptions({
-                    openaiApiMode: e.target.value as OpenAiApiMode,
-                  })
-                }
-                className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <option value="auto">{t("advOpenAiModeAuto")}</option>
-                <option value="chat">{t("advOpenAiModeChat")}</option>
-                <option value="responses">{t("advOpenAiModeResponses")}</option>
-              </select>
-            </div>
-          )}
         </div>
 
         <div className="space-y-2">

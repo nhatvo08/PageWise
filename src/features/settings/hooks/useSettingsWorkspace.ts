@@ -294,6 +294,9 @@ export function useSettingsWorkspace() {
     setDiscoverError(null);
     setForm((prev) => {
       const isPresetName = PROVIDER_PRESETS.some((p) => p.label === prev.name);
+      const keepsOpenAiProtocol =
+        (preset.id === "custom" && prev.providerType === "openai-compatible") ||
+        (preset.id === "openai" && prev.providerType === "openai");
       return {
         ...prev,
         name: !prev.name || isPresetName ? preset.label : prev.name,
@@ -301,6 +304,12 @@ export function useSettingsWorkspace() {
         baseUrl: preset.baseUrl,
         model: preset.model,
         embeddingModel: preset.embeddingModel,
+        // The API protocol belongs to the selected endpoint; avoid carrying
+        // an explicit Responses choice over to a different preset/gateway,
+        // while preserving it when only the generic provider preset is reused.
+        options: keepsOpenAiProtocol
+          ? prev.options
+          : { ...prev.options, openaiApiMode: "auto" },
         temperature:
           preset.providerType === "anthropic"
             ? Math.min(1, prev.temperature)

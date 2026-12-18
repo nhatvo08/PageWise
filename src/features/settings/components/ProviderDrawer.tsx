@@ -88,7 +88,6 @@ export function ProviderDrawer({
     form.options.isReasoningModelOverride !== "auto" ||
     form.options.contextWindow !== null ||
     form.options.timeoutMs !== null ||
-    form.options.openaiApiMode !== "auto" ||
     Object.keys(form.options.customHeaders ?? {}).length > 0 ||
     Boolean(form.options.systemPromptPrefix.trim());
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import type { OpenAiApiMode } from "@/lib/ai/provider-options";
 import {
   findMatchingPreset,
   PROVIDER_PRESETS,
@@ -41,6 +42,8 @@ export function ProviderBasicTab({
   );
 
   const isNative = form.providerType !== "openai-compatible";
+  const isOpenAiProtocol =
+    form.providerType === "openai" || form.providerType === "openai-compatible";
   const isAnthropic = form.providerType === "anthropic";
   const canEmbed = !isAnthropic && Boolean(form.embeddingModel.trim());
   const activePreset = findMatchingPreset(form.providerType, form.baseUrl);
@@ -143,6 +146,10 @@ export function ProviderBasicTab({
               onChange({
                 ...form,
                 providerType: nextType,
+                options:
+                  nextType === form.providerType
+                    ? form.options
+                    : { ...form.options, openaiApiMode: "auto" },
                 temperature:
                   nextType === "anthropic"
                     ? Math.min(1, form.temperature)
@@ -168,6 +175,48 @@ export function ProviderBasicTab({
           </select>
         </div>
       </div>
+
+      {isOpenAiProtocol && (
+        <div className="space-y-1">
+          <label className="block text-xs font-medium">
+            {t("openAiProtocolLabel")}
+          </label>
+          <select
+            value={
+              form.providerType === "openai-compatible"
+                ? form.options.openaiApiMode === "responses"
+                  ? "responses"
+                  : "chat"
+                : form.options.openaiApiMode
+            }
+            onChange={(e) =>
+              onChange({
+                ...form,
+                options: {
+                  ...form.options,
+                  openaiApiMode: e.target.value as OpenAiApiMode,
+                },
+              })
+            }
+            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {form.providerType === "openai" && (
+              <option value="auto">{t("openAiProtocolAuto")}</option>
+            )}
+            <option value="chat">{t("openAiProtocolChat")}</option>
+            <option value="responses">{t("openAiProtocolResponses")}</option>
+          </select>
+          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {form.providerType === "openai"
+              ? t("openAiProtocolNativeHint")
+              : t("openAiProtocolCustomHint")}
+          </p>
+        </div>
+      )}
 
       {/* API Key */}
       <div className="space-y-1.5">

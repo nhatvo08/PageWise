@@ -1,4 +1,7 @@
-import type { AiProviderOptions } from "./provider-options";
+import {
+  resolveOpenAiApiMode,
+  type AiProviderOptions,
+} from "./provider-options";
 
 export type ModelProviderProtocol =
   | "openai-compatible"
@@ -50,7 +53,11 @@ function isGemini2OrNewer(modelLower: string): boolean {
 }
 
 function isOpenAiReasoningModel(modelLower: string): boolean {
-  return /\b(o1|o3|o4)(-|\b)/.test(modelLower) || modelLower.includes("gpt-5");
+  return (
+    /\b(o1|o3|o4)(-|\b)/.test(modelLower) ||
+    modelLower.includes("gpt-5") ||
+    modelLower.includes("gpt-6")
+  );
 }
 
 function isAnthropicThinkingModel(modelLower: string): boolean {
@@ -74,7 +81,8 @@ function isCompatReasoningModel(modelLower: string): boolean {
     modelLower.includes("thinking") ||
     modelLower.includes("grok-3-mini") ||
     /\b(o1|o3|o4)(-|\b)/.test(modelLower) ||
-    modelLower.includes("gpt-5")
+    modelLower.includes("gpt-5") ||
+    modelLower.includes("gpt-6")
   );
 }
 
@@ -85,17 +93,11 @@ export function resolveModelCapabilities(
   const m = model.trim().toLowerCase();
   const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, "");
 
-  const openaiApiModeOpt = options?.openaiApiMode ?? "auto";
-  const resolvedOpenAiApiMode: "responses" | "chat" =
-    providerType === "openai"
-      ? openaiApiModeOpt === "chat"
-        ? "chat"
-        : openaiApiModeOpt === "responses"
-          ? "responses"
-          : cleanBaseUrl
-            ? "chat"
-            : "responses"
-      : "chat";
+  const resolvedOpenAiApiMode = resolveOpenAiApiMode({
+    providerType,
+    options,
+    baseUrl: cleanBaseUrl,
+  });
 
   // Vision
   const visionOverride = options?.supportsVisionOverride ?? "auto";
@@ -112,6 +114,7 @@ export function resolveModelCapabilities(
     supportsVision =
       m.includes("gpt-4") ||
       m.includes("gpt-5") ||
+      m.includes("gpt-6") ||
       m.includes("o1") ||
       m.includes("o3") ||
       m.includes("o4");
@@ -121,6 +124,7 @@ export function resolveModelCapabilities(
       m.includes("vl") ||
       m.includes("gpt-4") ||
       m.includes("gpt-5") ||
+      m.includes("gpt-6") ||
       m.includes("o1") ||
       m.includes("o3") ||
       m.includes("o4") ||

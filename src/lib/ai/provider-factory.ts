@@ -9,9 +9,14 @@ import { decryptSecret } from "@/lib/crypto";
 import {
   getOpenAICompatibleProviderKey,
   parseProviderOptionsJson,
+  resolveOpenAiApiMode,
   sanitizeCustomHeaders,
   type AiProviderOptions,
 } from "./provider-options";
+import {
+  createOpenAiResponsesCompatFetch,
+  getCaseInsensitiveHeader,
+} from "./openai-responses-compat";
 
 export {
   applyModelSystemPrefix,
@@ -22,6 +27,7 @@ export {
   getOpenAICompatibleProviderKey,
   normalizeProviderOptions,
   parseProviderOptionsJson,
+  resolveOpenAiApiMode,
   sanitizeCustomHeaders,
   serializeProviderOptions,
   type AiProviderOptions,
@@ -52,6 +58,7 @@ export function normalizeProviderBaseUrl(url: string): string {
   if (!trimmed) return "";
   return trimmed
     .replace(/\/chat\/completions$/i, "")
+    .replace(/\/responses$/i, "")
     .replace(/\/embeddings$/i, "")
     .replace(/\/+$/, "");
 }
@@ -79,6 +86,7 @@ export function isReasoningModel(
   return (
     /\b(o1|o3|o4)(-|\b)/.test(m) ||
     m.includes("gpt-5") ||
+    m.includes("gpt-6") ||
     m.includes("deepseek-r1") ||
     m.includes("deepseek-reasoner") ||
     m.includes("qwq") ||
@@ -118,6 +126,7 @@ export function supportsVisionModel(
     return (
       m.includes("gpt-4") ||
       m.includes("gpt-5") ||
+      m.includes("gpt-6") ||
       m.includes("o1") ||
       m.includes("o3") ||
       m.includes("o4")
@@ -128,6 +137,7 @@ export function supportsVisionModel(
     m.includes("vl") ||
     m.includes("gpt-4") ||
     m.includes("gpt-5") ||
+    m.includes("gpt-6") ||
     m.includes("o1") ||
     m.includes("o3") ||
     m.includes("o4") ||
@@ -163,6 +173,11 @@ export function createLanguageModelFromConfig(
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
+  const openAiApiMode = resolveOpenAiApiMode({
+    providerType,
+    options,
+    baseUrl: cleanBaseUrl,
+  });
 
   switch (providerType) {
     case "google": {
@@ -187,16 +202,30 @@ export function createLanguageModelFromConfig(
         baseURL: cleanBaseUrl || undefined,
         headers: headersOption,
       });
-      const apiMode = options?.openaiApiMode ?? "auto";
-      if (apiMode === "chat") return openai.chat(model);
-      if (apiMode === "responses") return openai(model);
-      // Custom OpenAI-compatible gateways/proxies often expose /chat/completions
-      // rather than the newer /responses endpoint.
-      return cleanBaseUrl ? openai.chat(model) : openai(model);
+      return openAiApiMode === "responses"
+        ? openai.responses(model)
+        : openai.chat(model);
     }
     case "openai-compatible":
     default: {
       const compatBaseUrl = cleanBaseUrl || "https://api.openai.com/v1";
+      if (openAiApiMode === "responses") {
+        // Custom endpoints that implement the OpenAI Responses protocol use
+        // the official OpenAI SDK so its /responses request and stream formats
+        // stay aligned with native OpenAI. The provider key remains "openai"
+        // for SDK-level provider options.
+        const customUserAgent = getCaseInsensitiveHeader(
+          customHeaders,
+          "user-agent"
+        );
+        const openai = createOpenAI({
+          apiKey: apiKey || "not-required",
+          baseURL: compatBaseUrl,
+          headers: headersOption,
+          fetch: createOpenAiResponsesCompatFetch(customUserAgent),
+        });
+        return openai.responses(model);
+      }
       const compat = createOpenAICompatible({
         name: getOpenAICompatibleProviderKey(name),
         baseURL: compatBaseUrl,

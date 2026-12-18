@@ -234,6 +234,36 @@ export interface ProviderRuntimeOptionSource {
   options?: AiProviderOptions;
 }
 
+export interface OpenAiApiModeInput {
+  providerType: ProviderRuntimeOptionSource["providerType"];
+  options?: Partial<AiProviderOptions> | null;
+  baseUrl?: string;
+}
+
+/**
+ * Resolves which OpenAI-compatible text endpoint a provider talks to.
+ * Custom (OpenAI-compatible) providers stay on Chat Completions unless the
+ * user explicitly opts into Responses; native OpenAI keeps its historical
+ * auto behavior (Responses for api.openai.com, Chat for custom base URLs).
+ */
+export function resolveOpenAiApiMode(
+  input: OpenAiApiModeInput
+): "chat" | "responses" {
+  const mode = input.options?.openaiApiMode ?? "auto";
+
+  if (input.providerType === "openai") {
+    if (mode === "responses") return "responses";
+    if (mode === "chat") return "chat";
+    return input.baseUrl?.trim() ? "chat" : "responses";
+  }
+
+  if (input.providerType === "openai-compatible") {
+    return mode === "responses" ? "responses" : "chat";
+  }
+
+  return "chat";
+}
+
 function mapEffortToAnthropicBudget(effort: ReasoningEffortOption): number {
   switch (effort) {
     case "minimal":
@@ -281,27 +311,36 @@ export function buildAiSdkProviderOptions(
   const hasEffort = reasoningEffort !== "auto";
   const hasBudget = thinkingBudget !== null && thinkingBudget !== undefined;
   const wantThoughts = runtimeOverrides?.includeThoughts === true;
+  const usesOpenAiResponses =
+    cfg.providerType === "openai-compatible" &&
+    resolveOpenAiApiMode({
+      providerType: cfg.providerType,
+      options: cfg.options,
+    }) === "responses";
+
+  if (cfg.providerType === "openai" || usesOpenAiResponses) {
+    const isStrictReasoning = isStrictOpenAiReasoningModel(cfg.model);
+    if (!hasEffort && !isStrictReasoning && !usesOpenAiResponses) {
+      return undefined;
+    }
+    const mappedEffort =
+      reasoningEffort === "minimal" ? "low" : reasoningEffort;
+    const openaiOpts: Record<string, string | boolean | number> = {};
+    if (hasEffort) {
+      openaiOpts.reasoningEffort = mappedEffort;
+    }
+    if (wantThoughts && isStrictReasoning && reasoningEffort !== "none") {
+      openaiOpts.reasoningSummary = "auto";
+    }
+    if (usesOpenAiResponses) {
+      // Custom Responses gateways generally cannot chain stored responses.
+      openaiOpts.store = false;
+    }
+    if (Object.keys(openaiOpts).length === 0) return undefined;
+    return { openai: openaiOpts };
+  }
 
   switch (cfg.providerType) {
-    case "openai": {
-      const isStrictReasoning = isStrictOpenAiReasoningModel(cfg.model);
-      if (!hasEffort && !isStrictReasoning) return undefined;
-      const mappedEffort =
-        reasoningEffort === "minimal" ? "low" : reasoningEffort;
-      const openaiOpts: Record<string, string | boolean | number> = {};
-      if (hasEffort) {
-        openaiOpts.reasoningEffort = mappedEffort;
-      }
-      if (
-        wantThoughts &&
-        isStrictReasoning &&
-        reasoningEffort !== "none"
-      ) {
-        openaiOpts.reasoningSummary = "auto";
-      }
-      if (Object.keys(openaiOpts).length === 0) return undefined;
-      return { openai: openaiOpts };
-    }
     case "google": {
       const isGemini25OrNewer =
         /gemini-(2\.5|[3-9])/.test(cfg.model.toLowerCase()) ||
@@ -387,7 +426,11 @@ export function buildAiSdkProviderOptions(
 
 function isStrictOpenAiReasoningModel(model: string): boolean {
   const m = model.toLowerCase();
-  return /\b(o1|o3|o4)(-|\b)/.test(m) || m.includes("gpt-5");
+  return (
+    /\b(o1|o3|o4)(-|\b)/.test(m) ||
+    m.includes("gpt-5") ||
+    m.includes("gpt-6")
+  );
 }
 
 export function buildGenerationCallParams(
@@ -419,7 +462,12 @@ export function buildGenerationCallParams(
     includeThoughts: overrides?.includeThoughts,
   });
   const reasoningActive =
-    cfg.providerType === "openai" &&
+    (cfg.providerType === "openai" ||
+      (cfg.providerType === "openai-compatible" &&
+        resolveOpenAiApiMode({
+          providerType: cfg.providerType,
+          options: cfg.options,
+        }) === "responses")) &&
     isStrictOpenAiReasoningModel(cfg.model) &&
     effectiveEffort !== "none";
   const anthropicThinkingActive =

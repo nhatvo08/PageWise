@@ -15,11 +15,15 @@ import {
   getOpenAICompatibleProviderKey,
   getProviderById,
   isReasoningModel,
+  normalizeProviderBaseUrl,
   parseProviderOptionsJson,
+  resolveOpenAiApiMode,
   sanitizeCustomHeaders,
   supportsNativeStructuredOutput,
   supportsVisionModel,
 } from "@/lib/ai/provider-factory";
+import { resolveModelCapabilities } from "@/lib/ai/model-capabilities";
+import { createOpenAiResponsesCompatFetch } from "@/lib/ai/openai-responses-compat";
 import {
   cloneProvider,
   createProvider,
@@ -210,6 +214,172 @@ describe("Settings AI Model Options, Roles, Clone & Discovery", () => {
       (res.warnings ?? []).filter((w) => w.type === "deprecated")
     ).toEqual([]);
     expect(capturedBodies[0]?.reasoning_effort).toBe("medium");
+  });
+
+  it("uses the OpenAI Responses protocol for custom providers when selected", async () => {
+    expect(
+      normalizeProviderBaseUrl("https://gateway.example/v1/responses")
+    ).toBe("https://gateway.example/v1");
+    expect(
+      resolveOpenAiApiMode({
+        providerType: "openai-compatible",
+        options: DEFAULT_PROVIDER_OPTIONS,
+      })
+    ).toBe("chat");
+    expect(
+      resolveOpenAiApiMode({
+        providerType: "openai-compatible",
+        options: { ...DEFAULT_PROVIDER_OPTIONS, openaiApiMode: "responses" },
+      })
+    ).toBe("responses");
+
+    const cfg = {
+      id: "compat-responses-1",
+      name: "My Responses Gateway",
+      providerType: "openai-compatible" as const,
+      baseUrl: "https://gateway.example/v1/responses",
+      apiKey: "sk-test",
+      model: "gpt-6.2-sol",
+      embeddingModel: "",
+      temperature: 0.4,
+      maxTokens: 4096,
+      options: {
+        ...DEFAULT_PROVIDER_OPTIONS,
+        openaiApiMode: "responses" as const,
+        reasoningEffort: "high" as const,
+      },
+    };
+
+    expect(buildAiSdkProviderOptions(cfg)).toEqual({
+      openai: { reasoningEffort: "high", store: false },
+    });
+    expect(isReasoningModel("gpt-6.2-sol")).toBe(true);
+    expect(
+      resolveModelCapabilities({
+        providerType: cfg.providerType,
+        model: cfg.model,
+        baseUrl: cfg.baseUrl,
+        options: cfg.options,
+      }).resolvedOpenAiApiMode
+    ).toBe("responses");
+
+    const capturedUrls: string[] = [];
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const capturedHeaders: Headers[] = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (url, init) => {
+      capturedUrls.push(String(url));
+      capturedHeaders.push(new Headers(init?.headers));
+      if (init && typeof init.body === "string") {
+        capturedBodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          id: "resp_test",
+          object: "response",
+          created_at: 1700000000,
+          status: "completed",
+          model: "gpt-6.2-sol",
+          output: [
+            {
+              type: "message",
+              id: "msg_test",
+              status: "completed",
+              role: "assistant",
+              content: [
+                {
+                  type: "output_text",
+                  text: "OK",
+                  annotations: [],
+                },
+              ],
+            },
+          ],
+          usage: {
+            input_tokens: 5,
+            output_tokens: 2,
+            total_tokens: 7,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const model = createLanguageModelFromConfig(cfg);
+    const res = await generateText({
+      model,
+      system: "You are a compatibility test assistant.",
+      prompt: "Say OK",
+      ...buildGenerationCallParams(cfg),
+    });
+
+    expect(res.text).toBe("OK");
+    expect(capturedUrls[0]).toBe("https://gateway.example/v1/responses");
+    expect(capturedBodies[0]?.model).toBe("gpt-6.2-sol");
+    expect(capturedBodies[0]?.messages).toBeUndefined();
+    expect(Array.isArray(capturedBodies[0]?.input)).toBe(true);
+    expect(capturedBodies[0]?.reasoning).toMatchObject({ effort: "high" });
+    expect(capturedBodies[0]?.store).toBe(false);
+    expect(capturedBodies[0]?.previous_response_id).toBeUndefined();
+    expect(String(capturedBodies[0]?.instructions)).toContain(
+      "You are a compatibility test assistant."
+    );
+    expect(
+      (capturedBodies[0]?.input as Array<Record<string, unknown>>).some(
+        (item) => item.role === "system" || item.role === "developer"
+      )
+    ).toBe(false);
+    expect(capturedHeaders[0]?.get("user-agent")).toBe(
+      "codex_cli_rs/0.178.0"
+    );
+
+    const overrideCfg = {
+      ...cfg,
+      options: {
+        ...cfg.options,
+        customHeaders: { "User-Agent": "opencode/2.5.0" },
+      },
+    };
+    await generateText({
+      model: createLanguageModelFromConfig(overrideCfg),
+      prompt: "Say OK",
+      ...buildGenerationCallParams(overrideCfg),
+    });
+    expect(capturedHeaders[1]?.get("user-agent")).toBe("opencode/2.5.0");
+  });
+
+  it("retries with the Codex-compatible User-Agent when a gateway rejects the chosen client", async () => {
+    const seenUserAgents: string[] = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+      const userAgent = new Headers(init?.headers).get("user-agent") ?? "";
+      seenUserAgents.push(userAgent);
+      if (userAgent === "opencode/1.0") {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "client_not_allowed",
+              message: "only programming clients are allowed",
+            },
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const compatFetch = createOpenAiResponsesCompatFetch("opencode/1.0");
+    const response = await compatFetch(
+      "https://gateway.example/v1/responses",
+      {
+        method: "POST",
+        body: JSON.stringify({ input: [] }),
+      }
+    );
+
+    expect(response.status).toBe(200);
+    expect(seenUserAgents).toEqual(["opencode/1.0", "codex_cli_rs/0.178.0"]);
   });
 
   it("respects manual capability overrides for vision, structured output, and reasoning", () => {
