@@ -6,6 +6,9 @@ import { viFlashcards } from "./locales/vi/flashcards";
 import { viQuiz } from "./locales/vi/quiz";
 import { viMindmap } from "./locales/vi/mindmap";
 import { viSettings } from "./locales/vi/settings";
+import { viCoach } from "./locales/vi/coach";
+import { viCourses } from "./locales/vi/courses";
+import { viDashboard } from "./locales/vi/dashboard";
 
 import { enCommon } from "./locales/en/common";
 import { enReader } from "./locales/en/reader";
@@ -15,6 +18,9 @@ import { enFlashcards } from "./locales/en/flashcards";
 import { enQuiz } from "./locales/en/quiz";
 import { enMindmap } from "./locales/en/mindmap";
 import { enSettings } from "./locales/en/settings";
+import { enCoach } from "./locales/en/coach";
+import { enCourses } from "./locales/en/courses";
+import { enDashboard } from "./locales/en/dashboard";
 
 export type Locale = "vi" | "en";
 
@@ -28,6 +34,9 @@ export const translations = {
     ...viQuiz,
     ...viMindmap,
     ...viSettings,
+    ...viCoach,
+    ...viCourses,
+    ...viDashboard,
   },
   en: {
     ...enCommon,
@@ -38,6 +47,9 @@ export const translations = {
     ...enQuiz,
     ...enMindmap,
     ...enSettings,
+    ...enCoach,
+    ...enCourses,
+    ...enDashboard,
   },
 } as const;
 

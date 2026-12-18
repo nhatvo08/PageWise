@@ -1,23 +1,45 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-  Loader2,
   MapPin,
   Check,
   Copy,
   RefreshCw,
-  StickyNote,
   Layers,
   ArrowUpRight,
   X,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  Paperclip,
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
-import type { NoteItem } from "@/contracts";
-import type { ChatCitation, ChatMessageItem } from "../schemas";
+import type { BookmarkItem, NoteItem } from "@/contracts";
+import type {
+  ChatActionCardPart,
+  ChatCitation,
+  ChatCodeExecutionPart,
+  ChatMessageItem,
+  ChatReasoningPart,
+  ChatSourcesPart,
+  ChatToolInvocationPart,
+} from "../schemas";
+import { ReasoningBlock } from "./ReasoningBlock";
+import { ToolTraceBlock } from "./ToolTraceBlock";
+import { CodeExecutionBlock } from "./CodeExecutionBlock";
+import { WebSourcesBar } from "./WebSourcesBar";
+import { SaveReplyButton } from "./SaveReplyButton";
+import { ChatActionCard } from "./ChatActionCard";
+import {
+  ArtifactPreviewCard,
+  detectArtifactsInMarkdown,
+} from "./ArtifactPreviewCard";
 
 export interface ChatMessageBubbleProps {
   msg: ChatMessageItem;
+  documentId?: string;
+  locale?: "vi" | "en";
   isLastAssistant: boolean;
   streaming: boolean;
   prevUserPrompt: string;
@@ -39,12 +61,25 @@ export interface ChatMessageBubbleProps {
     content: string;
     unitIndex: number | null;
     sourceType: "ai_chat";
+    tags?: string[];
   }) => Promise<NoteItem | null>;
+  onCreateBookmark?: (payload: {
+    unitIndex: number;
+    unitLabel: string;
+    title: string;
+    note?: string;
+  }) => Promise<BookmarkItem | null>;
+  onFlashcardsSaved?: () => void;
+  onHighlightSaved?: () => void;
   onRegenerate?: () => void;
+  onEditMessage?: (messageId: string, nextContent: string) => void;
+  onSwitchBranch?: (targetMessageId: string) => void;
 }
 
 export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   msg,
+  documentId = "",
+  locale = "vi",
   isLastAssistant,
   streaming,
   prevUserPrompt,
@@ -58,13 +93,53 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   onNavigate,
   onCreateFlashcardFromText,
   onSaveToNote,
+  onCreateBookmark,
+  onFlashcardsSaved,
+  onHighlightSaved,
   onRegenerate,
+  onEditMessage,
+  onSwitchBranch,
 }: ChatMessageBubbleProps) {
-  const [savedToNote, setSavedToNote] = useState(false);
   const [copied, setCopied] = useState(false);
   const [previewCitation, setPreviewCitation] = useState<ChatCitation | null>(
     null
   );
+  const [isEditingUser, setIsEditingUser] = useState(false);
+  const [editDraft, setEditDraft] = useState(msg.content);
+  const isActivelyStreamingThis = isLastAssistant && streaming;
+  const artifacts = useMemo(
+    () =>
+      msg.role === "assistant" && !isActivelyStreamingThis && msg.content
+        ? detectArtifactsInMarkdown(msg.content)
+        : [],
+    [isActivelyStreamingThis, msg.content, msg.role]
+  );
+  const siblings = msg.siblingIds ?? [];
+  const currentSiblingPos = siblings.indexOf(msg.id);
+  const parts = msg.parts ?? [];
+  const reasoningPart = parts.find(
+    (p): p is ChatReasoningPart => p.type === "reasoning"
+  );
+  const toolParts = parts.filter(
+    (p): p is ChatToolInvocationPart => p.type === "tool-invocation"
+  );
+  const codeExecParts = parts.filter(
+    (p): p is ChatCodeExecutionPart => p.type === "code-execution"
+  );
+  const sourcesPart = parts.find(
+    (p): p is ChatSourcesPart => p.type === "sources"
+  );
+  const actionCardParts = parts.filter(
+    (p): p is ChatActionCardPart => p.type === "action-card"
+  );
+
+  const meta = msg.meta;
+  const hasUsageMeta =
+    meta &&
+    (meta.inputTokens !== undefined ||
+      meta.outputTokens !== undefined ||
+      meta.durationMs !== undefined ||
+      meta.model);
 
   return (
     <div
@@ -87,6 +162,17 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
               }
         }
       >
+        {msg.imageDataUrl && (
+          <div className="mb-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={msg.imageDataUrl}
+              alt="Attached"
+              className="max-h-44 rounded-lg object-contain border border-white/20"
+            />
+          </div>
+        )}
+
         {msg.contextSnippet && (
           <div
             className="mb-2 rounded-lg px-2.5 py-1.5 text-[11px] italic line-clamp-3"
@@ -96,31 +182,233 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
           </div>
         )}
 
-        {msg.role === "user" ? (
-          <p className="whitespace-pre-wrap">{msg.content}</p>
-        ) : (
-          <div className="reader-prose text-[13.5px] leading-relaxed">
-            {msg.content ? (
-              <RichMarkdown
-                content={msg.content}
-                enableUnitLinks
-                onNavigateUnit={onNavigate}
-                enableRichBlocks
-                bare
-              />
-            ) : (
-              <Loader2 className="h-4 w-4 animate-spin" />
+        {msg.attachments && msg.attachments.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {msg.attachments.map((att) =>
+              att.kind === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={att.id}
+                  src={att.url}
+                  alt={att.name}
+                  className="max-h-36 rounded-lg object-contain border border-white/20"
+                />
+              ) : (
+                <a
+                  key={att.id}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium underline"
+                  style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
+                >
+                  <Paperclip className="h-3 w-3 shrink-0" />
+                  <span className="truncate max-w-[180px]">{att.name}</span>
+                </a>
+              )
             )}
           </div>
         )}
 
-        {msg.role === "assistant" && msg.content && (
+        {msg.role === "user" ? (
+          isEditingUser ? (
+            <div className="space-y-2 min-w-[220px]">
+              <textarea
+                rows={3}
+                value={editDraft}
+                onChange={(e) => setEditDraft(e.target.value)}
+                className="w-full rounded-lg border px-2 py-1.5 text-xs outline-none"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--text-primary)",
+                  borderColor: "var(--border-strong)",
+                }}
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditingUser(false);
+                    setEditDraft(msg.content);
+                  }}
+                  className="rounded-md px-2 py-0.5 text-[11px] cursor-pointer opacity-80 hover:opacity-100"
+                >
+                  {locale === "vi" ? "Hủy" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!editDraft.trim()}
+                  onClick={() => {
+                    setIsEditingUser(false);
+                    onEditMessage?.(msg.id, editDraft.trim());
+                  }}
+                  className="rounded-md px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--bg-primary)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  {locale === "vi" ? "Gửi nhánh mới" : "Send branch"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="group/user space-y-1">
+              <p className="whitespace-pre-wrap">{msg.content}</p>
+              {!streaming && onEditMessage && !msg.id.startsWith("tmp-") && (
+                <div className="flex items-center justify-end gap-2 pt-0.5 opacity-70 group-hover/user:opacity-100">
+                  {siblings.length > 1 && onSwitchBranch && currentSiblingPos >= 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        disabled={currentSiblingPos <= 0}
+                        onClick={() => onSwitchBranch(siblings[currentSiblingPos - 1])}
+                        className="p-0.5 cursor-pointer disabled:opacity-35"
+                      >
+                        <ChevronLeft className="h-3 w-3" />
+                      </button>
+                      <span>
+                        {currentSiblingPos + 1}/{siblings.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={currentSiblingPos >= siblings.length - 1}
+                        onClick={() => onSwitchBranch(siblings[currentSiblingPos + 1])}
+                        className="p-0.5 cursor-pointer disabled:opacity-35"
+                      >
+                        <ChevronRight className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditDraft(msg.content);
+                      setIsEditingUser(true);
+                    }}
+                    className="inline-flex items-center gap-0.5 text-[10px] cursor-pointer hover:underline"
+                    title={locale === "vi" ? "Chỉnh sửa & rẽ nhánh" : "Edit & branch"}
+                  >
+                    <Pencil className="h-2.5 w-2.5" />
+                    <span>{locale === "vi" ? "Sửa" : "Edit"}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        ) : (
+          <div className="chat-prose text-[13.5px] leading-[1.68]">
+            {reasoningPart && (
+              <ReasoningBlock
+                text={reasoningPart.text}
+                isStreaming={isActivelyStreamingThis}
+                hasAnswerText={Boolean(msg.content.trim())}
+                durationMs={reasoningPart.durationMs}
+                locale={locale}
+              />
+            )}
+
+            {toolParts.length > 0 && (
+              <ToolTraceBlock tools={toolParts} locale={locale} />
+            )}
+
+            {codeExecParts.map((cp) => (
+              <CodeExecutionBlock key={cp.id} part={cp} locale={locale} />
+            ))}
+
+            {msg.content ? (
+              <RichMarkdown
+                content={msg.content}
+                enableUnitLinks
+                onNavigateUnit={(unitIndex) => {
+                  const matched = msg.citations?.find(
+                    (c) => c.unitIndex === unitIndex
+                  );
+                  onNavigate(unitIndex, matched?.snippet);
+                }}
+                enableRichBlocks
+                bare
+              />
+            ) : isActivelyStreamingThis && !reasoningPart && toolParts.length === 0 ? (
+              <div
+                className="flex items-center gap-2 py-1 text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <span
+                  className="pw-thinking-dot inline-block h-2 w-2 rounded-full"
+                  style={{ backgroundColor: "var(--accent)" }}
+                />
+                <span>
+                  {locale === "vi" ? "Đang phản hồi..." : "Responding..."}
+                </span>
+              </div>
+            ) : null}
+
+            {artifacts.map((art) => (
+              <ArtifactPreviewCard key={art.id} artifact={art} locale={locale} />
+            ))}
+
+            {actionCardParts.map((ac) => (
+              <ChatActionCard
+                key={ac.id}
+                part={ac}
+                documentId={documentId}
+                locale={locale}
+                messageId={msg.id}
+                streaming={isActivelyStreamingThis}
+                onCreateBookmark={onCreateBookmark}
+                onFlashcardsSaved={onFlashcardsSaved}
+                onHighlightSaved={onHighlightSaved}
+                onNavigate={onNavigate}
+              />
+            ))}
+
+            {sourcesPart && (
+              <WebSourcesBar
+                sources={sourcesPart.sources}
+                searchQueries={sourcesPart.searchQueries}
+                locale={locale}
+              />
+            )}
+          </div>
+        )}
+
+        {msg.role === "assistant" && msg.content && !isActivelyStreamingThis && (
           <div
             className="mt-2.5 pt-2 border-t space-y-2"
             style={{ borderColor: "var(--border-subtle)" }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1">
+                {siblings.length > 1 && onSwitchBranch && currentSiblingPos >= 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] pr-1">
+                    <button
+                      type="button"
+                      disabled={currentSiblingPos <= 0 || streaming}
+                      onClick={() =>
+                        onSwitchBranch(siblings[currentSiblingPos - 1])
+                      }
+                      className="p-0.5 cursor-pointer disabled:opacity-30"
+                      title={locale === "vi" ? "Phản hồi trước" : "Previous response"}
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                    </button>
+                    <span>{currentSiblingPos + 1}/{siblings.length}</span>
+                    <button
+                      type="button"
+                      disabled={
+                        currentSiblingPos >= siblings.length - 1 || streaming
+                      }
+                      onClick={() =>
+                        onSwitchBranch(siblings[currentSiblingPos + 1])
+                      }
+                      className="p-0.5 cursor-pointer disabled:opacity-30"
+                      title={locale === "vi" ? "Phản hồi tiếp theo" : "Next response"}
+                    >
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
                 {msg.citations?.slice(0, 5).map((c) => {
                   const isPreviewing =
                     previewCitation?.unitIndex === c.unitIndex;
@@ -156,7 +444,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(msg.content);
+                    navigator.clipboard?.writeText(msg.content).catch(() => {});
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1800);
                   }}
@@ -186,47 +474,20 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
                   </button>
                 )}
 
-                {onSaveToNote && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const created = await onSaveToNote({
-                        title: prevUserPrompt
-                          ? prevUserPrompt.slice(0, 80)
-                          : "AI Note",
-                        content: msg.content,
-                        unitIndex: msg.citations?.[0]?.unitIndex || currentUnit,
-                        sourceType: "ai_chat",
-                      });
-                      if (created) {
-                        setSavedToNote(true);
-                        setTimeout(() => setSavedToNote(false), 2200);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
-                    style={{
-                      color: savedToNote
-                        ? "var(--accent)"
-                        : "var(--text-muted)",
-                    }}
-                    title={saveToNoteLabel}
-                  >
-                    {savedToNote ? (
-                      <Check className="h-3 w-3" />
-                    ) : (
-                      <StickyNote className="h-3 w-3" />
-                    )}
-                    <span>
-                      {savedToNote ? savedToNoteLabel : saveToNoteLabel}
-                    </span>
-                  </button>
+                {onSaveToNote && !actionCardParts.some((p) => p.data.kind === "create_note") && (
+                  <SaveReplyButton locale={locale} title={prevUserPrompt.slice(0, 80) || "AI Note"}
+                    messageId={msg.id}
+                    savedNoteId={msg.meta?.savedNoteId}
+                    content={msg.content} unitIndex={msg.citations?.[0]?.unitIndex || currentUnit}
+                    label={saveToNoteLabel} savedLabel={savedToNoteLabel} onSave={onSaveToNote} />
                 )}
 
                 <button
                   type="button"
                   onClick={() =>
                     onCreateFlashcardFromText(
-                      prevUserPrompt || "Câu hỏi học tập",
+                      prevUserPrompt ||
+                        (locale === "vi" ? "Câu hỏi học tập" : "Study Question"),
                       msg.content.slice(0, 1200),
                       msg.citations?.[0]?.unitIndex || currentUnit
                     )
@@ -240,6 +501,27 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
                 </button>
               </div>
             </div>
+
+            {hasUsageMeta && (
+              <div
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono opacity-75"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {meta.model && <span>{meta.model}</span>}
+                {(meta.inputTokens !== undefined ||
+                  meta.outputTokens !== undefined) && (
+                  <span>
+                    {meta.inputTokens ?? 0} in / {meta.outputTokens ?? 0} out
+                    {meta.reasoningTokens
+                      ? ` (${meta.reasoningTokens} think)`
+                      : ""}
+                  </span>
+                )}
+                {typeof meta.durationMs === "number" && meta.durationMs > 0 && (
+                  <span>{(meta.durationMs / 1000).toFixed(1)}s</span>
+                )}
+              </div>
+            )}
 
             {previewCitation && (
               <div

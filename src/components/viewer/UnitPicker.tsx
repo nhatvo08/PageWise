@@ -11,6 +11,7 @@ import {
   Check,
   StickyNote,
   Highlighter,
+  Bookmark,
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -27,6 +28,7 @@ interface UnitPickerProps {
   showCountBadge?: boolean;
   noteCounts?: Map<number, number>;
   highlightCounts?: Map<number, number>;
+  bookmarkedUnits?: Set<number>;
   align?: "left" | "right";
   compact?: boolean;
   triggerLabelOverride?: string;
@@ -43,6 +45,7 @@ export function UnitPicker({
   showCountBadge = false,
   noteCounts,
   highlightCounts,
+  bookmarkedUnits,
   align = "left",
   compact = false,
   triggerLabelOverride,
@@ -338,6 +341,7 @@ export function UnitPicker({
                 const isReading = currentUnit === u.unitIndex;
                 const nCount = noteCounts?.get(u.unitIndex) || 0;
                 const hCount = highlightCounts?.get(u.unitIndex) || 0;
+                const isBookmarked = bookmarkedUnits?.has(u.unitIndex) ?? false;
 
                 return (
                   <button
@@ -385,6 +389,13 @@ export function UnitPicker({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
+                      {isBookmarked && (
+                        <Bookmark
+                          className="h-2.5 w-2.5"
+                          fill="currentColor"
+                          style={{ color: "var(--accent)" }}
+                        />
+                      )}
                       {nCount > 0 && (
                         <span
                           className="inline-flex items-center gap-0.5"

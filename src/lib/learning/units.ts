@@ -61,19 +61,23 @@ export function buildDocumentUnits(
   const total = Math.max(1, doc.totalUnits || doc.sections.length || 1);
   const sectionMap = new Map(doc.sections.map((s) => [s.unitIndex, s]));
 
-  // Map exact TOC titles per unitIndex (preferring the first/highest-level TOC item on that unit)
+  // Map exact TOC titles per unitIndex (preferring the highest-level / first TOC item on that unit)
   const tocByUnit = new Map<number, { title: string; level: number }>();
   for (const item of doc.toc) {
-    if (!tocByUnit.has(item.unitIndex)) {
+    const level = Math.min(4, Math.max(1, item.level || 1));
+    const existing = tocByUnit.get(item.unitIndex);
+    if (!existing || level < existing.level) {
       tocByUnit.set(item.unitIndex, {
         title: item.title.trim(),
-        level: item.level || 1,
+        level,
       });
     }
   }
 
-  // For PDFs with chapter bookmarks, carry the active chapter heading across subsequent pages
+  // For PDFs with chapter bookmarks/headings, carry the active chapter heading across subsequent pages
   const sortedToc = [...doc.toc].sort((a, b) => a.unitIndex - b.unitIndex);
+  const syntheticPageRe = /^(?:trang|page)\s+\d+$/i;
+  const syntheticPrefixRe = /^(?:trang|page)\s+\d+\s*[·:-]\s*/i;
 
   const units: UnitOption[] = [];
   let activePdfChapter = "";
@@ -83,9 +87,9 @@ export function buildDocumentUnits(
     const tocEntry = tocByUnit.get(i);
 
     if (doc.fileType === "pdf" && tocEntry) {
-      // Ignore synthetic "Trang N" fallback titles when tracking active chapter
-      if (!/^Trang\s+\d+$/i.test(tocEntry.title)) {
-        activePdfChapter = tocEntry.title.replace(/^Trang\s+\d+\s*[·:-]\s*/i, "");
+      // Ignore synthetic "Trang N" / "Page N" fallback titles when tracking active chapter
+      if (!syntheticPageRe.test(tocEntry.title)) {
+        activePdfChapter = tocEntry.title.replace(syntheticPrefixRe, "");
       }
     }
 
@@ -93,18 +97,21 @@ export function buildDocumentUnits(
       sec?.unitLabel || formatUnitPrefix(doc.fileType, i, locale);
 
     let heading = "";
-    if (sec?.heading) {
+    if (tocEntry?.title && !syntheticPageRe.test(tocEntry.title)) {
+      heading = tocEntry.title
+        .replace(syntheticPrefixRe, "")
+        .replace(/^\d+\.\s*/, "")
+        .trim();
+    } else if (sec?.heading) {
       heading = sec.heading.trim();
-    } else if (tocEntry?.title) {
-      heading = tocEntry.title.replace(/^\d+\.\s*/, "").trim();
     } else if (doc.fileType === "pdf" && activePdfChapter) {
       heading = activePdfChapter;
     } else if (doc.fileType === "pdf" && sortedToc.length > 0) {
       const prevToc = [...sortedToc]
         .reverse()
-        .find((t) => t.unitIndex <= i && !/^Trang\s+\d+$/i.test(t.title));
+        .find((t) => t.unitIndex <= i && !syntheticPageRe.test(t.title));
       if (prevToc) {
-        heading = prevToc.title.replace(/^Trang\s+\d+\s*[·:-]\s*/i, "").trim();
+        heading = prevToc.title.replace(syntheticPrefixRe, "").trim();
       }
     }
 

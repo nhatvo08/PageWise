@@ -15,6 +15,104 @@
       "when": 1797219736414,
       "tag": "0001_fts5",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797243311991,
+      "tag": "0002_phase1_ai_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797243357496,
+      "tag": "0003_fts5_upgrade",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797301337019,
+      "tag": "0004_obsidian_vault",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797324143433,
+      "tag": "0005_overconfident_speed_demon",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797325154393,
+      "tag": "0006_breezy_ben_parker",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797325992901,
+      "tag": "0007_mean_khan",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797326724526,
+      "tag": "0008_thick_satana",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797350166652,
+      "tag": "0009_thankful_union_jack",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797356310994,
+      "tag": "0010_dark_boomerang",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797405278095,
+      "tag": "0011_breezy_chronomancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797408570034,
+      "tag": "0012_great_serpent_society",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797413240827,
+      "tag": "0013_lazy_shadow_king",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797492145755,
+      "tag": "0014_hot_junta",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797496393853,
+      "tag": "0015_rapid_brother_voodoo",
+      "breakpoints": true
     }
   ]
 }

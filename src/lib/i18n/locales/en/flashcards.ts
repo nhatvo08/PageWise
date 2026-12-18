@@ -1,6 +1,14 @@
 import type { viFlashcards } from "../vi/flashcards";
 
 export const enFlashcards = {
+  newCardsToday: "new cards today",
+  reviewsToday: "reviews today",
+  cardsWaiting: "cards above today’s limit",
+  moreReview: "Review 10 more cards",
+  moreNew: "Study 10 more new cards",
+  limitReached: "Daily limit reached",
+  nextReviewTime: "Next review at",
+  loadCardsError: "Could not load cards. Please retry.",
   createCard: "New Card",
   aiGenerateCards: "AI Generate from Section",
   frontLabel: "Front (Question / Concept)",
@@ -14,4 +22,15 @@ export const enFlashcards = {
   allCaughtUp: "All caught up! No cards due right now.",
   cardsCount: "cards",
   dueCount: "due",
+  occlusionBtnLabel: "Occlusion",
+  occlusionEditorTitle: "Image Occlusion Card Editor",
+  occlusionTitlePlaceholder: "Diagram / figure title (optional)...",
+  occlusionHideAllGuessOne: "Hide All, Guess One (recommended)",
+  occlusionHideOneGuessOne: "Hide One, Guess One",
+  occlusionDropHint:
+    "Pick a diagram image from disk or press Ctrl+V to paste a screenshot (or snip directly from any PDF page).",
+  occlusionPickImage: "Choose Image",
+  occlusionDragInstruction:
+    "Drag directly over labels on the image to draw occlusion masks. Each mask creates one independent FSRS card.",
+  occlusionBoxesLabel: "Occlusion Masks",
 } as const satisfies Record<keyof typeof viFlashcards, string>;

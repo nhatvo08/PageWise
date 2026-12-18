@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 interface UseScrollUnitTrackerOptions {
   containerRef: React.RefObject<HTMLDivElement | null>;
   onUnitChange: (unitIndex: number) => void;
+  currentUnit?: number;
   lockUntilRef?: React.RefObject<number>;
   enabled?: boolean;
   /** Pass a value that changes when the rendered unit list changes (e.g. "0-8") */
@@ -20,13 +21,20 @@ interface UseScrollUnitTrackerOptions {
 export function useScrollUnitTracker({
   containerRef,
   onUnitChange,
+  currentUnit,
   lockUntilRef,
   enabled = true,
   depsKey,
 }: UseScrollUnitTrackerOptions) {
   const onUnitChangeRef = useRef(onUnitChange);
   onUnitChangeRef.current = onUnitChange;
-  const lastReportedRef = useRef<number | null>(null);
+  const lastReportedRef = useRef<number | null>(currentUnit ?? null);
+
+  useEffect(() => {
+    if (currentUnit !== undefined) {
+      lastReportedRef.current = currentUnit;
+    }
+  }, [currentUnit]);
 
   useEffect(() => {
     if (!enabled) return;

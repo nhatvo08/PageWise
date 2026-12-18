@@ -5,31 +5,10 @@ import {
   getDocumentEmbeddingStats,
   reindexDocumentEmbeddings,
 } from "@/lib/ai/retrieval";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
-export async function GET(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  const { id } = await context.params;
-  const db = getDb();
-  const doc = db
-    .select({ id: schema.documents.id })
-    .from(schema.documents)
-    .where(eq(schema.documents.id, id))
-    .get();
-  if (!doc) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
-  }
-
-  const stats = getDocumentEmbeddingStats(id);
-  return NextResponse.json(stats);
-}
-
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const GET = withApiHandler(
+  async (_req: Request, context: { params: Promise<{ id: string }> }) => {
     const { id } = await context.params;
     const db = getDb();
     const doc = db
@@ -38,16 +17,36 @@ export async function POST(
       .where(eq(schema.documents.id, id))
       .get();
     if (!doc) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+      throw new ApiError(404, "Document not found");
+    }
+
+    const stats = getDocumentEmbeddingStats(id);
+    return NextResponse.json(stats);
+  }
+);
+
+export const POST = withApiHandler(
+  async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const { id } = await context.params;
+    const db = getDb();
+    const doc = db
+      .select({ id: schema.documents.id })
+      .from(schema.documents)
+      .where(eq(schema.documents.id, id))
+      .get();
+    if (!doc) {
+      throw new ApiError(404, "Document not found");
     }
 
     const body = await req.json().catch(() => ({}));
     const missingOnly = Boolean(body?.missingOnly);
-    const result = await reindexDocumentEmbeddings(id, { missingOnly });
-    return NextResponse.json(result);
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to re-index embeddings";
-    return NextResponse.json({ error: message }, { status: 400 });
+    try {
+      const result = await reindexDocumentEmbeddings(id, { missingOnly });
+      return NextResponse.json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to re-index embeddings";
+      throw new ApiError(400, message);
+    }
   }
-}
+);

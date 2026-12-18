@@ -4,6 +4,8 @@ import type {
   TocItem,
 } from "@/lib/adapters/types";
 
+export type DocumentOcrStatus = "none" | "needed" | "processing" | "done" | "failed";
+
 export interface DocumentDetail {
   id: string;
   title: string;
@@ -19,8 +21,30 @@ export interface DocumentDetail {
   sections: RenderedSection[];
   tags: string[];
   folder: string;
+  ocrStatus?: DocumentOcrStatus;
+  scannedPages?: number[];
   createdAt: number;
   lastOpenedAt: number;
+}
+
+export interface NormalizedRect {
+  /** Normalized to [0..1] relative to the page / unit container */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface HighlightLocator {
+  version: 1;
+  kind: "text" | "area";
+  rects?: NormalizedRect[];
+  quote?: {
+    exact: string;
+    prefix?: string;
+    suffix?: string;
+  };
+  imageAssetUrl?: string;
 }
 
 export interface TextSelectionInfo {
@@ -28,10 +52,13 @@ export interface TextSelectionInfo {
   unitIndex: number;
   unitLabel: string;
   rect: { top: number; left: number; width: number; height: number };
+  locator?: HighlightLocator;
 }
 
 export interface NavigationRequest {
   unitIndex: number;
   snippet?: string;
+  highlightId?: string;
+  matchOccurrenceIndex?: number;
   nonce: number;
 }

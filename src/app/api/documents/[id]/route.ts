@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import fs from "fs";
+import path from "path";
 import { z } from "zod";
-import { getDb, schema } from "@/db";
+import { getDb, getSqlite, getUploadsDir, resolveUploadFilePath, schema } from "@/db";
+import { deleteVecChunksForDocument } from "@/db/vec";
 import { safeJsonParse } from "@/lib/utils";
 import type { RenderedSection, TocItem } from "@/lib/adapters/types";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
 const patchDocSchema = z.object({
   title: z.string().min(1).max(300).optional(),
@@ -63,17 +66,16 @@ export async function GET(
       sections: slimSections,
       tags: safeJsonParse<string[]>(doc.tagsJson, []),
       folder: doc.folder,
+      ocrStatus: doc.ocrStatus,
+      scannedPages: safeJsonParse<number[]>(doc.scannedPagesJson, []),
       createdAt: doc.createdAt,
       lastOpenedAt: doc.lastOpenedAt,
     },
   });
 }
 
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const PATCH = withApiHandler(
+  async (req: Request, context: { params: Promise<{ id: string }> }) => {
     const { id } = await context.params;
     const body = await req.json();
     const parsed = patchDocSchema.parse(body);
@@ -85,7 +87,7 @@ export async function PATCH(
       .where(eq(schema.documents.id, id))
       .get();
     if (!doc) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+      throw new ApiError(404, "Document not found");
     }
 
     const updateValues: Partial<typeof schema.documents.$inferInsert> = {
@@ -118,37 +120,53 @@ export async function PATCH(
       .run();
 
     return NextResponse.json({ ok: true });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Update failed";
-    return NextResponse.json({ error: message }, { status: 400 });
   }
-}
+);
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  const { id } = await context.params;
-  const db = getDb();
-  const doc = db
-    .select()
-    .from(schema.documents)
-    .where(eq(schema.documents.id, id))
-    .get();
+export const DELETE = withApiHandler(
+  async (_req: Request, context: { params: Promise<{ id: string }> }) => {
+    const { id } = await context.params;
+    const db = getDb();
+    const sqlite = getSqlite();
+    const doc = db
+      .select()
+      .from(schema.documents)
+      .where(eq(schema.documents.id, id))
+      .get();
 
-  if (!doc) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
-  }
-
-  db.delete(schema.documents).where(eq(schema.documents.id, id)).run();
-
-  if (doc.filePath && fs.existsSync(doc.filePath)) {
-    try {
-      fs.unlinkSync(doc.filePath);
-    } catch {
-      // ignore fs cleanup error
+    if (!doc) {
+      throw new ApiError(404, "Document not found");
     }
-  }
 
-  return NextResponse.json({ ok: true });
-}
+    // Clear document-specific unit locators on notes before ON DELETE SET NULL converts them to standalone Vault notes
+    const deleteTx = sqlite.transaction(() => {
+      db.update(schema.notes)
+        .set({ unitIndex: null, unitLabel: "" })
+        .where(eq(schema.notes.documentId, id))
+        .run();
+      db.delete(schema.documents).where(eq(schema.documents.id, id)).run();
+      deleteVecChunksForDocument(sqlite, id);
+    });
+    deleteTx();
+
+    const resolvedPath = resolveUploadFilePath(doc.filePath);
+    if (resolvedPath) {
+      try {
+        fs.unlinkSync(resolvedPath);
+      } catch {
+        // ignore fs cleanup error
+      }
+    }
+
+    try {
+      const mediaDir = path.join(getUploadsDir(), `${doc.id}_media`);
+      if (fs.existsSync(mediaDir)) {
+        fs.rmSync(mediaDir, { recursive: true, force: true });
+      }
+    } catch {
+      // ignore media dir cleanup error
+    }
+
+    return NextResponse.json({ ok: true });
+  }
+);

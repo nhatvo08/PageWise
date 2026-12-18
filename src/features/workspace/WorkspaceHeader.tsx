@@ -38,7 +38,7 @@ export function WorkspaceHeader() {
 
   return (
     <header
-      className="flex h-12 items-center justify-between gap-3 border-b px-3 shrink-0"
+      className="flex h-12 items-center justify-between gap-1.5 border-b px-2 sm:gap-3 sm:px-3 shrink-0"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",
@@ -46,7 +46,8 @@ export function WorkspaceHeader() {
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <Link
-          href="/"
+          href="/library"
+          aria-label={t("backToLibrary")}
           className="flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium shrink-0 hover:opacity-80"
           style={{
             backgroundColor: "var(--bg-primary)",
@@ -98,7 +99,7 @@ export function WorkspaceHeader() {
                   : "var(--text-secondary)",
             }}
           >
-            Sách
+            {t("readerBook")}
           </button>
           <button
             type="button"
@@ -113,7 +114,7 @@ export function WorkspaceHeader() {
                   : "var(--text-secondary)",
             }}
           >
-            AI
+            {t("readerTools")}
           </button>
         </div>
 

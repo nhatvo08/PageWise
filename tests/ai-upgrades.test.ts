@@ -180,7 +180,7 @@ describe("Learner Profile, Fast Provider Routing, Deep RAG & Study Coach Mastery
     expect(embedStats.totalChunks).toBeGreaterThan(0);
     expect(embedStats.embeddedChunks).toBe(0);
 
-    // Insert quiz mistake on Unit 2 + strong score on Unit 1 + Feynman check on Unit 2 + lapsed flashcard on Unit 2
+    // Insert quiz mistake on Unit 2 + single correct response on Unit 1 + Feynman check on Unit 2 + lapsed flashcard on Unit 2
     const db = getDb();
     const now = Date.now();
     db.insert(schema.quizzes)
@@ -266,7 +266,8 @@ describe("Learner Profile, Fast Provider Routing, Deep RAG & Study Coach Mastery
     expect(mastery.weakSpots[0].flashcardsLapses).toBe(3);
 
     const unit1 = mastery.units.find((u) => u.unitIndex === 1);
-    expect(unit1?.status).toBe("strong");
+    // A single correct response is positive but insufficient for confident mastery.
+    expect(unit1?.status).toBe("developing");
     expect(unit1?.masteryScore).toBe(100);
   });
 });

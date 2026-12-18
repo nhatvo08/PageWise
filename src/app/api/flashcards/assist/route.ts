@@ -10,14 +10,17 @@ import {
   buildLearnerProfilePrompt,
   getLearnerProfile,
 } from "@/lib/ai/learner-profile";
-import { formatClozeBack } from "@/lib/learning/cloze";
+import { formatClozeBack, hasClozeSyntax } from "@/lib/learning/cloze";
+import type { FsrsRatingKey } from "@/lib/learning/fsrs";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
 const assistSchema = z.object({
-  action: z.enum(["hint", "grade_recall"]),
+  action: z.enum(["hint", "grade_recall", "rewrite_leech", "distill_mistake"]),
   front: z.string().min(1).max(2000),
   back: z.string().min(1).max(4000),
   cardType: z.enum(["qa", "cloze"]).optional().default("qa"),
   userAnswer: z.string().max(3000).optional().default(""),
+  hintUsed: z.boolean().optional().default(false),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
 });
 
@@ -32,46 +35,77 @@ const recallGradeSchema = z.object({
   feedback: z.string().min(4),
 });
 
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const parsed = assistSchema.parse(body);
+const rewriteCardSchema = z.object({
+  front: z.string().min(3).max(1800),
+  back: z.string().min(2).max(3600),
+  cardType: z.enum(["qa", "cloze"]).optional().default("qa"),
+  mnemonic: z.string().optional().default(""),
+});
 
-    const providerCfg =
-      parsed.action === "hint"
-        ? getActiveFastProvider()
-        : getActiveChatProvider();
-    if (!providerCfg) {
-      return NextResponse.json(
-        {
-          error:
-            parsed.locale === "vi"
-              ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm."
-              : "No AI Provider configured. Please add one in Settings.",
-        },
-        { status: 400 }
-      );
-    }
+function calibrateSuggestedRating(
+  score: number,
+  hintUsed: boolean
+): FsrsRatingKey {
+  if (score < 0.4) return "again";
+  if (score < 0.75) return "hard";
+  if (hintUsed) {
+    // Never award "easy" when the learner relied on an AI hint
+    return score >= 0.9 ? "good" : "hard";
+  }
+  return score >= 0.95 ? "easy" : "good";
+}
 
-    const model = createLanguageModelFromConfig(providerCfg);
-    const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
-    const profilePrompt = buildLearnerProfilePrompt(
-      getLearnerProfile(),
-      parsed.locale
+export const POST = withApiHandler(async (req: Request) => {
+  const body = await req.json();
+  const parsed = assistSchema.parse(body);
+
+  if (parsed.action === "grade_recall" && !parsed.userAnswer.trim()) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Hãy nhập câu trả lời bạn nhớ trước khi bấm AI Chấm."
+        : "Please type your recalled answer before requesting AI grading."
     );
-    const fullAnswer =
-      parsed.cardType === "cloze"
-        ? `${formatClozeBack(parsed.front)}\n${parsed.back}`
-        : parsed.back;
+  }
 
-    if (parsed.action === "hint") {
-      const { data } = await generateStructuredJson({
-        model,
-        schema: hintSchema,
-        expectedType: "object",
-        temperature: 0.4,
-        maxOutputTokens: 450,
-        prompt: `You are helping a learner recall a flashcard during spaced repetition review in ${lang}.
+  const useFastPrimary =
+    parsed.action === "hint" || parsed.action === "distill_mistake";
+  const providerCfg = useFastPrimary
+    ? getActiveFastProvider()
+    : getActiveChatProvider();
+  if (!providerCfg) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm."
+        : "No AI Provider configured. Please add one in Settings."
+    );
+  }
+
+  const fastCfg = getActiveFastProvider(providerCfg.id);
+  const model = createLanguageModelFromConfig(providerCfg);
+  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
+  const profilePrompt = buildLearnerProfilePrompt(
+    getLearnerProfile(),
+    parsed.locale
+  );
+  const fullAnswer =
+    parsed.cardType === "cloze"
+      ? `${formatClozeBack(parsed.front)}\n${parsed.back}`
+      : parsed.back;
+
+  if (parsed.action === "hint") {
+    const { data } = await generateStructuredJson({
+      model,
+      repairModel,
+      providerType: providerCfg.providerType,
+      schema: hintSchema,
+      expectedType: "object",
+      temperature: 0.4,
+      maxOutputTokens: 450,
+      abortSignal: req.signal,
+      prompt: `You are helping a learner recall a flashcard during spaced repetition review in ${lang}.
 Give a brief conceptual hint that nudges memory WITHOUT giving away the exact answer verbatim, plus a memorable mnemonic or vivid mental analogy.
 ${profilePrompt}
 Return ONLY valid JSON: {"hint": "...", "mnemonic": "..."}
@@ -81,27 +115,104 @@ ${parsed.front}
 
 REFERENCE ANSWER (DO NOT COPY VERBATIM):
 ${fullAnswer}`,
-      });
+    });
 
-      return NextResponse.json({
-        action: "hint",
-        hint: data.hint,
-        mnemonic: data.mnemonic,
-      });
-    }
+    return NextResponse.json({
+      action: "hint",
+      hint: data.hint,
+      mnemonic: data.mnemonic,
+    });
+  }
 
-    // action === "grade_recall"
+  if (parsed.action === "rewrite_leech") {
     const { data } = await generateStructuredJson({
       model,
-      schema: recallGradeSchema,
+      repairModel,
+      providerType: providerCfg.providerType,
+      schema: rewriteCardSchema,
       expectedType: "object",
-      temperature: 0.15,
-      maxOutputTokens: 600,
-      prompt: `Evaluate the learner's typed Active Recall attempt in ${lang} against the reference flashcard answer, and recommend the best FSRS rating:
-- "easy" (score 0.95–1.0): Completely accurate, crisp, and thorough.
+      temperature: 0.35,
+      maxOutputTokens: 800,
+      abortSignal: req.signal,
+      prompt: `This flashcard is a "leech" — the learner has forgotten it multiple times. Rewrite it in ${lang} so it is crisp, atomic (tests ONE clear idea), unambiguous, and much easier to remember.
+Include a concise memorable analogy/mnemonic appended to the back if helpful.
+Use "qa" or "cloze" (with {{c1::term}} syntax) — whichever fits best.
+${profilePrompt}
+Return ONLY valid JSON: {"front": "...", "back": "...", "cardType": "qa", "mnemonic": "..."}
+
+ORIGINAL HARD CARD FRONT:
+${parsed.front}
+
+ORIGINAL HARD CARD BACK:
+${fullAnswer}`,
+    });
+
+    const cleanFront = data.front.trim();
+    const cleanBack = data.mnemonic
+      ? `${data.back.trim()}\n\n> 💡 ${data.mnemonic.trim()}`
+      : data.back.trim();
+
+    return NextResponse.json({
+      action: "rewrite_leech",
+      front: cleanFront,
+      back: cleanBack,
+      cardType: hasClozeSyntax(cleanFront) ? "cloze" : "qa",
+    });
+  }
+
+  if (parsed.action === "distill_mistake") {
+    const { data } = await generateStructuredJson({
+      model,
+      repairModel,
+      providerType: providerCfg.providerType,
+      schema: rewriteCardSchema,
+      expectedType: "object",
+      temperature: 0.3,
+      maxOutputTokens: 700,
+      abortSignal: req.signal,
+      prompt: `Convert this missed quiz question into ONE standalone, atomic Active Recall flashcard in ${lang}.
+Strict rules:
+- NEVER copy multiple-choice phrasing like "Which of the following..." or "Select the correct option...".
+- Rewrite the front as a direct, self-contained conceptual question (or Cloze with {{c1::...}}) targeting the core misconception.
+- Make the back concise, crystal clear, and grounded in the explanation.
+${profilePrompt}
+Return ONLY valid JSON: {"front": "...", "back": "...", "cardType": "qa"}
+
+MISSED QUIZ QUESTION:
+${parsed.front}
+
+LEARNER'S WRONG ANSWER:
+${parsed.userAnswer || "(blank)"}
+
+REFERENCE ANSWER & EXPLANATION:
+${parsed.back}`,
+    });
+
+    const cleanFront = data.front.trim();
+    return NextResponse.json({
+      action: "distill_mistake",
+      front: cleanFront,
+      back: data.back.trim(),
+      cardType: hasClozeSyntax(cleanFront) ? "cloze" : "qa",
+    });
+  }
+
+  // action === "grade_recall"
+  const { data } = await generateStructuredJson({
+    model,
+    repairModel,
+    providerType: providerCfg.providerType,
+    schema: recallGradeSchema,
+    expectedType: "object",
+    temperature: 0.15,
+    maxOutputTokens: 600,
+    abortSignal: req.signal,
+    prompt: `Evaluate the learner's typed Active Recall attempt in ${lang} against the reference flashcard answer, and recommend the best FSRS rating:
+- "easy" (score 0.95–1.0): Completely accurate, crisp, and thorough (ONLY if hintUsed is false).
 - "good" (score 0.75–0.94): Correct core meaning even if worded differently or minor detail omitted.
 - "hard" (score 0.4–0.74): Partially recalled, vague, or missed an important condition/keyword.
 - "again" (score 0–0.39): Incorrect, blank, or missed the core concept.
+${parsed.hintUsed ? "NOTE: The learner used an AI hint before answering — do NOT rate 'easy'; cap at 'hard' or 'good'." : ""}
 ${profilePrompt}
 Return ONLY valid JSON: {"score": 0.85, "suggestedRating": "good", "feedback": "Brief constructive feedback highlighting what was nailed and what was missed."}
 
@@ -112,18 +223,15 @@ REFERENCE ANSWER:
 ${fullAnswer}
 
 LEARNER'S TYPED RECALL:
-${parsed.userAnswer || "(empty)"}`,
-    });
+${parsed.userAnswer}`,
+  });
 
-    return NextResponse.json({
-      action: "grade_recall",
-      score: data.score,
-      suggestedRating: data.suggestedRating,
-      feedback: data.feedback,
-    });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Flashcard AI assist failed";
-    return NextResponse.json({ error: message }, { status: 400 });
-  }
-}
+  const calibratedRating = calibrateSuggestedRating(data.score, parsed.hintUsed);
+
+  return NextResponse.json({
+    action: "grade_recall",
+    score: data.score,
+    suggestedRating: calibratedRating,
+    feedback: data.feedback,
+  });
+});

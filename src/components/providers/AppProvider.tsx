@@ -7,6 +7,7 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  useRef,
 } from "react";
 import { translations, type Locale, type TranslationKey } from "@/lib/i18n/translations";
 
@@ -41,8 +42,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>("light");
   const [locale, setLocaleState] = useState<Locale>("vi");
   const [typography, setTypographyState] = useState<ReaderTypography>(DEFAULT_TYPOGRAPHY);
+  const userChangedThemeRef = useRef(false);
+  const userChangedLocaleRef = useRef(false);
 
   useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    let cancelled = false;
     let hasSavedTheme = false;
     let hasSavedLocale = false;
     try {
@@ -61,7 +69,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLocaleState(savedLocale);
       }
       if (savedTypo) {
-        setTypographyState({ ...DEFAULT_TYPOGRAPHY, ...JSON.parse(savedTypo) });
+        try {
+          const parsed = JSON.parse(savedTypo);
+          if (parsed && typeof parsed === "object") {
+            setTypographyState({ ...DEFAULT_TYPOGRAPHY, ...parsed });
+          }
+        } catch {
+          // Ignore malformed typography JSON without resetting theme/locale
+        }
       }
     } catch {
       document.documentElement.setAttribute("data-theme", "light");
@@ -72,20 +87,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       fetch("/api/settings/app")
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (!data?.settings) return;
-          if (!hasSavedTheme && data.settings.theme) {
-            setThemeState(data.settings.theme);
-            document.documentElement.setAttribute("data-theme", data.settings.theme);
+          if (cancelled || !data?.settings) return;
+          const serverTheme = data.settings.theme;
+          if (
+            !hasSavedTheme &&
+            !userChangedThemeRef.current &&
+            (serverTheme === "light" ||
+              serverTheme === "dark" ||
+              serverTheme === "sepia")
+          ) {
+            setThemeState(serverTheme);
+            document.documentElement.setAttribute("data-theme", serverTheme);
+            try {
+              localStorage.setItem("pw_theme", serverTheme);
+            } catch {
+              // ignore
+            }
           }
-          if (!hasSavedLocale && data.settings.locale) {
-            setLocaleState(data.settings.locale);
+          const serverLocale = data.settings.locale;
+          if (
+            !hasSavedLocale &&
+            !userChangedLocaleRef.current &&
+            (serverLocale === "vi" || serverLocale === "en")
+          ) {
+            setLocaleState(serverLocale);
+            try {
+              localStorage.setItem("pw_locale", serverLocale);
+            } catch {
+              // ignore
+            }
           }
         })
         .catch(() => {});
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const setTheme = useCallback((next: ThemeMode) => {
+    userChangedThemeRef.current = true;
     setThemeState(next);
     document.documentElement.setAttribute("data-theme", next);
     try {
@@ -101,6 +143,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setLocale = useCallback((next: Locale) => {
+    userChangedLocaleRef.current = true;
     setLocaleState(next);
     try {
       localStorage.setItem("pw_locale", next);
@@ -157,4 +200,8 @@ export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error("useApp must be used inside AppProvider");
   return ctx;
+}
+
+export function useOptionalApp() {
+  return useContext(AppContext);
 }

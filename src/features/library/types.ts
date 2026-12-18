@@ -1,3 +1,4 @@
+import type { CardLimits } from "@/contracts/card-limits";
 export interface LibraryDoc {
   id: string;
   title: string;
@@ -22,6 +23,8 @@ export interface LibraryStats {
   totalHighlights: number;
   totalFlashcards: number;
   dueFlashcards: number;
+  cardLimits?: CardLimits;
+  waitingFlashcards?: number;
   todaySeconds: number;
   dailyGoalMinutes: number;
   streakDays: number;

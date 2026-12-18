@@ -15,11 +15,14 @@ const eslintConfig = [
     ignores: [
       "node_modules/**",
       ".next/**",
+      ".next-dev/**",
+      "data/**",
       "out/**",
       "build/**",
       "next-env.d.ts",
       "public/pdf.worker.min.mjs",
       "public/**/*.min.mjs",
+      "extensions/**",
     ],
   },
   {

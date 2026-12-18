@@ -2,15 +2,13 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { computeDocumentMastery } from "@/lib/learning/mastery";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
-export async function GET(req: Request) {
+export const GET = withApiHandler(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const documentId = searchParams.get("documentId");
   if (!documentId) {
-    return NextResponse.json(
-      { error: "documentId required" },
-      { status: 400 }
-    );
+    throw new ApiError(400, "documentId required");
   }
 
   const db = getDb();
@@ -20,9 +18,9 @@ export async function GET(req: Request) {
     .where(eq(schema.documents.id, documentId))
     .get();
   if (!doc) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    throw new ApiError(404, "Document not found");
   }
 
   const report = computeDocumentMastery(documentId);
   return NextResponse.json({ mastery: report });
-}
+});

@@ -17,7 +17,8 @@ export const flashcards = sqliteTable(
     highlightId: text("highlight_id"),
     front: text("front").notNull(),
     back: text("back").notNull(),
-    cardType: text("card_type").default("qa").notNull(), // qa | cloze
+    cardType: text("card_type").default("qa").notNull(), // qa | cloze | image_occlusion
+    occlusionJson: text("occlusion_json"), // JSON payload for ImageOcclusionData
     unitIndex: integer("unit_index").default(1).notNull(),
     unitLabel: text("unit_label").default("").notNull(),
     // FSRS state fields
@@ -30,11 +31,45 @@ export const flashcards = sqliteTable(
     state: integer("state").default(0).notNull(), // 0=New, 1=Learning, 2=Review, 3=Relearning
     dueAt: integer("due_at").notNull(),
     lastReviewAt: integer("last_review_at"),
+    siblingGroupId: text("sibling_group_id"),
+    buriedUntil: integer("buried_until"),
+    isSuspended: integer("is_suspended").default(0).notNull(),
+    isLeech: integer("is_leech").default(0).notNull(),
+    sourceQuizAttemptId: text("source_quiz_attempt_id"),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [
     index("idx_flashcards_doc").on(table.documentId),
     index("idx_flashcards_due").on(table.dueAt),
+    index("idx_flashcards_doc_due").on(table.documentId, table.dueAt),
+    index("idx_flashcards_sibling").on(table.siblingGroupId),
+  ]
+);
+
+export const flashcardReviews = sqliteTable(
+  "flashcard_reviews",
+  {
+    id: text("id").primaryKey(),
+    flashcardId: text("flashcard_id")
+      .notNull()
+      .references(() => flashcards.id, { onDelete: "cascade" }),
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    rating: text("rating").notNull(), // again | hard | good | easy
+    stateBefore: integer("state_before").notNull(),
+    stateAfter: integer("state_after").notNull(),
+    stabilityAfter: real("stability_after").notNull(),
+    difficultyAfter: real("difficulty_after").notNull(),
+    scheduledDays: integer("scheduled_days").notNull(),
+    hintUsed: integer("hint_used").default(0).notNull(),
+    recallScore: real("recall_score"),
+    reviewedAt: integer("reviewed_at").notNull(),
+    previousStateJson: text("previous_state_json"),
+  },
+  (table) => [
+    index("idx_flashcard_reviews_card").on(table.flashcardId, table.reviewedAt),
+    index("idx_flashcard_reviews_doc").on(table.documentId, table.reviewedAt),
   ]
 );
 
@@ -66,7 +101,10 @@ export const quizAttempts = sqliteTable(
     maxScore: real("max_score").notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (table) => [index("idx_quiz_attempts_quiz").on(table.quizId)]
+  (table) => [
+    index("idx_quiz_attempts_quiz").on(table.quizId),
+    index("idx_quiz_attempts_quiz_created").on(table.quizId, table.createdAt),
+  ]
 );
 
 export const summaries = sqliteTable(

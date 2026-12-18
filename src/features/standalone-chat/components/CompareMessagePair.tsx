@@ -1,0 +1,251 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { RichMarkdown } from "@/components/shared/RichMarkdown";
+import {
+  ChatActionCard,
+  CodeExecutionBlock,
+  ReasoningBlock,
+  ToolTraceBlock,
+  WebSourcesBar,
+  type ChatCodeExecutionPart,
+  type ChatMessageItem,
+  type ChatReasoningPart,
+  type ChatSourcesPart,
+  type ChatToolInvocationPart,
+} from "@/features/chat";
+
+interface CompareMessagePairProps {
+  activeMessageId: string;
+  siblings: ChatMessageItem[];
+  streaming: boolean;
+  locale: "vi" | "en";
+  documentId?: string | null;
+  ttsSupported: boolean;
+  speakingId: string | null;
+  onToggleSpeak: (id: string, text: string) => void;
+  onSelectWinner: (messageId: string) => void;
+}
+
+export const CompareMessagePair = React.memo(function CompareMessagePair({
+  activeMessageId,
+  siblings,
+  streaming,
+  locale,
+  documentId,
+  ttsSupported,
+  speakingId,
+  onToggleSpeak,
+  onSelectWinner,
+}: CompareMessagePairProps) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 w-full">
+      {siblings.slice(0, 2).map((item, idx) => {
+        const isSelected = item.id === activeMessageId;
+        const slot = item.meta?.compareSlot ?? (idx === 0 ? "A" : "B");
+        const parts = item.parts ?? [];
+        const reasoning = parts.filter(
+          (p): p is ChatReasoningPart => p.type === "reasoning"
+        );
+        const tools = parts.filter(
+          (p): p is ChatToolInvocationPart => p.type === "tool-invocation"
+        );
+        const codeExecs = parts.filter(
+          (p): p is ChatCodeExecutionPart => p.type === "code-execution"
+        );
+        const sources = parts.filter(
+          (p): p is ChatSourcesPart => p.type === "sources"
+        );
+
+        return (
+          <div
+            key={item.id}
+            className="flex flex-col rounded-2xl border p-3.5 transition-colors"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: isSelected
+                ? "var(--accent)"
+                : "var(--border-subtle)",
+            }}
+          >
+            {/* Header */}
+            <div
+              className="flex items-center justify-between gap-2 pb-2 mb-2 border-b"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                  style={{
+                    backgroundColor: isSelected
+                      ? "var(--accent)"
+                      : "var(--bg-secondary)",
+                    color: isSelected
+                      ? "var(--accent-foreground)"
+                      : "var(--text-secondary)",
+                  }}
+                >
+                  {slot}
+                </span>
+                <span className="text-xs font-semibold truncate">
+                  {item.meta?.providerName || "Model"} ·{" "}
+                  <span className="font-mono font-normal opacity-80">
+                    {item.meta?.model || ""}
+                  </span>
+                </span>
+              </div>
+
+              {!streaming && (
+                <button
+                  type="button"
+                  onClick={() => onSelectWinner(item.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors shrink-0"
+                  style={{
+                    backgroundColor: isSelected
+                      ? "var(--accent-soft)"
+                      : "var(--bg-primary)",
+                    borderColor: isSelected
+                      ? "var(--accent)"
+                      : "var(--border-subtle)",
+                    color: isSelected
+                      ? "var(--accent)"
+                      : "var(--text-secondary)",
+                  }}
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>
+                    {isSelected
+                      ? locale === "vi"
+                        ? "Đang chọn"
+                        : "Selected"
+                      : locale === "vi"
+                        ? "Chọn để tiếp tục"
+                        : "Pick to continue"}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 text-sm space-y-2 min-w-0">
+              {reasoning.map((r, i) => (
+                <ReasoningBlock
+                  key={i}
+                  text={r.text}
+                  durationMs={r.durationMs}
+                  isStreaming={streaming}
+                  hasAnswerText={Boolean(item.content)}
+                  locale={locale}
+                />
+              ))}
+              {tools.length > 0 && (
+                <ToolTraceBlock tools={tools} locale={locale} />
+              )}
+              {codeExecs.map((c) => (
+                <CodeExecutionBlock key={c.id} part={c} locale={locale} />
+              ))}
+
+              {item.content ? (
+                <div className="chat-prose text-[14px] leading-[1.68]">
+                  <RichMarkdown content={item.content} />
+                </div>
+              ) : streaming ? (
+                <div
+                  className="flex items-center gap-2.5 py-4 text-xs"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span
+                    className="pw-thinking-dot inline-block h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  />
+                  <span>
+                    {locale === "vi" ? "Đang tạo câu trả lời..." : "Generating..."}
+                  </span>
+                </div>
+              ) : null}
+
+              {parts.map((part) => part.type === "action-card" && (
+                <ChatActionCard
+                  key={part.id}
+                  part={part}
+                  locale={locale}
+                  messageId={item.id}
+                  documentId={documentId ?? undefined}
+                  streaming={streaming}
+                />
+              ))}
+              {sources.map((s, i) => (
+                <WebSourcesBar
+                  key={i}
+                  sources={s.sources}
+                  searchQueries={s.searchQueries}
+                  locale={locale}
+                />
+              ))}
+            </div>
+
+            {/* Footer */}
+            <div
+              className="mt-3 pt-2 border-t flex items-center justify-between gap-2 text-[10.5px]"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
+              }}
+            >
+              <div className="flex items-center gap-2 font-mono">
+                {item.meta?.durationMs ? (
+                  <span>{(item.meta.durationMs / 1000).toFixed(1)}s</span>
+                ) : null}
+                {item.meta?.totalTokens ? (
+                  <span>{item.meta.totalTokens.toLocaleString()} tok</span>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(item.content).catch(() => {});
+                    setCopiedId(item.id);
+                    setTimeout(() => setCopiedId(null), 1500);
+                  }}
+                  className="p-1 rounded cursor-pointer hover:opacity-80"
+                  title="Copy"
+                >
+                  {copiedId === item.id ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+                {ttsSupported && item.content && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleSpeak(item.id, item.content)}
+                    className="p-1 rounded cursor-pointer hover:opacity-80"
+                    title={locale === "vi" ? "Đọc to" : "Read aloud"}
+                  >
+                    {speakingId === item.id ? (
+                      <VolumeX className="h-3 w-3" />
+                    ) : (
+                      <Volume2 className="h-3 w-3" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+});

@@ -10,11 +10,14 @@ export const GET = withApiHandler(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const result = listNotesAndHighlights({
     documentId: searchParams.get("documentId"),
+    folderId: searchParams.get("folderId"),
+    standaloneOnly: searchParams.get("standaloneOnly") === "true",
     q: searchParams.get("q") || "",
     category: searchParams.get("category") || "all",
     tag: searchParams.get("tag") || "",
     pinnedOnly: searchParams.get("pinnedOnly") === "true",
     includeHighlights: searchParams.get("includeHighlights") === "true",
+    includeVaultMeta: searchParams.get("includeVaultMeta") === "true",
   });
   return NextResponse.json(result);
 });

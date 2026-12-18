@@ -3,17 +3,20 @@ import type { QuizQuestion } from "./schemas";
 
 export type { QuizQuestion };
 
+export interface QuizQuestionResult {
+  questionId: string;
+  isCorrect: boolean;
+  score: number;
+  feedback: string;
+  gradingStatus?: "graded" | "failed";
+}
+
 export interface QuizAttempt {
   id: string;
   score: number;
   maxScore: number;
   answers: Record<string, string>;
-  results: Array<{
-    questionId: string;
-    isCorrect: boolean;
-    score: number;
-    feedback: string;
-  }>;
+  results: QuizQuestionResult[];
 }
 
 export interface QuizItem {
@@ -31,5 +34,6 @@ export interface QuizExternalTrigger {
   endUnit?: number;
   bloomLevel?: BloomLevel;
   autoGenerate?: boolean;
+  remedial?: boolean;
   nonce: number;
 }

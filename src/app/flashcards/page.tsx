@@ -1,137 +1,141 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import Link from "next/link";
 import {
   Layers,
-  RotateCw,
-  CheckCircle2,
   Download,
-  BookOpen,
   Loader2,
   Trash2,
-  Lightbulb,
-  Brain,
   AlertCircle,
+  Smartphone,
 } from "lucide-react";
 import { TopNav } from "@/components/layout/TopNav";
+import { useStudyTime } from "@/shared/useStudyTime";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
+import { formatClozeBack, hasClozeSyntax } from "@/lib/learning/cloze";
 import {
-  formatClozeBack,
-  formatClozeFront,
-  hasClozeSyntax,
-} from "@/lib/learning/cloze";
-import type { FlashcardItem } from "@/components/studio/FlashcardsPanel";
-import type { FsrsRatingKey } from "@/lib/learning/fsrs";
+  FlashcardReviewSession,
+  ImageOcclusionView,
+  useFlashcardReview,
+  useCardQueue,
+  type FlashcardItem,
+} from "@/features/flashcards";
 
 export default function GlobalFlashcardsPage() {
   const { t, locale } = useApp();
-  const [cards, setCards] = useState<FlashcardItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [flipped, setFlipped] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [typedRecall, setTypedRecall] = useState("");
-  const [assistLoading, setAssistLoading] = useState<
-    "hint" | "grade_recall" | null
-  >(null);
-  const [aiHint, setAiHint] = useState<{
-    hint: string;
-    mnemonic: string;
-  } | null>(null);
-  const [recallEval, setRecallEval] = useState<{
-    score: number;
-    suggestedRating: FsrsRatingKey;
-    feedback: string;
-  } | null>(null);
+  const { cards, setCards, loading, loadCards, dailyStats, loadError,
+    moreNew, moreReview, nextReviewAt } = useCardQueue();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const loadCards = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/flashcards");
-      if (res.ok) {
-        const data = await res.json();
-        setCards(data.flashcards || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCards();
-  }, [loadCards]);
-
-  const dueCards = cards.filter((c) => c.isDue);
-  const currentCard = dueCards[0] || null;
-  const isCloze =
-    currentCard &&
-    (currentCard.cardType === "cloze" || hasClozeSyntax(currentCard.front));
-
-  const resetAssist = () => {
-    setTypedRecall("");
-    setAiHint(null);
-    setRecallEval(null);
-    setErrorMsg(null);
-  };
-
-  const handleRate = async (rating: FsrsRatingKey) => {
-    if (!currentCard || submitting) return;
-    setSubmitting(true);
-    try {
-      await fetch(`/api/flashcards/${currentCard.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating }),
-      });
-      setFlipped(false);
-      resetAssist();
-      await loadCards();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleAiAssist = async (action: "hint" | "grade_recall") => {
-    if (!currentCard) return;
-    setAssistLoading(action);
+  const handleUnburyAll = useCallback(async () => {
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/flashcards/assist", {
+      const res = await fetch("/api/flashcards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          front: currentCard.front,
-          back: currentCard.back,
-          cardType: isCloze ? "cloze" : "qa",
-          userAnswer: typedRecall,
-          locale,
-        }),
+        body: JSON.stringify({ action: "unbury-all" }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "AI assist failed");
-      if (action === "hint") {
-        setAiHint({ hint: data.hint || "", mnemonic: data.mnemonic || "" });
-      } else {
-        setRecallEval({
-          score: data.score ?? 0,
-          suggestedRating: data.suggestedRating || "good",
-          feedback: data.feedback || "",
-        });
-        setFlipped(true);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(
+          d.error ||
+            (locale === "vi"
+              ? "Không thể mở lại các thẻ tạm ẩn."
+              : "Failed to unbury cards.")
+        );
       }
+      await loadCards();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "AI assist failed");
-    } finally {
-      setAssistLoading(null);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : locale === "vi"
+            ? "Không thể mở lại các thẻ tạm ẩn."
+            : "Failed to unbury cards."
+      );
+    }
+  }, [loadCards, locale]);
+
+  const review = useFlashcardReview({
+    cards,
+    setCards,
+    active: !loading,
+    locale,
+    onReload: loadCards,
+    onError: setErrorMsg,
+  });
+
+  useStudyTime(review.activeCard?.documentId);
+
+  const handleToggleSuspend = async (card: FlashcardItem) => {
+    const prev = cards;
+    const nextVal = !card.isSuspended;
+    setErrorMsg(null);
+    setCards((list) =>
+      list.map((x) =>
+        x.id === card.id
+          ? {
+              ...x,
+              isSuspended: nextVal,
+              isDue: nextVal ? false : x.dueAt <= Date.now() && !x.isBuried,
+            }
+          : x
+      )
+    );
+    try {
+      const res = await fetch(`/api/flashcards/${card.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isSuspended: nextVal }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(
+          d.error ||
+            (locale === "vi"
+              ? "Không thể cập nhật trạng thái thẻ."
+              : "Failed to update card status.")
+        );
+      }
+      await loadCards();
+    } catch (err) {
+      setCards(prev);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : locale === "vi"
+            ? "Không thể cập nhật trạng thái thẻ."
+            : "Failed to update card status."
+      );
     }
   };
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/flashcards/${id}`, { method: "DELETE" });
-    await loadCards();
+    const prev = cards;
+    setErrorMsg(null);
+    setCards((c) => c.filter((x) => x.id !== id));
+    try {
+      const res = await fetch(`/api/flashcards/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(
+          d.error ||
+            (locale === "vi" ? "Không thể xóa thẻ." : "Failed to delete card.")
+        );
+      }
+      await loadCards();
+    } catch (err) {
+      setCards(prev);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : locale === "vi"
+            ? "Không thể xóa thẻ."
+            : "Failed to delete card."
+      );
+    }
   };
 
   return (
@@ -145,25 +149,58 @@ export default function GlobalFlashcardsPage() {
               <span>{t("navFlashcards")} (FSRS + AI Active Recall)</span>
             </h1>
             <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-              {dueCards.length} {t("dueCount")} · {cards.length} {t("cardsCount")}
+              {review.dueCount} {t("dueCount")} · {cards.length} {t("cardsCount")}
+              {dailyStats
+                ? locale === "vi"
+                  ? ` · Hôm nay: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} mới, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} ôn`
+                  : ` · Today: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} new, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} rev`
+                : ""}
             </p>
           </div>
 
-          <a
-            href="/api/export?format=anki"
-            download
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium hover:opacity-80"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <Download className="h-4 w-4" />
-            <span>{t("exportAnki")}</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/flashcards/review"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold hover:opacity-90"
+              style={{
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-foreground)",
+              }}
+            >
+              <Smartphone className="h-4 w-4" />
+              <span>
+                {locale === "vi" ? "Ôn nhanh 1 tay" : "Focus / Mobile Review"}
+              </span>
+            </Link>
+            <a
+              href="/api/export?format=apkg"
+              download
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:opacity-80"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+            >
+              <Download className="h-4 w-4" />
+              <span>{t("exportAnkiApkg")}</span>
+            </a>
+            <a
+              href="/api/export?format=anki"
+              download
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium hover:opacity-80"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <Download className="h-4 w-4" />
+              <span>{t("exportAnki")}</span>
+            </a>
+          </div>
         </div>
 
-        {errorMsg && (
+        {(loadError || errorMsg) && (
           <div
             className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs"
             style={{
@@ -172,301 +209,156 @@ export default function GlobalFlashcardsPage() {
             }}
           >
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
+            <span>{loadError || errorMsg}</span>
           </div>
         )}
 
-        {/* Review Deck */}
-        <section
-          className="rounded-2xl border p-6 sm:p-8"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
+        {/* Shared FSRS Review Session */}
+        <section>
           {loading ? (
-            <div className="py-12 flex justify-center">
+            <div
+              className="rounded-2xl border py-12 flex justify-center"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
-          ) : currentCard ? (
-            <div className="space-y-6">
-              <div
-                className="flex items-center justify-between text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <Link
-                  href={`/reader/${currentCard.documentId}`}
-                  className="inline-flex items-center gap-1.5 font-medium hover:underline"
-                  style={{ color: "var(--accent)" }}
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span>
-                    {currentCard.documentTitle} · {currentCard.unitLabel}
-                  </span>
-                </Link>
-                <span>
-                  {isCloze ? "Cloze · " : ""}
-                  {dueCards.length} {t("dueCount")}
-                </span>
-              </div>
-
-              <div className="min-h-[150px] flex flex-col justify-center space-y-5 py-2">
-                <div className="text-lg font-semibold leading-snug">
-                  <NoteMarkdown
-                    content={
-                      isCloze
-                        ? flipped
-                          ? formatClozeBack(currentCard.front)
-                          : formatClozeFront(currentCard.front)
-                        : currentCard.front
-                    }
-                  />
-                </div>
-
-                {aiHint && (
-                  <div
-                    className="rounded-xl border p-3 text-xs space-y-1"
-                    style={{
-                      backgroundColor: "var(--bg-secondary)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                  >
-                    <div
-                      className="font-semibold flex items-center gap-1.5"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      <Lightbulb className="h-3.5 w-3.5" />
-                      <span>
-                        {locale === "vi" ? "Gợi ý & Mẹo nhớ AI" : "AI Hint & Mnemonic"}
-                      </span>
-                    </div>
-                    <p>{aiHint.hint}</p>
-                    {aiHint.mnemonic && (
-                      <p
-                        className="italic"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        💡 {aiHint.mnemonic}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {flipped && (
-                  <div
-                    className="border-t pt-5 text-base leading-relaxed"
-                    style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    <NoteMarkdown content={currentCard.back} />
-                  </div>
-                )}
-
-                {recallEval && (
-                  <div
-                    className="rounded-xl border p-3 text-xs space-y-1"
-                    style={{
-                      backgroundColor:
-                        recallEval.score >= 0.7
-                          ? "var(--accent-soft)"
-                          : "var(--danger-soft)",
-                      borderColor:
-                        recallEval.score >= 0.7
-                          ? "var(--accent)"
-                          : "var(--danger)",
-                    }}
-                  >
-                    <div className="flex items-center justify-between font-semibold">
-                      <span className="flex items-center gap-1.5">
-                        <Brain className="h-3.5 w-3.5" />
-                        <span>
-                          AI Recall ({Math.round(recallEval.score * 100)}%)
-                        </span>
-                      </span>
-                      <span className="uppercase">
-                        {locale === "vi" ? "Gợi ý: " : "Suggested: "}
-                        {recallEval.suggestedRating}
-                      </span>
-                    </div>
-                    <p>{recallEval.feedback}</p>
-                  </div>
-                )}
-              </div>
-
-              {!flipped ? (
-                <div className="space-y-3">
-                  <textarea
-                    rows={2}
-                    value={typedRecall}
-                    onChange={(e) => setTypedRecall(e.target.value)}
-                    placeholder={
-                      locale === "vi"
-                        ? "(Tùy chọn) Gõ nhanh câu trả lời bạn nhớ để AI chấm & gợi ý mức FSRS..."
-                        : "(Optional) Type your recalled answer for AI grading & FSRS suggestion..."
-                    }
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-primary)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={assistLoading !== null}
-                      onClick={() => handleAiAssist("hint")}
-                      className="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-medium cursor-pointer disabled:opacity-50"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      {assistLoading === "hint" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Lightbulb className="h-4 w-4" />
-                      )}
-                      <span>{locale === "vi" ? "Gợi ý / Mẹo nhớ AI" : "AI Hint"}</span>
-                    </button>
-
-                    {typedRecall.trim() && (
-                      <button
-                        type="button"
-                        disabled={assistLoading !== null}
-                        onClick={() => handleAiAssist("grade_recall")}
-                        className="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold cursor-pointer disabled:opacity-50"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          borderColor: "var(--accent)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {assistLoading === "grade_recall" ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Brain className="h-4 w-4" />
-                        )}
-                        <span>{locale === "vi" ? "AI Chấm Active Recall" : "AI Grade Recall"}</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setFlipped(true)}
-                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl py-2.5 px-4 text-sm font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: "var(--accent)",
-                        color: "var(--accent-foreground)",
-                      }}
-                    >
-                      <RotateCw className="h-4 w-4" />
-                      <span>{t("showAnswer")}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-4 gap-3">
-                  {(
-                    [
-                      { key: "again", label: t("rateAgain"), color: "#dc2626" },
-                      { key: "hard", label: t("rateHard"), color: "#d97706" },
-                      { key: "good", label: t("rateGood"), color: "#16a34a" },
-                      { key: "easy", label: t("rateEasy"), color: "#2563eb" },
-                    ] as const
-                  ).map((btn) => {
-                    const recommended = recallEval?.suggestedRating === btn.key;
-                    return (
-                      <button
-                        key={btn.key}
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleRate(btn.key)}
-                        className="rounded-xl border py-3 px-2 text-center cursor-pointer transition-opacity hover:opacity-85"
-                        style={{
-                          borderColor: btn.color,
-                          borderWidth: recommended ? "2px" : "1px",
-                          color: btn.color,
-                          backgroundColor: recommended
-                            ? `color-mix(in srgb, ${btn.color} 12%, var(--bg-primary))`
-                            : "var(--bg-primary)",
-                        }}
-                      >
-                        <div className="text-sm font-bold">
-                          {recommended ? "★ " : ""}
-                          {btn.label}
-                        </div>
-                        <div className="text-xs opacity-80">
-                          {currentCard.nextIntervals?.[btn.key]}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           ) : (
-            <div className="py-12 text-center space-y-2">
-              <CheckCircle2
-                className="mx-auto h-10 w-10"
-                style={{ color: "var(--accent)" }}
-              />
-              <p className="text-base font-semibold">{t("allCaughtUp")}</p>
-            </div>
+            <FlashcardReviewSession
+              dueCount={review.dueCount}
+              card={review.activeCard}
+              dailyStats={dailyStats}
+              isRequeued={review.isActiveCardRequeued}
+              flipped={review.flipped}
+              submittingRating={review.submittingRating}
+              typedRecall={review.typedRecall}
+              assistLoading={review.assistLoading}
+              aiHint={review.aiHint}
+              recallEval={review.recallEval}
+              leechDraft={review.leechDraft}
+              canUndo={review.canUndo}
+              showDocumentLink
+              onTypedRecallChange={review.setTypedRecall}
+              onFlip={() => review.setFlipped(true)}
+              onRate={(rating) => void review.handleRate(rating)}
+              onUndo={() => void review.handleUndo()}
+              onAiAssist={(action) => void review.handleAiAssist(action)}
+              onSuspendCard={() => void review.handleSuspendActive()}
+              onRewriteLeech={() => void review.handleRewriteActiveLeech()}
+              onApplyLeechDraft={() => void review.handleApplyLeechDraft()}
+              onDismissLeechDraft={() => review.setLeechDraft(null)}
+              onStudyMoreNew={moreNew}
+            onStudyMoreReview={moreReview}
+            nextReviewAt={nextReviewAt}
+              onUnburyAll={() => void handleUnburyAll()}
+            />
           )}
         </section>
 
-        {/* All Cards Table */}
+        {/* All Cards List */}
         {cards.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-sm font-semibold">
-              All Cards ({cards.length})
+              {locale === "vi" ? "Tất cả thẻ nhớ" : "All Flashcards"} ({cards.length})
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {cards.map((c) => {
-                const cloze = c.cardType === "cloze" || hasClozeSyntax(c.front);
+              {cards.map((card) => {
+                const isCloze =
+                  card.cardType === "cloze" || hasClozeSyntax(card.front);
                 return (
                   <div
-                    key={c.id}
-                    className="rounded-xl border p-4 space-y-2"
+                    key={card.id}
+                    className="rounded-xl border p-3.5 space-y-2"
                     style={{
                       backgroundColor: "var(--bg-elevated)",
-                      borderColor: "var(--border-subtle)",
+                      borderColor: card.isDue
+                        ? "var(--accent)"
+                        : "var(--border-subtle)",
                     }}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="text-sm font-semibold leading-snug flex-1 min-w-0">
+                      <div className="flex-1 min-w-0 font-semibold text-sm space-y-1.5">
+                        {card.cardType === "image_occlusion" && card.occlusionData && (
+                          <ImageOcclusionView
+                            data={card.occlusionData}
+                            flipped={false}
+                            compact
+                          />
+                        )}
                         <NoteMarkdown
-                          content={cloze ? formatClozeBack(c.front) : c.front}
+                          content={
+                            isCloze ? formatClozeBack(card.front) : card.front
+                          }
                           compact
                         />
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleDelete(c.id)}
+                        onClick={() => void handleDelete(card.id)}
                         className="p-1 cursor-pointer shrink-0"
                         style={{ color: "var(--danger)" }}
+                        title={t("delete")}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                     <div
-                      className="line-clamp-3"
+                      className="text-xs"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      <NoteMarkdown content={c.back} compact />
+                      <NoteMarkdown content={card.back} compact />
                     </div>
                     <div
                       className="flex items-center justify-between pt-1 text-[11px]"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      <span className="truncate max-w-[200px]">
-                        {c.documentTitle}
-                      </span>
-                      <span>
-                        {c.isDue ? "Due" : `Reps: ${c.reps}`}
-                        {c.lapses > 0 ? ` · Lapses: ${c.lapses}` : ""}
+                      <Link
+                        href={`/reader/${card.documentId}?unit=${card.unitIndex}`}
+                        className="truncate hover:underline"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        {card.documentTitle} · {card.unitLabel}
+                      </Link>
+                      <span className="shrink-0 ml-2 flex items-center gap-1.5">
+                        {card.isLeech && (
+                          <span
+                            className="rounded px-1 py-0.5 text-[10px] font-bold"
+                            style={{
+                              backgroundColor: "rgba(217, 119, 6, 0.16)",
+                              color: "#b45309",
+                            }}
+                          >
+                            LEECH
+                          </span>
+                        )}
+                        {card.isSuspended && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSuspend(card)}
+                            className="rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer"
+                            style={{
+                              borderColor: "var(--border-subtle)",
+                              color: "var(--accent)",
+                            }}
+                          >
+                            {locale === "vi" ? "Mở lại" : "Unsuspend"}
+                          </button>
+                        )}
+                        {card.isBuried && !card.isSuspended && (
+                          <span className="text-[10px] opacity-75">
+                            {locale === "vi" ? "Ẩn hôm nay" : "Buried"}
+                          </span>
+                        )}
+                        <span>
+                          {card.isDue
+                            ? locale === "vi"
+                              ? "Đến hạn"
+                              : "Due"
+                            : `Reps: ${card.reps}`}
+                          {card.lapses > 0 ? ` · Lapses: ${card.lapses}` : ""}
+                        </span>
                       </span>
                     </div>
                   </div>

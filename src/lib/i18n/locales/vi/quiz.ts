@@ -1,4 +1,8 @@
 export const viQuiz = {
+  quizWaiting: "câu chờ chấm",
+  quizNoScore: "Chưa có điểm",
+  quizUnscored: "Chưa chấm được câu này. Câu trả lời đã lưu và chưa tính vào điểm. Kiểm tra cấu hình AI rồi chọn “Chấm lại AI”.",
+  quizRetryFailed: "Vẫn còn câu chưa chấm. Kiểm tra kết nối và cài đặt AI.",
   quizScopeNotes: "Từ ghi chú & highlight của tôi",
   quizGenerate: "Tạo bài Quiz bằng AI",
   quizCount: "Số câu hỏi",

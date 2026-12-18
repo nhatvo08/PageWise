@@ -2,13 +2,20 @@ import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import sanitizeHtml from "sanitize-html";
 import {
+  cleanHeadingTitle,
+  collectHtmlBlocks,
+  readBlockText,
+  isBoldStandaloneParagraph,
+  matchHeadingPattern,
+  smartSplitFlowBlocks,
+  type FlowBlock,
+} from "./section-detector";
+import {
   chunkSections,
   cleanFileTitle,
   normalizeWhitespace,
   type DocumentAdapter,
   type ParsedDocument,
-  type RenderedSection,
-  type TocItem,
 } from "./types";
 
 const SANITIZE_OPTS: sanitizeHtml.IOptions = {
@@ -17,7 +24,7 @@ const SANITIZE_OPTS: sanitizeHtml.IOptions = {
     "p", "br", "hr", "blockquote", "pre", "code",
     "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup",
     "table", "thead", "tbody", "tr", "th", "td",
-    "a", "img", "figure", "figcaption", "span", "div", "article", "section",
+    "a", "img", "figure", "figcaption", "span", "div", "article", "section", "main",
   ],
   allowedAttributes: {
     a: ["href", "title", "target", "rel"],
@@ -25,7 +32,20 @@ const SANITIZE_OPTS: sanitizeHtml.IOptions = {
     th: ["colspan", "rowspan"],
     td: ["colspan", "rowspan"],
   },
-  allowedSchemes: ["http", "https", "data"],
+  allowedSchemes: ["http", "https", "mailto"],
+  allowedSchemesByTag: {
+    img: ["http", "https", "data"],
+  },
+  transformTags: {
+    img: (tagName, attribs) => {
+      if (attribs.src && /^data:image\/svg\+xml/i.test(attribs.src.trim())) {
+        const rest = { ...attribs };
+        delete rest.src;
+        return { tagName, attribs: rest };
+      }
+      return { tagName, attribs };
+    },
+  },
 };
 
 export const htmlAdapter: DocumentAdapter = {
@@ -43,8 +63,27 @@ export const htmlAdapter: DocumentAdapter = {
     let author = "";
     let articleHtml = "";
 
+    // Compute cleaned primary semantic container (<article> or <main>) as a safety net
+    // against Readability aggressively pruning short sibling <section> blocks.
+    const primaryContainer =
+      document.querySelector("article") || document.querySelector("main");
+    let primaryContainerHtml = "";
+    let primaryContainerTextLen = 0;
+    let primaryContainerHeadingCount = 0;
+    if (primaryContainer) {
+      const cloned = primaryContainer.cloneNode(true) as Element;
+      for (const noise of Array.from(
+        cloned.querySelectorAll("nav, footer, aside, script, style, noscript")
+      )) {
+        noise.remove();
+      }
+      primaryContainerHtml = cloned.innerHTML || "";
+      primaryContainerTextLen = (cloned.textContent || "").replace(/\s+/g, " ").trim().length;
+      primaryContainerHeadingCount = cloned.querySelectorAll("h1, h2, h3, h4").length;
+    }
+
     try {
-      const reader = new Readability(document as unknown as Document);
+      const reader = new Readability(document.cloneNode(true) as unknown as Document);
       const parsed = reader.parse();
       if (parsed) {
         if (parsed.title) title = parsed.title.trim();
@@ -55,111 +94,119 @@ export const htmlAdapter: DocumentAdapter = {
       // Fallback to raw body
     }
 
+    if (articleHtml && primaryContainerHtml) {
+      const { document: rDoc } = parseHTML(`<div id="r">${articleHtml}</div>`);
+      const rRoot = rDoc.getElementById("r");
+      const rTextLen = (rRoot?.textContent || "").replace(/\s+/g, " ").trim().length;
+      const rHeadingCount = rRoot?.querySelectorAll("h1, h2, h3, h4").length || 0;
+      const droppedHeadings =
+        primaryContainerHeadingCount >= 2 &&
+        rHeadingCount < primaryContainerHeadingCount;
+      const droppedSubstantialBody =
+        primaryContainerTextLen > 120 && rTextLen < primaryContainerTextLen * 0.7;
+
+      if (droppedHeadings || droppedSubstantialBody) {
+        articleHtml = primaryContainerHtml;
+      }
+    }
+
     if (!articleHtml) {
       const titleTag = document.querySelector("title")?.textContent?.trim();
       if (titleTag) title = titleTag;
-      articleHtml = document.body?.innerHTML || rawHtml;
-    }
-
-    // Resolve relative URLs when imported from web
-    if (sourceUrl) {
-      try {
-        const base = new URL(sourceUrl);
-        articleHtml = articleHtml.replace(
-          /(src|href)="(\/[^"]+)"/g,
-          (_, attr, rel) => `${attr}="${new URL(rel, base).toString()}"`
-        );
-      } catch {
-        // ignore invalid base URL
-      }
+      articleHtml = primaryContainerHtml || document.body?.innerHTML || rawHtml;
     }
 
     const cleanHtml = sanitizeHtml(articleHtml, SANITIZE_OPTS);
     const { document: cleanDoc } = parseHTML(`<div id="root">${cleanHtml}</div>`);
     const root = cleanDoc.getElementById("root");
 
-    const toc: TocItem[] = [];
-    const sections: RenderedSection[] = [];
+    // Resolve web links on sanitized elements without rewriting text or local anchors.
+    if (sourceUrl && root) {
+      for (const el of Array.from(root.querySelectorAll("a[href], img[src]"))) {
+        const attr = el.tagName.toLowerCase() === "a" ? "href" : "src";
+        const rel = el.getAttribute(attr)?.trim();
+        if (!rel || /^(?:#|[a-z][a-z\d+.-]*:)/i.test(rel)) continue;
+        try {
+          const resolved = new URL(rel, sourceUrl);
+          if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+            el.setAttribute(attr, resolved.href);
+          }
+        } catch {
+          // Keep the sanitized attribute if the URL cannot be resolved.
+        }
+      }
+    }
+
+    const flowBlocks: FlowBlock[] = [];
 
     if (root) {
-      let currentHeading = title;
-      let htmlParts: string[] = [];
-      let textParts: string[] = [];
-      let unitIndex = 1;
+      const elements = collectHtmlBlocks(root);
 
-      const flush = () => {
-        const htmlBody = htmlParts.join("\n").trim();
-        const plainBody = normalizeWhitespace(textParts.join("\n\n"));
-        if (!htmlBody && sections.length > 0) return;
-        sections.push({
-          unitIndex,
-          unitLabel: `Mục ${unitIndex}`,
-          heading: currentHeading,
-          content: htmlBody || cleanHtml,
-          plainText: plainBody || normalizeWhitespace(root.textContent || ""),
-        });
-        unitIndex++;
-      };
-
-      for (const el of Array.from(root.children)) {
+      for (const el of elements) {
         const tag = el.tagName.toLowerCase();
-        const txt = (el.textContent || "").trim();
-        if (tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4") {
-          const headingText = txt;
-          if (htmlParts.length > 0) {
-            flush();
-            htmlParts = [];
-            textParts = [];
+        const text = readBlockText(el).replace(/\s+/g, " ").trim();
+        let heading: FlowBlock["heading"];
+
+        if (text) {
+          if (/^h[1-6]$/.test(tag)) {
+            const pat = matchHeadingPattern(text, { hasStrongVisual: true });
+            heading = {
+              title: cleanHeadingTitle(text),
+              rawLevel: Math.min(4, Number(tag.slice(1))),
+              source: "native",
+              pattern: pat.matched ? pat : undefined,
+            };
+          } else if (tag === "p" && text.length <= 125) {
+            const isBold = isBoldStandaloneParagraph(el);
+            const pat = matchHeadingPattern(text, {
+              hasStrongVisual: isBold,
+              allowAllCaps: isBold,
+            });
+            if (pat.matched && (isBold || pat.confidence >= 0.86)) {
+              heading = {
+                title: cleanHeadingTitle(text),
+                rawLevel: pat.rank,
+                source: "structure",
+                pattern: pat,
+              };
+            }
           }
-          currentHeading = headingText || `Mục ${unitIndex}`;
-          toc.push({
-            id: `html-sec-${unitIndex}`,
-            title: currentHeading,
-            unitIndex,
-            level: Math.min(3, Number(tag.slice(1))),
-          });
-        } else if (
-          toc.length === 0 &&
-          textParts.join(" ").length > 3500 &&
-          htmlParts.length > 0
-        ) {
-          flush();
-          htmlParts = [];
-          textParts = [];
-          currentHeading = `Mục ${unitIndex}`;
-          toc.push({
-            id: `html-sec-${unitIndex}`,
-            title: currentHeading,
-            unitIndex,
-            level: 1,
-          });
         }
-        htmlParts.push(el.outerHTML);
-        if (txt) textParts.push(txt);
-      }
 
-      if (htmlParts.length > 0 || sections.length === 0) {
-        flush();
+        flowBlocks.push({
+          html: el.outerHTML,
+          text,
+          heading,
+        });
       }
     }
 
-    if (sections.length === 0) {
-      const plain = normalizeWhitespace(cleanHtml.replace(/<[^>]+>/g, " "));
-      sections.push({
-        unitIndex: 1,
-        unitLabel: "Mục 1",
-        heading: title,
-        content: cleanHtml,
-        plainText: plain,
-      });
-    }
+    const split = smartSplitFlowBlocks({
+      blocks: flowBlocks,
+      fallbackTitle: title,
+      unitLabelPrefix: "Mục",
+      idPrefix: "html-sec",
+    });
+
+    const sections =
+      split.sections.length > 0
+        ? split.sections
+        : [
+            {
+              unitIndex: 1,
+              unitLabel: "Mục 1",
+              heading: title,
+              content: cleanHtml,
+              plainText: normalizeWhitespace(cleanHtml.replace(/<[^>]+>/g, " ")),
+            },
+          ];
 
     return {
       title,
       author,
       fileType: "html",
       totalUnits: sections.length,
-      toc,
+      toc: split.toc,
       sections,
       chunks: chunkSections(sections),
     };

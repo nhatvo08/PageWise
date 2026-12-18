@@ -1,5 +1,7 @@
 "use client";
 
+import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
+
 import Link from "next/link";
 import { BookOpen, Clock, Flame, Layers } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -107,6 +109,7 @@ export function LibraryStatsBar({ stats }: { stats: LibraryStats }) {
           </span>
         </div>
         <p className="text-[11px]" style={{ color: "var(--accent)" }}>
+          <CardLimitSummary limits={stats.cardLimits} />
           {t("reviewNow")} →
         </p>
       </Link>

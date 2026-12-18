@@ -39,6 +39,7 @@ interface SelectionQuickCardProps {
     unitIndex: number | null;
     sourceType: "ai_chat";
   }) => Promise<NoteItem | null>;
+  onFlashcardSaved?: () => void;
 }
 
 export function SelectionQuickCard({
@@ -48,11 +49,14 @@ export function SelectionQuickCard({
   onClose,
   onContinueInChat,
   onSaveToNote,
+  onFlashcardSaved,
 }: SelectionQuickCardProps) {
   const { t, locale } = useApp();
-  const [activeAction, setActiveAction] = useState<QuickCardAction>(
-    action || "explain"
-  );
+  const [tabOverride, setTabOverride] = useState<{
+    selection: TextSelectionInfo | null;
+    action: QuickCardAction | null;
+    tab: QuickCardAction;
+  } | null>(null);
   const [content, setContent] = useState("");
   const [cards, setCards] = useState<GeneratedQuickCard[]>([]);
   const [savedCardIndices, setSavedCardIndices] = useState<Set<number>>(
@@ -65,14 +69,25 @@ export function SelectionQuickCard({
   const [savedNote, setSavedNote] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  const rafRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (action) setActiveAction(action);
-  }, [action]);
+  // Derive active tab without mutating refs during render: manual tab selection
+  // applies only while the current (selection, action) pair remains active.
+  const effectiveAction: QuickCardAction =
+    tabOverride &&
+    tabOverride.selection === selection &&
+    tabOverride.action === action
+      ? tabOverride.tab
+      : action || "explain";
 
   const runQuickAction = useCallback(
     async (sel: TextSelectionInfo, act: QuickCardAction) => {
       abortRef.current?.abort();
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
       const ctrl = new AbortController();
       abortRef.current = ctrl;
 
@@ -105,27 +120,49 @@ export function SelectionQuickCard({
 
         if (act === "flashcard") {
           const data = await res.json();
-          setCards(data.cards || []);
+          if (abortRef.current === ctrl) {
+            setCards(data.cards || []);
+          }
         } else {
           const reader = res.body?.getReader();
           const decoder = new TextDecoder();
           let acc = "";
+          const flush = () => {
+            rafRef.current = null;
+            if (abortRef.current === ctrl) {
+              setContent(acc);
+            }
+          };
           if (reader) {
             while (true) {
               const { value, done } = await reader.read();
               if (done) break;
               acc += decoder.decode(value, { stream: true });
-              setContent(acc);
+              if (rafRef.current === null) {
+                rafRef.current = requestAnimationFrame(flush);
+              }
             }
+            const tail = decoder.decode();
+            if (tail) acc += tail;
+            if (rafRef.current !== null) {
+              cancelAnimationFrame(rafRef.current);
+              rafRef.current = null;
+            }
+            flush();
           }
         }
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
-        setErrorMsg(
-          err instanceof Error ? err.message : "Quick AI request failed"
-        );
+        if (abortRef.current === ctrl) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Quick AI request failed"
+          );
+        }
       } finally {
-        setLoading(false);
+        // Only clear loading spinner if this request is still the active one
+        if (abortRef.current === ctrl) {
+          setLoading(false);
+        }
       }
     },
     [documentId, locale]
@@ -133,29 +170,37 @@ export function SelectionQuickCard({
 
   useEffect(() => {
     if (!selection || !action) return;
-    runQuickAction(selection, activeAction);
+    void runQuickAction(selection, effectiveAction);
     return () => {
       abortRef.current?.abort();
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-  }, [selection, action, activeAction, runQuickAction]);
+  }, [selection, action, effectiveAction, runQuickAction]);
 
+  // Attach Escape listener ONLY while the Quick Card is open
   useEffect(() => {
+    if (!selection || !action) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [selection, action, onClose]);
 
   if (!selection || !action) return null;
 
-  // Smart viewport positioning near selection
   const cardWidth = 420;
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const left = Math.max(
     16,
-    Math.min(selection.rect.left + selection.rect.width / 2 - cardWidth / 2, vw - cardWidth - 16)
+    Math.min(
+      selection.rect.left + selection.rect.width / 2 - cardWidth / 2,
+      vw - cardWidth - 16
+    )
   );
   const preferBelow = selection.rect.top + selection.rect.height + 12;
   const top =
@@ -165,6 +210,7 @@ export function SelectionQuickCard({
 
   const handleSaveCard = async (card: GeneratedQuickCard, idx: number) => {
     setSavingCardIdx(idx);
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/flashcards", {
         method: "POST",
@@ -178,9 +224,16 @@ export function SelectionQuickCard({
           unitLabel: selection.unitLabel,
         }),
       });
-      if (res.ok) {
-        setSavedCardIndices((prev) => new Set(prev).add(idx));
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || "Failed to save flashcard");
       }
+      setSavedCardIndices((prev) => new Set(prev).add(idx));
+      onFlashcardSaved?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to save flashcard"
+      );
     } finally {
       setSavingCardIdx(null);
     }
@@ -196,7 +249,7 @@ export function SelectionQuickCard({
     };
     const md = `> ${selection.text.slice(0, 320)}${selection.text.length > 320 ? "..." : ""}\n\n${content}`;
     const created = await onSaveToNote({
-      title: `${actionNames[activeAction]} · ${selection.unitLabel}`,
+      title: `${actionNames[effectiveAction]} · ${selection.unitLabel}`,
       content: md,
       unitIndex: selection.unitIndex,
       sourceType: "ai_chat",
@@ -209,16 +262,20 @@ export function SelectionQuickCard({
 
   const handleCopy = () => {
     const text =
-      activeAction === "flashcard"
+      effectiveAction === "flashcard"
         ? cards.map((c) => `Q: ${c.front}\nA: ${c.back}`).join("\n\n")
         : content;
     if (!text) return;
-    navigator.clipboard.writeText(text);
+    navigator.clipboard?.writeText(text).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const tabs: Array<{ key: QuickCardAction; label: string; icon: typeof Sparkles }> = [
+  const tabs: Array<{
+    key: QuickCardAction;
+    label: string;
+    icon: typeof Sparkles;
+  }> = [
     { key: "explain", label: t("actionExplain"), icon: Sparkles },
     { key: "summarize", label: t("actionSummarize"), icon: FileText },
     { key: "translate", label: t("actionTranslate"), icon: Languages },
@@ -250,12 +307,14 @@ export function SelectionQuickCard({
         <div className="flex items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
-            const active = activeAction === tab.key;
+            const active = effectiveAction === tab.key;
             return (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveAction(tab.key)}
+                onClick={() =>
+                  setTabOverride({ selection, action, tab: tab.key })
+                }
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors"
                 style={{
                   backgroundColor: active ? "var(--accent-soft)" : "transparent",
@@ -287,7 +346,8 @@ export function SelectionQuickCard({
           color: "var(--text-muted)",
         }}
       >
-        “{selection.text}” · <span className="not-italic font-medium">{selection.unitLabel}</span>
+        “{selection.text}” ·{" "}
+        <span className="not-italic font-medium">{selection.unitLabel}</span>
       </div>
 
       {/* Body */}
@@ -303,10 +363,16 @@ export function SelectionQuickCard({
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
-        ) : activeAction === "flashcard" ? (
+        ) : effectiveAction === "flashcard" ? (
           loading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs" style={{ color: "var(--text-muted)" }}>
-              <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent)" }} />
+            <div
+              className="flex items-center justify-center gap-2 py-8 text-xs"
+              style={{ color: "var(--text-muted)" }}
+            >
+              <Loader2
+                className="h-4 w-4 animate-spin"
+                style={{ color: "var(--accent)" }}
+              />
               <span>{t("quickCardGenerating")}</span>
             </div>
           ) : (
@@ -319,7 +385,9 @@ export function SelectionQuickCard({
                     className="rounded-xl border p-2.5 space-y-1.5"
                     style={{
                       backgroundColor: "var(--bg-primary)",
-                      borderColor: isSaved ? "var(--accent)" : "var(--border-subtle)",
+                      borderColor: isSaved
+                        ? "var(--accent)"
+                        : "var(--border-subtle)",
                     }}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -356,10 +424,15 @@ export function SelectionQuickCard({
                         <span>{isSaved ? t("saved") : t("save")}</span>
                       </button>
                     </div>
-                    <p className="text-xs font-semibold">{card.front}</p>
-                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                      {card.back}
-                    </p>
+                    <div className="text-xs font-semibold">
+                      <RichMarkdown content={card.front} enableRichBlocks={false} bare />
+                    </div>
+                    <div
+                      className="text-xs"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      <RichMarkdown content={card.back} enableRichBlocks={false} bare />
+                    </div>
                   </div>
                 );
               })}
@@ -370,8 +443,14 @@ export function SelectionQuickCard({
             {content ? (
               <RichMarkdown content={content} enableRichBlocks={false} bare />
             ) : loading ? (
-              <div className="flex items-center gap-2 py-6 text-xs" style={{ color: "var(--text-muted)" }}>
-                <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--accent)" }} />
+              <div
+                className="flex items-center gap-2 py-6 text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <Loader2
+                  className="h-4 w-4 animate-spin"
+                  style={{ color: "var(--accent)" }}
+                />
                 <span>{t("quickCardGenerating")}</span>
               </div>
             ) : null}
@@ -399,22 +478,34 @@ export function SelectionQuickCard({
               color: "var(--text-secondary)",
             }}
           >
-            {copied ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
+            {copied ? (
+              <Check className="h-3 w-3 text-green-600" />
+            ) : (
+              <Copy className="h-3 w-3" />
+            )}
             <span>{copied ? t("copied") : "Copy"}</span>
           </button>
 
-          {onSaveToNote && activeAction !== "flashcard" && content && (
+          {onSaveToNote && effectiveAction !== "flashcard" && content && (
             <button
               type="button"
               onClick={handleSaveNote}
               className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer"
               style={{
-                backgroundColor: savedNote ? "var(--accent-soft)" : "var(--bg-elevated)",
-                borderColor: savedNote ? "var(--accent)" : "var(--border-subtle)",
+                backgroundColor: savedNote
+                  ? "var(--accent-soft)"
+                  : "var(--bg-elevated)",
+                borderColor: savedNote
+                  ? "var(--accent)"
+                  : "var(--border-subtle)",
                 color: savedNote ? "var(--accent)" : "var(--text-secondary)",
               }}
             >
-              {savedNote ? <Check className="h-3 w-3" /> : <StickyNote className="h-3 w-3" />}
+              {savedNote ? (
+                <Check className="h-3 w-3" />
+              ) : (
+                <StickyNote className="h-3 w-3" />
+              )}
               <span>{savedNote ? t("savedToNote") : t("saveToNote")}</span>
             </button>
           )}
@@ -423,10 +514,15 @@ export function SelectionQuickCard({
         <button
           type="button"
           onClick={() => {
+            const excerptContext = content.trim()
+              ? locale === "vi"
+                ? `\n\n(Mình vừa xem nhanh phần tóm lược/giải thích:\n${content.slice(0, 600)})`
+                : `\n\n(I just read this quick explanation:\n${content.slice(0, 600)})`
+              : "";
             const prompt =
               locale === "vi"
-                ? `Hãy đào sâu thêm về đoạn mình vừa chọn (${selection.unitLabel}) — đặc biệt là bản chất, mối liên hệ với phần còn lại của tài liệu và ví dụ thực tế.`
-                : `Let's explore the highlighted passage (${selection.unitLabel}) more deeply — its core mechanism, connections to the rest of the document, and practical examples.`;
+                ? `Hãy đào sâu thêm về đoạn mình vừa chọn (${selection.unitLabel}) — đặc biệt là bản chất, mối liên hệ với phần còn lại của tài liệu và ví dụ thực tế.${excerptContext}`
+                : `Let's explore the highlighted passage (${selection.unitLabel}) more deeply — its core mechanism, connections to the rest of the document, and practical examples.${excerptContext}`;
             onContinueInChat(selection, prompt);
             onClose();
           }}

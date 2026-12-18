@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { sql, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import {
@@ -10,7 +10,6 @@ import {
   buildWholeDocumentContext,
   getChunksForUnit,
   getChunksForUnitRange,
-  hybridRetrieve,
 } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import {
@@ -19,20 +18,18 @@ import {
 } from "@/lib/ai/learner-profile";
 import { ApiError } from "@/shared/api/route-handler";
 import {
-  openGradeArraySchema,
   quizResponseSchema,
   type GenerateQuizInput,
-  type GradeQuizInput,
   type QuizQuestion,
 } from "./schemas";
 import {
   buildGenerateQuizPrompt,
-  buildGradeOpenQuestionsPrompt,
 } from "./prompts";
 
-function normalizeAnswer(s: string): string {
-  return s.trim().toLowerCase().replace(/\s+/g, " ");
-}
+import type { QuizQuestionResult } from "./types";
+import { normalizeQuizQuestion } from "./normalize";
+import { computeDocumentMastery } from "@/lib/learning/mastery";
+import { latestGradedResults } from "@/lib/learning/quiz-evidence";
 
 export function listQuizzes(documentId: string) {
   const db = getDb();
@@ -49,9 +46,9 @@ export function listQuizzes(documentId: string) {
       ? db
           .select()
           .from(schema.quizAttempts)
-          .orderBy(desc(schema.quizAttempts.createdAt))
+          .where(inArray(schema.quizAttempts.quizId, quizIds))
+          .orderBy(desc(schema.quizAttempts.createdAt), desc(sql`rowid`))
           .all()
-          .filter((a) => quizIds.includes(a.quizId))
       : [];
 
   const latestAttemptByQuiz = new Map<
@@ -71,6 +68,7 @@ export function listQuizzes(documentId: string) {
 
   return rows.map((q) => {
     const last = latestAttemptByQuiz.get(q.id);
+    const results = safeJsonParse<QuizQuestionResult[]>(last?.resultsJson ?? "[]", []);
     return {
       id: q.id,
       documentId: q.documentId,
@@ -82,19 +80,12 @@ export function listQuizzes(documentId: string) {
         ? {
             id: last.id,
             score: last.score,
-            maxScore: last.maxScore,
+            maxScore: results.filter(r => r.gradingStatus !== "failed").length,
             answers: safeJsonParse<Record<string, string>>(
               last.answersJson,
               {}
             ),
-            results: safeJsonParse<
-              Array<{
-                questionId: string;
-                isCorrect: boolean;
-                score: number;
-                feedback: string;
-              }>
-            >(last.resultsJson, []),
+            results,
             createdAt: last.createdAt,
           }
         : null,
@@ -108,7 +99,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   if (!providerCfg) {
     throw new ApiError(
       400,
-      "No AI Provider configured. Please add one in Settings."
+      parsed.locale === "vi" ? "Chưa cấu hình AI. Hãy thêm nhà cung cấp trong Cài đặt." : "No AI provider configured. Add one in Settings."
     );
   }
 
@@ -184,33 +175,32 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
         safeJsonParse<QuizQuestion[]>(q.questionsJson, []),
       ])
     );
-    const quizIds = new Set(docQuizzes.map((q) => q.id));
-    const allAttempts = db
-      .select()
-      .from(schema.quizAttempts)
-      .orderBy(desc(schema.quizAttempts.createdAt))
-      .all()
-      .filter((a) => quizIds.has(a.quizId));
+    const quizIdList = docQuizzes.map((q) => q.id);
+    const allAttempts =
+      quizIdList.length > 0
+        ? db
+            .select()
+            .from(schema.quizAttempts)
+            .where(inArray(schema.quizAttempts.quizId, quizIdList))
+            .orderBy(desc(schema.quizAttempts.createdAt), desc(sql`rowid`))
+            .all()
+        : [];
 
     const weakUnits = new Set<number>();
     const mistakeLines: string[] = [];
     const seenQ = new Set<string>();
 
-    for (const att of allAttempts.slice(0, 10)) {
-      const qs = quizMap.get(att.quizId) || [];
-      const resArr = safeJsonParse<
-        Array<{ questionId: string; isCorrect: boolean; score: number }>
-      >(att.resultsJson, []);
-      for (const r of resArr) {
-        if (r.isCorrect && r.score >= 0.8) continue;
-        const qObj = qs.find((x) => x.id === r.questionId);
-        if (!qObj || seenQ.has(qObj.question)) continue;
-        seenQ.add(qObj.question);
-        weakUnits.add(qObj.unitIndex || 1);
-        mistakeLines.push(
-          `- [${qObj.unitLabel} | unitIndex=${qObj.unitIndex}] Missed question: "${qObj.question}" (Key concept: ${qObj.correctAnswer})`
-        );
-      }
+    for (const { quizId, result: r } of latestGradedResults(allAttempts)) {
+      const qs = quizMap.get(quizId) || [];
+      if (mistakeLines.length >= 12) break;
+      if (r.isCorrect && r.score >= 0.8) continue;
+      const qObj = qs.find((x) => x.id === r.questionId);
+      if (!qObj || seenQ.has(qObj.question)) continue;
+      seenQ.add(qObj.question);
+      weakUnits.add(qObj.unitIndex || 1);
+      mistakeLines.push(
+        `- [${qObj.unitLabel} | unitIndex=${qObj.unitIndex}] Missed question: "${qObj.question}" (Key concept: ${qObj.correctAnswer})`
+      );
     }
 
     const hardCards = db
@@ -218,7 +208,11 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
       .from(schema.flashcards)
       .where(eq(schema.flashcards.documentId, doc.id))
       .all()
-      .filter((c) => c.lapses > 0 || c.difficulty >= 7)
+      .filter(
+        (c) =>
+          (c.lapses > 0 && c.stability < 14) ||
+          (c.reps > 0 && c.difficulty >= 7.5)
+      )
       .slice(0, 8);
 
     for (const c of hardCards) {
@@ -228,12 +222,32 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
       );
     }
 
+    // Also include low-scoring Feynman checks so Feynman-only weak spots can launch Remedial Quiz
+    const feynmanRows = db
+      .select()
+      .from(schema.feynmanChecks)
+      .where(eq(schema.feynmanChecks.documentId, doc.id))
+      .orderBy(desc(schema.feynmanChecks.createdAt))
+      .all();
+    const seenFeynmanUnits = new Set<number>();
+    for (const f of feynmanRows) {
+      const u = f.unitIndex && f.unitIndex > 0 ? f.unitIndex : 0;
+      if (u > 0 && seenFeynmanUnits.has(u)) continue;
+      if (u > 0) seenFeynmanUnits.add(u);
+      if (f.score < 68) {
+        if (u > 0) weakUnits.add(u);
+        mistakeLines.push(
+          `- [${f.unitLabel || `Unit ${u || 1}`} | unitIndex=${u || 1}] Weak Feynman explanation (score ${f.score}/100): ${f.verdict || f.feedbackMarkdown.slice(0, 220)}`
+        );
+      }
+    }
+
     if (mistakeLines.length === 0) {
       throw new ApiError(
         400,
         parsed.locale === "vi"
-          ? "Chưa có câu làm sai hay thẻ hay quên nào trong tài liệu này. Hãy làm một bài Quiz thường trước nhé!"
-          : "No past quiz mistakes or struggling flashcards found yet. Take a regular quiz first!"
+          ? "Chưa có lỗ hổng nào từ Quiz, Flashcard hay Feynman Check trong tài liệu này. Hãy làm một bài Quiz thường trước nhé!"
+          : "No quiz mistakes, struggling flashcards, or weak Feynman checks found yet. Take a regular quiz first!"
       );
     }
 
@@ -257,14 +271,26 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     const startU = parsed.startUnit;
     const endU =
       resolvedScope === "unit" ? startU : Math.max(startU, parsed.endUnit);
-    let chunks = getChunksForUnitRange(doc.id, startU, endU, 12);
-    if (chunks.length === 0) {
-      chunks = await hybridRetrieve(doc.id, doc.title, 6);
+    const chunks = getChunksForUnitRange(doc.id, startU, endU, 12);
+    if (parsed.remedial && resolvedScope === "unit") {
+      const weak = computeDocumentMastery(doc.id).weakSpots.find(u => u.unitIndex === startU);
+      if (weak) {
+        mistakesBrief = [weak.missedTopics.join("\n"), weak.feynmanVerdict].filter(Boolean).join("\n").slice(0, 1500);
+      }
     }
     contextText = chunks
       .map((c) => `[${c.unitLabel} | unitIndex=${c.unitIndex}]\n${c.content}`)
       .join("\n\n")
       .slice(0, 14000);
+  }
+
+  if (!contextText.trim()) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Không tìm thấy nội dung văn bản trong phạm vi đã chọn để tạo Quiz."
+        : "No extractable text found in the selected scope to generate a quiz."
+    );
   }
 
   const profilePrompt = buildLearnerProfilePrompt(
@@ -286,39 +312,59 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   const { data: parsedQuiz } = await generateStructuredJson({
     model,
     repairModel: fastModel,
+    providerType: providerCfg.providerType,
     prompt,
     schema: quizResponseSchema,
     expectedType: "object",
     temperature: 0.35,
-    maxOutputTokens: 3200,
+    maxOutputTokens: 3400,
   });
 
-  const questions: QuizQuestion[] = parsedQuiz.questions.map((q, idx) => ({
-    id: q.id || `q${idx + 1}`,
-    type: q.type,
-    question: q.question,
-    options: q.type === "mcq" ? q.options : undefined,
-    correctAnswer: q.correctAnswer,
-    explanation: q.explanation || "",
-    hint: q.hint || "",
-    bloomLevel: parsed.bloomLevel,
-    unitIndex: q.unitIndex || parsed.startUnit,
-    unitLabel: q.unitLabel || `Mục ${q.unitIndex || parsed.startUnit}`,
-  }));
+  // Normalize first (resolving letter answers/options), then enforce the
+  // requested count and, when possible, the requested question type.
+  let normalizedQuestions: QuizQuestion[] = parsedQuiz.questions
+    .slice(0, parsed.count)
+    .map((q, idx) =>
+      normalizeQuizQuestion(
+        resolvedScope === "unit" ? { ...q, unitIndex: parsed.startUnit, unitLabel: undefined } : q,
+        idx,
+        parsed.startUnit,
+        parsed.bloomLevel,
+        parsed.locale,
+        true
+      )
+    );
+  if (parsed.quizType === "open") {
+    normalizedQuestions = normalizedQuestions.map((q) => ({
+      ...q,
+      type: "open" as const,
+      options: undefined,
+      optionExplanations: undefined,
+    }));
+  } else if (parsed.quizType === "mcq") {
+    const mcqs = normalizedQuestions.filter((q) => q.type === "mcq");
+    if (mcqs.length > 0) normalizedQuestions = mcqs;
+  }
+  const questions = normalizedQuestions;
 
   const bloomTag =
-    parsed.bloomLevel === "case_study"
+    parsed.bloomLevel === "adaptive_mix"
       ? parsed.locale === "vi"
-        ? "Tình huống"
-        : "Case Study"
-      : parsed.bloomLevel === "apply"
+        ? "Đa tầng Bloom"
+        : "Adaptive Bloom"
+      : parsed.bloomLevel === "case_study"
         ? parsed.locale === "vi"
-          ? "Vận dụng"
-          : "Apply"
-        : parsed.locale === "vi"
-          ? "Hiểu bài"
-          : "Understand";
+          ? "Tình huống"
+          : "Case Study"
+        : parsed.bloomLevel === "apply"
+          ? parsed.locale === "vi"
+            ? "Vận dụng"
+            : "Apply"
+          : parsed.locale === "vi"
+            ? "Hiểu bài"
+            : "Understand";
 
+  const unitWord = parsed.locale === "vi" ? "Mục" : "Unit";
   const scopeLabel =
     resolvedScope === "mistakes"
       ? parsed.locale === "vi"
@@ -333,8 +379,8 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
             ? `Toàn bộ sách · ${bloomTag}`
             : `Whole Book · ${bloomTag}`
           : parsed.startUnit === parsed.endUnit || resolvedScope === "unit"
-            ? `Mục ${parsed.startUnit} · ${bloomTag}`
-            : `Mục ${parsed.startUnit}–${parsed.endUnit} · ${bloomTag}`;
+            ? `${unitWord} ${parsed.startUnit} · ${bloomTag}`
+            : `${unitWord} ${parsed.startUnit}–${parsed.endUnit} · ${bloomTag}`;
 
   const quizId = createId("quiz");
   const now = Date.now();
@@ -358,144 +404,5 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     attemptCount: 0,
     latestAttempt: null,
     createdAt: now,
-  };
-}
-
-export async function gradeQuizAttempt(parsed: GradeQuizInput) {
-  const db = getDb();
-  const quiz = db
-    .select()
-    .from(schema.quizzes)
-    .where(eq(schema.quizzes.id, parsed.quizId))
-    .get();
-  if (!quiz) {
-    throw new ApiError(404, "Quiz not found");
-  }
-
-  const questions = safeJsonParse<QuizQuestion[]>(quiz.questionsJson, []);
-  const results: Array<{
-    questionId: string;
-    isCorrect: boolean;
-    score: number;
-    feedback: string;
-  }> = [];
-
-  const openQuestions = questions.filter((q) => q.type === "open");
-  const openGrades = new Map<
-    string,
-    { score: number; isCorrect: boolean; feedback: string }
-  >();
-
-  if (openQuestions.length > 0) {
-    const providerCfg = getActiveChatProvider();
-    const fastCfg = getActiveFastProvider();
-    if (providerCfg) {
-      try {
-        const model = createLanguageModelFromConfig(providerCfg);
-        const repairModel = fastCfg
-          ? createLanguageModelFromConfig(fastCfg)
-          : model;
-        const gradingItems = openQuestions.map((q) => ({
-          id: q.id,
-          question: q.question,
-          referenceAnswer: q.correctAnswer,
-          explanation: q.explanation,
-          userAnswer: parsed.answers[q.id] || "",
-        }));
-        const profilePrompt = buildLearnerProfilePrompt(
-          getLearnerProfile(),
-          parsed.locale
-        );
-
-        const { data: graded } = await generateStructuredJson({
-          model,
-          repairModel,
-          schema: openGradeArraySchema,
-          expectedType: "array",
-          temperature: 0.1,
-          maxOutputTokens: 1600,
-          prompt: buildGradeOpenQuestionsPrompt({
-            locale: parsed.locale,
-            profilePrompt,
-            gradingItems,
-          }),
-        });
-
-        for (const g of graded) {
-          openGrades.set(g.id, g);
-        }
-      } catch {
-        // Fall back to reference comparison below
-      }
-    }
-  }
-
-  let totalScore = 0;
-  for (const q of questions) {
-    const userAns = (parsed.answers[q.id] || "").trim();
-    if (q.type === "mcq") {
-      const normUser = normalizeAnswer(userAns);
-      const normCorrect = normalizeAnswer(q.correctAnswer);
-      const isCorrect = Boolean(
-        normUser.length > 0 &&
-          (normUser === normCorrect ||
-            (q.options &&
-              q.options.some(
-                (opt, idx) =>
-                  normalizeAnswer(opt) === normUser &&
-                  normCorrect === String.fromCharCode(97 + idx)
-              )))
-      );
-      const score = isCorrect ? 1 : 0;
-      totalScore += score;
-      results.push({
-        questionId: q.id,
-        isCorrect,
-        score,
-        feedback: q.explanation,
-      });
-    } else {
-      const aiGrade = openGrades.get(q.id);
-      if (aiGrade) {
-        totalScore += aiGrade.score;
-        results.push({
-          questionId: q.id,
-          isCorrect: aiGrade.isCorrect,
-          score: aiGrade.score,
-          feedback: aiGrade.feedback,
-        });
-      } else {
-        const hasText = userAns.length > 0;
-        const score = hasText ? 0.5 : 0;
-        totalScore += score;
-        results.push({
-          questionId: q.id,
-          isCorrect: hasText,
-          score,
-          feedback: `${q.correctAnswer}${q.explanation ? ` — ${q.explanation}` : ""}`,
-        });
-      }
-    }
-  }
-
-  const attempt = {
-    id: createId("qatt"),
-    quizId: quiz.id,
-    answersJson: JSON.stringify(parsed.answers),
-    resultsJson: JSON.stringify(results),
-    score: Math.round(totalScore * 10) / 10,
-    maxScore: questions.length,
-    createdAt: Date.now(),
-  };
-
-  db.insert(schema.quizAttempts).values(attempt).run();
-
-  return {
-    id: attempt.id,
-    score: attempt.score,
-    maxScore: attempt.maxScore,
-    answers: parsed.answers,
-    results,
-    createdAt: attempt.createdAt,
   };
 }

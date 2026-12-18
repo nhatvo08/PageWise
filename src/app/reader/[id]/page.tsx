@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
 import { SplitPaneWorkspace } from "@/components/layout/SplitPaneWorkspace";
 import type {
+  BookmarkItem,
   DocumentDetail,
+  DocumentOcrStatus,
   HighlightColor,
   HighlightItem,
   NoteItem,
@@ -42,7 +44,7 @@ export default async function ReaderPage({
         <AlertCircle className="h-9 w-9" style={{ color: "var(--danger)" }} />
         <p className="text-sm font-medium">Không tìm thấy tài liệu</p>
         <Link
-          href="/"
+          href="/library"
           className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium"
           style={{
             backgroundColor: "var(--accent)",
@@ -86,6 +88,8 @@ export default async function ReaderPage({
     sections: slimSections,
     tags: safeJsonParse<string[]>(row.tagsJson, []),
     folder: row.folder,
+    ocrStatus: (row.ocrStatus || "none") as DocumentOcrStatus,
+    scannedPages: safeJsonParse<number[]>(row.scannedPagesJson, []),
     createdAt: row.createdAt,
     lastOpenedAt: row.lastOpenedAt,
   };
@@ -113,6 +117,13 @@ export default async function ReaderPage({
     serializeNoteRow(n, row.title)
   );
 
+  const initialBookmarks: BookmarkItem[] = db
+    .select()
+    .from(schema.bookmarks)
+    .where(eq(schema.bookmarks.documentId, id))
+    .orderBy(asc(schema.bookmarks.unitIndex), desc(schema.bookmarks.createdAt))
+    .all();
+
   const requestedUnit = sp.unit ? parseInt(sp.unit, 10) : NaN;
   const initialUnit =
     !Number.isNaN(requestedUnit) &&
@@ -133,6 +144,7 @@ export default async function ReaderPage({
       initialDocument={doc}
       initialHighlights={initialHighlights}
       initialNotes={initialNotes}
+      initialBookmarks={initialBookmarks}
       initialUnit={initialUnit}
       initialTab={initialTab}
       initialOpenNoteId={sp.noteId || null}

@@ -37,10 +37,12 @@ export function SelectionPopover({
   const { t } = useApp();
   if (!selection) return null;
 
+  const viewportW = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const halfWidth = Math.min(240, Math.max(120, viewportW / 2 - 12));
   const top = Math.max(60, selection.rect.top - 52);
   const left = Math.min(
-    Math.max(16, selection.rect.left + selection.rect.width / 2),
-    typeof window !== "undefined" ? window.innerWidth - 260 : 400
+    Math.max(halfWidth + 12, selection.rect.left + selection.rect.width / 2),
+    Math.max(halfWidth + 12, viewportW - halfWidth - 12)
   );
 
   return (

@@ -14,6 +14,7 @@ import {
   Lightbulb,
   Target,
   MessageCircle,
+  Sparkles,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
@@ -68,6 +69,7 @@ export function ChatSessionBar({
     label: string;
     icon: typeof MessageCircle;
   }> = [
+    { key: "general", label: t("tutorModeGeneral"), icon: Sparkles },
     { key: "standard", label: t("tutorModeStandard"), icon: MessageCircle },
     { key: "socratic", label: t("tutorModeSocratic"), icon: GraduationCap },
     { key: "intuitive", label: t("tutorModeIntuitive"), icon: Lightbulb },

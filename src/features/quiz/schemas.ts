@@ -6,6 +6,7 @@ export interface QuizQuestion {
   type: "mcq" | "open";
   question: string;
   options?: string[];
+  optionExplanations?: Record<string, string>;
   correctAnswer: string;
   explanation: string;
   hint?: string;
@@ -18,12 +19,13 @@ export const generateQuizSchema = z.object({
   documentId: z.string().min(1),
   startUnit: z.number().int().min(1).optional().default(1),
   endUnit: z.number().int().min(1).optional().default(1),
+  remedial: z.boolean().optional(),
   wholeBook: z.boolean().optional().default(false),
   scope: z.enum(["unit", "range", "book", "notes", "mistakes"]).optional(),
   bloomLevel: z
-    .enum(["understand", "apply", "case_study"])
+    .enum(["understand", "apply", "case_study", "adaptive_mix"])
     .optional()
-    .default("understand"),
+    .default("adaptive_mix"),
   count: z.number().int().min(2).max(12).optional().default(5),
   quizType: z.enum(["mcq", "open", "mixed"]).optional().default("mixed"),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
@@ -38,9 +40,13 @@ export const quizResponseSchema = z.object({
         type: z.enum(["mcq", "open"]),
         question: z.string().min(4),
         options: z.array(z.string()).optional(),
+        optionExplanations: z.record(z.string(), z.string()).optional(),
         correctAnswer: z.string().min(1),
         explanation: z.string().optional().default(""),
         hint: z.string().optional().default(""),
+        bloomLevel: z
+          .enum(["understand", "apply", "case_study", "adaptive_mix"])
+          .optional(),
         unitIndex: z.number().int().optional(),
         unitLabel: z.string().optional(),
       })
@@ -50,6 +56,7 @@ export const quizResponseSchema = z.object({
 
 export const gradeQuizSchema = z.object({
   quizId: z.string().min(1),
+  retryAttemptId: z.string().min(1).optional(),
   answers: z.record(z.string(), z.string()),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
 });

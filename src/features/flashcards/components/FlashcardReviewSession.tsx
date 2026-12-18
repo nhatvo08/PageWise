@@ -1,14 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import {
+  AlertTriangle,
+  BookOpen,
   Brain,
   CheckCircle2,
+  EyeOff,
   Lightbulb,
   Loader2,
   MapPin,
   MessageSquare,
+  RotateCcw,
   RotateCw,
+  Sparkles,
 } from "lucide-react";
+import { QueueNotice } from "./QueueNotice";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import {
@@ -17,60 +24,155 @@ import {
   hasClozeSyntax,
 } from "@/lib/learning/cloze";
 import type { FsrsRatingKey } from "@/lib/learning/fsrs";
-import type { FlashcardItem } from "../types";
+import type { LeechRewriteDraft } from "../hooks/useFlashcardReview";
+import type { FlashcardDailyStatsClient, FlashcardItem } from "../types";
+import { ImageOcclusionView } from "./ImageOcclusionView";
 
-interface FlashcardReviewSessionProps {
+export interface FlashcardReviewSessionProps {
   dueCount: number;
   card: FlashcardItem | null;
+  dailyStats?: FlashcardDailyStatsClient | null;
+  isRequeued?: boolean;
   flipped: boolean;
   submittingRating: boolean;
   typedRecall: string;
-  assistLoading: "hint" | "grade_recall" | null;
+  assistLoading: "hint" | "grade_recall" | "rewrite_leech" | null;
   aiHint: { hint: string; mnemonic: string } | null;
   recallEval: {
     score: number;
     suggestedRating: FsrsRatingKey;
     feedback: string;
   } | null;
+  leechDraft?: LeechRewriteDraft | null;
+  canUndo?: boolean;
+  showDocumentLink?: boolean;
   onTypedRecallChange: (v: string) => void;
   onFlip: () => void;
   onRate: (rating: FsrsRatingKey) => void;
+  onUndo?: () => void;
   onAiAssist: (action: "hint" | "grade_recall") => void;
+  onSuspendCard?: () => void;
+  onRewriteLeech?: () => void;
+  onApplyLeechDraft?: () => void;
+  onDismissLeechDraft?: () => void;
+  onStudyMoreReview?: () => void;
+  nextReviewAt?: number;
+  onStudyMoreNew?: () => void;
+  onUnburyAll?: () => void;
   onNavigate?: (unitIndex: number) => void;
   onAskTutor?: (prompt: string, unitIndex: number) => void;
+  onExitReview?: () => void;
 }
 
 export function FlashcardReviewSession({
   dueCount,
   card,
+  dailyStats,
+  isRequeued = false,
   flipped,
   submittingRating,
   typedRecall,
   assistLoading,
   aiHint,
   recallEval,
+  leechDraft,
+  canUndo = false,
+  showDocumentLink = false,
   onTypedRecallChange,
   onFlip,
   onRate,
+  onUndo,
   onAiAssist,
+  onSuspendCard,
+  onRewriteLeech,
+  onApplyLeechDraft,
+  onDismissLeechDraft,
+  nextReviewAt,
+  onStudyMoreReview,
+  onStudyMoreNew,
+  onUnburyAll,
   onNavigate,
   onAskTutor,
+  onExitReview,
 }: FlashcardReviewSessionProps) {
   const { t, locale } = useApp();
 
   if (!card) {
+    const hasBuried = dailyStats && dailyStats.buriedCount > 0;
+
     return (
-      <div className="py-10 text-center space-y-2">
+      <div className="py-10 text-center space-y-3">
         <CheckCircle2
           className="mx-auto h-8 w-8"
           style={{ color: "var(--accent)" }}
         />
-        <p className="text-sm font-medium">{t("allCaughtUp")}</p>
+        <QueueNotice dailyStats={dailyStats} nextReviewAt={nextReviewAt}
+          onStudyMoreReview={onStudyMoreReview} onStudyMoreNew={onStudyMoreNew} />
+        {dailyStats && (
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            {locale === "vi"
+              ? `Hôm nay: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} thẻ mới · ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} thẻ ôn`
+              : `Today: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} new · ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} reviewed`}
+            {hasBuried
+              ? locale === "vi"
+                ? ` · ${dailyStats.buriedCount} thẻ sibling tạm ẩn`
+                : ` · ${dailyStats.buriedCount} sibling(s) buried`
+              : ""}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {hasBuried && onUnburyAll && (
+            <button
+              type="button"
+              onClick={onUnburyAll}
+              className="rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              {locale === "vi"
+                ? `Mở ${dailyStats.buriedCount} thẻ sibling`
+                : `Unbury ${dailyStats.buriedCount} sibling(s)`}
+            </button>
+          )}
+          {canUndo && onUndo && (
+            <button
+              type="button"
+              disabled={submittingRating}
+              onClick={onUndo}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{locale === "vi" ? "Hoàn tác thẻ vừa ôn (Z)" : "Undo last rating (Z)"}</span>
+            </button>
+          )}
+          {onExitReview && (
+            <button
+              type="button"
+              onClick={onExitReview}
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+            >
+              {locale === "vi" ? "Quay về danh sách" : "Back to list"}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   const isCloze = card.cardType === "cloze" || hasClozeSyntax(card.front);
+  const isOcclusion =
+    card.cardType === "image_occlusion" && Boolean(card.occlusionData);
 
   return (
     <div
@@ -81,13 +183,26 @@ export function FlashcardReviewSession({
       }}
     >
       <div
-        className="flex items-center justify-between text-xs"
+        className="flex flex-wrap items-center justify-between gap-2 text-xs"
         style={{ color: "var(--text-muted)" }}
       >
-        <span className="flex items-center gap-1.5">
-          <span>
-            FSRS · {dueCount} {t("dueCount")}
-          </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {showDocumentLink && card.documentTitle ? (
+            <Link
+              href={`/reader/${card.documentId}?unit=${card.unitIndex}`}
+              className="inline-flex items-center gap-1 font-medium hover:underline"
+              style={{ color: "var(--accent)" }}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>
+                {card.documentTitle} · {card.unitLabel}
+              </span>
+            </Link>
+          ) : (
+            <span>
+              FSRS · {dueCount} {t("dueCount")}
+            </span>
+          )}
           {isCloze && (
             <span
               className="rounded px-1.5 py-0.5 text-[10px] font-bold"
@@ -99,21 +214,185 @@ export function FlashcardReviewSession({
               CLOZE
             </span>
           )}
+          {isOcclusion && (
+            <span
+              className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+              style={{
+                backgroundColor: "rgba(234, 88, 12, 0.14)",
+                color: "#c2410c",
+              }}
+            >
+              OCCLUSION
+            </span>
+          )}
+          {isRequeued && (
+            <span
+              className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+              style={{
+                backgroundColor: "var(--danger-soft)",
+                color: "var(--danger)",
+              }}
+            >
+              {locale === "vi" ? "Ôn lại trong phiên" : "Re-queued"}
+            </span>
+          )}
+          {card.isLeech && (
+            <span
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold"
+              style={{
+                backgroundColor: "rgba(217, 119, 6, 0.16)",
+                color: "#b45309",
+              }}
+              title={
+                locale === "vi"
+                  ? `Thẻ khó nhớ (${card.lapses} lần quên) — nên dùng AI viết lại dễ nhớ hơn`
+                  : `Leech card (${card.lapses} lapses) — rewrite with AI to make it easier to remember`
+              }
+            >
+              <AlertTriangle className="h-2.5 w-2.5" />
+              <span>LEECH ({card.lapses})</span>
+            </span>
+          )}
         </span>
-        {onNavigate && (
-          <button
-            type="button"
-            onClick={() => onNavigate(card.unitIndex)}
-            className="inline-flex items-center gap-1 cursor-pointer"
-            style={{ color: "var(--accent)" }}
-          >
-            <MapPin className="h-3 w-3" />
-            <span>{card.unitLabel}</span>
-          </button>
-        )}
+
+        <div className="flex items-center gap-1.5">
+          {card.isLeech && onRewriteLeech && card.cardType !== "image_occlusion" && (
+            <button
+              type="button"
+              disabled={assistLoading !== null || submittingRating}
+              onClick={onRewriteLeech}
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer hover:opacity-85 disabled:opacity-50"
+              style={{
+                backgroundColor: "rgba(217, 119, 6, 0.12)",
+                borderColor: "rgba(217, 119, 6, 0.45)",
+                color: "#b45309",
+              }}
+            >
+              {assistLoading === "rewrite_leech" ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              <span>
+                {locale === "vi" ? "AI viết lại" : "AI Rewrite"}
+              </span>
+            </button>
+          )}
+          {onSuspendCard && (
+            <button
+              type="button"
+              disabled={submittingRating}
+              onClick={onSuspendCard}
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-80 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--bg-primary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
+              }}
+              title={
+                locale === "vi"
+                  ? "Tạm ẩn thẻ này khỏi hàng đợi ôn"
+                  : "Suspend card from review queue"
+              }
+            >
+              <EyeOff className="h-3 w-3" />
+            </button>
+          )}
+          {canUndo && onUndo && (
+            <button
+              type="button"
+              disabled={submittingRating}
+              onClick={onUndo}
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-80 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--bg-primary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+              title={locale === "vi" ? "Hoàn tác (Z)" : "Undo (Z)"}
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{locale === "vi" ? "Hoàn tác" : "Undo"}</span>
+            </button>
+          )}
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate(card.unitIndex)}
+              className="inline-flex items-center gap-1 cursor-pointer"
+              style={{ color: "var(--accent)" }}
+            >
+              <MapPin className="h-3 w-3" />
+              <span>{card.unitLabel}</span>
+            </button>
+          )}
+        </div>
       </div>
 
+      {leechDraft && leechDraft.cardId === card.id && (
+        <div
+          className="rounded-xl border p-3 text-xs space-y-2"
+          style={{
+            backgroundColor: "rgba(217, 119, 6, 0.08)",
+            borderColor: "rgba(217, 119, 6, 0.45)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 font-semibold" style={{ color: "#b45309" }}>
+            <span className="inline-flex items-center gap-1">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {locale === "vi"
+                  ? "Đề xuất AI viết lại thẻ Leech"
+                  : "AI Leech Rewrite Suggestion"}
+              </span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {onApplyLeechDraft && (
+                <button
+                  type="button"
+                  disabled={submittingRating}
+                  onClick={onApplyLeechDraft}
+                  className="rounded-md px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--accent)",
+                    color: "var(--accent-foreground)",
+                  }}
+                >
+                  {locale === "vi" ? "Áp dụng & gỡ Leech" : "Apply & Clear Leech"}
+                </button>
+              )}
+              {onDismissLeechDraft && (
+                <button
+                  type="button"
+                  onClick={onDismissLeechDraft}
+                  className="rounded-md border px-2 py-0.5 text-[11px] cursor-pointer"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  {locale === "vi" ? "Bỏ qua" : "Dismiss"}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="font-semibold">
+              {locale === "vi" ? "Mặt trước: " : "Front: "}
+              <NoteMarkdown content={leechDraft.front} compact />
+            </div>
+            <div style={{ color: "var(--text-secondary)" }}>
+              {locale === "vi" ? "Mặt sau: " : "Back: "}
+              <NoteMarkdown content={leechDraft.back} compact />
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="min-h-[110px] flex flex-col justify-center space-y-3">
+        {isOcclusion && card.occlusionData && (
+          <ImageOcclusionView data={card.occlusionData} flipped={flipped} />
+        )}
         <div className="text-sm font-semibold leading-snug">
           <NoteMarkdown
             content={
@@ -144,14 +423,14 @@ export function FlashcardReviewSession({
                 {locale === "vi" ? "Gợi ý & Mẹo nhớ AI" : "AI Hint & Mnemonic"}
               </span>
             </div>
-            <p>{aiHint.hint}</p>
+            <NoteMarkdown content={aiHint.hint} compact />
             {aiHint.mnemonic && (
-              <p
+              <div
                 className="italic text-[11px]"
                 style={{ color: "var(--text-secondary)" }}
               >
-                💡 {aiHint.mnemonic}
-              </p>
+                <NoteMarkdown content={`💡 ${aiHint.mnemonic}`} compact />
+              </div>
             )}
           </div>
         )}
@@ -173,11 +452,11 @@ export function FlashcardReviewSession({
             className="rounded-xl border p-2.5 text-xs space-y-1"
             style={{
               backgroundColor:
-                recallEval.score >= 0.7
+                recallEval.score >= 0.75
                   ? "var(--accent-soft)"
                   : "var(--danger-soft)",
               borderColor:
-                recallEval.score >= 0.7 ? "var(--accent)" : "var(--danger)",
+                recallEval.score >= 0.75 ? "var(--accent)" : "var(--danger)",
             }}
           >
             <div className="flex items-center justify-between font-semibold">
@@ -194,7 +473,9 @@ export function FlashcardReviewSession({
                 {recallEval.suggestedRating}
               </span>
             </div>
-            <p style={{ color: "var(--text-primary)" }}>{recallEval.feedback}</p>
+            <div style={{ color: "var(--text-primary)" }}>
+              <NoteMarkdown content={recallEval.feedback} compact />
+            </div>
           </div>
         )}
       </div>
@@ -228,13 +509,14 @@ export function FlashcardReviewSession({
                 borderColor: "var(--border-subtle)",
                 color: "var(--text-secondary)",
               }}
+              title="Shortcut: H"
             >
               {assistLoading === "hint" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Lightbulb className="h-3.5 w-3.5" />
               )}
-              <span>{locale === "vi" ? "Gợi ý AI" : "AI Hint"}</span>
+              <span>{locale === "vi" ? "Gợi ý AI (H)" : "AI Hint (H)"}</span>
             </button>
 
             {typedRecall.trim() && (
@@ -266,9 +548,10 @@ export function FlashcardReviewSession({
                 backgroundColor: "var(--accent)",
                 color: "var(--accent-foreground)",
               }}
+              title="Shortcut: Space"
             >
               <RotateCw className="h-3.5 w-3.5" />
-              <span>{t("showAnswer")}</span>
+              <span>{t("showAnswer")} (Space)</span>
             </button>
           </div>
         </div>
@@ -277,10 +560,10 @@ export function FlashcardReviewSession({
           <div className="grid grid-cols-4 gap-2">
             {(
               [
-                { key: "again", label: t("rateAgain"), color: "#dc2626" },
-                { key: "hard", label: t("rateHard"), color: "#d97706" },
-                { key: "good", label: t("rateGood"), color: "#16a34a" },
-                { key: "easy", label: t("rateEasy"), color: "#2563eb" },
+                { key: "again", num: "1", label: t("rateAgain"), color: "#dc2626" },
+                { key: "hard", num: "2", label: t("rateHard"), color: "#d97706" },
+                { key: "good", num: "3", label: t("rateGood"), color: "#16a34a" },
+                { key: "easy", num: "4", label: t("rateEasy"), color: "#2563eb" },
               ] as const
             ).map((btn) => {
               const recommended = recallEval?.suggestedRating === btn.key;
@@ -290,7 +573,7 @@ export function FlashcardReviewSession({
                   type="button"
                   disabled={submittingRating}
                   onClick={() => onRate(btn.key)}
-                  className="rounded-xl border py-2 px-1 text-center cursor-pointer transition-all hover:opacity-85"
+                  className="rounded-xl border py-2 px-1 text-center cursor-pointer transition-all hover:opacity-85 disabled:opacity-50"
                   style={{
                     borderColor: btn.color,
                     borderWidth: recommended ? "2px" : "1px",
@@ -305,7 +588,7 @@ export function FlashcardReviewSession({
                     {btn.label}
                   </div>
                   <div className="text-[10px] opacity-80">
-                    {card.nextIntervals?.[btn.key]}
+                    [{btn.num}] {card.nextIntervals?.[btn.key]}
                   </div>
                 </button>
               );

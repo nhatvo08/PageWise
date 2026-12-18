@@ -1,4 +1,10 @@
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  index,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
 import { documents } from "./documents";
 
 export const highlights = sqliteTable(
@@ -20,28 +26,115 @@ export const highlights = sqliteTable(
   (table) => [index("idx_highlights_doc").on(table.documentId)]
 );
 
-export const notes = sqliteTable(
-  "notes",
+export const bookmarks = sqliteTable(
+  "bookmarks",
   {
     id: text("id").primaryKey(),
     documentId: text("document_id")
       .notNull()
       .references(() => documents.id, { onDelete: "cascade" }),
+    unitIndex: integer("unit_index").notNull(),
+    unitLabel: text("unit_label").default("").notNull(),
+    title: text("title").default("").notNull(),
+    note: text("note").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_bookmarks_doc").on(table.documentId),
+    index("idx_bookmarks_doc_unit").on(table.documentId, table.unitIndex),
+  ]
+);
+
+export const noteFolders = sqliteTable(
+  "note_folders",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    parentId: text("parent_id").references((): AnySQLiteColumn => noteFolders.id, {
+      onDelete: "set null",
+    }),
+    icon: text("icon").default("").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_note_folders_parent").on(table.parentId)]
+);
+
+export const notes = sqliteTable(
+  "notes",
+  {
+    id: text("id").primaryKey(),
+    documentId: text("document_id").references(() => documents.id, {
+      onDelete: "set null",
+    }),
+    folderId: text("folder_id").references(() => noteFolders.id, {
+      onDelete: "set null",
+    }),
     title: text("title").default("").notNull(),
     content: text("content").default("").notNull(),
     category: text("category").default("general").notNull(), // general | key_idea | question | review
     tagsJson: text("tags_json").default("[]").notNull(),
-    unitIndex: integer("unit_index"), // null = whole document / general lesson note
+    aliasesJson: text("aliases_json").default("[]").notNull(),
+    propertiesJson: text("properties_json").default("{}").notNull(),
+    dailyDate: text("daily_date"), // YYYY-MM-DD for Daily Notes
+    unitIndex: integer("unit_index"), // null = whole document / standalone note
     unitLabel: text("unit_label").default("").notNull(),
     isPinned: integer("is_pinned").default(0).notNull(),
-    sourceType: text("source_type").default("manual").notNull(), // manual | ai_chat | summary | merged_highlights
+    sourceType: text("source_type").default("manual").notNull(), // manual | ai_chat | summary | merged_highlights | daily | import
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => [
     index("idx_notes_doc").on(table.documentId),
     index("idx_notes_doc_unit").on(table.documentId, table.unitIndex),
+    index("idx_notes_folder").on(table.folderId),
+    index("idx_notes_daily_date").on(table.dailyDate),
   ]
+);
+
+export const noteLinks = sqliteTable(
+  "note_links",
+  {
+    id: text("id").primaryKey(),
+    sourceNoteId: text("source_note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    targetNoteId: text("target_note_id").references(() => notes.id, {
+      onDelete: "set null",
+    }),
+    targetDocId: text("target_doc_id").references(() => documents.id, {
+      onDelete: "set null",
+    }),
+    targetTitle: text("target_title").default("").notNull(),
+    targetHeading: text("target_heading").default("").notNull(),
+    alias: text("alias").default("").notNull(),
+    linkType: text("link_type").default("wikilink").notNull(), // wikilink | embed | doc_ref | unit_ref
+    contextSnippet: text("context_snippet").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_note_links_source").on(table.sourceNoteId),
+    index("idx_note_links_target_note").on(table.targetNoteId),
+    index("idx_note_links_target_doc").on(table.targetDocId),
+    index("idx_note_links_target_title").on(table.targetTitle),
+  ]
+);
+
+export const noteCanvases = sqliteTable(
+  "note_canvases",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    folderId: text("folder_id").references(() => noteFolders.id, {
+      onDelete: "set null",
+    }),
+    dataJson: text("data_json").default('{"nodes":[],"edges":[]}').notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_note_canvases_folder").on(table.folderId)]
 );
 
 export const feynmanChecks = sqliteTable(

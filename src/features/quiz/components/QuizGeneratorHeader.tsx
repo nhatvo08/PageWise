@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, Sparkles } from "lucide-react";
+import { quizScoreLabel } from "../score";
 import { useApp } from "@/components/providers/AppProvider";
 import type { BloomLevel } from "@/contracts";
 import type { QuizItem } from "../types";
@@ -101,6 +102,9 @@ export function QuizGeneratorHeader({
           }}
           title="Bloom's Taxonomy Level"
         >
+          <option value="adaptive_mix">
+            {locale === "vi" ? "Đa tầng Bloom (Gợi ý)" : "Adaptive Bloom (Mix)"}
+          </option>
           <option value="understand">
             {locale === "vi" ? "Nhớ & Hiểu" : "Understand"}
           </option>
@@ -173,11 +177,14 @@ export function QuizGeneratorHeader({
             min={1}
             max={totalUnits}
             value={rangeStart}
-            onChange={(e) =>
-              onRangeStartChange(
-                Math.max(1, Math.min(totalUnits, Number(e.target.value) || 1))
-              )
-            }
+            onChange={(e) => {
+              const nextStart = Math.max(
+                1,
+                Math.min(totalUnits, Number(e.target.value) || 1)
+              );
+              onRangeStartChange(nextStart);
+              if (rangeEnd < nextStart) onRangeEndChange(nextStart);
+            }}
             className="w-16 rounded-md border px-2 py-0.5 text-xs outline-none"
             style={{
               backgroundColor: "var(--bg-elevated)",
@@ -224,7 +231,7 @@ export function QuizGeneratorHeader({
             <option key={q.id} value={q.id}>
               {q.title} ({q.scopeLabel})
               {q.latestAttempt
-                ? ` — ${q.latestAttempt.score}/${q.latestAttempt.maxScore}`
+                ? ` — ${quizScoreLabel(q.latestAttempt, t)}`
                 : ""}
             </option>
           ))}

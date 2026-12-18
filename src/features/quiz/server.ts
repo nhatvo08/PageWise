@@ -7,4 +7,9 @@ export {
   type GenerateQuizInput,
   type GradeQuizInput,
 } from "./schemas";
-export { listQuizzes, generateQuiz, gradeQuizAttempt } from "./service";
+export {
+  listQuizzes,
+  generateQuiz,
+} from "./service";
+export { gradeQuizAttempt } from "./grading";
+export { normalizeQuizQuestion } from "./normalize";

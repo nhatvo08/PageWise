@@ -8,6 +8,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import * as schema from "./schema";
+import { tryLoadSqliteVec, type VecExtensionState } from "./vec";
 
 export function getDataDir(): string {
   return process.env.PAGEWISE_DATA_DIR || path.join(process.cwd(), "data");
@@ -19,10 +20,62 @@ export function getUploadsDir(): string {
   return dir;
 }
 
+export function getNoteAssetsDir(): string {
+  const dir = path.join(getDataDir(), "note-assets");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function getCourseAudioDir(): string {
+  const dir = path.join(getDataDir(), "course-audio");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * Resolves a stored document `file_path` to an existing file on disk.
+ * Supports portable relative filenames (`doc_xxx.pdf`), current-OS absolute paths,
+ * and legacy cross-OS absolute paths (e.g. migrating between WSL/Linux, Docker, and Windows).
+ */
+export function resolveUploadFilePath(
+  storedPath: string | null | undefined
+): string | null {
+  if (!storedPath) return null;
+
+  const trimmed = storedPath.trim();
+  if (!trimmed) return null;
+
+  const uploadsDir = getUploadsDir();
+  const normalized = trimmed.replace(/\\/g, "/");
+  const baseName = path.posix.basename(normalized);
+
+  if (baseName && baseName !== "." && baseName !== "..") {
+    const inUploads = path.join(uploadsDir, baseName);
+    try {
+      if (fs.statSync(inUploads).isFile()) {
+        return inUploads;
+      }
+    } catch {
+      // not found
+    }
+  }
+
+  try {
+    if (fs.statSync(trimmed).isFile()) {
+      return trimmed;
+    }
+  } catch {
+    // not found
+  }
+
+  return null;
+}
+
 interface DbContainer {
   sqlite: Database.Database;
   db: BetterSQLite3Database<typeof schema>;
   dataDir: string;
+  vecState: VecExtensionState;
 }
 
 const globalForDb = globalThis as unknown as {
@@ -122,6 +175,17 @@ function adoptLegacyDatabaseIfNeeded(
     path.join(migrationsFolder, `${baseline.tag}.sql`),
     "utf8"
   );
+  // Ensure all baseline tables/indexes exist in partial/legacy databases
+  const idempotentBaseline = baselineSql
+    .replace(/CREATE TABLE `/g, "CREATE TABLE IF NOT EXISTS `")
+    .replace(/CREATE INDEX `/g, "CREATE INDEX IF NOT EXISTS `");
+  for (const stmt of idempotentBaseline.split("--> statement-breakpoint")) {
+    const trimmed = stmt.trim();
+    if (trimmed) {
+      sqlite.exec(trimmed);
+    }
+  }
+
   const baselineHash = crypto
     .createHash("sha256")
     .update(baselineSql)
@@ -144,6 +208,7 @@ function adoptLegacyDatabaseIfNeeded(
 function configurePragmas(sqlite: Database.Database): void {
   sqlite.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
     PRAGMA synchronous = NORMAL;
     PRAGMA cache_size = -32000;
     PRAGMA temp_store = MEMORY;
@@ -166,23 +231,33 @@ function initDb(): DbContainer {
     } catch {
       // ignore
     }
+    globalForDb.__pagewiseDb = undefined;
   }
 
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(path.join(dataDir, "uploads"), { recursive: true });
   const dbPath = path.join(dataDir, "pagewise.db");
   const sqlite = new Database(dbPath);
-  configurePragmas(sqlite);
+  try {
+    configurePragmas(sqlite);
+    const vecState = tryLoadSqliteVec(sqlite);
 
-  const migrationsFolder = resolveMigrationsFolder();
-  adoptLegacyDatabaseIfNeeded(sqlite, migrationsFolder);
+    const migrationsFolder = resolveMigrationsFolder();
+    sqlite.transaction(adoptLegacyDatabaseIfNeeded)(sqlite, migrationsFolder);
 
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder });
+    const db = drizzle(sqlite, { schema });
+    // SQLite ignores PRAGMA foreign_keys = OFF inside a transaction, so toggle around Drizzle's transactional migrator
+    sqlite.pragma("foreign_keys = OFF");
+    migrate(db, { migrationsFolder });
+    sqlite.pragma("foreign_keys = ON");
 
-  const container: DbContainer = { sqlite, db, dataDir };
-  globalForDb.__pagewiseDb = container;
-  return container;
+    const container: DbContainer = { sqlite, db, dataDir, vecState };
+    globalForDb.__pagewiseDb = container;
+    return container;
+  } catch (err) {
+    sqlite.close();
+    throw err;
+  }
 }
 
 export function getDb() {
@@ -191,6 +266,10 @@ export function getDb() {
 
 export function getSqlite() {
   return initDb().sqlite;
+}
+
+export function getVecExtensionState(): VecExtensionState {
+  return initDb().vecState;
 }
 
 export function resetDbForTests() {

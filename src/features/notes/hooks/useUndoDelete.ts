@@ -9,31 +9,55 @@ export interface PendingDelete {
   timerId: ReturnType<typeof setTimeout>;
 }
 
-export function useUndoDelete(opts: {
-  onRestoreNote: (note: NoteItem) => void;
-  onRestoreHighlight: (hl: HighlightItem) => void;
+interface UseUndoDeleteOptions {
   delayMs?: number;
-}) {
-  const { onRestoreNote, onRestoreHighlight, delayMs = 5000 } = opts;
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
-    null
-  );
+  onRestoreNote?: (note: NoteItem) => void;
+  onRestoreHighlight?: (hl: HighlightItem) => void;
+  onDeleteCommitted?: (kind: "note" | "highlight", id: string) => void;
+}
+
+export function useUndoDelete({
+  delayMs = 5000,
+  onRestoreNote,
+  onRestoreHighlight,
+  onDeleteCommitted,
+}: UseUndoDeleteOptions) {
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const pendingRef = useRef<PendingDelete | null>(null);
-  pendingRef.current = pendingDelete;
+  const committedCbRef = useRef(onDeleteCommitted);
+  committedCbRef.current = onDeleteCommitted;
 
   const commitDeleteNow = useCallback((pd: PendingDelete) => {
     clearTimeout(pd.timerId);
+    if (pendingRef.current === pd) {
+      pendingRef.current = null;
+    }
     const url =
       pd.kind === "note"
         ? `/api/notes/${pd.item.id}`
         : `/api/highlights/${pd.item.id}`;
-    fetch(url, { method: "DELETE" }).catch(() => {});
+    void fetch(url, { method: "DELETE", keepalive: true })
+      .then(() => {
+        committedCbRef.current?.(pd.kind, pd.item.id);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    return () => {
+    const flushOnUnload = () => {
       if (pendingRef.current) {
-        commitDeleteNow(pendingRef.current);
+        const pd = pendingRef.current;
+        pendingRef.current = null;
+        commitDeleteNow(pd);
+      }
+    };
+    window.addEventListener("beforeunload", flushOnUnload);
+    return () => {
+      window.removeEventListener("beforeunload", flushOnUnload);
+      if (pendingRef.current) {
+        const pd = pendingRef.current;
+        pendingRef.current = null;
+        commitDeleteNow(pd);
       }
     };
   }, [commitDeleteNow]);
@@ -41,19 +65,24 @@ export function useUndoDelete(opts: {
   const scheduleDelete = useCallback(
     (kind: "note" | "highlight", item: NoteItem | HighlightItem) => {
       if (pendingRef.current) {
-        commitDeleteNow(pendingRef.current);
+        const prev = pendingRef.current;
+        pendingRef.current = null;
+        commitDeleteNow(prev);
       }
-      const timerId = setTimeout(() => {
-        const url =
-          kind === "note"
-            ? `/api/notes/${item.id}`
-            : `/api/highlights/${item.id}`;
-        fetch(url, { method: "DELETE" }).catch(() => {});
-        setPendingDelete((curr) =>
-          curr && curr.item.id === item.id ? null : curr
-        );
-      }, delayMs);
-      setPendingDelete({ kind, item, timerId });
+
+      const pd: PendingDelete = {
+        kind,
+        item,
+        timerId: setTimeout(() => {
+          if (pendingRef.current !== pd) return;
+          pendingRef.current = null;
+          setPendingDelete(null);
+          commitDeleteNow(pd);
+        }, delayMs),
+      };
+
+      pendingRef.current = pd;
+      setPendingDelete(pd);
     },
     [commitDeleteNow, delayMs]
   );
@@ -61,20 +90,22 @@ export function useUndoDelete(opts: {
   const undoDelete = useCallback(() => {
     const pd = pendingRef.current;
     if (!pd) return;
+    pendingRef.current = null;
     clearTimeout(pd.timerId);
     setPendingDelete(null);
     if (pd.kind === "note") {
-      onRestoreNote(pd.item as NoteItem);
+      onRestoreNote?.(pd.item as NoteItem);
     } else {
-      onRestoreHighlight(pd.item as HighlightItem);
+      onRestoreHighlight?.(pd.item as HighlightItem);
     }
   }, [onRestoreNote, onRestoreHighlight]);
 
   const dismissPendingDelete = useCallback(() => {
-    if (pendingRef.current) {
-      commitDeleteNow(pendingRef.current);
-      setPendingDelete(null);
-    }
+    const pd = pendingRef.current;
+    if (!pd) return;
+    pendingRef.current = null;
+    setPendingDelete(null);
+    commitDeleteNow(pd);
   }, [commitDeleteNow]);
 
   return {

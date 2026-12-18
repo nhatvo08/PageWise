@@ -3,20 +3,38 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
+  ArrowLeft,
+  ArrowRight,
   List,
   Search,
   Type,
-  X,
   Loader2,
-  ChevronRight,
-  StickyNote,
-  Highlighter,
 } from "lucide-react";
 import { useApp, type ReaderFont } from "@/components/providers/AppProvider";
+import {
+  loadReaderPreferences,
+  saveReaderPreferences,
+} from "@/shared/reader-prefs";
+import type { VisionCaptureRequest } from "@/features/vision";
 import { SelectionPopover } from "./SelectionPopover";
 import { UnitPicker } from "./UnitPicker";
+import { BookmarkButton } from "./BookmarkButton";
+import {
+  ReaderLeftDrawer,
+  type LeftDrawerTab,
+} from "./ReaderLeftDrawer";
+import {
+  DocumentFindBar,
+  type ActiveExactMatch,
+  type FindMode,
+} from "./DocumentFindBar";
+import type { HighlightAnchorRect } from "./HighlightPopover";
+import type { NavigationHistoryEntry } from "./useNavigationHistory";
+import { captureSelectionLocator } from "./highlight-locator";
+import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
 import type {
+  BookmarkItem,
   DocumentDetail,
   HighlightColor,
   HighlightItem,
@@ -57,25 +75,63 @@ interface DocumentViewerProps {
   units: UnitOption[];
   currentUnit: number;
   highlights: HighlightItem[];
+  bookmarks: BookmarkItem[];
   noteCounts?: Map<number, number>;
+  unitMasteryMap?: Map<
+    number,
+    { status: "weak" | "developing" | "strong" | "untested"; masteryScore: number | null }
+  >;
   navigationRequest: NavigationRequest | null;
+  activeHighlightId?: string | null;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  backTarget: NavigationHistoryEntry | null;
+  forwardTarget: NavigationHistoryEntry | null;
+  onGoBack: () => void;
+  onGoForward: () => void;
   onUnitChange: (unitIndex: number) => void;
-  onNavigate: (unitIndex: number, snippet?: string) => void;
+  onTocChange?: (nextToc: TocItem[]) => void;
+  onNavigate: (
+    unitIndex: number,
+    snippet?: string,
+    opts?: {
+      highlightId?: string;
+      matchOccurrenceIndex?: number;
+      recordHistory?: boolean;
+    }
+  ) => void;
   onCreateHighlight: (
     selection: TextSelectionInfo,
     color: HighlightColor,
     openNote: boolean
   ) => void;
+  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
+  onCreateBookmark: (payload: {
+    unitIndex: number;
+    unitLabel: string;
+    title: string;
+    note?: string;
+  }) => Promise<BookmarkItem | null>;
+  onUpdateBookmark: (
+    id: string,
+    patch: { title?: string; note?: string }
+  ) => Promise<BookmarkItem | null>;
+  onDeleteBookmark: (id: string) => Promise<void>;
   onQuickAiAction: (selection: TextSelectionInfo, action: QuickAiAction) => void;
+  onRegisterPageCapture?: (fn: (() => Promise<string | null>) | null) => void;
   onQuickNoteForUnit?: (unitIndex: number) => void;
+  onQuizUnit?: (unitIndex: number) => void;
+  onAnalyzeImage?: (capture: VisionCaptureRequest) => void;
 }
 
-interface SearchHit {
-  id: number;
-  unitIndex: number;
-  unitLabel: string;
-  heading: string;
-  content: string;
+function isEditableElement(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName?.toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  if (el.isContentEditable) return true;
+  if (el.closest(".cm-editor")) return true;
+  return false;
 }
 
 // Isolated selection listener so setting selection NEVER re-renders the heavy document viewer
@@ -84,6 +140,7 @@ function SelectionController({
   currentUnitRef,
   fileType,
   units,
+  locale,
   onCreateHighlight,
   onQuickAiAction,
 }: {
@@ -91,6 +148,7 @@ function SelectionController({
   currentUnitRef: React.RefObject<number>;
   fileType: DocumentDetail["fileType"];
   units: UnitOption[];
+  locale: "vi" | "en";
   onCreateHighlight: DocumentViewerProps["onCreateHighlight"];
   onQuickAiAction: DocumentViewerProps["onQuickAiAction"];
 }) {
@@ -126,13 +184,19 @@ function SelectionController({
       let unitIndex = currentUnitRef.current;
       let unitLabel =
         fileType === "pdf"
-          ? `Trang ${unitIndex}`
+          ? locale === "vi"
+            ? `Trang ${unitIndex}`
+            : `Page ${unitIndex}`
           : fileType === "pptx"
             ? `Slide ${unitIndex}`
-            : `Mục ${unitIndex}`;
+            : locale === "vi"
+              ? `Mục ${unitIndex}`
+              : `Section ${unitIndex}`;
 
+      let unitEl: HTMLElement | null = null;
       while (el && el !== container) {
         if (el.dataset.unitIndex) {
+          unitEl = el;
           unitIndex = Number(el.dataset.unitIndex) || unitIndex;
           unitLabel = el.dataset.unitLabel || unitLabel;
           break;
@@ -145,6 +209,8 @@ function SelectionController({
         unitLabel = matchedUnit.displayLabel;
       }
 
+      const locator = captureSelectionLocator(range, unitEl, text);
+
       setSelection({
         text: text.slice(0, 3000),
         unitIndex,
@@ -155,6 +221,7 @@ function SelectionController({
           width: rect.width,
           height: rect.height,
         },
+        locator,
       });
     };
 
@@ -170,7 +237,7 @@ function SelectionController({
       container.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("mousedown", handleMouseDown);
     };
-  }, [containerRef, currentUnitRef, fileType, units]);
+  }, [containerRef, currentUnitRef, fileType, units, locale]);
 
   return (
     <SelectionPopover
@@ -196,26 +263,81 @@ export const DocumentViewer = React.memo(function DocumentViewer({
   units,
   currentUnit,
   highlights,
+  bookmarks,
   noteCounts,
+  unitMasteryMap,
   navigationRequest,
+  activeHighlightId,
+  canGoBack,
+  canGoForward,
+  backTarget,
+  forwardTarget,
+  onGoBack,
+  onGoForward,
   onUnitChange,
+  onTocChange,
   onNavigate,
   onCreateHighlight,
+  onInspectHighlight,
+  onCreateBookmark,
+  onUpdateBookmark,
+  onDeleteBookmark,
   onQuickAiAction,
+  onRegisterPageCapture,
   onQuickNoteForUnit,
+  onQuizUnit,
+  onAnalyzeImage,
 }: DocumentViewerProps) {
   const { t, locale, typography, setTypography } = useApp();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const contentPaneRef = useRef<HTMLDivElement | null>(null);
   const currentUnitRef = useRef<number>(currentUnit);
   currentUnitRef.current = currentUnit;
 
-  const [showToc, setShowToc] = useState(false);
-  const [tocFilter, setTocFilter] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<LeftDrawerTab>("toc");
+  const userChangedDrawerOpenRef = useRef(false);
+  const userChangedDrawerTabRef = useRef(false);
+
+  useEffect(() => {
+    const prefs = loadReaderPreferences();
+    if (!userChangedDrawerOpenRef.current && prefs.drawerOpen) {
+      setDrawerOpen(true);
+    }
+    if (!userChangedDrawerTabRef.current && prefs.drawerTab !== "toc") {
+      setDrawerTab(prefs.drawerTab);
+    }
+  }, []);
+
+  const handleToggleDrawer = useCallback(() => {
+    userChangedDrawerOpenRef.current = true;
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      saveReaderPreferences({ drawerOpen: next });
+      return next;
+    });
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    userChangedDrawerOpenRef.current = true;
+    setDrawerOpen(false);
+    saveReaderPreferences({ drawerOpen: false });
+  }, []);
+
+  const handleChangeDrawerTab = useCallback((tab: LeftDrawerTab) => {
+    userChangedDrawerTabRef.current = true;
+    setDrawerTab(tab);
+    saveReaderPreferences({ drawerTab: tab });
+  }, []);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusNonce, setFindFocusNonce] = useState(0);
   const [showTypo, setShowTypo] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [bookmarkShortcutNonce, setBookmarkShortcutNonce] = useState(0);
+  const [searchState, setSearchState] = useState<{
+    query: string;
+    mode: FindMode;
+    activeMatch: ActiveExactMatch | null;
+  }>({ query: "", mode: "exact", activeMatch: null });
 
   const highlightCounts = useMemo(() => {
     const map = new Map<number, number>();
@@ -225,50 +347,108 @@ export const DocumentViewer = React.memo(function DocumentViewer({
     return map;
   }, [highlights]);
 
-  const tocItems = useMemo(() => {
-    const source =
-      doc.toc.length > 0
-        ? doc.toc
-        : units.map((u) => ({
-            id: `u-${u.unitIndex}`,
-            title: u.heading || u.shortLabel,
-            unitIndex: u.unitIndex,
-            level: u.level,
-          }));
-    const q = tocFilter.trim().toLowerCase();
-    if (!q) return source;
-    return source.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        String(item.unitIndex) === q
-    );
-  }, [doc.toc, units, tocFilter]);
+  const bookmarkedUnits = useMemo(() => {
+    const set = new Set<number>();
+    for (const b of bookmarks) set.add(b.unitIndex);
+    return set;
+  }, [bookmarks]);
 
-  const runSearch = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!searchQuery.trim()) return;
-      setSearching(true);
-      try {
-        const res = await fetch("/api/search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            documentId: doc.id,
-            query: searchQuery.trim(),
-            limit: 8,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setSearchResults(data.results || []);
-        }
-      } finally {
-        setSearching(false);
-      }
-    },
-    [doc.id, searchQuery]
+  const activeBookmark = useMemo(
+    () => bookmarks.find((b) => b.unitIndex === currentUnit) || null,
+    [bookmarks, currentUnit]
   );
+
+  const currentUnitOption = useMemo(
+    () => units.find((u) => u.unitIndex === currentUnit) || null,
+    [units, currentUnit]
+  );
+
+  const formatUnitTooltip = useCallback(
+    (entry: NavigationHistoryEntry | null) => {
+      if (!entry) return "";
+      const opt = units.find((u) => u.unitIndex === entry.unitIndex);
+      return opt?.shortLabel || `#${entry.unitIndex}`;
+    },
+    [units]
+  );
+
+  // Global Reader shortcuts: Ctrl/Cmd+F (Find), Alt+Left/Right (History), B (Bookmark)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.key === "Dead") return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        // Do not hijack CodeMirror's own Ctrl+F or textarea editing inside Studio
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.closest(".cm-editor") || active?.tagName?.toLowerCase() === "textarea") {
+          return;
+        }
+        e.preventDefault();
+        setFindOpen(true);
+        setFindFocusNonce((n) => n + 1);
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === "ArrowLeft" && canGoBack) {
+          if (isEditableElement(e.target)) return;
+          e.preventDefault();
+          onGoBack();
+          return;
+        }
+        if (e.key === "ArrowRight" && canGoForward) {
+          if (isEditableElement(e.target)) return;
+          e.preventDefault();
+          onGoForward();
+          return;
+        }
+      }
+
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "b"
+      ) {
+        if (isEditableElement(e.target)) return;
+        e.preventDefault();
+        setBookmarkShortcutNonce((n) => n + 1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canGoBack, canGoForward, onGoBack, onGoForward]);
+
+  const handleSearchStateChange = useCallback(
+    (next: { query: string; mode: FindMode; activeMatch: ActiveExactMatch | null }) => {
+      setSearchState(next);
+    },
+    []
+  );
+
+  const handleJumpToExactMatch = useCallback(
+    (match: ActiveExactMatch, query: string) => {
+      onNavigate(match.unitIndex, query, {
+        matchOccurrenceIndex: match.occurrenceInUnit,
+        recordHistory: false,
+      });
+    },
+    [onNavigate]
+  );
+
+  const handleJumpToSmartHit = useCallback(
+    (unitIndex: number, snippet: string) => {
+      onNavigate(unitIndex, snippet);
+    },
+    [onNavigate]
+  );
+
+  const exactSearchQuery =
+    findOpen && searchState.mode === "exact" ? searchState.query : "";
+  const activeSearchTarget =
+    findOpen && searchState.mode === "exact" ? searchState.activeMatch : null;
 
   return (
     <div
@@ -276,7 +456,6 @@ export const DocumentViewer = React.memo(function DocumentViewer({
       className="relative flex h-full flex-col overflow-hidden"
       style={{
         backgroundColor: "var(--bg-primary)",
-        contain: "layout style",
       }}
     >
       {/* Reader Sub-Header */}
@@ -290,42 +469,89 @@ export const DocumentViewer = React.memo(function DocumentViewer({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              setShowToc((s) => !s);
-              setShowSearch(false);
-            }}
+            onClick={handleToggleDrawer}
             className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
             style={{
-              backgroundColor: showToc ? "var(--accent-soft)" : "var(--bg-primary)",
-              borderColor: showToc ? "var(--accent)" : "var(--border-subtle)",
-              color: showToc ? "var(--accent)" : "var(--text-secondary)",
+              backgroundColor: drawerOpen
+                ? "var(--accent-soft)"
+                : "var(--bg-primary)",
+              borderColor: drawerOpen ? "var(--accent)" : "var(--border-subtle)",
+              color: drawerOpen ? "var(--accent)" : "var(--text-secondary)",
             }}
           >
             <List className="h-3.5 w-3.5" />
             <span>{t("toc")}</span>
           </button>
 
+          {/* Back / Forward Navigation History */}
+          <div
+            className="inline-flex items-center rounded-lg border overflow-hidden"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <button
+              type="button"
+              disabled={!canGoBack}
+              onClick={onGoBack}
+              className="p-1 cursor-pointer disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
+              style={{ color: "var(--text-secondary)" }}
+              title={
+                canGoBack
+                  ? `${t("navHistoryBack")} (${formatUnitTooltip(backTarget)}) · Alt+←`
+                  : `${t("navHistoryBack")} (Alt+←)`
+              }
+              aria-label={t("navHistoryBack")}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+            <span
+              className="h-3.5 w-px"
+              style={{ backgroundColor: "var(--border-subtle)" }}
+            />
+            <button
+              type="button"
+              disabled={!canGoForward}
+              onClick={onGoForward}
+              className="p-1 cursor-pointer disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
+              style={{ color: "var(--text-secondary)" }}
+              title={
+                canGoForward
+                  ? `${t("navHistoryForward")} (${formatUnitTooltip(forwardTarget)}) · Alt+→`
+                  : `${t("navHistoryForward")} (Alt+→)`
+              }
+              aria-label={t("navHistoryForward")}
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Unified Ctrl+F Find Bar Toggle */}
           <button
             type="button"
             onClick={() => {
-              setShowSearch((s) => !s);
-              setShowToc(false);
+              setFindOpen((prev) => {
+                if (!prev) setFindFocusNonce((n) => n + 1);
+                return !prev;
+              });
             }}
             className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
             style={{
-              backgroundColor: showSearch
+              backgroundColor: findOpen
                 ? "var(--accent-soft)"
                 : "var(--bg-primary)",
-              borderColor: showSearch ? "var(--accent)" : "var(--border-subtle)",
-              color: showSearch ? "var(--accent)" : "var(--text-secondary)",
+              borderColor: findOpen ? "var(--accent)" : "var(--border-subtle)",
+              color: findOpen ? "var(--accent)" : "var(--text-secondary)",
             }}
+            title={`${t("findInDoc")} (Ctrl+F)`}
           >
             <Search className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">FTS Search</span>
+            <span className="hidden sm:inline">{t("findInDoc")}</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <UnitPicker
             units={units}
             value={currentUnit}
@@ -337,7 +563,28 @@ export const DocumentViewer = React.memo(function DocumentViewer({
             showCountBadge
             noteCounts={noteCounts}
             highlightCounts={highlightCounts}
+            bookmarkedUnits={bookmarkedUnits}
             align="right"
+          />
+
+          <BookmarkButton
+            currentUnit={currentUnit}
+            currentUnitLabel={
+              currentUnitOption?.shortLabel ||
+              (doc.fileType === "pdf"
+                ? locale === "vi"
+                  ? `Trang ${currentUnit}`
+                  : `Page ${currentUnit}`
+                : locale === "vi"
+                  ? `Mục ${currentUnit}`
+                  : `Section ${currentUnit}`)
+            }
+            currentUnitHeading={currentUnitOption?.heading || ""}
+            activeBookmark={activeBookmark}
+            shortcutTriggerNonce={bookmarkShortcutNonce}
+            onCreate={onCreateBookmark}
+            onUpdate={onUpdateBookmark}
+            onDelete={onDeleteBookmark}
           />
 
           {doc.fileType !== "pdf" && doc.fileType !== "pptx" && (
@@ -427,259 +674,131 @@ export const DocumentViewer = React.memo(function DocumentViewer({
         </div>
       </div>
 
-      {/* Main Content + Optional TOC / Search Drawer */}
+      {/* Unified Ctrl+F Find Bar (Exact & Smart Hybrid) */}
+      <DocumentFindBar
+        documentId={doc.id}
+        fileType={doc.fileType}
+        sections={doc.sections}
+        open={findOpen}
+        focusNonce={findFocusNonce}
+        onSearchStateChange={handleSearchStateChange}
+        onJumpToExactMatch={handleJumpToExactMatch}
+        onJumpToSmartHit={handleJumpToSmartHit}
+        onClose={() => setFindOpen(false)}
+      />
+
+      {/* Main Content + Unified 3-Tab Left Drawer */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {showToc && (
-          <aside
-            className="w-64 shrink-0 border-r overflow-y-auto p-3 space-y-1.5 z-20 flex flex-col"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div
-              className="flex items-center justify-between pb-2 border-b shrink-0"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <span className="text-xs font-semibold">
-                {t("toc")} ({units.length})
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowToc(false)}
-                className="p-0.5 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <div
-              className="flex items-center gap-1.5 rounded-lg border px-2 py-1 shrink-0"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <Search
-                className="h-3 w-3 shrink-0"
-                style={{ color: "var(--text-muted)" }}
-              />
-              <input
-                type="text"
-                value={tocFilter}
-                onChange={(e) => setTocFilter(e.target.value)}
-                placeholder={
-                  locale === "vi" ? "Lọc mục lục..." : "Filter contents..."
-                }
-                className="w-full bg-transparent text-xs outline-none"
-              />
-              {tocFilter && (
-                <button
-                  type="button"
-                  onClick={() => setTocFilter("")}
-                  className="cursor-pointer opacity-60 hover:opacity-100"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-0.5 pt-0.5">
-              {tocItems.length === 0 ? (
-                <p
-                  className="text-xs py-4 text-center"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  —
-                </p>
-              ) : (
-                tocItems.map((item) => {
-                  const nCount = noteCounts?.get(item.unitIndex) || 0;
-                  const hCount = highlightCounts.get(item.unitIndex) || 0;
-                  const isActive = currentUnit === item.unitIndex;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onNavigate(item.unitIndex)}
-                      className="w-full text-left rounded-lg px-2 py-1.5 text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--bg-elevated)]"
-                      style={{
-                        paddingLeft: `${(item.level - 1) * 12 + 8}px`,
-                        backgroundColor: isActive
-                          ? "var(--accent-soft)"
-                          : "transparent",
-                        color: isActive
-                          ? "var(--accent)"
-                          : "var(--text-primary)",
-                      }}
-                    >
-                      <span className="truncate">{item.title}</span>
-                      <span className="flex items-center gap-1 shrink-0 text-[10px]">
-                        {nCount > 0 && (
-                          <span
-                            className="inline-flex items-center gap-0.5"
-                            style={{ color: "var(--accent)" }}
-                          >
-                            <StickyNote className="h-2.5 w-2.5" />
-                            {nCount}
-                          </span>
-                        )}
-                        {hCount > 0 && (
-                          <span
-                            className="inline-flex items-center gap-0.5"
-                            style={{ color: "var(--text-muted)" }}
-                          >
-                            <Highlighter className="h-2.5 w-2.5" />
-                            {hCount}
-                          </span>
-                        )}
-                        <span
-                          className="font-mono"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          {item.unitIndex}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </aside>
-        )}
-
-        {showSearch && (
-          <aside
-            className="w-72 shrink-0 border-r overflow-y-auto p-3 space-y-3 z-20"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">Search in Document</span>
-              <button
-                type="button"
-                onClick={() => setShowSearch(false)}
-                className="p-0.5 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <form onSubmit={runSearch} className="flex gap-1.5">
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Từ khóa..."
-                className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-              <button
-                type="submit"
-                disabled={searching}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                {searching ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Search className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </form>
-
-            <div className="space-y-2">
-              {searchResults.map((hit) => (
-                <button
-                  key={hit.id}
-                  type="button"
-                  onClick={() => onNavigate(hit.unitIndex, hit.content.slice(0, 80))}
-                  className="w-full text-left rounded-lg border p-2.5 space-y-1 transition-colors hover:opacity-85 cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div
-                    className="flex items-center justify-between text-[11px] font-semibold"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    <span>{hit.unitLabel}</span>
-                    <ChevronRight className="h-3 w-3" />
-                  </div>
-                  <p
-                    className="text-xs line-clamp-3"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    {hit.content}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </aside>
+        {drawerOpen && (
+          <ReaderLeftDrawer
+            activeTab={drawerTab}
+            onChangeTab={handleChangeDrawerTab}
+            documentId={doc.id}
+            totalUnits={doc.totalUnits}
+            toc={doc.toc}
+            units={units}
+            currentUnit={currentUnit}
+            bookmarks={bookmarks}
+            highlights={highlights}
+            noteCounts={noteCounts}
+            highlightCounts={highlightCounts}
+            bookmarkedUnits={bookmarkedUnits}
+            unitMasteryMap={unitMasteryMap}
+            onNavigate={onNavigate}
+            onTocChange={onTocChange}
+            onQuizUnit={onQuizUnit}
+            onQuickNoteForUnit={onQuickNoteForUnit}
+            onUpdateBookmark={onUpdateBookmark}
+            onDeleteBookmark={onDeleteBookmark}
+            onClose={handleCloseDrawer}
+          />
         )}
 
         {/* Dynamically Loaded Format Renderer */}
-        <div className="flex-1 min-w-0 h-full overflow-hidden">
+        <div
+          ref={contentPaneRef}
+          className="flex-1 min-w-0 h-full overflow-hidden"
+        >
           {doc.fileType === "pdf" ? (
             <PdfViewer
               documentId={doc.id}
               totalUnits={doc.totalUnits}
               currentUnit={currentUnit}
               highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              searchQuery={exactSearchQuery}
+              activeSearchTarget={activeSearchTarget}
               noteCounts={noteCounts}
+              scannedPages={doc.scannedPages}
               navigationRequest={navigationRequest}
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
+              onAnalyzeImage={onAnalyzeImage}
+              onCreateHighlight={onCreateHighlight}
+              onInspectHighlight={onInspectHighlight}
+              onRegisterPageCapture={onRegisterPageCapture}
             />
           ) : doc.fileType === "md" || doc.fileType === "txt" ? (
             <MarkdownViewer
+              documentId={doc.id}
               sections={doc.sections}
-              initialUnit={doc.currentUnit}
+              initialUnit={currentUnit}
+              currentUnit={currentUnit}
               isPlainText={doc.fileType === "txt"}
               highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              searchQuery={exactSearchQuery}
+              activeSearchTarget={activeSearchTarget}
               noteCounts={noteCounts}
               navigationRequest={navigationRequest}
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
+              onInspectHighlight={onInspectHighlight}
             />
           ) : doc.fileType === "pptx" ? (
             <PptxViewer
+              documentId={doc.id}
               sections={doc.sections}
               currentUnit={currentUnit}
               highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              searchQuery={exactSearchQuery}
+              activeSearchTarget={activeSearchTarget}
               noteCounts={noteCounts}
               navigationRequest={navigationRequest}
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
+              onAnalyzeImage={onAnalyzeImage}
+              onInspectHighlight={onInspectHighlight}
             />
           ) : (
             <HtmlSectionViewer
+              documentId={doc.id}
               sections={doc.sections}
-              initialUnit={doc.currentUnit}
+              initialUnit={currentUnit}
+              currentUnit={currentUnit}
               sourceUrl={doc.sourceUrl}
               highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              searchQuery={exactSearchQuery}
+              activeSearchTarget={activeSearchTarget}
               noteCounts={noteCounts}
               navigationRequest={navigationRequest}
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
+              onInspectHighlight={onInspectHighlight}
             />
           )}
         </div>
       </div>
 
-      {/* Isolated Selection Popover Controller */}
+      {/* Isolated Selection Popover Controller scoped strictly to document content */}
       <SelectionController
-        containerRef={rootRef}
+        containerRef={contentPaneRef}
         currentUnitRef={currentUnitRef}
         fileType={doc.fileType}
         units={units}
+        locale={locale}
         onCreateHighlight={onCreateHighlight}
         onQuickAiAction={onQuickAiAction}
       />

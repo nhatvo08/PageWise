@@ -29,6 +29,12 @@ export async function apiFetch<T>(
       initHeaders.set("Content-Type", "application/json");
     }
     serializedBody = JSON.stringify(body);
+  } else if (
+    rest.method &&
+    ["POST", "PUT", "PATCH"].includes(rest.method.toUpperCase()) &&
+    !initHeaders.has("Content-Type")
+  ) {
+    initHeaders.set("Content-Type", "application/json");
   }
 
   const res = await fetch(url, {

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PageWise Web Clipper</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <span class="badge">PW</span>
+        <h1>PageWise Clipper</h1>
+      </div>
+      <input id="serverUrl" type="url" placeholder="http://localhost:3000" title="PageWise Server URL" />
+    </header>
+
+    <label class="field">
+      <span>Clipper Token (optional)</span>
+      <input id="clipperToken" type="password" placeholder="Only needed if PAGEWISE_CLIPPER_TOKEN is set" />
+    </label>
+
+    <div class="tabs">
+      <button id="modeArticle" class="tab active" type="button">Clip Article</button>
+      <button id="modeNote" class="tab" type="button">Clip to Vault Note</button>
+    </div>
+
+    <label class="field">
+      <span>Title</span>
+      <input id="titleInput" type="text" placeholder="Page title..." />
+    </label>
+
+    <div class="grid-2">
+      <label class="field">
+        <span>Folder</span>
+        <input id="folderInput" type="text" placeholder="e.g. Research" />
+      </label>
+      <label class="field">
+        <span>Tags</span>
+        <input id="tagsInput" type="text" placeholder="ai, reading" />
+      </label>
+    </div>
+
+    <label class="field">
+      <span>Selected Text / Excerpt</span>
+      <textarea id="selectionInput" rows="3" placeholder="Optional highlighted excerpt from the page..."></textarea>
+    </label>
+
+    <label class="field">
+      <span>Quick Note</span>
+      <textarea id="commentInput" rows="2" placeholder="Optional personal takeaway..."></textarea>
+    </label>
+
+    <button id="clipBtn" class="primary-btn" type="button">Clip to PageWise</button>
+    <div id="statusBox" class="status hidden"></div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

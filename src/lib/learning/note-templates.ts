@@ -10,11 +10,15 @@ import { safeJsonParse } from "@/lib/utils";
 export function serializeNoteRow(
   row: {
     id: string;
-    documentId: string;
+    documentId: string | null;
+    folderId?: string | null;
     title: string;
     content: string;
     category: string;
     tagsJson: string;
+    aliasesJson?: string;
+    propertiesJson?: string;
+    dailyDate?: string | null;
     unitIndex: number | null;
     unitLabel: string;
     isPinned: number;
@@ -22,20 +26,31 @@ export function serializeNoteRow(
     createdAt: number;
     updatedAt: number;
   },
-  documentTitle?: string
+  documentTitle?: string,
+  counts?: { backlinkCount?: number; outgoingLinkCount?: number }
 ): NoteItem {
   return {
     id: row.id,
-    documentId: row.documentId,
+    documentId: row.documentId ?? null,
     ...(documentTitle !== undefined ? { documentTitle } : {}),
+    folderId: row.folderId ?? null,
     title: row.title,
     content: row.content,
     category: row.category as NoteCategory,
     tags: safeJsonParse<string[]>(row.tagsJson, []),
+    aliases: safeJsonParse<string[]>(row.aliasesJson ?? "[]", []),
+    properties: safeJsonParse<Record<string, string>>(row.propertiesJson ?? "{}", {}),
+    dailyDate: row.dailyDate ?? null,
     unitIndex: row.unitIndex ?? null,
     unitLabel: row.unitLabel,
     isPinned: Boolean(row.isPinned),
     sourceType: row.sourceType as NoteSourceType,
+    ...(counts?.backlinkCount !== undefined
+      ? { backlinkCount: counts.backlinkCount }
+      : {}),
+    ...(counts?.outgoingLinkCount !== undefined
+      ? { outgoingLinkCount: counts.outgoingLinkCount }
+      : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
+import { QuickChatLauncher } from "@/features/standalone-chat";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -21,10 +22,25 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "PageWise — AI Book Learning Workspace",
   description:
     "Self-hosted deep book reading and AI study workspace supporting PDF, Markdown, Word, EPUB, HTML, and PowerPoint.",
+  appleWebApp: {
+    capable: true,
+    title: "PageWise",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({
@@ -39,7 +55,10 @@ export default function RootLayout({
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen">
-        <AppProvider>{children}</AppProvider>
+        <AppProvider>
+          {children}
+          <QuickChatLauncher />
+        </AppProvider>
       </body>
     </html>
   );

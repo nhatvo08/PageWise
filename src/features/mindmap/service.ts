@@ -88,7 +88,7 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
 
   const baseScopeKey =
     parsed.scope === "book" ? "book" : `unit-${parsed.unitIndex}`;
-  const scopeKey = `${baseScopeKey}:${parsed.format}`;
+  const scopeKey = `${baseScopeKey}:${parsed.format}:${parsed.locale}`;
 
   const formatLabels: Record<SummaryFormat, { vi: string; en: string }> = {
     overview: { vi: "Tổng quan", en: "Overview" },
@@ -97,10 +97,11 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
     cheatsheet: { vi: "Cheat Sheet", en: "Cheat Sheet" },
   };
 
+  const unitWord = parsed.locale === "vi" ? "Mục" : "Unit";
   const scopeLabel =
     parsed.scope === "book"
       ? `${parsed.locale === "vi" ? "Toàn bộ tài liệu" : "Whole Document"} · ${formatLabels[parsed.format][parsed.locale]}`
-      : `Mục ${parsed.unitIndex} · ${formatLabels[parsed.format][parsed.locale]}`;
+      : `${unitWord} ${parsed.unitIndex} · ${formatLabels[parsed.format][parsed.locale]}`;
 
   if (!parsed.forceRegenerate) {
     const cached = db
@@ -114,20 +115,6 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
       )
       .get();
     if (cached) return { status: 200, summary: cached };
-
-    if (parsed.format === "overview") {
-      const legacy = db
-        .select()
-        .from(schema.summaries)
-        .where(
-          and(
-            eq(schema.summaries.documentId, doc.id),
-            eq(schema.summaries.scopeKey, baseScopeKey)
-          )
-        )
-        .get();
-      if (legacy) return { status: 200, summary: legacy };
-    }
   }
 
   const providerCfg = getActiveChatProvider();
@@ -165,7 +152,19 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
     contextText = whole.contextText;
   }
 
-  const tocOutline = formatTocOutline(doc.tocJson, 22);
+  if (!contextText.trim()) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Không tìm thấy nội dung văn bản trong phạm vi đã chọn để tạo sơ đồ & tóm tắt."
+        : "No extractable text found in the selected scope to generate a summary."
+    );
+  }
+
+  const tocOutline =
+    parsed.scope === "book"
+      ? formatTocOutline(doc.tocJson, 22, parsed.locale)
+      : "";
   const tocBlock = tocOutline ? `\nDOCUMENT OUTLINE:\n${tocOutline}\n` : "";
   const profilePrompt = buildLearnerProfilePrompt(
     getLearnerProfile(),
@@ -175,6 +174,7 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
   const { data: parsedOut } = await generateStructuredJson({
     model,
     repairModel: fastModel,
+    providerType: providerCfg.providerType,
     prompt: buildSummaryMindmapPrompt({
       docTitle: doc.title,
       locale: parsed.locale,

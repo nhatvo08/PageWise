@@ -6,6 +6,26 @@ import type { LanguageModel, EmbeddingModel } from "ai";
 import { eq, desc } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { decryptSecret } from "@/lib/crypto";
+import {
+  getOpenAICompatibleProviderKey,
+  parseProviderOptionsJson,
+  sanitizeCustomHeaders,
+  type AiProviderOptions,
+} from "./provider-options";
+
+export {
+  applyModelSystemPrefix,
+  buildAiSdkProviderOptions,
+  buildGenerationCallParams,
+  DEFAULT_PROVIDER_OPTIONS,
+  getEffectiveTimeoutMs,
+  getOpenAICompatibleProviderKey,
+  normalizeProviderOptions,
+  parseProviderOptionsJson,
+  sanitizeCustomHeaders,
+  serializeProviderOptions,
+  type AiProviderOptions,
+} from "./provider-options";
 
 export type ProviderType =
   | "openai-compatible"
@@ -23,45 +43,165 @@ export interface ResolvedProviderConfig {
   embeddingModel: string;
   temperature: number;
   maxTokens: number;
+  options: AiProviderOptions;
+  decryptError?: boolean;
+}
+
+export function normalizeProviderBaseUrl(url: string): string {
+  const trimmed = url.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/\/chat\/completions$/i, "")
+    .replace(/\/embeddings$/i, "")
+    .replace(/\/+$/, "");
+}
+
+export function clampTemperature(
+  providerType: ProviderType,
+  temperature: number
+): number {
+  const safe = Number.isFinite(temperature) ? temperature : 0.4;
+  if (providerType === "anthropic") {
+    return Math.max(0, Math.min(1, safe));
+  }
+  return Math.max(0, Math.min(2, safe));
+}
+
+export function isReasoningModel(
+  model: string,
+  cfg?: Pick<ResolvedProviderConfig, "options"> | null
+): boolean {
+  const override = cfg?.options?.isReasoningModelOverride;
+  if (override === "enabled") return true;
+  if (override === "disabled") return false;
+
+  const m = model.toLowerCase();
+  return (
+    /\b(o1|o3|o4)(-|\b)/.test(m) ||
+    m.includes("gpt-5") ||
+    m.includes("deepseek-r1") ||
+    m.includes("deepseek-reasoner") ||
+    m.includes("qwq") ||
+    m.includes("gemini-2.5-pro") ||
+    m.includes("thinking")
+  );
+}
+
+export function supportsNativeStructuredOutput(
+  providerType: ProviderType,
+  cfg?: Pick<ResolvedProviderConfig, "options"> | null
+): boolean {
+  const override = cfg?.options?.supportsStructuredOutputOverride;
+  if (override === "enabled") return true;
+  if (override === "disabled") return false;
+
+  return (
+    providerType === "openai" ||
+    providerType === "google" ||
+    providerType === "anthropic"
+  );
+}
+
+export function supportsVisionModel(
+  providerType: ProviderType,
+  model: string,
+  cfg?: Pick<ResolvedProviderConfig, "options"> | null
+): boolean {
+  const override = cfg?.options?.supportsVisionOverride;
+  if (override === "enabled") return true;
+  if (override === "disabled") return false;
+
+  const m = model.toLowerCase();
+  if (providerType === "google") return m.includes("gemini");
+  if (providerType === "anthropic") return m.includes("claude");
+  if (providerType === "openai") {
+    return (
+      m.includes("gpt-4") ||
+      m.includes("gpt-5") ||
+      m.includes("o1") ||
+      m.includes("o3") ||
+      m.includes("o4")
+    );
+  }
+  return (
+    m.includes("vision") ||
+    m.includes("vl") ||
+    m.includes("gpt-4") ||
+    m.includes("gpt-5") ||
+    m.includes("o1") ||
+    m.includes("o3") ||
+    m.includes("o4") ||
+    m.includes("gemini") ||
+    m.includes("claude") ||
+    m.includes("llava") ||
+    m.includes("pixtral") ||
+    m.includes("gemma3") ||
+    m.includes("gemma-3")
+  );
+}
+
+export function getEffectiveMaxTokens(
+  cfg: ResolvedProviderConfig,
+  requested: number
+): number {
+  if (!cfg.maxTokens || cfg.maxTokens <= 0) return requested;
+  return Math.min(requested, cfg.maxTokens);
 }
 
 export function createLanguageModelFromConfig(
   cfg: ResolvedProviderConfig
 ): LanguageModel {
-  const { providerType, baseUrl, apiKey, model, name } = cfg;
+  if (cfg.decryptError) {
+    throw new Error(
+      `API key for provider "${cfg.name}" could not be decrypted. Please re-enter it in Settings.`
+    );
+  }
+
+  const { providerType, apiKey, model, name, options } = cfg;
+  const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
+  const sdkApiKey = cleanBaseUrl ? apiKey : apiKey || undefined;
+  const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
+  const headersOption =
+    Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
   switch (providerType) {
     case "google": {
       const google = createGoogleGenerativeAI({
-        apiKey: apiKey || undefined,
-        baseURL: baseUrl || undefined,
+        apiKey: sdkApiKey,
+        baseURL: cleanBaseUrl || undefined,
+        headers: headersOption,
       });
       return google(model);
     }
     case "anthropic": {
       const anthropic = createAnthropic({
-        apiKey: apiKey || undefined,
-        baseURL: baseUrl || undefined,
+        apiKey: sdkApiKey,
+        baseURL: cleanBaseUrl || undefined,
+        headers: headersOption,
       });
       return anthropic(model);
     }
     case "openai": {
       const openai = createOpenAI({
-        apiKey: apiKey || undefined,
-        baseURL: baseUrl || undefined,
+        apiKey: sdkApiKey,
+        baseURL: cleanBaseUrl || undefined,
+        headers: headersOption,
       });
-      return openai(model);
+      const apiMode = options?.openaiApiMode ?? "auto";
+      if (apiMode === "chat") return openai.chat(model);
+      if (apiMode === "responses") return openai(model);
+      // Custom OpenAI-compatible gateways/proxies often expose /chat/completions
+      // rather than the newer /responses endpoint.
+      return cleanBaseUrl ? openai.chat(model) : openai(model);
     }
     case "openai-compatible":
     default: {
-      const cleanBaseUrl = (baseUrl || "https://api.openai.com/v1").replace(
-        /\/+$/,
-        ""
-      );
+      const compatBaseUrl = cleanBaseUrl || "https://api.openai.com/v1";
       const compat = createOpenAICompatible({
-        name: name.toLowerCase().replace(/[^a-z0-9_-]/g, "_") || "custom",
-        baseURL: cleanBaseUrl,
+        name: getOpenAICompatibleProviderKey(name),
+        baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
+        headers: headersOption,
       });
       return compat.chatModel(model);
     }
@@ -71,33 +211,38 @@ export function createLanguageModelFromConfig(
 export function createEmbeddingModelFromConfig(
   cfg: ResolvedProviderConfig
 ): EmbeddingModel | null {
-  if (!cfg.embeddingModel) return null;
-  const { providerType, baseUrl, apiKey, embeddingModel, name } = cfg;
+  if (!cfg.embeddingModel || cfg.decryptError) return null;
+  const { providerType, apiKey, embeddingModel, name, options } = cfg;
+  const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
+  const sdkApiKey = cleanBaseUrl ? apiKey : apiKey || undefined;
+  const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
+  const headersOption =
+    Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
   switch (providerType) {
     case "google": {
       const google = createGoogleGenerativeAI({
-        apiKey: apiKey || undefined,
-        baseURL: baseUrl || undefined,
+        apiKey: sdkApiKey,
+        baseURL: cleanBaseUrl || undefined,
+        headers: headersOption,
       });
       return google.embeddingModel(embeddingModel);
     }
     case "openai": {
       const openai = createOpenAI({
-        apiKey: apiKey || undefined,
-        baseURL: baseUrl || undefined,
+        apiKey: sdkApiKey,
+        baseURL: cleanBaseUrl || undefined,
+        headers: headersOption,
       });
       return openai.embeddingModel(embeddingModel);
     }
     case "openai-compatible": {
-      const cleanBaseUrl = (baseUrl || "https://api.openai.com/v1").replace(
-        /\/+$/,
-        ""
-      );
+      const compatBaseUrl = cleanBaseUrl || "https://api.openai.com/v1";
       const compat = createOpenAICompatible({
-        name: name.toLowerCase().replace(/[^a-z0-9_-]/g, "_") || "custom",
-        baseURL: cleanBaseUrl,
+        name: getOpenAICompatibleProviderKey(name),
+        baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
+        headers: headersOption,
       });
       return compat.embeddingModel(embeddingModel);
     }
@@ -110,17 +255,42 @@ export function createEmbeddingModelFromConfig(
 function rowToConfig(
   row: typeof schema.aiProviders.$inferSelect
 ): ResolvedProviderConfig {
+  let apiKey = "";
+  let decryptError = false;
+  if (row.apiKeyEncrypted) {
+    try {
+      apiKey = decryptSecret(row.apiKeyEncrypted);
+    } catch {
+      decryptError = true;
+    }
+  }
+  const providerType = row.providerType as ProviderType;
   return {
     id: row.id,
     name: row.name,
-    providerType: row.providerType as ProviderType,
-    baseUrl: row.baseUrl,
-    apiKey: row.apiKeyEncrypted ? decryptSecret(row.apiKeyEncrypted) : "",
+    providerType,
+    baseUrl: normalizeProviderBaseUrl(row.baseUrl),
+    apiKey,
     model: row.model,
     embeddingModel: row.embeddingModel,
-    temperature: row.temperature,
+    temperature: clampTemperature(providerType, row.temperature),
     maxTokens: row.maxTokens,
+    options: parseProviderOptionsJson(row.optionsJson),
+    decryptError,
   };
+}
+
+export function getProviderById(
+  providerId: string
+): ResolvedProviderConfig | null {
+  if (!providerId) return null;
+  const db = getDb();
+  const row = db
+    .select()
+    .from(schema.aiProviders)
+    .where(eq(schema.aiProviders.id, providerId))
+    .get();
+  return row ? rowToConfig(row) : null;
 }
 
 export function getActiveChatProvider(
@@ -167,6 +337,30 @@ export function getActiveFastProvider(
   return getActiveChatProvider(fallbackProviderId);
 }
 
+export function getActiveVisionProvider(
+  providerId?: string | null
+): ResolvedProviderConfig | null {
+  const db = getDb();
+
+  if (providerId) {
+    const specific = db
+      .select()
+      .from(schema.aiProviders)
+      .where(eq(schema.aiProviders.id, providerId))
+      .get();
+    if (specific) return rowToConfig(specific);
+  }
+
+  const vision = db
+    .select()
+    .from(schema.aiProviders)
+    .where(eq(schema.aiProviders.isDefaultVision, 1))
+    .get();
+  if (vision) return rowToConfig(vision);
+
+  return getActiveChatProvider();
+}
+
 export function getActiveEmbeddingProvider(): ResolvedProviderConfig | null {
   const db = getDb();
   const def = db
@@ -174,6 +368,10 @@ export function getActiveEmbeddingProvider(): ResolvedProviderConfig | null {
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultEmbedding, 1))
     .get();
-  if (!def || !def.embeddingModel) return null;
-  return rowToConfig(def);
+  if (!def || !def.embeddingModel || def.providerType === "anthropic") {
+    return null;
+  }
+  const cfg = rowToConfig(def);
+  if (cfg.decryptError) return null;
+  return cfg;
 }

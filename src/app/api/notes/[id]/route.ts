@@ -3,8 +3,8 @@ import { withApiHandler } from "@/shared/api/route-handler";
 import {
   deleteNote,
   getNoteById,
-  updateNote,
   updateNoteSchema,
+  updateNoteWithDetails,
 } from "@/features/notes/server";
 
 export const GET = withApiHandler(
@@ -20,8 +20,8 @@ export const PATCH = withApiHandler(
     const { id } = await params;
     const body = await req.json();
     const parsed = updateNoteSchema.parse(body);
-    const note = updateNote(id, parsed);
-    return NextResponse.json({ note });
+    const { note, updatedLinkedNotes } = updateNoteWithDetails(id, parsed);
+    return NextResponse.json({ note, updatedLinkedNotes });
   }
 );
 

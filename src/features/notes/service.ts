@@ -1,56 +1,95 @@
-import { and, desc, eq } from "drizzle-orm";
-import { generateText } from "ai";
-import { getDb, schema } from "@/db";
-import { createId } from "@/lib/utils";
+import { desc, eq } from "drizzle-orm";
+import { getDb, getSqlite, schema } from "@/db";
+import { createId, safeJsonParse } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
-import { createInitialFsrsState } from "@/lib/learning/fsrs";
-import { hasClozeSyntax } from "@/lib/learning/cloze";
-import {
-  createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
-import {
-  getChunksForUnit,
-  hybridRetrieve,
-  type RetrievedChunk,
-} from "@/lib/ai/retrieval";
-import { generateStructuredJson } from "@/lib/ai/structured";
-import {
-  buildLearnerProfilePrompt,
-  getLearnerProfile,
-} from "@/lib/ai/learner-profile";
 import { ApiError } from "@/shared/api/route-handler";
-import type { HighlightColor, HighlightItem, NoteItem } from "@/contracts";
+import type {
+  HighlightColor,
+  HighlightItem,
+  NoteCanvasItem,
+  NoteFolderItem,
+  NoteItem,
+} from "@/contracts";
+import type { CreateNoteInput, UpdateNoteInput } from "./schemas";
+import { extractInlineTags } from "./wikilink-parser";
 import {
-  feynmanSchema,
-  noteCardsSchema,
-  type CreateNoteInput,
-  type NoteAiInput,
-  type UpdateNoteInput,
-} from "./schemas";
-import {
-  buildDraftFromUnitPrompt,
-  buildFeynmanCheckPrompt,
-  buildGenerateNoteFlashcardsPrompt,
-  buildRefineOrSummarizePrompt,
-} from "./prompts";
+  getLinkCountsByNote,
+  syncNoteLinksForNote,
+  updateIncomingLinksOnRenameDetailed,
+} from "./link-index-service";
+import { listNoteFolders } from "./folder-service";
+import { listNoteCanvases } from "./canvas-service";
+
+export { runNoteAiAction } from "./note-ai-service";
 
 export interface ListNotesFilter {
   documentId?: string | null;
+  folderId?: string | null;
+  standaloneOnly?: boolean;
   q?: string;
   category?: string;
   tag?: string;
   pinnedOnly?: boolean;
   includeHighlights?: boolean;
+  includeVaultMeta?: boolean;
+}
+
+function foldVietnamese(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
+}
+
+function searchNoteIdsViaFts(query: string): Set<string> | null {
+  const tokens = query
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replace(/["'*()^:]/g, "").trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return null;
+
+  const matchExpr = tokens.map((t) => `"${t}"*`).join(" AND ");
+  try {
+    const sqlite = getSqlite();
+    const rows = sqlite
+      .prepare(
+        `SELECT n.id FROM notes_fts f JOIN notes n ON n.rowid = f.rowid WHERE notes_fts MATCH ? LIMIT 200`
+      )
+      .all(matchExpr) as Array<{ id: string }>;
+    return new Set(rows.map((r) => r.id));
+  } catch {
+    return null;
+  }
+}
+
+function mergeTags(explicitTags: string[], content: string): string[] {
+  const inlineTags = extractInlineTags(content);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...explicitTags, ...inlineTags]) {
+    const clean = raw.trim().replace(/^#/, "");
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+    if (out.length >= 50) break;
+  }
+  return out;
 }
 
 export function listNotesAndHighlights(filter: ListNotesFilter): {
   notes: NoteItem[];
   highlights?: HighlightItem[];
   documents?: Array<{ id: string; title: string }>;
+  folders?: NoteFolderItem[];
+  canvases?: NoteCanvasItem[];
 } {
-  const q = (filter.q || "").trim().toLowerCase();
+  const q = (filter.q || "").trim();
+  const qLower = q.toLowerCase();
   const category = filter.category || "all";
   const tag = (filter.tag || "").trim().toLowerCase();
 
@@ -60,6 +99,7 @@ export function listNotesAndHighlights(filter: ListNotesFilter): {
     .from(schema.documents)
     .all();
   const docTitleMap = new Map(docs.map((d) => [d.id, d.title]));
+  const linkCounts = getLinkCountsByNote();
 
   const rawNotes = filter.documentId
     ? db
@@ -75,30 +115,63 @@ export function listNotesAndHighlights(filter: ListNotesFilter): {
         .all();
 
   let notes = rawNotes.map((r) =>
-    serializeNoteRow(r, docTitleMap.get(r.documentId) || "")
+    serializeNoteRow(
+      r,
+      r.documentId ? docTitleMap.get(r.documentId) || "" : "",
+      {
+        backlinkCount: linkCounts.backlinks.get(r.id) || 0,
+        outgoingLinkCount: linkCounts.outgoing.get(r.id) || 0,
+      }
+    )
   );
 
+  if (filter.standaloneOnly) {
+    notes = notes.filter((n) => n.documentId === null);
+  }
+  if (filter.folderId !== undefined && filter.folderId !== null) {
+    if (filter.folderId === "__root__") {
+      notes = notes.filter((n) => n.folderId === null);
+    } else if (filter.folderId !== "all") {
+      notes = notes.filter((n) => n.folderId === filter.folderId);
+    }
+  }
   if (category && category !== "all") {
     notes = notes.filter((n) => n.category === category);
   }
   if (tag) {
-    notes = notes.filter((n) => n.tags.some((t) => t.toLowerCase() === tag));
+    notes = notes.filter((n) =>
+      n.tags.some((t) => {
+        const lower = t.toLowerCase();
+        return lower === tag || lower.startsWith(`${tag}/`);
+      })
+    );
   }
   if (filter.pinnedOnly) {
     notes = notes.filter((n) => n.isPinned);
   }
   if (q) {
-    notes = notes.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        n.content.toLowerCase().includes(q) ||
-        n.tags.some((t) => t.toLowerCase().includes(q)) ||
-        (n.documentTitle || "").toLowerCase().includes(q)
-    );
+    const ftsIds = searchNoteIdsViaFts(q);
+    const qTokens = foldVietnamese(q).split(/\s+/).filter(Boolean);
+    notes = notes.filter((n) => {
+      if (ftsIds && ftsIds.has(n.id)) return true;
+      if (qTokens.length === 0) return true;
+      const haystack = foldVietnamese(
+        `${n.title} ${n.content} ${n.tags.join(" ")} ${n.aliases.join(" ")} ${n.documentTitle || ""}`
+      );
+      return qTokens.every((tok) => haystack.includes(tok));
+    });
   }
 
+  const vaultMeta = filter.includeVaultMeta
+    ? {
+        folders: listNoteFolders(),
+        canvases: listNoteCanvases(),
+        documents: docs,
+      }
+    : {};
+
   if (!filter.includeHighlights) {
-    return { notes };
+    return { notes, ...vaultMeta };
   }
 
   const rawHighlights = filter.documentId
@@ -120,47 +193,69 @@ export function listNotesAndHighlights(filter: ListNotesFilter): {
     documentTitle: docTitleMap.get(h.documentId) || "",
   }));
 
-  if (q) {
-    highlights = highlights.filter(
-      (h) =>
-        h.selectedText.toLowerCase().includes(q) ||
-        h.note.toLowerCase().includes(q) ||
-        (h.documentTitle || "").toLowerCase().includes(q)
-    );
+  if (qLower) {
+    const qTokens = foldVietnamese(q).split(/\s+/).filter(Boolean);
+    highlights = highlights.filter((h) => {
+      const hay = foldVietnamese(
+        `${h.selectedText} ${h.note} ${h.documentTitle || ""}`
+      );
+      return qTokens.every((tok) => hay.includes(tok));
+    });
   }
 
-  return { notes, highlights, documents: docs };
+  return { notes, highlights, documents: docs, ...vaultMeta };
 }
 
 export function createNote(input: CreateNoteInput): NoteItem {
   const db = getDb();
-  const doc = db
-    .select({ id: schema.documents.id, title: schema.documents.title })
-    .from(schema.documents)
-    .where(eq(schema.documents.id, input.documentId))
-    .get();
+  let docTitle = "";
 
-  if (!doc) {
-    throw new ApiError(404, "Document not found");
+  if (input.documentId) {
+    const doc = db
+      .select({ id: schema.documents.id, title: schema.documents.title })
+      .from(schema.documents)
+      .where(eq(schema.documents.id, input.documentId))
+      .get();
+
+    if (!doc) {
+      throw new ApiError(404, "Document not found");
+    }
+    docTitle = doc.title;
+  }
+
+  if (input.folderId) {
+    const folder = db
+      .select({ id: schema.noteFolders.id })
+      .from(schema.noteFolders)
+      .where(eq(schema.noteFolders.id, input.folderId))
+      .get();
+    if (!folder) {
+      throw new ApiError(404, "Folder not found");
+    }
   }
 
   const now = Date.now();
   const id = createId("note");
-  const uniqueTags = Array.from(
-    new Set(input.tags.map((t) => t.trim()).filter(Boolean))
+  const uniqueTags = mergeTags(input.tags, input.content);
+  const uniqueAliases = Array.from(
+    new Set((input.aliases || []).map((a) => a.trim()).filter(Boolean))
   );
 
   const record = {
     id,
-    documentId: input.documentId,
+    documentId: input.documentId ?? null,
+    folderId: input.folderId ?? null,
     title: input.title.trim(),
     content: input.content,
     category: input.category,
     tagsJson: JSON.stringify(uniqueTags),
-    unitIndex: input.unitIndex,
+    aliasesJson: JSON.stringify(uniqueAliases),
+    propertiesJson: JSON.stringify(input.properties || {}),
+    dailyDate: input.dailyDate ?? null,
+    unitIndex: input.documentId ? input.unitIndex : null,
     unitLabel:
-      input.unitIndex !== null
-        ? input.unitLabel || `Mục ${input.unitIndex}`
+      input.documentId && input.unitIndex !== null
+        ? input.unitLabel || `Unit ${input.unitIndex}`
         : "",
     isPinned: input.isPinned ? 1 : 0,
     sourceType: input.sourceType,
@@ -169,7 +264,13 @@ export function createNote(input: CreateNoteInput): NoteItem {
   };
 
   db.insert(schema.notes).values(record).run();
-  return serializeNoteRow(record, doc.title);
+  syncNoteLinksForNote(id);
+
+  const counts = getLinkCountsByNote();
+  return serializeNoteRow(record, docTitle, {
+    backlinkCount: counts.backlinks.get(id) || 0,
+    outgoingLinkCount: counts.outgoing.get(id) || 0,
+  });
 }
 
 export function getNoteById(id: string): NoteItem {
@@ -182,10 +283,24 @@ export function getNoteById(id: string): NoteItem {
   if (!row) {
     throw new ApiError(404, "Note not found");
   }
-  return serializeNoteRow(row);
+  const docTitle = row.documentId
+    ? db
+        .select({ title: schema.documents.title })
+        .from(schema.documents)
+        .where(eq(schema.documents.id, row.documentId))
+        .get()?.title || ""
+    : "";
+  const counts = getLinkCountsByNote();
+  return serializeNoteRow(row, docTitle, {
+    backlinkCount: counts.backlinks.get(id) || 0,
+    outgoingLinkCount: counts.outgoing.get(id) || 0,
+  });
 }
 
-export function updateNote(id: string, input: UpdateNoteInput): NoteItem | null {
+export function updateNoteWithDetails(
+  id: string,
+  input: UpdateNoteInput
+): { note: NoteItem; updatedLinkedNotes: NoteItem[] } {
   const db = getDb();
   const existing = db
     .select()
@@ -197,28 +312,88 @@ export function updateNote(id: string, input: UpdateNoteInput): NoteItem | null 
     throw new ApiError(404, "Note not found");
   }
 
+  if (input.documentId !== undefined && input.documentId !== null) {
+    const doc = db
+      .select({ id: schema.documents.id })
+      .from(schema.documents)
+      .where(eq(schema.documents.id, input.documentId))
+      .get();
+    if (!doc) {
+      throw new ApiError(404, "Document not found");
+    }
+  }
+
+  if (input.folderId !== undefined && input.folderId !== null) {
+    const folder = db
+      .select({ id: schema.noteFolders.id })
+      .from(schema.noteFolders)
+      .where(eq(schema.noteFolders.id, input.folderId))
+      .get();
+    if (!folder) {
+      throw new ApiError(404, "Folder not found");
+    }
+  }
+
   const updates: Partial<typeof schema.notes.$inferInsert> = {
-    updatedAt: Date.now(),
+    // A pending AI edit must see a different version even for same-millisecond changes.
+    updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
   };
 
+  const effectiveDocId =
+    input.documentId !== undefined ? input.documentId : existing.documentId;
+  const documentChanged =
+    input.documentId !== undefined && input.documentId !== existing.documentId;
+
+  if (input.documentId !== undefined) {
+    updates.documentId = input.documentId;
+  }
+  if (input.folderId !== undefined) updates.folderId = input.folderId;
   if (input.title !== undefined) updates.title = input.title.trim();
   if (input.content !== undefined) updates.content = input.content;
   if (input.category !== undefined) updates.category = input.category;
+
+  const nextContent = input.content ?? existing.content;
   if (input.tags !== undefined) {
-    const uniqueTags = Array.from(
-      new Set(input.tags.map((t) => t.trim()).filter(Boolean))
+    updates.tagsJson = JSON.stringify(mergeTags(input.tags, nextContent));
+  } else if (input.content !== undefined) {
+    const prevInlineLower = new Set(
+      extractInlineTags(existing.content).map((t) => t.toLowerCase())
     );
-    updates.tagsJson = JSON.stringify(uniqueTags);
+    const existingExplicit = safeJsonParse<string[]>(existing.tagsJson, []).filter(
+      (t) => !prevInlineLower.has(t.toLowerCase())
+    );
+    updates.tagsJson = JSON.stringify(mergeTags(existingExplicit, nextContent));
   }
-  if (input.unitIndex !== undefined) {
+
+  if (input.aliases !== undefined) {
+    const uniqueAliases = Array.from(
+      new Set(input.aliases.map((a) => a.trim()).filter(Boolean))
+    );
+    updates.aliasesJson = JSON.stringify(uniqueAliases);
+  }
+  if (input.properties !== undefined) {
+    updates.propertiesJson = JSON.stringify(input.properties);
+  }
+  if (input.dailyDate !== undefined) {
+    updates.dailyDate = input.dailyDate;
+  }
+
+  if (effectiveDocId === null) {
+    updates.unitIndex = null;
+    updates.unitLabel = "";
+  } else if (input.unitIndex !== undefined) {
     updates.unitIndex = input.unitIndex;
     if (input.unitIndex === null) {
       updates.unitLabel = "";
     } else if (input.unitLabel !== undefined) {
-      updates.unitLabel = input.unitLabel || `Mục ${input.unitIndex}`;
-    } else if (!existing.unitLabel) {
-      updates.unitLabel = `Mục ${input.unitIndex}`;
+      updates.unitLabel = input.unitLabel || `Unit ${input.unitIndex}`;
+    } else if (!existing.unitLabel || documentChanged) {
+      updates.unitLabel = `Unit ${input.unitIndex}`;
     }
+  } else if (documentChanged) {
+    // Switching to another document clears stale unitIndex/unitLabel from the previous document
+    updates.unitIndex = null;
+    updates.unitLabel = "";
   } else if (input.unitLabel !== undefined) {
     updates.unitLabel = input.unitLabel;
   }
@@ -228,272 +403,45 @@ export function updateNote(id: string, input: UpdateNoteInput): NoteItem | null 
 
   db.update(schema.notes).set(updates).where(eq(schema.notes.id, id)).run();
 
-  const updated = db
-    .select()
-    .from(schema.notes)
-    .where(eq(schema.notes.id, id))
-    .get();
+  // If title changed and caller wants automatic wikilink refactoring
+  let updatedLinkedNoteIds: string[] = [];
+  if (
+    input.title !== undefined &&
+    input.updateIncomingLinks !== false &&
+    existing.title.trim() &&
+    input.title.trim() &&
+    existing.title.trim() !== input.title.trim()
+  ) {
+    const res = updateIncomingLinksOnRenameDetailed(
+      id,
+      existing.title.trim(),
+      input.title.trim()
+    );
+    updatedLinkedNoteIds = res.updatedNoteIds;
+  }
 
-  return updated ? serializeNoteRow(updated) : null;
+  if (
+    input.content !== undefined ||
+    input.title !== undefined ||
+    input.aliases !== undefined ||
+    input.documentId !== undefined
+  ) {
+    syncNoteLinksForNote(id);
+  }
+
+  const note = getNoteById(id);
+  const updatedLinkedNotes = updatedLinkedNoteIds
+    .filter((linkedId) => linkedId !== id)
+    .map((linkedId) => getNoteById(linkedId));
+
+  return { note, updatedLinkedNotes };
+}
+
+export function updateNote(id: string, input: UpdateNoteInput): NoteItem {
+  return updateNoteWithDetails(id, input).note;
 }
 
 export function deleteNote(id: string): void {
   const db = getDb();
   db.delete(schema.notes).where(eq(schema.notes.id, id)).run();
-}
-
-export async function runNoteAiAction(parsed: NoteAiInput): Promise<{
-  status: number;
-  body: Record<string, unknown>;
-}> {
-  if (parsed.action !== "draft_from_unit" && !parsed.content.trim()) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Hãy viết nội dung ghi chú trước khi chạy hành động này."
-        : "Write some note content before running this action."
-    );
-  }
-
-  const providerCfg = getActiveChatProvider();
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key hoặc Custom Base URL."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
-
-  const db = getDb();
-  const doc = db
-    .select()
-    .from(schema.documents)
-    .where(eq(schema.documents.id, parsed.documentId))
-    .get();
-
-  if (!doc) {
-    throw new ApiError(404, "Document not found");
-  }
-
-  const fastCfg = getActiveFastProvider();
-  const model = createLanguageModelFromConfig(providerCfg);
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
-  const profilePrompt = buildLearnerProfilePrompt(
-    getLearnerProfile(),
-    parsed.locale
-  );
-  const noteText =
-    `${parsed.title ? `# ${parsed.title}\n\n` : ""}${parsed.content}`.trim();
-
-  if (parsed.action === "draft_from_unit") {
-    const targetUnit = parsed.unitIndex ?? 1;
-    let chunks = getChunksForUnit(doc.id, targetUnit);
-    if (chunks.length === 0) {
-      chunks = await hybridRetrieve(doc.id, doc.title, 4);
-    }
-    const unitHighlights = db
-      .select()
-      .from(schema.highlights)
-      .where(
-        and(
-          eq(schema.highlights.documentId, doc.id),
-          eq(schema.highlights.unitIndex, targetUnit)
-        )
-      )
-      .orderBy(desc(schema.highlights.updatedAt))
-      .all()
-      .slice(0, 10);
-
-    const sourceBlock = chunks
-      .map(
-        (c) =>
-          `[${c.unitLabel} | unitIndex=${c.unitIndex}${c.heading ? ` | ${c.heading}` : ""}]\n${c.content}`
-      )
-      .join("\n\n")
-      .slice(0, 10000);
-
-    const hlBlock =
-      unitHighlights.length > 0
-        ? `\nHIGHLIGHTS CỦA NGƯỜI HỌC TẠI MỤC NÀY:\n${unitHighlights
-            .map(
-              (h) =>
-                `- "${h.selectedText.slice(0, 220)}"${h.note ? ` (Ghi chú: ${h.note})` : ""}`
-            )
-            .join("\n")}`
-        : "";
-
-    const prompt = buildDraftFromUnitPrompt({
-      locale: parsed.locale,
-      docTitle: doc.title,
-      unitDisplay:
-        parsed.unitLabel ||
-        (parsed.locale === "vi" ? `Mục ${targetUnit}` : `Section ${targetUnit}`),
-      profilePrompt,
-      sourceBlock,
-      hlBlock,
-    });
-
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: 2048,
-    });
-
-    return {
-      status: 200,
-      body: { action: "draft_from_unit", markdown: result.text.trim() },
-    };
-  }
-
-  if (parsed.action === "refine" || parsed.action === "summarize") {
-    const prompt = buildRefineOrSummarizePrompt({
-      action: parsed.action,
-      locale: parsed.locale,
-      docTitle: doc.title,
-      profilePrompt,
-      noteText,
-    });
-
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: 2048,
-    });
-
-    return {
-      status: 200,
-      body: { action: parsed.action, markdown: result.text.trim() },
-    };
-  }
-
-  if (parsed.action === "feynman_check") {
-    const chunkMap = new Map<number, RetrievedChunk>();
-    if (parsed.unitIndex) {
-      for (const c of getChunksForUnit(doc.id, parsed.unitIndex).slice(0, 4)) {
-        chunkMap.set(c.id, c);
-      }
-    }
-    const queryText = `${parsed.title} ${parsed.content.slice(0, 400)}`.trim();
-    const retrieved = await hybridRetrieve(doc.id, queryText, 5, {
-      expandNeighbors: true,
-      maxWithNeighbors: 7,
-    });
-    for (const c of retrieved) {
-      if (!chunkMap.has(c.id)) {
-        chunkMap.set(c.id, c);
-      }
-    }
-    const contextChunks = Array.from(chunkMap.values()).slice(0, 7);
-    const contextBlock = contextChunks
-      .map(
-        (c) =>
-          `--- [${c.unitLabel}] (unitIndex=${c.unitIndex}${c.heading ? `, heading="${c.heading}"` : ""}) ---\n${c.content}`
-      )
-      .join("\n\n")
-      .slice(0, 11000);
-
-    const prompt = buildFeynmanCheckPrompt({
-      locale: parsed.locale,
-      docTitle: doc.title,
-      profilePrompt,
-      contextBlock,
-      noteText,
-    });
-
-    const { data: parsedEval } = await generateStructuredJson({
-      model,
-      repairModel,
-      prompt,
-      schema: feynmanSchema,
-      expectedType: "object",
-      temperature: 0.3,
-      maxOutputTokens: 2048,
-    });
-
-    const finalScore = Math.round(parsedEval.score);
-
-    db.insert(schema.feynmanChecks)
-      .values({
-        id: createId("feyn"),
-        documentId: doc.id,
-        noteId: parsed.noteId || null,
-        unitIndex: parsed.unitIndex ?? contextChunks[0]?.unitIndex ?? null,
-        unitLabel:
-          parsed.unitLabel ||
-          contextChunks[0]?.unitLabel ||
-          (parsed.unitIndex ? `Mục ${parsed.unitIndex}` : ""),
-        score: finalScore,
-        verdict: parsedEval.verdict,
-        feedbackMarkdown: parsedEval.feedbackMarkdown.trim(),
-        createdAt: Date.now(),
-      })
-      .run();
-
-    return {
-      status: 200,
-      body: {
-        action: "feynman_check",
-        score: finalScore,
-        verdict: parsedEval.verdict,
-        markdown: parsedEval.feedbackMarkdown.trim(),
-      },
-    };
-  }
-
-  // action === "generate_flashcards"
-  const prompt = buildGenerateNoteFlashcardsPrompt({
-    locale: parsed.locale,
-    count: parsed.count,
-    profilePrompt,
-    noteText,
-  });
-
-  const { data: generated } = await generateStructuredJson({
-    model,
-    repairModel,
-    prompt,
-    schema: noteCardsSchema,
-    expectedType: "array",
-    temperature: 0.3,
-    maxOutputTokens: 1600,
-  });
-
-  const now = Date.now();
-  const initialFsrs = createInitialFsrsState(new Date(now));
-  const unitIndex = parsed.unitIndex ?? 1;
-  const unitLabel =
-    parsed.unitLabel ||
-    (parsed.unitIndex
-      ? `Mục ${parsed.unitIndex}`
-      : parsed.locale === "vi"
-        ? "Ghi chú bài học"
-        : "Lesson Note");
-
-  const inserted = [];
-  for (const item of generated) {
-    const cardType =
-      item.cardType === "cloze" || hasClozeSyntax(item.front) ? "cloze" : "qa";
-    const record = {
-      id: createId("card"),
-      documentId: parsed.documentId,
-      highlightId: null,
-      front: item.front.trim(),
-      back: item.back.trim(),
-      cardType,
-      unitIndex,
-      unitLabel,
-      ...initialFsrs,
-      createdAt: now,
-    };
-    db.insert(schema.flashcards).values(record).run();
-    inserted.push(record);
-  }
-
-  return {
-    status: 201,
-    body: { action: "generate_flashcards", flashcards: inserted },
-  };
 }

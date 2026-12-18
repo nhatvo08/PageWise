@@ -32,6 +32,13 @@ import { useApp } from "@/components/providers/AppProvider";
 import { MermaidBlock } from "./MermaidBlock";
 import { CodeBlock } from "./CodeBlock";
 import { useScrollUnitTracker } from "./useScrollUnitTracker";
+import { scrollAndFlashPassageInUnit } from "./highlight-locator";
+import {
+  applyUnitDomDecorations,
+  unwrapManagedMarks,
+} from "./dom-highlights";
+import type { ActiveExactMatch } from "./DocumentFindBar";
+import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { RenderedSection } from "@/lib/adapters/types";
 import type { HighlightItem, NavigationRequest } from "./types";
 
@@ -233,7 +240,7 @@ function MarkdownImage({
 
   return (
     <>
-      <figure className="my-5 text-center">
+      <figure data-pw-no-decorate="true" className="my-5 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
@@ -359,26 +366,102 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
+const MarkdownSectionBody = React.memo(function MarkdownSectionBody({
+  content,
+  isPlainText,
+}: {
+  content: string;
+  isPlainText: boolean;
+}) {
+  if (isPlainText) {
+    return <div className="whitespace-pre-wrap">{content}</div>;
+  }
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK_PLUGINS}
+      rehypePlugins={REHYPE_PLUGINS}
+      components={MARKDOWN_COMPONENTS}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+});
+
 interface MarkdownSectionCardProps {
   section: RenderedSection;
   isPlainText: boolean;
-  highlightCount: number;
+  sectionHighlights?: HighlightItem[];
+  activeHighlightId?: string | null;
+  searchQuery?: string;
+  activeSearchIndex?: number;
   noteCount: number;
   isFlashed: boolean;
   onQuickNote?: (unitIndex: number) => void;
+  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
 }
 
 const MarkdownSectionCard = React.memo(function MarkdownSectionCard({
   section,
   isPlainText,
-  highlightCount,
+  sectionHighlights,
+  activeHighlightId,
+  searchQuery = "",
+  activeSearchIndex = -1,
   noteCount,
   isFlashed,
   onQuickNote,
+  onInspectHighlight,
 }: MarkdownSectionCardProps) {
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const highlightCount = sectionHighlights?.length || 0;
   const showHeading =
     section.heading &&
     section.heading.trim().toLowerCase() !== section.unitLabel.trim().toLowerCase();
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const { activeSearchEl } = applyUnitDomDecorations(el, {
+      highlights: sectionHighlights,
+      activeHighlightId,
+      searchQuery,
+      activeSearchIndexInUnit: activeSearchIndex,
+    });
+    if (activeSearchEl) {
+      activeSearchEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    return () => {
+      unwrapManagedMarks(el);
+    };
+  }, [
+    section.content,
+    isPlainText,
+    sectionHighlights,
+    activeHighlightId,
+    searchQuery,
+    activeSearchIndex,
+  ]);
+
+  const handleBodyClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onInspectHighlight || !sectionHighlights?.length) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      "mark[data-hl-id]"
+    );
+    if (!target) return;
+    const hlId = target.getAttribute("data-hl-id");
+    const found = sectionHighlights.find((h) => h.id === hlId);
+    if (!found) return;
+    e.stopPropagation();
+    const box = target.getBoundingClientRect();
+    onInspectHighlight(found, {
+      top: box.top,
+      left: box.left,
+      width: box.width,
+      height: box.height,
+    });
+  };
 
   return (
     <section
@@ -447,30 +530,31 @@ const MarkdownSectionCard = React.memo(function MarkdownSectionCard({
         </div>
       </div>
 
-      {isPlainText ? (
-        <div className="whitespace-pre-wrap">{section.content}</div>
-      ) : (
-        <ReactMarkdown
-          remarkPlugins={REMARK_PLUGINS}
-          rehypePlugins={REHYPE_PLUGINS}
-          components={MARKDOWN_COMPONENTS}
-        >
-          {section.content}
-        </ReactMarkdown>
-      )}
+      <div ref={bodyRef} onClick={handleBodyClick}>
+        <MarkdownSectionBody
+          content={section.content}
+          isPlainText={isPlainText}
+        />
+      </div>
     </section>
   );
 });
 
 interface MarkdownViewerProps {
+  documentId?: string;
   sections: RenderedSection[];
   initialUnit?: number;
+  currentUnit?: number;
   isPlainText?: boolean;
   highlights: HighlightItem[];
+  activeHighlightId?: string | null;
+  searchQuery?: string;
+  activeSearchTarget?: ActiveExactMatch | null;
   noteCounts?: Map<number, number>;
   navigationRequest: NavigationRequest | null;
   onUnitChange: (unitIndex: number) => void;
   onQuickNoteForUnit?: (unitIndex: number) => void;
+  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
 }
 
 type PendingScrollAnchor =
@@ -478,20 +562,28 @@ type PendingScrollAnchor =
   | { kind: "anchor-unit"; unitIndex: number; offsetTop: number };
 
 export const MarkdownViewer = React.memo(function MarkdownViewer({
+  documentId,
   sections,
   initialUnit = 1,
+  currentUnit,
   isPlainText = false,
   highlights,
+  activeHighlightId: externalActiveHighlightId,
+  searchQuery = "",
+  activeSearchTarget = null,
   noteCounts,
   navigationRequest,
   onUnitChange,
   onQuickNoteForUnit,
+  onInspectHighlight,
 }: MarkdownViewerProps) {
   const { typography } = useApp();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<PendingScrollAnchor | null>(null);
   const navLockUntilRef = useRef<number>(0);
   const [flashUnit, setFlashUnit] = useState<number | null>(null);
+  const [flashHighlightId, setFlashHighlightId] = useState<string | null>(null);
 
   const total = sections.length;
   const clampStart = useCallback(
@@ -504,6 +596,31 @@ export const MarkdownViewer = React.memo(function MarkdownViewer({
     const end = Math.min(total, start + WINDOW_BATCH);
     return [start, end];
   });
+
+  // One-time initial scroll per document when resuming past unit 1
+  const didInitialScrollRef = useRef<string | null>(null);
+  useEffect(() => {
+    const docKey = documentId ?? "__default__";
+    if (didInitialScrollRef.current === docKey) return;
+    didInitialScrollRef.current = docKey;
+    if (initialUnit <= 1) return;
+
+    navLockUntilRef.current = Date.now() + 700;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        const el = containerRef.current?.querySelector<HTMLElement>(
+          `[data-unit-index="${initialUnit}"]`
+        );
+        el?.scrollIntoView({ behavior: "auto", block: "start" });
+      });
+    });
+    return () => {
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [documentId, initialUnit]);
 
   useEffect(() => {
     if (!navigationRequest) return;
@@ -521,13 +638,38 @@ export const MarkdownViewer = React.memo(function MarkdownViewer({
       return [start, end];
     });
 
+    if (navigationRequest.highlightId) {
+      setFlashHighlightId(navigationRequest.highlightId);
+      window.setTimeout(() => setFlashHighlightId(null), 2600);
+    }
+
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        const el = containerRef.current?.querySelector(
+        const el = containerRef.current?.querySelector<HTMLElement>(
           `[data-unit-index="${navigationRequest.unitIndex}"]`
         );
         if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (navigationRequest.matchOccurrenceIndex !== undefined) {
+            const matchEl = el.querySelector<HTMLElement>(
+              'mark[data-search-active="true"]'
+            );
+            if (matchEl) {
+              matchEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            } else {
+              el.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          } else if (navigationRequest.highlightId) {
+            const hlEl = el.querySelector<HTMLElement>(
+              `mark[data-hl-id="${navigationRequest.highlightId}"]`
+            );
+            if (hlEl) {
+              hlEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            } else {
+              scrollAndFlashPassageInUnit(el, navigationRequest.snippet);
+            }
+          } else {
+            scrollAndFlashPassageInUnit(el, navigationRequest.snippet);
+          }
           setFlashUnit(navigationRequest.unitIndex);
           setTimeout(() => setFlashUnit(null), 1400);
         }
@@ -543,17 +685,48 @@ export const MarkdownViewer = React.memo(function MarkdownViewer({
   useScrollUnitTracker({
     containerRef,
     onUnitChange,
+    currentUnit: currentUnit ?? initialUnit,
     lockUntilRef: navLockUntilRef,
     depsKey: `${range[0]}-${range[1]}`,
   });
 
-  const highlightCounts = useMemo(() => {
-    const map = new Map<number, number>();
+  const highlightsByUnit = useMemo(() => {
+    const map = new Map<number, HighlightItem[]>();
     for (const h of highlights) {
-      map.set(h.unitIndex, (map.get(h.unitIndex) || 0) + 1);
+      const list = map.get(h.unitIndex);
+      if (list) list.push(h);
+      else map.set(h.unitIndex, [h]);
     }
     return map;
   }, [highlights]);
+
+  // Smooth auto-load next batch when reader approaches the bottom of loaded sections
+  useEffect(() => {
+    const sentinel = bottomSentinelRef.current;
+    const container = containerRef.current;
+    if (!sentinel || !container || range[1] >= total) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          pendingScrollRef.current = {
+            kind: "preserve-top",
+            scrollTop: container.scrollTop,
+          };
+          setRange(([start, end]) =>
+            end < total ? [start, Math.min(total, end + WINDOW_BATCH)] : [start, end]
+          );
+        }
+      },
+      { root: container, rootMargin: "320px 0px" }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [range, total]);
+
+  const resolvedActiveHighlightId =
+    externalActiveHighlightId || flashHighlightId;
 
   useLayoutEffect(() => {
     const pending = pendingScrollRef.current;
@@ -664,15 +837,24 @@ export const MarkdownViewer = React.memo(function MarkdownViewer({
             key={sec.unitIndex}
             section={sec}
             isPlainText={isPlainText}
-            highlightCount={highlightCounts.get(sec.unitIndex) || 0}
+            sectionHighlights={highlightsByUnit.get(sec.unitIndex)}
+            activeHighlightId={resolvedActiveHighlightId}
+            searchQuery={searchQuery}
+            activeSearchIndex={
+              activeSearchTarget?.unitIndex === sec.unitIndex
+                ? activeSearchTarget.occurrenceInUnit
+                : -1
+            }
             noteCount={noteCounts?.get(sec.unitIndex) || 0}
             isFlashed={flashUnit === sec.unitIndex}
             onQuickNote={onQuickNoteForUnit}
+            onInspectHighlight={onInspectHighlight}
           />
         ))}
 
         {range[1] < total && (
           <div
+            ref={bottomSentinelRef}
             className="mt-6 mb-8 flex flex-col items-center gap-2 font-sans"
             style={{ overflowAnchor: "none" }}
           >

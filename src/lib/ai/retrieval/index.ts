@@ -1,17 +1,45 @@
 export type { RetrievedChunk, EmbeddingStats } from "./types";
-export { searchChunksFts } from "./fts";
 export {
+  buildFtsQuery,
+  searchChunksFts,
+  searchChunksFtsAcrossDocs,
+} from "./fts";
+export {
+  bufferToFloat32Array,
   cosineSimilarity,
+  searchChunksByVectorBuffer,
+  searchChunksVectorAcrossDocs,
   searchChunksVector,
   getDocumentEmbeddingStats,
+  markDocumentEmbeddingsStale,
   reindexDocumentEmbeddings,
 } from "./vector";
 export {
+  extractBestMatchingSnippet,
+  lexicalRerankFallback,
+  rerankChunks,
+} from "./rerank";
+export {
+  truncateByBudget,
   getChunksForUnit,
   getChunksForUnitRange,
+  getChunksMatchingSelection,
   getStratifiedDocumentChunks,
   expandWithNeighborChunks,
   formatTocOutline,
+  buildTocGuidedClusters,
   buildWholeDocumentContext,
 } from "./context";
-export { rewriteQueryWithHistory, hybridRetrieve } from "./hybrid";
+export {
+  fuseWithRrf,
+  rewriteQueryWithHistory,
+  hybridRetrieve,
+  hybridRetrieveAcrossDocs,
+} from "./hybrid";
+export {
+  mergeOverlappingUnitChunks,
+  findExactMatchesInText,
+  searchDocumentExact,
+  type ExactSearchUnitHit,
+  type ExactSearchResponse,
+} from "./exact-search";

@@ -1,3 +1,5 @@
+import { getTodayKey } from "@/lib/utils";
+
 export interface ExportHighlight {
   color: string;
   selectedText: string;
@@ -30,6 +32,16 @@ function escapeYamlString(val: string): string {
   return `"${val.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ")}"`;
 }
 
+const SIMPLE_YAML_TAG_RE = /^[A-Za-z0-9_/-]+$/;
+const YAML_RESERVED_WORDS = /^(true|false|yes|no|on|off|null|~)$/i;
+
+function formatYamlTag(tag: string): string {
+  if (SIMPLE_YAML_TAG_RE.test(tag) && !YAML_RESERVED_WORDS.test(tag)) {
+    return tag;
+  }
+  return escapeYamlString(tag);
+}
+
 function formatCitationsForMarkdown(content: string): string {
   return content.replace(/\[\[unit:(\d+)\|([^\]]+)\]\]/g, "**[$2]**");
 }
@@ -48,7 +60,7 @@ export function exportStudyNotesToMarkdown(params: {
   const notes = include === "highlights" ? [] : params.notes || [];
   const highlights = include === "notes" ? [] : params.highlights || [];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayKey();
   const allTags = Array.from(
     new Set(notes.flatMap((n) => n.tags || []).filter(Boolean))
   ).sort();
@@ -66,7 +78,7 @@ export function exportStudyNotesToMarkdown(params: {
     if (allTags.length > 0) {
       lines.push("tags:");
       for (const tg of allTags) {
-        lines.push(`  - ${tg}`);
+        lines.push(`  - ${formatYamlTag(tg)}`);
       }
     }
     lines.push("---");
@@ -158,7 +170,7 @@ export function exportHighlightsToMarkdown(params: {
   lines.push(`# ${params.title}`);
   if (params.author) lines.push(`*Author: ${params.author}*`);
   if (params.sourceUrl) lines.push(`*Source: ${params.sourceUrl}*`);
-  lines.push(`*Exported from PageWise on ${new Date().toISOString().slice(0, 10)}*`);
+  lines.push(`*Exported from PageWise on ${getTodayKey()}*`);
   lines.push("");
 
   const sorted = [...params.highlights].sort(
@@ -188,6 +200,9 @@ export function exportHighlightsToMarkdown(params: {
 
 function escapeTsvField(val: string): string {
   return val
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/\r?\n/g, "<br>")
     .replace(/\t/g, "    ")
     .trim();
@@ -210,9 +225,10 @@ export function exportFlashcardsToAnkiTsv(params: {
 
   for (const card of params.flashcards) {
     const front = escapeTsvField(card.front);
-    const back = escapeTsvField(
-      card.unitLabel ? `${card.back}<br><br><i>[${card.unitLabel}]</i>` : card.back
-    );
+    const escapedBack = escapeTsvField(card.back);
+    const back = card.unitLabel
+      ? `${escapedBack}<br><br><i>[${escapeTsvField(card.unitLabel)}]</i>`
+      : escapedBack;
     lines.push(`${front}\t${back}\tpagewise::${safeTag}`);
   }
 

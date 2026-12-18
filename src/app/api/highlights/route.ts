@@ -38,31 +38,38 @@ export async function GET(req: Request) {
   return NextResponse.json({ highlights: rows });
 }
 
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const parsed = createHighlightSchema.parse(body);
-    const db = getDb();
-    const now = Date.now();
-    const id = createId("hl");
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
-    const record = {
-      id,
-      documentId: parsed.documentId,
-      color: parsed.color,
-      selectedText: parsed.selectedText.trim(),
-      note: parsed.note,
-      unitIndex: parsed.unitIndex,
-      unitLabel: parsed.unitLabel || `Mục ${parsed.unitIndex}`,
-      locatorJson: parsed.locatorJson,
-      createdAt: now,
-      updatedAt: now,
-    };
+export const POST = withApiHandler(async (req: Request) => {
+  const body = await req.json();
+  const parsed = createHighlightSchema.parse(body);
+  const db = getDb();
 
-    db.insert(schema.highlights).values(record).run();
-    return NextResponse.json({ highlight: record }, { status: 201 });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid payload";
-    return NextResponse.json({ error: message }, { status: 400 });
+  const doc = db
+    .select({ id: schema.documents.id })
+    .from(schema.documents)
+    .where(eq(schema.documents.id, parsed.documentId))
+    .get();
+  if (!doc) {
+    throw new ApiError(404, "Document not found");
   }
-}
+
+  const now = Date.now();
+  const id = createId("hl");
+
+  const record = {
+    id,
+    documentId: parsed.documentId,
+    color: parsed.color,
+    selectedText: parsed.selectedText.trim(),
+    note: parsed.note,
+    unitIndex: parsed.unitIndex,
+    unitLabel: parsed.unitLabel || `Mục ${parsed.unitIndex}`,
+    locatorJson: parsed.locatorJson,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.insert(schema.highlights).values(record).run();
+  return NextResponse.json({ highlight: record }, { status: 201 });
+});

@@ -23,6 +23,8 @@ export const documents = sqliteTable("documents", {
   renderedJson: text("rendered_json"), // Pre-parsed structured content for md/txt/docx/html/pptx/epub
   tagsJson: text("tags_json").default("[]").notNull(),
   folder: text("folder").default("").notNull(),
+  ocrStatus: text("ocr_status").default("none").notNull(), // none | needed | processing | done | failed
+  scannedPagesJson: text("scanned_pages_json").default("[]").notNull(), // JSON array of 1-based page numbers lacking text layer
   createdAt: integer("created_at").notNull(),
   lastOpenedAt: integer("last_opened_at").notNull(),
 });
@@ -40,6 +42,10 @@ export const documentChunks = sqliteTable(
     heading: text("heading").default("").notNull(),
     content: text("content").notNull(),
     embedding: blob("embedding", { mode: "buffer" }),
+    embeddingModel: text("embedding_model").default("").notNull(),
+    embeddingDim: integer("embedding_dim").default(0).notNull(),
+    embeddingUpdatedAt: integer("embedding_updated_at"),
+    embeddingStale: integer("embedding_stale").default(0).notNull(),
   },
   (table) => [
     index("idx_chunks_doc").on(table.documentId),
@@ -59,5 +65,8 @@ export const readingLogs = sqliteTable(
     unitsRead: integer("units_read").default(0).notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("idx_reading_logs_date").on(table.dateKey)]
+  (table) => [
+    index("idx_reading_logs_date").on(table.dateKey),
+    index("idx_reading_logs_doc").on(table.documentId),
+  ]
 );

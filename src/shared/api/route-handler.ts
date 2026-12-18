@@ -29,9 +29,21 @@ export function formatErrorResponse(err: unknown): NextResponse {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const message =
-    err instanceof Error ? err.message : "Internal server error";
-  return NextResponse.json({ error: message }, { status: 500 });
+  if (err instanceof SyntaxError) {
+    console.warn("[PageWise API] SyntaxError:", err.message);
+    return NextResponse.json(
+      { error: "Invalid JSON request body" },
+      { status: 400 }
+    );
+  }
+
+  // Never leak filesystem paths, SQLite errors, or upstream provider details to
+  // clients. Log the real error server-side and return a generic message.
+  console.error("[PageWise API] Unhandled error:", err);
+  return NextResponse.json(
+    { error: "Internal server error" },
+    { status: 500 }
+  );
 }
 
 export function withApiHandler<TArgs extends unknown[]>(

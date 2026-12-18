@@ -12,6 +12,11 @@ const scheduler = fsrs({
   enable_short_term: true,
 });
 
+const previewScheduler = fsrs({
+  enable_fuzz: false,
+  enable_short_term: true,
+});
+
 export type FsrsRatingKey = "again" | "hard" | "good" | "easy";
 
 export interface StoredFlashcardFsrs {
@@ -85,21 +90,49 @@ export function scheduleFlashcardReview(
   };
 }
 
+/**
+ * Computes estimated FSRS retrievability R(t, S) in [0, 1] for a reviewed card,
+ * or `null` for brand-new cards (`reps === 0`) that have never been tested yet.
+ */
+export function computeCardRetrievability(
+  card: StoredFlashcardFsrs,
+  nowMs = Date.now()
+): number | null {
+  if (card.reps <= 0) return null;
+  try {
+    // Use the same FSRS-6 model/parameters as scheduling instead of the old
+    // hard-coded R = 1/(1+t/(9S)) approximation.
+    const r = scheduler.retrievability(toFsrsCard(card), new Date(nowMs));
+    if (Number.isFinite(r)) return Math.max(0, Math.min(1, r));
+  } catch {
+    // Fall through to the conservative approximation below.
+  }
+  const stabilityDays = Math.max(0.1, card.stability || 0.5);
+  const lastMs = card.lastReviewAt ?? nowMs;
+  const elapsedDays = Math.max(0, (nowMs - lastMs) / 86_400_000);
+  const fallback = 1 / (1 + elapsedDays / (9 * stabilityDays));
+  return Math.max(0, Math.min(1, fallback));
+}
+
 export function previewNextIntervals(
   current: StoredFlashcardFsrs,
   now = new Date()
 ): Record<FsrsRatingKey, string> {
   const card = toFsrsCard(current);
-  const record = scheduler.repeat(card, now);
+  const record = previewScheduler.repeat(card, now);
 
   const fmt = (due: Date) => {
-    const diffMin = Math.max(1, Math.round((due.getTime() - now.getTime()) / 60000));
+    const diffMin = Math.max(
+      1,
+      Math.round((due.getTime() - now.getTime()) / 60000)
+    );
     if (diffMin < 60) return `${diffMin}m`;
     const diffHours = Math.round(diffMin / 60);
     if (diffHours < 24) return `${diffHours}h`;
     const diffDays = Math.round(diffHours / 24);
     if (diffDays < 30) return `${diffDays}d`;
-    return `${Math.round(diffDays / 30)}mo`;
+    if (diffDays < 365) return `${Math.round(diffDays / 30)}mo`;
+    return `${(diffDays / 365).toFixed(1)}y`;
   };
 
   return {

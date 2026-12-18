@@ -7,11 +7,18 @@ import {
   getActiveFastProvider,
 } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
+import { formatTocOutline } from "@/lib/ai/retrieval";
+import { buildDocumentMasteryPromptContext } from "@/lib/ai/mastery-context";
+import { withApiHandler } from "@/shared/api/route-handler";
 
 const followupsSchema = z.object({
   documentId: z.string().min(1),
-  userMessage: z.string().min(1).max(2000),
-  assistantMessage: z.string().min(1).max(6000),
+  userMessage: z.string().min(1).max(20_000),
+  assistantMessage: z.string().min(1).max(50_000),
+  tutorMode: z
+    .enum(["general", "standard", "socratic", "intuitive", "exam"])
+    .optional()
+    .default("standard"),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
   providerId: z.string().optional(),
 });
@@ -20,40 +27,59 @@ const outSchema = z.object({
   suggestions: z.array(z.string().min(4).max(160)).min(1).max(3),
 });
 
-export async function POST(req: Request) {
+export const POST = withApiHandler(async (req: Request) => {
+  const body = await req.json();
+  const parsed = followupsSchema.parse(body);
+
+  const providerCfg = getActiveFastProvider(parsed.providerId);
+  if (!providerCfg) {
+    return NextResponse.json({ suggestions: [] });
+  }
+
+  const db = getDb();
+  const doc = db
+    .select({ title: schema.documents.title, tocJson: schema.documents.tocJson })
+    .from(schema.documents)
+    .where(eq(schema.documents.id, parsed.documentId))
+    .get();
+
   try {
-    const body = await req.json();
-    const parsed = followupsSchema.parse(body);
-
-    const providerCfg = getActiveFastProvider(parsed.providerId);
-    if (!providerCfg) {
-      return NextResponse.json({ suggestions: [] });
-    }
-
-    const db = getDb();
-    const doc = db
-      .select({ title: schema.documents.title })
-      .from(schema.documents)
-      .where(eq(schema.documents.id, parsed.documentId))
-      .get();
-
     const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
     const model = createLanguageModelFromConfig(providerCfg);
+    const masteryHint = buildDocumentMasteryPromptContext(
+      parsed.documentId,
+      parsed.locale
+    );
+    const tocSnippet = doc?.tocJson
+      ? formatTocOutline(doc.tocJson, 10, parsed.locale)
+      : "";
+
+    const modeGuidance =
+      parsed.tutorMode === "socratic"
+        ? `IMPORTANT — SOCRATIC MODE: The tutor is guiding the learner via Socratic questioning. Do NOT suggest unrelated new questions that let the learner dodge the tutor's question. Instead suggest 3 short, helpful LEARNER RESPONSE ACTIONS in ${lang} (e.g., asking for a smaller hint, asking to check a specific reasoning angle, asking for a concrete counter-example, or requesting to review the prerequisite concept).`
+        : parsed.tutorMode === "exam"
+          ? `EXAM MODE: Suggest 3 sharp exam-prep follow-ups in ${lang} (e.g., compare/contrast trap, edge case, or mini practice question).`
+          : `Suggest 3 short, high-value follow-up questions in ${lang} that help the learner think deeper (counter-example, practical application, contrast with a related chapter, or addressing a weak spot).`;
 
     const { data } = await generateStructuredJson({
       model,
+      providerType: providerCfg.providerType,
       schema: outSchema,
       expectedType: "object",
       temperature: 0.4,
       maxOutputTokens: 320,
-      prompt: `Based on the study exchange below about "${doc?.title || "the document"}", suggest 3 short, high-value follow-up questions in ${lang} that help the learner think deeper (e.g., ask for a counter-example, practical application, contrast with a related idea, or edge case).
-Each question should be concise (< 95 chars).
+      abortSignal: req.signal,
+      timeoutMs: 25_000,
+      prompt: `Based on the study exchange below about "${doc?.title || "the document"}":
+${modeGuidance}
+Each suggestion must be concise (< 95 chars).
 Return ONLY valid JSON: {"suggestions": ["...", "...", "..."]}
+${tocSnippet ? `\nDOCUMENT OUTLINE:\n${tocSnippet}` : ""}${masteryHint}
 
-USER ASKED:
+USER SAID:
 ${parsed.userMessage.slice(0, 600)}
 
-TUTOR ANSWERED:
+TUTOR RESPONDED:
 ${parsed.assistantMessage.slice(0, 1800)}`,
     });
 
@@ -61,4 +87,4 @@ ${parsed.assistantMessage.slice(0, 1800)}`,
   } catch {
     return NextResponse.json({ suggestions: [] });
   }
-}
+});

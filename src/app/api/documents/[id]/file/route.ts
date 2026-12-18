@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import fs from "fs";
-import { getDb, schema } from "@/db";
+import { getDb, resolveUploadFilePath, schema } from "@/db";
+import { buildAttachmentContentDisposition } from "@/lib/content-disposition";
 
 const MIME_BY_TYPE: Record<string, string> = {
   pdf: "application/pdf",
@@ -25,19 +26,30 @@ export async function GET(
     .where(eq(schema.documents.id, id))
     .get();
 
-  if (!doc || !doc.filePath || !fs.existsSync(doc.filePath)) {
+  const resolvedPath = doc ? resolveUploadFilePath(doc.filePath) : null;
+  if (!doc || !resolvedPath) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  const buffer = fs.readFileSync(doc.filePath);
+  const buffer = fs.readFileSync(resolvedPath);
   const contentType = MIME_BY_TYPE[doc.fileType] || "application/octet-stream";
+  const rawFileName = doc.fileName || `${doc.id}.${doc.fileType}`;
+
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "Content-Length": String(buffer.length),
+    "Cache-Control": "private, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+  };
+
+  // Prevent stored XSS if a user navigates directly to uploaded/imported HTML or non-PDF files
+  if (doc.fileType !== "pdf") {
+    headers["Content-Disposition"] = buildAttachmentContentDisposition(rawFileName);
+    headers["Content-Security-Policy"] = "sandbox";
+  }
 
   return new NextResponse(buffer, {
     status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(buffer.length),
-      "Cache-Control": "private, max-age=3600",
-    },
+    headers,
   });
 }

@@ -1,83 +1,152 @@
 import {
+  cleanHeadingTitle,
+  matchHeadingPattern,
+  smartSplitFlowBlocks,
+  type FlowBlock,
+} from "./section-detector";
+import {
   chunkSections,
   cleanFileTitle,
   normalizeWhitespace,
   type DocumentAdapter,
   type ParsedDocument,
-  type RenderedSection,
-  type TocItem,
 } from "./types";
 
-const STRUCTURAL_HEADING_RE =
-  /^(?:chương|phần|bài|mục|chapter|part|section|unit|lesson)\s+(?:\d+|[IVXLCDM]+)\b[^\n]{0,100}$/i;
+const BOLD_ONLY_LINE_RE = /^\*\*([^*\n]{2,115})\*\*$/;
+const SETEXT_UNDERLINE_RE = /^(=+|-+)\s*$/;
+const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
 
-function splitLongParagraphs(
+function stripMarkdown(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, (m) =>
+      m.replace(/```[a-zA-Z0-9_-]*\n?/g, "").replace(/```/g, "")
+    )
+    .replace(/~~~[\s\S]*?~~~/g, (m) =>
+      m.replace(/~~~[a-zA-Z0-9_-]*\n?/g, "").replace(/~~~/g, "")
+    )
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^ {0,3}>+[ \t]+/gm, "")
+    .replace(/(^|\s)(\*{1,3})(?=\S)([^*\n]+?)(?<=\S)\2(?=\s|[.,!?;:]|$)/g, "$1$3")
+    .replace(/(^|\s)(_{1,3})(?=\S)([^_\n]+?)(?<=\S)\2(?=\s|[.,!?;:]|$)/g, "$1$3")
+    .replace(/~~([^~\n]+)~~/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .trim();
+}
+
+/**
+ * Parses plain text (or heading-less Markdown) into annotated FlowBlocks using
+ * multi-genre patterns, underline headings, standalone ALL-CAPS, and dividers.
+ */
+function parseStructuredPlainText(
   rawText: string,
   labelPrefix: string,
-  startIndex = 1
-): { sections: RenderedSection[]; toc: TocItem[] } {
-  const paragraphs = normalizeWhitespace(rawText).split(/\n{2,}/);
-  const sections: RenderedSection[] = [];
-  const toc: TocItem[] = [];
-  let current = "";
-  let currentHeading = "";
-  let idx = startIndex;
+  fallbackTitle: string
+) {
+  const normalized = rawText.replace(/\r\n/g, "\n").trim();
+  const paragraphs: string[] = [];
+  let fence = "";
+  for (const para of normalized.split(/\n{2,}/)) {
+    if (fence) paragraphs[paragraphs.length - 1] += "\n\n" + para;
+    else paragraphs.push(para);
+    if (labelPrefix === "Phần") continue;
+    for (const line of para.split("\n")) {
+      const marker = FENCE_RE.exec(line)?.[2];
+      if (!marker) continue;
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence) && line.trim() === marker) fence = "";
+    }
+  }
+  const blocks: FlowBlock[] = [];
 
-  const flush = () => {
-    const body = current.trim();
-    if (!body) return;
-    const firstLine = body.split("\n")[0]?.replace(/^#{1,6}\s+/, "").trim() || "";
-    const heading =
-      currentHeading ||
-      (firstLine.length > 0 && firstLine.length <= 90
-        ? firstLine
-        : `${labelPrefix} ${idx}`);
-    sections.push({
-      unitIndex: idx,
-      unitLabel: `${labelPrefix} ${idx}`,
-      heading,
-      content: body,
-      plainText: stripMarkdown(body),
-    });
-    toc.push({
-      id: `sec-${idx}`,
-      title: heading,
-      unitIndex: idx,
-      level: 1,
-    });
-    idx++;
-    current = "";
-    currentHeading = "";
-  };
+  for (const para of paragraphs) {
+    const trimmedPara = para.trim();
+    if (!trimmedPara) continue;
+    const text = labelPrefix === "Phần" ? trimmedPara : stripMarkdown(trimmedPara);
 
-  for (const p of paragraphs) {
-    const firstLine = p.split("\n")[0]?.trim() || "";
-    const isStructural = STRUCTURAL_HEADING_RE.test(firstLine);
-
-    if (isStructural && current.length > 0) {
-      flush();
-      currentHeading = firstLine;
-      current = p;
+    if (labelPrefix !== "Phần" && FENCE_RE.test(trimmedPara)) {
+      blocks.push({ html: trimmedPara, text });
       continue;
     }
-    if (isStructural && !currentHeading) {
-      currentHeading = firstLine;
+    const lines = trimmedPara.split("\n");
+    const firstLine = lines[0]?.trim() || "";
+    const secondLine = lines[1]?.trim() || "";
+
+    // Check Setext-like underline heading in plain text (Title\n=== or Title\n---)
+    if (
+      lines.length >= 2 &&
+      firstLine.length >= 2 &&
+      firstLine.length <= 120 &&
+      SETEXT_UNDERLINE_RE.test(secondLine)
+    ) {
+      const level = secondLine.startsWith("=") ? 1 : 2;
+      const clean = cleanHeadingTitle(firstLine);
+      const pat = matchHeadingPattern(clean, { hasStrongVisual: true });
+      blocks.push({
+        html: trimmedPara,
+        text,
+        heading: {
+          title: clean,
+          rawLevel: pat.matched ? pat.rank : level,
+          source: "structure",
+          pattern: pat.matched ? pat : undefined,
+        },
+      });
+      continue;
     }
 
-    if (current.length + p.length > 3500 && current.length > 0) {
-      flush();
-      current = p;
-    } else {
-      current = current ? `${current}\n\n${p}` : p;
+    // Check bold-only markdown line in heading-less MD
+    const boldLineMatch =
+      lines.length === 1 ? BOLD_ONLY_LINE_RE.exec(firstLine) : null;
+    const candidateLine = boldLineMatch ? boldLineMatch[1].trim() : firstLine;
+    const isStandaloneSingleLine = lines.length === 1;
+
+    const pat = matchHeadingPattern(candidateLine, {
+      hasStrongVisual: Boolean(boldLineMatch) || isStandaloneSingleLine,
+      allowAllCaps: isStandaloneSingleLine,
+      allowStandaloneRoman: isStandaloneSingleLine,
+      allowDivider: isStandaloneSingleLine,
+    });
+
+    if (pat.matched && pat.category === "divider") {
+      // Visual divider splits without creating a bogus heading named "***"
+      blocks.push({ html: trimmedPara, text: "" });
+      continue;
     }
+
+    if (
+      pat.matched &&
+      (isStandaloneSingleLine ||
+        pat.confidence >= 0.85 ||
+        Boolean(boldLineMatch))
+    ) {
+      blocks.push({
+        html: trimmedPara,
+        text,
+        heading: {
+          title: pat.cleanTitle,
+          rawLevel: pat.rank,
+          source: "structure",
+          pattern: pat,
+        },
+      });
+      continue;
+    }
+
+    blocks.push({
+      html: trimmedPara,
+      text,
+    });
   }
 
-  if (current || sections.length === 0) {
-    if (!current) current = rawText.trim();
-    flush();
-  }
-
-  return { sections, toc };
+  return smartSplitFlowBlocks({
+    blocks,
+    fallbackTitle,
+    unitLabelPrefix: labelPrefix,
+    idPrefix: labelPrefix === "Phần" ? "txt-sec" : "md-sec",
+    joinHtml: "\n\n",
+  });
 }
 
 export const markdownAdapter: DocumentAdapter = {
@@ -85,7 +154,7 @@ export const markdownAdapter: DocumentAdapter = {
 
   async parse(buffer: Buffer, fileName: string): Promise<ParsedDocument> {
     const ext = fileName.toLowerCase().endsWith(".txt") ? "txt" : "md";
-    let raw = buffer.toString("utf8").replace(/\r\n/g, "\n");
+    let raw = buffer.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
 
     let detectedTitle = cleanFileTitle(fileName);
     let detectedAuthor = "";
@@ -95,142 +164,159 @@ export const markdownAdapter: DocumentAdapter = {
       const fmEnd = raw.indexOf("\n---\n", 4);
       if (fmEnd !== -1 && fmEnd < 4000) {
         const fmBlock = raw.slice(4, fmEnd);
-        const titleMatch = /^title:\s*["']?(.+?)["']?\s*$/m.exec(fmBlock);
-        const authorMatch = /^author:\s*["']?(.+?)["']?\s*$/m.exec(fmBlock);
+        const titleMatch = /^title:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
+        const authorMatch = /^author:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
         if (titleMatch?.[1]) detectedTitle = titleMatch[1].trim();
         if (authorMatch?.[1]) detectedAuthor = authorMatch[1].trim();
         raw = raw.slice(fmEnd + 5).trimStart();
       }
     }
 
-    const lines = raw.split("\n");
-    const toc: TocItem[] = [];
-    const sections: RenderedSection[] = [];
-
-    if (ext === "md") {
-      let currentHeading = detectedTitle;
-      let currentLines: string[] = [];
-      let inCodeBlock = false;
-      let sectionIndex = 1;
-      let hasExplicitHeading = false;
-
-      const pushSection = () => {
-        const body = currentLines.join("\n").trim();
-        if (!body && sections.length > 0) return;
-        const secIdx = sectionIndex;
-        sections.push({
-          unitIndex: secIdx,
-          unitLabel: `Mục ${secIdx}`,
-          heading: currentHeading,
-          content: body || raw.trim(),
-          plainText: stripMarkdown(body || raw.trim()),
-        });
-        if (!toc.some((item) => item.unitIndex === secIdx)) {
-          toc.push({
-            id: `sec-${secIdx}`,
-            title: currentHeading,
-            unitIndex: secIdx,
-            level: 1,
-          });
-        }
-        sectionIndex++;
+    if (ext === "txt") {
+      const split = parseStructuredPlainText(raw, "Phần", detectedTitle);
+      const chunks = chunkSections(split.sections);
+      return {
+        title: detectedTitle,
+        author: detectedAuthor,
+        fileType: "txt",
+        totalUnits: Math.max(1, split.sections.length),
+        toc: split.toc,
+        sections: split.sections,
+        chunks,
       };
-
-      for (let li = 0; li < lines.length; li++) {
-        const line = lines[li];
-        if (line.trim().startsWith("```")) {
-          inCodeBlock = !inCodeBlock;
-          currentLines.push(line);
-          continue;
-        }
-
-        const atxMatch = !inCodeBlock ? /^(#{1,4})\s+(.+)$/.exec(line) : null;
-        // Support Setext headings (Title\n=== or Title\n---)
-        const nextLine = !inCodeBlock && li + 1 < lines.length ? lines[li + 1] : "";
-        const setextMatch =
-          !atxMatch &&
-          !inCodeBlock &&
-          line.trim().length > 0 &&
-          line.trim().length <= 120 &&
-          !line.trim().startsWith("-") &&
-          !line.trim().startsWith(">") &&
-          /^(=+|-+)\s*$/.test(nextLine.trim())
-            ? {
-                level: nextLine.trim().startsWith("=") ? 1 : 2,
-                text: line.trim(),
-              }
-            : null;
-
-        if (atxMatch || setextMatch) {
-          hasExplicitHeading = true;
-          const level = atxMatch
-            ? Math.min(3, atxMatch[1].length)
-            : setextMatch!.level;
-          const headingText = atxMatch
-            ? atxMatch[2].replace(/#+\s*$/, "").trim()
-            : setextMatch!.text;
-
-          if (level === 1 && toc.length === 0) {
-            detectedTitle = headingText;
-          }
-
-          if (currentLines.some((l) => l.trim().length > 0)) {
-            pushSection();
-            currentLines = [];
-          }
-
-          currentHeading = headingText;
-          toc.push({
-            id: `sec-${sectionIndex}`,
-            title: headingText,
-            unitIndex: sectionIndex,
-            level,
-          });
-          currentLines.push(line);
-          if (setextMatch) {
-            currentLines.push(nextLine);
-            li++;
-          }
-        } else {
-          currentLines.push(line);
-        }
-      }
-
-      if (!hasExplicitHeading && raw.length > 3800) {
-        // Heading-less long Markdown: split cleanly by paragraphs / structural lines
-        const split = splitLongParagraphs(raw, "Mục", 1);
-        sections.push(...split.sections);
-        toc.push(...split.toc);
-      } else if (currentLines.length > 0 || sections.length === 0) {
-        pushSection();
-      }
-    } else {
-      // Plain text: split by structural markers or readable chunks (~3500 chars)
-      const split = splitLongParagraphs(raw, "Phần", 1);
-      sections.push(...split.sections);
-      toc.push(...split.toc);
     }
 
-    const chunks = chunkSections(sections);
+    // Markdown parsing: collect heading-delimited blocks while respecting ``` and ~~~ fences
+    const lines = raw.split("\n");
+    const blocks: FlowBlock[] = [];
+    let fenceChar: string | null = null;
+    let fenceLen = 0;
+    let hasExplicitHeading = false;
+    let pendingLines: string[] = [];
+
+    const flushPendingBody = () => {
+      const textBody = pendingLines.join("\n").trim();
+      pendingLines = [];
+      if (!textBody) return;
+      blocks.push({
+        html: textBody,
+        text: stripMarkdown(textBody),
+      });
+    };
+
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      const fenceMatch = FENCE_RE.exec(line);
+      if (fenceMatch) {
+        const marker = fenceMatch[2];
+        const ch = marker[0];
+        if (!fenceChar) {
+          fenceChar = ch;
+          fenceLen = marker.length;
+        } else if (fenceChar === ch && marker.length >= fenceLen && line.trim() === marker) {
+          fenceChar = null;
+          fenceLen = 0;
+        }
+        pendingLines.push(line);
+        continue;
+      }
+
+      const inCodeBlock = fenceChar !== null;
+      const atxMatch = !inCodeBlock ? /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line) : null;
+      const nextLine = !inCodeBlock && li + 1 < lines.length ? lines[li + 1] : "";
+      const setextMatch =
+        !atxMatch &&
+        !inCodeBlock &&
+        line.trim().length > 0 &&
+        line.trim().length <= 120 &&
+        !line.trim().startsWith("-") &&
+        !line.trim().startsWith(">") &&
+        SETEXT_UNDERLINE_RE.test(nextLine.trim())
+          ? {
+              level: nextLine.trim().startsWith("=") ? 1 : 2,
+              text: line.trim(),
+            }
+          : null;
+
+      if (atxMatch || setextMatch) {
+        flushPendingBody();
+        hasExplicitHeading = true;
+        const rawLevel = atxMatch
+          ? Math.min(4, atxMatch[1].length)
+          : setextMatch!.level;
+        const headingText = cleanHeadingTitle(
+          atxMatch
+            ? atxMatch[2].replace(/[ \t]+#+[ \t]*$/, "").trim()
+            : setextMatch!.text
+        );
+        const pat = matchHeadingPattern(headingText, { hasStrongVisual: true });
+        const rawBlock = setextMatch ? `${line}\n${nextLine}` : line;
+        if (setextMatch) li++;
+
+        blocks.push({
+          html: rawBlock,
+          text: headingText,
+          heading: {
+            title: headingText,
+            rawLevel,
+            source: "native",
+            pattern: pat.matched ? pat : undefined,
+          },
+        });
+      } else {
+        pendingLines.push(line);
+      }
+    }
+    flushPendingBody();
+
+    if (!hasExplicitHeading) {
+      const split = parseStructuredPlainText(raw, "Mục", detectedTitle);
+      return {
+        title: detectedTitle,
+        author: detectedAuthor,
+        fileType: "md",
+        totalUnits: Math.max(1, split.sections.length),
+        toc: split.toc,
+        sections: split.sections,
+        chunks: chunkSections(split.sections),
+      };
+    }
+
+    const split = smartSplitFlowBlocks({
+      blocks,
+      fallbackTitle: detectedTitle,
+      unitLabelPrefix: "Mục",
+      idPrefix: "md-sec",
+      joinHtml: "\n\n",
+    });
+
+    // Only replace frontmatter/filename title with H1 if no explicit YAML title was set
+    const finalTitle =
+      detectedTitle === cleanFileTitle(fileName) && split.detectedTitle
+        ? split.detectedTitle
+        : detectedTitle;
+
+    const sections =
+      split.sections.length > 0
+        ? split.sections
+        : [
+            {
+              unitIndex: 1,
+              unitLabel: "Mục 1",
+              heading: finalTitle,
+              content: raw.trim(),
+              plainText: normalizeWhitespace(stripMarkdown(raw)),
+            },
+          ];
 
     return {
-      title: detectedTitle,
+      title: finalTitle,
       author: detectedAuthor,
-      fileType: ext,
+      fileType: "md",
       totalUnits: Math.max(1, sections.length),
-      toc,
+      toc: split.toc,
       sections,
-      chunks,
+      chunks: chunkSections(sections),
     };
   },
 };
-
-function stripMarkdown(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-zA-Z0-9_-]*\n?/g, "").replace(/```/g, ""))
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/[*_~`>]+/g, "")
-    .trim();
-}

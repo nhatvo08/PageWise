@@ -1,0 +1,279 @@
+"use client";
+
+import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
+
+import React from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BookOpen,
+  ClipboardCheck,
+  Layers,
+  MessageSquare,
+  Target,
+} from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
+import type { CourseDetail, CourseWeakSpotItem } from "../schemas";
+
+interface CourseMasteryPanelProps {
+  course: CourseDetail;
+  onAskWeakSpot?: (weakSpot: CourseWeakSpotItem) => void;
+  onDrillWeakSpotExam?: (weakSpot: CourseWeakSpotItem) => void;
+}
+
+export function CourseMasteryPanel({
+  course,
+  onAskWeakSpot,
+  onDrillWeakSpotExam,
+}: CourseMasteryPanelProps) {
+  const { locale, t } = useApp();
+  const { mastery } = course;
+
+  return (
+    <div className="space-y-4">
+      {/* KPI Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div
+          className="rounded-2xl border p-4 space-y-1"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {locale === "vi" ? "Độ thành thạo môn" : "Course Mastery"}
+          </span>
+          <div className="text-2xl font-bold" style={{ color: "var(--accent)" }}>
+            {mastery.overallScore !== null ? `${mastery.overallScore}%` : "—"}
+          </div>
+        </div>
+
+        <div
+          className="rounded-2xl border p-4 space-y-1"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {locale === "vi" ? "Tiến độ đọc TB" : "Avg Reading"}
+          </span>
+          <div className="text-2xl font-bold">{mastery.avgReadingProgress}%</div>
+        </div>
+
+        <div
+          className="rounded-2xl border p-4 space-y-1"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {locale === "vi" ? "Flashcards đến hạn" : "Due Flashcards"}
+          </span>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold">
+              {mastery.dueFlashcardsCount}
+              <CardLimitSummary limits={mastery.cardLimits} />
+            </span>
+            <Link
+              href="/flashcards/review"
+              className="text-[11px] font-semibold underline"
+              style={{ color: "var(--accent)" }}
+            >
+              {locale === "vi" ? "Ôn ngay" : "Review"}
+            </Link>
+          </div>
+        </div>
+
+        <div
+          className="rounded-2xl border p-4 space-y-1"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {locale === "vi" ? "Lỗ hổng phát hiện" : "Weak Spots"}
+          </span>
+          <div
+            className="text-2xl font-bold"
+            style={{
+              color:
+                mastery.weakSpotCount > 0 ? "#d97706" : "var(--text-primary)",
+            }}
+          >
+            {mastery.weakSpotCount}
+          </div>
+        </div>
+      </div>
+
+      {/* Cross-Document Weak Spots */}
+      <div
+        className="rounded-2xl border p-4 space-y-3"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <div className="flex items-center gap-2 text-sm font-bold">
+          <Target className="h-4 w-4" style={{ color: "#d97706" }} />
+          <span>
+            {locale === "vi"
+              ? "Lỗ hổng kiến thức cần ưu tiên trên toàn môn học"
+              : "Priority Weak Spots Across Course Readings"}
+          </span>
+        </div>
+
+        {mastery.weakSpots.length === 0 ? (
+          <p className="text-xs py-4" style={{ color: "var(--text-secondary)" }}>
+            {locale === "vi"
+              ? "Chưa có lỗ hổng nào được ghi nhận. Hãy làm Quiz hoặc ôn Flashcards trong các tài liệu để Study Coach theo dõi độ thành thạo."
+              : "No weak spots detected yet. Take quizzes or review flashcards inside course readings so Study Coach can map mastery."}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {mastery.weakSpots.map((ws, i) => (
+              <div
+                key={`${ws.documentId}-${ws.unitIndex}-${i}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <AlertTriangle
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: "#d97706" }}
+                    />
+                    <span className="truncate">
+                      {ws.documentTitle} · {ws.unitLabel}
+                    </span>
+                    {ws.masteryScore !== null && (
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                        style={{
+                          backgroundColor: "rgba(217, 119, 6, 0.14)",
+                          color: "#b45309",
+                        }}
+                      >
+                        {ws.masteryScore}%
+                      </span>
+                    )}
+                  </div>
+                  {ws.missedTopics.length > 0 && (
+                    <p
+                      className="text-[11px] truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {ws.missedTopics.slice(0, 2).join(" · ")}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {onAskWeakSpot && (
+                    <button
+                      type="button"
+                      onClick={() => onAskWeakSpot(ws)}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold cursor-pointer hover:opacity-85"
+                      style={{
+                        backgroundColor: "var(--bg-elevated)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                      <span>{t("nbWeakSpotAsk")}</span>
+                    </button>
+                  )}
+                  {onDrillWeakSpotExam && (
+                    <button
+                      type="button"
+                      onClick={() => onDrillWeakSpotExam(ws)}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold cursor-pointer hover:opacity-85"
+                      style={{
+                        backgroundColor: "var(--bg-elevated)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      <ClipboardCheck className="h-3 w-3" />
+                      <span>{t("nbWeakSpotExam")}</span>
+                    </button>
+                  )}
+                  <Link
+                    href={`/reader/${ws.documentId}?unit=${ws.unitIndex}&tab=coach`}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold shrink-0"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      color: "var(--accent)",
+                    }}
+                  >
+                    <span>{locale === "vi" ? "Ôn ngay" : "Study"}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Per-Document Breakdown */}
+      <div
+        className="rounded-2xl border p-4 space-y-2.5"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <h3 className="text-sm font-bold flex items-center gap-2">
+          <BookOpen className="h-4 w-4" style={{ color: "var(--accent)" }} />
+          <span>
+            {locale === "vi"
+              ? "Chi tiết từng tài liệu"
+              : "Per-Document Breakdown"}
+          </span>
+        </h3>
+        <div className="space-y-2">
+          {course.documents.map((doc) => (
+            <div
+              key={doc.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs"
+              style={{
+                backgroundColor: "var(--bg-primary)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <Link
+                href={`/reader/${doc.id}`}
+                className="font-semibold hover:underline truncate flex-1 min-w-[160px]"
+                style={{ color: "var(--accent)" }}
+              >
+                {doc.title}
+              </Link>
+              <div
+                className="flex items-center gap-3 text-[11px]"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <span>
+                  {locale === "vi" ? "Đọc:" : "Read:"} {doc.readingProgress}%
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Layers className="h-3 w-3" />
+                  {doc.dueFlashcardsCount}/{doc.totalFlashcardsCount}
+                </span>
+                <span>
+                  {locale === "vi" ? "Mastery:" : "Mastery:"}{" "}
+                  {doc.masteryScore !== null ? `${doc.masteryScore}%` : "—"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

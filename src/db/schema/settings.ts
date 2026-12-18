@@ -14,6 +14,8 @@ export const aiProviders = sqliteTable("ai_providers", {
   isDefaultChat: integer("is_default_chat").default(0).notNull(),
   isDefaultFast: integer("is_default_fast").default(0).notNull(),
   isDefaultEmbedding: integer("is_default_embedding").default(0).notNull(),
+  isDefaultVision: integer("is_default_vision").default(0).notNull(),
+  optionsJson: text("options_json").default("{}").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

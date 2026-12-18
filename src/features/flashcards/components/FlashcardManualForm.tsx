@@ -2,13 +2,12 @@
 
 import React from "react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { FlashcardType } from "@/contracts";
 
 interface FlashcardManualFormProps {
-  cardType: FlashcardType;
+  cardType: "qa" | "cloze";
   front: string;
   back: string;
-  onCardTypeChange: (v: FlashcardType) => void;
+  onCardTypeChange: (v: "qa" | "cloze") => void;
   onFrontChange: (v: string) => void;
   onBackChange: (v: string) => void;
   onCancel: () => void;

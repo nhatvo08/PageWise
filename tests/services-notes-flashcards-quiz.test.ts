@@ -124,7 +124,7 @@ describe("Feature services integration (notes, flashcards, quiz)", () => {
         ],
       })
     );
-    expect(batch.length).toBe(2);
+    expect(batch.flashcards.length).toBe(2);
 
     const listed = listFlashcards({ documentId: docId, dueOnly: true });
     expect(listed.flashcards.length).toBe(3);

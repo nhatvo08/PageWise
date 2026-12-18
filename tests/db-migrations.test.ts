@@ -4,7 +4,14 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { eq } from "drizzle-orm";
-import { getDb, getSqlite, resetDbForTests, schema } from "@/db";
+import {
+  getDb,
+  getSqlite,
+  getUploadsDir,
+  resetDbForTests,
+  resolveUploadFilePath,
+  schema,
+} from "@/db";
 
 describe("Drizzle migrations & legacy DB baseline adoption", () => {
   let tmpDir: string;
@@ -37,12 +44,17 @@ describe("Drizzle migrations & legacy DB baseline adoption", () => {
     expect(names.has("feynman_checks")).toBe(true);
     expect(names.has("flashcards")).toBe(true);
     expect(names.has("quizzes")).toBe(true);
+    expect(names.has("course_exam_sessions")).toBe(true);
     expect(names.has("ai_providers")).toBe(true);
 
     const migRows = sqlite
       .prepare('SELECT hash, created_at FROM "__drizzle_migrations"')
       .all();
-    expect(migRows.length).toBeGreaterThanOrEqual(2);
+    const migrationFiles = fs
+      .readdirSync(path.join(process.cwd(), "drizzle"))
+      .filter((name) => name.endsWith(".sql"));
+    expect(migrationFiles.length).toBeGreaterThanOrEqual(10);
+    expect(migRows.length).toBe(migrationFiles.length);
 
     // Sanity check insert & FTS5 trigger sync
     const now = Date.now();
@@ -155,8 +167,24 @@ describe("Drizzle migrations & legacy DB baseline adoption", () => {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
+      CREATE TABLE notes (
+        id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'general',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        unit_index INTEGER,
+        unit_label TEXT NOT NULL DEFAULT '',
+        is_pinned INTEGER NOT NULL DEFAULT 0,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
       INSERT INTO documents (id, title, file_type, file_name, file_path, created_at, last_opened_at)
       VALUES ('doc_legacy_1', 'Legacy Book', 'md', 'legacy.md', 'legacy.md', 1000, 1000);
+      INSERT INTO notes (id, document_id, title, content, category, tags_json, unit_index, unit_label, is_pinned, source_type, created_at, updated_at)
+      VALUES ('note_legacy_1', 'doc_legacy_1', 'Legacy Note', 'Legacy note content', 'key_idea', '["legacy"]', 1, 'Unit 1', 0, 'manual', 1000, 2000);
     `);
     legacy.close();
 
@@ -170,6 +198,15 @@ describe("Drizzle migrations & legacy DB baseline adoption", () => {
       .where(eq(schema.documents.id, "doc_legacy_1"))
       .get();
     expect(doc?.title).toBe("Legacy Book");
+
+    const legacyNote = db
+      .select()
+      .from(schema.notes)
+      .where(eq(schema.notes.id, "note_legacy_1"))
+      .get();
+    expect(legacyNote?.title).toBe("Legacy Note");
+    expect(legacyNote?.content).toBe("Legacy note content");
+    expect(legacyNote?.folderId).toBeNull();
 
     const providerCols = (
       sqlite.prepare("PRAGMA table_info(ai_providers)").all() as Array<{ name: string }>
@@ -186,11 +223,45 @@ describe("Drizzle migrations & legacy DB baseline adoption", () => {
     ).map((c) => c.name);
     expect(summaryCols).toContain("format");
 
+    const reviewCols = (
+      sqlite.prepare("PRAGMA table_info(flashcard_reviews)").all() as Array<{
+        name: string;
+      }>
+    ).map((c) => c.name);
+    expect(reviewCols).toContain("previous_state_json");
+
+    const chatCols = (
+      sqlite.prepare("PRAGMA table_info(chat_messages)").all() as Array<{
+        name: string;
+      }>
+    ).map((c) => c.name);
+    expect(chatCols).toContain("image_data_url");
+
     const tables = (
       sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>
     ).map((t) => t.name);
     expect(tables).toContain("feynman_checks");
     expect(tables).toContain("document_chunks_fts");
+    expect(tables).toContain("course_exam_sessions");
     expect(tables).toContain("__drizzle_migrations");
+  });
+
+  it("resolves upload file paths portably across WSL/Linux, Docker, and Windows", () => {
+    const uploadsDir = getUploadsDir();
+    const targetFile = path.join(uploadsDir, "doc_portable.md");
+    fs.writeFileSync(targetFile, "# Portable", "utf8");
+
+    expect(resolveUploadFilePath("doc_portable.md")).toBe(targetFile);
+    expect(
+      resolveUploadFilePath(
+        "/home/user/projects/pagewise/data/uploads/doc_portable.md"
+      )
+    ).toBe(targetFile);
+    expect(
+      resolveUploadFilePath(
+        "C:\\projects\\pagewise\\data\\uploads\\doc_portable.md"
+      )
+    ).toBe(targetFile);
+    expect(resolveUploadFilePath("missing_file.md")).toBeNull();
   });
 });

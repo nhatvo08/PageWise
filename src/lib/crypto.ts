@@ -4,34 +4,66 @@ import path from "path";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
+const MIN_SECRET_LENGTH = 32;
 
 function getDataDir(): string {
   return process.env.PAGEWISE_DATA_DIR || path.join(process.cwd(), "data");
 }
 
 let cachedKey: Buffer | null = null;
-let cachedKeyDir: string | null = null;
+let cachedKeyFingerprint: string | null = null;
 
 function getEncryptionKey(): Buffer {
   const dataDir = getDataDir();
-  if (cachedKey && cachedKeyDir === dataDir) {
+  const envSecret = process.env.PAGEWISE_SECRET || "";
+  if (envSecret && envSecret.trim().length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      `PAGEWISE_SECRET must be at least ${MIN_SECRET_LENGTH} characters long`
+    );
+  }
+  const fingerprint = `${dataDir}::${envSecret}`;
+  if (cachedKey && cachedKeyFingerprint === fingerprint) {
     return cachedKey;
   }
 
-  let secret = process.env.PAGEWISE_SECRET;
+  let secret = envSecret;
   if (!secret) {
     fs.mkdirSync(dataDir, { recursive: true });
     const secretFile = path.join(dataDir, ".secret");
     if (fs.existsSync(secretFile)) {
       secret = fs.readFileSync(secretFile, "utf8").trim();
+      if (secret.length < MIN_SECRET_LENGTH) {
+        throw new Error(
+          "Encryption secret file (.secret) is empty or too short. Restore a valid secret or delete it and re-enter your API keys."
+        );
+      }
     } else {
-      secret = crypto.randomBytes(32).toString("hex");
-      fs.writeFileSync(secretFile, secret, { mode: 0o600 });
+      const generated = crypto.randomBytes(32).toString("hex");
+      try {
+        const fd = fs.openSync(secretFile, "wx", 0o600);
+        try {
+          fs.writeFileSync(fd, generated, "utf8");
+        } finally {
+          fs.closeSync(fd);
+        }
+        secret = generated;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+          secret = fs.readFileSync(secretFile, "utf8").trim();
+          if (secret.length < MIN_SECRET_LENGTH) {
+            throw new Error(
+              "Encryption secret file (.secret) is empty or too short. Restore a valid secret or delete it and re-enter your API keys."
+            );
+          }
+        } else {
+          throw err;
+        }
+      }
     }
   }
 
   cachedKey = crypto.createHash("sha256").update(secret).digest();
-  cachedKeyDir = dataDir;
+  cachedKeyFingerprint = fingerprint;
   return cachedKey;
 }
 
@@ -73,5 +105,5 @@ export function maskApiKey(key: string): string {
 
 export function resetCryptoCacheForTests(): void {
   cachedKey = null;
-  cachedKeyDir = null;
+  cachedKeyFingerprint = null;
 }

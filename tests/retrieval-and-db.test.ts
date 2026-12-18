@@ -49,7 +49,7 @@ Thuật toán FSRS giúp tối ưu lịch ôn tập flashcard dựa trên độ 
     expect(hybridResults[0].content).toContain("CNN");
   });
 
-  it("supports standalone lesson notes CRUD and cascades deletion with document", async () => {
+  it("supports standalone lesson notes CRUD and preserves notes in vault when document is deleted", async () => {
     const ingested = await ingestDocument({
       buffer: Buffer.from("# Bài học mẫu\n\nNội dung bài học thử nghiệm.", "utf8"),
       fileName: "lesson.md",
@@ -89,11 +89,12 @@ Thuật toán FSRS giúp tối ưu lịch ôn tập flashcard dựa trên độ 
 
     db.delete(schema.documents).where(eq(schema.documents.id, ingested.id)).run();
 
-    const afterCascade = db
+    const afterDocDelete = db
       .select()
       .from(schema.notes)
       .where(eq(schema.notes.id, "note_test_1"))
       .get();
-    expect(afterCascade).toBeUndefined();
+    expect(afterDocDelete).toBeTruthy();
+    expect(afterDocDelete?.documentId).toBeNull();
   });
 });

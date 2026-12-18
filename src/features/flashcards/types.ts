@@ -1,5 +1,5 @@
 import type { FsrsRatingKey } from "@/lib/learning/fsrs";
-import type { FlashcardType } from "@/contracts";
+import type { FlashcardType, ImageOcclusionData } from "@/contracts";
 
 export interface FlashcardItem {
   id: string;
@@ -8,6 +8,7 @@ export interface FlashcardItem {
   front: string;
   back: string;
   cardType?: FlashcardType;
+  occlusionData?: ImageOcclusionData | null;
   unitIndex: number;
   unitLabel: string;
   reps: number;
@@ -15,7 +16,31 @@ export interface FlashcardItem {
   state: number;
   dueAt: number;
   isDue: boolean;
+  siblingGroupId?: string | null;
+  buriedUntil?: number | null;
+  isBuried?: boolean;
+  isSuspended?: boolean;
+  isLeech?: boolean;
+  sourceQuizAttemptId?: string | null;
   nextIntervals: Record<FsrsRatingKey, string>;
+}
+
+export interface FlashcardDailyStatsClient {
+  newStudiedToday: number;
+  newLimit: number;
+  newRemaining: number;
+  reviewsDoneToday: number;
+  reviewLimit: number;
+  reviewRemaining: number;
+  buriedCount: number;
+  suspendedCount: number;
+  leechCount: number;
+  rawDueCount: number;
+  cappedDueCount: number;
+  waitingNew: number;
+  waitingReview: number;
+  burySiblingsEnabled: boolean;
+  leechThreshold: number;
 }
 
 export interface DraftCard {

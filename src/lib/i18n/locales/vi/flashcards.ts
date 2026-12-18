@@ -1,4 +1,12 @@
 export const viFlashcards = {
+  newCardsToday: "thẻ mới hôm nay",
+  reviewsToday: "thẻ ôn hôm nay",
+  cardsWaiting: "thẻ chờ hạn mức",
+  moreReview: "Ôn thêm 10 thẻ cũ",
+  moreNew: "Học thêm 10 thẻ mới",
+  limitReached: "Đã đạt hạn mức hôm nay",
+  nextReviewTime: "Lượt ôn tiếp theo lúc",
+  loadCardsError: "Không tải được thẻ. Vui lòng thử lại.",
   createCard: "Tạo thẻ mới",
   aiGenerateCards: "AI tạo thẻ từ trang/mục này",
   frontLabel: "Mặt trước (Câu hỏi / Khái niệm)",
@@ -12,4 +20,15 @@ export const viFlashcards = {
   allCaughtUp: "Tuyệt vời! Bạn đã hoàn thành tất cả thẻ đến hạn.",
   cardsCount: "thẻ",
   dueCount: "đến hạn",
+  occlusionBtnLabel: "Che ảnh",
+  occlusionEditorTitle: "Tạo thẻ Che ảnh (Image Occlusion)",
+  occlusionTitlePlaceholder: "Tiêu đề sơ đồ / hình vẽ (tùy chọn)...",
+  occlusionHideAllGuessOne: "Ẩn tất cả, đoán 1 vùng (khuyên dùng)",
+  occlusionHideOneGuessOne: "Chỉ ẩn 1 vùng đang hỏi",
+  occlusionDropHint:
+    "Chọn ảnh sơ đồ/biểu đồ từ máy hoặc nhấn Ctrl+V để dán ảnh chụp màn hình (hoặc dùng nút Chụp vùng AI trên PDF).",
+  occlusionPickImage: "Chọn ảnh sơ đồ",
+  occlusionDragInstruction:
+    "Kéo thả chuột trực tiếp lên các nhãn trên ảnh để tạo hộp che. Mỗi hộp sẽ sinh 1 thẻ FSRS độc lập.",
+  occlusionBoxesLabel: "Các vùng che",
 } as const;

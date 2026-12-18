@@ -24,33 +24,27 @@ const TabLoader = () => (
 );
 
 export const LazyNotesPanel = dynamic(
-  () => import("@/components/studio/NotesPanel").then((m) => m.NotesPanel),
+  () => import("@/features/notes").then((m) => m.NotesPanel),
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyFlashcardsPanel = dynamic(
-  () =>
-    import("@/components/studio/FlashcardsPanel").then(
-      (m) => m.FlashcardsPanel
-    ),
+  () => import("@/features/flashcards").then((m) => m.FlashcardsPanel),
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyQuizPanel = dynamic(
-  () => import("@/components/studio/QuizPanel").then((m) => m.QuizPanel),
+  () => import("@/features/quiz").then((m) => m.QuizPanel),
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyMindmapPanel = dynamic(
-  () => import("@/components/studio/MindmapPanel").then((m) => m.MindmapPanel),
+  () => import("@/features/mindmap").then((m) => m.MindmapPanel),
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyStudyCoachPanel = dynamic(
-  () =>
-    import("@/components/studio/StudyCoachPanel").then(
-      (m) => m.StudyCoachPanel
-    ),
+  () => import("@/features/coach").then((m) => m.StudyCoachPanel),
   { ssr: false, loading: TabLoader }
 );
 

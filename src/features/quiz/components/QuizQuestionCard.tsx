@@ -24,6 +24,7 @@ interface QuizQuestionCardProps {
     isCorrect: boolean;
     score: number;
     feedback: string;
+    gradingStatus?: "graded" | "failed";
   };
   hintVisible: boolean;
   cardSaved: boolean;
@@ -40,7 +41,7 @@ export function QuizQuestionCard({
   index,
   answer,
   showingResults,
-  result,
+  result: outcome,
   hintVisible,
   cardSaved,
   savingMistake,
@@ -51,6 +52,7 @@ export function QuizQuestionCard({
   onAskTutor,
 }: QuizQuestionCardProps) {
   const { t, locale } = useApp();
+  const result = outcome?.gradingStatus === "failed" ? undefined : outcome;
 
   return (
     <div
@@ -125,31 +127,67 @@ export function QuizQuestionCard({
 
       {q.type === "mcq" && q.options ? (
         <div className="space-y-1.5">
-          {q.options.map((opt) => {
+          {q.options.map((opt, optIdx) => {
             const checked = answer === opt;
+            const isCorrectOpt = showingResults && opt === q.correctAnswer;
+            const isWrongChosen = showingResults && checked && !isCorrectOpt;
+            const optReason = showingResults
+              ? q.optionExplanations?.[opt]
+              : undefined;
             return (
               <label
-                key={opt}
-                className="flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs cursor-pointer transition-colors"
+                key={`${q.id}-opt-${optIdx}`}
+                className={`flex flex-col gap-1 rounded-lg border px-2.5 py-2 text-xs transition-colors ${
+                  showingResults ? "cursor-default" : "cursor-pointer"
+                }`}
                 style={{
-                  backgroundColor: checked
-                    ? "var(--accent-soft)"
-                    : "var(--bg-primary)",
-                  borderColor: checked
-                    ? "var(--accent)"
-                    : "var(--border-subtle)",
+                  backgroundColor: isCorrectOpt
+                    ? "rgba(22, 163, 74, 0.12)"
+                    : isWrongChosen
+                      ? "var(--danger-soft)"
+                      : checked
+                        ? "var(--accent-soft)"
+                        : "var(--bg-primary)",
+                  borderColor: isCorrectOpt
+                    ? "#16a34a"
+                    : isWrongChosen
+                      ? "var(--danger)"
+                      : checked
+                        ? "var(--accent)"
+                        : "var(--border-subtle)",
                 }}
               >
-                <input
-                  type="radio"
-                  name={q.id}
-                  checked={checked}
-                  onChange={() => onAnswerChange(opt)}
-                  className="mt-0.5 accent-[var(--accent)]"
-                />
-                <div className="flex-1 min-w-0">
-                  <NoteMarkdown content={opt} onNavigate={onNavigate} compact />
+                <div className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name={q.id}
+                    disabled={showingResults}
+                    checked={checked}
+                    onChange={() => !showingResults && onAnswerChange(opt)}
+                    className="mt-0.5 accent-[var(--accent)]"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <NoteMarkdown
+                      content={opt}
+                      onNavigate={onNavigate}
+                      compact
+                    />
+                  </div>
                 </div>
+                {optReason && (
+                  <p
+                    className="pl-5 text-[11px] leading-snug"
+                    style={{
+                      color: isCorrectOpt
+                        ? "#15803d"
+                        : isWrongChosen
+                          ? "var(--danger)"
+                          : "var(--text-muted)",
+                    }}
+                  >
+                    {optReason}
+                  </p>
+                )}
               </label>
             );
           })}
@@ -157,6 +195,7 @@ export function QuizQuestionCard({
       ) : (
         <textarea
           rows={3}
+          disabled={showingResults}
           value={answer}
           onChange={(e) => onAnswerChange(e.target.value)}
           placeholder={
@@ -164,7 +203,7 @@ export function QuizQuestionCard({
               ? "Nhập câu trả lời của bạn..."
               : "Type your answer..."
           }
-          className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none"
+          className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none disabled:opacity-80"
           style={{
             backgroundColor: "var(--bg-primary)",
             borderColor: "var(--border-subtle)",
@@ -172,6 +211,11 @@ export function QuizQuestionCard({
         />
       )}
 
+      {outcome?.gradingStatus === "failed" && (
+        <p role="status" className="rounded-lg p-3 text-xs" style={{ backgroundColor: "var(--bg-secondary)" }}>
+          {t("quizUnscored")}
+        </p>
+      )}
       {result && (
         <div
           className="rounded-lg p-2.5 text-xs space-y-2"
@@ -254,7 +298,9 @@ export function QuizQuestionCard({
                 <button
                   type="button"
                   onClick={() => {
-                    const userAns = answer || "(bỏ trống)";
+                    const userAns =
+                      answer ||
+                      (locale === "vi" ? "(bỏ trống)" : "(blank)");
                     const prompt =
                       locale === "vi"
                         ? `Mình vừa làm sai câu Quiz này tại ${q.unitLabel}:\n- **Câu hỏi:** ${q.question}\n- **Mình trả lời:** ${userAns}\n- **Đáp án chuẩn:** ${q.correctAnswer}\n\nHãy giúp mình hiểu rõ mình đang nhầm ở đâu, bản chất đúng là gì và cho 1 ví dụ ngắn để nhớ lâu nhé.`

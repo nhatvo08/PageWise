@@ -1,6 +1,10 @@
 import type { viQuiz } from "../vi/quiz";
 
 export const enQuiz = {
+  quizWaiting: "pending",
+  quizNoScore: "Not graded yet",
+  quizUnscored: "Grading unavailable. Your answer is saved and excluded from the score. Check your AI settings and retry grading.",
+  quizRetryFailed: "Some answers are still ungraded. Check your connection and AI settings.",
   quizScopeNotes: "From my notes & highlights",
   quizGenerate: "Generate AI Quiz",
   quizCount: "Questions",

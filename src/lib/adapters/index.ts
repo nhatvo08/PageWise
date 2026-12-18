@@ -1,19 +1,16 @@
 import fs from "fs";
 import path from "path";
-import { embedMany } from "ai";
-import { eq } from "drizzle-orm";
-import { getDb, getUploadsDir, schema } from "@/db";
+import { getDb, getSqlite, getUploadsDir, schema } from "@/db";
 import { createId } from "@/lib/utils";
-import {
-  createEmbeddingModelFromConfig,
-  getActiveEmbeddingProvider,
-} from "@/lib/ai/provider-factory";
+import { getActiveEmbeddingProvider } from "@/lib/ai/provider-factory";
+import { reindexDocumentEmbeddings } from "@/lib/ai/retrieval";
 import { pdfAdapter } from "./pdf";
 import { markdownAdapter } from "./markdown";
 import { docxAdapter } from "./docx";
 import { epubAdapter } from "./epub";
 import { htmlAdapter } from "./html";
 import { pptxAdapter } from "./pptx";
+import { convertSubtitleBufferToMarkdown } from "./media";
 import type {
   DocumentAdapter,
   ParsedDocument,
@@ -79,6 +76,22 @@ export async function ingestDocument(params: {
   folder?: string;
   tags?: string[];
 }) {
+  // Automatically convert uploaded .srt / .vtt subtitle files into timestamped Markdown units
+  if (/\.(srt|vtt)$/i.test(params.fileName)) {
+    const converted = convertSubtitleBufferToMarkdown(
+      params.buffer,
+      params.fileName
+    );
+    if (converted.cueCount > 0) {
+      return ingestDocument({
+        ...params,
+        buffer: Buffer.from(converted.markdown, "utf8"),
+        fileName: params.fileName.replace(/\.(srt|vtt)$/i, ".md"),
+        fileType: "md",
+      });
+    }
+  }
+
   const resolvedType = params.fileType || detectFileType(params.fileName);
   if (!resolvedType) {
     throw new Error(`Unsupported file type: ${params.fileName}`);
@@ -94,70 +107,105 @@ export async function ingestDocument(params: {
   const docId = createId("doc");
   const safeExt = resolvedType;
   const storedFileName = `${docId}.${safeExt}`;
-  const filePath = path.join(getUploadsDir(), storedFileName);
-  fs.writeFileSync(filePath, params.buffer);
+  const absoluteFilePath = path.join(getUploadsDir(), storedFileName);
+  const mediaDirPath = path.join(getUploadsDir(), `${docId}_media`);
 
-  const now = Date.now();
-  const db = getDb();
+  try {
+    fs.writeFileSync(absoluteFilePath, params.buffer);
 
-  db.insert(schema.documents)
-    .values({
-      id: docId,
-      title: parsed.title,
-      author: parsed.author,
-      fileType: parsed.fileType,
-      fileName: params.fileName,
-      filePath,
-      fileSize: params.buffer.length,
-      sourceUrl: params.sourceUrl || null,
-      totalUnits: parsed.totalUnits,
-      currentUnit: 1,
-      readingProgress: 0,
-      tocJson: JSON.stringify(parsed.toc),
-      renderedJson:
-        parsed.sections.length > 0
-          ? JSON.stringify(
-              parsed.sections.map((s) => ({
-                unitIndex: s.unitIndex,
-                unitLabel: s.unitLabel,
-                heading: s.heading,
-                content: s.content,
-                notes: s.notes,
-                plainText: "",
+    if (parsed.extractedMedia && parsed.extractedMedia.length > 0) {
+      fs.mkdirSync(mediaDirPath, { recursive: true });
+      for (const asset of parsed.extractedMedia) {
+        const safeBase = path.basename(asset.relativePath);
+        if (!safeBase || safeBase === "." || safeBase === "..") continue;
+        fs.writeFileSync(path.join(mediaDirPath, safeBase), asset.buffer);
+      }
+    }
+
+    const now = Date.now();
+    const db = getDb();
+    const sqlite = getSqlite();
+
+    const persistTx = sqlite.transaction(() => {
+      db.insert(schema.documents)
+        .values({
+          id: docId,
+          title: parsed.title,
+          author: parsed.author,
+          fileType: parsed.fileType,
+          fileName: params.fileName,
+          filePath: storedFileName,
+          fileSize: params.buffer.length,
+          sourceUrl: params.sourceUrl || null,
+          totalUnits: parsed.totalUnits,
+          currentUnit: 1,
+          readingProgress: 0,
+          tocJson: JSON.stringify(parsed.toc),
+          renderedJson:
+            parsed.sections.length > 0
+              ? JSON.stringify(
+                  parsed.sections.map((s) => ({
+                    unitIndex: s.unitIndex,
+                    unitLabel: s.unitLabel,
+                    heading: s.heading,
+                    content: s.content,
+                    notes: s.notes,
+                    plainText: "",
+                  }))
+                )
+              : null,
+          tagsJson: JSON.stringify(params.tags || []),
+          folder: params.folder || "",
+          ocrStatus: parsed.ocrStatus || "none",
+          scannedPagesJson: JSON.stringify(parsed.scannedPages || []),
+          createdAt: now,
+          lastOpenedAt: now,
+        })
+        .run();
+
+      if (parsed.chunks.length > 0) {
+        const batchSize = 50;
+        for (let i = 0; i < parsed.chunks.length; i += batchSize) {
+          const batch = parsed.chunks.slice(i, i + batchSize);
+          db.insert(schema.documentChunks)
+            .values(
+              batch.map((c) => ({
+                documentId: docId,
+                chunkIndex: c.chunkIndex,
+                unitIndex: c.unitIndex,
+                unitLabel: c.unitLabel,
+                heading: c.heading,
+                content: c.content,
               }))
             )
-          : null,
-      tagsJson: JSON.stringify(params.tags || []),
-      folder: params.folder || "",
-      createdAt: now,
-      lastOpenedAt: now,
-    })
-    .run();
+            .run();
+        }
+      }
+    });
 
-  if (parsed.chunks.length > 0) {
-    const batchSize = 50;
-    for (let i = 0; i < parsed.chunks.length; i += batchSize) {
-      const batch = parsed.chunks.slice(i, i + batchSize);
-      db.insert(schema.documentChunks)
-        .values(
-          batch.map((c) => ({
-            documentId: docId,
-            chunkIndex: c.chunkIndex,
-            unitIndex: c.unitIndex,
-            unitLabel: c.unitLabel,
-            heading: c.heading,
-            content: c.content,
-          }))
-        )
-        .run();
+    persistTx();
+  } catch (err) {
+    try {
+      fs.unlinkSync(absoluteFilePath);
+    } catch {
+      // ignore cleanup errors
     }
+    try {
+      fs.rmSync(mediaDirPath, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup errors
+    }
+    throw err;
   }
 
   // Optional background vector embeddings if user enabled an Embedding Provider
   const embedProvider = getActiveEmbeddingProvider();
   if (embedProvider && parsed.chunks.length > 0) {
-    generateEmbeddingsForDocument(docId, embedProvider).catch(() => {
-      // Non-fatal: FTS5 search still works seamlessly
+    reindexDocumentEmbeddings(docId, { missingOnly: true }).catch((err) => {
+      console.warn(
+        "[PageWise Background Embeddings]",
+        err instanceof Error ? err.message : err
+      );
     });
   }
 
@@ -168,37 +216,6 @@ export async function ingestDocument(params: {
     totalUnits: parsed.totalUnits,
     chunkCount: parsed.chunks.length,
   };
-}
-
-async function generateEmbeddingsForDocument(
-  documentId: string,
-  embedProvider: NonNullable<ReturnType<typeof getActiveEmbeddingProvider>>
-) {
-  const model = createEmbeddingModelFromConfig(embedProvider);
-  if (!model) return;
-  const db = getDb();
-  const chunks = db
-    .select()
-    .from(schema.documentChunks)
-    .where(eq(schema.documentChunks.documentId, documentId))
-    .all();
-
-  const batchSize = 32;
-  for (let i = 0; i < chunks.length; i += batchSize) {
-    const slice = chunks.slice(i, i + batchSize);
-    const { embeddings } = await embedMany({
-      model,
-      values: slice.map((c) => `${c.heading}\n${c.content}`.slice(0, 6000)),
-    });
-    for (let j = 0; j < slice.length; j++) {
-      const vec = new Float32Array(embeddings[j]);
-      const buf = Buffer.from(vec.buffer);
-      db.update(schema.documentChunks)
-        .set({ embedding: buf })
-        .where(eq(schema.documentChunks.id, slice[j].id))
-        .run();
-    }
-  }
 }
 
 export * from "./types";

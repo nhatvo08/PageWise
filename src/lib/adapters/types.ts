@@ -7,11 +7,20 @@ export type SupportedFileType =
   | "html"
   | "pptx";
 
+export type TocSource =
+  | "native"
+  | "structure"
+  | "heuristic"
+  | "ai"
+  | "manual";
+
 export interface TocItem {
   id: string;
   title: string;
   unitIndex: number; // 1-based page / section / slide / chapter
-  level: number; // 1..3
+  level: number; // 1..4
+  source?: TocSource;
+  anchor?: string; // Optional heading text snippet for intra-unit navigation
 }
 
 export interface RenderedSection {
@@ -31,6 +40,11 @@ export interface DocumentChunkInput {
   content: string;
 }
 
+export interface ExtractedMediaAsset {
+  relativePath: string; // single safe filename e.g. "slide1_img1.png"
+  buffer: Buffer;
+}
+
 export interface ParsedDocument {
   title: string;
   author: string;
@@ -39,6 +53,9 @@ export interface ParsedDocument {
   toc: TocItem[];
   sections: RenderedSection[];
   chunks: DocumentChunkInput[];
+  extractedMedia?: ExtractedMediaAsset[];
+  ocrStatus?: "none" | "needed";
+  scannedPages?: number[];
 }
 
 export interface DocumentAdapter {
@@ -71,6 +88,10 @@ export function chunkSections(
   maxChars = 1800,
   overlap = 220
 ): DocumentChunkInput[] {
+  if (!Number.isSafeInteger(maxChars) || maxChars <= 0) {
+    throw new RangeError("Invalid chunk size");
+  }
+  if (!Number.isSafeInteger(overlap) || overlap < 0 || overlap >= maxChars) overlap = 0;
   const chunks: DocumentChunkInput[] = [];
   let chunkIndex = 0;
 
@@ -117,17 +138,25 @@ export function chunkSections(
         }
         let start = 0;
         while (start < para.length) {
-          const end = Math.min(start + maxChars, para.length);
+          let end = Math.min(start + maxChars, para.length);
+          // Never cut a UTF-16 surrogate pair, even for a one-character window.
+          if (/[\uDC00-\uDFFF]/.test(para.charAt(end))) {
+            end += end - start === 1 ? 1 : -1;
+          }
           flush(para.slice(start, end));
           if (end >= para.length) break;
-          start = Math.max(0, end - overlap);
+          start = Math.max(start + 1, end - overlap);
+          if (/[\uDC00-\uDFFF]/.test(para.charAt(start))) start++;
         }
         continue;
       }
 
       if (current.length + para.length + 2 > maxChars) {
         flush(current);
-        const tail = current.slice(-overlap);
+        const tailLength = Math.min(overlap, maxChars - para.length - 2);
+        const tail = tailLength > 0
+          ? current.slice(-tailLength).replace(/^[\uDC00-\uDFFF]/, "")
+          : "";
         current = tail ? `${tail}\n\n${para}` : para;
       } else {
         current = current ? `${current}\n\n${para}` : para;
