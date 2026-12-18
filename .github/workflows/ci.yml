@@ -28,9 +28,9 @@ jobs:
         run: |
           npm run typecheck
           npm run lint
-          npm test -- --maxWorkers=2 --no-file-parallelism
+          npm test -- --no-file-parallelism --maxWorkers=1
         env:
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=8192"
           CI: "true"
 
       - name: Production build (standalone, as used by Docker)
