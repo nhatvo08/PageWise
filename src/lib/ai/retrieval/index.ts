@@ -43,3 +43,4 @@ export {
   type ExactSearchUnitHit,
   type ExactSearchResponse,
 } from "./exact-search";
+export { ensureRetrievalPluginsRegistered } from "./register-plugins";

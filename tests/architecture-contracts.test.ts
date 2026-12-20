@@ -7,9 +7,14 @@ import {
   buildScopedTools,
   createRegistry,
   detectFormatByFileName,
+  documentAdapterRegistry,
+  documentFormatRegistry,
   findActionApprovalByKind,
   matchRegisteredSlashCommand,
+  rerankerRegistry,
+  retrievalStrategyRegistry,
   slashCommandRegistry,
+  studioGeneratorRegistry,
   toolCallRecoveryRegistry,
   type ActionApprovalPlugin,
   type DocumentFormatDescriptor,
@@ -17,7 +22,10 @@ import {
   type ToolPlugin,
 } from "@/core";
 import { ensureChatPluginsRegistered } from "@/features/chat/server";
+import { ensureStudioPluginsRegistered } from "@/features/courses/server";
 import { SLASH_COMMANDS, matchSlashCommand } from "@/features/chat";
+import { detectFileType } from "@/lib/adapters";
+import { ensureRetrievalPluginsRegistered } from "@/lib/ai/retrieval";
 
 const ROOT = process.cwd();
 
@@ -229,5 +237,25 @@ describe("architecture boundaries", () => {
     expect(slashCommandRegistry.size()).toBeGreaterThanOrEqual(SLASH_COMMANDS.length);
     expect(matchSlashCommand("/summarize chapter 1")?.cmd.id).toBe("summarize");
     expect(matchSlashCommand("/SUMMARIZE ch2")?.arg).toBe("ch2");
+  });
+
+  it("registers document formats, adapters, studio generators, and retrieval plugins into src/core", () => {
+    expect(detectFileType("book.pdf")).toBe("pdf");
+    expect(detectFileType("notes.mdx")).toBe("md");
+    expect(detectFileType("slides.PPTX")).toBe("pptx");
+    expect(documentFormatRegistry.size()).toBeGreaterThanOrEqual(7);
+    expect(documentAdapterRegistry.has("adapter.pdf")).toBe(true);
+    expect(documentAdapterRegistry.has("adapter.epub")).toBe(true);
+
+    ensureStudioPluginsRegistered();
+    ensureStudioPluginsRegistered();
+    expect(studioGeneratorRegistry.has("course.artifact")).toBe(true);
+
+    ensureRetrievalPluginsRegistered();
+    ensureRetrievalPluginsRegistered();
+    expect(retrievalStrategyRegistry.has("retrieval.fts")).toBe(true);
+    expect(retrievalStrategyRegistry.has("retrieval.vector")).toBe(true);
+    expect(retrievalStrategyRegistry.has("retrieval.hybrid")).toBe(true);
+    expect(rerankerRegistry.has("rerank.default")).toBe(true);
   });
 });

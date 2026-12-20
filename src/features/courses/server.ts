@@ -103,6 +103,7 @@ export {
   exportStudioItemToVaultNotes,
 } from "./studio-service";
 export { generateStudioArtifact } from "./studio-generate-service";
+export { ensureStudioPluginsRegistered } from "./register-plugins";
 export {
   previewCourseFlashcards,
   commitCourseFlashcards,
