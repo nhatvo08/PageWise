@@ -4,10 +4,15 @@ import {
   getProviderById,
   normalizeProviderBaseUrl,
   normalizeProviderOptions,
+  sanitizeCustomQueryParams,
   sanitizeCustomHeaders,
   type ProviderType,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import {
+  getCompatUserAgentForProtocol,
+  isClientNotAllowedError,
+} from "@/lib/ai/provider-request-fetch";
 import { ApiError } from "@/shared/api/route-handler";
 import type { DiscoverModelsInput } from "./schemas";
 
@@ -305,15 +310,41 @@ function deduplicateAndSortModels(models: DiscoveredModel[]): DiscoveredModel[] 
 async function fetchJsonWithTimeout(
   url: string,
   headers: Headers,
-  timeoutMs: number
+  timeoutMs: number,
+  fallbackUserAgent?: string
 ): Promise<unknown> {
   await assertSafeDiscoveryUrl(url);
-  const res = await fetch(url, {
-    method: "GET",
-    headers,
-    redirect: "error",
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const execute = (reqHeaders: Headers) =>
+    fetch(url, {
+      method: "GET",
+      headers: reqHeaders,
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+  let res = await execute(headers);
+  if (
+    res.status === 403 &&
+    fallbackUserAgent &&
+    headers.get("user-agent")?.trim() !== fallbackUserAgent
+  ) {
+    const bodyText = await readTextWithLimit(
+      res.clone(),
+      MAX_ERROR_BODY_BYTES,
+      false
+    ).catch(() => "");
+    if (isClientNotAllowedError(bodyText)) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set("user-agent", fallbackUserAgent);
+      if (
+        fallbackUserAgent.toLowerCase().startsWith("codex_cli_rs") &&
+        !retryHeaders.has("originator")
+      ) {
+        retryHeaders.set("originator", "codex_cli_rs");
+      }
+      res = await execute(retryHeaders);
+    }
+  }
   if (!res.ok) {
     const bodyText = await readTextWithLimit(
       res,
@@ -336,6 +367,7 @@ export async function discoverProviderModels(
   let baseUrl = "";
   let apiKey = "";
   let customHeaders: Record<string, string> = {};
+  let customQueryParams: Record<string, string> = {};
 
   if (parsed.providerId) {
     const saved = getProviderById(parsed.providerId);
@@ -377,6 +409,10 @@ export async function discoverProviderModels(
     customHeaders = sanitizeCustomHeaders(
       parsed.options?.customHeaders ?? saved.options.customHeaders
     );
+    customQueryParams = sanitizeCustomQueryParams(
+      parsed.options?.customQueryParams ??
+        saved.options.customQueryParams
+    );
   } else {
     if (!parsed.providerType) {
       throw new ApiError(400, "Provider type is required");
@@ -386,6 +422,9 @@ export async function discoverProviderModels(
     apiKey = parsed.apiKey?.trim() || "";
     customHeaders = sanitizeCustomHeaders(
       normalizeProviderOptions(parsed.options).customHeaders
+    );
+    customQueryParams = sanitizeCustomQueryParams(
+      normalizeProviderOptions(parsed.options).customQueryParams
     );
   }
 
@@ -397,11 +436,15 @@ export async function discoverProviderModels(
       customHeaders,
       apiKey ? { "x-goog-api-key": apiKey } : {}
     );
-    const endpointUrl = buildEndpointUrl(root, "/models", { pageSize: "200" });
+    const endpointUrl = buildEndpointUrl(root, "/models", {
+      pageSize: "200",
+      ...customQueryParams,
+    });
     const data = (await fetchJsonWithTimeout(
       endpointUrl,
       headers,
-      timeoutMs
+      timeoutMs,
+      getCompatUserAgentForProtocol("google")
     )) as {
       models?: Array<{
         name?: string;
@@ -433,7 +476,10 @@ export async function discoverProviderModels(
     }
     const cleanPath = parsedRoot.pathname.replace(/\/+$/, "");
     const appendPath = cleanPath.endsWith("/v1") ? "/models" : "/v1/models";
-    const endpointUrl = buildEndpointUrl(root, appendPath, { limit: "100" });
+    const endpointUrl = buildEndpointUrl(root, appendPath, {
+      limit: "100",
+      ...customQueryParams,
+    });
     const headers = buildRequestHeaders(customHeaders, {
       "anthropic-version": "2023-06-01",
       ...(apiKey ? { "x-api-key": apiKey } : {}),
@@ -441,7 +487,8 @@ export async function discoverProviderModels(
     const data = (await fetchJsonWithTimeout(
       endpointUrl,
       headers,
-      timeoutMs
+      timeoutMs,
+      getCompatUserAgentForProtocol("anthropic")
     )) as {
       data?: Array<{ id?: string; display_name?: string }>;
     };
@@ -462,18 +509,13 @@ export async function discoverProviderModels(
     customHeaders,
     apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
   );
-  const endpointUrl = buildEndpointUrl(root, "/models");
+  const endpointUrl = buildEndpointUrl(root, "/models", customQueryParams);
 
-  try {
-    const data = (await fetchJsonWithTimeout(
-      endpointUrl,
-      headers,
-      timeoutMs
-    )) as {
-      data?: Array<{ id?: string; name?: string; owned_by?: string }>;
-      models?: Array<{ name?: string; model?: string }>;
-    };
-
+  const compatUa = getCompatUserAgentForProtocol(providerType);
+  const parseOpenAiModelsPayload = (data: {
+    data?: Array<{ id?: string; name?: string; owned_by?: string }>;
+    models?: Array<{ name?: string; model?: string }>;
+  }) => {
     const rawList = Array.isArray(data.data)
       ? data.data.map((item) => ({
           id: String(item.id ?? item.name ?? ""),
@@ -497,19 +539,64 @@ export async function discoverProviderModels(
         ownedBy: item.ownedBy,
       }));
     return { models: deduplicateAndSortModels(models), source: "openai" };
+  };
+
+  try {
+    const data = (await fetchJsonWithTimeout(
+      endpointUrl,
+      headers,
+      timeoutMs,
+      compatUa
+    )) as {
+      data?: Array<{ id?: string; name?: string; owned_by?: string }>;
+      models?: Array<{ name?: string; model?: string }>;
+    };
+    return parseOpenAiModelsPayload(data);
   } catch (primaryErr) {
     if (primaryErr instanceof ApiError) throw primaryErr;
-    // Fallback for local Ollama servers when /v1/models is unavailable
     let parsedRoot: URL | null = null;
     try {
       parsedRoot = new URL(root);
     } catch {
       parsedRoot = null;
     }
+
+    // Fallback when a bare origin without /v1 returns 404 on /models
+    if (
+      parsedRoot &&
+      primaryErr instanceof Error &&
+      primaryErr.message.startsWith("HTTP 404") &&
+      (parsedRoot.pathname === "" || parsedRoot.pathname === "/")
+    ) {
+      try {
+        const v1EndpointUrl = buildEndpointUrl(
+          root,
+          "/v1/models",
+          customQueryParams
+        );
+        const data = (await fetchJsonWithTimeout(
+          v1EndpointUrl,
+          headers,
+          timeoutMs,
+          compatUa
+        )) as {
+          data?: Array<{ id?: string; name?: string; owned_by?: string }>;
+          models?: Array<{ name?: string; model?: string }>;
+        };
+        return parseOpenAiModelsPayload(data);
+      } catch {
+        // Fall through to Ollama fallback or primary error
+      }
+    }
+
+    // Fallback for local Ollama servers when /v1/models is unavailable
     if (parsedRoot && (parsedRoot.port === "11434" || root.includes("11434"))) {
       parsedRoot.pathname = `${parsedRoot.pathname
         .replace(/\/+$/, "")
         .replace(/\/v1$/i, "")}/api/tags`;
+      for (const [key, value] of Object.entries(customQueryParams)) {
+        parsedRoot.searchParams.set(key, value);
+      }
       const data = (await fetchJsonWithTimeout(
         parsedRoot.toString(),
         buildRequestHeaders(customHeaders, {}),

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Code2,
@@ -127,18 +127,66 @@ export function buildSandboxedHtmlDoc(
     return `<!doctype html><html><head>${csp}<style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff;font-family:system-ui,sans-serif;}svg{max-width:100%;height:auto;}</style></head><body>${artifact.code}</body></html>`;
   }
   if (/<html[\s>]/i.test(artifact.code)) {
-    return artifact.code.replace(/<head>/i, `<head>${csp}`);
+    if (/<head(?:\s[^>]*)?>/i.test(artifact.code)) {
+      return artifact.code.replace(/<head(?:\s[^>]*)?>/i, (m) => `${m}${csp}`);
+    }
+    return artifact.code.replace(
+      /<html(?:\s[^>]*)?>/i,
+      (m) => `${m}<head>${csp}</head>`
+    );
   }
   return `<!doctype html><html><head>${csp}<style>body{margin:12px;font-family:system-ui,sans-serif;color:#111;background:#fff;}</style></head><body>${artifact.code}</body></html>`;
 }
 
 export function parseCsvRows(csv: string): string[][] {
-  return csv
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, 50)
-    .map((line) => line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, "")));
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (csv[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell.trim());
+      cell = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && csv[i + 1] === "\n") i += 1;
+      row.push(cell.trim());
+      if (row.some((v) => v.length > 0)) {
+        rows.push(row);
+        if (rows.length >= 50) return rows;
+      }
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell.trim());
+    if (row.some((v) => v.length > 0) && rows.length < 50) {
+      rows.push(row);
+    }
+  }
+
+  return rows;
 }
 
 export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
@@ -151,6 +199,18 @@ export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
 
   const srcDoc = useMemo(
     () =>
@@ -359,19 +419,67 @@ export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
             onClick={(e) => e.stopPropagation()}
           >
             <div
-              className="flex items-center justify-between border-b px-4 py-2.5"
+              className="flex items-center justify-between border-b px-4 py-2.5 gap-2"
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <span className="font-semibold text-sm uppercase">
                 Artifact · {artifact.language}
               </span>
-              <button
-                type="button"
-                onClick={() => setExpanded(false)}
-                className="p-1 cursor-pointer opacity-75 hover:opacity-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTab("preview")}
+                  className="rounded-md px-2 py-1 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      tab === "preview" ? "var(--accent-soft)" : "transparent",
+                    color:
+                      tab === "preview" ? "var(--accent)" : "var(--text-muted)",
+                  }}
+                >
+                  {locale === "vi" ? "Xem" : "Preview"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab("code")}
+                  className="rounded-md px-2 py-1 text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      tab === "code" ? "var(--accent-soft)" : "transparent",
+                    color:
+                      tab === "code" ? "var(--accent)" : "var(--text-muted)",
+                  }}
+                >
+                  {locale === "vi" ? "Mã" : "Code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(artifact.code).catch(() => {});
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1600);
+                  }}
+                  className="p-1.5 cursor-pointer opacity-75 hover:opacity-100"
+                  title="Copy"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="p-1.5 cursor-pointer opacity-75 hover:opacity-100"
+                  title={locale === "vi" ? "Tải xuống" : "Download"}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className="p-1.5 cursor-pointer opacity-75 hover:opacity-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
             {renderBody(true)}
           </div>

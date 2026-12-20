@@ -79,7 +79,10 @@ function defaultRuntimeOptionsFrom(
   };
 }
 
-function persistActiveSessionLocation(sessionId: string | null): void {
+function persistActiveSessionLocation(
+  sessionId: string | null,
+  syncUrl = true
+): void {
   if (typeof window === "undefined") return;
   try {
     if (sessionId) {
@@ -90,6 +93,7 @@ function persistActiveSessionLocation(sessionId: string | null): void {
   } catch {
     // ignore storage quota / privacy mode errors
   }
+  if (!syncUrl) return;
   try {
     const url = new URL(window.location.href);
     if (sessionId) {
@@ -221,8 +225,9 @@ function applyStreamEventToMessage(
 export function useStandaloneChat(args: {
   locale: "vi" | "en";
   initialSessionId?: string | null;
+  syncLocation?: boolean;
 }) {
-  const { locale, initialSessionId } = args;
+  const { locale, initialSessionId, syncLocation = true } = args;
 
   const [providers, setProviders] = useState<ProviderRow[]>([]);
   const [appSettings, setAppSettings] =
@@ -241,6 +246,8 @@ export function useStandaloneChat(args: {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(
     initialSessionId ?? null
   );
+  const [activeSessionDetail, setActiveSessionDetail] =
+    useState<StandaloneSessionItem | null>(null);
   const [messages, setMessages] = useState<StandaloneMessageItem[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
 
@@ -375,7 +382,16 @@ export function useStandaloneChat(args: {
           runningSessionIds: [] as string[],
         }));
       setSessions(list);
-      setRunningSessionIds(running);
+      setRunningSessionIds((prev) => {
+        if (!sendInFlightRef.current || !activeSessionIdRef.current) {
+          return running;
+        }
+        const activeId = activeSessionIdRef.current;
+        if (prev.includes(activeId) && !running.includes(activeId)) {
+          return [...running, activeId];
+        }
+        return running;
+      });
       return list;
     },
     [activeProjectFilter, searchQuery, sidebarScope]
@@ -399,8 +415,12 @@ export function useStandaloneChat(args: {
   }, [refreshSessions, searchQuery]);
 
   const activeSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) ?? null,
-    [sessions, activeSessionId]
+    () =>
+      sessions.find((s) => s.id === activeSessionId) ??
+      (activeSessionDetail && activeSessionDetail.id === activeSessionId
+        ? activeSessionDetail
+        : null),
+    [sessions, activeSessionId, activeSessionDetail]
   );
 
   const activeProvider = useMemo(
@@ -698,7 +718,7 @@ export function useStandaloneChat(args: {
       setActiveSessionId(sessionId);
       activeSessionIdRef.current = sessionId;
       syncedMetaSessionIdRef.current = null;
-      persistActiveSessionLocation(sessionId);
+      persistActiveSessionLocation(sessionId, syncLocation);
       setErrorMsg(null);
       setMessages([]);
       setWorkspaceRefs([]);
@@ -706,6 +726,7 @@ export function useStandaloneChat(args: {
       setAttachedImage(null);
       setInput("");
       if (!sessionId) {
+        setActiveSessionDetail(null);
         setCustomSystemPrompt("");
         setSelectedAssistantId(appSettings.chatDefaultAssistantId || "general");
         setRuntimeOptions({
@@ -725,8 +746,11 @@ export function useStandaloneChat(args: {
         if (activeSessionIdRef.current !== sessionId) return;
         loadedMsgs = detail.messages;
         activeRuns = detail.activeRuns;
+        if (detail.session) {
+          setActiveSessionDetail(detail.session);
+        }
         setMessages(loadedMsgs);
-        const found = sessions.find((s) => s.id === sessionId);
+        const found = detail.session ?? sessions.find((s) => s.id === sessionId);
         if (found) {
           syncedMetaSessionIdRef.current = sessionId;
           setRuntimeOptions({
@@ -750,8 +774,9 @@ export function useStandaloneChat(args: {
           ) {
             // Session was deleted; gracefully reset to a new chat.
             setActiveSessionId(null);
+            setActiveSessionDetail(null);
             activeSessionIdRef.current = null;
-            persistActiveSessionLocation(null);
+            persistActiveSessionLocation(null, syncLocation);
             setMessages([]);
           } else {
             setErrorMsg(
@@ -779,6 +804,7 @@ export function useStandaloneChat(args: {
       locale,
       providers,
       sessions,
+      syncLocation,
     ]
   );
 
@@ -802,9 +828,10 @@ export function useStandaloneChat(args: {
       providerTouchedRef.current = false;
       runtimeTouchedRef.current = false;
       setActiveSessionId(null);
+      setActiveSessionDetail(null);
       activeSessionIdRef.current = null;
       syncedMetaSessionIdRef.current = null;
-      persistActiveSessionLocation(null);
+      persistActiveSessionLocation(null, syncLocation);
       setMessages([]);
       setErrorMsg(null);
       setWorkspaceRefs([]);
@@ -827,7 +854,7 @@ export function useStandaloneChat(args: {
       });
       setCustomSystemPrompt("");
     },
-    [appSettings, assistants, detachViewStreams]
+    [appSettings, assistants, detachViewStreams, syncLocation]
   );
 
   const ensureSession = useCallback(
@@ -858,9 +885,10 @@ export function useStandaloneChat(args: {
         locale,
       });
       setActiveSessionId(created.id);
+      setActiveSessionDetail(created);
       activeSessionIdRef.current = created.id;
       syncedMetaSessionIdRef.current = created.id;
-      persistActiveSessionLocation(created.id);
+      persistActiveSessionLocation(created.id, syncLocation);
       setSessions((prev) => [created, ...prev]);
       if (created.providerId) setSelectedProviderId(created.providerId);
       return created.id;
@@ -874,6 +902,7 @@ export function useStandaloneChat(args: {
       runtimeOptions,
       selectedAssistantId,
       selectedProviderId,
+      syncLocation,
     ]
   );
 
@@ -1496,33 +1525,30 @@ export function useStandaloneChat(args: {
   const handleSelectAssistant = useCallback(
     (assistantId: string) => {
       setSelectedAssistantId(assistantId);
+      runtimeTouchedRef.current = true;
       const asst = assistants.find((a) => a.id === assistantId);
       if (asst?.defaultProviderId) {
         setSelectedProviderId(asst.defaultProviderId);
       }
-      if (asst?.defaultRuntime) {
-        setRuntimeOptions((prev) => ({ ...prev, ...asst.defaultRuntime }));
-      }
+      const nextRuntime = sanitizeChatRuntimeOptions({
+        ...defaultRuntimeOptionsFrom(appSettings),
+        ...(asst?.defaultRuntime ?? {}),
+      });
+      setRuntimeOptions(nextRuntime);
       if (activeSessionId) {
-        const nextRuntime = asst?.defaultRuntime
-          ? sanitizeChatRuntimeOptions({
-              ...runtimeOptions,
-              ...asst.defaultRuntime,
-            })
-          : undefined;
         void patchStandaloneSessionApi({
           sessionId: activeSessionId,
           assistantId,
           ...(asst?.defaultProviderId
             ? { providerId: asst.defaultProviderId }
             : {}),
-          ...(nextRuntime ? { settings: nextRuntime } : {}),
+          settings: nextRuntime,
         })
           .then(() => refreshSessions())
           .catch(() => {});
       }
     },
-    [activeSessionId, assistants, refreshSessions, runtimeOptions]
+    [activeSessionId, appSettings, assistants, refreshSessions]
   );
 
   const handleSelectProvider = useCallback(

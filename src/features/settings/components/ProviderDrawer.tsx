@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Database,
   Loader2,
   Plug,
@@ -12,7 +13,12 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { ProviderPresetItem } from "../catalog";
+import { findMatchingPreset, type ProviderPresetItem } from "../catalog";
+import {
+  syncProviderFormModels,
+  validateProviderForm,
+  type ProviderConnectionMode,
+} from "../provider-form";
 import type {
   DiscoveredModelOption,
   ProviderFormState,
@@ -30,6 +36,7 @@ interface ProviderDrawerProps {
   discoveringModels: boolean;
   discoveredModels: DiscoveredModelOption[];
   discoverError: string | null;
+  errorMessage?: string | null;
   onChange: (next: ProviderFormState) => void;
   onApplyPreset: (preset: ProviderPresetItem) => void;
   onDiscoverModels: () => void;
@@ -48,6 +55,7 @@ export function ProviderDrawer({
   discoveringModels,
   discoveredModels,
   discoverError,
+  errorMessage,
   onChange,
   onApplyPreset,
   onDiscoverModels,
@@ -57,11 +65,17 @@ export function ProviderDrawer({
   onSubmit,
 }: ProviderDrawerProps) {
   const { t } = useApp();
-  const [drawerTab, setDrawerTab] = useState<"basic" | "advanced">("basic");
+  const [mode, setMode] = useState<ProviderConnectionMode>("custom");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const formRef = useRef(form);
+  formRef.current = form;
 
   useEffect(() => {
     if (!open) return;
-    setDrawerTab("basic");
+    const current = formRef.current;
+    const preset = findMatchingPreset(current.providerType, current.baseUrl);
+    setMode(preset && preset.id !== "custom" ? "third-party" : "custom");
+    setAdvancedOpen(false);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -71,13 +85,17 @@ export function ProviderDrawer({
 
   if (!open) return null;
 
-  const isAnthropic = form.providerType === "anthropic";
-  const canTestEmbed = !isAnthropic && Boolean(form.embeddingModel.trim());
+  const validation = validateProviderForm(form);
+  const changeForm = (next: ProviderFormState) =>
+    onChange(syncProviderFormModels(next));
+  const canTestEmbed =
+    form.providerType !== "anthropic" && Boolean(form.embeddingModel.trim());
   const testingChat = testingKey === "form:chat";
   const testingEmbed = testingKey === "form:embedding";
-
   const hasAdvancedOverrides =
     form.options.topP !== null ||
+    form.options.topK !== null ||
+    (form.options.stopSequences?.length ?? 0) > 0 ||
     form.options.frequencyPenalty !== null ||
     form.options.presencePenalty !== null ||
     form.options.seed !== null ||
@@ -89,123 +107,168 @@ export function ProviderDrawer({
     form.options.contextWindow !== null ||
     form.options.timeoutMs !== null ||
     Object.keys(form.options.customHeaders ?? {}).length > 0 ||
+    Object.keys(form.options.customBody ?? {}).length > 0 ||
+    Object.keys(form.options.customQueryParams ?? {}).length > 0 ||
     Boolean(form.options.systemPromptPrefix.trim());
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4">
       <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
         onClick={onClose}
       />
 
-      {/* Slide-over panel */}
       <form
         onSubmit={onSubmit}
-        className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l shadow-2xl"
+        className="relative z-10 flex h-full w-full flex-col overflow-hidden border shadow-2xl sm:h-auto sm:max-h-[92vh] sm:max-w-3xl sm:rounded-2xl"
         style={{
           backgroundColor: "var(--bg-secondary)",
           borderColor: "var(--border-strong)",
         }}
       >
-        {/* Header */}
-        <div
-          className="flex items-center justify-between gap-3 border-b px-5 py-4"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold truncate">
-              {form.id ? t("drawerEditTitle") : t("drawerCreateTitle")}
+        <div className="px-5 pt-4 pb-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">
+              {t("drawerConnectionTitle")}
             </h2>
-            {form.model && (
-              <p
-                className="text-xs font-mono truncate mt-0.5"
-                style={{ color: "var(--text-muted)" }}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label={t("drawerConnectionTitle")}
+            className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "third-party"}
+              onClick={() => setMode("third-party")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+              style={{
+                backgroundColor:
+                  mode === "third-party"
+                    ? "var(--bg-elevated)"
+                    : "transparent",
+                borderColor:
+                  mode === "third-party"
+                    ? "var(--border-strong)"
+                    : "transparent",
+                color:
+                  mode === "third-party"
+                    ? "var(--text-primary)"
+                    : "var(--text-secondary)",
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{t("connectionModeThirdParty")}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "custom"}
+              onClick={() => setMode("custom")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+              style={{
+                backgroundColor:
+                  mode === "custom" ? "var(--bg-elevated)" : "transparent",
+                borderColor:
+                  mode === "custom" ? "var(--border-strong)" : "transparent",
+                color:
+                  mode === "custom"
+                    ? "var(--text-primary)"
+                    : "var(--text-secondary)",
+              }}
+            >
+              <Plug className="h-3.5 w-3.5" />
+              <span>{t("connectionModeCustom")}</span>
+            </button>
+          </div>
+
+          <p
+            className="text-xs leading-relaxed"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            {mode === "third-party"
+              ? t("thirdPartyProviderDescription")
+              : t("customApiDescription")}
+          </p>
+        </div>
+
+        <div
+          className="flex-1 overflow-y-auto px-5 py-5 space-y-5 border-t"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <ProviderBasicTab
+            mode={mode}
+            form={form}
+            discoveringModels={discoveringModels}
+            discoveredModels={discoveredModels}
+            discoverError={discoverError}
+            onChange={changeForm}
+            onApplyPreset={onApplyPreset}
+            onDiscoverModels={onDiscoverModels}
+          />
+
+          <div
+            className="rounded-xl border"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((value) => !value)}
+              aria-expanded={advancedOpen}
+              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left cursor-pointer"
+            >
+              <span className="flex items-center gap-2 text-xs font-semibold">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>{t("advancedSettingsTitle")}</span>
+                {hasAdvancedOverrides && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: "var(--accent)" }}
+                  />
+                )}
+              </span>
+              <ChevronDown
+                className="h-3.5 w-3.5 transition-transform"
+                style={{
+                  transform: advancedOpen ? "rotate(180deg)" : "rotate(0deg)",
+                  color: "var(--text-muted)",
+                }}
+              />
+            </button>
+            {advancedOpen && (
+              <div
+                className="border-t px-3.5 py-4"
+                style={{ borderColor: "var(--border-subtle)" }}
               >
-                {form.providerType} · {form.model}
-              </p>
+                <p
+                  className="mb-4 text-[11px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {t("advancedSettingsHint")}
+                </p>
+                <ProviderAdvancedTab form={form} onChange={changeForm} />
+              </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
-            aria-label="Close drawer"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
-        {/* Drawer Tabs */}
-        <div
-          className="flex items-center gap-1 border-b px-5 pt-2"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setDrawerTab("basic")}
-            className="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold cursor-pointer transition-colors"
-            style={{
-              borderColor:
-                drawerTab === "basic" ? "var(--accent)" : "transparent",
-              color:
-                drawerTab === "basic"
-                  ? "var(--accent)"
-                  : "var(--text-secondary)",
-            }}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>{t("drawerBasicTab")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDrawerTab("advanced")}
-            className="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold cursor-pointer transition-colors"
-            style={{
-              borderColor:
-                drawerTab === "advanced" ? "var(--accent)" : "transparent",
-              color:
-                drawerTab === "advanced"
-                  ? "var(--accent)"
-                  : "var(--text-secondary)",
-            }}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>{t("drawerAdvancedTab")}</span>
-            {hasAdvancedOverrides && (
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: "var(--accent)" }}
-              />
-            )}
-          </button>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5">
-          {drawerTab === "basic" ? (
-            <ProviderBasicTab
-              form={form}
-              discoveringModels={discoveringModels}
-              discoveredModels={discoveredModels}
-              discoverError={discoverError}
-              onChange={onChange}
-              onApplyPreset={onApplyPreset}
-              onDiscoverModels={onDiscoverModels}
-            />
-          ) : (
-            <ProviderAdvancedTab form={form} onChange={onChange} />
-          )}
-        </div>
-
-        {/* Test result banner + Sticky Footer */}
         <div
           className="border-t px-5 py-3.5 space-y-2.5"
           style={{
@@ -213,6 +276,19 @@ export function ProviderDrawer({
             borderColor: "var(--border-subtle)",
           }}
         >
+          {errorMessage && (
+            <div
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--danger-soft)",
+                color: "var(--danger)",
+              }}
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span className="break-all">{errorMessage}</span>
+            </div>
+          )}
+
           {testResult?.id === "form" && (
             <div
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
@@ -287,7 +363,7 @@ export function ProviderDrawer({
               </button>
               <button
                 type="submit"
-                disabled={saving || !form.name.trim() || !form.model.trim()}
+                disabled={saving || !validation.canSubmit}
                 className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--accent)",
@@ -295,7 +371,11 @@ export function ProviderDrawer({
                 }}
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>{t("save")}</span>
+                <span>
+                  {form.id
+                    ? t("saveProviderChangesBtn")
+                    : t("createProviderBtn")}
+                </span>
               </button>
             </div>
           </div>

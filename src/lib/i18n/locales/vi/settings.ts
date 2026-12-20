@@ -4,17 +4,17 @@ export const viSettings = {
   settingsSubtitle:
     "Quản lý linh hoạt nhà cung cấp AI, hồ sơ học tập, lịch ôn FSRS và trải nghiệm đọc tài liệu.",
   addProvider: "Thêm cấu hình AI",
-  providerName: "Tên gợi nhớ",
+  providerName: "Tên hiển thị",
   providerType: "Loại giao thức",
   openAiProtocolLabel: "Giao thức OpenAI",
   openAiProtocolAuto: "Tự động (khuyên dùng)",
   openAiProtocolChat: "Chat Completions (/chat/completions)",
   openAiProtocolResponses: "Responses API (/responses)",
   openAiProtocolNativeHint:
-    "Tự động dùng Responses cho OpenAI chính thức và Chat Completions khi có Base URL tùy chỉnh.",
+    "Chế độ tự động dùng Responses khi để trống Base URL hoặc nhập URL kết thúc bằng /responses. Các URL khác dùng Chat Completions.",
   openAiProtocolCustomHint:
-    "Chọn Responses API nếu endpoint tùy chỉnh của bạn hỗ trợ đường dẫn /responses; mặc định dùng /chat/completions.",
-  baseUrl: "Base URL (tùy chọn / cho Custom)",
+    "Chế độ tự động dùng Responses nếu URL kết thúc bằng /responses. Các URL khác dùng Chat Completions.",
+  baseUrl: "Base URL",
   apiKey: "API Key",
   modelName: "Tên Model (Chat)",
   embeddingModel: "Embedding Model (tùy chọn cho Vector RAG)",
@@ -91,7 +91,7 @@ export const viSettings = {
   roleVisionWarning: "Model đã chọn có thể chưa bật Vision — bạn có thể bật thủ công trong tab Nâng cao.",
   providersListTitle: "Danh sách cấu hình AI",
   providersListSubtitle:
-    "Mỗi thẻ là một cấu hình model độc lập. Dùng nút Nhân bản để tạo thêm model mới từ cùng API key chỉ trong 1 giây.",
+    "Mỗi thẻ là một kết nối provider với một hoặc nhiều model. Có thể gán model riêng cho Chat, Fast, Vision và Embedding ngay trong mỗi thẻ.",
 
   // Provider Actions & Drawer
   drawerCreateTitle: "Thêm cấu hình AI mới",
@@ -200,4 +200,67 @@ export const viSettings = {
     "VD: Luôn trả lời súc tích, kèm ví dụ thực tế và giữ nguyên thuật ngữ tiếng Anh chuyên ngành...",
   chatGlobalSystemPromptHint:
     "Kết hợp cùng System Prompt của Trợ lý, Dự án và phiên chat cụ thể.",
+
+  // API connection workspace
+  drawerConnectionTitle: "Kết nối API AI",
+  connectionModeThirdParty: "Nhà cung cấp bên thứ ba",
+  connectionModeCustom: "Custom model API",
+  thirdPartyProviderDescription:
+    "Chọn nhanh nhà cung cấp phổ biến với giao thức, Base URL và gợi ý model phù hợp.",
+  customApiDescription:
+    "Kết nối relay, server tự vận hành hoặc bất kỳ endpoint tương thích OpenAI, Anthropic hay Gemini bằng Base URL, giao thức và danh sách model.",
+  providerIdLabel: "Provider ID",
+  providerNamePlaceholder: "VD: Gateway nội bộ, Gemini Flash, OpenRouter...",
+  apiKeyPlaceholder: "Nhập API key",
+  providerIdHint:
+    "Mã định danh chữ thường, bắt đầu bằng chữ cái, dùng duy nhất cho provider này trong yêu cầu và làm tên credential.",
+  providerIdTrimHint: "Để trống để tự tạo từ tên hiển thị.",
+  providerIdInvalid:
+    "Provider ID phải bắt đầu bằng chữ thường và chỉ gồm chữ thường, số, dấu gạch ngang hoặc gạch dưới.",
+  apiProtocolLabel: "Giao thức API",
+  apiProtocolOpenAiChat: "OpenAI Chat Completions",
+  apiProtocolOpenAiResponses: "OpenAI Responses",
+  apiProtocolAnthropic: "Anthropic Messages",
+  apiProtocolGoogle: "Google Gemini",
+  modelsSectionTitle: "Models",
+  modelsSectionHint:
+    "Thêm một hoặc nhiều model. Model Chat dùng cho Chat/Fast/Vision; model Embedding dùng cho Vector RAG.",
+  fetchAvailableModelsBtn: "Lấy danh sách model khả dụng",
+  availableModelsTitle: "Model khả dụng từ API",
+  addModelBtn: "Thêm model",
+  addModelAction: "Thêm",
+  modelAlreadyAdded: "Đã thêm",
+  modelIdPlaceholder: "Nhập Model ID, VD: gpt-5-mini",
+  modelKindChat: "Chat",
+  modelKindEmbedding: "Embedding",
+  removeModelLabel: "Xóa model",
+  modelListEmptyHint: "Chưa có model nào. Thêm model hoặc lấy danh sách từ API.",
+  noEmbeddingModelsHint: "Chưa có model Embedding",
+  createProviderBtn: "Tạo provider",
+  saveProviderChangesBtn: "Lưu thay đổi",
+  advancedSettingsTitle: "Tùy chọn nâng cao",
+  advancedSettingsHint:
+    "Tinh chỉnh sampling, reasoning, khả năng model, header và request body thô.",
+  advTopKLabel: "Top K",
+  advTopKHint: "Để trống để dùng mặc định của hãng",
+  advStopSequencesLabel: "Stop Sequences",
+  advStopSequencesHint:
+    "Các chuỗi dừng, phân tách bằng dấu phẩy hoặc xuống dòng (tối đa 8).",
+  advStopSequencesPlaceholder: "VD: END, </answer>",
+  advRequestTitle: "Tùy biến request gốc",
+  advRequestSubtitle:
+    "Dành cho gateway/proxy có tham số riêng. Ghi đè được ghép vào JSON body và query string của mọi yêu cầu model.",
+  advRequestBodyLabel: "Custom request body (JSON object)",
+  advRequestBodyHint:
+    "Ví dụ: {\"chat_template_kwargs\": {\"enable_thinking\": true}, \"min_p\": 0.05}. Các trường lõi như model, messages, input, stream, tools sẽ không bị ghi đè.",
+  advRequestQueryLabel: "Custom query params (JSON object)",
+  advRequestQueryHint:
+    "Ví dụ: {\"api-version\": \"2024-10-21\"}. Giá trị phải là chuỗi, số hoặc boolean.",
+  advJsonInvalid: "JSON không hợp lệ.",
+  advJsonObjectRequired: "Giá trị phải là một JSON object hợp lệ.",
+  advJsonQueryValueHint:
+    "Mỗi giá trị query param phải là chuỗi, số hoặc boolean.",
+  validationChatModelRequired: "Hãy thêm ít nhất một model Chat.",
+  validationModelIdEmpty: "Một số dòng model chưa có Model ID.",
+  validationModelDuplicate: "Danh sách model có Model ID bị trùng.",
 } as const;

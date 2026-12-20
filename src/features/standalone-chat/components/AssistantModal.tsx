@@ -46,6 +46,18 @@ export function AssistantModal({
     setStartersText((editing?.starterPrompts ?? []).join("\n"));
   }, [editing, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -64,7 +76,11 @@ export function AssistantModal({
         description: description.trim(),
         systemPrompt: systemPrompt.trim(),
         defaultProviderId: defaultProviderId || null,
-        defaultRuntime: { webSearch, workspaceTools },
+        defaultRuntime: {
+          ...(editing?.defaultRuntime ?? {}),
+          webSearch,
+          workspaceTools,
+        },
         starterPrompts,
       });
       onClose();
@@ -76,7 +92,10 @@ export function AssistantModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}

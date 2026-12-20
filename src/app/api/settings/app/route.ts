@@ -48,6 +48,9 @@ const updateAppSettingsSchema = z.object({
   chatAutoOpenArtifacts: z
     .union([z.boolean(), z.enum(["true", "false"])])
     .optional(),
+  chatAutoApproveSafeWrites: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .optional(),
   chatMessageDensity: z.enum(["comfortable", "compact"]).optional(),
   chatTtsRate: z.coerce.number().min(0.75).max(2.0).optional(),
   chatAutoReadReplies: z
@@ -89,6 +92,7 @@ export const GET = withApiHandler(async () => {
     chatDefaultReasoningEffort: "auto",
     chatSendKey: "enter",
     chatAutoOpenArtifacts: "false",
+    chatAutoApproveSafeWrites: "false",
     chatMessageDensity: "comfortable",
     chatTtsRate: "1",
     chatAutoReadReplies: "false",

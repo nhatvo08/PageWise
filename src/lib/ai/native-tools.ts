@@ -234,7 +234,7 @@ export function buildNativeProviderTools(
     });
 
     if (flags.webSearch) {
-      if (allowProviderDefined) {
+      if (caps.supportsNativeWebSearch && allowProviderDefined) {
         tools.web_search = anthropic.tools.webSearch_20250305({});
         hasProviderDefinedTools = true;
       } else {
@@ -242,7 +242,7 @@ export function buildNativeProviderTools(
       }
     }
     if (flags.urlContext) {
-      if (allowProviderDefined) {
+      if (caps.supportsNativeUrlContext && allowProviderDefined) {
         tools.web_fetch = anthropic.tools.webFetch_20250910({});
         hasProviderDefinedTools = true;
       } else {
@@ -250,7 +250,7 @@ export function buildNativeProviderTools(
       }
     }
     if (flags.codeExecution) {
-      if (allowProviderDefined) {
+      if (caps.supportsNativeCodeExecution && allowProviderDefined) {
         tools.code_execution = anthropic.tools.codeExecution_20250522({});
         hasProviderDefinedTools = true;
       } else {

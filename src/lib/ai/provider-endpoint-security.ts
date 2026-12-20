@@ -1,4 +1,52 @@
-import { normalizeProviderBaseUrl, type ProviderType } from "./provider-factory";
+import type { ProviderType } from "./provider-factory";
+
+export function normalizeProviderBaseUrl(url: string): string {
+  const trimmed = url.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed
+    .replace(/\/chat\/completions$/i, "")
+    .replace(/\/responses$/i, "")
+    .replace(/\/embeddings$/i, "")
+    .replace(/\/messages$/i, "")
+    .replace(/\/models$/i, "")
+    .replace(/\/+$/, "");
+}
+
+/**
+ * Resolves the effective SDK baseURL for a provider.
+ * Bare origins (e.g. `https://relay.example.com`) omit the version path that
+ * official Anthropic (`/v1`) and Google (`/v1beta`) SDKs expect when a custom
+ * `baseURL` is supplied.
+ */
+export function resolveSdkBaseUrl(
+  providerType: ProviderType,
+  normalizedBaseUrl: string
+): string {
+  if (!normalizedBaseUrl) return "";
+  if (providerType !== "anthropic" && providerType !== "google") {
+    return normalizedBaseUrl;
+  }
+  try {
+    const parsed = new URL(normalizedBaseUrl);
+    if (parsed.pathname === "" || parsed.pathname === "/") {
+      parsed.pathname = providerType === "anthropic" ? "/v1" : "/v1beta";
+      return parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    return normalizedBaseUrl;
+  }
+  return normalizedBaseUrl;
+}
+
+export function isOfficialOpenAiBaseUrl(normalizedBaseUrl: string): boolean {
+  if (!normalizedBaseUrl) return true;
+  try {
+    const parsed = new URL(normalizedBaseUrl);
+    return parsed.hostname.toLowerCase() === "api.openai.com";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * True when a provider's request destination (protocol + base URL) differs from

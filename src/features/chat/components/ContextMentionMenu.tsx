@@ -7,6 +7,93 @@ import type { UnitOption } from "@/lib/learning/units";
 import type { HighlightItem, NoteItem } from "@/contracts";
 import type { PinnedContextItem } from "../types";
 
+export function filterMentionItems(params: {
+  query: string;
+  units: UnitOption[];
+  toc: TocItem[];
+  notes: NoteItem[];
+  highlights: HighlightItem[];
+  pinnedIds: Set<string>;
+  locale: "vi" | "en";
+}): PinnedContextItem[] {
+  const { query, units, toc, notes, highlights, pinnedIds, locale } = params;
+  const q = query.trim().toLowerCase();
+  const out: PinnedContextItem[] = [];
+
+  let tocCount = 0;
+  for (const t of toc) {
+    const id = `toc:${t.unitIndex}:${t.title.slice(0, 24)}`;
+    if (pinnedIds.has(id)) continue;
+    const label = `${t.title} (${t.unitIndex})`;
+    if (!q || label.toLowerCase().includes(q) || String(t.unitIndex) === q) {
+      out.push({ id, kind: "toc", label, unitIndex: t.unitIndex });
+      tocCount++;
+    }
+    if (tocCount >= 4) break;
+  }
+
+  let unitCount = 0;
+  for (const u of units) {
+    const id = `unit:${u.unitIndex}`;
+    if (pinnedIds.has(id)) continue;
+    if (
+      !q ||
+      u.displayLabel.toLowerCase().includes(q) ||
+      String(u.unitIndex).includes(q)
+    ) {
+      out.push({ id, kind: "unit", label: u.displayLabel, unitIndex: u.unitIndex });
+      unitCount++;
+    }
+    if (unitCount >= 5) break;
+  }
+
+  let noteCount = 0;
+  for (const n of notes) {
+    const id = `note:${n.id}`;
+    if (pinnedIds.has(id)) continue;
+    const title = n.title || (locale === "vi" ? "Ghi chú" : "Note");
+    if (
+      !q ||
+      title.toLowerCase().includes(q) ||
+      n.content.toLowerCase().includes(q)
+    ) {
+      out.push({
+        id,
+        kind: "note",
+        label: title,
+        unitIndex: n.unitIndex ?? undefined,
+        refId: n.id,
+      });
+      noteCount++;
+    }
+    if (noteCount >= 4) break;
+  }
+
+  let hlCount = 0;
+  for (const h of highlights) {
+    const id = `hl:${h.id}`;
+    if (pinnedIds.has(id)) continue;
+    const preview = h.selectedText.slice(0, 56);
+    if (
+      !q ||
+      preview.toLowerCase().includes(q) ||
+      h.note.toLowerCase().includes(q)
+    ) {
+      out.push({
+        id,
+        kind: "highlight",
+        label: `${h.unitLabel}: ${preview}`,
+        unitIndex: h.unitIndex,
+        refId: h.id,
+      });
+      hlCount++;
+    }
+    if (hlCount >= 4) break;
+  }
+
+  return out.slice(0, 10);
+}
+
 interface ContextMentionMenuProps {
   query: string;
   units: UnitOption[];
@@ -15,6 +102,7 @@ interface ContextMentionMenuProps {
   highlights: HighlightItem[];
   pinnedIds: Set<string>;
   locale: "vi" | "en";
+  activeIndex?: number;
   onSelect: (item: PinnedContextItem) => void;
   onClose: () => void;
 }
@@ -27,81 +115,23 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
   highlights,
   pinnedIds,
   locale,
+  activeIndex = 0,
   onSelect,
   onClose,
 }: ContextMentionMenuProps) {
-  const q = query.trim().toLowerCase();
-
-  const items = useMemo<PinnedContextItem[]>(() => {
-    const out: PinnedContextItem[] = [];
-
-    for (const t of toc) {
-      const label = `${t.title} (${t.unitIndex})`;
-      if (!q || label.toLowerCase().includes(q) || String(t.unitIndex) === q) {
-        out.push({
-          id: `toc:${t.unitIndex}:${t.title.slice(0, 24)}`,
-          kind: "toc",
-          label,
-          unitIndex: t.unitIndex,
-        });
-      }
-      if (out.length >= 4) break;
-    }
-
-    for (const u of units) {
-      if (
-        !q ||
-        u.displayLabel.toLowerCase().includes(q) ||
-        String(u.unitIndex).includes(q)
-      ) {
-        out.push({
-          id: `unit:${u.unitIndex}`,
-          kind: "unit",
-          label: u.displayLabel,
-          unitIndex: u.unitIndex,
-        });
-      }
-      if (out.filter((x) => x.kind === "unit").length >= 5) break;
-    }
-
-    for (const n of notes) {
-      const title = n.title || (locale === "vi" ? "Ghi chú" : "Note");
-      if (
-        !q ||
-        title.toLowerCase().includes(q) ||
-        n.content.toLowerCase().includes(q)
-      ) {
-        out.push({
-          id: `note:${n.id}`,
-          kind: "note",
-          label: title,
-          unitIndex: n.unitIndex ?? undefined,
-          refId: n.id,
-        });
-      }
-      if (out.filter((x) => x.kind === "note").length >= 4) break;
-    }
-
-    for (const h of highlights) {
-      const preview = h.selectedText.slice(0, 56);
-      if (
-        !q ||
-        preview.toLowerCase().includes(q) ||
-        h.note.toLowerCase().includes(q)
-      ) {
-        out.push({
-          id: `hl:${h.id}`,
-          kind: "highlight",
-          label: `${h.unitLabel}: ${preview}`,
-          unitIndex: h.unitIndex,
-          refId: h.id,
-        });
-      }
-      if (out.filter((x) => x.kind === "highlight").length >= 4) break;
-    }
-
-    return out.filter((i) => !pinnedIds.has(i.id)).slice(0, 10);
-  }, [highlights, locale, notes, pinnedIds, q, toc, units]);
+  const items = useMemo(
+    () =>
+      filterMentionItems({
+        query,
+        units,
+        toc,
+        notes,
+        highlights,
+        pinnedIds,
+        locale,
+      }),
+    [highlights, locale, notes, pinnedIds, query, toc, units]
+  );
 
   if (items.length === 0) return null;
 
@@ -147,24 +177,33 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
         </button>
       </div>
       <div className="max-h-48 overflow-y-auto divide-y" style={{ borderColor: "var(--border-subtle)" }}>
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelect(item)}
-            className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left cursor-pointer hover:opacity-85 transition-colors"
-            style={{ color: "var(--text-primary)" }}
-          >
-            <span style={{ color: "var(--accent)" }}>{iconFor(item.kind)}</span>
-            <span className="flex-1 truncate">{item.label}</span>
-            <span
-              className="text-[10px] uppercase shrink-0"
-              style={{ color: "var(--text-muted)" }}
+        {items.map((item, idx) => {
+          const isActive = idx === activeIndex % items.length;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSelect(item);
+              }}
+              className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left cursor-pointer transition-colors"
+              style={{
+                color: "var(--text-primary)",
+                backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+              }}
             >
-              {item.kind}
-            </span>
-          </button>
-        ))}
+              <span style={{ color: "var(--accent)" }}>{iconFor(item.kind)}</span>
+              <span className="flex-1 truncate">{item.label}</span>
+              <span
+                className="text-[10px] uppercase shrink-0"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {item.kind}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

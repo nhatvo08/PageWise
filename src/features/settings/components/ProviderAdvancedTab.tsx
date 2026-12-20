@@ -16,6 +16,7 @@ import {
   SAMPLING_PRESETS,
 } from "../catalog";
 import type { ProviderFormState } from "../types";
+import { ProviderRequestOverridesSection } from "./ProviderRequestOverridesSection";
 
 interface ProviderAdvancedTabProps {
   form: ProviderFormState;
@@ -128,6 +129,16 @@ export function ProviderAdvancedTab({
       setSeedDraft(opts.seed !== null ? String(opts.seed) : "");
     }
   }, [opts.seed]);
+
+  const [stopDraft, setStopDraft] = useState(
+    (opts.stopSequences ?? []).join(", ")
+  );
+  const stopFocusedRef = useRef(false);
+  useEffect(() => {
+    if (!stopFocusedRef.current) {
+      setStopDraft((opts.stopSequences ?? []).join(", "));
+    }
+  }, [opts.stopSequences]);
 
   const patchOptions = (patch: Partial<AiProviderOptions>) => {
     onChange({
@@ -371,6 +382,34 @@ export function ProviderAdvancedTab({
             />
           </div>
 
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              {t("advTopKLabel")}
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              step={1}
+              value={opts.topK ?? ""}
+              placeholder={t("advTopKHint")}
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                patchOptions({
+                  topK:
+                    raw === ""
+                      ? null
+                      : Math.max(0, Math.min(1000, parseInt(raw, 10) || 0)),
+                });
+              }}
+              className="w-full rounded-lg border px-3 py-1.5 text-xs outline-none font-mono"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            />
+          </div>
+
           {!isAnthropic && (
             <div>
               <label className="block text-xs font-medium mb-1">
@@ -488,6 +527,42 @@ export function ProviderAdvancedTab({
               </div>
             </>
           )}
+        </div>
+
+        <div className="space-y-1">
+          <label className="block text-xs font-medium">
+            {t("advStopSequencesLabel")}
+          </label>
+          <input
+            value={stopDraft}
+            placeholder={t("advStopSequencesPlaceholder")}
+            onFocus={() => {
+              stopFocusedRef.current = true;
+            }}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setStopDraft(raw);
+              patchOptions({
+                stopSequences: raw
+                  .split(/[\n,]+/)
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+                  .slice(0, 8),
+              });
+            }}
+            onBlur={() => {
+              stopFocusedRef.current = false;
+              setStopDraft((opts.stopSequences ?? []).join(", "));
+            }}
+            className="w-full rounded-lg border px-3 py-1.5 text-xs outline-none font-mono"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          />
+          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            {t("advStopSequencesHint")}
+          </p>
         </div>
       </div>
 
@@ -796,6 +871,9 @@ export function ProviderAdvancedTab({
           ))}
         </div>
       </div>
+
+      {/* 6. Raw request body / query overrides */}
+      <ProviderRequestOverridesSection form={form} onChange={onChange} />
 
       {/* 5. Model System Prompt Prefix */}
       <div className="space-y-1.5">

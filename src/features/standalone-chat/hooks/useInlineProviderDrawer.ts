@@ -3,15 +3,17 @@
 import { useCallback, useState } from "react";
 import {
   AI_PARAM_LIMITS,
-  DEFAULT_PROVIDER_OPTIONS,
 } from "@/lib/ai/provider-options";
 import {
+  applyPresetToForm,
+  createProviderFormFromRow,
   createEmptyProviderForm,
   discoverModelsApi,
   emitAiSettingsUpdated,
-  PROVIDER_PRESETS,
+  prepareProviderFormForSave,
   saveProviderApi,
   testProviderApi,
+  validateProviderForm,
   type DiscoveredModelOption,
   type ProviderFormState,
   type ProviderPresetItem,
@@ -50,28 +52,7 @@ export function useInlineProviderDrawer(args: {
     setTestResult(null);
     setDiscoveredModels([]);
     setDiscoverError(null);
-    setForm({
-      id: p.id,
-      name: p.name,
-      providerType: p.providerType,
-      baseUrl: p.baseUrl,
-      apiKey: "",
-      clearApiKey: false,
-      hasExistingApiKey: p.hasApiKey,
-      model: p.model,
-      embeddingModel: p.embeddingModel,
-      temperature: p.temperature,
-      maxTokens: p.maxTokens,
-      isDefaultChat: p.isDefaultChat,
-      isDefaultFast: p.isDefaultFast,
-      isDefaultEmbedding: p.isDefaultEmbedding,
-      isDefaultVision: p.isDefaultVision,
-      options: {
-        ...DEFAULT_PROVIDER_OPTIONS,
-        ...p.options,
-        customHeaders: { ...(p.options?.customHeaders ?? {}) },
-      },
-    });
+    setForm(createProviderFormFromRow(p));
     setOpen(true);
   }, []);
 
@@ -85,24 +66,7 @@ export function useInlineProviderDrawer(args: {
   const applyPreset = useCallback((preset: ProviderPresetItem) => {
     setDiscoveredModels([]);
     setDiscoverError(null);
-    setForm((prev) => {
-      const isPresetName = PROVIDER_PRESETS.some((p) => p.label === prev.name);
-      return {
-        ...prev,
-        name: !prev.name || isPresetName ? preset.label : prev.name,
-        providerType: preset.providerType,
-        baseUrl: preset.baseUrl,
-        model: preset.model,
-        embeddingModel: preset.embeddingModel,
-        temperature:
-          preset.providerType === "anthropic"
-            ? Math.min(1, prev.temperature)
-            : prev.temperature,
-        isDefaultEmbedding: preset.embeddingModel
-          ? prev.isDefaultEmbedding
-          : false,
-      };
-    });
+    setForm((prev) => applyPresetToForm(prev, preset));
   }, []);
 
   const handleDiscover = useCallback(async () => {
@@ -167,7 +131,31 @@ export function useInlineProviderDrawer(args: {
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!form.name.trim() || !form.model.trim()) return;
+      const validation = validateProviderForm(form);
+      if (!validation.canSubmit) {
+        setTestResult({
+          id: "form",
+          kind: "chat",
+          ok: false,
+          message:
+            !validation.providerKeyValid
+              ? locale === "vi"
+                ? "Provider ID phải bắt đầu bằng chữ thường và chỉ gồm chữ thường, số, dấu gạch ngang hoặc gạch dưới."
+                : "Provider ID must start with a lowercase letter and contain only lowercase letters, numbers, '-' or '_'."
+              : !validation.hasChatModel
+                ? locale === "vi"
+                  ? "Hãy thêm ít nhất một model Chat."
+                  : "Add at least one chat model."
+                : validation.hasEmptyModel
+                  ? locale === "vi"
+                    ? "Một số dòng model chưa có Model ID."
+                    : "Some model rows are missing a model ID."
+                  : locale === "vi"
+                    ? "Danh sách model có Model ID bị trùng."
+                    : "The model list contains duplicate model IDs.",
+        });
+        return;
+      }
       setSaving(true);
       try {
         const clampedMaxTokens = Math.max(
@@ -177,7 +165,10 @@ export function useInlineProviderDrawer(args: {
             Number.isFinite(form.maxTokens) ? Math.trunc(form.maxTokens) : 2048
           )
         );
-        await saveProviderApi({ ...form, maxTokens: clampedMaxTokens });
+        await saveProviderApi({
+          ...prepareProviderFormForSave(form),
+          maxTokens: clampedMaxTokens,
+        });
         close();
         emitAiSettingsUpdated();
         await onSaved();
@@ -193,7 +184,7 @@ export function useInlineProviderDrawer(args: {
         setSaving(false);
       }
     },
-    [close, form, onSaved]
+    [close, form, locale, onSaved]
   );
 
   return {

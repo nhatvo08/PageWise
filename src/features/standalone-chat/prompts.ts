@@ -123,7 +123,17 @@ Core principles:
     const readTools: string[] = [];
     const documentScoped = Boolean(args.documentScopedNotes);
     if (perms.library) {
-      readTools.push("search_library_documents", "read_document_excerpt");
+      readTools.push(
+        "search_library_documents",
+        "read_document_excerpt",
+        "inspect_document_details",
+        "search_other_document_exact",
+        "search_flashcards",
+        "get_flashcard_stats",
+        "list_quizzes_and_attempts",
+        "read_document_summaries",
+        "get_study_progress_and_mastery"
+      );
     }
     if (perms.notes) {
       readTools.push("search_user_notes", "read_user_note");
@@ -137,11 +147,35 @@ Core principles:
       }
     }
     if (perms.courses) {
-      readTools.push("list_courses");
+      readTools.push(
+        "list_courses",
+        "inspect_course_details",
+        "read_course_studio_item"
+      );
     }
     const writeTools: string[] = [];
     if (perms.proposeWrites) {
-      writeTools.push("propose_create_note", "propose_create_flashcards");
+      writeTools.push(
+        "propose_create_note",
+        "propose_create_flashcards",
+        "propose_create_bookmark",
+        "propose_create_highlight_note",
+        "propose_update_highlight",
+        "propose_delete_highlight",
+        "propose_update_document_metadata",
+        "propose_update_learner_profile"
+      );
+      if (perms.library) {
+        writeTools.push(
+          "propose_update_flashcard",
+          "propose_delete_flashcard",
+          "propose_create_quiz",
+          "propose_create_summary"
+        );
+      }
+      if (perms.courses) {
+        writeTools.push("propose_create_course_studio_item");
+      }
     }
 
     if (perms.notes && perms.proposeWrites) {

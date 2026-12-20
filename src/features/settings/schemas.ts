@@ -4,6 +4,8 @@ import {
   aiProviderOptionsPatchSchema,
   aiProviderOptionsSchema,
 } from "@/lib/ai/provider-options";
+import { isValidProviderKey } from "@/lib/ai/provider-key";
+import { providerModelsSchema } from "@/lib/ai/provider-models";
 
 function isValidHttpUrl(rawUrl: string): boolean {
   try {
@@ -30,6 +32,15 @@ export const providerTypeSchema = z.enum([
   "anthropic",
 ]);
 
+const optionalProviderKeySchema = z
+  .string()
+  .trim()
+  .max(64)
+  .refine((value) => !value || isValidProviderKey(value), {
+    message:
+      "Provider ID must start with a lowercase letter and contain only lowercase letters, numbers, '-' or '_'.",
+  });
+
 const optionalHttpUrlSchema = z
   .string()
   .max(500)
@@ -38,11 +49,13 @@ const optionalHttpUrlSchema = z
   });
 
 export const createProviderSchema = z.object({
+  providerKey: optionalProviderKeySchema.optional(),
   name: z.string().trim().min(1).max(100),
   providerType: providerTypeSchema,
   baseUrl: optionalHttpUrlSchema.optional().default(""),
   apiKey: z.string().max(500).optional().default(""),
-  model: z.string().trim().min(1).max(200),
+  model: z.string().trim().min(1).max(200).optional(),
+  models: providerModelsSchema.optional(),
   embeddingModel: z.string().max(200).optional().default(""),
   temperature: z.number().min(0).max(2).optional().default(0.4),
   maxTokens: z
@@ -60,12 +73,14 @@ export const createProviderSchema = z.object({
 });
 
 export const updateProviderSchema = z.object({
+  providerKey: optionalProviderKeySchema.optional(),
   name: z.string().trim().min(1).max(100).optional(),
   providerType: providerTypeSchema.optional(),
   baseUrl: optionalHttpUrlSchema.optional(),
   apiKey: z.string().max(500).optional(),
   clearApiKey: z.boolean().optional(),
   model: z.string().trim().min(1).max(200).optional(),
+  models: providerModelsSchema.optional(),
   embeddingModel: z.string().max(200).optional(),
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z

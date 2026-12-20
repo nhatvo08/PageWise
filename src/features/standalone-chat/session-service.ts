@@ -3,6 +3,7 @@ import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
 import {
+  cleanupAttachmentsForDeletedSession,
   resolveActiveMessageChain,
   switchActiveBranch,
   type ChatAttachmentItem,
@@ -201,6 +202,28 @@ function hydrateMessageRow(
   };
 }
 
+export function getStandaloneSessionById(
+  sessionId: string
+): StandaloneSessionItem | null {
+  const db = getDb();
+  const row = db
+    .select()
+    .from(schema.chatSessions)
+    .where(eq(schema.chatSessions.id, sessionId))
+    .get();
+  if (!row) return null;
+  const serialized = serializeSessionRow(row);
+  if (row.documentId) {
+    const doc = db
+      .select({ title: schema.documents.title })
+      .from(schema.documents)
+      .where(eq(schema.documents.id, row.documentId))
+      .get();
+    if (doc) serialized.documentTitle = doc.title;
+  }
+  return serialized;
+}
+
 export function getStandaloneSessionMessages(
   sessionId: string
 ): StandaloneMessageItem[] {
@@ -377,6 +400,7 @@ export function deleteStandaloneSession(sessionId: string): void {
   // Stop any background generation before rows are cascaded away. Otherwise
   // the run would later fail on the message FK and linger in running lists.
   stopStandaloneSessionRuns(sessionId);
+  cleanupAttachmentsForDeletedSession(sessionId);
   db.delete(schema.chatSessions).where(eq(schema.chatSessions.id, sessionId)).run();
 }
 
@@ -824,6 +848,7 @@ export function bulkDeleteStandaloneSessions(
 
   for (const target of targets) {
     stopStandaloneSessionRuns(target.id);
+    cleanupAttachmentsForDeletedSession(target.id);
   }
   db.delete(schema.chatSessions)
     .where(

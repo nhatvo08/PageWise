@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   MapPin,
   Check,
@@ -13,6 +13,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Paperclip,
+  Sparkles,
+  PanelRightOpen,
+  ChevronDown,
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import type { BookmarkItem, NoteItem } from "@/contracts";
@@ -21,12 +24,10 @@ import type {
   ChatCitation,
   ChatCodeExecutionPart,
   ChatMessageItem,
-  ChatReasoningPart,
+  ChatProviderOption,
   ChatSourcesPart,
-  ChatToolInvocationPart,
 } from "../schemas";
-import { ReasoningBlock } from "./ReasoningBlock";
-import { ToolTraceBlock } from "./ToolTraceBlock";
+import { AgenticTimeline } from "./AgenticTimeline";
 import { CodeExecutionBlock } from "./CodeExecutionBlock";
 import { WebSourcesBar } from "./WebSourcesBar";
 import { SaveReplyButton } from "./SaveReplyButton";
@@ -34,6 +35,8 @@ import { ChatActionCard } from "./ChatActionCard";
 import {
   ArtifactPreviewCard,
   detectArtifactsInMarkdown,
+  detectCanvasArtifactsInMarkdown,
+  type CanvasArtifact,
 } from "./ArtifactPreviewCard";
 
 export interface ChatMessageBubbleProps {
@@ -50,6 +53,8 @@ export interface ChatMessageBubbleProps {
   regenerateLabel: string;
   copiedLabel: string;
   jumpLabel: string;
+  providers?: ChatProviderOption[];
+  autoApproveSafeWrites?: boolean;
   onNavigate: (unitIndex: number, snippet?: string) => void;
   onCreateFlashcardFromText: (
     front: string,
@@ -71,7 +76,9 @@ export interface ChatMessageBubbleProps {
   }) => Promise<BookmarkItem | null>;
   onFlashcardsSaved?: () => void;
   onHighlightSaved?: () => void;
-  onRegenerate?: () => void;
+  onOpenNote?: (noteId: string) => void;
+  onOpenArtifact?: (artifact: CanvasArtifact) => void;
+  onRegenerate?: (messageId?: string, overrideProviderId?: string) => void;
   onEditMessage?: (messageId: string, nextContent: string) => void;
   onSwitchBranch?: (targetMessageId: string) => void;
 }
@@ -90,12 +97,16 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   regenerateLabel,
   copiedLabel,
   jumpLabel,
+  providers = [],
+  autoApproveSafeWrites = false,
   onNavigate,
   onCreateFlashcardFromText,
   onSaveToNote,
   onCreateBookmark,
   onFlashcardsSaved,
   onHighlightSaved,
+  onOpenNote,
+  onOpenArtifact,
   onRegenerate,
   onEditMessage,
   onSwitchBranch,
@@ -106,22 +117,49 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   );
   const [isEditingUser, setIsEditingUser] = useState(false);
   const [editDraft, setEditDraft] = useState(msg.content);
+  const [retryMenuOpen, setRetryMenuOpen] = useState(false);
+  const retryMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!retryMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (retryMenuRef.current && !retryMenuRef.current.contains(e.target as Node)) {
+        setRetryMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [retryMenuOpen]);
+
   const isActivelyStreamingThis = isLastAssistant && streaming;
-  const artifacts = useMemo(
+
+  const canvasArtifacts = useMemo(() => {
+    if (msg.role !== "assistant" || isActivelyStreamingThis || !msg.content) {
+      return [];
+    }
+    return detectCanvasArtifactsInMarkdown(msg.content).map((a) => ({
+      ...a,
+      id: `${msg.id}:${a.id}`,
+    }));
+  }, [isActivelyStreamingThis, msg.content, msg.id, msg.role]);
+
+  const inlineArtifacts = useMemo(
     () =>
-      msg.role === "assistant" && !isActivelyStreamingThis && msg.content
+      !onOpenArtifact &&
+      msg.role === "assistant" &&
+      !isActivelyStreamingThis &&
+      msg.content
         ? detectArtifactsInMarkdown(msg.content)
         : [],
-    [isActivelyStreamingThis, msg.content, msg.role]
+    [isActivelyStreamingThis, msg.content, msg.role, onOpenArtifact]
   );
+
   const siblings = msg.siblingIds ?? [];
   const currentSiblingPos = siblings.indexOf(msg.id);
   const parts = msg.parts ?? [];
-  const reasoningPart = parts.find(
-    (p): p is ChatReasoningPart => p.type === "reasoning"
-  );
-  const toolParts = parts.filter(
-    (p): p is ChatToolInvocationPart => p.type === "tool-invocation"
+  const hasTimelineParts = parts.some(
+    (p) =>
+      (p.type === "reasoning" && p.text.trim()) || p.type === "tool-invocation"
   );
   const codeExecParts = parts.filter(
     (p): p is ChatCodeExecutionPart => p.type === "code-execution"
@@ -141,77 +179,69 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
       meta.durationMs !== undefined ||
       meta.model);
 
-  return (
-    <div
-      className={`flex flex-col ${
-        msg.role === "user" ? "items-end" : "items-start"
-      }`}
-    >
-      <div
-        className="max-w-[94%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed"
-        style={
-          msg.role === "user"
-            ? {
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }
-            : {
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-subtle)",
-                color: "var(--text-primary)",
-              }
-        }
-      >
-        {msg.imageDataUrl && (
-          <div className="mb-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={msg.imageDataUrl}
-              alt="Attached"
-              className="max-h-44 rounded-lg object-contain border border-white/20"
-            />
-          </div>
-        )}
+  const isUser = msg.role === "user";
+  const canRegenerateThis =
+    !isUser && !streaming && Boolean(onRegenerate) && !msg.id.startsWith("tmp-");
 
-        {msg.contextSnippet && (
-          <div
-            className="mb-2 rounded-lg px-2.5 py-1.5 text-[11px] italic line-clamp-3"
-            style={{ backgroundColor: "rgba(255,255,255,0.14)" }}
-          >
-            “{msg.contextSnippet}”
-          </div>
-        )}
+  if (isUser) {
+    return (
+      <div className="flex flex-col items-end">
+        <div
+          className="max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed"
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-foreground)",
+          }}
+        >
+          {msg.imageDataUrl && (
+            <div className="mb-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={msg.imageDataUrl}
+                alt="Attached"
+                className="max-h-44 rounded-lg object-contain border border-white/20"
+              />
+            </div>
+          )}
 
-        {msg.attachments && msg.attachments.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {msg.attachments.map((att) =>
-              att.kind === "image" ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={att.id}
-                  src={att.url}
-                  alt={att.name}
-                  className="max-h-36 rounded-lg object-contain border border-white/20"
-                />
-              ) : (
-                <a
-                  key={att.id}
-                  href={att.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium underline"
-                  style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
-                >
-                  <Paperclip className="h-3 w-3 shrink-0" />
-                  <span className="truncate max-w-[180px]">{att.name}</span>
-                </a>
-              )
-            )}
-          </div>
-        )}
+          {msg.contextSnippet && (
+            <div
+              className="mb-2 rounded-lg px-2.5 py-1.5 text-[11px] italic line-clamp-3"
+              style={{ backgroundColor: "rgba(255,255,255,0.14)" }}
+            >
+              “{msg.contextSnippet}”
+            </div>
+          )}
 
-        {msg.role === "user" ? (
-          isEditingUser ? (
+          {msg.attachments && msg.attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {msg.attachments.map((att) =>
+                att.kind === "image" ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={att.id}
+                    src={att.url}
+                    alt={att.name}
+                    className="max-h-36 rounded-lg object-contain border border-white/20"
+                  />
+                ) : (
+                  <a
+                    key={att.id}
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium underline"
+                    style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
+                  >
+                    <Paperclip className="h-3 w-3 shrink-0" />
+                    <span className="truncate max-w-[180px]">{att.name}</span>
+                  </a>
+                )
+              )}
+            </div>
+          )}
+
+          {isEditingUser ? (
             <div className="space-y-2 min-w-[220px]">
               <textarea
                 rows={3}
@@ -295,289 +325,436 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
                 </div>
               )}
             </div>
-          )
-        ) : (
-          <div className="chat-prose text-[13.5px] leading-[1.68]">
-            {reasoningPart && (
-              <ReasoningBlock
-                text={reasoningPart.text}
-                isStreaming={isActivelyStreamingThis}
-                hasAnswerText={Boolean(msg.content.trim())}
-                durationMs={reasoningPart.durationMs}
-                locale={locale}
-              />
-            )}
+          )}
+        </div>
+      </div>
+    );
+  }
 
-            {toolParts.length > 0 && (
-              <ToolTraceBlock tools={toolParts} locale={locale} />
-            )}
+  return (
+    <div className="group/assistant w-full space-y-1.5 py-0.5">
+      <div className="flex items-center gap-2 text-[11px]">
+        <span
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full shrink-0"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+        >
+          <Sparkles className="h-3 w-3" />
+        </span>
+        <span
+          className="font-semibold"
+          style={{ color: "var(--text-primary)" }}
+        >
+          PageWise AI
+        </span>
+        {meta?.model && (
+          <span
+            className="truncate font-mono text-[10px] opacity-70"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {meta.model}
+          </span>
+        )}
+      </div>
 
-            {codeExecParts.map((cp) => (
-              <CodeExecutionBlock key={cp.id} part={cp} locale={locale} />
-            ))}
+      <div className="pl-7 chat-prose text-[13.5px] leading-[1.7] min-w-0">
+        {hasTimelineParts && (
+          <AgenticTimeline
+            parts={parts}
+            isStreaming={isActivelyStreamingThis}
+            hasFinalAnswer={Boolean(msg.content.trim())}
+            locale={locale}
+          />
+        )}
 
-            {msg.content ? (
-              <RichMarkdown
-                content={msg.content}
-                enableUnitLinks
-                onNavigateUnit={(unitIndex) => {
-                  const matched = msg.citations?.find(
-                    (c) => c.unitIndex === unitIndex
-                  );
-                  onNavigate(unitIndex, matched?.snippet);
+        {codeExecParts.map((cp) => (
+          <CodeExecutionBlock key={cp.id} part={cp} locale={locale} />
+        ))}
+
+        {msg.content ? (
+          <RichMarkdown
+            content={msg.content}
+            enableUnitLinks
+            onNavigateUnit={(unitIndex) => {
+              const matched = msg.citations?.find(
+                (c) => c.unitIndex === unitIndex
+              );
+              onNavigate(unitIndex, matched?.snippet);
+            }}
+            enableRichBlocks
+            bare
+          />
+        ) : isActivelyStreamingThis && !hasTimelineParts ? (
+          <div
+            className="flex items-center gap-2 py-1 text-xs"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <span
+              className="pw-thinking-dot inline-block h-2 w-2 rounded-full"
+              style={{ backgroundColor: "var(--accent)" }}
+            />
+            <span>
+              {locale === "vi" ? "Đang phản hồi..." : "Responding..."}
+            </span>
+          </div>
+        ) : null}
+
+        {onOpenArtifact && canvasArtifacts.length > 0 && (
+          <div className="my-2.5 flex flex-wrap gap-1.5 not-prose">
+            {canvasArtifacts.map((art) => (
+              <button
+                key={art.id}
+                type="button"
+                onClick={() => onOpenArtifact(art)}
+                className="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-xs transition-colors cursor-pointer hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--bg-elevated)",
+                  borderColor: "var(--border-strong)",
+                  color: "var(--text-primary)",
                 }}
-                enableRichBlocks
-                bare
-              />
-            ) : isActivelyStreamingThis && !reasoningPart && toolParts.length === 0 ? (
-              <div
-                className="flex items-center gap-2 py-1 text-xs"
-                style={{ color: "var(--text-muted)" }}
               >
                 <span
-                  className="pw-thinking-dot inline-block h-2 w-2 rounded-full"
-                  style={{ backgroundColor: "var(--accent)" }}
-                />
-                <span>
-                  {locale === "vi" ? "Đang phản hồi..." : "Responding..."}
+                  className="rounded px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  {art.codeLang}
                 </span>
-              </div>
-            ) : null}
-
-            {artifacts.map((art) => (
-              <ArtifactPreviewCard key={art.id} artifact={art} locale={locale} />
+                <span className="font-medium truncate max-w-[200px]">
+                  {art.title}
+                </span>
+                <PanelRightOpen
+                  className="h-3.5 w-3.5 shrink-0 opacity-75"
+                  style={{ color: "var(--accent)" }}
+                />
+              </button>
             ))}
-
-            {actionCardParts.map((ac) => (
-              <ChatActionCard
-                key={ac.id}
-                part={ac}
-                documentId={documentId}
-                locale={locale}
-                messageId={msg.id}
-                streaming={isActivelyStreamingThis}
-                onCreateBookmark={onCreateBookmark}
-                onFlashcardsSaved={onFlashcardsSaved}
-                onHighlightSaved={onHighlightSaved}
-                onNavigate={onNavigate}
-              />
-            ))}
-
-            {sourcesPart && (
-              <WebSourcesBar
-                sources={sourcesPart.sources}
-                searchQueries={sourcesPart.searchQueries}
-                locale={locale}
-              />
-            )}
           </div>
         )}
 
-        {msg.role === "assistant" && msg.content && !isActivelyStreamingThis && (
+        {inlineArtifacts.map((art) => (
+          <ArtifactPreviewCard key={art.id} artifact={art} locale={locale} />
+        ))}
+
+        {actionCardParts.map((ac) => (
+          <ChatActionCard
+            key={ac.id}
+            part={ac}
+            documentId={documentId}
+            locale={locale}
+            messageId={msg.id}
+            streaming={isActivelyStreamingThis}
+            autoApproveSafeWrites={autoApproveSafeWrites}
+            onCreateBookmark={onCreateBookmark}
+            onFlashcardsSaved={onFlashcardsSaved}
+            onHighlightSaved={onHighlightSaved}
+            onNavigate={onNavigate}
+            onOpenNote={onOpenNote}
+          />
+        ))}
+
+        {sourcesPart && (
+          <WebSourcesBar
+            sources={sourcesPart.sources}
+            searchQueries={sourcesPart.searchQueries}
+            locale={locale}
+          />
+        )}
+
+        {msg.meta?.warnings && msg.meta.warnings.length > 0 && (
           <div
-            className="mt-2.5 pt-2 border-t space-y-2"
-            style={{ borderColor: "var(--border-subtle)" }}
+            className="mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] space-y-0.5"
+            style={{
+              backgroundColor: "var(--bg-secondary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-muted)",
+            }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1">
-                {siblings.length > 1 && onSwitchBranch && currentSiblingPos >= 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] pr-1">
-                    <button
-                      type="button"
-                      disabled={currentSiblingPos <= 0 || streaming}
-                      onClick={() =>
-                        onSwitchBranch(siblings[currentSiblingPos - 1])
-                      }
-                      className="p-0.5 cursor-pointer disabled:opacity-30"
-                      title={locale === "vi" ? "Phản hồi trước" : "Previous response"}
-                    >
-                      <ChevronLeft className="h-3 w-3" />
-                    </button>
-                    <span>{currentSiblingPos + 1}/{siblings.length}</span>
-                    <button
-                      type="button"
-                      disabled={
-                        currentSiblingPos >= siblings.length - 1 || streaming
-                      }
-                      onClick={() =>
-                        onSwitchBranch(siblings[currentSiblingPos + 1])
-                      }
-                      className="p-0.5 cursor-pointer disabled:opacity-30"
-                      title={locale === "vi" ? "Phản hồi tiếp theo" : "Next response"}
-                    >
-                      <ChevronRight className="h-3 w-3" />
-                    </button>
-                  </span>
-                )}
-                {msg.citations?.slice(0, 5).map((c) => {
-                  const isPreviewing =
-                    previewCitation?.unitIndex === c.unitIndex;
-                  return (
-                    <button
-                      key={`${msg.id}-${c.unitIndex}`}
-                      type="button"
-                      onClick={() =>
-                        setPreviewCitation((prev) =>
-                          prev?.unitIndex === c.unitIndex ? null : c
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-85 transition-colors"
-                      style={{
-                        backgroundColor: isPreviewing
-                          ? "var(--accent-soft)"
-                          : "var(--bg-secondary)",
-                        borderColor: isPreviewing
-                          ? "var(--accent)"
-                          : "transparent",
-                        color: "var(--accent)",
-                      }}
-                      title={c.snippet}
-                    >
-                      <MapPin className="h-2.5 w-2.5" />
-                      <span>{c.unitLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            {msg.meta.warnings.map((w, wIdx) => (
+              <p key={wIdx}>⚠ {w}</p>
+            ))}
+          </div>
+        )}
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(msg.content).catch(() => {});
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1800);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
-                  style={{
-                    color: copied ? "var(--accent)" : "var(--text-muted)",
-                  }}
-                  title="Copy Markdown"
-                >
-                  {copied ? (
-                    <Check className="h-3 w-3" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
+        {(msg.content || actionCardParts.length > 0 || codeExecParts.length > 0) &&
+          !isActivelyStreamingThis && (
+            <div
+              className="mt-2.5 pt-2 border-t space-y-2 not-prose"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {siblings.length > 1 && onSwitchBranch && currentSiblingPos >= 0 && (
+                    <span
+                      className="inline-flex items-center gap-0.5 text-[10.5px] pr-1 font-medium"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      <button
+                        type="button"
+                        disabled={currentSiblingPos <= 0 || streaming}
+                        onClick={() =>
+                          onSwitchBranch(siblings[currentSiblingPos - 1])
+                        }
+                        className="p-0.5 cursor-pointer disabled:opacity-30"
+                        title={locale === "vi" ? "Phản hồi trước" : "Previous response"}
+                      >
+                        <ChevronLeft className="h-3 w-3" />
+                      </button>
+                      <span>{currentSiblingPos + 1}/{siblings.length}</span>
+                      <button
+                        type="button"
+                        disabled={
+                          currentSiblingPos >= siblings.length - 1 || streaming
+                        }
+                        onClick={() =>
+                          onSwitchBranch(siblings[currentSiblingPos + 1])
+                        }
+                        className="p-0.5 cursor-pointer disabled:opacity-30"
+                        title={locale === "vi" ? "Phản hồi tiếp theo" : "Next response"}
+                      >
+                        <ChevronRight className="h-3 w-3" />
+                      </button>
+                    </span>
                   )}
-                  {copied && <span>{copiedLabel}</span>}
-                </button>
 
-                {isLastAssistant && !streaming && onRegenerate && (
+                  {msg.citations?.slice(0, 5).map((c, cIdx) => {
+                    const isPreviewing =
+                      previewCitation?.unitIndex === c.unitIndex;
+                    return (
+                      <button
+                        key={`${msg.id}-${c.unitIndex}-${cIdx}`}
+                        type="button"
+                        onClick={() =>
+                          setPreviewCitation((prev) =>
+                            prev?.unitIndex === c.unitIndex ? null : c
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-85 transition-colors"
+                        style={{
+                          backgroundColor: isPreviewing
+                            ? "var(--accent-soft)"
+                            : "var(--bg-secondary)",
+                          borderColor: isPreviewing
+                            ? "var(--accent)"
+                            : "transparent",
+                          color: "var(--accent)",
+                        }}
+                        title={c.snippet}
+                      >
+                        <MapPin className="h-2.5 w-2.5" />
+                        <span>{c.unitLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
-                    onClick={onRegenerate}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
-                    style={{ color: "var(--text-muted)" }}
-                    title={regenerateLabel}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(msg.content).catch(() => {});
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer hover:opacity-80"
+                    style={{
+                      color: copied ? "var(--accent)" : "var(--text-muted)",
+                    }}
+                    title="Copy Markdown"
                   >
-                    <RefreshCw className="h-3 w-3" />
+                    {copied ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    {copied && <span>{copiedLabel}</span>}
                   </button>
-                )}
 
-                {onSaveToNote && !actionCardParts.some((p) => p.data.kind === "create_note") && (
-                  <SaveReplyButton locale={locale} title={prevUserPrompt.slice(0, 80) || "AI Note"}
-                    messageId={msg.id}
-                    savedNoteId={msg.meta?.savedNoteId}
-                    content={msg.content} unitIndex={msg.citations?.[0]?.unitIndex || currentUnit}
-                    label={saveToNoteLabel} savedLabel={savedToNoteLabel} onSave={onSaveToNote} />
-                )}
+                  {canRegenerateThis && (
+                    <div ref={retryMenuRef} className="relative inline-flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => onRegenerate?.(msg.id)}
+                        className="inline-flex items-center gap-0.5 rounded-l-md px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer hover:opacity-80"
+                        style={{ color: "var(--text-muted)" }}
+                        title={regenerateLabel}
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                      </button>
+                      {providers.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setRetryMenuOpen((v) => !v)}
+                            className="inline-flex items-center rounded-r-md px-0.5 py-0.5 cursor-pointer hover:opacity-80"
+                            style={{ color: "var(--text-muted)" }}
+                            title={
+                              locale === "vi"
+                                ? "Thử lại bằng model khác"
+                                : "Retry with another model"
+                            }
+                          >
+                            <ChevronDown className="h-2.5 w-2.5" />
+                          </button>
+                          {retryMenuOpen && (
+                            <div
+                              className="absolute bottom-full right-0 mb-1.5 z-30 min-w-[180px] rounded-xl border p-1 shadow-xl text-xs"
+                              style={{
+                                backgroundColor: "var(--bg-elevated)",
+                                borderColor: "var(--border-strong)",
+                              }}
+                            >
+                              <div
+                                className="px-2 py-1 text-[10px] font-semibold uppercase"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                {locale === "vi"
+                                  ? "Thử lại bằng model"
+                                  : "Retry with model"}
+                              </div>
+                              {providers.map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setRetryMenuOpen(false);
+                                    onRegenerate?.(msg.id, p.id);
+                                  }}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] cursor-pointer hover:opacity-85"
+                                  style={{ color: "var(--text-primary)" }}
+                                >
+                                  <span className="truncate font-medium">{p.name}</span>
+                                  <span
+                                    className="truncate max-w-[85px] font-mono text-[9.5px]"
+                                    style={{ color: "var(--text-muted)" }}
+                                  >
+                                    {p.model}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    onCreateFlashcardFromText(
-                      prevUserPrompt ||
-                        (locale === "vi" ? "Câu hỏi học tập" : "Study Question"),
-                      msg.content.slice(0, 1200),
-                      msg.citations?.[0]?.unitIndex || currentUnit
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
-                  style={{ color: "var(--text-muted)" }}
-                  title={flashcardLabel}
-                >
-                  <Layers className="h-3 w-3" />
-                  <span>{flashcardLabel}</span>
-                </button>
-              </div>
-            </div>
+                  {onSaveToNote &&
+                    !actionCardParts.some((p) => p.data.kind === "create_note") && (
+                      <SaveReplyButton
+                        locale={locale}
+                        title={prevUserPrompt.slice(0, 80) || "AI Note"}
+                        messageId={msg.id}
+                        savedNoteId={msg.meta?.savedNoteId}
+                        documentId={documentId || null}
+                        content={msg.content}
+                        unitIndex={msg.citations?.[0]?.unitIndex || currentUnit}
+                        label={saveToNoteLabel}
+                        savedLabel={savedToNoteLabel}
+                        onSave={onSaveToNote}
+                        onOpenNote={onOpenNote}
+                      />
+                    )}
 
-            {hasUsageMeta && (
-              <div
-                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono opacity-75"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {meta.model && <span>{meta.model}</span>}
-                {(meta.inputTokens !== undefined ||
-                  meta.outputTokens !== undefined) && (
-                  <span>
-                    {meta.inputTokens ?? 0} in / {meta.outputTokens ?? 0} out
-                    {meta.reasoningTokens
-                      ? ` (${meta.reasoningTokens} think)`
-                      : ""}
-                  </span>
-                )}
-                {typeof meta.durationMs === "number" && meta.durationMs > 0 && (
-                  <span>{(meta.durationMs / 1000).toFixed(1)}s</span>
-                )}
-              </div>
-            )}
-
-            {previewCitation && (
-              <div
-                className="rounded-lg border p-2.5 text-[11px] space-y-1.5"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="font-semibold truncate"
-                    style={{ color: "var(--accent)" }}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCreateFlashcardFromText(
+                        prevUserPrompt ||
+                          (locale === "vi" ? "Câu hỏi học tập" : "Study Question"),
+                        msg.content.slice(0, 1200),
+                        msg.citations?.[0]?.unitIndex || currentUnit
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer hover:opacity-80"
+                    style={{ color: "var(--text-muted)" }}
+                    title={flashcardLabel}
                   >
-                    {previewCitation.unitLabel}
-                    {previewCitation.heading
-                      ? ` · ${previewCitation.heading}`
-                      : ""}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate(
-                          previewCitation.unitIndex,
-                          previewCitation.snippet.slice(0, 80)
-                        )
-                      }
-                      className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: "var(--accent-soft)",
-                        color: "var(--accent)",
-                      }}
-                    >
-                      <span>{jumpLabel}</span>
-                      <ArrowUpRight className="h-2.5 w-2.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewCitation(null)}
-                      className="p-0.5 cursor-pointer opacity-70 hover:opacity-100"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
+                    <Layers className="h-3 w-3" />
+                    <span>{flashcardLabel}</span>
+                  </button>
                 </div>
-                <p
-                  className="leading-relaxed line-clamp-4"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  “{previewCitation.snippet}…”
-                </p>
               </div>
-            )}
-          </div>
-        )}
+
+              {hasUsageMeta && (
+                <div
+                  className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono opacity-70"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {(meta.inputTokens !== undefined ||
+                    meta.outputTokens !== undefined) && (
+                    <span>
+                      {meta.inputTokens ?? 0} in / {meta.outputTokens ?? 0} out
+                      {meta.reasoningTokens
+                        ? ` (${meta.reasoningTokens} think)`
+                        : ""}
+                    </span>
+                  )}
+                  {typeof meta.durationMs === "number" && meta.durationMs > 0 && (
+                    <span>{(meta.durationMs / 1000).toFixed(1)}s</span>
+                  )}
+                </div>
+              )}
+
+              {previewCitation && (
+                <div
+                  className="rounded-lg border p-2.5 text-[11px] space-y-1.5"
+                  style={{
+                    backgroundColor: "var(--bg-elevated)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="font-semibold truncate"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      {previewCitation.unitLabel}
+                      {previewCitation.heading
+                        ? ` · ${previewCitation.heading}`
+                        : ""}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigate(
+                            previewCitation.unitIndex,
+                            previewCitation.snippet.slice(0, 80)
+                          )
+                        }
+                        className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <span>{jumpLabel}</span>
+                        <ArrowUpRight className="h-2.5 w-2.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCitation(null)}
+                        className="p-0.5 cursor-pointer opacity-70 hover:opacity-100"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                  <p
+                    className="leading-relaxed line-clamp-4"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    “{previewCitation.snippet}…”
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
       </div>
     </div>
   );

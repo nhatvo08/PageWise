@@ -10,10 +10,12 @@ export interface ChatRuntimeOptions {
   agenticTools?: boolean;
   followPage?: boolean;
   autoPageVision?: boolean;
+  autoApproveSafeWrites?: boolean;
   reasoningEffort?: ReasoningEffortOption;
   thinkingBudget?: number | null;
   temperature?: number | null;
   maxTokens?: number | null;
+  pinnedContexts?: PinnedContextItem[];
 }
 
 export const DEFAULT_CHAT_RUNTIME_OPTIONS: Required<
@@ -77,6 +79,7 @@ export interface ChatCodeExecutionPart {
   stdout?: string;
   stderr?: string;
   outcome?: "ok" | "error" | "running";
+  stepIndex?: number;
 }
 
 export interface ChatToolInvocationPart {
@@ -86,13 +89,100 @@ export interface ChatToolInvocationPart {
   label: string;
   args?: Record<string, unknown>;
   summary?: string;
+  outputPreview?: string;
   status: "running" | "done" | "error";
   durationMs?: number;
+  stepIndex?: number;
 }
+
+export interface ChatStudioContext {
+  activeTab?: "chat" | "notes" | "flashcards" | "quiz" | "mindmap" | "coach";
+  openNoteId?: string | null;
+  openNoteTitle?: string | null;
+}
+
+export type WorkspaceProposalAction =
+  | {
+      kind: "update_flashcard";
+      flashcardId: string;
+      frontPreview: string;
+      front?: string;
+      back?: string;
+      isSuspended?: boolean;
+      buryHours?: number;
+      reason?: string;
+    }
+  | {
+      kind: "delete_flashcard";
+      flashcardId: string;
+      frontPreview: string;
+      reason?: string;
+    }
+  | {
+      kind: "create_quiz";
+      documentId: string;
+      title: string;
+      scopeLabel?: string;
+      questions: Array<{
+        id: string;
+        type: "mcq" | "short_answer";
+        question: string;
+        options?: string[];
+        correctAnswer: string;
+        explanation: string;
+        unitIndex: number;
+      }>;
+    }
+  | {
+      kind: "create_summary";
+      documentId: string;
+      scopeKey: string;
+      scopeLabel: string;
+      format: "overview" | "study_guide" | "glossary" | "cheatsheet";
+      summaryMarkdown: string;
+      mermaidCode?: string;
+    }
+  | {
+      kind: "update_highlight";
+      highlightId: string;
+      quotePreview: string;
+      color?: HighlightColor;
+      note?: string;
+    }
+  | {
+      kind: "delete_highlight";
+      highlightId: string;
+      quotePreview: string;
+    }
+  | {
+      kind: "update_document_metadata";
+      documentId: string;
+      documentTitle: string;
+      title?: string;
+      folder?: string;
+      tags?: string[];
+    }
+  | {
+      kind: "update_learner_profile";
+      dailyGoalMinutes?: number;
+      learnerLevel?: "beginner" | "intermediate" | "advanced";
+      explanationStyle?: "concise" | "balanced" | "academic";
+      customStudyInstructions?: string;
+      reason?: string;
+    }
+  | {
+      kind: "create_course_studio_item";
+      courseId: string;
+      courseTitle: string;
+      itemKind: "note" | "study_guide" | "briefing" | "faq" | "comparison" | "mindmap";
+      title: string;
+      contentMarkdown: string;
+    };
 
 export type ChatActionCardData =
   | NoteAction
-    | {
+  | WorkspaceProposalAction
+  | {
       kind: "create_flashcards";
       /** Target document for standalone chats that are not bound to a document session. */
       documentId?: string;
@@ -105,12 +195,14 @@ export type ChatActionCardData =
     }
   | {
       kind: "create_bookmark";
+      documentId?: string;
       unitIndex: number;
       title: string;
       note?: string;
     }
   | {
       kind: "create_highlight";
+      documentId?: string;
       unitIndex: number;
       exactQuote: string;
       color?: HighlightColor;
@@ -123,26 +215,56 @@ export interface ChatActionCardPart {
   data: ChatActionCardData;
   status?: "pending" | "saved" | "dismissed";
   savedTarget?: NoteActionResult;
+  stepIndex?: number;
 }
 
 export interface ChatReasoningPart {
   type: "reasoning";
   text: string;
   durationMs?: number;
+  stepIndex?: number;
+}
+
+export interface ChatTextPart {
+  type: "text";
+  text: string;
+  stepIndex?: number;
 }
 
 export interface ChatSourcesPart {
   type: "sources";
   sources: ChatWebSource[];
   searchQueries?: string[];
+  stepIndex?: number;
 }
 
 export type ChatMessagePart =
   | ChatReasoningPart
+  | ChatTextPart
   | ChatToolInvocationPart
   | ChatCodeExecutionPart
   | ChatSourcesPart
   | ChatActionCardPart;
+
+export type WorkspaceUiAction =
+  | {
+      kind: "open_studio_tab";
+      tab: "chat" | "notes" | "flashcards" | "quiz" | "mindmap" | "coach";
+      reason?: string;
+    }
+  | {
+      kind: "open_note";
+      noteId: string;
+      title?: string;
+    }
+  | {
+      kind: "launch_quiz";
+      unitIndex?: number;
+      remedial?: boolean;
+    }
+  | {
+      kind: "start_flashcard_review";
+    };
 
 export interface ChatMessageMeta {
   model?: string;
@@ -190,6 +312,8 @@ export interface ChatSessionItem {
   id: string;
   title: string;
   mode: TutorMode;
+  isPinned?: boolean;
+  updatedAt?: number;
   customSystemPrompt?: string;
   settings?: ChatRuntimeOptions;
 }
@@ -201,6 +325,8 @@ export interface ChatProviderOption {
   providerType?: "openai-compatible" | "openai" | "google" | "anthropic";
   temperature?: number;
   maxTokens?: number;
+  contextWindow?: number | null;
+  options?: { contextWindow?: number | null } | null;
   isDefaultChat: boolean;
   capabilities?: ModelCapabilities;
 }
@@ -214,22 +340,26 @@ export type ChatStreamEvent =
       model: string;
       providerName: string;
     }
-  | { type: "reasoning-delta"; text: string }
-  | { type: "text-delta"; text: string }
+  | { type: "step-start"; stepIndex: number }
+  | { type: "reasoning-delta"; text: string; stepIndex?: number }
+  | { type: "text-delta"; text: string; stepIndex?: number }
   | {
       type: "tool-call";
       id: string;
       toolName: string;
       label: string;
       args?: Record<string, unknown>;
+      stepIndex?: number;
     }
   | {
       type: "tool-result";
       id: string;
       toolName: string;
       summary: string;
+      outputPreview?: string;
       status: "done" | "error";
       durationMs?: number;
+      stepIndex?: number;
     }
   | {
       type: "code-exec";
@@ -248,6 +378,10 @@ export type ChatStreamEvent =
       unitIndex: number;
       snippet?: string;
       reason?: string;
+    }
+  | {
+      type: "ui-action";
+      action: WorkspaceUiAction;
     }
   | {
       type: "citations";

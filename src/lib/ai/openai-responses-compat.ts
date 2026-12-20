@@ -1,16 +1,30 @@
-const DEFAULT_CODEX_COMPAT_USER_AGENT = "codex_cli_rs/0.178.0";
+import {
+  DEFAULT_CODEX_COMPAT_USER_AGENT,
+  isClientNotAllowedError,
+} from "./provider-request-fetch";
+
+const DEFAULT_RESPONSES_INSTRUCTIONS = "You are a helpful assistant.";
 
 type JsonRecord = Record<string, unknown>;
 
-function isClientNotAllowedError(responseText: string): boolean {
-  return (
-    responseText.includes("client_not_allowed") ||
-    /仅支持.*(编程|开发)客户端|只能.*(编程|开发)客户端/.test(responseText)
-  );
-}
-
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStreamRequiredError(responseText: string): boolean {
+  const lower = responseText.toLowerCase();
+  return (
+    lower.includes("batch_processing_not_allowed") ||
+    lower.includes("stream=true") ||
+    lower.includes("stream: true") ||
+    lower.includes("stream must be set to true") ||
+    lower.includes("stream must be true") ||
+    lower.includes("only streaming is supported") ||
+    lower.includes("must be streamed") ||
+    lower.includes("streaming is required") ||
+    (lower.includes("stream") && lower.includes("required")) ||
+    /仅支持流式|不支持非流式|必须.*流式/.test(responseText)
+  );
 }
 
 function extractMessageText(content: unknown): string {
@@ -38,9 +52,9 @@ function isSystemTextMessage(item: unknown): item is JsonRecord {
 
 /**
  * Some custom Responses gateways only forward `instructions` and silently drop
- * system/developer messages placed inside `input`, require stateless requests,
- * and reject `previous_response_id`. Normalize those fields while keeping the
- * rest of the OpenAI Responses request untouched.
+ * system/developer messages placed inside `input`, require stateless requests
+ * with non-empty `instructions`, and reject `previous_response_id`. Normalize
+ * those fields while keeping the rest of the OpenAI Responses request untouched.
  */
 export function rewriteOpenAiResponsesRequestBody(rawBody: string): string {
   let parsed: unknown;
@@ -94,6 +108,13 @@ export function rewriteOpenAiResponsesRequestBody(rawBody: string): string {
     }
   }
 
+  if (
+    typeof body.instructions !== "string" ||
+    body.instructions.trim().length === 0
+  ) {
+    body.instructions = DEFAULT_RESPONSES_INSTRUCTIONS;
+  }
+
   return JSON.stringify(body);
 }
 
@@ -108,15 +129,149 @@ export function getCaseInsensitiveHeader(
   return undefined;
 }
 
+function isNonStreamingJsonBody(rawBody: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(rawBody);
+    return isRecord(parsed) && parsed.stream !== true;
+  } catch {
+    return false;
+  }
+}
+
+function withStreamEnabled(rawBody: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!isRecord(parsed)) return null;
+    return JSON.stringify({ ...parsed, stream: true });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Converts an OpenAI Responses SSE stream into a single JSON `Response` object
+ * so non-streaming callers (`generateText`, connection tests, structured tasks)
+ * work transparently against stream-only Responses relays (e.g. Codex/sub2api).
+ */
+export async function collectResponsesSseAsJson(
+  sseResponse: Response
+): Promise<Response> {
+  const rawSse = await sseResponse.text();
+  const trimmedRaw = rawSse.trim();
+  if (trimmedRaw.startsWith("{")) {
+    try {
+      JSON.parse(trimmedRaw);
+      return new Response(trimmedRaw, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    } catch {
+      // Not plain JSON; proceed with SSE parsing
+    }
+  }
+  let completedResponse: JsonRecord | null = null;
+  let baseResponse: JsonRecord = {
+    id: `resp_${Date.now()}`,
+    object: "response",
+    created_at: Math.floor(Date.now() / 1000),
+    status: "completed",
+    model: "",
+    output: [],
+  };
+  const outputItems: unknown[] = [];
+  const textDeltas: string[] = [];
+
+  for (const rawBlock of rawSse.split(/\r?\n\r?\n/)) {
+    const dataLines: string[] = [];
+    for (const line of rawBlock.split(/\r?\n/)) {
+      if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) continue;
+    const payload = dataLines.join("\n").trim();
+    if (!payload || payload === "[DONE]") continue;
+
+    let event: unknown;
+    try {
+      event = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+    if (!isRecord(event)) continue;
+
+    const eventType = typeof event.type === "string" ? event.type : "";
+    if (
+      (eventType === "response.completed" || eventType === "response.done") &&
+      isRecord(event.response)
+    ) {
+      completedResponse = event.response;
+      continue;
+    }
+    if (eventType === "response.created" && isRecord(event.response)) {
+      baseResponse = { ...baseResponse, ...event.response };
+      continue;
+    }
+    if (eventType === "response.output_item.done" && isRecord(event.item)) {
+      outputItems.push(event.item);
+      continue;
+    }
+    if (
+      eventType === "response.output_text.delta" &&
+      typeof event.delta === "string"
+    ) {
+      textDeltas.push(event.delta);
+    }
+  }
+
+  let finalPayload: JsonRecord;
+  if (completedResponse) {
+    finalPayload = completedResponse;
+  } else {
+    const synthesizedOutput =
+      outputItems.length > 0
+        ? outputItems
+        : textDeltas.length > 0
+          ? [
+              {
+                type: "message",
+                id: `msg_${Date.now()}`,
+                status: "completed",
+                role: "assistant",
+                content: [
+                  {
+                    type: "output_text",
+                    text: textDeltas.join(""),
+                    annotations: [],
+                  },
+                ],
+              },
+            ]
+          : [];
+    finalPayload = {
+      ...baseResponse,
+      status: "completed",
+      output: synthesizedOutput,
+    };
+  }
+
+  return new Response(JSON.stringify(finalPayload), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 /**
  * Creates a fetch implementation for custom OpenAI Responses endpoints.
  *
  * The AI SDK appends its own suffix to User-Agent, which breaks gateways that
  * compare the first client token against an allowlist. This wrapper writes the
- * selected User-Agent exactly and applies the protocol normalization above.
+ * selected User-Agent exactly, applies Responses protocol normalization, and
+ * bridges stream-only relays when a non-streaming call is rejected.
  */
 export function createOpenAiResponsesCompatFetch(
-  userAgent?: string
+  userAgent?: string,
+  baseFetch: typeof fetch = (input, init) => globalThis.fetch(input, init)
 ): typeof fetch {
   const resolvedUserAgent =
     userAgent?.trim() || DEFAULT_CODEX_COMPAT_USER_AGENT;
@@ -126,16 +281,30 @@ export function createOpenAiResponsesCompatFetch(
       typeof init?.body === "string"
         ? rewriteOpenAiResponsesRequestBody(init.body)
         : init?.body;
-    const fetchWithUserAgent = (userAgentValue: string) => {
+    const fetchWithOptions = (
+      userAgentValue: string,
+      requestBody: BodyInit | null | undefined,
+      acceptSse = false
+    ) => {
       const headers = new Headers(init?.headers);
       headers.set("user-agent", userAgentValue);
-      return globalThis.fetch(input, { ...init, headers, body });
+      if (
+        userAgentValue.toLowerCase().startsWith("codex_cli_rs") &&
+        !headers.has("originator")
+      ) {
+        headers.set("originator", "codex_cli_rs");
+      }
+      if (acceptSse) {
+        headers.set("accept", "text/event-stream");
+      }
+      return baseFetch(input, { ...init, headers, body: requestBody });
     };
 
-    let response = await fetchWithUserAgent(resolvedUserAgent);
+    let activeUserAgent = resolvedUserAgent;
+    let response = await fetchWithOptions(activeUserAgent, body);
     if (
       response.status === 403 &&
-      resolvedUserAgent !== DEFAULT_CODEX_COMPAT_USER_AGENT &&
+      activeUserAgent !== DEFAULT_CODEX_COMPAT_USER_AGENT &&
       typeof body === "string"
     ) {
       let responseText = "";
@@ -145,9 +314,42 @@ export function createOpenAiResponsesCompatFetch(
         responseText = "";
       }
       if (isClientNotAllowedError(responseText)) {
-        response = await fetchWithUserAgent(DEFAULT_CODEX_COMPAT_USER_AGENT);
+        activeUserAgent = DEFAULT_CODEX_COMPAT_USER_AGENT;
+        response = await fetchWithOptions(activeUserAgent, body);
       }
     }
+
+    if (
+      (response.status === 400 ||
+        response.status === 403 ||
+        response.status === 422) &&
+      typeof body === "string" &&
+      isNonStreamingJsonBody(body)
+    ) {
+      let errorText = "";
+      try {
+        errorText = await response.clone().text();
+      } catch {
+        errorText = "";
+      }
+      if (isStreamRequiredError(errorText)) {
+        const streamBody = withStreamEnabled(body);
+        if (streamBody) {
+          const sseResponse = await fetchWithOptions(
+            activeUserAgent,
+            streamBody,
+            true
+          );
+          const contentType =
+            sseResponse.headers.get("content-type")?.toLowerCase() ?? "";
+          if (sseResponse.ok && !contentType.includes("application/json")) {
+            return collectResponsesSseAsJson(sseResponse);
+          }
+          return sseResponse;
+        }
+      }
+    }
+
     return response;
   };
 }

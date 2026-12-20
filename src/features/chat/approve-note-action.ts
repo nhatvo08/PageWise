@@ -12,15 +12,33 @@ import {
 import { ApiError } from "@/shared/api/route-handler";
 import { safeJsonParse } from "@/lib/utils";
 import { isNoteAction, type NoteAction, type NoteActionResult } from "./note-actions";
+import { MAX_NOTE_CHARS } from "./note-tool-utils";
 import type { ChatMessagePart } from "./types";
 
 export const approveNoteActionSchema = z.object({
   messageId: z.string().min(1).max(160),
   cardId: z.string().min(1).max(160),
   locale: z.enum(["vi", "en"]).default("vi"),
+  edits: z
+    .object({
+      title: z.string().trim().min(1).max(200).optional(),
+      contentMarkdown: z.string().min(1).max(MAX_NOTE_CHARS).optional(),
+      append: z.string().min(1).max(MAX_NOTE_CHARS).optional(),
+      replaceAfter: z.string().max(MAX_NOTE_CHARS).optional(),
+      content: z.string().min(1).max(MAX_NOTE_CHARS).optional(),
+    })
+    .optional(),
 }).strict();
 
 export const markActionCardSavedSchema = z
+  .object({
+    messageId: z.string().min(1).max(160),
+    cardId: z.string().min(1).max(160),
+    action: z.enum(["save", "dismiss"]).optional().default("save"),
+  })
+  .strict();
+
+export const dismissActionCardSchema = z
   .object({
     messageId: z.string().min(1).max(160),
     cardId: z.string().min(1).max(160),
@@ -42,6 +60,12 @@ function changedNoteError(locale: "vi" | "en") {
   return new ApiError(409, locale === "vi"
     ? "Ghi chú đã thay đổi. Hãy yêu cầu AI đọc lại và đề xuất bản sửa mới."
     : "This note has changed. Ask the AI to read it again and draft a new edit.");
+}
+
+function changedCanvasError(locale: "vi" | "en") {
+  return new ApiError(409, locale === "vi"
+    ? "Canvas đã thay đổi. Hãy yêu cầu AI đọc lại và đề xuất bản sửa mới."
+    : "This canvas has changed. Ask the AI to read it again and draft a new edit.");
 }
 
 function applyNoteAction(
@@ -94,7 +118,16 @@ function applyNoteAction(
   if (documentId) throw new ApiError(403, "Vault action outside document scope");
   if (action.kind === "daily_note") {
     const { note } = getOrCreateDailyNote(dailyNoteSchema.parse({ date: action.title, locale }));
-    updateNote(note.id, updateNoteSchema.parse({ content: appendText(note.content, action.contentMarkdown) }));
+    const nextContent = appendText(note.content, action.contentMarkdown);
+    if (nextContent.length > MAX_NOTE_CHARS) {
+      throw new ApiError(
+        400,
+        locale === "vi"
+          ? `Nhật ký sau khi nối sẽ vượt quá ${MAX_NOTE_CHARS} ký tự.`
+          : `Appending to the daily journal would exceed ${MAX_NOTE_CHARS} characters.`
+      );
+    }
+    updateNote(note.id, updateNoteSchema.parse({ content: nextContent }));
     return { type: "note", id: note.id };
   }
   if (action.kind === "create_folder") {
@@ -114,7 +147,7 @@ function applyNoteAction(
   if (action.kind === "update_canvas") {
     const canvas = getNoteCanvasById(action.canvasId);
     if (canvas.updatedAt !== action.expectedUpdatedAt) {
-      throw changedNoteError(locale);
+      throw changedCanvasError(locale);
     }
     const changes = updateCanvasSchema.parse(action.changes);
     if (Object.keys(changes).length === 0) throw new ApiError(400, "No canvas changes");
@@ -124,7 +157,7 @@ function applyNoteAction(
   if (action.kind === "delete_canvas") {
     const canvas = getNoteCanvasById(action.canvasId);
     if (canvas.updatedAt !== action.expectedUpdatedAt) {
-      throw changedNoteError(locale);
+      throw changedCanvasError(locale);
     }
     deleteNoteCanvas(canvas.id);
     return { type: "canvas", id: canvas.id, deleted: true };
@@ -133,9 +166,53 @@ function applyNoteAction(
   return { type: "canvas", id: canvas.id };
 }
 
+function mergeApprovedEdits(
+  action: NoteAction,
+  edits: z.infer<typeof approveNoteActionSchema>["edits"]
+): NoteAction {
+  if (!edits) return action;
+  if (action.kind === "create_note") {
+    return {
+      ...action,
+      ...(edits.title ? { title: edits.title } : {}),
+      ...(edits.contentMarkdown ? { contentMarkdown: edits.contentMarkdown } : {}),
+    };
+  }
+  if (action.kind === "daily_note") {
+    return {
+      ...action,
+      ...(edits.contentMarkdown ? { contentMarkdown: edits.contentMarkdown } : {}),
+    };
+  }
+  if (action.kind === "update_note") {
+    return {
+      ...action,
+      ...(edits.append !== undefined && action.append !== undefined
+        ? { append: edits.append }
+        : {}),
+      ...(edits.replaceAfter !== undefined && action.replace
+        ? { replace: { ...action.replace, after: edits.replaceAfter } }
+        : {}),
+      changes: {
+        ...action.changes,
+        ...(edits.title ? { title: edits.title } : {}),
+        ...(edits.content !== undefined && action.changes.content !== undefined
+          ? { content: edits.content }
+          : {}),
+      },
+    };
+  }
+  return action;
+}
+
 // Use only the proposal stored with the assistant message. The write and its
 // receipt commit together, so even a retry after a lost HTTP response is safe.
-export function approveNoteAction({ messageId, cardId, locale }: z.infer<typeof approveNoteActionSchema>) {
+export function approveNoteAction({
+  messageId,
+  cardId,
+  locale = "vi",
+  edits,
+}: z.input<typeof approveNoteActionSchema>) {
   const db = getDb();
   const { chatSessions, chatMessages } = schema;
   return getSqlite().transaction(() => {
@@ -153,12 +230,53 @@ export function approveNoteAction({ messageId, cardId, locale }: z.infer<typeof 
       if (!card.savedTarget) throw new ApiError(409, "Already saved");
       return card.savedTarget;
     }
-    const target = applyNoteAction(card.data, row.documentId, locale);
+    const effectiveAction = mergeApprovedEdits(card.data, edits);
+    const target = applyNoteAction(effectiveAction, row.documentId, locale);
+    card.data = effectiveAction;
     card.savedTarget = target;
     card.status = "saved";
     db.update(chatMessages).set({ partsJson: JSON.stringify(parts) })
       .where(eq(chatMessages.id, messageId)).run();
     return target;
+  }).immediate();
+}
+
+/**
+ * Marks any pending action card (note or studio proposal) as dismissed so
+ * reloads do not prompt the user for a rejected proposal again.
+ */
+export function dismissActionCard({
+  messageId,
+  cardId,
+}: z.infer<typeof dismissActionCardSchema>) {
+  const db = getDb();
+  const { chatMessages } = schema;
+  return getSqlite().transaction(() => {
+    const row = db
+      .select({ parts: chatMessages.partsJson, role: chatMessages.role })
+      .from(chatMessages)
+      .where(eq(chatMessages.id, messageId))
+      .get();
+    if (!row || row.role !== "assistant") {
+      throw new ApiError(404, "Chat message not found");
+    }
+    const parts = safeJsonParse<ChatMessagePart[]>(row.parts, []);
+    const card = parts.find(
+      (part) => part.type === "action-card" && part.id === cardId
+    );
+    if (card?.type !== "action-card") {
+      throw new ApiError(404, "Action card not found");
+    }
+    if (card.status === "saved") {
+      throw new ApiError(409, "Action card was already saved");
+    }
+    if (card.status === "dismissed") return { status: "dismissed" as const };
+    card.status = "dismissed";
+    db.update(chatMessages)
+      .set({ partsJson: JSON.stringify(parts) })
+      .where(eq(chatMessages.id, messageId))
+      .run();
+    return { status: "dismissed" as const };
   }).immediate();
 }
 
@@ -170,7 +288,11 @@ export function approveNoteAction({ messageId, cardId, locale }: z.infer<typeof 
 export function markActionCardSaved({
   messageId,
   cardId,
-}: z.infer<typeof markActionCardSavedSchema>) {
+  action = "save",
+}: z.input<typeof markActionCardSavedSchema>) {
+  if (action === "dismiss") {
+    return dismissActionCard({ messageId, cardId });
+  }
   const db = getDb();
   const { chatMessages } = schema;
   return getSqlite().transaction(() => {

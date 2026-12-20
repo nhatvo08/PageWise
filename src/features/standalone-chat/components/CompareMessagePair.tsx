@@ -5,21 +5,21 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Layers,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
+  AgenticTimeline,
   ChatActionCard,
   CodeExecutionBlock,
-  ReasoningBlock,
-  ToolTraceBlock,
+  detectCanvasArtifactsInMarkdown,
   WebSourcesBar,
+  type CanvasArtifact,
   type ChatCodeExecutionPart,
   type ChatMessageItem,
-  type ChatReasoningPart,
   type ChatSourcesPart,
-  type ChatToolInvocationPart,
 } from "@/features/chat";
 
 interface CompareMessagePairProps {
@@ -28,10 +28,12 @@ interface CompareMessagePairProps {
   streaming: boolean;
   locale: "vi" | "en";
   documentId?: string | null;
+  autoApproveSafeWrites?: boolean;
   ttsSupported: boolean;
   speakingId: string | null;
   onToggleSpeak: (id: string, text: string) => void;
   onSelectWinner: (messageId: string) => void;
+  onOpenArtifact?: (artifact: CanvasArtifact) => void;
 }
 
 export const CompareMessagePair = React.memo(function CompareMessagePair({
@@ -40,10 +42,12 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
   streaming,
   locale,
   documentId,
+  autoApproveSafeWrites = false,
   ttsSupported,
   speakingId,
   onToggleSpeak,
   onSelectWinner,
+  onOpenArtifact,
 }: CompareMessagePairProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -53,11 +57,10 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
         const isSelected = item.id === activeMessageId;
         const slot = item.meta?.compareSlot ?? (idx === 0 ? "A" : "B");
         const parts = item.parts ?? [];
-        const reasoning = parts.filter(
-          (p): p is ChatReasoningPart => p.type === "reasoning"
-        );
-        const tools = parts.filter(
-          (p): p is ChatToolInvocationPart => p.type === "tool-invocation"
+        const hasTimelineParts = parts.some(
+          (p) =>
+            (p.type === "reasoning" && p.text.trim()) ||
+            p.type === "tool-invocation"
         );
         const codeExecs = parts.filter(
           (p): p is ChatCodeExecutionPart => p.type === "code-execution"
@@ -65,6 +68,9 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
         const sources = parts.filter(
           (p): p is ChatSourcesPart => p.type === "sources"
         );
+        const slotArtifacts = item.content
+          ? detectCanvasArtifactsInMarkdown(item.content, `art-${item.id}`)
+          : [];
 
         return (
           <div
@@ -137,18 +143,13 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
 
             {/* Body */}
             <div className="flex-1 text-sm space-y-2 min-w-0">
-              {reasoning.map((r, i) => (
-                <ReasoningBlock
-                  key={i}
-                  text={r.text}
-                  durationMs={r.durationMs}
+              {hasTimelineParts && (
+                <AgenticTimeline
+                  parts={parts}
                   isStreaming={streaming}
-                  hasAnswerText={Boolean(item.content)}
+                  hasFinalAnswer={Boolean(item.content.trim())}
                   locale={locale}
                 />
-              ))}
-              {tools.length > 0 && (
-                <ToolTraceBlock tools={tools} locale={locale} />
               )}
               {codeExecs.map((c) => (
                 <CodeExecutionBlock key={c.id} part={c} locale={locale} />
@@ -173,6 +174,30 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
                 </div>
               ) : null}
 
+              {onOpenArtifact && slotArtifacts.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {slotArtifacts.map((art) => (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => onOpenArtifact(art)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85"
+                      style={{
+                        backgroundColor: "var(--bg-primary)",
+                        borderColor: "var(--border-strong)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      <Layers
+                        className="h-3 w-3 shrink-0"
+                        style={{ color: "var(--accent)" }}
+                      />
+                      <span className="truncate max-w-[150px]">{art.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {parts.map((part) => part.type === "action-card" && (
                 <ChatActionCard
                   key={part.id}
@@ -181,6 +206,7 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
                   messageId={item.id}
                   documentId={documentId ?? undefined}
                   streaming={streaming}
+                  autoApproveSafeWrites={autoApproveSafeWrites}
                 />
               ))}
               {sources.map((s, i) => (

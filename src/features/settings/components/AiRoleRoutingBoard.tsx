@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Database, Eye, MessageSquare, Zap } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { getProviderModelForRole } from "@/lib/ai/provider-models";
 import type { ProviderRow } from "../types";
 
 interface AiRoleRoutingBoardProps {
@@ -16,7 +17,11 @@ function isLikelyVisionCapable(p: ProviderRow): boolean {
   const override = p.options?.supportsVisionOverride;
   if (override === "enabled") return true;
   if (override === "disabled") return false;
-  const m = p.model.toLowerCase();
+  const m = getProviderModelForRole(
+    p.models,
+    "vision",
+    p.model
+  ).toLowerCase();
   if (p.providerType === "google") return m.includes("gemini");
   if (p.providerType === "anthropic") return m.includes("claude");
   return (
@@ -113,7 +118,7 @@ export function AiRoleRoutingBoard({
           >
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.model})
+                {p.name} ({getProviderModelForRole(p.models, "chat", p.model)})
               </option>
             ))}
           </select>
@@ -151,7 +156,7 @@ export function AiRoleRoutingBoard({
             <option value="">{t("roleFallbackChat")}</option>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.model})
+                {p.name} ({getProviderModelForRole(p.models, "fast", p.model)})
               </option>
             ))}
           </select>
@@ -192,7 +197,7 @@ export function AiRoleRoutingBoard({
             <option value="">{t("roleFallbackChat")}</option>
             {providers.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.model})
+                {p.name} ({getProviderModelForRole(p.models, "vision", p.model)})
                 {isLikelyVisionCapable(p) ? " · Vision" : ""}
               </option>
             ))}
@@ -244,7 +249,12 @@ export function AiRoleRoutingBoard({
             <option value="">{t("roleDisabledOption")}</option>
             {embeddingCandidates.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} ({p.embeddingModel})
+                {p.name} (
+                {getProviderModelForRole(
+                  p.models,
+                  "embedding",
+                  p.embeddingModel
+                )})
               </option>
             ))}
           </select>

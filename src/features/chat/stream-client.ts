@@ -7,6 +7,7 @@ import type {
   ChatStreamEvent,
   ChatToolInvocationPart,
   ChatWebSource,
+  WorkspaceUiAction,
 } from "./types";
 
 export interface StreamAccumulator {
@@ -17,9 +18,12 @@ export interface StreamAccumulator {
   reasoning: string;
   reasoningStartMs: number | null;
   reasoningDurationMs?: number;
+  currentStepIndex: number;
+  timelineParts: ChatMessagePart[];
   tools: ChatToolInvocationPart[];
   codeExecs: ChatCodeExecutionPart[];
   sources: ChatWebSource[];
+  searchQueries: string[];
   actionCards: ChatActionCardPart[];
   citations: ChatCitation[];
   meta: ChatMessageMeta;
@@ -36,9 +40,12 @@ export function createStreamAccumulator(
     content: "",
     reasoning: "",
     reasoningStartMs: null,
+    currentStepIndex: 0,
+    timelineParts: [],
     tools: [],
     codeExecs: [],
     sources: [],
+    searchQueries: [],
     actionCards: [],
     citations: initialCitations,
     meta: {},
@@ -50,7 +57,8 @@ export function applyStreamEvent(
   acc: StreamAccumulator,
   ev: ChatStreamEvent,
   callbacks?: {
-    onViewerNavigate?: (unitIndex: number, snippet?: string) => void;
+    onViewerNavigate?: (unitIndex: number, snippet?: string, reason?: string) => void;
+    onUiAction?: (action: WorkspaceUiAction) => void;
     onSessionTitle?: (title: string) => void;
   }
 ): void {
@@ -68,45 +76,108 @@ export function applyStreamEvent(
         providerName: ev.providerName,
       };
       break;
-    case "reasoning-delta":
+    case "step-start":
+      acc.currentStepIndex = ev.stepIndex;
+      break;
+    case "reasoning-delta": {
       if (acc.reasoningStartMs === null) acc.reasoningStartMs = Date.now();
       acc.reasoning += ev.text;
+      const stepIdx = ev.stepIndex ?? acc.currentStepIndex;
+      const last = acc.timelineParts[acc.timelineParts.length - 1];
+      if (last && last.type === "reasoning" && (last.stepIndex ?? 0) === stepIdx) {
+        acc.timelineParts[acc.timelineParts.length - 1] = {
+          ...last,
+          text: last.text + ev.text,
+        };
+      } else {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          { type: "reasoning", text: ev.text, stepIndex: stepIdx },
+        ];
+      }
       break;
-    case "text-delta":
+    }
+    case "text-delta": {
       if (acc.reasoningStartMs !== null && acc.reasoningDurationMs === undefined) {
         acc.reasoningDurationMs = Date.now() - acc.reasoningStartMs;
       }
       acc.content += ev.text;
+      const stepIdx = ev.stepIndex ?? acc.currentStepIndex;
+      const last = acc.timelineParts[acc.timelineParts.length - 1];
+      if (last && last.type === "text" && (last.stepIndex ?? 0) === stepIdx) {
+        acc.timelineParts[acc.timelineParts.length - 1] = {
+          ...last,
+          text: last.text + ev.text,
+        };
+      } else {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          { type: "text", text: ev.text, stepIndex: stepIdx },
+        ];
+      }
       break;
-    case "tool-call":
+    }
+    case "tool-call": {
       if (acc.tools.some((t) => t.id === ev.id)) break;
-      acc.tools = [
-        ...acc.tools,
-        {
+      const toolPart: ChatToolInvocationPart = {
+        type: "tool-invocation",
+        id: ev.id,
+        toolName: ev.toolName,
+        label: ev.label,
+        args: ev.args,
+        status: "running",
+        stepIndex: ev.stepIndex ?? acc.currentStepIndex,
+      };
+      acc.tools = [...acc.tools, toolPart];
+      acc.timelineParts = [...acc.timelineParts, toolPart];
+      break;
+    }
+    case "tool-result": {
+      const exists = acc.tools.some((t) => t.id === ev.id);
+      if (exists) {
+        acc.tools = acc.tools.map((t) =>
+          t.id === ev.id
+            ? {
+                ...t,
+                status: ev.status,
+                summary: ev.summary,
+                outputPreview: ev.outputPreview ?? t.outputPreview,
+                durationMs: ev.durationMs,
+              }
+            : t
+        );
+        acc.timelineParts = acc.timelineParts.map((p) =>
+          p.type === "tool-invocation" && p.id === ev.id
+            ? {
+                ...p,
+                status: ev.status,
+                summary: ev.summary,
+                outputPreview: ev.outputPreview ?? p.outputPreview,
+                durationMs: ev.durationMs,
+              }
+            : p
+        );
+      } else {
+        const synthetic: ChatToolInvocationPart = {
           type: "tool-invocation",
           id: ev.id,
           toolName: ev.toolName,
-          label: ev.label,
-          args: ev.args,
-          status: "running",
-        },
-      ];
+          label: ev.toolName,
+          summary: ev.summary,
+          outputPreview: ev.outputPreview,
+          status: ev.status,
+          durationMs: ev.durationMs,
+          stepIndex: ev.stepIndex ?? acc.currentStepIndex,
+        };
+        acc.tools = [...acc.tools, synthetic];
+        acc.timelineParts = [...acc.timelineParts, synthetic];
+      }
       break;
-    case "tool-result":
-      acc.tools = acc.tools.map((t) =>
-        t.id === ev.id
-          ? {
-              ...t,
-              status: ev.status,
-              summary: ev.summary,
-              durationMs: ev.durationMs,
-            }
-          : t
-      );
-      break;
+    }
     case "code-exec":
       if (acc.codeExecs.some((part) => part.id === ev.part.id)) break;
       acc.codeExecs = [...acc.codeExecs, ev.part];
+      acc.timelineParts = [...acc.timelineParts, ev.part];
       break;
     case "source":
       if (!acc.sources.some((s) => s.url === ev.source.url)) {
@@ -116,9 +187,13 @@ export function applyStreamEvent(
     case "action-card":
       if (acc.actionCards.some((part) => part.id === ev.part.id)) break;
       acc.actionCards = [...acc.actionCards, ev.part];
+      acc.timelineParts = [...acc.timelineParts, ev.part];
       break;
     case "viewer-navigate":
-      callbacks?.onViewerNavigate?.(ev.unitIndex, ev.snippet);
+      callbacks?.onViewerNavigate?.(ev.unitIndex, ev.snippet, ev.reason);
+      break;
+    case "ui-action":
+      callbacks?.onUiAction?.(ev.action);
       break;
     case "citations":
       acc.citations = ev.citations;
@@ -126,38 +201,57 @@ export function applyStreamEvent(
     case "warning":
       if (!acc.warnings.includes(ev.message)) {
         acc.warnings = [...acc.warnings, ev.message];
+        acc.meta = {
+          ...acc.meta,
+          warnings: acc.warnings,
+        };
       }
       break;
     case "usage":
-      acc.meta = { ...acc.meta, ...ev.meta };
+      acc.meta = {
+        ...acc.meta,
+        ...ev.meta,
+        warnings:
+          ev.meta.warnings && ev.meta.warnings.length > 0
+            ? ev.meta.warnings
+            : acc.warnings.length > 0
+              ? acc.warnings
+              : undefined,
+      };
       break;
     case "error":
       acc.error = ev.message;
       break;
     case "done":
-      acc.meta = { ...acc.meta, ...ev.meta };
+      acc.meta = {
+        ...acc.meta,
+        ...ev.meta,
+        warnings:
+          ev.meta.warnings && ev.meta.warnings.length > 0
+            ? ev.meta.warnings
+            : acc.warnings.length > 0
+              ? acc.warnings
+              : undefined,
+      };
       break;
   }
 }
 
 export function buildAccumulatorParts(acc: StreamAccumulator): ChatMessagePart[] {
-  const parts: ChatMessagePart[] = [];
-  if (acc.reasoning.trim()) {
-    parts.push({
-      type: "reasoning",
-      text: acc.reasoning,
-      durationMs: acc.reasoningDurationMs,
-    });
-  }
-  for (const t of acc.tools) parts.push(t);
-  for (const c of acc.codeExecs) parts.push(c);
-  if (acc.sources.length > 0) {
+  const parts: ChatMessagePart[] = acc.timelineParts.map((part) => {
+    if (part.type === "reasoning" && part.durationMs === undefined && acc.reasoningDurationMs !== undefined) {
+      return { ...part, durationMs: acc.reasoningDurationMs };
+    }
+    return part;
+  });
+  if (acc.sources.length > 0 || acc.searchQueries.length > 0) {
     parts.push({
       type: "sources",
       sources: acc.sources,
+      searchQueries:
+        acc.searchQueries.length > 0 ? acc.searchQueries : undefined,
     });
   }
-  for (const a of acc.actionCards) parts.push(a);
   return parts;
 }
 

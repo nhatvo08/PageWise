@@ -3,19 +3,23 @@ import os from "os";
 import path from "path";
 import { generateText } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetDbForTests } from "@/db";
+import { getDb, resetDbForTests, schema } from "@/db";
 import {
   applyModelSystemPrefix,
   buildAiSdkProviderOptions,
   buildGenerationCallParams,
   createLanguageModelFromConfig,
   DEFAULT_PROVIDER_OPTIONS,
+  getActiveChatProvider,
+  getActiveEmbeddingProvider,
+  getActiveFastProvider,
   getActiveVisionProvider,
   getEffectiveTimeoutMs,
   getOpenAICompatibleProviderKey,
   getProviderById,
   isReasoningModel,
   normalizeProviderBaseUrl,
+  normalizeProviderOptions,
   parseProviderOptionsJson,
   resolveOpenAiApiMode,
   sanitizeCustomHeaders,
@@ -30,6 +34,7 @@ import {
   createProviderSchema,
   discoverProviderModels,
   listProviders,
+  testProviderConnection,
   updateProvider,
 } from "@/features/settings/server";
 
@@ -84,6 +89,8 @@ describe("Settings AI Model Options, Roles, Clone & Discovery", () => {
       options: {
         ...DEFAULT_PROVIDER_OPTIONS,
         topP: 0.9,
+        topK: 40,
+        stopSequences: ["END"],
         reasoningEffort: "medium" as const,
         thinkingBudget: 4096,
         systemPromptPrefix: "Always answer concisely.",
@@ -96,6 +103,8 @@ describe("Settings AI Model Options, Roles, Clone & Discovery", () => {
     expect(buildGenerationCallParams(googleCfg)).toMatchObject({
       temperature: 0.4,
       topP: 0.9,
+      topK: 40,
+      stopSequences: ["END"],
       providerOptions: { google: { thinkingConfig: { thinkingBudget: 4096 } } },
     });
     expect(applyModelSystemPrefix("Base prompt", googleCfg)).toBe(
@@ -214,6 +223,241 @@ describe("Settings AI Model Options, Roles, Clone & Discovery", () => {
       (res.warnings ?? []).filter((w) => w.type === "deprecated")
     ).toEqual([]);
     expect(capturedBodies[0]?.reasoning_effort).toBe("medium");
+  });
+
+  it("keeps the Responses URL through testing, saving, editing and transient errors", async () => {
+    const input = createProviderSchema.parse({
+      name: "Gateway", providerType: "openai-compatible", model: "gpt-5",
+      baseUrl: "https://gateway.example/v1/responses/", apiKey: "dummy",
+    });
+    const urls: string[] = [];
+    globalThis.fetch = async (url) => {
+      urls.push(String(url));
+      if (urls.length === 1) {
+        return Response.json({ error: { message: "Busy" } }, { status: 503 });
+      }
+      return Response.json({
+        id: "resp_test", created_at: 1700000000, status: "completed", model: input.model,
+        output: [{ type: "message", id: "msg_test", status: "completed", role: "assistant",
+          content: [{ type: "output_text", text: "Ready", annotations: [] }] }],
+        usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+      });
+    };
+    expect(await testProviderConnection(input)).toMatchObject({ ok: true, reply: "Ready" });
+    const { id } = createProvider(input);
+    expect(getProviderById(id)?.options.openaiApiMode).toBe("responses");
+    updateProvider(id, { options: { openaiApiMode: "auto" } });
+    updateProvider(id, { baseUrl: input.baseUrl });
+    expect(await testProviderConnection({ providerId: id })).toMatchObject({ ok: true, reply: "Ready" });
+    expect(urls).toEqual(Array(3).fill("https://gateway.example/v1/responses"));
+  });
+
+  it("honors an explicit protocol and does not retry authentication failures", async () => {
+    const urls: string[] = [];
+    globalThis.fetch = async (url) => {
+      urls.push(String(url));
+      return Response.json({ error: { message: "Invalid API key" } }, { status: 401 });
+    };
+    const result = await testProviderConnection({
+      providerType: "openai-compatible", model: "model", apiKey: "dummy",
+      baseUrl: "https://gateway.example/v1/responses", options: { openaiApiMode: "chat" },
+    });
+    expect(result).toMatchObject({ ok: false, error: "HTTP 401 · Invalid API key" });
+    expect(urls).toEqual(["https://gateway.example/v1/chat/completions"]);
+  });
+
+  it("stores multi-model provider libraries and resolves each role to its selected model", () => {
+    const { id } = createProvider(
+      createProviderSchema.parse({
+        providerKey: "acme-gateway",
+        name: "Acme Gateway",
+        providerType: "openai-compatible",
+        baseUrl: "https://acme.example/v1",
+        apiKey: "sk-acme",
+        models: [
+          { id: "chat-large", kind: "chat", roles: ["chat"] },
+          { id: "chat-fast", kind: "chat", roles: ["fast", "vision"] },
+          { id: "embed-small", kind: "embedding", roles: ["embedding"] },
+        ],
+        isDefaultChat: true,
+        isDefaultFast: true,
+        isDefaultVision: true,
+        isDefaultEmbedding: true,
+      })
+    );
+
+    const row = listProviders().find((provider) => provider.id === id);
+    expect(row?.providerKey).toBe("acme-gateway");
+    expect(row?.model).toBe("chat-large");
+    expect(row?.embeddingModel).toBe("embed-small");
+    expect(row?.models).toHaveLength(3);
+
+    expect(getProviderById("acme-gateway")?.id).toBe(id);
+    expect(getActiveChatProvider(id)?.model).toBe("chat-large");
+    expect(getActiveFastProvider()?.model).toBe("chat-fast");
+    expect(getActiveVisionProvider()?.model).toBe("chat-fast");
+    expect(getActiveEmbeddingProvider()?.embeddingModel).toBe("embed-small");
+
+    expect(() =>
+      createProvider(
+        createProviderSchema.parse({
+          providerKey: "acme-gateway",
+          name: "Duplicate",
+          providerType: "openai-compatible",
+          apiKey: "sk-other",
+          model: "other-chat",
+        })
+      )
+    ).toThrow(/already in use/i);
+
+    updateProvider(id, {
+      models: [
+        { id: "chat-large", kind: "chat", roles: ["chat", "fast"] },
+        { id: "chat-fast", kind: "chat", roles: [] },
+        { id: "embed-small", kind: "embedding", roles: ["embedding"] },
+      ],
+    });
+    expect(getActiveFastProvider()?.model).toBe("chat-large");
+
+    const cloned = cloneProvider(id);
+    expect(cloned.provider.providerKey).not.toBe("acme-gateway");
+    expect(cloned.provider.providerKey).toBe("acme-gateway-copy");
+    expect(cloned.provider.models.map((model) => model.id)).toEqual([
+      "chat-large",
+      "chat-fast",
+      "embed-small",
+    ]);
+  });
+
+  it("derives a provider ID from the display name when none is supplied", () => {
+    const { id } = createProvider(
+      createProviderSchema.parse({
+        name: "My Local Relay 2",
+        providerType: "openai-compatible",
+        apiKey: "",
+        model: "local-chat",
+      })
+    );
+    expect(listProviders().find((provider) => provider.id === id)?.providerKey).toBe(
+      "my-local-relay-2"
+    );
+  });
+
+  it("keeps providers created before the model library migration working", () => {
+    getDb()
+      .insert(schema.aiProviders)
+      .values({
+        id: "prov_legacy",
+        name: "Legacy Provider",
+        providerType: "openai-compatible",
+        baseUrl: "",
+        apiKeyEncrypted: "",
+        apiKeyMasked: "",
+        model: "legacy-chat",
+        embeddingModel: "legacy-embedding",
+        temperature: 0.4,
+        maxTokens: 1024,
+        isDefaultChat: 1,
+        isDefaultFast: 0,
+        isDefaultVision: 0,
+        isDefaultEmbedding: 1,
+        optionsJson: "{}",
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      .run();
+
+    const row = listProviders().find((provider) => provider.id === "prov_legacy");
+    expect(row?.providerKey).toBe("prov_legacy");
+    expect(row?.model).toBe("legacy-chat");
+    expect(row?.embeddingModel).toBe("legacy-embedding");
+    expect(row?.models).toEqual([
+      { id: "legacy-chat", kind: "chat", roles: ["chat"] },
+      {
+        id: "legacy-embedding",
+        kind: "embedding",
+        roles: ["embedding"],
+      },
+    ]);
+    expect(getProviderById("prov_legacy")?.model).toBe("legacy-chat");
+    expect(getActiveEmbeddingProvider()?.embeddingModel).toBe(
+      "legacy-embedding"
+    );
+  });
+
+  it("merges custom request body and query params without overriding core fields", async () => {
+    const options = normalizeProviderOptions({
+      customBody: {
+        chat_template_kwargs: { enable_thinking: true },
+        min_p: 0.05,
+        model: "hijacked-model",
+        stream: true,
+        tools: [],
+      },
+      customQueryParams: {
+        existing: "1",
+        "api-version": "2025-01-01",
+      },
+    });
+    expect(options.customBody).not.toHaveProperty("model");
+    expect(options.customBody).not.toHaveProperty("stream");
+    expect(options.customBody).not.toHaveProperty("tools");
+
+    const cfg = {
+      id: "compat-custom-fetch",
+      name: "Custom Gateway",
+      providerKey: "custom-gateway",
+      providerType: "openai-compatible" as const,
+      baseUrl: "https://gateway.example/v1",
+      apiKey: "sk-test",
+      model: "chat-model",
+      embeddingModel: "",
+      temperature: 0.4,
+      maxTokens: 1024,
+      options,
+    };
+    const capturedUrls: string[] = [];
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (url, init) => {
+      capturedUrls.push(String(url));
+      if (init && typeof init.body === "string") {
+        capturedBodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-custom",
+          object: "chat.completion",
+          created: 1700000000,
+          model: "chat-model",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const res = await generateText({
+      model: createLanguageModelFromConfig(cfg),
+      prompt: "Say OK",
+      ...buildGenerationCallParams(cfg),
+    });
+
+    expect(res.text).toBe("OK");
+    const requestUrl = new URL(capturedUrls[0]);
+    expect(requestUrl.pathname).toBe("/v1/chat/completions");
+    expect(requestUrl.searchParams.get("existing")).toBe("1");
+    expect(requestUrl.searchParams.get("api-version")).toBe("2025-01-01");
+    expect(capturedBodies[0]?.model).toBe("chat-model");
+    expect(capturedBodies[0]?.chat_template_kwargs).toEqual({
+      enable_thinking: true,
+    });
+    expect(capturedBodies[0]?.min_p).toBe(0.05);
   });
 
   it("uses the OpenAI Responses protocol for custom providers when selected", async () => {

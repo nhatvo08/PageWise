@@ -4,6 +4,7 @@ import {
   applyModelSystemPrefix,
   buildAiSdkProviderOptions,
   getEffectiveTimeoutMs,
+  isReasoningModel,
   supportsNativeStructuredOutput,
   type ProviderType,
   type ResolvedProviderConfig,
@@ -19,6 +20,14 @@ const DEFAULT_STRUCTURED_TIMEOUT_MS = 90_000;
 export function stripReasoningAndOuterFence(raw: string): string {
   let cleaned = raw
     .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|<(think|thought)>[\s\S]*?<\/\1>/gi,
+      (match) => match.startsWith('"') ? match : ""
+    )
+    .trim();
+
+  // Strip an unclosed trailing <think>/<thought> block outside string literals
+  // (happens when a reasoning model hits maxOutputTokens before closing the tag).
+  cleaned = cleaned
+    .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|<(think|thought)>[\s\S]*$/gi,
       (match) => match.startsWith('"') ? match : ""
     )
     .trim();
@@ -398,6 +407,36 @@ function combineSignals(
  * - Attempts native JSON Schema constrained output (`Output.object`) on supported cloud providers when enabled.
  * - Falls back seamlessly to `generateText` + `<think>`/LaTeX-aware JSON extraction + schema-guided self-repair.
  */
+function isActiveReasoningConfig(cfg?: ResolvedProviderConfig): boolean {
+  if (!cfg) return false;
+  if (!isReasoningModel(cfg.model, cfg)) return false;
+  if (cfg.options?.reasoningEffort === "none") return false;
+  if (cfg.options?.thinkingBudget === 0) return false;
+  return true;
+}
+
+function computeStructuredMaxOutputTokens(
+  requested: number,
+  cfg?: ResolvedProviderConfig
+): number {
+  if (!isActiveReasoningConfig(cfg)) return requested;
+  // Reasoning models share maxOutputTokens between thinking traces and final JSON.
+  // Reserve headroom so thinking does not starve the structured payload.
+  const withHeadroom = Math.min(16_384, Math.max(requested, requested + 8_192));
+  if (cfg?.maxTokens && cfg.maxTokens > 0) {
+    return Math.min(withHeadroom, cfg.maxTokens);
+  }
+  return withHeadroom;
+}
+
+function buildTaskHintForRepair(system?: string, prompt?: string): string {
+  const combined = [system, prompt].filter(Boolean).join("\n");
+  if (combined.length <= 2400) return combined;
+  // Keep both the task intro and the trailing JSON schema instructions
+  // (which often sit at the end of long RAG/course prompts).
+  return `${combined.slice(0, 1200)}\n...\n${combined.slice(-1200)}`;
+}
+
 export async function generateStructuredJson<T>(
   opts: StructuredJsonOptions<T>
 ): Promise<{ data: T; rawText: string; repaired: boolean }> {
@@ -405,7 +444,10 @@ export async function generateStructuredJson<T>(
   const timeoutMs =
     opts.timeoutMs ??
     getEffectiveTimeoutMs(opts.providerConfig, DEFAULT_STRUCTURED_TIMEOUT_MS);
-  const maxOutputTokens = opts.maxOutputTokens ?? 2400;
+  const maxOutputTokens = computeStructuredMaxOutputTokens(
+    opts.maxOutputTokens ?? 2400,
+    opts.providerConfig
+  );
   const temperature = opts.temperature ?? 0.3;
   const effectiveSystem = applyModelSystemPrefix(opts.system, opts.providerConfig);
   const providerOptions = opts.providerConfig
@@ -507,36 +549,68 @@ export async function generateStructuredJson<T>(
     return { data: firstAttempt.data, rawText: firstRes.text, repaired: false };
   }
 
-  const repairMaxTokens =
+  const reasoningActive = isActiveReasoningConfig(opts.providerConfig);
+  const maxRepairCap = reasoningActive ? 24_576 : 6_144;
+  const scaledRepairTokens =
     firstRes.finishReason === "length"
-      ? Math.min(6144, Math.round(maxOutputTokens * 1.5))
+      ? Math.min(maxRepairCap, Math.round(maxOutputTokens * 1.5))
       : maxOutputTokens;
+  const repairMaxTokens =
+    opts.providerConfig?.maxTokens && opts.providerConfig.maxTokens > 0
+      ? Math.min(scaledRepairTokens, opts.providerConfig.maxTokens)
+      : scaledRepairTokens;
 
-  const taskHint = [opts.system, opts.prompt]
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 1800);
+  const usingSameModelForRepair =
+    !opts.repairModel || opts.repairModel === opts.model;
+  const repairProviderOptions =
+    opts.providerConfig && usingSameModelForRepair
+      ? buildAiSdkProviderOptions(
+          opts.providerConfig,
+          reasoningActive &&
+            (opts.providerConfig.options?.reasoningEffort === "high" ||
+              opts.providerConfig.options?.reasoningEffort === "medium" ||
+              opts.providerConfig.options?.reasoningEffort === "auto")
+            ? { reasoningEffort: "low" }
+            : undefined
+        )
+      : undefined;
 
-  const repairPrompt = `The previous AI response failed JSON validation with this error:
+  const cleanedFirstOutput = stripReasoningAndOuterFence(firstRes.text);
+  const expectedShape = expectedType === "array" ? "[...]" : "{...}";
+
+  const repairRes =
+    cleanedFirstOutput.length === 0
+      ? await generateText({
+          model: opts.repairModel ?? opts.model,
+          system: effectiveSystem,
+          prompt: `${opts.prompt}
+
+IMPORTANT: The previous attempt produced no usable JSON output${firstRes.finishReason === "length" ? " because it ran out of output tokens while reasoning" : ""}.
+Respond concisely and return ONLY valid raw JSON (${expectedShape}) with NO markdown fences and NO extra commentary.`,
+          temperature: 0.1,
+          maxOutputTokens: repairMaxTokens,
+          ...(repairProviderOptions ? { providerOptions: repairProviderOptions } : {}),
+          abortSignal: attemptSignal(),
+        })
+      : await generateText({
+          model: opts.repairModel ?? opts.model,
+          prompt: `The previous AI response failed JSON validation with this error:
 ${firstAttempt.error}
 ${firstRes.finishReason === "length" ? "Note: the previous output was truncated mid-JSON. Produce a complete, concise valid JSON response." : ""}
 
 Fix ONLY the JSON syntax, escaping (escape LaTeX backslashes as \\\\), and missing/invalid fields so it strictly matches the requested schema.
-Return ONLY valid raw JSON (${expectedType === "array" ? "[...]" : "{...}"}) with NO markdown fences and NO extra text.
+Return ONLY valid raw JSON (${expectedShape}) with NO markdown fences and NO extra text.
 
 ORIGINAL TASK REQUIREMENTS (EXCERPT):
-${taskHint}
+${buildTaskHintForRepair(opts.system, opts.prompt)}
 
 BROKEN OUTPUT:
-${stripReasoningAndOuterFence(firstRes.text).slice(0, 8000)}`;
-
-  const repairRes = await generateText({
-    model: opts.repairModel ?? opts.model,
-    prompt: repairPrompt,
-    temperature: 0.1,
-    maxOutputTokens: repairMaxTokens,
-    abortSignal: attemptSignal(),
-  });
+${cleanedFirstOutput.slice(0, 8000)}`,
+          temperature: 0.1,
+          maxOutputTokens: repairMaxTokens,
+          ...(repairProviderOptions ? { providerOptions: repairProviderOptions } : {}),
+          abortSignal: attemptSignal(),
+        });
 
   const secondAttempt = tryParseAndValidate(repairRes.text);
   if (secondAttempt.ok) {

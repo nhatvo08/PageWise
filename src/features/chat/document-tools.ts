@@ -12,18 +12,26 @@ import {
   truncateByBudget,
 } from "@/lib/ai/retrieval";
 
+export interface DiscoveredUnitCitation {
+  unitIndex: number;
+  unitLabel: string;
+  heading?: string;
+  snippet: string;
+}
+
 export interface BuildDocumentToolsOptions {
   documentId: string;
   totalUnits: number;
   tocJson: string;
   locale: "vi" | "en";
   providerId?: string;
+  onDiscoveredUnits?: (units: DiscoveredUnitCitation[]) => void;
 }
 
 export function buildDocumentReadTools(
   opts: BuildDocumentToolsOptions
 ): ToolSet {
-  const { documentId, totalUnits, tocJson, locale, providerId } = opts;
+  const { documentId, totalUnits, tocJson, locale, providerId, onDiscoveredUnits } = opts;
 
   return {
     read_document_units: tool({
@@ -78,6 +86,14 @@ export function buildDocumentReadTools(
           ...u,
           text: truncateByBudget(u.text, 3200),
         }));
+        onDiscoveredUnits?.(
+          units.map((u) => ({
+            unitIndex: u.unitIndex,
+            unitLabel: u.unitLabel,
+            heading: u.heading || "",
+            snippet: u.text.slice(0, 180),
+          }))
+        );
         return {
           ok: true,
           summary:
@@ -107,6 +123,14 @@ export function buildDocumentReadTools(
           occurrences: h.matchCount,
           snippet: h.snippets[0] || "",
         }));
+        onDiscoveredUnits?.(
+          hits.map((h) => ({
+            unitIndex: h.unitIndex,
+            unitLabel: h.unitLabel,
+            heading: h.heading || "",
+            snippet: h.snippet.slice(0, 180),
+          }))
+        );
         return {
           ok: true,
           summary:
@@ -140,6 +164,14 @@ export function buildDocumentReadTools(
           heading: c.heading || "",
           content: c.content.slice(0, 900),
         }));
+        onDiscoveredUnits?.(
+          hits.map((h) => ({
+            unitIndex: h.unitIndex,
+            unitLabel: h.unitLabel,
+            heading: h.heading || "",
+            snippet: h.content.slice(0, 180),
+          }))
+        );
         return {
           ok: true,
           summary:
@@ -209,6 +241,7 @@ export function buildDocumentReadTools(
                   unitIndex: n.unitIndex,
                   unitLabel: n.unitLabel,
                   content: n.content.slice(0, 600),
+                  updatedAt: n.updatedAt,
                 }))
             : [];
 
@@ -343,7 +376,7 @@ export function buildDocumentReadTools(
           : "Propose bookmarking an important page/unit for the user to approve and save.",
       inputSchema: z.object({
         unitIndex: z.number().int().min(1).max(Math.max(1, totalUnits)),
-        title: z.string().min(1).max(120),
+        title: z.string().trim().min(1).max(120),
         note: z.string().max(400).optional().default(""),
       }),
       execute: async ({ unitIndex, title, note }) => ({
@@ -368,7 +401,7 @@ export function buildDocumentReadTools(
           : "Propose highlighting a key exact quote on a page with a brief note for the user to approve and save.",
       inputSchema: z.object({
         unitIndex: z.number().int().min(1).max(Math.max(1, totalUnits)),
-        exactQuote: z.string().min(4).max(500),
+        exactQuote: z.string().trim().min(4).max(500),
         color: z
           .enum(["yellow", "green", "blue", "pink", "purple"])
           .optional()

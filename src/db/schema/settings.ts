@@ -2,6 +2,7 @@ import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 
 export const aiProviders = sqliteTable("ai_providers", {
   id: text("id").primaryKey(),
+  providerKey: text("provider_key").default("").notNull(),
   name: text("name").notNull(),
   providerType: text("provider_type").notNull(), // openai-compatible | openai | google | anthropic
   baseUrl: text("base_url").default("").notNull(),
@@ -16,6 +17,7 @@ export const aiProviders = sqliteTable("ai_providers", {
   isDefaultEmbedding: integer("is_default_embedding").default(0).notNull(),
   isDefaultVision: integer("is_default_vision").default(0).notNull(),
   optionsJson: text("options_json").default("{}").notNull(),
+  modelsJson: text("models_json").default("[]").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });

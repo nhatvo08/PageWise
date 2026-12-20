@@ -6,13 +6,92 @@ import {
   getProviderById,
   isReasoningModel,
   normalizeProviderBaseUrl,
-  normalizeProviderOptions,
   type ProviderType,
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import { optionsForEndpoint } from "@/lib/ai/provider-options";
 import { ApiError } from "@/shared/api/route-handler";
 import type { TestProviderInput } from "./schemas";
+
+function extractResponseBodyDetail(cause: Error): string {
+  if (
+    !("responseBody" in cause) ||
+    typeof cause.responseBody !== "string" ||
+    !cause.responseBody.trim()
+  ) {
+    return "";
+  }
+  const raw = cause.responseBody.trim();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rec = parsed as Record<string, unknown>;
+      const nested =
+        rec.error && typeof rec.error === "object" && !Array.isArray(rec.error)
+          ? (rec.error as Record<string, unknown>)
+          : rec;
+      const code = typeof nested.code === "string" ? nested.code.trim() : "";
+      const msg =
+        typeof nested.message === "string"
+          ? nested.message.trim()
+          : typeof rec.message === "string"
+            ? rec.message.trim()
+            : "";
+      const combined = [code, msg].filter(Boolean).join(": ");
+      if (combined) return combined.slice(0, 260);
+    }
+  } catch {
+    // Fall through to raw snippet
+  }
+  return raw.slice(0, 260);
+}
+
+function connectionError(err: unknown): string {
+  const cause = err instanceof Error && "lastError" in err ? err.lastError : err;
+  if (!(cause instanceof Error)) return "Failed to connect to AI provider";
+  const bodyDetail = extractResponseBodyDetail(cause);
+  if ("statusCode" in cause && typeof cause.statusCode === "number") {
+    const baseMsg = cause.message?.trim() || "";
+    const detail =
+      bodyDetail && !baseMsg.toLowerCase().includes(bodyDetail.toLowerCase())
+        ? baseMsg && !/^(bad request|forbidden|unauthorized|not found|internal server error)$/i.test(baseMsg)
+          ? `${baseMsg} (${bodyDetail})`
+          : bodyDetail
+        : baseMsg || bodyDetail || "Request failed";
+    return `HTTP ${cause.statusCode} · ${detail}`;
+  }
+  return bodyDetail ? `${cause.message} (${bodyDetail})` : cause.message;
+}
+
+function isChatCompletionsDisabledError(errorText: string): boolean {
+  const lower = errorText.toLowerCase();
+  return (
+    lower.includes("chat_completions_disabled") ||
+    lower.includes("chat completions is disabled") ||
+    lower.includes("chat/completions is disabled") ||
+    (lower.includes("/responses") &&
+      (lower.includes("not supported") ||
+        lower.includes("disabled") ||
+        lower.includes("use ")))
+  );
+}
+
+async function runTextConnectivityCheck(
+  config: ResolvedProviderConfig
+): Promise<string> {
+  const model = createLanguageModelFromConfig(config);
+  const reasoning = isReasoningModel(config.model, config);
+  const result = await generateText({
+    model,
+    system: "You are a connectivity test assistant.",
+    prompt: "Reply with exactly: OK",
+    maxOutputTokens: reasoning ? 256 : 32,
+    ...(reasoning ? {} : { temperature: 0 }),
+    abortSignal: AbortSignal.timeout(getEffectiveTimeoutMs(config, 25_000)),
+  });
+  return result.text.trim().slice(0, 100) || "OK";
+}
 
 export async function testProviderConnection(parsed: TestProviderInput): Promise<
   | {
@@ -74,9 +153,11 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
         parsed.embeddingModel !== undefined
           ? parsed.embeddingModel.trim()
           : saved.embeddingModel,
-      options: parsed.options
-        ? normalizeProviderOptions({ ...saved.options, ...parsed.options })
-        : saved.options,
+      options: optionsForEndpoint({
+        providerType: nextType,
+        baseUrl: parsed.baseUrl,
+        options: { ...saved.options, ...parsed.options },
+      }),
     };
   } else {
     if (!parsed.providerType || !parsed.model?.trim()) {
@@ -92,7 +173,7 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
       embeddingModel: parsed.embeddingModel?.trim() || "",
       temperature: 0.1,
       maxTokens: 128,
-      options: normalizeProviderOptions(parsed.options),
+      options: optionsForEndpoint({ ...parsed, providerType: parsed.providerType }),
     };
   }
 
@@ -119,31 +200,43 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
         reply: `Embedding OK (${embedding.length}d)`,
       };
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Embedding connectivity check failed";
-      return { ok: false, error: message };
+      return { ok: false, error: connectionError(err) };
     }
   }
 
   try {
-    const model = createLanguageModelFromConfig(config);
-    const reasoning = isReasoningModel(config.model, config);
-    const result = await generateText({
-      model,
-      prompt: "Reply with exactly: OK",
-      maxOutputTokens: reasoning ? 256 : 32,
-      ...(reasoning ? {} : { temperature: 0 }),
-      abortSignal: AbortSignal.timeout(getEffectiveTimeoutMs(config, 25_000)),
-    });
-
+    const reply = await runTextConnectivityCheck(config);
     return {
       ok: true,
       latencyMs: Date.now() - start,
-      reply: result.text.trim().slice(0, 100) || "OK",
+      reply,
     };
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to connect to AI provider";
-    return { ok: false, error: message };
+    const primaryError = connectionError(err);
+    const isOpenAiFamily =
+      config.providerType === "openai-compatible" ||
+      (config.providerType === "openai" && Boolean(config.baseUrl));
+    if (isOpenAiFamily && isChatCompletionsDisabledError(primaryError)) {
+      if (config.options.openaiApiMode === "auto") {
+        try {
+          const reply = await runTextConnectivityCheck({
+            ...config,
+            options: { ...config.options, openaiApiMode: "responses" },
+          });
+          return {
+            ok: true,
+            latencyMs: Date.now() - start,
+            reply,
+          };
+        } catch (fallbackErr) {
+          return { ok: false, error: connectionError(fallbackErr) };
+        }
+      }
+      return {
+        ok: false,
+        error: `${primaryError} (Tip: switch API protocol to OpenAI Responses)`,
+      };
+    }
+    return { ok: false, error: primaryError };
   }
 }

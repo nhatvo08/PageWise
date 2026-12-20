@@ -36,7 +36,9 @@ export function buildNoteReadTools(opts: {
       limit: z.union([z.number(), z.string(), z.null()]).optional(),
     }),
     execute: async ({ query, tag, category, pinnedOnly, folderId, limit }) => {
-      const parsedLimit = Number(limit);
+      const hasLimit =
+        limit !== undefined && limit !== null && String(limit).trim() !== "";
+      const parsedLimit = hasLimit ? Number(limit) : Number.NaN;
       const take = Number.isFinite(parsedLimit)
         ? Math.max(1, Math.min(10, Math.floor(parsedLimit)))
         : 6;

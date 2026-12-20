@@ -10,11 +10,13 @@ interface Props {
   title: string;
   content: string;
   locale: Locale;
+  documentId?: string | null;
   unitIndex?: number;
   messageId?: string;
   savedNoteId?: string;
   label?: string;
   savedLabel?: string;
+  onOpenNote?: (noteId: string) => void;
   onSave?: (payload: {
     title: string; content: string; unitIndex: number | null; sourceType: "ai_chat";
   }) => Promise<NoteItem | null>;
@@ -24,11 +26,13 @@ export function SaveReplyButton({
   title,
   content,
   locale,
+  documentId,
   unitIndex,
   messageId,
   savedNoteId,
   label,
   savedLabel,
+  onOpenNote,
   onSave,
 }: Props) {
   const [noteId, setNoteId] = useState(savedNoteId ?? "");
@@ -46,7 +50,14 @@ export function SaveReplyButton({
     try {
       const input = { title, content, unitIndex: unitIndex ?? null, sourceType: "ai_chat" as const };
       const note = onSave ? await onSave(input)
-        : (await createNoteApi({ ...input, category: "key_idea", tags: ["ai-chat"] })).note;
+        : (
+            await createNoteApi({
+              ...input,
+              documentId: documentId ?? null,
+              category: "key_idea",
+              tags: ["ai-chat"],
+            })
+          ).note;
       if (!note) throw new Error(t.noteReviewError);
       if (messageId) {
         try {
@@ -67,12 +78,26 @@ export function SaveReplyButton({
       setSaving(false);
     }
   }
-  if (noteId) return (
-    <a className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
-      target="_blank" rel="noopener noreferrer" href={`/notes?noteId=${encodeURIComponent(noteId)}`}>
-      {savedLabel || t.noteReviewSaved} · {t.noteReviewOpen}<ArrowUpRight className="size-3" />
-    </a>
-  );
+  if (noteId) {
+    if (onOpenNote) {
+      return (
+        <button
+          type="button"
+          onClick={() => onOpenNote(noteId)}
+          className="inline-flex cursor-pointer items-center gap-1 text-[var(--accent)] hover:underline"
+        >
+          {savedLabel || t.noteReviewSaved} · {t.noteReviewOpen}
+          <ArrowUpRight className="size-3" />
+        </button>
+      );
+    }
+    return (
+      <a className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+        target="_blank" rel="noopener noreferrer" href={`/notes?noteId=${encodeURIComponent(noteId)}`}>
+        {savedLabel || t.noteReviewSaved} · {t.noteReviewOpen}<ArrowUpRight className="size-3" />
+      </a>
+    );
+  }
   return (
     <>
       <button type="button" onClick={() => void save()} disabled={saving}

@@ -16,19 +16,16 @@ import {
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
+  AgenticTimeline,
   ChatActionCard,
   SaveReplyButton,
   CodeExecutionBlock,
   detectCanvasArtifactsInMarkdown,
-  ReasoningBlock,
-  ToolTraceBlock,
   WebSourcesBar,
   type CanvasArtifact,
   type ChatActionCardPart,
   type ChatCodeExecutionPart,
-  type ChatReasoningPart,
   type ChatSourcesPart,
-  type ChatToolInvocationPart,
 } from "@/features/chat";
 import {
   DEFAULT_CHAT_APPEARANCE,
@@ -48,6 +45,7 @@ interface StandaloneMessageListProps {
   density?: ChatMessageDensity;
   appearance?: ChatAppearanceSettings;
   documentId?: string | null;
+  autoApproveSafeWrites?: boolean;
   ttsSupported: boolean;
   speakingId: string | null;
   onToggleSpeak: (id: string, text: string) => void;
@@ -65,6 +63,7 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
   density = "comfortable",
   appearance = DEFAULT_CHAT_APPEARANCE,
   documentId,
+  autoApproveSafeWrites = false,
   ttsSupported,
   speakingId,
   onToggleSpeak,
@@ -276,21 +275,22 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
               streaming={streaming && idx === lastAssistantIdx}
               locale={locale}
               documentId={documentId}
+              autoApproveSafeWrites={autoApproveSafeWrites}
               ttsSupported={ttsSupported}
               speakingId={speakingId}
               onToggleSpeak={onToggleSpeak}
               onSelectWinner={onSwitchBranch}
+              onOpenArtifact={onOpenArtifact}
             />
           );
         }
 
         // Standard Assistant Message
         const parts = msg.parts ?? [];
-        const reasoning = parts.filter(
-          (p): p is ChatReasoningPart => p.type === "reasoning"
-        );
-        const tools = parts.filter(
-          (p): p is ChatToolInvocationPart => p.type === "tool-invocation"
+        const hasTimelineParts = parts.some(
+          (p) =>
+            (p.type === "reasoning" && p.text.trim()) ||
+            p.type === "tool-invocation"
         );
         const codeExecs = parts.filter(
           (p): p is ChatCodeExecutionPart => p.type === "code-execution"
@@ -365,19 +365,14 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                   : ""
               } space-y-3 min-w-0`}
             >
-              {reasoning.map((r, i) => (
-                <ReasoningBlock
-                  key={i}
-                  text={r.text}
-                  durationMs={r.durationMs}
+              {hasTimelineParts && (
+                <AgenticTimeline
+                  parts={parts}
                   isStreaming={streaming && isLast}
-                  hasAnswerText={Boolean(msg.content)}
+                  hasFinalAnswer={Boolean(msg.content.trim())}
                   locale={locale}
                   defaultExpanded={appearance.expandThinkingByDefault}
                 />
-              ))}
-              {tools.length > 0 && (
-                <ToolTraceBlock tools={tools} locale={locale} />
               )}
               {codeExecs.map((c) => (
                 <CodeExecutionBlock key={c.id} part={c} locale={locale} />
@@ -459,6 +454,7 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                   messageId={msg.id}
                   documentId={documentId ?? undefined}
                   streaming={streaming && isLast}
+                  autoApproveSafeWrites={autoApproveSafeWrites}
                 />
               ))}
 
@@ -549,11 +545,15 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                   )}
 
                   {!actionCards.some((p) => p.data.kind === "create_note") && (
-                    <SaveReplyButton locale={locale} content={msg.content}
+                    <SaveReplyButton
+                      locale={locale}
+                      content={msg.content}
+                      documentId={documentId}
                       messageId={msg.id}
                       savedNoteId={msg.meta?.savedNoteId}
                       title={messages.slice(0, idx).reverse().find((m) => m.role === "user")
-                        ?.content.slice(0, 80) || "AI Chat"} />
+                        ?.content.slice(0, 80) || "AI Chat"}
+                    />
                   )}
                   {onSaveMemory && (
                     <SaveMemoryButton

@@ -6,6 +6,7 @@ import {
   deleteStandaloneSession,
   getActiveRunsForSession,
   getRunningSessionIds,
+  getStandaloneSessionById,
   getStandaloneSessionMessages,
   listStandaloneSessions,
   updateStandaloneSession,
@@ -16,9 +17,11 @@ export const GET = withApiHandler(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const sessionId = searchParams.get("sessionId");
   if (sessionId) {
+    const session = getStandaloneSessionById(sessionId);
+    if (!session) throw new ApiError(404, "Chat session not found");
     const messages = getStandaloneSessionMessages(sessionId);
     const activeRuns = getActiveRunsForSession(sessionId);
-    return NextResponse.json({ messages, activeRuns });
+    return NextResponse.json({ session, messages, activeRuns });
   }
 
   const scopeParam = searchParams.get("scope");

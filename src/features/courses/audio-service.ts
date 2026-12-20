@@ -374,6 +374,7 @@ export async function generateCourseAudioOverview(
     model,
     repairModel,
     providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     schema: generatedAudioScriptSchema,
     expectedType: "object",
     temperature: 0.5,

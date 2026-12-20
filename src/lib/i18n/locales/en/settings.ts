@@ -13,10 +13,10 @@ export const enSettings = {
   openAiProtocolChat: "Chat Completions (/chat/completions)",
   openAiProtocolResponses: "Responses API (/responses)",
   openAiProtocolNativeHint:
-    "Auto uses Responses for official OpenAI and Chat Completions when a custom Base URL is set.",
+    "Auto uses Responses if the Base URL is empty or ends in /responses. Other URLs use Chat Completions.",
   openAiProtocolCustomHint:
-    "Choose Responses API only if your custom endpoint supports the /responses path. The default uses /chat/completions.",
-  baseUrl: "Base URL (optional / custom endpoint)",
+    "Auto uses Responses if the URL ends in /responses. Other URLs use Chat Completions.",
+  baseUrl: "Base URL",
   apiKey: "API Key",
   modelName: "Chat Model ID",
   embeddingModel: "Embedding Model (optional for Vector RAG)",
@@ -93,7 +93,7 @@ export const enSettings = {
   roleVisionWarning: "Selected model may not support Vision — you can enable it manually in the Advanced tab.",
   providersListTitle: "Configured AI Models",
   providersListSubtitle:
-    "Each card is an independent model configuration. Use Duplicate to create another model sharing the same API key in one click.",
+    "Each card is a provider connection with one or more models. Assign a specific model to Chat, Fast, Vision, and Embedding inside each card.",
 
   // Provider Actions & Drawer
   drawerCreateTitle: "New AI Configuration",
@@ -202,4 +202,67 @@ export const enSettings = {
     "e.g., Be concise, provide runnable examples, and highlight trade-offs clearly...",
   chatGlobalSystemPromptHint:
     "Combined with the active Assistant, Project, and session-specific system prompt.",
+
+  // API connection workspace
+  drawerConnectionTitle: "Connect AI API",
+  connectionModeThirdParty: "Third-party model provider",
+  connectionModeCustom: "Custom model API",
+  thirdPartyProviderDescription:
+    "Pick a popular provider with its protocol, base URL, and recommended models pre-filled.",
+  customApiDescription:
+    "Connect a relay, a self-hosted server, or any other OpenAI-, Anthropic-, or Gemini-compatible endpoint by its base URL, protocol, and models.",
+  providerIdLabel: "Provider ID",
+  providerNamePlaceholder: "e.g. Internal gateway, Gemini Flash, OpenRouter...",
+  apiKeyPlaceholder: "Enter your API key",
+  providerIdHint:
+    "Lowercase identifier, starting with a letter, that uniquely names this provider in requests and as its credential name.",
+  providerIdTrimHint: "Leave blank to derive it from the display name.",
+  providerIdInvalid:
+    "Provider ID must start with a lowercase letter and contain only lowercase letters, numbers, '-' or '_'.",
+  apiProtocolLabel: "API protocol",
+  apiProtocolOpenAiChat: "OpenAI Chat Completions",
+  apiProtocolOpenAiResponses: "OpenAI Responses",
+  apiProtocolAnthropic: "Anthropic Messages",
+  apiProtocolGoogle: "Google Gemini",
+  modelsSectionTitle: "Models",
+  modelsSectionHint:
+    "Add one or more models. Chat models power Chat/Fast/Vision; embedding models power Vector RAG.",
+  fetchAvailableModelsBtn: "Fetch available models",
+  availableModelsTitle: "Available from API",
+  addModelBtn: "Add model",
+  addModelAction: "Add",
+  modelAlreadyAdded: "Added",
+  modelIdPlaceholder: "Enter a model ID, e.g. gpt-5-mini",
+  modelKindChat: "Chat",
+  modelKindEmbedding: "Embedding",
+  removeModelLabel: "Remove model",
+  modelListEmptyHint: "No models yet. Add one or fetch the list from the API.",
+  noEmbeddingModelsHint: "No embedding model configured",
+  createProviderBtn: "Create provider",
+  saveProviderChangesBtn: "Save changes",
+  advancedSettingsTitle: "Advanced settings",
+  advancedSettingsHint:
+    "Fine-tune sampling, reasoning, model capabilities, headers, and raw request fields.",
+  advTopKLabel: "Top K",
+  advTopKHint: "Leave blank to use the provider default",
+  advStopSequencesLabel: "Stop Sequences",
+  advStopSequencesHint:
+    "Stop strings separated by commas or new lines (up to 8).",
+  advStopSequencesPlaceholder: "e.g. END, </answer>",
+  advRequestTitle: "Raw request customization",
+  advRequestSubtitle:
+    "For gateways/proxies with proprietary parameters. Overrides are merged into the JSON body and query string of every model request.",
+  advRequestBodyLabel: "Custom request body (JSON object)",
+  advRequestBodyHint:
+    "Example: {\"chat_template_kwargs\": {\"enable_thinking\": true}, \"min_p\": 0.05}. Core fields such as model, messages, input, stream, and tools can never be overridden.",
+  advRequestQueryLabel: "Custom query params (JSON object)",
+  advRequestQueryHint:
+    "Example: {\"api-version\": \"2024-10-21\"}. Values must be strings, numbers, or booleans.",
+  advJsonInvalid: "Invalid JSON.",
+  advJsonObjectRequired: "The value must be a valid JSON object.",
+  advJsonQueryValueHint:
+    "Each query parameter value must be a string, number, or boolean.",
+  validationChatModelRequired: "Add at least one chat model.",
+  validationModelIdEmpty: "Some model rows are missing a model ID.",
+  validationModelDuplicate: "The model list contains duplicate model IDs.",
 } as const satisfies Record<keyof typeof viSettings, string>;

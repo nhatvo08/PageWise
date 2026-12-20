@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FolderPlus, Trash2, X } from "lucide-react";
+import { AtSign, FolderPlus, Search, Trash2, X } from "lucide-react";
 import type { ProviderRow } from "@/features/settings";
-import type { ChatProjectItem } from "../types";
+import { searchWorkspaceRefsApi } from "../api";
+import type { ChatProjectItem, WorkspaceRefItem } from "../types";
 
 interface ProjectModalProps {
   open: boolean;
@@ -38,6 +39,9 @@ export function ProjectModal({
   const [color, setColor] = useState(COLORS[0]);
   const [systemPrompt, setSystemPrompt] = useState("");
   const [defaultProviderId, setDefaultProviderId] = useState<string>("");
+  const [pinnedRefs, setPinnedRefs] = useState<WorkspaceRefItem[]>([]);
+  const [refQuery, setRefQuery] = useState("");
+  const [refResults, setRefResults] = useState<WorkspaceRefItem[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -47,7 +51,39 @@ export function ProjectModal({
     setColor(editing?.color || COLORS[0]);
     setSystemPrompt(editing?.systemPrompt ?? "");
     setDefaultProviderId(editing?.defaultProviderId ?? "");
+    setPinnedRefs(editing?.pinnedRefs ?? []);
+    setRefQuery("");
+    setRefResults([]);
   }, [editing, open]);
+
+  useEffect(() => {
+    if (!open || !refQuery.trim()) {
+      setRefResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void searchWorkspaceRefsApi(refQuery.trim()).then((list) => {
+        if (!cancelled) setRefResults(list.slice(0, 8));
+      });
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, refQuery]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -63,6 +99,7 @@ export function ProjectModal({
         color,
         systemPrompt: systemPrompt.trim(),
         defaultProviderId: defaultProviderId || null,
+        pinnedRefs,
       });
       onClose();
     } finally {
@@ -73,7 +110,10 @@ export function ProjectModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <form
         onSubmit={(e) => void handleSubmit(e)}
@@ -213,6 +253,108 @@ export function ProjectModal({
                 borderColor: "var(--border-subtle)",
               }}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium">
+              {locale === "vi"
+                ? "Tài liệu / Ghi chú / Khóa học ghim sẵn cho Dự án"
+                : "Pinned Project Context (Docs, Notes, Courses)"}
+            </label>
+            {pinnedRefs.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {pinnedRefs.map((ref) => (
+                  <span
+                    key={`${ref.kind}:${ref.id}`}
+                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      borderColor: "var(--accent)",
+                      color: "var(--accent)",
+                    }}
+                  >
+                    <AtSign className="h-2.5 w-2.5" />
+                    <span className="max-w-[160px] truncate">{ref.title}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPinnedRefs((prev) =>
+                          prev.filter(
+                            (r) => !(r.kind === ref.kind && r.id === ref.id)
+                          )
+                        )
+                      }
+                      className="cursor-pointer opacity-75 hover:opacity-100"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="relative">
+              <div
+                className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <Search
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: "var(--text-muted)" }}
+                />
+                <input
+                  type="text"
+                  value={refQuery}
+                  onChange={(e) => setRefQuery(e.target.value)}
+                  placeholder={
+                    locale === "vi"
+                      ? "Tìm tài liệu, ghi chú hoặc khóa học để ghim..."
+                      : "Search documents, notes, or courses to pin..."
+                  }
+                  className="w-full bg-transparent text-xs outline-none"
+                />
+              </div>
+              {refResults.length > 0 && (
+                <div
+                  className="mt-1 max-h-36 overflow-y-auto rounded-lg border divide-y text-xs"
+                  style={{
+                    backgroundColor: "var(--bg-primary)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  {refResults.map((ref) => {
+                    const already = pinnedRefs.some(
+                      (r) => r.kind === ref.kind && r.id === ref.id
+                    );
+                    return (
+                      <button
+                        key={`${ref.kind}:${ref.id}`}
+                        type="button"
+                        disabled={already}
+                        onClick={() => {
+                          if (!already) {
+                            setPinnedRefs((prev) => [...prev.slice(0, 11), ref]);
+                          }
+                          setRefQuery("");
+                          setRefResults([]);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-45"
+                      >
+                        <span className="truncate font-medium">{ref.title}</span>
+                        <span
+                          className="text-[10px] uppercase shrink-0"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {ref.kind}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

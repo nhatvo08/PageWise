@@ -14,15 +14,28 @@ export type {
   ChatMessagePart,
   ChatProviderOption,
   ChatReasoningPart,
+  ChatTextPart,
   ChatRuntimeOptions,
   ChatSessionItem,
   ChatSourcesPart,
   ChatStreamEvent,
+  ChatStudioContext,
   ChatToolInvocationPart,
   ChatWebSource,
   PinnedContextItem,
+  WorkspaceProposalAction,
+  WorkspaceUiAction,
 } from "./types";
 export { DEFAULT_CHAT_RUNTIME_OPTIONS } from "./types";
+
+export const pinnedContextSchema = z.object({
+  id: z.string().min(1).max(120),
+  kind: z.enum(["unit", "toc", "note", "highlight"]),
+  label: z.string().min(1).max(200),
+  unitIndex: z.number().int().min(1).optional(),
+  endUnitIndex: z.number().int().min(1).optional(),
+  refId: z.string().max(120).optional(),
+});
 
 export const chatRuntimeOptionsSchema = z.object({
   webSearch: z.boolean().optional(),
@@ -31,6 +44,7 @@ export const chatRuntimeOptionsSchema = z.object({
   agenticTools: z.boolean().optional(),
   followPage: z.boolean().optional(),
   autoPageVision: z.boolean().optional(),
+  autoApproveSafeWrites: z.boolean().optional(),
   reasoningEffort: z
     .enum(["auto", "none", "minimal", "low", "medium", "high"])
     .optional(),
@@ -49,6 +63,7 @@ export const chatRuntimeOptionsSchema = z.object({
     .max(AI_PARAM_LIMITS.MAX_MAX_TOKENS)
     .nullable()
     .optional(),
+  pinnedContexts: z.array(pinnedContextSchema).max(12).optional(),
 });
 
 export function sanitizeChatRuntimeOptions<T extends ChatRuntimeOptions>(
@@ -93,20 +108,11 @@ export function sanitizeChatRuntimeOptions<T extends ChatRuntimeOptions>(
   return next as T;
 }
 
-export const pinnedContextSchema = z.object({
-  id: z.string().min(1).max(120),
-  kind: z.enum(["unit", "toc", "note", "highlight"]),
-  label: z.string().min(1).max(200),
-  unitIndex: z.number().int().min(1).optional(),
-  endUnitIndex: z.number().int().min(1).optional(),
-  refId: z.string().max(120).optional(),
-});
-
 export const chatAttachmentSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().min(1).max(260),
   mediaType: z.string().min(1).max(120),
-  size: z.number().int().min(0).max(25 * 1024 * 1024),
+  size: z.number().int().min(0).max(15 * 1024 * 1024),
   url: z.string().min(1).max(500),
   kind: z.enum(["image", "pdf", "audio", "document"]),
 });
@@ -125,6 +131,7 @@ export const chatRequestSchema = z.object({
   selectedUnitLabel: z.string().max(100).optional(),
   includeNotes: z.boolean().optional().default(false),
   regenerate: z.boolean().optional().default(false),
+  regenerateMessageId: z.string().min(1).max(160).optional(),
   imageDataUrl: z.string().min(32).max(6_000_000).optional(),
   pageSnapshotDataUrl: z.string().min(32).max(6_000_000).optional(),
   providerId: z.string().optional(),
@@ -133,9 +140,18 @@ export const chatRequestSchema = z.object({
   runtimeOptions: chatRuntimeOptionsSchema.optional(),
   customSystemPrompt: z.string().max(4000).optional(),
   pinnedContexts: z.array(pinnedContextSchema).max(12).optional(),
-  attachments: z.array(chatAttachmentSchema).max(6).optional(),
+  attachments: z.array(chatAttachmentSchema).max(5).optional(),
   editMessageId: z.string().min(1).optional(),
   parentMessageId: z.string().nullable().optional(),
+  studioContext: z
+    .object({
+      activeTab: z
+        .enum(["chat", "notes", "flashcards", "quiz", "mindmap", "coach"])
+        .optional(),
+      openNoteId: z.string().max(160).nullable().optional(),
+      openNoteTitle: z.string().max(200).nullable().optional(),
+    })
+    .optional(),
 });
 
 export type ChatRequestInput = z.infer<typeof chatRequestSchema>;

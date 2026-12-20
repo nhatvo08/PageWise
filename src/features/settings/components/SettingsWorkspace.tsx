@@ -317,6 +317,7 @@ export function SettingsWorkspace() {
         discoveringModels={ws.discoveringModels}
         discoveredModels={ws.discoveredModels}
         discoverError={ws.discoverError}
+        errorMessage={ws.errorBanner}
         onChange={ws.setForm}
         onApplyPreset={ws.applyPreset}
         onDiscoverModels={() => void ws.handleDiscoverModels()}

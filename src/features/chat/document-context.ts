@@ -181,7 +181,12 @@ export function buildPinnedContextBlock(opts: {
       const hl = db
         .select()
         .from(schema.highlights)
-        .where(eq(schema.highlights.id, pin.refId))
+        .where(
+          and(
+            eq(schema.highlights.id, pin.refId),
+            eq(schema.highlights.documentId, documentId)
+          )
+        )
         .get();
       if (hl) {
         sections.push(

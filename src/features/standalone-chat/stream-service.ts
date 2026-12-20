@@ -474,8 +474,15 @@ export async function streamStandaloneChatReply(
     }
   }
 
-  // Rolling summary for long standalone conversations (>12 turns)
+  // Rolling summary for long standalone conversations (>12 turns).
+  // Discard stale summary if the active branch diverged from summaryThroughMessageId.
   let rollingSummary = sessionRow.rollingSummary || "";
+  if (
+    sessionRow.summaryThroughMessageId &&
+    !existingRows.some((m) => m.id === sessionRow.summaryThroughMessageId)
+  ) {
+    rollingSummary = "";
+  }
   if (existingRows.length > 12 && !parsed.compareGroupId) {
     const agedRows = existingRows.slice(0, -10);
     const lastAged = agedRows[agedRows.length - 1];
@@ -552,7 +559,13 @@ export async function streamStandaloneChatReply(
     ...(parsed.workspaceRefs ?? []),
   ];
   const workspaceContextBudget = providerCfg.options?.contextWindow
-    ? Math.max(8_000, Math.min(96_000, Math.round(providerCfg.options.contextWindow * 0.35)))
+    ? Math.max(
+        8_000,
+        Math.min(
+          96_000,
+          Math.round(providerCfg.options.contextWindow * 4 * 0.3)
+        )
+      )
     : 24_000;
   const workspaceContextBlock =
     allRefs.length > 0
@@ -673,8 +686,10 @@ export async function streamStandaloneChatReply(
   );
 
   const candidateHistory = existingRows.slice(-28);
+  let historyAttachmentsIncluded = 0;
   for (let i = candidateHistory.length - 1; i >= 0; i--) {
     const m = candidateHistory[i];
+    const isLatestTurn = i === candidateHistory.length - 1;
     const content = m.role === "assistant" && combinedTools.read_user_note
       ? noteHistoryText(m.content, m.partsJson)
       : m.content;
@@ -698,18 +713,42 @@ export async function streamStandaloneChatReply(
         storedImage = null;
       }
     }
-    if (storedImage) {
-      historyImagesIncluded += 1;
+    const storedAtts =
+      !isLatestTurn && m.role === "user" && historyAttachmentsIncluded < 3
+        ? safeJsonParse<NonNullable<StandaloneStreamRequestInput["attachments"]>>(
+            m.attachmentsJson,
+            []
+          )
+        : [];
+    const replayedAttParts =
+      storedAtts.length > 0
+        ? await buildAttachmentModelParts(
+            storedAtts.slice(0, 2),
+            caps,
+            parsed.locale
+          )
+        : [];
+    if (replayedAttParts.length > 0) {
+      historyAttachmentsIncluded += replayedAttParts.length;
+    }
+    if (storedImage || replayedAttParts.length > 0) {
+      if (storedImage) historyImagesIncluded += 1;
+      const userParts: Array<
+        | { type: "text"; text: string }
+        | { type: "image"; image: Buffer; mediaType: string }
+        | { type: "file"; data: Buffer; mediaType: string }
+      > = [{ type: "text", text: content.slice(0, 16_000) }];
+      if (storedImage) {
+        userParts.push({
+          type: "image",
+          image: storedImage.buffer,
+          mediaType: storedImage.mediaType,
+        });
+      }
+      userParts.push(...replayedAttParts);
       boundedHistory.unshift({
         role: "user",
-        content: [
-          { type: "text", text: content.slice(0, 16_000) },
-          {
-            type: "image",
-            image: storedImage.buffer,
-            mediaType: storedImage.mediaType,
-          },
-        ],
+        content: userParts,
       });
     } else {
       boundedHistory.unshift({
@@ -803,7 +842,8 @@ export async function streamStandaloneChatReply(
         : undefined,
     reasoningEffort: runtimeOpts.reasoningEffort,
     thinkingBudget: runtimeOpts.thinkingBudget,
-    includeThoughts: caps.supportsReasoning,
+    includeThoughts:
+      caps.supportsReasoning && runtimeOpts.reasoningEffort !== "none",
   });
 
   const hasTools = Object.keys(combinedTools).length > 0;
@@ -952,6 +992,27 @@ export async function streamStandaloneChatReply(
     persistTx();
   };
 
+  const cleanupFailedUser = () => {
+    if (persisted || parsed.compareGroupId || parsed.regenerate || !pendingUserRow) {
+      return;
+    }
+    try {
+      sqlite.transaction(() => {
+        db.delete(schema.chatMessages)
+          .where(eq(schema.chatMessages.id, pendingUserRow.id))
+          .run();
+        if (previousActiveUserSiblingId) {
+          db.update(schema.chatMessages)
+            .set({ isActiveBranch: 1 })
+            .where(eq(schema.chatMessages.id, previousActiveUserSiblingId))
+            .run();
+        }
+      })();
+    } catch {
+      // ignore cleanup error
+    }
+  };
+
   let sourceResponse: Response;
   try {
     sourceResponse = runChatStream({
@@ -979,24 +1040,12 @@ export async function streamStandaloneChatReply(
       minAbortPersistChars: 1,
       finalizeCitations: () => [],
       onPersistAssistant: persistAssistantMessage,
-      onCleanupFailedUser: () => {},
+      onCleanupFailedUser: cleanupFailedUser,
     });
   } catch (err) {
     // streamText can throw synchronously on invalid options. Undo this turn's
     // user branch so a 500 response never leaves a ghost prompt behind.
-    if (!parsed.compareGroupId && !parsed.regenerate && pendingUserRow) {
-      sqlite.transaction(() => {
-        db.delete(schema.chatMessages)
-          .where(eq(schema.chatMessages.id, pendingUserRow.id))
-          .run();
-        if (previousActiveUserSiblingId) {
-          db.update(schema.chatMessages)
-            .set({ isActiveBranch: 1 })
-            .where(eq(schema.chatMessages.id, previousActiveUserSiblingId))
-            .run();
-        }
-      })();
-    }
+    cleanupFailedUser();
     throw err;
   }
 

@@ -15,6 +15,24 @@ export {
   type SettingsTabId,
 } from "./types";
 export {
+  API_PROTOCOLS,
+  addProviderModelToForm,
+  applyApiProtocolToForm,
+  applyPresetToForm,
+  createProviderFormFromRow,
+  getFormApiProtocol,
+  getFormRoleModel,
+  prepareProviderFormForSave,
+  removeProviderModelFromForm,
+  setFormRoleModel,
+  syncProviderFormModels,
+  updateProviderModelInForm,
+  validateProviderForm,
+  type ApiProtocol,
+  type ProviderConnectionMode,
+  type ProviderFormValidation,
+} from "./provider-form";
+export {
   CHAT_ACCENT_PRESETS,
   DEFAULT_CHAT_APPEARANCE,
   DEFAULT_WORKSPACE_TOOL_PERMISSIONS,
