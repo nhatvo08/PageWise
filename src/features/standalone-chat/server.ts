@@ -19,6 +19,7 @@ export {
 export {
   getSyncedChatDefaults,
   listStandaloneSessions,
+  getStandaloneSessionById,
   getStandaloneSessionMessages,
   createStandaloneSession,
   updateStandaloneSession,

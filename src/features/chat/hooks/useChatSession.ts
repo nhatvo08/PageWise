@@ -15,8 +15,10 @@ import {
   type ChatRuntimeOptions,
   type ChatSessionItem,
   type ChatStreamEvent,
+  type ChatStudioContext,
   type PendingChatTrigger,
   type PinnedContextItem,
+  type WorkspaceUiAction,
 } from "../schemas";
 import {
   applyStreamEvent,
@@ -24,6 +26,7 @@ import {
   createStreamAccumulator,
 } from "../stream-client";
 import { matchSlashCommand } from "../slash-commands";
+import { useChatExtrasActions } from "./useChatExtrasActions";
 
 interface UseChatSessionArgs {
   documentId: string;
@@ -31,8 +34,10 @@ interface UseChatSessionArgs {
   locale: "vi" | "en";
   newSessionLabel: string;
   pendingTrigger: PendingChatTrigger | null;
+  studioContext?: ChatStudioContext;
   onConsumeTrigger?: () => void;
   onNavigate?: (unitIndex: number, snippet?: string) => void;
+  onUiAction?: (action: WorkspaceUiAction) => void;
   onCaptureCurrentPage?: () => Promise<string | null>;
 }
 
@@ -45,8 +50,10 @@ export function useChatSession({
   locale,
   newSessionLabel,
   pendingTrigger,
+  studioContext,
   onConsumeTrigger,
   onNavigate,
+  onUiAction,
   onCaptureCurrentPage,
 }: UseChatSessionArgs) {
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -63,6 +70,10 @@ export function useChatSession({
   const branchSwitchRef = useRef(false);
   const uploadEpochRef = useRef(0);
   const uploadCountRef = useRef(0);
+  const loadedSessionIdRef = useRef("");
+  const customPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runtimePatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopReconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [providers, setProviders] = useState<ChatProviderOption[]>([]);
   const [selectedProviderId, setSelectedProviderId] = useState<string>("");
@@ -111,19 +122,47 @@ export function useChatSession({
   const [attachments, setAttachments] = useState<ChatAttachmentItem[]>([]);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
   const [pageSnapshot, setPageSnapshot] = useState<string | null>(null);
+  const [pageSnapshotUnit, setPageSnapshotUnit] = useState<number | null>(null);
   const [capturingPage, setCapturingPage] = useState(false);
   const [pinnedContexts, setPinnedContexts] = useState<PinnedContextItem[]>([]);
+  const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const defaultAutoApproveRef = useRef(false);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [followups, setFollowups] = useState<string[]>([]);
+  const [sessionLoadedNonce, setSessionLoadedNonce] = useState(0);
 
   sessionsRef.current = sessions;
   activeSessionIdRef.current = activeSessionId;
   isStreamingRef.current = streaming;
   messagesRef.current = messages;
+  const runtimeOptionsRef = useRef(runtimeOptions);
+  runtimeOptionsRef.current = runtimeOptions;
+  const studioContextRef = useRef(studioContext);
+  studioContextRef.current = studioContext;
+  const onUiActionRef = useRef(onUiAction);
+  onUiActionRef.current = onUiAction;
+
+  const clearPendingTimers = useCallback(() => {
+    if (customPromptTimerRef.current) {
+      clearTimeout(customPromptTimerRef.current);
+      customPromptTimerRef.current = null;
+    }
+    if (runtimePatchTimerRef.current) {
+      clearTimeout(runtimePatchTimerRef.current);
+      runtimePatchTimerRef.current = null;
+    }
+    if (stopReconcileTimerRef.current) {
+      clearTimeout(stopReconcileTimerRef.current);
+      stopReconcileTimerRef.current = null;
+    }
+  }, []);
 
   const cancelPendingAsync = useCallback(() => {
+    clearPendingTimers();
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     followupAbortRef.current?.abort();
@@ -135,7 +174,7 @@ export function useChatSession({
     }
     isStreamingRef.current = false;
     setStreaming(false);
-  }, []);
+  }, [clearPendingTimers]);
 
   const resetComposerContext = useCallback(() => {
     uploadEpochRef.current += 1;
@@ -146,6 +185,7 @@ export function useChatSession({
     setAttachments([]);
     setPinnedContexts([]);
     setPageSnapshot(null);
+    setPageSnapshotUnit(null);
     setFollowups([]);
     setScope((prev) =>
       prev === "selection" ? lastNonSelectionScopeRef.current : prev
@@ -177,6 +217,21 @@ export function useChatSession({
             data.providers[0];
           return def?.id || "";
         });
+      })
+      .catch(() => {});
+    fetch("/api/settings/app")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const val = Boolean(data?.settings?.chatAutoApproveSafeWrites);
+        defaultAutoApproveRef.current = val;
+        if (val) {
+          setRuntimeOptions((prev) =>
+            prev.autoApproveSafeWrites === undefined
+              ? { ...prev, autoApproveSafeWrites: true }
+              : prev
+          );
+        }
       })
       .catch(() => {});
     return () => {
@@ -217,6 +272,9 @@ export function useChatSession({
           const res = await fetch(`/api/ai/sessions?documentId=${documentId}`);
           if (!res.ok) return null;
           const data = await res.json();
+          if (Array.isArray(data.runningSessionIds)) {
+            setRunningSessionIds(new Set<string>(data.runningSessionIds));
+          }
           const list: ChatSessionItem[] = data.sessions || [];
           if (list.length > 0) return list;
 
@@ -251,27 +309,33 @@ export function useChatSession({
     };
   }, [documentId, cancelPendingAsync, resetComposerContext]);
 
-  // Load messages when activeSessionId changes, never clobbering an active stream
+  // Load messages when activeSessionId changes, reconnecting to any active background run
   useEffect(() => {
     if (!activeSessionId) return;
+    loadedSessionIdRef.current = "";
     setIsEditingTitle(false);
     setFollowups([]);
     const sess = sessionsRef.current.find((s) => s.id === activeSessionId);
     if (sess?.mode) setTutorMode(sess.mode);
     setCustomSystemPrompt(sess?.customSystemPrompt ?? "");
-    setRuntimeOptions({
+    const nextRuntime: ChatRuntimeOptions = {
       ...DEFAULT_CHAT_RUNTIME_OPTIONS,
+      autoApproveSafeWrites: defaultAutoApproveRef.current,
       ...(sess?.settings ?? {}),
-    });
+    };
+    setRuntimeOptions(nextRuntime);
+    setPinnedContexts(
+      Array.isArray(nextRuntime.pinnedContexts) ? nextRuntime.pinnedContexts : []
+    );
 
     let cancelled = false;
     const targetSessionId = activeSessionId;
-    fetch(`/api/ai/sessions?sessionId=${targetSessionId}`)
+    fetch(`/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`)
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((data) => {
+      .then(async (data) => {
         if (
           cancelled ||
           !data?.messages ||
@@ -281,6 +345,115 @@ export function useChatSession({
           return;
         }
         setMessages(data.messages);
+        loadedSessionIdRef.current = targetSessionId;
+        setSessionLoadedNonce((n) => n + 1);
+
+        // Reconnect to a still-running background stream if the user switched tabs/sessions
+        const activeRuns = Array.isArray(data.activeRuns) ? data.activeRuns : [];
+        const firstRun = activeRuns[0] as
+          | { runId?: string; assistantId?: string }
+          | undefined;
+        if (
+          firstRun?.runId &&
+          firstRun.assistantId &&
+          activeSessionIdRef.current === targetSessionId &&
+          !isStreamingRef.current
+        ) {
+          const ctrl = new AbortController();
+          abortControllerRef.current = ctrl;
+          isStreamingRef.current = true;
+          setStreaming(true);
+          const liveId = firstRun.assistantId;
+          setMessages((prev) =>
+            prev.some((m) => m.id === liveId)
+              ? prev
+              : [
+                  ...prev,
+                  { id: liveId, role: "assistant", content: "", citations: [] },
+                ]
+          );
+          try {
+            const runRes = await fetch(
+              `/api/ai/chat?runId=${encodeURIComponent(firstRun.runId)}`,
+              { signal: ctrl.signal }
+            );
+            if (runRes.ok && runRes.body) {
+              const reader = runRes.body.getReader();
+              const decoder = new TextDecoder();
+              const acc = createStreamAccumulator(liveId, []);
+              let buf = "";
+              const flushReconnect = () => {
+                rafIdRef.current = null;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === liveId
+                      ? {
+                          ...m,
+                          content: acc.content,
+                          citations: acc.citations,
+                          parts: buildAccumulatorParts(acc),
+                          meta: { ...acc.meta },
+                        }
+                      : m
+                  )
+                );
+              };
+              const handleLine = (line: string) => {
+                const clean = line.trim();
+                if (!clean) return;
+                try {
+                  const ev = JSON.parse(clean) as ChatStreamEvent;
+                  applyStreamEvent(acc, ev, {
+                    onViewerNavigate: onNavigate,
+                    onUiAction: (action) => onUiActionRef.current?.(action),
+                  });
+                } catch {
+                  // ignore malformed line
+                }
+              };
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split("\n");
+                buf = lines.pop() ?? "";
+                for (const l of lines) handleLine(l);
+                if (rafIdRef.current === null) {
+                  rafIdRef.current = requestAnimationFrame(flushReconnect);
+                }
+              }
+              if (buf.trim()) handleLine(buf);
+              if (rafIdRef.current !== null) {
+                cancelAnimationFrame(rafIdRef.current);
+                rafIdRef.current = null;
+              }
+              flushReconnect();
+              if (acc.error) setErrorMsg(acc.error);
+            }
+            if (activeSessionIdRef.current === targetSessionId && !cancelled) {
+              const finalRes = await fetch(
+                `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`
+              );
+              const finalData = finalRes.ok ? await finalRes.json() : null;
+              if (
+                finalData?.messages &&
+                activeSessionIdRef.current === targetSessionId
+              ) {
+                setMessages(finalData.messages);
+              }
+            }
+          } catch (err) {
+            if ((err as Error)?.name !== "AbortError") {
+              // ignore transient reconnect error
+            }
+          } finally {
+            if (abortControllerRef.current === ctrl) {
+              abortControllerRef.current = null;
+              isStreamingRef.current = false;
+              setStreaming(false);
+            }
+          }
+        }
       })
       .catch(() => {
         if (
@@ -288,6 +461,8 @@ export function useChatSession({
           activeSessionIdRef.current === targetSessionId &&
           !isStreamingRef.current
         ) {
+          loadedSessionIdRef.current = targetSessionId;
+          setSessionLoadedNonce((n) => n + 1);
           setErrorMsg(
             localeRef.current === "vi"
               ? "Không tải được tin nhắn của cuộc trò chuyện này. Hãy thử lại."
@@ -298,7 +473,7 @@ export function useChatSession({
     return () => {
       cancelled = true;
     };
-  }, [activeSessionId]);
+  }, [activeSessionId, onNavigate]);
 
   const fetchFollowups = useCallback(
     async (
@@ -345,6 +520,11 @@ export function useChatSession({
     const stoppedSessionId = activeSessionIdRef.current;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    if (stoppedSessionId) {
+      fetch(`/api/ai/chat?sessionId=${encodeURIComponent(stoppedSessionId)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
@@ -374,8 +554,12 @@ export function useChatSession({
     // The aborted request may have persisted a partial assistant message under
     // its real ID. Re-read once the server has flushed the abort so approval
     // cards and edit/regenerate use durable IDs.
+    if (stopReconcileTimerRef.current) {
+      clearTimeout(stopReconcileTimerRef.current);
+    }
     if (stoppedSessionId) {
-      setTimeout(() => {
+      stopReconcileTimerRef.current = setTimeout(() => {
+        stopReconcileTimerRef.current = null;
         if (
           activeSessionIdRef.current !== stoppedSessionId ||
           isStreamingRef.current ||
@@ -408,29 +592,37 @@ export function useChatSession({
         overrideImage?: string | null;
         overrideUnit?: number;
         regenerate?: boolean;
+        regenerateMessageId?: string;
+        overrideProviderId?: string;
         editMessageId?: string;
         onStreamChunk?: () => void;
       }
     ) => {
+      const isEditTurn = Boolean(opts?.editMessageId);
+      const isRegenerateTurn = Boolean(opts?.regenerate || opts?.regenerateMessageId);
+      const isNormalTurn = !isEditTurn && !isRegenerateTurn;
+
       const useImage =
         opts?.overrideImage !== undefined
           ? opts.overrideImage
-          : opts?.regenerate
-            ? null
-            : attachedImage;
+          : isNormalTurn
+            ? attachedImage
+            : null;
 
-      const useAttachments = opts?.regenerate || opts?.editMessageId ? [] : attachments;
-      const slashParsed =
-        !opts?.regenerate && !opts?.editMessageId
-          ? matchSlashCommand(textToSend)
-          : null;
+      const useAttachments = isNormalTurn ? attachments : [];
+      const usePinnedContexts = isNormalTurn ? pinnedContexts : [];
+      const slashParsed = isNormalTurn ? matchSlashCommand(textToSend) : null;
       const expandedText = slashParsed
         ? slashParsed.cmd.buildPrompt(slashParsed.arg, locale, currentUnit)
         : textToSend;
 
+      // Resolve live visual page snapshot (explicitly captured or autoPageVision)
+      let effectivePageSnapshot = isNormalTurn ? pageSnapshot : null;
+      const effectiveSnapshotUnit = isNormalTurn ? pageSnapshotUnit : null;
+
       const trimmed =
         expandedText.trim() ||
-        (useImage || useAttachments.length > 0
+        (useImage || useAttachments.length > 0 || effectivePageSnapshot
           ? locale === "vi"
             ? "Hãy phân tích và giải thích tệp/hình ảnh đính kèm này theo ngữ cảnh tài liệu."
             : "Analyze and explain the attached file(s)/image in context of the document."
@@ -445,9 +637,11 @@ export function useChatSession({
       const useSelection =
         opts?.overrideSelection !== undefined
           ? opts.overrideSelection
-          : opts?.regenerate
+          : isRegenerateTurn
             ? lastUserSelectionRef.current
-            : attachedSelection;
+            : isEditTurn
+              ? null
+              : attachedSelection;
 
       const rawScope =
         opts?.overrideScope ?? slashParsed?.cmd.overrideScope ?? scope;
@@ -458,15 +652,16 @@ export function useChatSession({
           : rawScope;
 
       const useUnit =
-        opts?.overrideUnit ?? useSelection?.unitIndex ?? currentUnit;
+        opts?.overrideUnit ??
+        useSelection?.unitIndex ??
+        (effectivePageSnapshot ? effectiveSnapshotUnit ?? currentUnit : currentUnit);
 
-      // Resolve live visual page snapshot (explicitly captured or autoPageVision)
-      let effectivePageSnapshot = opts?.regenerate ? null : pageSnapshot;
+      const effectiveProviderId = opts?.overrideProviderId || selectedProviderId;
       const currentProv =
-        providers.find((p) => p.id === selectedProviderId) || providers[0];
+        providers.find((p) => p.id === effectiveProviderId) || providers[0];
       if (
         !effectivePageSnapshot &&
-        !opts?.regenerate &&
+        isNormalTurn &&
         (effectiveRuntimeOpts.autoPageVision ||
           slashParsed?.cmd.capturePageIfPossible) &&
         currentProv?.capabilities?.supportsVision &&
@@ -479,7 +674,7 @@ export function useChatSession({
         }
       }
 
-      if (!opts?.regenerate) {
+      if (isNormalTurn) {
         lastUserSelectionRef.current = useSelection ?? null;
       }
 
@@ -488,13 +683,19 @@ export function useChatSession({
       followupAbortRef.current?.abort();
       isStreamingRef.current = true;
       setStreaming(true);
+      setRunningSessionIds((prev) => {
+        const next = new Set(prev);
+        next.add(sessionId);
+        return next;
+      });
       const previousInput = input;
-      if (!opts?.regenerate) setInput("");
+      if (isNormalTurn) setInput("");
       const messagesSnapshot = messagesRef.current;
-      const previousAssistant =
-        opts?.regenerate &&
-        messagesRef.current.length > 0 &&
-        messagesRef.current[messagesRef.current.length - 1].role === "assistant"
+      const previousAssistant = opts?.regenerateMessageId
+        ? messagesRef.current.find((m) => m.id === opts.regenerateMessageId) ?? null
+        : opts?.regenerate &&
+            messagesRef.current.length > 0 &&
+            messagesRef.current[messagesRef.current.length - 1].role === "assistant"
           ? messagesRef.current[messagesRef.current.length - 1]
           : null;
       pendingRegeneratePrevRef.current = previousAssistant;
@@ -505,6 +706,7 @@ export function useChatSession({
 
       const tempUserId = `tmp-u-${Date.now()}`;
       const tempAssistantId = `tmp-a-${Date.now()}`;
+      let liveAssistantId = tempAssistantId;
       const tempAssistantMsg: ChatMessageItem = {
         id: tempAssistantId,
         role: "assistant",
@@ -523,6 +725,12 @@ export function useChatSession({
           const idx = prev.findIndex((m) => m.id === opts.editMessageId);
           const prefix = idx >= 0 ? prev.slice(0, idx) : prev;
           return [...prefix, tempUserMsg, tempAssistantMsg];
+        });
+      } else if (opts?.regenerateMessageId) {
+        setMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === opts.regenerateMessageId);
+          const prefix = idx >= 0 ? prev.slice(0, idx) : prev;
+          return [...prefix, tempAssistantMsg];
         });
       } else if (opts?.regenerate) {
         setMessages((prev) => {
@@ -560,19 +768,21 @@ export function useChatSession({
             selectedText: useSelection?.text,
             selectedUnitLabel: useSelection?.unitLabel,
             includeNotes,
-            regenerate: Boolean(opts?.regenerate),
+            regenerate: Boolean(opts?.regenerate || opts?.regenerateMessageId),
+            regenerateMessageId: opts?.regenerateMessageId || undefined,
             imageDataUrl: useImage || undefined,
             pageSnapshotDataUrl: effectivePageSnapshot || undefined,
-            providerId: selectedProviderId || undefined,
+            providerId: effectiveProviderId || undefined,
             locale,
             streamFormat: "events",
             runtimeOptions: effectiveRuntimeOpts,
             customSystemPrompt,
             pinnedContexts:
-              pinnedContexts.length > 0 ? pinnedContexts : undefined,
+              usePinnedContexts.length > 0 ? usePinnedContexts : undefined,
             attachments:
               useAttachments.length > 0 ? useAttachments : undefined,
             editMessageId: opts?.editMessageId || undefined,
+            studioContext: studioContextRef.current,
           }),
         });
 
@@ -626,11 +836,16 @@ export function useChatSession({
             pendingRegeneratePrevRef.current = null;
             sawStreamContent = true;
           }
+          const targetId = liveAssistantId;
+          const nextId =
+            acc.messageId && acc.messageId !== targetId ? acc.messageId : targetId;
+          liveAssistantId = nextId;
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === tempAssistantId
+              m.id === targetId
                 ? {
                     ...m,
+                    id: nextId,
                     content: snapshotText,
                     citations: snapshotCitations,
                     parts: snapshotParts,
@@ -639,7 +854,9 @@ export function useChatSession({
                 : m
             )
           );
-          opts?.onStreamChunk?.();
+          if (typeof opts?.onStreamChunk === "function") {
+            opts.onStreamChunk();
+          }
         };
 
         const processNdjsonLine = (line: string) => {
@@ -649,6 +866,7 @@ export function useChatSession({
             const ev = JSON.parse(clean) as ChatStreamEvent;
             applyStreamEvent(acc, ev, {
               onViewerNavigate: onNavigate,
+              onUiAction: (action) => onUiActionRef.current?.(action),
               onSessionTitle: (title) => {
                 setSessions((prev) =>
                   prev.map((s) =>
@@ -698,10 +916,13 @@ export function useChatSession({
         if (acc.error && !accumulated.trim() && !acc.actionCards.length) {
           throw new Error(acc.error);
         }
+        if (acc.error) {
+          setErrorMsg(acc.error);
+        }
 
         if (!accumulated.trim() && buildAccumulatorParts(acc).length === 0) {
           setMessages((prev) => {
-            const cleaned = prev.filter((m) => m.id !== tempAssistantId);
+            const cleaned = prev.filter((m) => m.id !== liveAssistantId);
             if (
               opts?.regenerate &&
               previousAssistant &&
@@ -717,20 +938,26 @@ export function useChatSession({
               : "AI returned an empty response (check API key, quota, or model configuration)."
           );
         } else {
-          if (acc.messageId !== tempAssistantId) {
-            setMessages((prev) => prev.map((m) =>
-              m.id === tempAssistantId ? { ...m, id: acc.messageId } : m
-            ));
+          if (acc.messageId && liveAssistantId !== acc.messageId) {
+            const prevLive = liveAssistantId;
+            liveAssistantId = acc.messageId;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === prevLive ? { ...m, id: acc.messageId } : m
+              )
+            );
           }
-          // Clear attached selection, image, attachments, page snapshot & pins cleanly
-          setAttachedSelection(null);
-          setAttachedImage(null);
-          setAttachments([]);
-          setPageSnapshot(null);
-          setPinnedContexts([]);
-          setScope((prev) =>
-            prev === "selection" ? lastNonSelectionScopeRef.current : prev
-          );
+          // Only clear composer context for normal sends (not edit/regenerate)
+          if (isNormalTurn) {
+            setAttachedSelection(null);
+            setAttachedImage(null);
+            setAttachments([]);
+            setPageSnapshot(null);
+            setPageSnapshotUnit(null);
+            setScope((prev) =>
+              prev === "selection" ? lastNonSelectionScopeRef.current : prev
+            );
+          }
           // Always reconcile real message IDs, stored parts, and branch sibling
           // metadata before re-enabling the action buttons/composer.
           try {
@@ -761,7 +988,10 @@ export function useChatSession({
         } else {
           setMessages((prev) => {
             const cleaned = prev.filter(
-              (m) => m.id !== tempAssistantId && m.id !== tempUserId
+              (m) =>
+                m.id !== liveAssistantId &&
+                m.id !== tempAssistantId &&
+                m.id !== tempUserId
             );
             // A failed regenerate must put the previous assistant reply back.
             if (
@@ -774,10 +1004,9 @@ export function useChatSession({
             return cleaned;
           });
         }
-        if (!opts?.regenerate && !previousInput) {
-          setInput(trimmed);
-        } else if (!opts?.regenerate) {
-          setInput(previousInput);
+        if (isNormalTurn) {
+          if (!previousInput) setInput(trimmed);
+          else setInput(previousInput);
         }
       } finally {
         // A stopped request may already have been replaced by a new send.
@@ -788,6 +1017,12 @@ export function useChatSession({
           isStreamingRef.current = false;
           setStreaming(false);
         }
+        setRunningSessionIds((prev) => {
+          if (!prev.has(sessionId)) return prev;
+          const next = new Set(prev);
+          next.delete(sessionId);
+          return next;
+        });
       }
     },
     [
@@ -804,6 +1039,7 @@ export function useChatSession({
       onCaptureCurrentPage,
       onNavigate,
       pageSnapshot,
+      pageSnapshotUnit,
       pinnedContexts,
       providers,
       runtimeOptions,
@@ -822,6 +1058,8 @@ export function useChatSession({
         overrideImage?: string | null;
         overrideUnit?: number;
         regenerate?: boolean;
+        regenerateMessageId?: string;
+        overrideProviderId?: string;
         editMessageId?: string;
         onStreamChunk?: () => void;
       }
@@ -851,7 +1089,13 @@ export function useChatSession({
     if (!pendingTrigger || pendingTrigger.nonce === lastTriggerNonce.current) {
       return;
     }
-    if (!activeSessionId || streaming) return;
+    if (
+      !activeSessionId ||
+      streaming ||
+      loadedSessionIdRef.current !== activeSessionId
+    ) {
+      return;
+    }
 
     lastTriggerNonce.current = pendingTrigger.nonce;
     onConsumeTrigger?.();
@@ -885,6 +1129,7 @@ export function useChatSession({
   }, [
     pendingTrigger,
     activeSessionId,
+    sessionLoadedNonce,
     streaming,
     currentUnit,
     onConsumeTrigger,
@@ -1046,102 +1291,88 @@ export function useChatSession({
     }
   }, [activeSessionId, cancelPendingAsync, resetComposerContext]);
 
-  const handleRegenerateLast = useCallback((onStreamChunk?: () => void) => {
-    const lastUser = [...messages].reverse().find((m) => m.role === "user");
-    if (!lastUser) return;
-    void sendMessage(lastUser.content, { regenerate: true, onStreamChunk });
-  }, [messages, sendMessage]);
-
-  const handleUpdateRuntimeOptions = useCallback(
-    (patch: Partial<ChatRuntimeOptions>) => {
-      setRuntimeOptions((prev) => {
-        const next = { ...prev, ...patch };
-        const sid = activeSessionIdRef.current;
-        if (sid) {
-          setSessions((list) =>
-            list.map((s) => (s.id === sid ? { ...s, settings: next } : s))
-          );
-          fetch("/api/ai/sessions", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sessionId: sid, settings: next }),
-          }).catch(() => {});
-        }
-        return next;
+  const handleRegenerateMessage = useCallback(
+    (
+      messageId?: string,
+      overrideProviderId?: string,
+      onStreamChunk?: () => void
+    ) => {
+      const list = messagesRef.current;
+      if (messageId) {
+        const idx = list.findIndex((m) => m.id === messageId);
+        const precedingUser =
+          idx > 0
+            ? [...list.slice(0, idx)].reverse().find((m) => m.role === "user")
+            : [...list].reverse().find((m) => m.role === "user");
+        if (!precedingUser) return;
+        const isLatestAssistant =
+          idx ===
+          list.reduce((acc, m, i) => (m.role === "assistant" ? i : acc), -1);
+        void sendMessage(precedingUser.content, {
+          regenerate: true,
+          regenerateMessageId: isLatestAssistant ? undefined : messageId,
+          overrideProviderId,
+          onStreamChunk,
+        });
+        return;
+      }
+      const lastUser = [...list].reverse().find((m) => m.role === "user");
+      if (!lastUser) return;
+      void sendMessage(lastUser.content, {
+        regenerate: true,
+        overrideProviderId,
+        onStreamChunk,
       });
     },
-    []
+    [sendMessage]
   );
 
-  const customPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
+  const handleRegenerateLast = useCallback(
+    (onStreamChunk?: () => void) => {
+      handleRegenerateMessage(undefined, undefined, onStreamChunk);
+    },
+    [handleRegenerateMessage]
   );
-  const handleUpdateCustomSystemPrompt = useCallback((value: string) => {
-    setCustomSystemPrompt(value);
-    const sid = activeSessionIdRef.current;
-    if (!sid) return;
-    setSessions((list) =>
-      list.map((s) =>
-        s.id === sid ? { ...s, customSystemPrompt: value } : s
-      )
-    );
-    if (customPromptTimerRef.current) {
-      clearTimeout(customPromptTimerRef.current);
-    }
-    customPromptTimerRef.current = setTimeout(() => {
-      fetch("/api/ai/sessions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: sid, customSystemPrompt: value }),
-      }).catch(() => {});
-    }, 500);
-  }, []);
 
-  const handleUploadAttachments = useCallback(async (files: File[]) => {
-    if (files.length === 0) return;
-    const remainingSlots = Math.max(0, 5 - attachments.length);
-    if (remainingSlots === 0) return;
-    const uploadEpoch = uploadEpochRef.current;
-    uploadCountRef.current += 1;
-    setUploadingAttachments(true);
-    setErrorMsg(null);
-    const uploaded: ChatAttachmentItem[] = [];
-    let uploadError: string | null = null;
-    try {
-      for (const file of files.slice(0, remainingSlots)) {
-        try {
-          const fd = new FormData();
-          fd.append("file", file);
-          const res = await fetch("/api/ai/chat/attachments", {
-            method: "POST",
-            body: fd,
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data.error || `Upload failed (${res.status})`);
-          }
-          if (data.attachment) uploaded.push(data.attachment);
-        } catch (err) {
-          uploadError =
-            err instanceof Error ? err.message : "Failed to upload attachment";
-          break;
-        }
-      }
-    } finally {
-      if (uploadEpoch === uploadEpochRef.current) {
-        if (uploaded.length > 0) {
-          setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
-        }
-        if (uploadError) setErrorMsg(uploadError);
-        uploadCountRef.current = Math.max(0, uploadCountRef.current - 1);
-        if (uploadCountRef.current === 0) setUploadingAttachments(false);
-      }
-    }
-  }, [attachments.length]);
-
-  const removeAttachment = useCallback((id: string) => {
-    setAttachments((prev) => prev.filter((a) => a.id !== id));
-  }, []);
+  const {
+    handleTogglePinSession,
+    handleUpdateRuntimeOptions,
+    handleUpdateCustomSystemPrompt,
+    handleUploadAttachments,
+    removeAttachment,
+    handleSwitchBranch,
+    handleCaptureCurrentPage,
+    addPinnedContext,
+    removePinnedContext,
+    clearAllPinnedContexts,
+  } = useChatExtrasActions({
+    currentUnit,
+    attachments,
+    capturingPage,
+    onCaptureCurrentPage,
+    activeSessionIdRef,
+    runtimeOptionsRef,
+    runtimePatchTimerRef,
+    customPromptTimerRef,
+    uploadEpochRef,
+    uploadCountRef,
+    isStreamingRef,
+    branchSwitchRef,
+    followupAbortRef,
+    lastUserSelectionRef,
+    setSessions,
+    setRuntimeOptions,
+    setCustomSystemPrompt,
+    setAttachments,
+    setUploadingAttachments,
+    setErrorMsg,
+    setFollowups,
+    setMessages,
+    setCapturingPage,
+    setPageSnapshot,
+    setPageSnapshotUnit,
+    setPinnedContexts,
+  });
 
   const handleEditMessage = useCallback(
     (messageId: string, nextContent: string) => {
@@ -1150,67 +1381,6 @@ export function useChatSession({
     },
     [sendMessage]
   );
-
-  const handleSwitchBranch = useCallback(async (targetMessageId: string) => {
-    const sid = activeSessionIdRef.current;
-    if (!sid || isStreamingRef.current || branchSwitchRef.current) return;
-    branchSwitchRef.current = true;
-    followupAbortRef.current?.abort();
-    setFollowups([]);
-    try {
-      const res = await fetch("/api/ai/sessions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: sid,
-          activeBranchMessageId: targetMessageId,
-        }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (
-        Array.isArray(data.messages) &&
-        activeSessionIdRef.current === sid &&
-        !isStreamingRef.current
-      ) {
-        setMessages(data.messages);
-        lastUserSelectionRef.current = null;
-      }
-    } catch {
-      // ignore
-    } finally {
-      branchSwitchRef.current = false;
-    }
-  }, []);
-
-  const handleCaptureCurrentPage = useCallback(async () => {
-    if (!onCaptureCurrentPage || capturingPage) return;
-    const captureEpoch = uploadEpochRef.current;
-    const sessionIdAtStart = activeSessionIdRef.current;
-    setCapturingPage(true);
-    try {
-      const dataUrl = await onCaptureCurrentPage();
-      if (
-        dataUrl &&
-        captureEpoch === uploadEpochRef.current &&
-        activeSessionIdRef.current === sessionIdAtStart
-      ) {
-        setPageSnapshot(dataUrl);
-      }
-    } finally {
-      setCapturingPage(false);
-    }
-  }, [capturingPage, onCaptureCurrentPage]);
-
-  const addPinnedContext = useCallback((item: PinnedContextItem) => {
-    setPinnedContexts((prev) =>
-      prev.some((p) => p.id === item.id) ? prev : [...prev.slice(0, 9), item]
-    );
-  }, []);
-
-  const removePinnedContext = useCallback((id: string) => {
-    setPinnedContexts((prev) => prev.filter((p) => p.id !== id));
-  }, []);
 
   const activeProvider =
     providers.find((p) => p.id === selectedProviderId) || providers[0] || null;
@@ -1248,11 +1418,16 @@ export function useChatSession({
     handleSwitchBranch,
     pageSnapshot,
     setPageSnapshot,
+    pageSnapshotUnit,
+    setPageSnapshotUnit,
     capturingPage,
     handleCaptureCurrentPage,
     pinnedContexts,
     addPinnedContext,
     removePinnedContext,
+    clearAllPinnedContexts,
+    runningSessionIds,
+    handleTogglePinSession,
     input,
     setInput,
     streaming,
@@ -1268,5 +1443,6 @@ export function useChatSession({
     handleSaveRename,
     handleDeleteSession,
     handleRegenerateLast,
+    handleRegenerateMessage,
   };
 }

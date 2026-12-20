@@ -2,6 +2,12 @@ import fs from "fs";
 import path from "path";
 import { getDb, getSqlite, getUploadsDir, schema } from "@/db";
 import { createId } from "@/lib/utils";
+import {
+  detectFormatByFileName,
+  documentAdapterRegistry,
+  documentFormatRegistry,
+  type DocumentFormatDescriptor,
+} from "@/core";
 import { getActiveEmbeddingProvider } from "@/lib/ai/provider-factory";
 import { reindexDocumentEmbeddings } from "@/lib/ai/retrieval";
 import { pdfAdapter } from "./pdf";
@@ -27,29 +33,109 @@ const ADAPTER_REGISTRY: Record<SupportedFileType, DocumentAdapter> = {
   pptx: pptxAdapter,
 };
 
-export function detectFileType(fileName: string): SupportedFileType | null {
-  const ext = path.extname(fileName).toLowerCase().replace(".", "");
-  switch (ext) {
-    case "pdf":
-      return "pdf";
-    case "md":
-    case "markdown":
-    case "mdx":
-      return "md";
-    case "txt":
-      return "txt";
-    case "docx":
-      return "docx";
-    case "epub":
-      return "epub";
-    case "html":
-    case "htm":
-      return "html";
-    case "pptx":
-      return "pptx";
-    default:
-      return null;
+const BUILTIN_FORMAT_DESCRIPTORS: readonly DocumentFormatDescriptor[] = [
+  {
+    id: "pdf",
+    extensions: ["pdf"],
+    mimeTypes: ["application/pdf"],
+    label: "PDF",
+    unitLabelVi: "Trang",
+    unitLabelEn: "Page",
+    supportsVision: true,
+    supportsToc: true,
+    viewerId: "pdf",
+  },
+  {
+    id: "md",
+    extensions: ["md", "markdown", "mdx"],
+    mimeTypes: ["text/markdown", "text/plain"],
+    label: "Markdown",
+    unitLabelVi: "Mục",
+    unitLabelEn: "Section",
+    supportsToc: true,
+    viewerId: "markdown",
+  },
+  {
+    id: "txt",
+    extensions: ["txt"],
+    mimeTypes: ["text/plain"],
+    label: "Plain Text",
+    unitLabelVi: "Mục",
+    unitLabelEn: "Section",
+    supportsToc: true,
+    viewerId: "markdown",
+  },
+  {
+    id: "docx",
+    extensions: ["docx"],
+    mimeTypes: [
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ],
+    label: "Word (DOCX)",
+    unitLabelVi: "Mục",
+    unitLabelEn: "Section",
+    supportsToc: true,
+    viewerId: "html",
+  },
+  {
+    id: "epub",
+    extensions: ["epub"],
+    mimeTypes: ["application/epub+zip"],
+    label: "EPUB",
+    unitLabelVi: "Chương",
+    unitLabelEn: "Chapter",
+    supportsToc: true,
+    viewerId: "epub",
+  },
+  {
+    id: "html",
+    extensions: ["html", "htm"],
+    mimeTypes: ["text/html"],
+    label: "HTML",
+    unitLabelVi: "Mục",
+    unitLabelEn: "Section",
+    supportsToc: true,
+    viewerId: "html",
+  },
+  {
+    id: "pptx",
+    extensions: ["pptx"],
+    mimeTypes: [
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ],
+    label: "PowerPoint (PPTX)",
+    unitLabelVi: "Slide",
+    unitLabelEn: "Slide",
+    supportsToc: true,
+    viewerId: "pptx",
+  },
+];
+
+// Register built-in document formats and adapters into src/core/documents (idempotent).
+for (const desc of BUILTIN_FORMAT_DESCRIPTORS) {
+  if (!documentFormatRegistry.has(desc.id)) {
+    documentFormatRegistry.register(desc);
   }
+}
+
+for (const [type, adapter] of Object.entries(ADAPTER_REGISTRY) as Array<
+  [SupportedFileType, DocumentAdapter]
+>) {
+  const id = `adapter.${type}`;
+  if (!documentAdapterRegistry.has(id)) {
+    documentAdapterRegistry.register({
+      id,
+      supportedTypes: [type],
+      parse: (buffer, fileName, sourceUrl) =>
+        adapter.parse(buffer, fileName, sourceUrl),
+    });
+  }
+}
+
+export function detectFileType(fileName: string): SupportedFileType | null {
+  const hit = detectFormatByFileName(fileName);
+  if (!hit) return null;
+  return hit.id in ADAPTER_REGISTRY ? (hit.id as SupportedFileType) : null;
 }
 
 export async function parseDocumentBuffer(

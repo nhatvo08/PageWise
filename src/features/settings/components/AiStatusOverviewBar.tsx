@@ -2,11 +2,23 @@
 
 import { Database, Eye, MessageSquare, Zap } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import {
+  getProviderModelForRole,
+  type ProviderModelRole,
+} from "@/lib/ai/provider-models";
 import type { ProviderRow } from "../types";
 
 interface AiStatusOverviewBarProps {
   providers: ProviderRow[];
   onSelectAiTab: () => void;
+}
+
+function roleModel(p: ProviderRow, role: ProviderModelRole): string {
+  return getProviderModelForRole(
+    p.models,
+    role,
+    role === "embedding" ? p.embeddingModel : p.model
+  );
 }
 
 export function AiStatusOverviewBar({
@@ -39,7 +51,9 @@ export function AiStatusOverviewBar({
       key: "chat",
       icon: MessageSquare,
       label: t("roleChat"),
-      value: chatProvider ? chatProvider.model : t("roleUnconfigured"),
+      value: chatProvider
+        ? roleModel(chatProvider, "chat")
+        : t("roleUnconfigured"),
       sub: chatProvider ? chatProvider.name : undefined,
       active: Boolean(chatProvider),
       fallback: false,
@@ -48,7 +62,9 @@ export function AiStatusOverviewBar({
       key: "fast",
       icon: Zap,
       label: t("roleFast"),
-      value: fastProvider ? fastProvider.model : t("roleUnconfigured"),
+      value: fastProvider
+        ? roleModel(fastProvider, "fast")
+        : t("roleUnconfigured"),
       sub: isFastFallback
         ? t("roleFallbackChat")
         : fastProvider
@@ -61,7 +77,9 @@ export function AiStatusOverviewBar({
       key: "vision",
       icon: Eye,
       label: t("roleVision"),
-      value: visionProvider ? visionProvider.model : t("roleUnconfigured"),
+      value: visionProvider
+        ? roleModel(visionProvider, "vision")
+        : t("roleUnconfigured"),
       sub: isVisionFallback
         ? t("roleFallbackChat")
         : visionProvider
@@ -74,7 +92,9 @@ export function AiStatusOverviewBar({
       key: "embed",
       icon: Database,
       label: t("roleEmbedding"),
-      value: embedProvider ? embedProvider.embeddingModel : t("roleUnconfigured"),
+      value: embedProvider
+        ? roleModel(embedProvider, "embedding")
+        : t("roleUnconfigured"),
       sub: embedProvider ? embedProvider.name : "FTS5",
       active: Boolean(embedProvider),
       fallback: false,

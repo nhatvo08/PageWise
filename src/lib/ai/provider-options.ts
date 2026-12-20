@@ -1,232 +1,48 @@
-import { z } from "zod";
-import type { generateText } from "ai";
+import {
+  AI_PARAM_LIMITS,
+  DEFAULT_PROVIDER_OPTIONS,
+  normalizeProviderOptions,
+  parseProviderOptionsJson,
+  sanitizeCustomBody,
+  sanitizeCustomHeaders,
+  sanitizeCustomQueryParams,
+  serializeProviderOptions,
+  aiProviderOptionsSchema,
+  aiProviderOptionsPatchSchema,
+  MAX_CUSTOM_BODY_BYTES,
+  MAX_CUSTOM_BODY_KEYS,
+  MAX_CUSTOM_QUERY_PARAMS,
+  type AiProviderOptions,
+  type AiSdkProviderOptions,
+  type CapabilityOverride,
+  type OpenAiApiMode,
+  type ReasoningEffortOption,
+} from "./provider-options-schema";
 
-export type ReasoningEffortOption =
-  | "auto"
-  | "none"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high";
-
-export type CapabilityOverride = "auto" | "enabled" | "disabled";
-export type OpenAiApiMode = "auto" | "chat" | "responses";
-
-export type AiSdkProviderOptions = NonNullable<
-  Parameters<typeof generateText>[0]["providerOptions"]
->;
-
-const FORBIDDEN_HEADER_NAMES = new Set([
-  "host",
-  "content-length",
-  "transfer-encoding",
-  "connection",
-  "keep-alive",
-  "upgrade",
-  "proxy-connection",
-  "te",
-  "trailer",
-]);
-
-const HEADER_NAME_REGEX = /^[A-Za-z0-9-]+$/;
-
-export const AI_PARAM_LIMITS = {
-  MIN_MAX_TOKENS: 128,
-  MAX_MAX_TOKENS: 2_000_000,
-  MIN_THINKING_BUDGET: 0,
-  MAX_THINKING_BUDGET: 2_000_000,
-  MIN_CONTEXT_WINDOW: 1_024,
-  MAX_CONTEXT_WINDOW: 2_000_000,
-} as const;
-
-export const aiProviderOptionsSchema = z.object({
-  topP: z.number().min(0).max(1).nullable().optional().default(null),
-  frequencyPenalty: z
-    .number()
-    .min(-2)
-    .max(2)
-    .nullable()
-    .optional()
-    .default(null),
-  presencePenalty: z
-    .number()
-    .min(-2)
-    .max(2)
-    .nullable()
-    .optional()
-    .default(null),
-  seed: z.number().int().min(0).max(2147483647).nullable().optional().default(null),
-  reasoningEffort: z
-    .enum(["auto", "none", "minimal", "low", "medium", "high"])
-    .optional()
-    .default("auto"),
-  thinkingBudget: z
-    .number()
-    .int()
-    .min(AI_PARAM_LIMITS.MIN_THINKING_BUDGET)
-    .max(AI_PARAM_LIMITS.MAX_THINKING_BUDGET)
-    .nullable()
-    .optional()
-    .default(null),
-  supportsVisionOverride: z
-    .enum(["auto", "enabled", "disabled"])
-    .optional()
-    .default("auto"),
-  supportsStructuredOutputOverride: z
-    .enum(["auto", "enabled", "disabled"])
-    .optional()
-    .default("auto"),
-  isReasoningModelOverride: z
-    .enum(["auto", "enabled", "disabled"])
-    .optional()
-    .default("auto"),
-  contextWindow: z
-    .number()
-    .int()
-    .min(1024)
-    .max(2_000_000)
-    .nullable()
-    .optional()
-    .default(null),
-  timeoutMs: z
-    .number()
-    .int()
-    .min(5_000)
-    .max(300_000)
-    .nullable()
-    .optional()
-    .default(null),
-  customHeaders: z
-    .record(z.string(), z.string())
-    .optional()
-    .default({}),
-  openaiApiMode: z
-    .enum(["auto", "chat", "responses"])
-    .optional()
-    .default("auto"),
-  systemPromptPrefix: z.string().max(2000).optional().default(""),
-});
-
-/**
- * Patch schema for partial provider option updates.
- * In Zod v4, `schema.partial()` still applies `.default(...)` values to omitted
- * keys, which would wipe previously saved options on partial updates.
- */
-export const aiProviderOptionsPatchSchema = z.object({
-  topP: z.number().min(0).max(1).nullable().optional(),
-  frequencyPenalty: z.number().min(-2).max(2).nullable().optional(),
-  presencePenalty: z.number().min(-2).max(2).nullable().optional(),
-  seed: z.number().int().min(0).max(2147483647).nullable().optional(),
-  reasoningEffort: z
-    .enum(["auto", "none", "minimal", "low", "medium", "high"])
-    .optional(),
-  thinkingBudget: z
-    .number()
-    .int()
-    .min(AI_PARAM_LIMITS.MIN_THINKING_BUDGET)
-    .max(AI_PARAM_LIMITS.MAX_THINKING_BUDGET)
-    .nullable()
-    .optional(),
-  supportsVisionOverride: z.enum(["auto", "enabled", "disabled"]).optional(),
-  supportsStructuredOutputOverride: z
-    .enum(["auto", "enabled", "disabled"])
-    .optional(),
-  isReasoningModelOverride: z.enum(["auto", "enabled", "disabled"]).optional(),
-  contextWindow: z
-    .number()
-    .int()
-    .min(1024)
-    .max(2_000_000)
-    .nullable()
-    .optional(),
-  timeoutMs: z.number().int().min(5_000).max(300_000).nullable().optional(),
-  customHeaders: z.record(z.string(), z.string()).optional(),
-  openaiApiMode: z.enum(["auto", "chat", "responses"]).optional(),
-  systemPromptPrefix: z.string().max(2000).optional(),
-});
-
-export type AiProviderOptions = z.infer<typeof aiProviderOptionsSchema>;
-
-export const DEFAULT_PROVIDER_OPTIONS: AiProviderOptions = {
-  topP: null,
-  frequencyPenalty: null,
-  presencePenalty: null,
-  seed: null,
-  reasoningEffort: "auto",
-  thinkingBudget: null,
-  supportsVisionOverride: "auto",
-  supportsStructuredOutputOverride: "auto",
-  isReasoningModelOverride: "auto",
-  contextWindow: null,
-  timeoutMs: null,
-  customHeaders: {},
-  openaiApiMode: "auto",
-  systemPromptPrefix: "",
+export {
+  AI_PARAM_LIMITS,
+  DEFAULT_PROVIDER_OPTIONS,
+  normalizeProviderOptions,
+  parseProviderOptionsJson,
+  sanitizeCustomBody,
+  sanitizeCustomHeaders,
+  sanitizeCustomQueryParams,
+  serializeProviderOptions,
+  aiProviderOptionsSchema,
+  aiProviderOptionsPatchSchema,
+  MAX_CUSTOM_BODY_BYTES,
+  MAX_CUSTOM_BODY_KEYS,
+  MAX_CUSTOM_QUERY_PARAMS,
+  type AiProviderOptions,
+  type AiSdkProviderOptions,
+  type CapabilityOverride,
+  type OpenAiApiMode,
+  type ReasoningEffortOption,
 };
-
-export function sanitizeCustomHeaders(
-  headers?: Record<string, string> | null
-): Record<string, string> {
-  if (!headers || typeof headers !== "object") return {};
-  const sanitized: Record<string, string> = {};
-  let count = 0;
-
-  for (const [rawKey, rawValue] of Object.entries(headers)) {
-    if (count >= 10) break;
-    const key = rawKey.trim();
-    const value = String(rawValue ?? "")
-      .replace(/[\r\n]/g, "")
-      .trim()
-      .slice(0, 500);
-    if (!key || !value || /[^\t\x20-\x7e\x80-\xff]/.test(value)) continue;
-    if (key.length > 64 || !HEADER_NAME_REGEX.test(key)) continue;
-    if (FORBIDDEN_HEADER_NAMES.has(key.toLowerCase())) continue;
-    sanitized[key] = value;
-    count++;
-  }
-
-  return sanitized;
-}
-
-export function normalizeProviderOptions(
-  input?: Partial<AiProviderOptions> | null
-): AiProviderOptions {
-  if (!input || typeof input !== "object") {
-    return { ...DEFAULT_PROVIDER_OPTIONS, customHeaders: {} };
-  }
-  const parsed = aiProviderOptionsSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ...DEFAULT_PROVIDER_OPTIONS, customHeaders: {} };
-  }
-  return {
-    ...parsed.data,
-    customHeaders: sanitizeCustomHeaders(parsed.data.customHeaders),
-    systemPromptPrefix: parsed.data.systemPromptPrefix.trim(),
-  };
-}
-
-export function parseProviderOptionsJson(
-  rawJson?: string | null
-): AiProviderOptions {
-  if (!rawJson || !rawJson.trim()) {
-    return { ...DEFAULT_PROVIDER_OPTIONS, customHeaders: {} };
-  }
-  try {
-    const parsed = JSON.parse(rawJson) as Partial<AiProviderOptions>;
-    return normalizeProviderOptions(parsed);
-  } catch {
-    return { ...DEFAULT_PROVIDER_OPTIONS, customHeaders: {} };
-  }
-}
-
-export function serializeProviderOptions(
-  options?: Partial<AiProviderOptions> | null
-): string {
-  return JSON.stringify(normalizeProviderOptions(options));
-}
 
 export interface ProviderRuntimeOptionSource {
   name: string;
+  providerKey?: string;
   providerType: "openai-compatible" | "openai" | "google" | "anthropic";
   model: string;
   temperature: number;
@@ -240,16 +56,27 @@ export interface OpenAiApiModeInput {
   baseUrl?: string;
 }
 
-/**
- * Resolves which OpenAI-compatible text endpoint a provider talks to.
- * Custom (OpenAI-compatible) providers stay on Chat Completions unless the
- * user explicitly opts into Responses; native OpenAI keeps its historical
- * auto behavior (Responses for api.openai.com, Chat for custom base URLs).
- */
+/** Preserve an explicit endpoint suffix before normalizing the SDK base URL. */
+export function optionsForEndpoint(input: OpenAiApiModeInput): AiProviderOptions {
+  const options = normalizeProviderOptions(input.options);
+  if (options.openaiApiMode === "auto" && hasResponsesEndpoint(input)) {
+    return { ...options, openaiApiMode: "responses" };
+  }
+  return options;
+}
+
+function hasResponsesEndpoint(input: OpenAiApiModeInput): boolean {
+  return (
+    (input.providerType === "openai" || input.providerType === "openai-compatible") &&
+    /\/responses\/*$/i.test(input.baseUrl?.trim() ?? "")
+  );
+}
+
 export function resolveOpenAiApiMode(
   input: OpenAiApiModeInput
 ): "chat" | "responses" {
   const mode = input.options?.openaiApiMode ?? "auto";
+  if (mode === "auto" && hasResponsesEndpoint(input)) return "responses";
 
   if (input.providerType === "openai") {
     if (mode === "responses") return "responses";
@@ -293,6 +120,21 @@ export function getOpenAICompatibleProviderKey(name: string): string {
     .join("");
 }
 
+function mapEffortToGeminiBudget(effort: ReasoningEffortOption): number {
+  switch (effort) {
+    case "minimal":
+      return 512;
+    case "low":
+      return 2048;
+    case "medium":
+      return 8192;
+    case "high":
+      return 24576;
+    default:
+      return 4096;
+  }
+}
+
 export function buildAiSdkProviderOptions(
   cfg: ProviderRuntimeOptionSource,
   runtimeOverrides?: {
@@ -303,9 +145,13 @@ export function buildAiSdkProviderOptions(
 ): AiSdkProviderOptions | undefined {
   const opts = cfg.options ?? DEFAULT_PROVIDER_OPTIONS;
   const reasoningEffort =
-    runtimeOverrides?.reasoningEffort ?? opts.reasoningEffort;
+    runtimeOverrides?.reasoningEffort &&
+    runtimeOverrides.reasoningEffort !== "auto"
+      ? runtimeOverrides.reasoningEffort
+      : opts.reasoningEffort;
   const thinkingBudget =
-    runtimeOverrides?.thinkingBudget !== undefined
+    runtimeOverrides?.thinkingBudget !== undefined &&
+    runtimeOverrides.thinkingBudget !== null
       ? runtimeOverrides.thinkingBudget
       : opts.thinkingBudget;
   const hasEffort = reasoningEffort !== "auto";
@@ -319,14 +165,20 @@ export function buildAiSdkProviderOptions(
     }) === "responses";
 
   if (cfg.providerType === "openai" || usesOpenAiResponses) {
+    const m = cfg.model.toLowerCase();
     const isStrictReasoning = isStrictOpenAiReasoningModel(cfg.model);
+    const supportsNoneEffort = /gpt-5\.[1-9]|gpt-6/.test(m);
     if (!hasEffort && !isStrictReasoning && !usesOpenAiResponses) {
       return undefined;
     }
     const mappedEffort =
       reasoningEffort === "minimal" ? "low" : reasoningEffort;
     const openaiOpts: Record<string, string | boolean | number> = {};
-    if (hasEffort) {
+    if (
+      hasEffort &&
+      (mappedEffort !== "none" || supportsNoneEffort) &&
+      (isStrictReasoning || usesOpenAiResponses)
+    ) {
       openaiOpts.reasoningEffort = mappedEffort;
     }
     if (wantThoughts && isStrictReasoning && reasoningEffort !== "none") {
@@ -342,20 +194,26 @@ export function buildAiSdkProviderOptions(
 
   switch (cfg.providerType) {
     case "google": {
+      const m = cfg.model.toLowerCase();
+      const isGemini3OrNewer = /gemini-[3-9]/.test(m);
+      const isGemini25Pro = /gemini-2\.5-pro/.test(m);
       const isGemini25OrNewer =
-        /gemini-(2\.5|[3-9])/.test(cfg.model.toLowerCase()) ||
-        cfg.model.toLowerCase().includes("thinking");
+        /gemini-(2\.5|[3-9])/.test(m) || m.includes("thinking");
       if (reasoningEffort === "none" || thinkingBudget === 0) {
+        if (!isGemini25OrNewer) return undefined;
         return {
           google: {
-            thinkingConfig: {
-              thinkingBudget: 0,
-              includeThoughts: false,
-            },
+            thinkingConfig: isGemini25Pro
+              ? { includeThoughts: false }
+              : {
+                  thinkingBudget: 0,
+                  includeThoughts: false,
+                },
           },
         };
       }
       if (hasBudget) {
+        if (!isGemini25OrNewer) return undefined;
         return {
           google: {
             thinkingConfig: {
@@ -366,10 +224,21 @@ export function buildAiSdkProviderOptions(
         };
       }
       if (hasEffort) {
+        if (!isGemini25OrNewer) return undefined;
+        if (isGemini3OrNewer) {
+          return {
+            google: {
+              thinkingConfig: {
+                thinkingLevel: reasoningEffort,
+                ...(wantThoughts ? { includeThoughts: true } : {}),
+              },
+            },
+          };
+        }
         return {
           google: {
             thinkingConfig: {
-              thinkingLevel: reasoningEffort,
+              thinkingBudget: mapEffortToGeminiBudget(reasoningEffort),
               ...(wantThoughts ? { includeThoughts: true } : {}),
             },
           },
@@ -412,8 +281,8 @@ export function buildAiSdkProviderOptions(
     }
     case "openai-compatible":
     default: {
-      if (!hasEffort) return undefined;
-      const key = getOpenAICompatibleProviderKey(cfg.name);
+      if (!hasEffort || reasoningEffort === "none") return undefined;
+      const key = getOpenAICompatibleProviderKey(cfg.providerKey || cfg.name);
       return {
         [key]: {
           reasoningEffort:
@@ -445,15 +314,20 @@ export function buildGenerationCallParams(
 ): {
   temperature?: number;
   topP?: number;
+  topK?: number;
   frequencyPenalty?: number;
   presencePenalty?: number;
   seed?: number;
+  stopSequences?: string[];
   providerOptions?: AiSdkProviderOptions;
 } {
   const opts = cfg.options ?? DEFAULT_PROVIDER_OPTIONS;
-  const effectiveEffort = overrides?.reasoningEffort ?? opts.reasoningEffort;
+  const effectiveEffort =
+    overrides?.reasoningEffort && overrides.reasoningEffort !== "auto"
+      ? overrides.reasoningEffort
+      : opts.reasoningEffort;
   const effectiveBudget =
-    overrides?.thinkingBudget !== undefined
+    overrides?.thinkingBudget !== undefined && overrides.thinkingBudget !== null
       ? overrides.thinkingBudget
       : opts.thinkingBudget;
   const providerOptions = buildAiSdkProviderOptions(cfg, {
@@ -483,9 +357,11 @@ export function buildGenerationCallParams(
   const out: {
     temperature?: number;
     topP?: number;
+    topK?: number;
     frequencyPenalty?: number;
     presencePenalty?: number;
     seed?: number;
+    stopSequences?: string[];
     providerOptions?: AiSdkProviderOptions;
   } = {};
 
@@ -497,6 +373,9 @@ export function buildGenerationCallParams(
       : cfg.temperature;
     if (opts.topP !== null && opts.topP !== undefined) {
       out.topP = opts.topP;
+    }
+    if (opts.topK !== null && opts.topK !== undefined) {
+      out.topK = opts.topK;
     }
     if (
       cfg.providerType !== "anthropic" &&
@@ -520,6 +399,10 @@ export function buildGenerationCallParams(
     opts.seed !== undefined
   ) {
     out.seed = opts.seed;
+  }
+
+  if (Array.isArray(opts.stopSequences) && opts.stopSequences.length > 0) {
+    out.stopSequences = [...opts.stopSequences];
   }
 
   if (providerOptions) {

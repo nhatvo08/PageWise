@@ -150,11 +150,15 @@ export class DsmlTextStreamFilter {
 
       const startIndex = this.pending.indexOf(DSML_START);
       if (startIndex === -1) {
+        if (flushing) {
+          emit(this.pending);
+          this.pending = "";
+          return;
+        }
         const suffix = findPartialStartSuffix(this.pending);
         const safeLength = this.pending.length - suffix;
         if (safeLength > 0) emit(this.pending.slice(0, safeLength));
         this.pending = suffix > 0 ? this.pending.slice(safeLength) : "";
-        if (flushing) this.pending = "";
         return;
       }
 
@@ -172,8 +176,8 @@ export class DsmlTextStreamFilter {
       const tagMatch =
         /^<｜DSML｜\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(opening);
       this.pending = this.pending.slice(openEnd + 1);
-      if (!tagMatch) {
-        // Malformed marker: drop just the marker rather than leaking DSML.
+      if (!tagMatch || /\/>\s*$/.test(opening)) {
+        // Malformed marker or self-closing DSML tag: drop only this tag.
         continue;
       }
       this.closePattern = new RegExp(

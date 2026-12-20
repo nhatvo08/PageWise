@@ -34,6 +34,7 @@ export async function saveProviderApi(
     method: isEdit ? "PATCH" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      providerKey: form.providerKey,
       name: form.name,
       providerType: form.providerType,
       baseUrl: form.baseUrl,
@@ -48,6 +49,7 @@ export async function saveProviderApi(
       isDefaultEmbedding: form.isDefaultEmbedding,
       isDefaultVision: form.isDefaultVision,
       options: form.options,
+      models: form.models,
     }),
   });
   if (!res.ok) {
@@ -125,7 +127,7 @@ export async function testProviderApi(payload: {
     ok: Boolean(res.ok && data.ok),
     latencyMs: data.latencyMs,
     reply: data.reply,
-    error: data.error,
+    error: data.error || (res.ok && data.ok ? undefined : `HTTP ${res.status} · /api/settings/providers/test`),
   };
 }
 

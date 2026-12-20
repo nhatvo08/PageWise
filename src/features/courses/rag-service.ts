@@ -338,6 +338,7 @@ export async function generateCourseExam(
     model,
     repairModel,
     providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     schema: courseExamGeneratedSchema,
     expectedType: "object",
     temperature: 0.35,

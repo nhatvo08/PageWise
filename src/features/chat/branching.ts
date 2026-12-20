@@ -159,32 +159,53 @@ export function switchActiveBranch(
     throw new ApiError(404, "Target branch message not found");
   }
 
+  // Collect target and all ancestors up to root so switching into a nested
+  // branch activates every ancestor branch along the path from root.
+  const allRowsBefore = db
+    .select()
+    .from(schema.chatMessages)
+    .where(eq(schema.chatMessages.sessionId, sessionId))
+    .all();
+  const byId = new Map(allRowsBefore.map((r) => [r.id, r]));
+  const pathToActivate: ChatMessageRow[] = [];
+  const seen = new Set<string>();
+  let cursor: ChatMessageRow | undefined = target;
+  while (cursor && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    pathToActivate.push(cursor);
+    cursor = cursor.parentMessageId
+      ? byId.get(cursor.parentMessageId)
+      : undefined;
+  }
+
   const tx = sqlite.transaction(() => {
-    if (target.parentMessageId === null) {
-      db.update(schema.chatMessages)
-        .set({ isActiveBranch: 0 })
-        .where(
-          and(
-            eq(schema.chatMessages.sessionId, sessionId),
-            isNull(schema.chatMessages.parentMessageId)
+    for (const node of pathToActivate) {
+      if (node.parentMessageId === null) {
+        db.update(schema.chatMessages)
+          .set({ isActiveBranch: 0 })
+          .where(
+            and(
+              eq(schema.chatMessages.sessionId, sessionId),
+              isNull(schema.chatMessages.parentMessageId)
+            )
           )
-        )
-        .run();
-    } else {
-      db.update(schema.chatMessages)
-        .set({ isActiveBranch: 0 })
-        .where(
-          and(
-            eq(schema.chatMessages.sessionId, sessionId),
-            eq(schema.chatMessages.parentMessageId, target.parentMessageId)
+          .run();
+      } else {
+        db.update(schema.chatMessages)
+          .set({ isActiveBranch: 0 })
+          .where(
+            and(
+              eq(schema.chatMessages.sessionId, sessionId),
+              eq(schema.chatMessages.parentMessageId, node.parentMessageId)
+            )
           )
-        )
+          .run();
+      }
+      db.update(schema.chatMessages)
+        .set({ isActiveBranch: 1 })
+        .where(eq(schema.chatMessages.id, node.id))
         .run();
     }
-    db.update(schema.chatMessages)
-      .set({ isActiveBranch: 1 })
-      .where(eq(schema.chatMessages.id, targetMessageId))
-      .run();
   });
   tx();
 

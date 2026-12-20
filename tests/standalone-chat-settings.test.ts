@@ -175,11 +175,23 @@ describe("Standalone Chat Settings Hub (Antigravity-style)", () => {
         proposeWrites: false,
       },
     });
-    expect(Object.keys(tools).sort()).toEqual([
+    const toolNames = Object.keys(tools).sort();
+    expect(toolNames).toEqual([
+      "get_flashcard_stats",
+      "get_study_progress_and_mastery",
+      "inspect_course_details",
+      "inspect_document_details",
       "list_courses",
+      "list_quizzes_and_attempts",
+      "read_course_studio_item",
       "read_document_excerpt",
+      "read_document_summaries",
+      "search_flashcards",
       "search_library_documents",
+      "search_other_document_exact",
     ]);
+    expect(toolNames.some((n) => n.startsWith("propose_"))).toBe(false);
+    expect(toolNames.some((n) => n.includes("note"))).toBe(false);
   });
 
   it("syncs new defaults from app_settings and supports bulk stats, export, and scoped cleanup", () => {

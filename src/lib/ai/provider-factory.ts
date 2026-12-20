@@ -7,12 +7,24 @@ import { eq, desc } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { decryptSecret } from "@/lib/crypto";
 import {
+  isOfficialOpenAiBaseUrl,
+  normalizeProviderBaseUrl,
+  resolveSdkBaseUrl,
+} from "./provider-endpoint-security";
+import {
+  getProviderModelForRole,
+  parseProviderModelsJson,
+  type ProviderModelEntry,
+  type ProviderModelRole,
+} from "./provider-models";
+import {
   getOpenAICompatibleProviderKey,
   parseProviderOptionsJson,
   resolveOpenAiApiMode,
   sanitizeCustomHeaders,
   type AiProviderOptions,
 } from "./provider-options";
+import { createProviderRequestFetch } from "./provider-request-fetch";
 import {
   createOpenAiResponsesCompatFetch,
   getCaseInsensitiveHeader,
@@ -28,7 +40,9 @@ export {
   normalizeProviderOptions,
   parseProviderOptionsJson,
   resolveOpenAiApiMode,
+  sanitizeCustomBody,
   sanitizeCustomHeaders,
+  sanitizeCustomQueryParams,
   serializeProviderOptions,
   type AiProviderOptions,
 } from "./provider-options";
@@ -41,6 +55,7 @@ export type ProviderType =
 
 export interface ResolvedProviderConfig {
   id: string;
+  providerKey?: string;
   name: string;
   providerType: ProviderType;
   baseUrl: string;
@@ -50,18 +65,11 @@ export interface ResolvedProviderConfig {
   temperature: number;
   maxTokens: number;
   options: AiProviderOptions;
+  models?: ProviderModelEntry[];
   decryptError?: boolean;
 }
 
-export function normalizeProviderBaseUrl(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, "");
-  if (!trimmed) return "";
-  return trimmed
-    .replace(/\/chat\/completions$/i, "")
-    .replace(/\/responses$/i, "")
-    .replace(/\/embeddings$/i, "")
-    .replace(/\/+$/, "");
-}
+export { normalizeProviderBaseUrl };
 
 export function clampTemperature(
   providerType: ProviderType,
@@ -90,7 +98,14 @@ export function isReasoningModel(
     m.includes("deepseek-r1") ||
     m.includes("deepseek-reasoner") ||
     m.includes("qwq") ||
-    m.includes("gemini-2.5-pro") ||
+    m.includes("qwen3") ||
+    m.includes("grok-3-mini") ||
+    /gemini-(2\.5|[3-9])/.test(m) ||
+    m.includes("claude-3-7") ||
+    m.includes("claude-3.7") ||
+    m.includes("claude-sonnet-4") ||
+    m.includes("claude-opus-4") ||
+    m.includes("claude-4") ||
     m.includes("thinking")
   );
 }
@@ -169,38 +184,55 @@ export function createLanguageModelFromConfig(
 
   const { providerType, apiKey, model, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
-  const sdkApiKey = cleanBaseUrl || process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL ? apiKey : apiKey || undefined;
+  const sdkApiKey = cleanBaseUrl
+    ? apiKey || "not-required"
+    : process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL
+      ? apiKey
+      : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
+  const requestFetch = createProviderRequestFetch(options, { providerType });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
   const openAiApiMode = resolveOpenAiApiMode({
     providerType,
     options,
-    baseUrl: cleanBaseUrl,
+    baseUrl: cfg.baseUrl,
   });
 
   switch (providerType) {
     case "google": {
+      const googleBaseUrl = resolveSdkBaseUrl("google", cleanBaseUrl);
       const google = createGoogleGenerativeAI({
         apiKey: sdkApiKey,
-        baseURL: cleanBaseUrl || undefined,
+        baseURL: googleBaseUrl || undefined,
         headers: headersOption,
+        fetch: requestFetch,
       });
       return google(model);
     }
     case "anthropic": {
+      const anthropicBaseUrl = resolveSdkBaseUrl("anthropic", cleanBaseUrl);
       const anthropic = createAnthropic({
         apiKey: sdkApiKey,
-        baseURL: cleanBaseUrl || undefined,
+        baseURL: anthropicBaseUrl || undefined,
         headers: headersOption,
+        fetch: requestFetch,
       });
       return anthropic(model);
     }
     case "openai": {
+      const usesCustomResponses =
+        openAiApiMode === "responses" && !isOfficialOpenAiBaseUrl(cleanBaseUrl);
+      const customUserAgent = usesCustomResponses
+        ? getCaseInsensitiveHeader(customHeaders, "user-agent")
+        : undefined;
       const openai = createOpenAI({
         apiKey: sdkApiKey,
         baseURL: cleanBaseUrl || undefined,
         headers: headersOption,
+        fetch: usesCustomResponses
+          ? createOpenAiResponsesCompatFetch(customUserAgent, requestFetch)
+          : requestFetch,
       });
       return openAiApiMode === "responses"
         ? openai.responses(model)
@@ -222,15 +254,19 @@ export function createLanguageModelFromConfig(
           apiKey: apiKey || "not-required",
           baseURL: compatBaseUrl,
           headers: headersOption,
-          fetch: createOpenAiResponsesCompatFetch(customUserAgent),
+          fetch: createOpenAiResponsesCompatFetch(
+            customUserAgent,
+            requestFetch
+          ),
         });
         return openai.responses(model);
       }
       const compat = createOpenAICompatible({
-        name: getOpenAICompatibleProviderKey(name),
+        name: getOpenAICompatibleProviderKey(cfg.providerKey || name),
         baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
         headers: headersOption,
+        fetch: requestFetch,
       });
       return compat.chatModel(model);
     }
@@ -243,17 +279,24 @@ export function createEmbeddingModelFromConfig(
   if (!cfg.embeddingModel || cfg.decryptError) return null;
   const { providerType, apiKey, embeddingModel, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
-  const sdkApiKey = cleanBaseUrl || process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL ? apiKey : apiKey || undefined;
+  const sdkApiKey = cleanBaseUrl
+    ? apiKey || "not-required"
+    : process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL
+      ? apiKey
+      : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
+  const requestFetch = createProviderRequestFetch(options, { providerType });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
   switch (providerType) {
     case "google": {
+      const googleBaseUrl = resolveSdkBaseUrl("google", cleanBaseUrl);
       const google = createGoogleGenerativeAI({
         apiKey: sdkApiKey,
-        baseURL: cleanBaseUrl || undefined,
+        baseURL: googleBaseUrl || undefined,
         headers: headersOption,
+        fetch: requestFetch,
       });
       return google.embeddingModel(embeddingModel);
     }
@@ -262,16 +305,18 @@ export function createEmbeddingModelFromConfig(
         apiKey: sdkApiKey,
         baseURL: cleanBaseUrl || undefined,
         headers: headersOption,
+        fetch: requestFetch,
       });
       return openai.embeddingModel(embeddingModel);
     }
     case "openai-compatible": {
       const compatBaseUrl = cleanBaseUrl || "https://api.openai.com/v1";
       const compat = createOpenAICompatible({
-        name: getOpenAICompatibleProviderKey(name),
+        name: getOpenAICompatibleProviderKey(cfg.providerKey || name),
         baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
         headers: headersOption,
+        fetch: requestFetch,
       });
       return compat.embeddingModel(embeddingModel);
     }
@@ -282,7 +327,8 @@ export function createEmbeddingModelFromConfig(
 }
 
 function rowToConfig(
-  row: typeof schema.aiProviders.$inferSelect
+  row: typeof schema.aiProviders.$inferSelect,
+  role: ProviderModelRole = "chat"
 ): ResolvedProviderConfig {
   let apiKey = "";
   let decryptError = false;
@@ -294,31 +340,57 @@ function rowToConfig(
     }
   }
   const providerType = row.providerType as ProviderType;
+  const models = parseProviderModelsJson(row.modelsJson, {
+    fallbackChatModel: row.model,
+    fallbackEmbeddingModel: row.embeddingModel,
+  });
   return {
     id: row.id,
+    providerKey: row.providerKey || undefined,
     name: row.name,
     providerType,
     baseUrl: normalizeProviderBaseUrl(row.baseUrl),
     apiKey,
-    model: row.model,
-    embeddingModel: row.embeddingModel,
+    model:
+      role === "embedding"
+        ? getProviderModelForRole(models, "chat", row.model)
+        : getProviderModelForRole(models, role, row.model),
+    embeddingModel: getProviderModelForRole(
+      models,
+      "embedding",
+      row.embeddingModel || ""
+    ),
     temperature: clampTemperature(providerType, row.temperature),
     maxTokens: row.maxTokens,
     options: parseProviderOptionsJson(row.optionsJson),
+    models,
     decryptError,
   };
+}
+
+function findProviderRow(providerIdOrKey: string) {
+  if (!providerIdOrKey) return null;
+  const db = getDb();
+  const byId = db
+    .select()
+    .from(schema.aiProviders)
+    .where(eq(schema.aiProviders.id, providerIdOrKey))
+    .get();
+  if (byId) return byId;
+  return (
+    db
+      .select()
+      .from(schema.aiProviders)
+      .where(eq(schema.aiProviders.providerKey, providerIdOrKey))
+      .get() ?? null
+  );
 }
 
 export function getProviderById(
   providerId: string
 ): ResolvedProviderConfig | null {
   if (!providerId) return null;
-  const db = getDb();
-  const row = db
-    .select()
-    .from(schema.aiProviders)
-    .where(eq(schema.aiProviders.id, providerId))
-    .get();
+  const row = findProviderRow(providerId);
   return row ? rowToConfig(row) : null;
 }
 
@@ -328,11 +400,7 @@ export function getActiveChatProvider(
   const db = getDb();
 
   if (providerId) {
-    const specific = db
-      .select()
-      .from(schema.aiProviders)
-      .where(eq(schema.aiProviders.id, providerId))
-      .get();
+    const specific = findProviderRow(providerId);
     if (specific) return rowToConfig(specific);
   }
 
@@ -362,7 +430,7 @@ export function getActiveFastProvider(
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultFast, 1))
     .get();
-  if (fast) return rowToConfig(fast);
+  if (fast) return rowToConfig(fast, "fast");
   return getActiveChatProvider(fallbackProviderId);
 }
 
@@ -372,12 +440,8 @@ export function getActiveVisionProvider(
   const db = getDb();
 
   if (providerId) {
-    const specific = db
-      .select()
-      .from(schema.aiProviders)
-      .where(eq(schema.aiProviders.id, providerId))
-      .get();
-    if (specific) return rowToConfig(specific);
+    const specific = findProviderRow(providerId);
+    if (specific) return rowToConfig(specific, "vision");
   }
 
   const vision = db
@@ -385,7 +449,7 @@ export function getActiveVisionProvider(
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultVision, 1))
     .get();
-  if (vision) return rowToConfig(vision);
+  if (vision) return rowToConfig(vision, "vision");
 
   return getActiveChatProvider();
 }
@@ -397,10 +461,10 @@ export function getActiveEmbeddingProvider(): ResolvedProviderConfig | null {
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultEmbedding, 1))
     .get();
-  if (!def || !def.embeddingModel || def.providerType === "anthropic") {
+  if (!def || def.providerType === "anthropic") {
     return null;
   }
-  const cfg = rowToConfig(def);
-  if (cfg.decryptError) return null;
+  const cfg = rowToConfig(def, "embedding");
+  if (!cfg.embeddingModel || cfg.decryptError) return null;
   return cfg;
 }

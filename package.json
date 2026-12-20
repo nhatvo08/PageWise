@@ -20,6 +20,8 @@
     "db:cloud": "node scripts/migrate-cloud.mjs",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
+    "scaffold:feature": "node scripts/scaffold.mjs feature",
+    "scaffold:tool": "node scripts/scaffold.mjs tool",
     "postinstall": "node scripts/postinstall.mjs"
   },
   "dependencies": {

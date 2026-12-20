@@ -1,3 +1,4 @@
+import { matchRegisteredSlashCommand, slashCommandRegistry } from "@/core";
 import type { ChatRuntimeOptions } from "./types";
 
 export interface SlashCommandDef {
@@ -131,16 +132,31 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
   },
 ];
 
+// Register built-in slash commands into the core plugin socket (idempotent for HMR/tests).
+for (const cmd of SLASH_COMMANDS) {
+  if (!slashCommandRegistry.has(cmd.id)) {
+    slashCommandRegistry.register({
+      id: cmd.id,
+      command: cmd.command,
+      surfaces: ["reader", "standalone"],
+      labelVi: cmd.labelVi,
+      labelEn: cmd.labelEn,
+      descVi: cmd.descVi,
+      descEn: cmd.descEn,
+      runtimePatch: cmd.runtimePatch as Record<string, unknown> | undefined,
+      overrideScope: cmd.overrideScope,
+      capturePageIfPossible: cmd.capturePageIfPossible,
+      buildPrompt: cmd.buildPrompt,
+    });
+  }
+}
+
 export function matchSlashCommand(rawInput: string): {
   cmd: SlashCommandDef;
   arg: string;
 } | null {
-  const trimmed = rawInput.trim();
-  if (!trimmed.startsWith("/")) return null;
-  const firstSpace = trimmed.indexOf(" ");
-  const token = (firstSpace >= 0 ? trimmed.slice(0, firstSpace) : trimmed).toLowerCase();
-  const arg = firstSpace >= 0 ? trimmed.slice(firstSpace + 1).trim() : "";
-  const cmd = SLASH_COMMANDS.find((c) => c.command === token);
-  if (!cmd) return null;
-  return { cmd, arg };
+  const hit = matchRegisteredSlashCommand(rawInput, "reader");
+  if (!hit) return null;
+  const builtin = SLASH_COMMANDS.find((c) => c.id === hit.cmd.id);
+  return { cmd: builtin ?? (hit.cmd as unknown as SlashCommandDef), arg: hit.arg };
 }

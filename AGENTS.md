@@ -15,6 +15,7 @@ This file defines the architectural boundaries, coding standards, and verificati
 ```text
 drizzle/                    # Versioned SQLite migrations (managed by drizzle-kit)
 src/
+├── core/                   # Client-safe plugin sockets (Map registries + contracts, NO DB/fs/features/lib)
 ├── app/                    # Next.js routes & thin API route handlers (~30-60 lines)
 │   └── api/                # Parse request (Zod) -> call feature service -> return response
 ├── contracts/              # Shared cross-domain TypeScript types & Zod contracts
@@ -53,8 +54,10 @@ src/
      - `@/features/<feature>/server` (`server.ts`) — server-only exports (`service.ts`, `prompts.ts`, schemas). Import only from API route handlers, Server Components, and backend tests.
    - Never import deep internal paths (`@/features/<feature>/components/...`, `/service`, `/hooks/...`) from outside the feature.
 2. **Keep Files Small & Single-Responsibility**:
-   - Target **< 350 lines** per component or service file. Split large UI into subcomponents + hooks before adding major new behavior.
+   - Target **< 350 lines** per component or service file (ESLint warns `max-lines` at **450** non-blank/non-comment lines). Split large UI into subcomponents + hooks before adding major new behavior.
    - Keep `src/app/api/**/route.ts` thin (~30-60 lines): validate input, call the feature's `service.ts`, and wrap with `withApiHandler`.
+   - Use **`src/core/` plugin sockets** (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) when adding AI tools, approval actions, slash commands, @mentions, context providers, document formats/viewers, studio generators, or provider/RAG hooks.
+   - Scaffold new modules cleanly with `npm run scaffold:feature -- <name>` or `npm run scaffold:tool -- <feature> <tool-name>`.
 3. **Database Changes (Single Source of Truth)**:
    - NEVER hand-edit raw `CREATE TABLE` SQL in `src/db/index.ts`.
    - Edit the appropriate file in `src/db/schema/*.ts`, then run `npm run db:generate` to generate a new timestamped migration in `drizzle/`.

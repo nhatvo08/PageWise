@@ -1,5 +1,9 @@
 import { tool, type ToolSet } from "ai";
-import { buildNoteTools } from "@/features/chat/server";
+import {
+  buildNoteTools,
+  buildStudyAgentTools,
+  buildWorkspaceBridgeTools,
+} from "@/features/chat/server";
 import { desc, eq, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -261,9 +265,121 @@ export function buildWorkspaceAgentTools(args: {
   }
   if (perms.proposeWrites) {
     filtered.propose_create_flashcards = allTools.propose_create_flashcards;
+    const defaultTargetDocId = preferredFlashcardDocumentId ?? documentId;
+    filtered.propose_create_bookmark = tool({
+      description:
+        locale === "vi"
+          ? "Đề xuất đánh dấu (Bookmark) một trang/mục trong tài liệu thư viện (cần documentId nếu phiên chưa gắn tài liệu)."
+          : "Propose bookmarking a page/unit in a library document (requires documentId if session has none).",
+      inputSchema: z.object({
+        documentId: z.string().min(1).max(160).optional(),
+        unitIndex: z.number().int().min(1),
+        title: z.string().trim().min(1).max(120),
+        note: z.string().max(400).optional().default(""),
+      }),
+      execute: async ({ documentId: reqDocId, unitIndex, title, note }) => {
+        const targetId = reqDocId ?? defaultTargetDocId;
+        if (!targetId) {
+          return {
+            ok: false,
+            error:
+              locale === "vi"
+                ? "Thiếu documentId để lưu bookmark."
+                : "Missing target documentId for bookmark.",
+          };
+        }
+        return {
+          ok: true,
+          summary:
+            locale === "vi"
+              ? `Đã soạn đề xuất bookmark Trang/Mục ${unitIndex}`
+              : `Drafted bookmark proposal for unit ${unitIndex}`,
+          __pwActionCard: {
+            kind: "create_bookmark" as const,
+            documentId: targetId,
+            unitIndex,
+            title: title.trim(),
+            note: note?.trim() || "",
+          },
+        };
+      },
+    });
+    filtered.propose_create_highlight_note = tool({
+      description:
+        locale === "vi"
+          ? "Đề xuất highlight một trích dẫn trên trang của tài liệu thư viện (cần documentId nếu phiên chưa gắn tài liệu)."
+          : "Propose highlighting an exact quote in a library document (requires documentId if session has none).",
+      inputSchema: z.object({
+        documentId: z.string().min(1).max(160).optional(),
+        unitIndex: z.number().int().min(1),
+        exactQuote: z.string().trim().min(4).max(500),
+        color: z
+          .enum(["yellow", "green", "blue", "pink", "purple"])
+          .optional()
+          .default("yellow"),
+        note: z.string().max(400).optional().default(""),
+      }),
+      execute: async ({
+        documentId: reqDocId,
+        unitIndex,
+        exactQuote,
+        color,
+        note,
+      }) => {
+        const targetId = reqDocId ?? defaultTargetDocId;
+        if (!targetId) {
+          return {
+            ok: false,
+            error:
+              locale === "vi"
+                ? "Thiếu documentId để lưu highlight."
+                : "Missing target documentId for highlight.",
+          };
+        }
+        return {
+          ok: true,
+          summary:
+            locale === "vi"
+              ? `Đã soạn đề xuất highlight tại Trang/Mục ${unitIndex}`
+              : `Drafted highlight proposal at unit ${unitIndex}`,
+          __pwActionCard: {
+            kind: "create_highlight" as const,
+            documentId: targetId,
+            unitIndex,
+            exactQuote: exactQuote.trim(),
+            color: color ?? "yellow",
+            note: note?.trim() || "",
+          },
+        };
+      },
+    });
   }
+
+  const studyTools = perms.library
+    ? buildStudyAgentTools({
+        documentId: preferredFlashcardDocumentId ?? documentId,
+        totalUnits: scopedDocument?.totalUnits,
+        locale,
+        allowWrites: perms.proposeWrites,
+      })
+    : {};
+
+  const bridgeTools = buildWorkspaceBridgeTools({
+    locale,
+    providerId,
+    currentDocumentId: preferredFlashcardDocumentId ?? documentId,
+    allowLibrary: perms.library,
+    allowCourses: perms.courses,
+    allowWrites: perms.proposeWrites,
+    allowStudioUiControl: false,
+  });
+  // Avoid duplicating search_library_documents under a second name in standalone
+  delete bridgeTools.search_workspace_library;
+
   return {
     ...filtered,
+    ...studyTools,
+    ...bridgeTools,
     ...buildNoteTools({
       locale,
       read: perms.notes,

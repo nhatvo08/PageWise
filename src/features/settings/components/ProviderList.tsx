@@ -109,6 +109,16 @@ export function ProviderList({
                   >
                     {p.providerType}
                   </span>
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[11px] font-mono"
+                    style={{
+                      backgroundColor: "var(--bg-secondary)",
+                      color: "var(--text-muted)",
+                    }}
+                    title={t("providerIdLabel")}
+                  >
+                    {p.providerKey}
+                  </span>
                   {p.isDefaultChat && (
                     <span
                       className="rounded-md px-2 py-0.5 text-[11px] font-medium"
@@ -163,6 +173,9 @@ export function ProviderList({
                   style={{ color: "var(--text-secondary)" }}
                 >
                   {p.model}
+                  {p.models && p.models.length > 1
+                    ? ` · ${p.models.length} models`
+                    : ""}
                   {p.embeddingModel ? ` · Embed: ${p.embeddingModel}` : ""}
                   {p.baseUrl ? ` · ${p.baseUrl}` : ""}
                 </div>

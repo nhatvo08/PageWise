@@ -1,12 +1,14 @@
 import fs from "fs";
 import path from "path";
 import mammoth from "mammoth";
-import { getDataDir } from "@/db";
-import { createId } from "@/lib/utils";
+import { eq, ne } from "drizzle-orm";
+import { getDataDir, getDb, schema } from "@/db";
+import { createId, safeJsonParse } from "@/lib/utils";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ChatAttachmentItem } from "./types";
 
-const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_TURN = 5;
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/;
 
 const ALLOWED_MIME_MAP: Record<
@@ -134,18 +136,24 @@ export async function buildAttachmentModelParts(
 ): Promise<ResolvedAttachmentPart[]> {
   const parts: ResolvedAttachmentPart[] = [];
 
-  for (const att of attachments.slice(0, 5)) {
+  for (const att of attachments.slice(0, MAX_ATTACHMENTS_PER_TURN)) {
     const fileName = path.posix.basename(att.url);
     const resolved = resolveChatAttachmentFile(fileName);
     if (!resolved) continue;
     const buffer = fs.readFileSync(resolved.filePath);
+    // Derive mediaType and kind strictly from the validated stored file on disk
+    // rather than trusting client-supplied metadata.
+    const verifiedMediaType = resolved.mediaType;
+    const verifiedMeta = ALLOWED_MIME_MAP[verifiedMediaType];
+    if (!verifiedMeta) continue;
+    const verifiedKind = verifiedMeta.kind;
 
-    if (att.kind === "image") {
+    if (verifiedKind === "image") {
       if (caps.supportsVision) {
         parts.push({
           type: "image",
           image: buffer,
-          mediaType: att.mediaType,
+          mediaType: verifiedMediaType,
         });
       } else {
         parts.push({
@@ -159,7 +167,7 @@ export async function buildAttachmentModelParts(
       continue;
     }
 
-    if (att.kind === "pdf") {
+    if (verifiedKind === "pdf") {
       if (caps.supportsPdfNative) {
         parts.push({
           type: "file",
@@ -187,12 +195,12 @@ export async function buildAttachmentModelParts(
       continue;
     }
 
-    if (att.kind === "audio") {
+    if (verifiedKind === "audio") {
       if (caps.supportsAudioNative) {
         parts.push({
           type: "file",
           data: buffer,
-          mediaType: att.mediaType,
+          mediaType: verifiedMediaType,
         });
       } else {
         parts.push({
@@ -207,7 +215,7 @@ export async function buildAttachmentModelParts(
     }
 
     // Document fallback (.txt, .md, .csv, .json, .docx)
-    if (att.name.toLowerCase().endsWith(".docx")) {
+    if (verifiedMeta.ext === "docx") {
       try {
         const res = await mammoth.extractRawText({ buffer });
         parts.push({
@@ -230,4 +238,58 @@ export async function buildAttachmentModelParts(
   }
 
   return parts;
+}
+
+/**
+ * Deletes stored attachment files referenced only by the session being deleted.
+ */
+export function cleanupAttachmentsForDeletedSession(sessionId: string): void {
+  try {
+    const db = getDb();
+    const sessionMsgs = db
+      .select({ attachmentsJson: schema.chatMessages.attachmentsJson })
+      .from(schema.chatMessages)
+      .where(eq(schema.chatMessages.sessionId, sessionId))
+      .all();
+
+    const candidateFiles = new Set<string>();
+    for (const row of sessionMsgs) {
+      const list = safeJsonParse<ChatAttachmentItem[]>(row.attachmentsJson, []);
+      for (const att of list) {
+        if (att?.url) {
+          const name = path.posix.basename(att.url);
+          if (SAFE_FILENAME_RE.test(name)) candidateFiles.add(name);
+        }
+      }
+    }
+    if (candidateFiles.size === 0) return;
+
+    const otherMsgs = db
+      .select({ attachmentsJson: schema.chatMessages.attachmentsJson })
+      .from(schema.chatMessages)
+      .where(ne(schema.chatMessages.sessionId, sessionId))
+      .all();
+
+    for (const row of otherMsgs) {
+      if (!row.attachmentsJson || row.attachmentsJson === "[]") continue;
+      const list = safeJsonParse<ChatAttachmentItem[]>(row.attachmentsJson, []);
+      for (const att of list) {
+        if (att?.url) candidateFiles.delete(path.posix.basename(att.url));
+      }
+      if (candidateFiles.size === 0) return;
+    }
+
+    for (const fileName of candidateFiles) {
+      const resolved = resolveChatAttachmentFile(fileName);
+      if (resolved) {
+        try {
+          fs.unlinkSync(resolved.filePath);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    }
+  } catch {
+    // non-fatal cleanup
+  }
 }

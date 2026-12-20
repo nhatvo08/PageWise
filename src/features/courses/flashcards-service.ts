@@ -104,6 +104,7 @@ export async function previewCourseFlashcards(
     model,
     repairModel,
     providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     schema: generatedCardsSchema,
     expectedType: "object",
     temperature: 0.35,

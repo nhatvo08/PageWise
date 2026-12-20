@@ -206,6 +206,30 @@ export function ChatSettingsToolsTab({
             )
           }
         />
+
+        <ToolToggleCard
+          icon={<ShieldCheck className="h-4 w-4" />}
+          title={
+            isVi
+              ? "Tự duyệt thao tác thêm mới an toàn (Auto-approve safe additions)"
+              : "Auto-approve safe additions"
+          }
+          description={
+            isVi
+              ? "Tự động lưu ghi chú mới, thẻ flashcard, bookmark và highlight mà không cần bấm xác nhận. Thao tác sửa hoặc xóa luôn hỏi xác nhận."
+              : "Automatically save new notes, flashcards, bookmarks, and highlights without clicking approve. Edits and deletes always ask for confirmation."
+          }
+          active={Boolean(appSettings.chatAutoApproveSafeWrites)}
+          onToggle={() =>
+            onUpdate(
+              {
+                chatAutoApproveSafeWrites:
+                  !appSettings.chatAutoApproveSafeWrites,
+              },
+              { immediate: true }
+            )
+          }
+        />
       </section>
 
       {/* Granular Workspace Tool Permissions */}

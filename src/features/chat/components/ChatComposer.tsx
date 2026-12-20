@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AtSign,
   BookOpen,
@@ -19,12 +19,23 @@ import type { UnitOption } from "@/lib/learning/units";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type {
   ChatAttachmentItem,
+  ChatMessageItem,
   ChatRuntimeOptions,
   PinnedContextItem,
 } from "../types";
-import { ModelControlsPopover } from "./ModelControlsPopover";
-import { ContextMentionMenu } from "./ContextMentionMenu";
-import { SlashCommandMenu } from "./SlashCommandMenu";
+import {
+  ModelControlsPopover,
+  type ProviderDefaultHints,
+} from "./ModelControlsPopover";
+import {
+  ContextMentionMenu,
+  filterMentionItems,
+} from "./ContextMentionMenu";
+import {
+  SlashCommandMenu,
+  filterSlashCommands,
+} from "./SlashCommandMenu";
+import { ContextMeterPopover } from "./ContextMeterPopover";
 
 interface ChatComposerProps {
   scope: "selection" | "unit" | "book";
@@ -37,8 +48,13 @@ interface ChatComposerProps {
   pinnedContexts?: PinnedContextItem[];
   onAddPinnedContext?: (item: PinnedContextItem) => void;
   onRemovePinnedContext?: (id: string) => void;
+  onClearAllPinnedContexts?: () => void;
+  messages?: ChatMessageItem[];
+  contextWindow?: number | null;
+  composerInputRef?: React.RefObject<HTMLTextAreaElement | null>;
   canCapturePage?: boolean;
   pageSnapshot?: string | null;
+  pageSnapshotUnit?: number | null;
   capturingPage?: boolean;
   onCapturePage?: () => void;
   onClearPageSnapshot?: () => void;
@@ -52,6 +68,7 @@ interface ChatComposerProps {
   input: string;
   streaming: boolean;
   capabilities?: ModelCapabilities;
+  providerDefaults?: ProviderDefaultHints;
   runtimeOptions: ChatRuntimeOptions;
   customSystemPrompt: string;
   onChangeRuntimeOptions: (patch: Partial<ChatRuntimeOptions>) => void;
@@ -80,8 +97,13 @@ export function ChatComposer({
   pinnedContexts = [],
   onAddPinnedContext,
   onRemovePinnedContext,
+  onClearAllPinnedContexts,
+  messages = [],
+  contextWindow,
+  composerInputRef,
   canCapturePage = false,
   pageSnapshot = null,
+  pageSnapshotUnit = null,
   capturingPage = false,
   onCapturePage,
   onClearPageSnapshot,
@@ -95,6 +117,7 @@ export function ChatComposer({
   input,
   streaming,
   capabilities,
+  providerDefaults,
   runtimeOptions,
   customSystemPrompt,
   onChangeRuntimeOptions,
@@ -110,8 +133,12 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t, locale } = useApp();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const textareaRef = composerInputRef ?? localTextareaRef;
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  const [menuActiveIndex, setMenuActiveIndex] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
 
   const mentionMatch = !mentionDismissed ? /(?:^|\s)@([^\s@]{0,40})$/.exec(input) : null;
   const slashMatch =
@@ -121,6 +148,41 @@ export function ChatComposer({
     [pinnedContexts]
   );
   const canVision = capabilities?.supportsVision ?? true;
+
+  const mentionQuery = mentionMatch ? mentionMatch[1] || "" : null;
+  const slashQuery = slashMatch ? slashMatch[1] || "" : null;
+
+  const slashItems = useMemo(
+    () => (slashQuery !== null ? filterSlashCommands(slashQuery) : []),
+    [slashQuery]
+  );
+  const mentionItems = useMemo(
+    () =>
+      mentionQuery !== null && onAddPinnedContext
+        ? filterMentionItems({
+            query: mentionQuery,
+            units,
+            toc,
+            notes,
+            highlights,
+            pinnedIds,
+            locale,
+          })
+        : [],
+    [highlights, locale, mentionQuery, notes, onAddPinnedContext, pinnedIds, toc, units]
+  );
+
+  useEffect(() => {
+    setMenuActiveIndex(0);
+  }, [mentionQuery, slashQuery]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextH = Math.min(168, Math.max(44, el.scrollHeight));
+    el.style.height = `${nextH}px`;
+  }, [input, textareaRef]);
 
   const readImageFile = (file: File) => {
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) return;
@@ -151,10 +213,30 @@ export function ChatComposer({
 
   return (
     <div
-      className="border-t p-3 space-y-2 shrink-0"
+      className="border-t p-3 space-y-2 shrink-0 transition-colors"
       style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
+        backgroundColor: isDragging ? "var(--accent-soft)" : "var(--bg-elevated)",
+        borderColor: isDragging ? "var(--accent)" : "var(--border-subtle)",
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes("Files")) {
+          e.preventDefault();
+          setIsDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+        if (dropped.length > 0 && !streaming && !uploadingAttachments) {
+          if (onUploadFiles) onUploadFiles(dropped);
+          else if (dropped[0]) readImageFile(dropped[0]);
+        }
       }}
     >
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -253,9 +335,11 @@ export function ChatComposer({
           <SlashCommandMenu
             query={slashMatch[1] || ""}
             locale={locale}
+            activeIndex={menuActiveIndex}
             onSelect={(cmd) => {
               setSlashDismissed(true);
               onInputChange(`${cmd.command} `);
+              textareaRef.current?.focus();
             }}
             onClose={() => setSlashDismissed(true)}
           />
@@ -270,23 +354,41 @@ export function ChatComposer({
             highlights={highlights}
             pinnedIds={pinnedIds}
             locale={locale}
+            activeIndex={menuActiveIndex}
             onSelect={(item) => {
               onAddPinnedContext(item);
               const cleaned = input.replace(/(?:^|\s)@[^\s@]{0,40}$/, " ").trimStart();
               onInputChange(cleaned);
+              textareaRef.current?.focus();
             }}
             onClose={() => setMentionDismissed(true)}
           />
         )}
 
-        <ModelControlsPopover
-          capabilities={capabilities}
-          runtimeOptions={runtimeOptions}
-          customSystemPrompt={customSystemPrompt}
-          locale={locale}
-          onChangeRuntimeOptions={onChangeRuntimeOptions}
-          onChangeCustomSystemPrompt={onChangeCustomSystemPrompt}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <ModelControlsPopover
+            capabilities={capabilities}
+            providerDefaults={providerDefaults}
+            runtimeOptions={runtimeOptions}
+            customSystemPrompt={customSystemPrompt}
+            locale={locale}
+            onChangeRuntimeOptions={onChangeRuntimeOptions}
+            onChangeCustomSystemPrompt={onChangeCustomSystemPrompt}
+          />
+          <ContextMeterPopover
+            messages={messages}
+            pinnedContexts={pinnedContexts}
+            attachments={attachments}
+            scope={scope}
+            currentUnit={currentUnit}
+            includeNotes={includeNotes}
+            followPage={runtimeOptions.followPage !== false}
+            contextWindow={contextWindow}
+            locale={locale}
+            onRemovePinnedContext={onRemovePinnedContext}
+            onClearAllPinnedContexts={onClearAllPinnedContexts}
+          />
+        </div>
       </div>
 
       {pinnedContexts.length > 0 && (
@@ -338,8 +440,8 @@ export function ChatComposer({
               style={{ color: "var(--text-secondary)" }}
             >
               {locale === "vi"
-                ? `Ảnh trang ${currentUnit} (Visual Page Awareness)`
-                : `Page ${currentUnit} snapshot (Visual Page Awareness)`}
+                ? `Ảnh trang ${pageSnapshotUnit ?? currentUnit} (Visual Page Awareness)`
+                : `Page ${pageSnapshotUnit ?? currentUnit} snapshot (Visual Page Awareness)`}
             </span>
           </div>
           {onClearPageSnapshot && (
@@ -510,7 +612,8 @@ export function ChatComposer({
         </button>
 
         <textarea
-          rows={2}
+          ref={textareaRef}
+          rows={1}
           maxLength={32000}
           value={input}
           onChange={(e) => {
@@ -520,7 +623,50 @@ export function ChatComposer({
           }}
           onPaste={handlePaste}
           onKeyDown={(e) => {
-            if (e.key === "Escape" && (mentionMatch || slashMatch)) {
+            const hasSlashMenu = slashMatch && slashItems.length > 0;
+            const hasMentionMenu = mentionMatch && mentionItems.length > 0;
+            if (hasSlashMenu || hasMentionMenu) {
+              const count = hasSlashMenu ? slashItems.length : mentionItems.length;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setMenuActiveIndex((i) => (i + 1) % count);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setMenuActiveIndex((i) => (i - 1 + count) % count);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setMentionDismissed(true);
+                setSlashDismissed(true);
+                return;
+              }
+              if (
+                (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                if (hasSlashMenu) {
+                  const chosen = slashItems[menuActiveIndex % slashItems.length];
+                  if (chosen) {
+                    setSlashDismissed(true);
+                    onInputChange(`${chosen.command} `);
+                  }
+                } else if (hasMentionMenu && onAddPinnedContext) {
+                  const chosen = mentionItems[menuActiveIndex % mentionItems.length];
+                  if (chosen) {
+                    onAddPinnedContext(chosen);
+                    const cleaned = input
+                      .replace(/(?:^|\s)@[^\s@]{0,40}$/, " ")
+                      .trimStart();
+                    onInputChange(cleaned);
+                  }
+                }
+                return;
+              }
+            } else if (e.key === "Escape" && (mentionMatch || slashMatch)) {
               e.preventDefault();
               setMentionDismissed(true);
               setSlashDismissed(true);
@@ -536,10 +682,12 @@ export function ChatComposer({
             }
           }}
           placeholder={t("chatPlaceholder")}
-          className="flex-1 resize-none rounded-xl border px-3 py-2 text-sm outline-none"
+          className="flex-1 resize-none overflow-y-auto rounded-xl border px-3 py-2 text-sm outline-none"
           style={{
             backgroundColor: "var(--bg-primary)",
             borderColor: "var(--border-subtle)",
+            minHeight: "44px",
+            maxHeight: "168px",
           }}
         />
         {streaming ? (
@@ -560,7 +708,10 @@ export function ChatComposer({
             type="submit"
             disabled={
               uploadingAttachments ||
-              (!input.trim() && !attachedImage && attachments.length === 0)
+              (!input.trim() &&
+                !attachedImage &&
+                !pageSnapshot &&
+                attachments.length === 0)
             }
             className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer disabled:opacity-45"
             style={{

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Brain,
   Globe,
@@ -56,6 +56,25 @@ export const ModelControlsPopover = React.memo(function ModelControlsPopover({
   onSaveAsDefault,
 }: ModelControlsPopoverProps) {
   const [openParams, setOpenParams] = useState(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openParams) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setOpenParams(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenParams(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openParams]);
   const [maxTokensDraft, setMaxTokensDraft] = useState<string>(
     runtimeOptions.maxTokens != null ? String(runtimeOptions.maxTokens) : ""
   );
@@ -167,6 +186,14 @@ export const ModelControlsPopover = React.memo(function ModelControlsPopover({
       runtimeOptions.temperature !== undefined) ||
     (runtimeOptions.maxTokens !== null &&
       runtimeOptions.maxTokens !== undefined) ||
+    (runtimeOptions.reasoningEffort !== undefined &&
+      runtimeOptions.reasoningEffort !== "auto") ||
+    (runtimeOptions.thinkingBudget !== null &&
+      runtimeOptions.thinkingBudget !== undefined) ||
+    Boolean(runtimeOptions.autoApproveSafeWrites) ||
+    (variant === "document" &&
+      (runtimeOptions.followPage === false ||
+        runtimeOptions.agenticTools === false)) ||
     Boolean(customSystemPrompt.trim());
 
   const pillClass =
@@ -184,7 +211,7 @@ export const ModelControlsPopover = React.memo(function ModelControlsPopover({
   };
 
   return (
-    <div className="relative">
+    <div ref={popoverRef} className="relative">
       <div className="flex flex-wrap items-center gap-1">
         {canReasoning && (
           <button
@@ -478,58 +505,127 @@ export const ModelControlsPopover = React.memo(function ModelControlsPopover({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {variant === "document" ? (
+          <div className="space-y-1.5 pt-0.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1.5">
+              {variant === "document" && (
+                <>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={runtimeOptions.followPage !== false}
+                      onChange={(e) =>
+                        onChangeRuntimeOptions({ followPage: e.target.checked })
+                      }
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {locale === "vi" ? "Theo trang đang đọc" : "Follow active page"}
+                    </span>
+                  </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={runtimeOptions.agenticTools !== false}
+                      onChange={(e) =>
+                        onChangeRuntimeOptions({ agenticTools: e.target.checked })
+                      }
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {locale === "vi" ? "Công cụ AI (Agentic Tools)" : "Agentic tools"}
+                    </span>
+                  </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(runtimeOptions.autoPageVision)}
+                      onChange={(e) =>
+                        onChangeRuntimeOptions({ autoPageVision: e.target.checked })
+                      }
+                      className="accent-[var(--accent)]"
+                    />
+                    <span>
+                      {locale === "vi"
+                        ? "Tự động kèm ảnh trang PDF"
+                        : "Auto-attach PDF page image"}
+                    </span>
+                  </label>
+                </>
+              )}
+
               <label
                 className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer"
                 style={{ color: "var(--text-secondary)" }}
+                title={
+                  locale === "vi"
+                    ? "Tự động lưu các thẻ tạo mới an toàn (ghi chú mới, flashcard, bookmark, highlight). Sửa/Xóa luôn hỏi xác nhận."
+                    : "Auto-approve safe new creations (new notes, flashcards, bookmarks, highlights). Edits and deletes always ask."
+                }
               >
                 <input
                   type="checkbox"
-                  checked={Boolean(runtimeOptions.autoPageVision)}
+                  checked={Boolean(runtimeOptions.autoApproveSafeWrites)}
                   onChange={(e) =>
-                    onChangeRuntimeOptions({ autoPageVision: e.target.checked })
+                    onChangeRuntimeOptions({
+                      autoApproveSafeWrites: e.target.checked,
+                    })
                   }
                   className="accent-[var(--accent)]"
                 />
                 <span>
                   {locale === "vi"
-                    ? "Tự động kèm ảnh trang PDF"
-                    : "Auto-attach PDF page image"}
+                    ? "Tự duyệt thao tác thêm mới an toàn"
+                    : "Auto-approve safe additions"}
                 </span>
               </label>
-            ) : onSaveAsDefault ? (
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              {variant === "standalone" && onSaveAsDefault ? (
+                <button
+                  type="button"
+                  onClick={onSaveAsDefault}
+                  className="text-[10.5px] font-medium underline cursor-pointer hover:opacity-80"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {locale === "vi"
+                    ? "Lưu làm mặc định (/settings)"
+                    : "Save as default (/settings)"}
+                </button>
+              ) : (
+                <span />
+              )}
+
               <button
                 type="button"
-                onClick={onSaveAsDefault}
-                className="text-[10.5px] font-medium underline cursor-pointer hover:opacity-80"
-                style={{ color: "var(--accent)" }}
+                onClick={() => {
+                  onChangeRuntimeOptions({
+                    temperature: null,
+                    maxTokens: null,
+                    reasoningEffort: "auto",
+                    thinkingBudget: null,
+                    autoPageVision: false,
+                    followPage: true,
+                    agenticTools: true,
+                    autoApproveSafeWrites: false,
+                  });
+                  onChangeCustomSystemPrompt("");
+                }}
+                className="text-[10.5px] underline cursor-pointer opacity-75 hover:opacity-100"
+                style={{ color: "var(--text-muted)" }}
               >
-                {locale === "vi"
-                  ? "Lưu làm mặc định (/settings)"
-                  : "Save as default (/settings)"}
+                {locale === "vi" ? "Đặt lại mặc định" : "Reset defaults"}
               </button>
-            ) : (
-              <span />
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                onChangeRuntimeOptions({
-                  temperature: null,
-                  maxTokens: null,
-                  reasoningEffort: "auto",
-                  thinkingBudget: null,
-                  autoPageVision: false,
-                });
-                onChangeCustomSystemPrompt("");
-              }}
-              className="text-[10.5px] underline cursor-pointer opacity-75 hover:opacity-100"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {locale === "vi" ? "Đặt lại mặc định" : "Reset defaults"}
-            </button>
+            </div>
           </div>
         </div>
       )}

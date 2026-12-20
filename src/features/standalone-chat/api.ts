@@ -57,6 +57,7 @@ export async function fetchStandaloneSessionsApi(opts?: {
 }
 
 export async function fetchSessionDetailApi(sessionId: string): Promise<{
+  session: StandaloneSessionItem | null;
   messages: StandaloneMessageItem[];
   activeRuns: StandaloneActiveRunSummary[];
 }> {
@@ -70,10 +71,12 @@ export async function fetchSessionDetailApi(sessionId: string): Promise<{
     );
   }
   const data = (await res.json()) as {
+    session?: StandaloneSessionItem | null;
     messages?: StandaloneMessageItem[];
     activeRuns?: StandaloneActiveRunSummary[];
   };
   return {
+    session: data.session ?? null,
     messages: data.messages ?? [],
     activeRuns: data.activeRuns ?? [],
   };

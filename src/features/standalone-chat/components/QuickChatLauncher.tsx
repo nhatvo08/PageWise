@@ -36,13 +36,11 @@ export function QuickChatLauncher() {
         if (pathname?.startsWith("/chat")) return;
         e.preventDefault();
         setOpen((v) => !v);
-      } else if (e.key === "Escape" && open) {
-        setOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, pathname]);
+  }, [pathname]);
 
   // Never show floating launcher on /chat itself
   if (pathname?.startsWith("/chat")) return null;
@@ -88,7 +86,7 @@ function QuickChatDrawerBody({
   onClose: () => void;
 }) {
   const { theme } = useApp();
-  const chat = useStandaloneChat({ locale });
+  const chat = useStandaloneChat({ locale, syncLocation: false });
   const scopedAccentVars = getChatAccentCssVars(
     chat.appSettings.chatAppearance.accentPreset,
     theme
@@ -112,6 +110,29 @@ function QuickChatDrawerBody({
   const [assistantModalOpen, setAssistantModalOpen] = useState(false);
   const [editingAssistant, setEditingAssistant] =
     useState<ChatAssistantItem | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (
+        settingsOpen ||
+        providerDrawer.open ||
+        projectModalOpen ||
+        assistantModalOpen
+      ) {
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    assistantModalOpen,
+    onClose,
+    projectModalOpen,
+    providerDrawer.open,
+    settingsOpen,
+  ]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const lastMessage = chat.messages[chat.messages.length - 1];
@@ -168,21 +189,36 @@ function QuickChatDrawerBody({
               className="h-4 w-4 shrink-0"
               style={{ color: "var(--accent)" }}
             />
-            <select
-              value={chat.selectedProviderId}
-              onChange={(e) => chat.handleSelectProvider(e.target.value)}
-              className="max-w-[200px] rounded-lg border px-2 py-1 text-xs font-semibold outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              {chat.providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.model}
-                </option>
-              ))}
-            </select>
+            {chat.providers.length > 0 ? (
+              <select
+                value={chat.selectedProviderId}
+                onChange={(e) => chat.handleSelectProvider(e.target.value)}
+                className="max-w-[200px] rounded-lg border px-2 py-1 text-xs font-semibold outline-none"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                {chat.providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {p.model}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                onClick={providerDrawer.openCreate}
+                className="rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer hover:opacity-85"
+                style={{
+                  backgroundColor: "var(--accent-soft)",
+                  borderColor: "var(--accent)",
+                  color: "var(--accent)",
+                }}
+              >
+                {locale === "vi" ? "+ Thêm AI Provider" : "+ Add AI Provider"}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1">
@@ -266,6 +302,10 @@ function QuickChatDrawerBody({
               streaming={chat.streaming}
               locale={locale}
               documentId={chat.activeSession?.documentId ?? null}
+              autoApproveSafeWrites={Boolean(
+                chat.runtimeOptions.autoApproveSafeWrites ??
+                  chat.appSettings.chatAutoApproveSafeWrites
+              )}
               density={chat.appSettings.chatMessageDensity}
               appearance={chat.appSettings.chatAppearance}
               ttsSupported={voice.ttsSupported}

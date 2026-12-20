@@ -162,7 +162,11 @@ export function buildNoteVaultWriteTools(opts: { vi: boolean }): ToolSet {
       }
       if (parentId !== undefined) changes.parentId = parentId;
       if (icon !== undefined) changes.icon = String(icon ?? "").slice(0, 24);
-      if (sortOrder !== undefined && sortOrder !== null) {
+      if (
+        sortOrder !== undefined &&
+        sortOrder !== null &&
+        String(sortOrder).trim() !== ""
+      ) {
         const order = Number(sortOrder);
         if (!Number.isInteger(order)) {
           return fail("sortOrder must be an integer.");
@@ -236,7 +240,8 @@ export function buildNoteVaultWriteTools(opts: { vi: boolean }): ToolSet {
       : "Propose editing a read canvas: rename, move, or replace content via cards/connections or raw JSON Canvas data. Pass the latest updatedAt.",
     inputSchema: z.object({
       canvasId: id,
-      expectedUpdatedAt: z.union([z.number(), z.string()]),
+      updatedAt: z.union([z.number(), z.string()]).optional(),
+      expectedUpdatedAt: z.union([z.number(), z.string()]).optional(),
       title: titleInput.optional(),
       folderId: id.nullable().optional(),
       cards: cardsInput,
@@ -245,6 +250,7 @@ export function buildNoteVaultWriteTools(opts: { vi: boolean }): ToolSet {
     }),
     execute: async ({
       canvasId,
+      updatedAt,
       expectedUpdatedAt,
       title,
       folderId,
@@ -258,7 +264,11 @@ export function buildNoteVaultWriteTools(opts: { vi: boolean }): ToolSet {
       } catch {
         return fail("Canvas not found");
       }
-      const expected = Number(expectedUpdatedAt);
+      const rawExpected = updatedAt ?? expectedUpdatedAt;
+      const expected =
+        rawExpected !== undefined && String(rawExpected).trim() !== ""
+          ? Number(rawExpected)
+          : Number.NaN;
       if (!Number.isInteger(expected) || expected !== canvas.updatedAt) {
         return fail(
           vi

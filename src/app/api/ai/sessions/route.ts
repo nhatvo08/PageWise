@@ -7,7 +7,12 @@ import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
 import {
   chatRuntimeOptionsSchema,
+  cleanupAttachmentsForDeletedSession,
+  getActiveChatRunsForSession,
+  getRunningChatSessionIds,
+  repairLegacyMessageParents,
   resolveActiveMessageChain,
+  stopSessionChatRuns,
   switchActiveBranch,
 } from "@/features/chat/server";
 
@@ -35,6 +40,7 @@ const updateSessionSchema = z
     mode: z
       .enum(["general", "standard", "socratic", "intuitive", "exam"])
       .optional(),
+    isPinned: z.boolean().optional(),
     customSystemPrompt: z.string().max(4000).optional(),
     settings: chatRuntimeOptionsSchema.optional(),
     activeBranchMessageId: z.string().min(1).optional(),
@@ -43,6 +49,7 @@ const updateSessionSchema = z
     (v) =>
       v.title !== undefined ||
       v.mode !== undefined ||
+      v.isPinned !== undefined ||
       v.customSystemPrompt !== undefined ||
       v.settings !== undefined ||
       v.activeBranchMessageId !== undefined,
@@ -58,6 +65,7 @@ export const GET = withApiHandler(async (req: Request) => {
   const db = getDb();
 
   if (sessionId) {
+    repairLegacyMessageParents(sessionId);
     const rawMsgs = db
       .select()
       .from(schema.chatMessages)
@@ -82,6 +90,7 @@ export const GET = withApiHandler(async (req: Request) => {
         meta: safeJsonParse(m.metaJson, {}),
         attachments: safeJsonParse(m.attachmentsJson, []),
       })),
+      activeRuns: getActiveChatRunsForSession(sessionId),
     });
   }
 
@@ -93,14 +102,19 @@ export const GET = withApiHandler(async (req: Request) => {
     .select()
     .from(schema.chatSessions)
     .where(eq(schema.chatSessions.documentId, documentId))
-    .orderBy(desc(schema.chatSessions.updatedAt))
+    .orderBy(desc(schema.chatSessions.isPinned), desc(schema.chatSessions.updatedAt))
     .all();
 
+  const runningSet = new Set(getRunningChatSessionIds());
   return NextResponse.json({
     sessions: sessions.map((s) => ({
       ...s,
+      isPinned: Boolean(s.isPinned),
       settings: safeJsonParse(s.settingsJson, {}),
     })),
+    runningSessionIds: sessions
+      .map((s) => s.id)
+      .filter((id) => runningSet.has(id)),
   });
 });
 
@@ -159,31 +173,12 @@ export const PATCH = withApiHandler(async (req: Request) => {
     throw new ApiError(404, "Session not found");
   }
 
-  if (parsed.activeBranchMessageId) {
-    const chain = switchActiveBranch(
-      parsed.sessionId,
-      parsed.activeBranchMessageId
-    );
-    return NextResponse.json({
-      session: {
-        ...existing,
-        settings: safeJsonParse(existing.settingsJson, {}),
-      },
-      messages: chain.map((m) => ({
-        ...m,
-        citations: safeJsonParse(m.citationsJson, []),
-        parts: safeJsonParse(m.partsJson, []),
-        meta: safeJsonParse(m.metaJson, {}),
-        attachments: safeJsonParse(m.attachmentsJson, []),
-      })),
-    });
-  }
-
-  const updateValues: Partial<typeof schema.chatSessions.$inferInsert> = {
-    updatedAt: Date.now(),
-  };
+  const updateValues: Partial<typeof schema.chatSessions.$inferInsert> = {};
   if (parsed.title !== undefined) updateValues.title = parsed.title;
   if (parsed.mode !== undefined) updateValues.mode = parsed.mode;
+  if (parsed.isPinned !== undefined) {
+    updateValues.isPinned = parsed.isPinned ? 1 : 0;
+  }
   if (parsed.customSystemPrompt !== undefined) {
     updateValues.customSystemPrompt = parsed.customSystemPrompt;
   }
@@ -198,24 +193,47 @@ export const PATCH = withApiHandler(async (req: Request) => {
     });
   }
 
-  db.update(schema.chatSessions)
-    .set(updateValues)
-    .where(eq(schema.chatSessions.id, parsed.sessionId))
-    .run();
+  let updatedSession = existing;
+  if (Object.keys(updateValues).length > 0) {
+    updateValues.updatedAt = Date.now();
+    db.update(schema.chatSessions)
+      .set(updateValues)
+      .where(eq(schema.chatSessions.id, parsed.sessionId))
+      .run();
+    updatedSession =
+      db
+        .select()
+        .from(schema.chatSessions)
+        .where(eq(schema.chatSessions.id, parsed.sessionId))
+        .get() ?? existing;
+  }
 
-  const updated = db
-    .select()
-    .from(schema.chatSessions)
-    .where(eq(schema.chatSessions.id, parsed.sessionId))
-    .get();
+  if (parsed.activeBranchMessageId) {
+    const chain = switchActiveBranch(
+      parsed.sessionId,
+      parsed.activeBranchMessageId
+    );
+    return NextResponse.json({
+      session: {
+        ...updatedSession,
+        settings: safeJsonParse(updatedSession.settingsJson, {}),
+      },
+      messages: chain.map((m) => ({
+        ...m,
+        citations: safeJsonParse(m.citationsJson, []),
+        parts: safeJsonParse(m.partsJson, []),
+        meta: safeJsonParse(m.metaJson, {}),
+        attachments: safeJsonParse(m.attachmentsJson, []),
+      })),
+    });
+  }
 
   return NextResponse.json({
-    session: updated
-      ? {
-          ...updated,
-          settings: safeJsonParse(updated.settingsJson, {}),
-        }
-      : null,
+    session: {
+      ...updatedSession,
+      isPinned: Boolean(updatedSession.isPinned),
+      settings: safeJsonParse(updatedSession.settingsJson, {}),
+    },
   });
 });
 
@@ -234,6 +252,8 @@ export const DELETE = withApiHandler(async (req: Request) => {
   if (!existing) {
     throw new ApiError(404, "Session not found");
   }
+  stopSessionChatRuns(sessionId);
+  cleanupAttachmentsForDeletedSession(sessionId);
   db.delete(schema.chatSessions)
     .where(eq(schema.chatSessions.id, sessionId))
     .run();

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
+import { isProviderEndpointChanged } from "@/lib/ai/provider-endpoint-security";
 import {
   AI_PARAM_LIMITS,
-  DEFAULT_PROVIDER_OPTIONS,
 } from "@/lib/ai/provider-options";
 import {
   cloneProviderApi,
@@ -17,7 +17,13 @@ import {
   testProviderApi,
   updateAppSettingsApi,
 } from "../api";
-import { PROVIDER_PRESETS, type ProviderPresetItem } from "../catalog";
+import type { ProviderPresetItem } from "../catalog";
+import {
+  applyPresetToForm,
+  createProviderFormFromRow,
+  prepareProviderFormForSave,
+  validateProviderForm,
+} from "../provider-form";
 import {
   AI_SETTINGS_UPDATED_EVENT,
   createEmptyProviderForm,
@@ -255,28 +261,7 @@ export function useSettingsWorkspace() {
     setTestResult(null);
     setDiscoveredModels([]);
     setDiscoverError(null);
-    setForm({
-      id: p.id,
-      name: p.name,
-      providerType: p.providerType,
-      baseUrl: p.baseUrl,
-      apiKey: "",
-      clearApiKey: false,
-      hasExistingApiKey: p.hasApiKey,
-      model: p.model,
-      embeddingModel: p.embeddingModel,
-      temperature: p.temperature,
-      maxTokens: p.maxTokens,
-      isDefaultChat: p.isDefaultChat,
-      isDefaultFast: p.isDefaultFast,
-      isDefaultEmbedding: p.isDefaultEmbedding,
-      isDefaultVision: p.isDefaultVision,
-      options: {
-        ...DEFAULT_PROVIDER_OPTIONS,
-        ...p.options,
-        customHeaders: { ...(p.options?.customHeaders ?? {}) },
-      },
-    });
+    setForm(createProviderFormFromRow(p));
     setOriginalEndpoint({ providerType: p.providerType, baseUrl: p.baseUrl });
     setDrawerOpen(true);
   }, []);
@@ -292,44 +277,32 @@ export function useSettingsWorkspace() {
   const applyPreset = useCallback((preset: ProviderPresetItem) => {
     setDiscoveredModels([]);
     setDiscoverError(null);
-    setForm((prev) => {
-      const isPresetName = PROVIDER_PRESETS.some((p) => p.label === prev.name);
-      const keepsOpenAiProtocol =
-        (preset.id === "custom" && prev.providerType === "openai-compatible") ||
-        (preset.id === "openai" && prev.providerType === "openai");
-      return {
-        ...prev,
-        name: !prev.name || isPresetName ? preset.label : prev.name,
-        providerType: preset.providerType,
-        baseUrl: preset.baseUrl,
-        model: preset.model,
-        embeddingModel: preset.embeddingModel,
-        // The API protocol belongs to the selected endpoint; avoid carrying
-        // an explicit Responses choice over to a different preset/gateway,
-        // while preserving it when only the generic provider preset is reused.
-        options: keepsOpenAiProtocol
-          ? prev.options
-          : { ...prev.options, openaiApiMode: "auto" },
-        temperature:
-          preset.providerType === "anthropic"
-            ? Math.min(1, prev.temperature)
-            : prev.temperature,
-        isDefaultEmbedding: preset.embeddingModel
-          ? prev.isDefaultEmbedding
-          : false,
-      };
-    });
+    setForm((prev) => applyPresetToForm(prev, preset));
   }, []);
 
   const handleSaveProvider = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!form.name.trim() || !form.model.trim()) return;
+      const validation = validateProviderForm(form);
+      if (!validation.canSubmit) {
+        setErrorBanner(
+          !validation.providerKeyValid
+            ? t("providerIdInvalid")
+            : !validation.hasChatModel
+              ? t("validationChatModelRequired")
+              : validation.hasEmptyModel
+                ? t("validationModelIdEmpty")
+                : t("validationModelDuplicate")
+        );
+        return;
+      }
       const endpointChanged =
-        Boolean(originalEndpoint) &&
-        (originalEndpoint!.providerType !== form.providerType ||
-          (originalEndpoint!.baseUrl || "").trim().toLowerCase() !==
-            (form.baseUrl || "").trim().toLowerCase());
+        originalEndpoint && isProviderEndpointChanged({
+          savedProviderType: originalEndpoint.providerType,
+          savedBaseUrl: originalEndpoint.baseUrl,
+          nextProviderType: form.providerType,
+          nextBaseUrl: form.baseUrl,
+        });
       if (
         endpointChanged &&
         form.hasExistingApiKey &&
@@ -361,8 +334,9 @@ export function useSettingsWorkspace() {
                 Math.min(2147483647, Math.trunc(form.options.seed))
               )
             : null;
+        const prepared = prepareProviderFormForSave(form);
         await saveProviderApi({
-          ...form,
+          ...prepared,
           maxTokens: clampedMaxTokens,
           options: {
             ...form.options,
@@ -385,7 +359,7 @@ export function useSettingsWorkspace() {
         setSavingProvider(false);
       }
     },
-    [closeDrawer, form, loadData, locale, originalEndpoint]
+    [closeDrawer, form, loadData, locale, originalEndpoint, t]
   );
 
   const handleDeleteProvider = useCallback(

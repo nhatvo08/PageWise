@@ -236,17 +236,15 @@ export function executeSandboxedJavaScript(
   let stdoutChars = 0;
   let stderrChars = 0;
 
-  const appendOut = (args: unknown[]) => {
+  const appendOut = (line: string) => {
     if (stdoutChars >= MAX_SANDBOX_OUTPUT_CHARS) return;
-    const line = Array.from(args, formatSandboxValue).join(" ");
     const remaining = MAX_SANDBOX_OUTPUT_CHARS - stdoutChars;
     stdoutLines.push(line.slice(0, remaining));
     stdoutChars += line.length + 1;
   };
 
-  const appendErr = (args: unknown[]) => {
+  const appendErr = (line: string) => {
     if (stderrChars >= MAX_SANDBOX_OUTPUT_CHARS) return;
-    const line = Array.from(args, formatSandboxValue).join(" ");
     const remaining = MAX_SANDBOX_OUTPUT_CHARS - stderrChars;
     stderrLines.push(line.slice(0, remaining));
     stderrChars += line.length + 1;
@@ -262,9 +260,29 @@ export function executeSandboxedJavaScript(
     },
   });
 
+  // Format console arguments strictly inside the VM context so malicious
+  // toJSON()/toString() hooks stay subject to the active VM timeout and
+  // can never freeze the host event loop.
   sandbox.console = vm.compileFunction(
-    `const log = (...args) => out(args);
-     const warn = (...args) => err(args);
+    `const fmt = (v) => {
+       if (typeof v === "string") return v;
+       if (v === undefined) return "undefined";
+       if (v === null) return "null";
+       if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
+       try {
+         const j = JSON.stringify(v, null, 2);
+         return j !== undefined ? j : String(v);
+       } catch {
+         try { return String(v); } catch { return "[Unprintable]"; }
+       }
+     };
+     const join = (args) => {
+       const parts = [];
+       for (let i = 0; i < args.length; i++) parts.push(fmt(args[i]));
+       return parts.join(" ");
+     };
+     const log = (...args) => out(join(args));
+     const warn = (...args) => err(join(args));
      return Object.freeze({ log, info: log, debug: log, warn, error: warn });`,
     ["out", "err"],
     { parsingContext: context }

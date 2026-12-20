@@ -3,6 +3,7 @@ import {
   type AiProviderOptions,
 } from "@/lib/ai/provider-options";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
+import type { ProviderModelEntry } from "@/lib/ai/provider-models";
 import {
   clampTtsRate,
   DEFAULT_CHAT_APPEARANCE,
@@ -38,6 +39,7 @@ export type SaveIndicatorState = "idle" | "saving" | "saved" | "error";
 
 export interface ProviderRow {
   id: string;
+  providerKey: string;
   name: string;
   providerType: ProviderProtocol;
   baseUrl: string;
@@ -52,11 +54,13 @@ export interface ProviderRow {
   isDefaultEmbedding: boolean;
   isDefaultVision: boolean;
   options: AiProviderOptions;
+  models: ProviderModelEntry[];
   capabilities?: ModelCapabilities;
 }
 
 export interface ProviderFormState {
   id: string;
+  providerKey: string;
   name: string;
   providerType: ProviderProtocol;
   baseUrl: string;
@@ -72,6 +76,7 @@ export interface ProviderFormState {
   isDefaultEmbedding: boolean;
   isDefaultVision: boolean;
   options: AiProviderOptions;
+  models: ProviderModelEntry[];
   capabilities?: ModelCapabilities;
 }
 
@@ -120,6 +125,7 @@ export interface AppSettingsValues {
   chatDefaultReasoningEffort: ChatReasoningDefault;
   chatSendKey: ChatSendKeyMode;
   chatAutoOpenArtifacts: boolean;
+  chatAutoApproveSafeWrites: boolean;
   chatMessageDensity: ChatMessageDensity;
   chatTtsRate: number;
   chatAutoReadReplies: boolean;
@@ -154,6 +160,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
   chatDefaultReasoningEffort: "auto",
   chatSendKey: "enter",
   chatAutoOpenArtifacts: false,
+  chatAutoApproveSafeWrites: false,
   chatMessageDensity: "comfortable",
   chatTtsRate: 1.0,
   chatAutoReadReplies: false,
@@ -222,6 +229,10 @@ export function parseAppSettingsRecord(
     ),
     chatSendKey: parseSendKeyMode(raw.chatSendKey),
     chatAutoOpenArtifacts: parseBoolSetting(raw.chatAutoOpenArtifacts, false),
+    chatAutoApproveSafeWrites: parseBoolSetting(
+      raw.chatAutoApproveSafeWrites,
+      false
+    ),
     chatMessageDensity: parseMessageDensity(raw.chatMessageDensity),
     chatTtsRate: clampTtsRate(raw.chatTtsRate),
     chatAutoReadReplies: parseBoolSetting(raw.chatAutoReadReplies, false),
@@ -243,14 +254,15 @@ export function parseAppSettingsRecord(
 export function createEmptyProviderForm(): ProviderFormState {
   return {
     id: "",
+    providerKey: "",
     name: "",
-    providerType: "google",
+    providerType: "openai-compatible",
     baseUrl: "",
     apiKey: "",
     clearApiKey: false,
     hasExistingApiKey: false,
-    model: "gemini-2.5-flash",
-    embeddingModel: "gemini-embedding-001",
+    model: "",
+    embeddingModel: "",
     temperature: 0.4,
     maxTokens: 4096,
     isDefaultChat: false,
@@ -260,7 +272,11 @@ export function createEmptyProviderForm(): ProviderFormState {
     options: {
       ...DEFAULT_PROVIDER_OPTIONS,
       customHeaders: {},
+      customBody: {},
+      customQueryParams: {},
+      stopSequences: [],
     },
+    models: [],
   };
 }
 

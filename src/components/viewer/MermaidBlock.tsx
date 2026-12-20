@@ -10,7 +10,6 @@ import React, {
 } from "react";
 import {
   AlertTriangle,
-  ArrowUpRight,
   Eye,
   EyeOff,
   Loader2,
@@ -18,8 +17,6 @@ import {
   Network,
   RotateCcw,
   Search,
-  Sparkles,
-  Undo2,
   Wrench,
   X,
 } from "lucide-react";
@@ -63,36 +60,8 @@ import {
   type SelectedMapNode,
 } from "./MermaidNodeActionBar";
 import { MermaidToolsMenu } from "./MermaidToolsMenu";
-
-function detectDiagramType(code: string): string {
-  const first = code
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l && !l.startsWith("%%"));
-  if (!first) return "mermaid";
-  return first.split(/[\s(]/)[0] || "mermaid";
-}
-
-function formatDiagramBadge(rawType: string): string {
-  const key = rawType.toLowerCase();
-  const labels: Record<string, string> = {
-    flowchart: "Flowchart",
-    graph: "Flowchart",
-    mindmap: "Mindmap",
-    sequencediagram: "Sequence",
-    classdiagram: "Class",
-    statediagram: "State",
-    "statediagram-v2": "State",
-    erdiagram: "ER Diagram",
-    gantt: "Gantt",
-    pie: "Pie Chart",
-    journey: "Journey",
-    gitgraph: "Git Graph",
-    timeline: "Timeline",
-    quadrantchart: "Quadrant",
-  };
-  return labels[key] || rawType;
-}
+import { detectDiagramType, formatDiagramBadge } from "./mermaid-format-helpers";
+import { MermaidStatusStrip } from "./MermaidStatusStrip";
 
 export interface MermaidBlockProps {
   code: string;
@@ -741,88 +710,26 @@ export const MermaidBlock = React.memo(function MermaidBlock({
         </div>
       </div>
 
-      {/* AI Undo / Canvas Created / Status / Error Strip */}
-      {(aiUndoCode || createdCanvas || statusMsg || actionError) && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] shrink-0"
-          style={{
-            backgroundColor: actionError
-              ? "var(--danger-soft)"
-              : "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
-            color: actionError ? "var(--danger)" : "var(--text-primary)",
-          }}
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            {actionError ? (
-              <>
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{actionError}</span>
-              </>
-            ) : aiUndoCode ? (
-              <>
-                <Sparkles
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: "var(--accent)" }}
-                />
-                <span>{t("mapAiUpdated")}</span>
-              </>
-            ) : createdCanvas ? (
-              <span>{t("mapCanvasCreated")}</span>
-            ) : (
-              <span>{statusMsg}</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {aiUndoCode && onChangeCode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChangeCode(aiUndoCode);
-                  setAiUndoCode(null);
-                }}
-                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold cursor-pointer hover:opacity-85"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--accent)",
-                  color: "var(--accent)",
-                }}
-              >
-                <Undo2 className="h-3 w-3" />
-                <span>{t("mapUndo")}</span>
-              </button>
-            )}
-            {createdCanvas && (
-              <a
-                href={`/notes?canvasId=${createdCanvas.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold hover:opacity-90"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                <span>{t("mapOpenCanvas")}</span>
-                <ArrowUpRight className="h-3 w-3" />
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setAiUndoCode(null);
-                setCreatedCanvas(null);
-                setStatusMsg(null);
-                setActionError(null);
-              }}
-              className="p-0.5 cursor-pointer opacity-60 hover:opacity-100"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      )}
+      <MermaidStatusStrip
+        t={t}
+        aiUndoCode={aiUndoCode}
+        createdCanvas={createdCanvas}
+        statusMsg={statusMsg}
+        actionError={actionError}
+        hasChangeCode={Boolean(onChangeCode)}
+        onUndo={() => {
+          if (aiUndoCode && onChangeCode) {
+            onChangeCode(aiUndoCode);
+            setAiUndoCode(null);
+          }
+        }}
+        onDismiss={() => {
+          setAiUndoCode(null);
+          setCreatedCanvas(null);
+          setStatusMsg(null);
+          setActionError(null);
+        }}
+      />
 
       {/* Node Contextual Action Bar */}
       {selectedNode && !occlusionMode && !showSource && (

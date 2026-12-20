@@ -113,11 +113,18 @@ export function StandaloneChatWorkspace({
     }
   }, [chat.activeSessionId]);
 
-  // Collect all artifacts across assistant messages in the active conversation
+  // Collect all artifacts across assistant messages (including compare mode Slot A & Slot B)
   const allArtifacts = useMemo(() => {
     const out: CanvasArtifact[] = [];
     for (const msg of chat.messages) {
-      if (msg.role === "assistant" && msg.content) {
+      if (msg.role !== "assistant") continue;
+      if (msg.compareSiblings && msg.compareSiblings.length >= 2) {
+        for (const sib of msg.compareSiblings) {
+          if (sib.content) {
+            out.push(...detectCanvasArtifactsInMarkdown(sib.content, `art-${sib.id}`));
+          }
+        }
+      } else if (msg.content) {
         out.push(...detectCanvasArtifactsInMarkdown(msg.content, `art-${msg.id}`));
       }
     }
@@ -164,6 +171,18 @@ export function StandaloneChatWorkspace({
     setActiveArtifactId(art.id);
     setArtifactsOpen(true);
   }, []);
+
+  const handleAskAiFixArtifactError = useCallback(
+    (art: CanvasArtifact, errorMessage: string) => {
+      const prompt =
+        locale === "vi"
+          ? `Artifact "${art.title}" (${art.codeLang}) gặp lỗi runtime khi chạy preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nHãy sửa lỗi và trả về phiên bản hoàn chỉnh mới.`
+          : `Artifact "${art.title}" (${art.codeLang}) encountered a runtime error in preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nPlease fix the error and return a complete updated version.`;
+      stickToBottomRef.current = true;
+      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+    },
+    [chat, locale, scrollIfNearBottom]
+  );
 
   const handleSend = useCallback(() => {
     stickToBottomRef.current = true;
@@ -527,6 +546,10 @@ export function StandaloneChatWorkspace({
                 streaming={chat.streaming}
                 locale={locale}
                 documentId={chat.activeSession?.documentId ?? null}
+                autoApproveSafeWrites={Boolean(
+                  chat.runtimeOptions.autoApproveSafeWrites ??
+                    chat.appSettings.chatAutoApproveSafeWrites
+                )}
                 density={chat.appSettings.chatMessageDensity}
                 appearance={chat.appSettings.chatAppearance}
                 ttsSupported={voice.ttsSupported}
@@ -658,6 +681,7 @@ export function StandaloneChatWorkspace({
                 locale={locale}
                 onSelectArtifact={setActiveArtifactId}
                 onClose={() => setArtifactsOpen(false)}
+                onAskAiFixError={handleAskAiFixArtifactError}
               />
             </Panel>
           </PanelGroup>

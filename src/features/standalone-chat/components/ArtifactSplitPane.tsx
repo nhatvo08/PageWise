@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Code2,
   Copy,
@@ -9,16 +10,28 @@ import {
   Eye,
   Maximize2,
   Minimize2,
+  Sparkles,
   StickyNote,
   X,
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
   buildSandboxedHtmlDoc,
+  buildVersionedArtifacts,
   parseCsvRows,
   type CanvasArtifact,
 } from "@/features/chat";
 import { saveMessageToNoteVaultApi } from "../api";
+
+function injectStandaloneErrorBridge(htmlDoc: string, artifactId: string): string {
+  const bridge = `<script>(function(){var send=function(msg){try{parent.postMessage({__pwArtifactError:true,artifactId:${JSON.stringify(
+    artifactId
+  )},message:String(msg||"Runtime error").slice(0,400)},"*");}catch(e){}};window.addEventListener("error",function(e){send(e.message||"Script error");});window.addEventListener("unhandledrejection",function(e){send(e.reason&&e.reason.message?e.reason.message:e.reason);});var origErr=console.error;console.error=function(){send(Array.prototype.slice.call(arguments).join(" "));if(origErr)origErr.apply(console,arguments);};})();</script>`;
+  if (/<\/head>/i.test(htmlDoc)) {
+    return htmlDoc.replace(/<\/head>/i, `${bridge}</head>`);
+  }
+  return `${bridge}${htmlDoc}`;
+}
 
 interface ArtifactSplitPaneProps {
   artifacts: CanvasArtifact[];
@@ -26,6 +39,7 @@ interface ArtifactSplitPaneProps {
   locale: "vi" | "en";
   onSelectArtifact: (id: string) => void;
   onClose: () => void;
+  onAskAiFixError?: (artifact: CanvasArtifact, errorMessage: string) => void;
 }
 
 export const ArtifactSplitPane = React.memo(function ArtifactSplitPane({
@@ -34,27 +48,69 @@ export const ArtifactSplitPane = React.memo(function ArtifactSplitPane({
   locale,
   onSelectArtifact,
   onClose,
+  onAskAiFixError,
 }: ArtifactSplitPaneProps) {
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
+  const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+
+  const versioned = useMemo(
+    () => buildVersionedArtifacts(artifacts),
+    [artifacts]
+  );
 
   const active = useMemo(
     () =>
-      artifacts.find((a) => a.id === activeArtifactId) ??
-      artifacts[artifacts.length - 1] ??
+      versioned.find((a) => a.id === activeArtifactId) ??
+      versioned[versioned.length - 1] ??
       null,
-    [artifacts, activeArtifactId]
+    [versioned, activeArtifactId]
   );
+
+  useEffect(() => {
+    setRuntimeErrors([]);
+  }, [active?.id]);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as
+        | { __pwArtifactError?: boolean; artifactId?: string; message?: string }
+        | undefined;
+      if (
+        !data?.__pwArtifactError ||
+        !data.message ||
+        !active ||
+        data.artifactId !== active.id
+      ) {
+        return;
+      }
+      setRuntimeErrors((prev) =>
+        prev.includes(data.message!) ? prev : [...prev.slice(-3), data.message!]
+      );
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [active]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
 
   const srcDoc = useMemo(() => {
     if (!active) return "";
     if (active.language === "html" || active.language === "svg") {
-      return buildSandboxedHtmlDoc({
+      const base = buildSandboxedHtmlDoc({
         language: active.language,
         code: active.code,
       });
+      return injectStandaloneErrorBridge(base, active.id);
     }
     return "";
   }, [active]);
@@ -205,7 +261,18 @@ export const ArtifactSplitPane = React.memo(function ArtifactSplitPane({
           >
             {active.codeLang}
           </span>
-          {artifacts.length > 1 ? (
+          {active.totalVersions > 1 && (
+            <span
+              className="rounded px-1.5 py-0.5 text-[10px] font-mono shrink-0"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              v{active.version}/{active.totalVersions}
+            </span>
+          )}
+          {versioned.length > 1 ? (
             <select
               value={active.id}
               onChange={(e) => onSelectArtifact(e.target.value)}
@@ -215,9 +282,10 @@ export const ArtifactSplitPane = React.memo(function ArtifactSplitPane({
                 borderColor: "var(--border-subtle)",
               }}
             >
-              {artifacts.map((art, i) => (
+              {versioned.map((art, i) => (
                 <option key={art.id} value={art.id}>
                   #{i + 1} · {art.title}
+                  {art.totalVersions > 1 ? ` (v${art.version})` : ""}
                 </option>
               ))}
             </select>
@@ -325,6 +393,42 @@ export const ArtifactSplitPane = React.memo(function ArtifactSplitPane({
           </button>
         </div>
       </div>
+
+      {/* Runtime Error Banner */}
+      {runtimeErrors.length > 0 && (
+        <div
+          className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] shrink-0"
+          style={{
+            backgroundColor: "var(--danger-soft)",
+            borderColor: "var(--danger)",
+            color: "var(--danger)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate font-mono">
+              {runtimeErrors[runtimeErrors.length - 1]}
+            </span>
+          </div>
+          {onAskAiFixError && (
+            <button
+              type="button"
+              onClick={() =>
+                onAskAiFixError(active, runtimeErrors.join("\n"))
+              }
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer shrink-0"
+              style={{
+                borderColor: "var(--danger)",
+                backgroundColor: "var(--bg-primary)",
+                color: "var(--danger)",
+              }}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{locale === "vi" ? "Nhờ AI sửa" : "Ask AI to fix"}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-hidden">{renderBody()}</div>

@@ -1,22 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff } from "lucide-react";
+import { ExternalLink, Eye, EyeOff } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { OpenAiApiMode } from "@/lib/ai/provider-options";
+import { slugifyProviderKey } from "@/lib/ai/provider-key";
 import {
   findMatchingPreset,
   PROVIDER_PRESETS,
   type ProviderPresetItem,
 } from "../catalog";
+import {
+  API_PROTOCOLS,
+  applyApiProtocolToForm,
+  getFormApiProtocol,
+  validateProviderForm,
+  type ApiProtocol,
+  type ProviderConnectionMode,
+} from "../provider-form";
 import type {
   DiscoveredModelOption,
   ProviderFormState,
-  ProviderProtocol,
 } from "../types";
-import { ModelCombobox } from "./ModelCombobox";
+import { ProviderModelsEditor } from "./ProviderModelsEditor";
+import { ProviderRoleAssignments } from "./ProviderRoleAssignments";
 
 interface ProviderBasicTabProps {
+  mode: ProviderConnectionMode;
   form: ProviderFormState;
   discoveringModels: boolean;
   discoveredModels: DiscoveredModelOption[];
@@ -27,6 +36,7 @@ interface ProviderBasicTabProps {
 }
 
 export function ProviderBasicTab({
+  mode,
   form,
   discoveringModels,
   discoveredModels,
@@ -37,83 +47,124 @@ export function ProviderBasicTab({
 }: ProviderBasicTabProps) {
   const { t, locale } = useApp();
   const [showKey, setShowKey] = useState(false);
-  const [showNativeBaseUrl, setShowNativeBaseUrl] = useState(
-    Boolean(form.baseUrl)
-  );
-
-  const isNative = form.providerType !== "openai-compatible";
-  const isOpenAiProtocol =
-    form.providerType === "openai" || form.providerType === "openai-compatible";
-  const isAnthropic = form.providerType === "anthropic";
-  const canEmbed = !isAnthropic && Boolean(form.embeddingModel.trim());
   const activePreset = findMatchingPreset(form.providerType, form.baseUrl);
-
-  const chatDiscovered = discoveredModels.filter((m) => m.kind === "chat");
-  const embedDiscovered = discoveredModels.filter((m) => m.kind === "embedding");
+  const validation = validateProviderForm(form);
+  const apiProtocol = getFormApiProtocol(form);
+  const presetBaseUrl =
+    activePreset && activePreset.id !== "custom" ? activePreset.baseUrl : "";
+  const presetKeyPlaceholder =
+    activePreset && activePreset.id !== "custom"
+      ? locale === "en"
+        ? activePreset.keyPlaceholderEn ?? activePreset.keyPlaceholder
+        : activePreset.keyPlaceholder
+      : "";
 
   return (
     <div className="space-y-5">
-      {/* Provider Presets */}
-      <div className="space-y-2">
-        <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-          {t("quickPresetsTitle")}
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {PROVIDER_PRESETS.map((preset) => {
-            const isSelected = activePreset?.id === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  onApplyPreset(preset);
-                  setShowNativeBaseUrl(Boolean(preset.baseUrl));
-                }}
-                className="text-left rounded-lg border p-2.5 transition-colors cursor-pointer hover:opacity-90"
-                style={{
-                  backgroundColor: isSelected
-                    ? "var(--accent-soft)"
-                    : "var(--bg-primary)",
-                  borderColor: isSelected
-                    ? "var(--accent)"
-                    : "var(--border-subtle)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className="text-xs font-semibold truncate"
-                    style={{
-                      color: isSelected
-                        ? "var(--accent)"
-                        : "var(--text-primary)",
-                    }}
-                  >
-                    {preset.label}
-                  </span>
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[9px] uppercase font-medium shrink-0"
-                    style={{
-                      backgroundColor: "var(--bg-secondary)",
-                      color: "var(--text-muted)",
-                    }}
-                  >
-                    {preset.badge}
-                  </span>
-                </div>
-                <p
-                  className="mt-1 text-[11px] line-clamp-2 leading-snug"
-                  style={{ color: "var(--text-muted)" }}
+      {mode === "third-party" && (
+        <div className="space-y-2">
+          <div
+            className="text-xs font-semibold"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            {t("quickPresetsTitle")}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {PROVIDER_PRESETS.map((preset) => {
+              const isSelected = activePreset?.id === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onApplyPreset(preset)}
+                  className="text-left rounded-xl border p-3 transition-colors cursor-pointer hover:opacity-90"
+                  style={{
+                    backgroundColor: isSelected
+                      ? "var(--accent-soft)"
+                      : "var(--bg-primary)",
+                    borderColor: isSelected
+                      ? "var(--accent)"
+                      : "var(--border-subtle)",
+                  }}
                 >
-                  {locale === "vi" ? preset.shortDescVi : preset.shortDescEn}
-                </p>
-              </button>
-            );
-          })}
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className="text-xs font-semibold truncate"
+                      style={{
+                        color: isSelected
+                          ? "var(--accent)"
+                          : "var(--text-primary)",
+                      }}
+                    >
+                      {preset.label}
+                    </span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[9px] uppercase font-medium shrink-0"
+                      style={{
+                        backgroundColor: "var(--bg-secondary)",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {preset.badge}
+                    </span>
+                  </div>
+                  <p
+                    className="mt-1 text-[11px] line-clamp-2 leading-snug"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {locale === "vi"
+                      ? preset.shortDescVi
+                      : preset.shortDescEn}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Name & Protocol */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div
+        className={`grid grid-cols-1 ${
+          mode === "custom" ? "sm:grid-cols-2" : ""
+        } gap-3.5`}
+      >
+        {mode === "custom" && (
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              {t("providerIdLabel")}
+            </label>
+            <input
+              value={form.providerKey}
+              onChange={(e) =>
+                onChange({
+                  ...form,
+                  providerKey: e.target.value.toLowerCase(),
+                })
+              }
+              placeholder="acme-gateway"
+              className="w-full rounded-lg border px-3 py-2 text-sm outline-none font-mono"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: validation.providerKeyValid
+                  ? "var(--border-subtle)"
+                  : "var(--danger)",
+              }}
+            />
+            <p
+              className="mt-1 text-[11px] leading-snug"
+              style={{
+                color: validation.providerKeyValid
+                  ? "var(--text-muted)"
+                  : "var(--danger)",
+              }}
+            >
+              {validation.providerKeyValid
+                ? t("providerIdHint")
+                : t("providerIdInvalid")}
+            </p>
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium mb-1">
             {t("providerName")} *
@@ -122,11 +173,19 @@ export function ProviderBasicTab({
             required
             value={form.name}
             onChange={(e) => onChange({ ...form, name: e.target.value })}
-            placeholder={
-              locale === "vi"
-                ? "VD: Gemini Flash / OpenRouter / Ollama"
-                : "e.g., Gemini Flash / OpenRouter / Ollama"
-            }
+            onBlur={() => {
+              if (
+                mode === "custom" &&
+                !form.providerKey.trim() &&
+                form.name.trim()
+              ) {
+                onChange({
+                  ...form,
+                  providerKey: slugifyProviderKey(form.name),
+                });
+              }
+            }}
+            placeholder={t("providerNamePlaceholder")}
             className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
             style={{
               backgroundColor: "var(--bg-elevated)",
@@ -134,91 +193,51 @@ export function ProviderBasicTab({
             }}
           />
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <label className="block text-xs font-medium mb-1">
+            {t("apiProtocolLabel")}
+          </label>
+          <select
+            value={apiProtocol}
+            onChange={(e) =>
+              onChange(
+                applyApiProtocolToForm(form, e.target.value as ApiProtocol)
+              )
+            }
+            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {API_PROTOCOLS.map((protocol) => (
+              <option key={protocol.id} value={protocol.id}>
+                {t(protocol.labelKey)}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <div>
           <label className="block text-xs font-medium mb-1">
-            {t("providerType")}
+            {t("baseUrl")}
           </label>
-          <select
-            value={form.providerType}
-            onChange={(e) => {
-              const nextType = e.target.value as ProviderProtocol;
-              onChange({
-                ...form,
-                providerType: nextType,
-                options:
-                  nextType === form.providerType
-                    ? form.options
-                    : { ...form.options, openaiApiMode: "auto" },
-                temperature:
-                  nextType === "anthropic"
-                    ? Math.min(1, form.temperature)
-                    : form.temperature,
-                embeddingModel:
-                  nextType === "anthropic" ? "" : form.embeddingModel,
-                isDefaultEmbedding:
-                  nextType === "anthropic" ? false : form.isDefaultEmbedding,
-              });
-            }}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          <input
+            value={form.baseUrl}
+            onChange={(e) => onChange({ ...form, baseUrl: e.target.value })}
+            placeholder={presetBaseUrl || "https://gateway.example/v1"}
+            className="w-full rounded-lg border px-3 py-2 text-sm outline-none font-mono"
             style={{
               backgroundColor: "var(--bg-elevated)",
               borderColor: "var(--border-subtle)",
             }}
-          >
-            <option value="google">Google Gemini (Native)</option>
-            <option value="openai">OpenAI (Native)</option>
-            <option value="anthropic">Anthropic Claude (Native)</option>
-            <option value="openai-compatible">
-              OpenAI-Compatible (OpenRouter / Ollama / Custom)
-            </option>
-          </select>
+          />
         </div>
       </div>
 
-      {isOpenAiProtocol && (
-        <div className="space-y-1">
-          <label className="block text-xs font-medium">
-            {t("openAiProtocolLabel")}
-          </label>
-          <select
-            value={
-              form.providerType === "openai-compatible"
-                ? form.options.openaiApiMode === "responses"
-                  ? "responses"
-                  : "chat"
-                : form.options.openaiApiMode
-            }
-            onChange={(e) =>
-              onChange({
-                ...form,
-                options: {
-                  ...form.options,
-                  openaiApiMode: e.target.value as OpenAiApiMode,
-                },
-              })
-            }
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            {form.providerType === "openai" && (
-              <option value="auto">{t("openAiProtocolAuto")}</option>
-            )}
-            <option value="chat">{t("openAiProtocolChat")}</option>
-            <option value="responses">{t("openAiProtocolResponses")}</option>
-          </select>
-          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            {form.providerType === "openai"
-              ? t("openAiProtocolNativeHint")
-              : t("openAiProtocolCustomHint")}
-          </p>
-        </div>
-      )}
-
-      {/* API Key */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <label className="block text-xs font-medium">
@@ -251,11 +270,7 @@ export function ProviderBasicTab({
             onChange={(e) =>
               onChange({ ...form, apiKey: e.target.value, clearApiKey: false })
             }
-            placeholder={
-              (locale === "en"
-                ? activePreset?.keyPlaceholderEn ?? activePreset?.keyPlaceholder
-                : activePreset?.keyPlaceholder) || "sk-... / AIza..."
-            }
+            placeholder={presetKeyPlaceholder || t("apiKeyPlaceholder")}
             className="w-full rounded-lg border pl-3 pr-9 py-2 text-sm outline-none font-mono disabled:opacity-50"
             style={{
               backgroundColor: "var(--bg-elevated)",
@@ -299,159 +314,16 @@ export function ProviderBasicTab({
         )}
       </div>
 
-      {/* Base URL (always visible for OpenAI-Compatible; collapsible for native providers) */}
-      {isNative && !showNativeBaseUrl && !form.baseUrl ? (
-        <button
-          type="button"
-          onClick={() => setShowNativeBaseUrl(true)}
-          className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:opacity-80"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span>{t("showCustomBaseUrl")}</span>
-        </button>
-      ) : (
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label className="block text-xs font-medium">{t("baseUrl")}</label>
-            {isNative && !form.baseUrl && (
-              <button
-                type="button"
-                onClick={() => setShowNativeBaseUrl(false)}
-                className="inline-flex items-center gap-0.5 text-[11px] cursor-pointer"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <ChevronDown className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-          <input
-            value={form.baseUrl}
-            onChange={(e) => onChange({ ...form, baseUrl: e.target.value })}
-            placeholder={
-              activePreset?.baseUrl || "https://api.example.com/v1"
-            }
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none font-mono"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-        </div>
-      )}
+      <ProviderModelsEditor
+        form={form}
+        discoveredModels={discoveredModels}
+        discoveringModels={discoveringModels}
+        discoverError={discoverError}
+        onChange={onChange}
+        onDiscoverModels={onDiscoverModels}
+      />
 
-      {/* Model Selectors */}
-      <div className="space-y-4">
-        <ModelCombobox
-          label={t("modelName")}
-          required
-          value={form.model}
-          placeholder={t("modelSearchPlaceholder")}
-          curatedModels={activePreset?.recommendedModels ?? []}
-          discoveredModels={chatDiscovered}
-          discovering={discoveringModels}
-          discoverError={discoverError}
-          onDiscover={onDiscoverModels}
-          onChange={(val, meta) =>
-            onChange({
-              ...form,
-              model: val,
-              options:
-                meta?.contextWindow && !form.options.contextWindow
-                  ? { ...form.options, contextWindow: meta.contextWindow }
-                  : form.options,
-            })
-          }
-        />
-
-        <ModelCombobox
-          label={t("embeddingModel")}
-          disabled={isAnthropic}
-          value={form.embeddingModel}
-          placeholder={
-            isAnthropic
-              ? t("anthropicNoEmbedHint")
-              : "text-embedding-3-small / gemini-embedding-001"
-          }
-          curatedModels={activePreset?.recommendedEmbeddingModels ?? []}
-          discoveredModels={embedDiscovered}
-          onChange={(val) =>
-            onChange({
-              ...form,
-              embeddingModel: val,
-              isDefaultEmbedding: val.trim() ? form.isDefaultEmbedding : false,
-            })
-          }
-        />
-      </div>
-
-      {/* Role Checkboxes */}
-      <div
-        className="rounded-lg border p-3.5 space-y-2.5"
-        style={{
-          backgroundColor: "var(--bg-primary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="text-xs font-semibold"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          {t("assignRolesTitle")}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.isDefaultChat}
-              onChange={(e) =>
-                onChange({ ...form, isDefaultChat: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span>{t("setDefaultChat")}</span>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.isDefaultFast}
-              onChange={(e) =>
-                onChange({ ...form, isDefaultFast: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span>{t("setDefaultFast")}</span>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.isDefaultVision}
-              onChange={(e) =>
-                onChange({ ...form, isDefaultVision: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span>{t("setDefaultVision")}</span>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={canEmbed && form.isDefaultEmbedding}
-              disabled={!canEmbed}
-              onChange={(e) =>
-                onChange({ ...form, isDefaultEmbedding: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span style={{ opacity: canEmbed ? 1 : 0.5 }}>
-              {t("setDefaultEmbedding")}
-            </span>
-          </label>
-        </div>
-      </div>
+      <ProviderRoleAssignments form={form} onChange={onChange} />
     </div>
   );
 }
