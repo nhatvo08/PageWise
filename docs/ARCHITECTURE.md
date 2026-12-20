@@ -47,6 +47,8 @@ npm run scaffold:tool -- <feature-name> <tool-name>
 ## 5. Lộ trình tái cấu trúc các module lớn
 
 - **Phase 1 (Đã hoàn thành)**: Khung `src/core/` (6 sockets), ESLint guardrails, `docs/ARCHITECTURE.md`, scaffold CLI, contract tests.
-- **Phase 2 (Tiếp theo)**: Gộp trùng lặp `features/chat` ↔ `features/standalone-chat`, cắm tool/approval/slash-command vào `src/core/`.
-- **Phase 3**: Tách nhỏ god files > 600 dòng ở `features/notes`, `components/viewer`, `features/settings`, `features/courses`, `lib/ai`; cắm adapter/studio/RAG vào `src/core/`.
-- **Phase 4**: Dọn dead code đã kiểm chứng, giảm cảnh báo `max-lines`, đối chiếu với snapshot an toàn.
+- **Phase 2 (Đã hoàn thành)**: Cắm `aiToolRegistry`, `actionApprovalRegistry`, `toolCallRecoveryRegistry`, `slashCommandRegistry`; tách nhỏ `session-service`, `study-tools`, `workspace-bridge-tools`, `stream-runner`, `service`, `useStandaloneChat`, `useChatSession`; khử trùng lặp `hasVisibleAssistantResult`.
+- **Phase 3 (Đã hoàn thành)**: Cắm nốt `documentFormatRegistry`/`documentAdapterRegistry`, `studioGeneratorRegistry`, `retrievalStrategyRegistry`/`rerankerRegistry`; tách nhỏ `vault-io-service`, `vault-sync-service`, `provider-options`, `structured`.
+- **Phase 4 (Đã hoàn thành)**: Tách nhỏ `MermaidBlock` & `ProviderAdvancedTab`, chạy full regression suite (`npm run check` + `npm run build`).
+
+> Tiếp theo (tùy chọn khi mở rộng từng domain): tiếp tục tách các UI god files còn lại (`NoteEditor`, `VaultWorkspace`, `ObsidianEditor`, `CanvasStage`, `useChatSession`, `useStandaloneChat`) theo từng PR nhỏ khi chạm vào tính năng tương ứng.
