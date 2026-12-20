@@ -11,6 +11,12 @@ export {
 } from "./schemas";
 export { buildTutorModeInstruction, buildChatSystemPrompt } from "./prompts";
 export { streamChatReply } from "./service";
+export {
+  DEFAULT_CHAT_SESSION_TITLES,
+  hasVisibleAssistantResult,
+  extractCitedUnitsFromText,
+  buildCompactHeaderCitations,
+} from "./service-helpers";
 export { runChatStream } from "./stream-runner";
 export {
   MAX_ATTACHMENT_BYTES,
@@ -26,6 +32,7 @@ export {
   switchActiveBranch,
 } from "./branching";
 export { buildNoteTools } from "./note-tools";
+export { ensureChatPluginsRegistered } from "./register-plugins";
 export { buildStudyAgentTools } from "./study-tools";
 export { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 export {

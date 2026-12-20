@@ -26,6 +26,9 @@ import {
 import { ApiError } from "@/shared/api/route-handler";
 import {
   buildAttachmentModelParts,
+  DEFAULT_CHAT_SESSION_TITLES,
+  ensureChatPluginsRegistered,
+  hasVisibleAssistantResult,
   repairLegacyMessageParents,
   resolveActiveMessageChain,
   noteHistoryText,
@@ -51,12 +54,7 @@ import { getSyncedChatDefaults } from "./session-service";
 import { buildWorkspaceContextBlock } from "./workspace-context";
 import { buildWorkspaceAgentTools } from "./workspace-tools";
 
-const DEFAULT_TITLES = new Set([
-  "Cuộc trò chuyện mới",
-  "New chat",
-  "Hỏi đáp chính",
-  "Main Chat",
-]);
+const DEFAULT_TITLES = DEFAULT_CHAT_SESSION_TITLES;
 
 const MAX_HISTORY_CHARS = 56_000;
 
@@ -96,13 +94,6 @@ export function cleanupPreparedCompareUserMessage(
   db.delete(schema.chatMessages)
     .where(eq(schema.chatMessages.id, userMessageId))
     .run();
-}
-
-function hasVisibleAssistantResult(content: string, partsJson: string): boolean {
-  if (content.trim()) return true;
-  return safeJsonParse<ChatMessagePart[]>(partsJson, []).some(
-    (part) => part.type === "action-card" || part.type === "code-execution"
-  );
 }
 
 export function prepareCompareTurn(input: PrepareCompareTurnInput): {
@@ -182,6 +173,7 @@ export async function streamStandaloneChatReply(
   parsed: StandaloneStreamRequestInput,
   turnLock?: StandaloneTurnLock
 ): Promise<Response> {
+  ensureChatPluginsRegistered();
   const db = getDb();
   const sqlite = getSqlite();
   const defaults = getSyncedChatDefaults();

@@ -2,16 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  actionApprovalRegistry,
+  aiToolRegistry,
   buildScopedTools,
   createRegistry,
   detectFormatByFileName,
   findActionApprovalByKind,
   matchRegisteredSlashCommand,
+  slashCommandRegistry,
+  toolCallRecoveryRegistry,
   type ActionApprovalPlugin,
   type DocumentFormatDescriptor,
   type SlashCommandPlugin,
   type ToolPlugin,
 } from "@/core";
+import { ensureChatPluginsRegistered } from "@/features/chat/server";
+import { SLASH_COMMANDS, matchSlashCommand } from "@/features/chat";
 
 const ROOT = process.cwd();
 
@@ -206,5 +212,22 @@ describe("architecture boundaries", () => {
       }
     }
     expect(unexpected).toEqual([]);
+  });
+
+  it("registers built-in chat plugins and slash commands idempotently into src/core", () => {
+    ensureChatPluginsRegistered();
+    ensureChatPluginsRegistered();
+
+    expect(aiToolRegistry.has("chat.document-tools")).toBe(true);
+    expect(aiToolRegistry.has("chat.note-tools")).toBe(true);
+    expect(aiToolRegistry.has("chat.study-tools")).toBe(true);
+    expect(aiToolRegistry.has("chat.workspace-bridge-tools")).toBe(true);
+    expect(actionApprovalRegistry.has("chat.note-action")).toBe(true);
+    expect(actionApprovalRegistry.has("chat.workspace-action")).toBe(true);
+    expect(toolCallRecoveryRegistry.has("chat.dsml-recovery")).toBe(true);
+
+    expect(slashCommandRegistry.size()).toBeGreaterThanOrEqual(SLASH_COMMANDS.length);
+    expect(matchSlashCommand("/summarize chapter 1")?.cmd.id).toBe("summarize");
+    expect(matchSlashCommand("/SUMMARIZE ch2")?.arg).toBe("ch2");
   });
 });

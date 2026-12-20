@@ -44,6 +44,13 @@ import type {
   ChatRuntimeOptions,
 } from "./schemas";
 import { buildChatSystemPrompt } from "./prompts";
+import { ensureChatPluginsRegistered } from "./register-plugins";
+import {
+  buildCompactHeaderCitations,
+  DEFAULT_CHAT_SESSION_TITLES,
+  extractCitedUnitsFromText,
+  hasVisibleAssistantResult,
+} from "./service-helpers";
 import { runChatStream } from "./stream-runner";
 import {
   buildActivePageContextBlock,
@@ -64,51 +71,8 @@ import {
   type ChatTurnLock,
 } from "./run-manager";
 
-const DEFAULT_SESSION_TITLES = new Set([
-  "Cuộc trò chuyện mới",
-  "New chat",
-  "Hỏi đáp chính",
-  "Main Chat",
-]);
-
+const DEFAULT_SESSION_TITLES = DEFAULT_CHAT_SESSION_TITLES;
 const MAX_HISTORY_CHARS = 48_000;
-const MAX_HEADER_CITATIONS_BYTES = 1800;
-
-function hasVisibleAssistantResult(content: string, partsJson: string): boolean {
-  if (content.trim()) return true;
-  return safeJsonParse<ChatMessagePart[]>(partsJson, []).some(
-    (part) => part.type === "action-card" || part.type === "code-execution"
-  );
-}
-
-function extractCitedUnitsFromText(text: string, maxUnit: number): Set<number> {
-  const units = new Set<number>();
-  const re = /\[\[unit:\s*(\d+)\s*\|[^\]]+\]\]/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const idx = Number(m[1]);
-    if (Number.isInteger(idx) && idx >= 1 && idx <= maxUnit) {
-      units.add(idx);
-    }
-  }
-  return units;
-}
-
-function buildCompactHeaderCitations(citations: ChatCitation[]): string {
-  const compact: ChatCitation[] = [];
-  for (const c of citations.slice(0, 5)) {
-    const item: ChatCitation = {
-      unitIndex: c.unitIndex,
-      unitLabel: c.unitLabel.slice(0, 48),
-      heading: (c.heading || "").slice(0, 64),
-      snippet: c.snippet.slice(0, 90),
-    };
-    const candidate = encodeURIComponent(JSON.stringify([...compact, item]));
-    if (candidate.length > MAX_HEADER_CITATIONS_BYTES) break;
-    compact.push(item);
-  }
-  return encodeURIComponent(JSON.stringify(compact));
-}
 
 export async function streamChatReply(
   parsed: ChatRequestInput,
@@ -118,6 +82,7 @@ export async function streamChatReply(
     backgroundRun?: boolean;
   }
 ): Promise<Response> {
+  ensureChatPluginsRegistered();
   if (opts?.turnLock?.abortController.signal.aborted) {
     throw new ApiError(409, "Generation was stopped before it started.");
   }

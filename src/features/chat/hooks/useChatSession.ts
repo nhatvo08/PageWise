@@ -26,6 +26,7 @@ import {
   createStreamAccumulator,
 } from "../stream-client";
 import { matchSlashCommand } from "../slash-commands";
+import { useChatExtrasActions } from "./useChatExtrasActions";
 
 interface UseChatSessionArgs {
   documentId: string;
@@ -1333,122 +1334,45 @@ export function useChatSession({
     [handleRegenerateMessage]
   );
 
-  const handleTogglePinSession = useCallback(
-    async (sessionId: string, pinned: boolean) => {
-      setSessions((prev) =>
-        prev
-          .map((s) => (s.id === sessionId ? { ...s, isPinned: pinned } : s))
-          .sort(
-            (a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
-          )
-      );
-      try {
-        await fetch("/api/ai/sessions", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId, isPinned: pinned }),
-        });
-      } catch {
-        // non-fatal
-      }
-    },
-    []
-  );
-
-  const handleUpdateRuntimeOptions = useCallback(
-    (patch: Partial<ChatRuntimeOptions>) => {
-      const next = { ...runtimeOptionsRef.current, ...patch };
-      runtimeOptionsRef.current = next;
-      setRuntimeOptions(next);
-      const sid = activeSessionIdRef.current;
-      if (!sid) return;
-      setSessions((list) =>
-        list.map((s) => (s.id === sid ? { ...s, settings: next } : s))
-      );
-      if (runtimePatchTimerRef.current) {
-        clearTimeout(runtimePatchTimerRef.current);
-      }
-      runtimePatchTimerRef.current = setTimeout(() => {
-        runtimePatchTimerRef.current = null;
-        if (activeSessionIdRef.current !== sid) return;
-        fetch("/api/ai/sessions", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sid, settings: next }),
-        }).catch(() => {});
-      }, 220);
-    },
-    []
-  );
-
-  const handleUpdateCustomSystemPrompt = useCallback((value: string) => {
-    setCustomSystemPrompt(value);
-    const sid = activeSessionIdRef.current;
-    if (!sid) return;
-    setSessions((list) =>
-      list.map((s) =>
-        s.id === sid ? { ...s, customSystemPrompt: value } : s
-      )
-    );
-    if (customPromptTimerRef.current) {
-      clearTimeout(customPromptTimerRef.current);
-    }
-    customPromptTimerRef.current = setTimeout(() => {
-      customPromptTimerRef.current = null;
-      if (activeSessionIdRef.current !== sid) return;
-      fetch("/api/ai/sessions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: sid, customSystemPrompt: value }),
-      }).catch(() => {});
-    }, 500);
-  }, []);
-
-  const handleUploadAttachments = useCallback(async (files: File[]) => {
-    if (files.length === 0) return;
-    const remainingSlots = Math.max(0, 5 - attachments.length);
-    if (remainingSlots === 0) return;
-    const uploadEpoch = uploadEpochRef.current;
-    uploadCountRef.current += 1;
-    setUploadingAttachments(true);
-    setErrorMsg(null);
-    const uploaded: ChatAttachmentItem[] = [];
-    let uploadError: string | null = null;
-    try {
-      for (const file of files.slice(0, remainingSlots)) {
-        try {
-          const fd = new FormData();
-          fd.append("file", file);
-          const res = await fetch("/api/ai/chat/attachments", {
-            method: "POST",
-            body: fd,
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data.error || `Upload failed (${res.status})`);
-          }
-          if (data.attachment) uploaded.push(data.attachment);
-        } catch (err) {
-          uploadError =
-            err instanceof Error ? err.message : "Failed to upload attachment";
-          break;
-        }
-      }
-    } finally {
-      if (uploadEpoch === uploadEpochRef.current) {
-        if (uploaded.length > 0) {
-          setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
-        }
-        if (uploadError) setErrorMsg(uploadError);
-        uploadCountRef.current = Math.max(0, uploadCountRef.current - 1);
-        if (uploadCountRef.current === 0) setUploadingAttachments(false);
-      }
-    }
-  }, [attachments.length]);
-
-  const removeAttachment = useCallback((id: string) => {
-    setAttachments((prev) => prev.filter((a) => a.id !== id));
-  }, []);
+  const {
+    handleTogglePinSession,
+    handleUpdateRuntimeOptions,
+    handleUpdateCustomSystemPrompt,
+    handleUploadAttachments,
+    removeAttachment,
+    handleSwitchBranch,
+    handleCaptureCurrentPage,
+    addPinnedContext,
+    removePinnedContext,
+    clearAllPinnedContexts,
+  } = useChatExtrasActions({
+    currentUnit,
+    attachments,
+    capturingPage,
+    onCaptureCurrentPage,
+    activeSessionIdRef,
+    runtimeOptionsRef,
+    runtimePatchTimerRef,
+    customPromptTimerRef,
+    uploadEpochRef,
+    uploadCountRef,
+    isStreamingRef,
+    branchSwitchRef,
+    followupAbortRef,
+    lastUserSelectionRef,
+    setSessions,
+    setRuntimeOptions,
+    setCustomSystemPrompt,
+    setAttachments,
+    setUploadingAttachments,
+    setErrorMsg,
+    setFollowups,
+    setMessages,
+    setCapturingPage,
+    setPageSnapshot,
+    setPageSnapshotUnit,
+    setPinnedContexts,
+  });
 
   const handleEditMessage = useCallback(
     (messageId: string, nextContent: string) => {
@@ -1457,87 +1381,6 @@ export function useChatSession({
     },
     [sendMessage]
   );
-
-  const handleSwitchBranch = useCallback(async (targetMessageId: string) => {
-    const sid = activeSessionIdRef.current;
-    if (!sid || isStreamingRef.current || branchSwitchRef.current) return;
-    branchSwitchRef.current = true;
-    followupAbortRef.current?.abort();
-    setFollowups([]);
-    try {
-      const res = await fetch("/api/ai/sessions", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: sid,
-          activeBranchMessageId: targetMessageId,
-        }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (
-        Array.isArray(data.messages) &&
-        activeSessionIdRef.current === sid &&
-        !isStreamingRef.current
-      ) {
-        setMessages(data.messages);
-        lastUserSelectionRef.current = null;
-      }
-    } catch {
-      // ignore
-    } finally {
-      branchSwitchRef.current = false;
-    }
-  }, []);
-
-  const handleCaptureCurrentPage = useCallback(async () => {
-    if (!onCaptureCurrentPage || capturingPage) return;
-    const captureEpoch = uploadEpochRef.current;
-    const sessionIdAtStart = activeSessionIdRef.current;
-    const capturedUnit = currentUnit;
-    setCapturingPage(true);
-    try {
-      const dataUrl = await onCaptureCurrentPage();
-      if (
-        dataUrl &&
-        captureEpoch === uploadEpochRef.current &&
-        activeSessionIdRef.current === sessionIdAtStart
-      ) {
-        setPageSnapshot(dataUrl);
-        setPageSnapshotUnit(capturedUnit);
-      }
-    } finally {
-      setCapturingPage(false);
-    }
-  }, [capturingPage, currentUnit, onCaptureCurrentPage]);
-
-  const addPinnedContext = useCallback(
-    (item: PinnedContextItem) => {
-      setPinnedContexts((prev) => {
-        if (prev.some((p) => p.id === item.id)) return prev;
-        const next = [...prev.slice(0, 9), item];
-        handleUpdateRuntimeOptions({ pinnedContexts: next });
-        return next;
-      });
-    },
-    [handleUpdateRuntimeOptions]
-  );
-
-  const removePinnedContext = useCallback(
-    (id: string) => {
-      setPinnedContexts((prev) => {
-        const next = prev.filter((p) => p.id !== id);
-        handleUpdateRuntimeOptions({ pinnedContexts: next });
-        return next;
-      });
-    },
-    [handleUpdateRuntimeOptions]
-  );
-
-  const clearAllPinnedContexts = useCallback(() => {
-    setPinnedContexts([]);
-    handleUpdateRuntimeOptions({ pinnedContexts: [] });
-  }, [handleUpdateRuntimeOptions]);
 
   const activeProvider =
     providers.find((p) => p.id === selectedProviderId) || providers[0] || null;

@@ -79,3 +79,8 @@ export {
   type StreamAccumulator,
 } from "./stream-client";
 export { SaveReplyButton } from "./components/SaveReplyButton";
+export {
+  SLASH_COMMANDS,
+  matchSlashCommand,
+  type SlashCommandDef,
+} from "./slash-commands";

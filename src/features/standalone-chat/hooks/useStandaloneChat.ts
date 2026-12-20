@@ -6,40 +6,28 @@ import {
   sanitizeChatRuntimeOptions,
   type ChatAttachmentItem,
   type ChatMessageItem,
-  type ChatMessagePart,
-  type ChatStreamEvent,
 } from "@/features/chat";
 import {
   AI_SETTINGS_UPDATED_EVENT,
   DEFAULT_APP_SETTINGS,
-  cloneProviderApi,
-  deleteProviderApi,
   emitAiSettingsUpdated,
   fetchAppSettingsApi,
   fetchProvidersApi,
   parseAppSettingsRecord,
-  patchProviderRoleApi,
   updateAppSettingsApi,
   type AppSettingsValues,
   type ProviderRow,
   type SaveIndicatorState,
 } from "@/features/settings";
 import {
-  bulkDeleteStandaloneSessionsApi,
   createStandaloneSessionApi,
-  deleteAssistantApi,
-  deleteProjectApi,
-  deleteStandaloneSessionApi,
   fetchAssistantsApi,
   fetchProjectsApi,
   fetchRunningSessionIdsApi,
   fetchSessionDetailApi,
-  fetchStandaloneChatDataApi,
   fetchStandaloneSessionsWithStatusApi,
   patchStandaloneSessionApi,
   prepareCompareTurnApi,
-  saveAssistantApi,
-  saveProjectApi,
   StandaloneChatApiError,
   stopStandaloneSessionApi,
   uploadChatAttachmentApi,
@@ -57,170 +45,13 @@ import type {
   StandaloneSessionItem,
   WorkspaceRefItem,
 } from "../types";
-
-const ACTIVE_SESSION_STORAGE_KEY = "pw_standalone_active_session_v1";
-
-function defaultRuntimeOptionsFrom(
-  settings: Pick<
-    AppSettingsValues,
-    | "chatDefaultWebSearch"
-    | "chatDefaultUrlContext"
-    | "chatDefaultCodeExecution"
-    | "chatDefaultWorkspaceTools"
-    | "chatDefaultReasoningEffort"
-  >
-): StandaloneRuntimeOptions {
-  return {
-    webSearch: settings.chatDefaultWebSearch,
-    urlContext: settings.chatDefaultUrlContext,
-    codeExecution: settings.chatDefaultCodeExecution,
-    workspaceTools: settings.chatDefaultWorkspaceTools,
-    reasoningEffort: settings.chatDefaultReasoningEffort,
-  };
-}
-
-function persistActiveSessionLocation(
-  sessionId: string | null,
-  syncUrl = true
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (sessionId) {
-      window.localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionId);
-    } else {
-      window.localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage quota / privacy mode errors
-  }
-  if (!syncUrl) return;
-  try {
-    const url = new URL(window.location.href);
-    if (sessionId) {
-      url.searchParams.set("session", sessionId);
-    } else {
-      url.searchParams.delete("session");
-    }
-    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
-    window.history.replaceState(window.history.state, "", nextUrl);
-  } catch {
-    // ignore history errors
-  }
-}
-
-function readStoredActiveSessionId(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = window.localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
-    return saved && saved.trim() ? saved.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-function applyStreamEventToMessage(
-  msg: ChatMessageItem,
-  ev: ChatStreamEvent
-): ChatMessageItem {
-  if (ev.type === "text-delta") {
-    return { ...msg, content: msg.content + ev.text };
-  }
-  if (ev.type === "reasoning-delta") {
-    const parts = [...(msg.parts ?? [])];
-    const last = parts[parts.length - 1];
-    if (last && last.type === "reasoning") {
-      parts[parts.length - 1] = { ...last, text: last.text + ev.text };
-    } else {
-      parts.push({ type: "reasoning", text: ev.text });
-    }
-    return { ...msg, parts };
-  }
-  if (ev.type === "tool-call") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "tool-invocation" && p.id === ev.id
-      )
-    ) {
-      return msg;
-    }
-    const parts: ChatMessagePart[] = [
-      ...(msg.parts ?? []),
-      {
-        type: "tool-invocation",
-        id: ev.id,
-        toolName: ev.toolName,
-        label: ev.label,
-        args: ev.args,
-        status: "running",
-      },
-    ];
-    return { ...msg, parts };
-  }
-  if (ev.type === "tool-result") {
-    const parts = (msg.parts ?? []).map((p) =>
-      p.type === "tool-invocation" && p.id === ev.id
-        ? {
-            ...p,
-            summary: ev.summary,
-            status: ev.status,
-            durationMs: ev.durationMs,
-          }
-        : p
-    );
-    return { ...msg, parts };
-  }
-  if (ev.type === "code-exec") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "code-execution" && p.id === ev.part.id
-      )
-    ) {
-      return msg;
-    }
-    return { ...msg, parts: [...(msg.parts ?? []), ev.part] };
-  }
-  if (ev.type === "source") {
-    const parts = [...(msg.parts ?? [])];
-    const existingIdx = parts.findIndex((p) => p.type === "sources");
-    if (existingIdx >= 0 && parts[existingIdx].type === "sources") {
-      const existing = parts[existingIdx];
-      if (!existing.sources.some((s) => s.url === ev.source.url)) {
-        parts[existingIdx] = {
-          ...existing,
-          sources: [...existing.sources, ev.source],
-        };
-      }
-    } else {
-      parts.push({ type: "sources", sources: [ev.source] });
-    }
-    return { ...msg, parts };
-  }
-  if (ev.type === "action-card") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "action-card" && p.id === ev.part.id
-      )
-    ) {
-      return msg;
-    }
-    return { ...msg, parts: [...(msg.parts ?? []), ev.part] };
-  }
-  if (ev.type === "usage" || ev.type === "done") {
-    return { ...msg, meta: { ...(msg.meta ?? {}), ...ev.meta } };
-  }
-  if (ev.type === "meta") {
-    return {
-      ...msg,
-      id: ev.messageId || msg.id,
-      meta: {
-        ...(msg.meta ?? {}),
-        model: ev.model,
-        providerName: ev.providerName,
-      },
-    };
-  }
-  return msg;
-}
+import {
+  applyStreamEventToMessage,
+  defaultRuntimeOptionsFrom,
+  persistActiveSessionLocation,
+  readStoredActiveSessionId,
+} from "./standalone-chat-utils";
+import { useStandaloneCrudActions } from "./useStandaloneCrudActions";
 
 export function useStandaloneChat(args: {
   locale: "vi" | "en";
@@ -1668,100 +1499,36 @@ export function useStandaloneChat(args: {
     [activeSessionId]
   );
 
-  const handleRenameSession = useCallback(
-    async (sessionId: string, title: string) => {
-      if (!title.trim()) return;
-      await patchStandaloneSessionApi({ sessionId, title: title.trim() });
-      await refreshSessions();
-    },
-    [refreshSessions]
-  );
-
-  const handleTogglePinSession = useCallback(
-    async (sessionId: string, isPinned: boolean) => {
-      await patchStandaloneSessionApi({ sessionId, isPinned });
-      await refreshSessions();
-    },
-    [refreshSessions]
-  );
-
-  const handleMoveSessionToProject = useCallback(
-    async (sessionId: string, projectId: string | null) => {
-      await patchStandaloneSessionApi({ sessionId, projectId });
-      await Promise.all([refreshSessions(), refreshConfig()]);
-    },
-    [refreshConfig, refreshSessions]
-  );
-
-  const handleDeleteSession = useCallback(
-    async (sessionId: string) => {
-      await deleteStandaloneSessionApi(sessionId);
-      if (activeSessionId === sessionId) {
-        startNewChat();
-      }
-      await Promise.all([refreshSessions(), refreshConfig()]);
-    },
-    [activeSessionId, refreshConfig, refreshSessions, startNewChat]
-  );
-
-  const handleSaveProject = useCallback(
-    async (payload: Partial<ChatProjectItem> & { name: string }) => {
-      await saveProjectApi(payload);
-      await refreshConfig();
-    },
-    [refreshConfig]
-  );
-
-  const handleDeleteProject = useCallback(
-    async (id: string) => {
-      await deleteProjectApi(id);
-      if (activeProjectFilter === id) setActiveProjectFilter(null);
-      await Promise.all([refreshConfig(), refreshSessions()]);
-    },
-    [activeProjectFilter, refreshConfig, refreshSessions]
-  );
-
-  const handleSaveAssistant = useCallback(
-    async (payload: Partial<ChatAssistantItem> & { name: string }) => {
-      const saved = await saveAssistantApi(payload);
-      await refreshConfig();
-      setSelectedAssistantId(saved.id);
-    },
-    [refreshConfig]
-  );
-
-  const handleDeleteAssistant = useCallback(
-    async (id: string) => {
-      await deleteAssistantApi(id);
-      if (selectedAssistantId === id) setSelectedAssistantId("general");
-      await refreshConfig();
-    },
-    [refreshConfig, selectedAssistantId]
-  );
-
-  const exportActiveSessionMarkdown = useCallback(() => {
-    if (messages.length === 0) return;
-    const title = activeSession?.title || "PageWise Chat";
-    const lines = [
-      `# ${title}`,
-      "",
-      ...messages.flatMap((m) => [
-        `## ${m.role === "user" ? "User" : `Assistant${m.meta?.model ? ` (${m.meta.model})` : ""}`}`,
-        "",
-        m.content,
-        "",
-      ]),
-    ];
-    const blob = new Blob([lines.join("\n")], {
-      type: "text/markdown;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${title.replace(/[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF_-]+/g, "-").slice(0, 60) || "chat"}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [activeSession?.title, messages]);
+  const {
+    handleRenameSession,
+    handleTogglePinSession,
+    handleMoveSessionToProject,
+    handleDeleteSession,
+    handleSaveProject,
+    handleDeleteProject,
+    handleSaveAssistant,
+    handleDeleteAssistant,
+    exportActiveSessionMarkdown,
+    handleDeleteProvider,
+    handleCloneProvider,
+    handleSetDefaultProvider,
+    handleBulkDeleteSessions,
+    handleExportAllChats,
+  } = useStandaloneCrudActions({
+    locale,
+    activeSessionId,
+    activeSession,
+    activeProjectFilter,
+    selectedAssistantId,
+    messages,
+    setActiveProjectFilter,
+    setSelectedAssistantId,
+    setSelectedProviderId,
+    refreshConfig,
+    refreshSessions,
+    startNewChat,
+    showToast,
+  });
 
   const flushSettingsPatch = useCallback(async () => {
     const patch = { ...pendingSettingsPatchRef.current };
@@ -1805,108 +1572,6 @@ export function useStandaloneChat(args: {
       }
     },
     [flushSettingsPatch]
-  );
-
-  const handleDeleteProvider = useCallback(
-    async (id: string) => {
-      await deleteProviderApi(id);
-      emitAiSettingsUpdated();
-      await refreshConfig();
-    },
-    [refreshConfig]
-  );
-
-  const handleCloneProvider = useCallback(
-    async (id: string) => {
-      await cloneProviderApi(id);
-      emitAiSettingsUpdated();
-      await refreshConfig();
-    },
-    [refreshConfig]
-  );
-
-  const handleSetDefaultProvider = useCallback(
-    async (id: string) => {
-      await patchProviderRoleApi(id, { isDefaultChat: true });
-      emitAiSettingsUpdated();
-      await refreshConfig();
-      setSelectedProviderId(id);
-    },
-    [refreshConfig]
-  );
-
-  const handleBulkDeleteSessions = useCallback(
-    async (scope: "unpinned" | "all") => {
-      const res = await bulkDeleteStandaloneSessionsApi(scope);
-      if (
-        scope === "all" ||
-        (activeSession && !activeSession.isPinned)
-      ) {
-        startNewChat();
-      }
-      await Promise.all([refreshSessions(), refreshConfig()]);
-      showToast(
-        locale === "vi"
-          ? `Đã xóa ${res.deletedCount} cuộc trò chuyện`
-          : `Deleted ${res.deletedCount} conversation(s)`
-      );
-      return res;
-    },
-    [
-      activeSession,
-      locale,
-      refreshConfig,
-      refreshSessions,
-      showToast,
-      startNewChat,
-    ]
-  );
-
-  const handleExportAllChats = useCallback(
-    async (format: "json" | "md") => {
-      const data = await fetchStandaloneChatDataApi(true);
-      const list = data.sessions ?? [];
-      const stamp = new Date().toISOString().slice(0, 10);
-      if (format === "json") {
-        const blob = new Blob([JSON.stringify(data, null, 2)], {
-          type: "application/json;charset=utf-8",
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `pagewise-chats-${stamp}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-      } else {
-        const md = list
-          .map((s) => {
-            const header = `# ${s.title}\n\n_${new Date(s.updatedAt).toLocaleString()}_\n`;
-            const body = s.messages
-              .map(
-                (m) =>
-                  `### ${m.role === "user" ? "User" : "Assistant"}\n\n${m.content}`
-              )
-              .join("\n\n");
-            return `${header}\n${body}`;
-          })
-          .join("\n\n---\n\n");
-        const blob = new Blob([md || "# PageWise Chats\n"], {
-          type: "text/markdown;charset=utf-8",
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `pagewise-chats-${stamp}.md`;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
-      showToast(
-        locale === "vi"
-          ? `Đã xuất ${list.length} hội thoại (.${format})`
-          : `Exported ${list.length} chat(s) (.${format})`
-      );
-    },
-    [locale, showToast]
   );
 
   return {
