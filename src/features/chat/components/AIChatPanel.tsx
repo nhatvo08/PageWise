@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useCallback, useState } from "react";
+import { translations } from "@/lib/i18n/translations";
+
+import React, { useEffect, useRef, useCallback, useState } from "react";
 import Link from "next/link";
 import { Sparkles, AlertCircle, ArrowDown } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -13,16 +15,25 @@ import type {
   WorkspaceUiAction,
 } from "../schemas";
 import { useChatSession } from "../hooks/useChatSession";
+import {
+  useWorkspaceFiles,
+  type UploadableWorkspaceEntry,
+} from "../hooks/useWorkspaceFiles";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ChatSessionBar } from "./ChatSessionBar";
 import { ChatComposer } from "./ChatComposer";
 import {
-  detectCanvasArtifactsInMarkdown,
-  type CanvasArtifact,
-} from "./ArtifactPreviewCard";
+  buildArtifactRefinePrompt,
+  useArtifactStudio,
+  type VersionedStudioArtifact,
+} from "@/features/artifacts";
+import type { CanvasArtifact } from "./ArtifactPreviewCard";
 import { ArtifactDrawer } from "./ArtifactDrawer";
+import { VideoStudyMaterials } from "./VideoStudyMaterials";
 
 export interface AIChatPanelProps {
+  videoStudy?: boolean;
+  hasTranscript?: boolean;
   documentId: string;
   currentUnit: number;
   currentUnitLabel?: string;
@@ -61,6 +72,8 @@ export interface AIChatPanelProps {
 }
 
 export const AIChatPanel = React.memo(function AIChatPanel({
+  videoStudy = false,
+  hasTranscript = false,
   documentId,
   currentUnit,
   currentUnitLabel,
@@ -82,15 +95,13 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   onFlashcardsSaved,
   onHighlightSaved,
 }: AIChatPanelProps) {
-  const { t, locale } = useApp();
+  const { t, locale, theme } = useApp();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const stickToBottomRef = useRef(true);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
-  const [artifactDrawerOpen, setArtifactDrawerOpen] = useState(false);
-  const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
   const [pinnedArtifactColumn, setPinnedArtifactColumn] = useState(false);
   const [canPinColumn, setCanPinColumn] = useState(false);
 
@@ -118,6 +129,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   }, []);
 
   const chat = useChatSession({
+    videoStudy,
     documentId,
     currentUnit,
     locale,
@@ -130,6 +142,20 @@ export const AIChatPanel = React.memo(function AIChatPanel({
     onCaptureCurrentPage,
   });
 
+  const workspaceFiles = useWorkspaceFiles({
+    sessionId: chat.activeSessionId || null,
+  });
+
+  const handleUploadWorkspaceEntries = useCallback(
+    async (entries: UploadableWorkspaceEntry[]) => {
+      if (entries.length === 0) return;
+      const sid = chat.activeSessionId || (await chat.handleCreateSession());
+      if (!sid) return;
+      await workspaceFiles.uploadEntries(entries, { sessionId: sid });
+    },
+    [chat, workspaceFiles]
+  );
+
   useEffect(() => {
     if (chat.isEditingTitle) {
       titleInputRef.current?.focus();
@@ -137,22 +163,22 @@ export const AIChatPanel = React.memo(function AIChatPanel({
     }
   }, [chat.isEditingTitle]);
 
-  useEffect(() => {
-    setArtifactDrawerOpen(false);
-    setActiveArtifactId(null);
-  }, [chat.activeSessionId]);
+  const artifactStudio = useArtifactStudio({
+    sessionId: chat.activeSessionId || null,
+    messages: chat.messages,
+    streaming: chat.streaming,
+    ensureSession: chat.handleCreateSession,
+    autoOpen: videoStudy && chat.streaming,
+  });
+  const allArtifacts = artifactStudio.artifacts;
+  const artifactDrawerOpen = artifactStudio.open;
+  const setArtifactDrawerOpen = artifactStudio.setOpen;
+  const activeArtifactId = artifactStudio.activeArtifactId;
+  const setActiveArtifactId = artifactStudio.setActiveArtifactId;
 
-  const allArtifacts = useMemo<CanvasArtifact[]>(() => {
-    const out: CanvasArtifact[] = [];
-    for (const m of chat.messages) {
-      if (m.role !== "assistant" || !m.content) continue;
-      const detected = detectCanvasArtifactsInMarkdown(m.content);
-      for (const art of detected) {
-        out.push({ ...art, id: `${m.id}:${art.id}` });
-      }
-    }
-    return out;
-  }, [chat.messages]);
+  useEffect(() => {
+    if (videoStudy && pendingTrigger) setArtifactDrawerOpen(false);
+  }, [pendingTrigger, videoStudy, setArtifactDrawerOpen]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -223,17 +249,35 @@ export const AIChatPanel = React.memo(function AIChatPanel({
     [handleSwitchBranch]
   );
 
-  const handleOpenArtifact = useCallback((art: CanvasArtifact) => {
-    setActiveArtifactId(art.id);
-    setArtifactDrawerOpen(true);
-  }, []);
+  const handleOpenArtifact = useCallback(
+    (art: CanvasArtifact) => {
+      artifactStudio.openArtifactById(art.id);
+    },
+    [artifactStudio]
+  );
 
   const handleAskAiFixError = useCallback(
-    (art: CanvasArtifact, errorMessage: string) => {
-      const prompt =
-        locale === "vi"
-          ? `Artifact "${art.title}" (${art.codeLang}) gặp lỗi runtime khi chạy preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nHãy sửa lỗi và trả về phiên bản cập nhật hoàn chỉnh.`
-          : `Artifact "${art.title}" (${art.codeLang}) hit a runtime error in preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nPlease fix the error and return a complete updated version.`;
+    (art: VersionedStudioArtifact, errorMessage: string) => {
+      const prompt = buildArtifactRefinePrompt({
+        artifact: art,
+        instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage,
+        latestCode: art.code,
+        locale,
+      });
+      stickToBottomRef.current = true;
+      void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+    },
+    [locale, scrollIfNearBottom, sendMessage]
+  );
+
+  const handleRefineArtifact = useCallback(
+    (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
+      const prompt = buildArtifactRefinePrompt({
+        artifact: art,
+        instruction,
+        latestCode,
+        locale,
+      });
       stickToBottomRef.current = true;
       void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
     },
@@ -241,14 +285,17 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   );
 
   const handleSaveArtifactToNote = useCallback(
-    async (art: CanvasArtifact): Promise<boolean> => {
+    async (art: VersionedStudioArtifact, code: string): Promise<boolean> => {
       if (!onSaveToNote) return false;
       const saved = await onSaveToNote({
         title: art.title || "AI Artifact",
-        content: `\`\`\`${art.codeLang}\n${art.code}\n\`\`\``,
+        content:
+          art.kind === "markdown"
+            ? code
+            : `\`\`\`${art.codeLang}\n${code}\n\`\`\``,
         unitIndex: currentUnit,
         sourceType: "ai_chat",
-        tags: ["artifact", art.codeLang],
+        tags: ["artifact", art.kind],
       });
       return Boolean(saved);
     },
@@ -264,14 +311,14 @@ export const AIChatPanel = React.memo(function AIChatPanel({
     chat.runtimeOptions.autoApproveSafeWrites
   );
   const showPinnedArtifact =
+    !videoStudy &&
     artifactDrawerOpen &&
-    allArtifacts.length > 0 &&
     pinnedArtifactColumn &&
     canPinColumn;
 
   return (
     <div className="relative flex h-full w-full overflow-hidden">
-      <div className="relative flex flex-1 min-w-0 h-full flex-col">
+      <div className={videoStudy && artifactDrawerOpen ? "hidden" : "relative flex flex-1 min-w-0 h-full flex-col"}>
         <ChatSessionBar
           sessions={chat.sessions}
           activeSessionId={chat.activeSessionId}
@@ -348,12 +395,14 @@ export const AIChatPanel = React.memo(function AIChatPanel({
                   className="text-xs max-w-xs mx-auto"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  {locale === "vi"
+                  {videoStudy && hasTranscript ? t("videoChatIntro") : locale === "vi"
                     ? "Chọn chế độ Gia sư phù hợp rồi đặt câu hỏi về cuốn sách, hoặc bôi đen một đoạn bên trái để mở thẻ AI tức thì."
                     : "Choose a Tutor mode and ask anything about this document, or highlight a passage on the left for instant inline AI."}
                 </p>
                 <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                  {(locale === "vi"
+                  {(videoStudy && hasTranscript
+                    ? [t("videoChatExplain"), t("videoChatExample"), t("videoChatRecall")]
+                    : locale === "vi"
                     ? [
                         "Tóm tắt các luận điểm chính của tài liệu này",
                         "Những khái niệm cốt lõi nào dễ gây hiểu nhầm?",
@@ -364,12 +413,20 @@ export const AIChatPanel = React.memo(function AIChatPanel({
                         "Which core concepts are easiest to misunderstand?",
                         "Give a practical real-world example from this section",
                       ]
-                  ).map((prompt) => (
+                  ).map((prompt, index) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => {
                         stickToBottomRef.current = true;
+                        if (videoStudy && hasTranscript) {
+                          const task = [t("videoExplainPrompt"), t("videoAiChallengePrompt"), t("videoRecallPrompt")][index];
+                          void chat.sendMessage("[" + (currentUnitLabel || currentUnit) + "] " + task, {
+                            overrideScope: "unit", overrideUnit: currentUnit, preserveDraft: true,
+                            overrideSelection: null, overrideImage: null, onStreamChunk: scrollIfNearBottom,
+                          });
+                          return;
+                        }
                         void chat.sendMessage(prompt, {
                           onStreamChunk: scrollIfNearBottom,
                         });
@@ -417,6 +474,10 @@ export const AIChatPanel = React.memo(function AIChatPanel({
                   onNavigate={onNavigate}
                   onOpenNote={onOpenNote}
                   onOpenArtifact={handleOpenArtifact}
+                  onOpenGeneratedFile={artifactStudio.openGeneratedFile}
+                  onOpenAttachment={(att) =>
+                    artifactStudio.openAttachmentFile(att.url, att.name)
+                  }
                   onCreateFlashcardFromText={onCreateFlashcardFromText}
                   onSaveToNote={onSaveToNote}
                   onCreateBookmark={onCreateBookmark}
@@ -478,12 +539,11 @@ export const AIChatPanel = React.memo(function AIChatPanel({
                 <span className="min-w-0 flex-1 break-words">
                   {chat.errorMsg}
                 </span>
-                {chat.messages.some((m) => m.role === "user") &&
-                  !chat.streaming && (
+                {chat.retryFailedTurn && (
                     <button
                       type="button"
                       onClick={() =>
-                        chat.handleRegenerateLast(scrollIfNearBottom)
+                        void chat.retryFailedTurn?.(scrollIfNearBottom)
                       }
                       className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
                       style={{
@@ -516,6 +576,8 @@ export const AIChatPanel = React.memo(function AIChatPanel({
         </div>
 
         <ChatComposer
+          videoStudy={videoStudy}
+          slashCommands={chat.slashCommands}
           scope={chat.scope}
           currentUnit={currentUnit}
           currentUnitLabel={currentUnitLabel}
@@ -533,6 +595,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
             chat.activeProvider?.contextWindow ??
             null
           }
+          sessionId={chat.activeSessionId || undefined}
           composerInputRef={composerInputRef}
           canCapturePage={canCapturePage}
           pageSnapshot={chat.pageSnapshot}
@@ -550,6 +613,17 @@ export const AIChatPanel = React.memo(function AIChatPanel({
           uploadingAttachments={chat.uploadingAttachments}
           onUploadFiles={(files) => void chat.handleUploadAttachments(files)}
           onRemoveAttachment={chat.removeAttachment}
+          workspaceFiles={workspaceFiles.files}
+          workspaceUploading={workspaceFiles.uploading}
+          workspaceNotice={workspaceFiles.notice}
+          onUploadWorkspaceEntries={(entries) =>
+            void handleUploadWorkspaceEntries(entries)
+          }
+          onOpenWorkspaceFile={(file) =>
+            artifactStudio.openWorkspaceFile(file.id, file.relativePath)
+          }
+          onRemoveWorkspaceFile={(id) => void workspaceFiles.removeFile(id)}
+          onClearWorkspaceNotice={workspaceFiles.clearNotice}
           input={chat.input}
           streaming={chat.streaming}
           capabilities={chat.activeProvider?.capabilities}
@@ -580,34 +654,40 @@ export const AIChatPanel = React.memo(function AIChatPanel({
           onStop={chat.handleStopStreaming}
         />
 
-        {artifactDrawerOpen && allArtifacts.length > 0 && !showPinnedArtifact && (
-          <ArtifactDrawer
-            artifacts={allArtifacts}
-            activeArtifactId={activeArtifactId}
-            locale={locale}
-            pinnedColumn={false}
-            canPinColumn={canPinColumn}
-            onTogglePinColumn={() => setPinnedArtifactColumn(true)}
-            onSelectArtifact={setActiveArtifactId}
-            onClose={() => setArtifactDrawerOpen(false)}
-            onAskAiFixError={handleAskAiFixError}
-            onSaveToNote={onSaveToNote ? handleSaveArtifactToNote : undefined}
-          />
-        )}
       </div>
 
-      {showPinnedArtifact && (
+      {artifactDrawerOpen && (
         <ArtifactDrawer
           artifacts={allArtifacts}
           activeArtifactId={activeArtifactId}
           locale={locale}
-          pinnedColumn
-          canPinColumn={canPinColumn}
-          onTogglePinColumn={() => setPinnedArtifactColumn(false)}
-          onSelectArtifact={setActiveArtifactId}
+          isDark={theme === "dark"}
+          loadingFile={artifactStudio.loadingFile}
+          inspectError={artifactStudio.inspectError}
+          inline={videoStudy}
+          startContent={videoStudy && hasTranscript && (
+            <VideoStudyMaterials range={currentUnitLabel} unit={currentUnit}
+              busy={chat.streaming} enabled={chat.providers.length > 0}
+              generate={prompt => {
+                setArtifactDrawerOpen(false);
+                stickToBottomRef.current = true;
+                void sendMessage(prompt, {
+                  overrideScope: "unit", overrideUnit: currentUnit, overrideSelection: null,
+                  overrideImage: null, preserveDraft: true, onStreamChunk: scrollIfNearBottom,
+                });
+              }}/>
+          )}
+          pinnedColumn={showPinnedArtifact}
+          canPinColumn={!videoStudy && canPinColumn}
+          onTogglePinColumn={() => setPinnedArtifactColumn(!showPinnedArtifact)}
+          draftStore={artifactStudio.draftStore}
+          onCreate={artifactStudio.createArtifact}
+          onSelectArtifact={artifactStudio.openArtifactById}
           onClose={() => setArtifactDrawerOpen(false)}
           onAskAiFixError={handleAskAiFixError}
+          onRefineArtifact={handleRefineArtifact}
           onSaveToNote={onSaveToNote ? handleSaveArtifactToNote : undefined}
+          onSaveRevision={artifactStudio.saveUserRevision}
         />
       )}
     </div>

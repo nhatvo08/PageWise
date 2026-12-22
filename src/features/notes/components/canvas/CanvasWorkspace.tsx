@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type {
   HighlightItem,
-  JsonCanvasEdge,
   JsonCanvasNode,
   NoteCanvasItem,
   NoteItem,
@@ -15,34 +14,26 @@ import {
   uploadNoteImageApi,
 } from "../../api";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
-import {
-  canvasToMarkdownOutline,
-  canvasToSvgString,
-  downloadCanvasPng,
-  triggerBlobDownload,
-} from "./canvas-export";
-import {
-  computeNodesBounds,
-  getEffectiveNodeHeight,
-} from "./canvas-geometry";
-import { makeCanvasId } from "./canvas-prefs";
-import { CanvasAiPopover } from "./CanvasAiPopover";
-import {
-  CanvasContextMenu,
-  type CanvasContextMenuState,
-} from "./CanvasContextMenu";
-import {
-  CanvasFloatingDock,
-  type CanvasDockPickerMode,
-} from "./CanvasFloatingDock";
-import { CanvasMinimap } from "./CanvasMinimap";
-import { CanvasSearchBar } from "./CanvasSearchBar";
-import { CanvasSelectionToolbar } from "./CanvasSelectionToolbar";
+import { type CanvasContextMenuState } from "./CanvasContextMenu";
+import { CanvasInspectorPanel } from "./CanvasInspectorPanel";
+import { type KnowledgePickerMode } from "./CanvasKnowledgePickerModal";
+import { CanvasPageTabs } from "./CanvasPageTabs";
+import { getPresentationSlides } from "./CanvasPresentationBar";
+import { CanvasShapesPanel } from "./CanvasShapesPanel";
 import { CanvasStage } from "./CanvasStage";
+import { CanvasStageOverlays } from "./CanvasStageOverlays";
 import { CanvasTopBar } from "./CanvasTopBar";
+import { CanvasWorkspaceModals } from "./CanvasWorkspaceModals";
+import { computeAutosizeNodeDimensions } from "./engine/autosize";
+import { isNodeEffectivelyLocked } from "./canvas-layers";
+import { ensureCustomPacksHydrated } from "./shapes";
 import { useCanvasController } from "./useCanvasController";
+import { useCanvasSearch } from "./useCanvasSearch";
+import { useCanvasWorkspaceActions } from "./useCanvasWorkspaceActions";
+import { enqueueVaultWrite } from "../../hooks/useVaultAutosave";
 
 interface CanvasWorkspaceProps {
+  shortcutsEnabled?: boolean;
   canvas: NoteCanvasItem;
   notes: NoteItem[];
   documents: VaultDocSummary[];
@@ -56,6 +47,7 @@ interface CanvasWorkspaceProps {
 }
 
 export function CanvasWorkspace({
+  shortcutsEnabled = true,
   canvas,
   notes,
   documents,
@@ -76,24 +68,43 @@ export function CanvasWorkspace({
     locale,
     onCanvasUpdated,
   });
-  const ctrlRef = useRef(ctrl);
-  ctrlRef.current = ctrl;
 
-  const [pickerMode, setPickerMode] = useState<CanvasDockPickerMode>(null);
-  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(
-    null
-  );
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchIdx, setSearchIdx] = useState(0);
+  const [pickerMode, setPickerMode] = useState<KnowledgePickerMode>(null);
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [mermaidOpen, setMermaidOpen] = useState(false);
+  const [metadataOpen, setMetadataOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [tableEditorOpen, setTableEditorOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Draw.io Studio Mode defaults: Left Shapes + Right Format Panel open; Focus Mode hides both
+  const [shapesPanelOpen, setShapesPanelOpen] = useState(true);
+  const [inspectorPanelOpen, setInspectorPanelOpen] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const prePresentPanelsRef = useRef<{
+    shapes: boolean;
+    inspector: boolean;
+    focus: boolean;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast(msg);
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
       setToast((cur) => (cur === msg ? null : cur));
     }, 2800);
+  }, []);
+
+  useEffect(() => {
+    ensureCustomPacksHydrated();
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   const noteMap = useMemo(() => new Map(notes.map((n) => [n.id, n])), [notes]);
@@ -102,49 +113,17 @@ export function CanvasWorkspace({
     [highlights]
   );
 
-  // Search matches across cards & embedded notes
-  const searchMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return ctrl.data.nodes.filter((n) => {
-      const linked = n.pwNoteId ? noteMap.get(n.pwNoteId) : undefined;
-      const haystack = [
-        n.label || "",
-        n.text || "",
-        n.file || "",
-        n.url || "",
-        linked?.title || "",
-        linked?.content || "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [ctrl.data.nodes, noteMap, searchQuery]);
-
-  const searchMatchIds = useMemo(
-    () => new Set(searchMatches.map((n) => n.id)),
-    [searchMatches]
+  const selectedNodes = useMemo(
+    () => ctrl.data.nodes.filter((n) => ctrl.selectedNodeIds.has(n.id)),
+    [ctrl.data.nodes, ctrl.selectedNodeIds]
   );
-  const safeSearchIdx =
-    searchMatches.length > 0 ? searchIdx % searchMatches.length : 0;
-  const activeSearchNode = searchMatches[safeSearchIdx] ?? null;
-
-  const focusSearchNode = useCallback(
-    (node: JsonCanvasNode | undefined) => {
-      if (!node) return;
-      ctrl.setSelectedNodeIds(new Set([node.id]));
-      ctrl.setSelectedEdgeId(null);
-      ctrl.panToWorld(
-        node.x + node.width / 2,
-        node.y + getEffectiveNodeHeight(node) / 2,
-        Math.max(0.85, Math.min(1.2, ctrl.camRef.current.zoom))
-      );
-    },
-    [ctrl]
+  const selectedEdge = useMemo(
+    () => ctrl.data.edges.find((e) => e.id === ctrl.selectedEdgeId) ?? null,
+    [ctrl.data.edges, ctrl.selectedEdgeId]
   );
 
-  // Image upload helper (paste, drag-drop, or dock button)
+  const search = useCanvasSearch({ ctrl, noteMap });
+
   const handleUploadImageFile = useCallback(
     async (file: File, pos?: { x: number; y: number }) => {
       showToast(t("uploadingImage"));
@@ -158,20 +137,20 @@ export function CanvasWorkspace({
     [ctrl, showToast, t]
   );
 
-  // Save inline edits on an embedded Vault Note card
   const handleSaveLinkedNote = useCallback(
     async (noteId: string, content: string) => {
       try {
-        const { note } = await updateNoteApi(noteId, { content });
-        onNoteUpdated?.(note);
+        await enqueueVaultWrite("note:" + noteId, async () => {
+          const { note } = await updateNoteApi(noteId, { content });
+          onNoteUpdated?.(note);
+        });
       } catch {
-        // non-blocking; retry on next edit
+        showToast(t("canvasNoteSaveFailed"));
       }
     },
-    [onNoteUpdated]
+    [onNoteUpdated, showToast, t]
   );
 
-  // Convert Text Card -> Vault Note
   const handleConvertTextToNote = useCallback(
     async (node: JsonCanvasNode) => {
       const text = (node.text || "").trim();
@@ -205,606 +184,390 @@ export function CanvasWorkspace({
     [canvas.folderId, ctrl, locale, onNoteCreated, showToast, t]
   );
 
-  // Detach Vault Note Card -> Standalone Text Card
-  const handleDetachNoteToText = useCallback(
-    (node: JsonCanvasNode) => {
-      const linked = node.pwNoteId ? noteMap.get(node.pwNoteId) : undefined;
-      ctrl.updateNodesByIds(new Set([node.id]), {
-        type: "text",
-        text: linked?.content || "",
-        file: undefined,
-        pwNoteId: undefined,
-      });
+  const handleOpenNoteById = useCallback(
+    (noteId: string) => {
+      const found = noteMap.get(noteId);
+      if (found) onOpenNote(found);
+      else showToast(locale === "vi" ? "Ghi chú liên kết không còn tồn tại" : "Linked note not found");
     },
-    [ctrl, noteMap]
+    [noteMap, onOpenNote, showToast, locale]
   );
 
-  // Export actions
-  const readThemeColors = () => {
-    const cs = getComputedStyle(document.documentElement);
-    return {
-      bg: cs.getPropertyValue("--bg-primary").trim() || "#0f172a",
-      cardBg: cs.getPropertyValue("--bg-elevated").trim() || "#1e293b",
-      border: cs.getPropertyValue("--border-strong").trim() || "#475569",
-      text: cs.getPropertyValue("--text-primary").trim() || "#f8fafc",
-      muted: cs.getPropertyValue("--text-muted").trim() || "#94a3b8",
-      accent: cs.getPropertyValue("--accent").trim() || "#6366f1",
-    };
-  };
+  const handleOpenNoteByTitle = useCallback(
+    (titleText: string) => {
+      const lower = titleText.trim().toLowerCase();
+      const found = notes.find((n) => n.title.trim().toLowerCase() === lower);
+      if (found) onOpenNote(found);
+    },
+    [notes, onOpenNote]
+  );
 
-  const safeFileBase = (ctrl.title || "canvas")
-    .replace(/[\\/:*?"<>|]+/g, "_")
-    .trim() || "canvas";
-
-  const handleExportJson = () => {
-    triggerBlobDownload(
-      JSON.stringify(ctrl.data, null, 2),
-      `${safeFileBase}.canvas`,
-      "application/json"
-    );
-  };
-
-  const handleExportMarkdown = () => {
-    const md = canvasToMarkdownOutline(ctrl.title, ctrl.data, noteMap);
-    triggerBlobDownload(md, `${safeFileBase}.md`, "text/markdown;charset=utf-8");
-  };
-
-  const handleExportToVaultNote = async () => {
-    const md = canvasToMarkdownOutline(ctrl.title, ctrl.data, noteMap);
-    try {
-      const { note } = await createNoteApi({
-        title: `${ctrl.title || "Canvas"} (Outline)`,
-        content: md,
-        folderId: canvas.folderId ?? null,
-      });
-      onNoteCreated?.(note);
-      showToast(t("savedToNote"));
-    } catch {
-      showToast(locale === "vi" ? "Không thể lưu ghi chú" : "Failed to save note");
-    }
-  };
-
-  const handleExportSvg = () => {
-    const { svg } = canvasToSvgString(ctrl.data, noteMap, readThemeColors());
-    triggerBlobDownload(svg, `${safeFileBase}.svg`, "image/svg+xml;charset=utf-8");
-  };
-
-  const handleExportPng = async () => {
-    try {
-      const { svg, width, height } = canvasToSvgString(
-        ctrl.data,
-        noteMap,
-        readThemeColors()
-      );
-      await downloadCanvasPng(svg, width, height, `${safeFileBase}.png`);
-    } catch {
-      showToast(locale === "vi" ? "Xuất PNG thất bại" : "PNG export failed");
-    }
-  };
-
-  const searchOpenRef = useRef(searchOpen);
-  searchOpenRef.current = searchOpen;
-  const handleUploadImageFileRef = useRef(handleUploadImageFile);
-  handleUploadImageFileRef.current = handleUploadImageFile;
-
-  // Global keyboard shortcuts & Space pan
-  useEffect(() => {
-    const isEditableTarget = (target: EventTarget | null) => {
-      const el = target as HTMLElement | null;
-      const tag = el?.tagName?.toLowerCase();
-      return (
-        tag === "input" ||
-        tag === "textarea" ||
-        tag === "select" ||
-        Boolean(el?.isContentEditable) ||
-        Boolean(el?.closest?.("[contenteditable='true']"))
-      );
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      const currentCtrl = ctrlRef.current;
-      const inEdit = isEditableTarget(e.target);
-      const key = e.key.toLowerCase();
-
-      if ((e.metaKey || e.ctrlKey) && key === "s") {
-        if (!inEdit || boardRef.current?.contains(e.target as Node)) {
-          e.preventDefault();
-          void currentCtrl.persist();
-        }
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && key === "f") {
-        e.preventDefault();
-        setSearchOpen(true);
-        return;
-      }
-
-      if (e.key === "Escape") {
-        setPickerMode(null);
-        setContextMenu(null);
-        setAiOpen(false);
-        if (searchOpenRef.current) {
-          setSearchOpen(false);
-          setSearchQuery("");
-          return;
-        }
-        if (!inEdit) currentCtrl.clearSelection();
-        return;
-      }
-
-      if (inEdit) return;
-
-      if (e.code === "Space" && !e.repeat) {
-        e.preventDefault();
-        currentCtrl.setSpacePanning(true);
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && key === "z") {
-        e.preventDefault();
-        if (e.shiftKey) currentCtrl.handleRedo();
-        else currentCtrl.handleUndo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "y") {
-        e.preventDefault();
-        currentCtrl.handleRedo();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "a") {
-        e.preventDefault();
-        currentCtrl.setSelectedNodeIds(
-          new Set(currentCtrl.latestRef.current.data.nodes.map((n) => n.id))
-        );
-        currentCtrl.setSelectedEdgeId(null);
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "c") {
-        if (currentCtrl.copySelection()) e.preventDefault();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "d") {
-        e.preventDefault();
-        currentCtrl.duplicateSelection();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "g") {
-        if (currentCtrl.selectedNodeIds.size >= 1) {
-          e.preventDefault();
-          currentCtrl.groupSelection();
-        }
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "0") {
-        e.preventDefault();
-        currentCtrl.resetZoom();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "1") {
-        e.preventDefault();
-        currentCtrl.fitView();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && key === "2") {
-        e.preventDefault();
-        currentCtrl.zoomToSelection();
-        return;
-      }
-
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (key === "v") {
-          currentCtrl.setToolMode("select");
-          return;
-        }
-        if (key === "h") {
-          currentCtrl.setToolMode("pan");
-          return;
-        }
-        if (e.key === "Enter" && currentCtrl.selectedNodeIds.size === 1) {
-          const id = Array.from(currentCtrl.selectedNodeIds)[0];
-          const target = currentCtrl.latestRef.current.data.nodes.find(
-            (n) => n.id === id
-          );
-          if (target && (target.type === "text" || target.pwNoteId)) {
-            e.preventDefault();
-            currentCtrl.setEditingNodeId(id);
-          }
-          return;
-        }
-        if (e.key === "Delete" || e.key === "Backspace") {
-          if (currentCtrl.selectedNodeIds.size > 0 || currentCtrl.selectedEdgeId) {
-            e.preventDefault();
-            currentCtrl.deleteSelection();
-          }
-          return;
-        }
-        const step = e.shiftKey ? 20 : 4;
-        if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          currentCtrl.nudgeSelection(-step, 0);
-        } else if (e.key === "ArrowRight") {
-          e.preventDefault();
-          currentCtrl.nudgeSelection(step, 0);
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          currentCtrl.nudgeSelection(0, -step);
-        } else if (e.key === "ArrowDown") {
-          e.preventDefault();
-          currentCtrl.nudgeSelection(0, step);
-        }
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space") ctrlRef.current.setSpacePanning(false);
-    };
-
-    const onBlur = () => {
-      ctrlRef.current.setSpacePanning(false);
-    };
-
-    const onPaste = (e: ClipboardEvent) => {
-      if (isEditableTarget(e.target)) return;
-      const currentCtrl = ctrlRef.current;
-      const items = Array.from(e.clipboardData?.items || []);
-      const imgItem = items.find((it) => it.type.startsWith("image/"));
-      if (imgItem) {
-        const file = imgItem.getAsFile();
-        if (file) {
-          e.preventDefault();
-          void handleUploadImageFileRef.current(file);
-          return;
-        }
-      }
-
-      const text = e.clipboardData?.getData("text/plain")?.trim() || "";
-      if (text) {
-        e.preventDefault();
-        if (/^https?:\/\/\S+$/i.test(text)) {
-          currentCtrl.addLinkNodeAt(text);
-        } else {
-          currentCtrl.addTextNodeAt(undefined, text, false);
-        }
-        return;
-      }
-
-      if (currentCtrl.pasteInternalClipboard()) {
-        e.preventDefault();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("paste", onPaste);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("paste", onPaste);
-    };
+  const handleToggleFocusMode = useCallback(() => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      setShapesPanelOpen(!next);
+      setInspectorPanelOpen(!next);
+      return next;
+    });
   }, []);
 
-  const selectedNodes = useMemo(
-    () => ctrl.data.nodes.filter((n) => ctrl.selectedNodeIds.has(n.id)),
-    [ctrl.data.nodes, ctrl.selectedNodeIds]
+  const handleStartPresentation = useCallback(() => {
+    const slides = getPresentationSlides(ctrl.data.nodes);
+    if (slides.length === 0) {
+      showToast(
+        locale === "vi"
+          ? "Canvas chưa có nội dung để trình chiếu"
+          : "Canvas has no content to present"
+      );
+      return;
+    }
+    prePresentPanelsRef.current = {
+      shapes: shapesPanelOpen,
+      inspector: inspectorPanelOpen,
+      focus: focusMode,
+    };
+    setFocusMode(true);
+    setShapesPanelOpen(false);
+    setInspectorPanelOpen(false);
+    setPresenting(true);
+    setSlideIdx(0);
+    setTimeout(() => ctrl.fitView([slides[0]]), 40);
+  }, [ctrl, focusMode, inspectorPanelOpen, locale, shapesPanelOpen, showToast]);
+
+  const handleExitPresentation = useCallback(() => {
+    setPresenting(false);
+    const saved = prePresentPanelsRef.current;
+    prePresentPanelsRef.current = null;
+    if (saved) {
+      setFocusMode(saved.focus);
+      setShapesPanelOpen(saved.shapes);
+      setInspectorPanelOpen(saved.inspector);
+    } else {
+      setFocusMode(false);
+      setShapesPanelOpen(true);
+      setInspectorPanelOpen(true);
+    }
+  }, []);
+
+  const handleEscape = useCallback(() => {
+    setContextMenu(null);
+    setAiOpen(false);
+    setPickerMode(null);
+    setMermaidOpen(false);
+    setMetadataOpen(false);
+    setTableEditorOpen(false);
+    setCommandOpen(false);
+    setShortcutsOpen(false);
+    search.setSearchOpen(false);
+  }, [search]);
+
+  const actions = useCanvasWorkspaceActions({
+    shortcutsEnabled,
+    ctrl,
+    folderId: canvas.folderId ?? null,
+    locale,
+    noteMap,
+    t,
+    showToast,
+    onNoteCreated,
+    onUploadImageFile: handleUploadImageFile,
+    onToggleSearch: () => search.setSearchOpen((v) => !v),
+    onToggleFocusMode: handleToggleFocusMode,
+    onOpenCommandBar: () => setCommandOpen((v) => !v),
+    onOpenMetadataModal: () => setMetadataOpen(true),
+    onEscape: handleEscape,
+    presenting,
+  });
+
+  const handleToggleTagHidden = useCallback(
+    (tag: string) => {
+      ctrl.mutateData((prev) => {
+        const cur = new Set(prev.pwHiddenTags ?? []);
+        if (cur.has(tag)) cur.delete(tag);
+        else cur.add(tag);
+        return { ...prev, pwHiddenTags: Array.from(cur) };
+      });
+    },
+    [ctrl]
   );
 
-  // Place AI Synthesized card to the right of selection & link edges
-  const handleAiSynthesizeResult = (res: {
-    title: string;
-    markdown: string;
-    edgeLabel: string;
-  }) => {
-    const bounds = computeNodesBounds(selectedNodes) ?? {
-      x: 120,
-      y: 120,
-      width: 280,
-      height: 150,
-    };
-    const synthNode: JsonCanvasNode = {
-      id: makeCanvasId("ai"),
-      type: "text",
-      x: Math.round(bounds.x + bounds.width + 90),
-      y: Math.round(bounds.y + Math.max(0, (bounds.height - 220) / 2)),
-      width: 340,
-      height: 240,
-      color: "6",
-      text: `### ${res.title}\n\n${res.markdown}`,
-    };
-    const newEdges: JsonCanvasEdge[] = selectedNodes
-      .filter((n) => n.type !== "group")
-      .slice(0, 8)
-      .map((src) => ({
-        id: makeCanvasId("edge"),
-        fromNode: src.id,
-        fromSide: "right",
-        toNode: synthNode.id,
-        toSide: "left",
-        toEnd: "arrow",
-        color: "6",
-        label: res.edgeLabel,
-      }));
-    ctrl.mutateData((prev) => ({
-      nodes: [...prev.nodes, synthNode],
-      edges: [...prev.edges, ...newEdges],
-    }));
-    ctrl.setSelectedNodeIds(new Set([synthNode.id]));
-  };
-
-  // Place AI Expand child cards stacked cleanly to the right of anchor node
-  const handleAiExpandResult = (
-    branches: Array<{
-      title: string;
-      markdown: string;
-      edgeLabel?: string;
-      color?: string;
-    }>
-  ) => {
-    const bounds = computeNodesBounds(selectedNodes) ?? {
-      x: 120,
-      y: 120,
-      width: 280,
-      height: 150,
-    };
-    const anchor = selectedNodes[0];
-    const cardW = 280;
-    const cardH = 155;
-    const gap = 24;
-    const totalH = branches.length * cardH + (branches.length - 1) * gap;
-    const startY = Math.round(bounds.y + bounds.height / 2 - totalH / 2);
-    const startX = Math.round(bounds.x + bounds.width + 100);
-
-    const createdNodes: JsonCanvasNode[] = [];
-    const createdEdges: JsonCanvasEdge[] = [];
-
-    branches.forEach((b, idx) => {
-      const id = makeCanvasId("ai");
-      createdNodes.push({
-        id,
-        type: "text",
-        x: startX,
-        y: startY + idx * (cardH + gap),
-        width: cardW,
-        height: cardH,
-        color: b.color || "4",
-        text: b.markdown.startsWith("#")
-          ? b.markdown
-          : `### ${b.title}\n\n${b.markdown}`,
-      });
-      if (anchor) {
-        createdEdges.push({
-          id: makeCanvasId("edge"),
-          fromNode: anchor.id,
-          fromSide: "right",
-          toNode: id,
-          toSide: "left",
-          toEnd: "arrow",
-          label: b.edgeLabel || undefined,
-        });
-      }
-    });
-
-    ctrl.mutateData((prev) => ({
-      nodes: [...prev.nodes, ...createdNodes],
-      edges: [...prev.edges, ...createdEdges],
-    }));
-    ctrl.setSelectedNodeIds(new Set(createdNodes.map((n) => n.id)));
-  };
-
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
-      <CanvasStage
-        ctrl={ctrl}
-        boardRef={boardRef}
-        noteMap={noteMap}
-        highlightMap={highlightMap}
-        searchMatchIds={searchMatchIds}
-        activeSearchMatchId={activeSearchNode?.id ?? null}
-        onDismissPopovers={() => {
-          setPickerMode(null);
-          setContextMenu(null);
-        }}
-        onOpenContextMenu={(m) => {
-          setPickerMode(null);
-          setContextMenu(m);
-        }}
-        onSaveLinkedNote={(id, content) => void handleSaveLinkedNote(id, content)}
-        onUploadImageFile={(file, pos) => void handleUploadImageFile(file, pos)}
-        onOpenNote={onOpenNote}
-        onOpenDocument={onOpenDocument}
-        onApplyTemplate={ctrl.applyTemplate}
-      />
-
+    <div className="relative flex h-full w-full flex-col overflow-hidden">
+      {/* Studio Top Bar */}
       <CanvasTopBar
         title={ctrl.title}
         saveState={ctrl.saveState}
         canUndo={ctrl.historyMeta.canUndo}
         canRedo={ctrl.historyMeta.canRedo}
-        searchOpen={searchOpen}
-        onTitleChange={ctrl.updateTitle}
+        searchOpen={search.searchOpen}
+        toolMode={ctrl.toolMode}
+        shapesOpen={shapesPanelOpen}
+        inspectorOpen={inspectorPanelOpen}
+        focusMode={focusMode}
+        hasSelection={selectedNodes.length > 0}
+        hasCopiedStyle={Boolean(ctrl.copiedStyle)}
+        onTitleChange={ctrl.handleTitleChange}
         onRetrySave={() => void ctrl.persist()}
         onUndo={ctrl.handleUndo}
         onRedo={ctrl.handleRedo}
-        onToggleSearch={() => {
-          setSearchOpen((v) => !v);
-          setSearchIdx(0);
+        onSetToolMode={ctrl.setToolMode}
+        onToggleShapes={() => setShapesPanelOpen((v) => !v)}
+        onToggleInspector={() => setInspectorPanelOpen((v) => !v)}
+        onToggleFocusMode={handleToggleFocusMode}
+        onToggleSearch={() => search.setSearchOpen((v) => !v)}
+        onCopyStyle={() => {
+          if (ctrl.copySelectedStyle()) {
+            showToast(locale === "vi" ? "Đã chép kiểu (Style)" : "Style copied");
+          }
         }}
+        onPasteStyle={() => {
+          if (ctrl.pasteCopiedStyle()) {
+            ctrl.clearCopiedStyle();
+            showToast(locale === "vi" ? "Đã áp dụng kiểu" : "Style pasted");
+          }
+        }}
+        onAddText={() => ctrl.addTextNodeAt()}
+        onAddGroup={() => ctrl.addGroupNodeAt()}
+        onAddTable={() => {
+          ctrl.addTableNodeAt();
+          setTableEditorOpen(true);
+        }}
+        onOpenNotePicker={() => setPickerMode("note")}
+        onOpenDocPicker={() => setPickerMode("doc")}
+        onOpenHighlightPicker={() => setPickerMode("highlight")}
+        onOpenLinkPicker={() => setPickerMode("link")}
+        onUploadImage={(f) => void handleUploadImageFile(f)}
+        onOpenMermaid={() => setMermaidOpen(true)}
+        onOpenAi={() => setAiOpen((v) => !v)}
+        onStartPresentation={handleStartPresentation}
         onAutoLayout={ctrl.applyAutoLayout}
         onApplyTemplate={ctrl.applyTemplate}
-        onExportJson={handleExportJson}
-        onExportMarkdown={handleExportMarkdown}
-        onExportToVaultNote={() => void handleExportToVaultNote()}
-        onExportSvg={handleExportSvg}
-        onExportPng={() => void handleExportPng()}
+        onExportJson={actions.handleExportJson}
+        onExportMarkdown={actions.handleExportMarkdown}
+        onExportToVaultNote={() => void actions.handleExportToVaultNote()}
+        onExportSvg={actions.handleExportSvg}
+        onExportHtml={actions.handleExportHtmlViewer}
+        onExportPng={() => void actions.handleExportPng()}
+        onExportPdf={actions.handleExportPdf}
+        onExportDrawio={actions.handleExportDrawio}
+        onImportFile={(f) => void actions.handleImportFile(f)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
-      <CanvasSearchBar
-        open={searchOpen}
-        query={searchQuery}
-        matchCount={searchMatches.length}
-        activeIndex={safeSearchIdx}
-        onQueryChange={(q) => {
-          setSearchQuery(q);
-          setSearchIdx(0);
+      {/* Main Docked Studio Body */}
+      <div
+        className="relative flex min-h-0 flex-1 overflow-hidden"
+        onPointerDown={() => {
+          if (contextMenu) setContextMenu(null);
         }}
-        onNext={() => {
-          if (searchMatches.length === 0) return;
-          const next = (safeSearchIdx + 1) % searchMatches.length;
-          setSearchIdx(next);
-          focusSearchNode(searchMatches[next]);
-        }}
-        onPrev={() => {
-          if (searchMatches.length === 0) return;
-          const prev =
-            (safeSearchIdx - 1 + searchMatches.length) % searchMatches.length;
-          setSearchIdx(prev);
-          focusSearchNode(searchMatches[prev]);
-        }}
-        onClose={() => {
-          setSearchOpen(false);
-          setSearchQuery("");
-        }}
-      />
+      >
+        {/* Left Docked Shape Library + Scratchpad */}
+        {shapesPanelOpen && (
+          <CanvasShapesPanel
+            activeShape={ctrl.activeShape}
+            selectedNodes={selectedNodes}
+            onSelectShape={(s) => {
+              ctrl.setActiveShape(s);
+              ctrl.setToolMode("shape");
+            }}
+            onInsertShape={(s) => {
+              ctrl.addShapeNodeAt(s);
+              ctrl.setToolMode("select");
+            }}
+            onInsertScratchpad={(item) => ctrl.addScratchpadItemAt(item)}
+            onInsertCustomStencil={(st) => ctrl.addCustomStencilAt(st)}
+            onApplyTemplate={ctrl.applyTemplate}
+            onClose={() => setShapesPanelOpen(false)}
+          />
+        )}
 
-      <CanvasSelectionToolbar
-        nodes={ctrl.data.nodes}
-        edges={ctrl.data.edges}
-        selectedNodeIds={ctrl.selectedNodeIds}
-        selectedEdgeId={ctrl.selectedEdgeId}
-        cam={ctrl.cam}
-        boardSize={ctrl.boardSize}
-        noteMap={noteMap}
-        onColorNodes={(color) =>
-          ctrl.updateNodesByIds(ctrl.selectedNodeIds, { color })
-        }
-        onStartEditNode={(id) => ctrl.setEditingNodeId(id)}
-        onConvertTextToNote={(node) => void handleConvertTextToNote(node)}
-        onDetachNoteToText={handleDetachNoteToText}
-        onToggleCollapse={(node) =>
-          ctrl.updateNodesByIds(new Set([node.id]), {
-            pwCollapsed: !node.pwCollapsed,
-          })
-        }
-        onToggleLock={() => {
-          const anyLocked = selectedNodes.some((n) => n.pwLocked);
-          ctrl.updateNodesByIds(ctrl.selectedNodeIds, {
-            pwLocked: !anyLocked,
-          });
-        }}
-        onDuplicate={ctrl.duplicateSelection}
-        onGroupSelection={ctrl.groupSelection}
-        onFitGroup={ctrl.applyFitGroup}
-        onReorderZ={ctrl.reorderZ}
-        onAlign={ctrl.applyAlign}
-        onDistribute={ctrl.applyDistribute}
-        onMatchWidth={ctrl.applyMatchWidth}
-        onOpenNote={onOpenNote}
-        onOpenDocument={onOpenDocument}
-        onUpdateEdge={ctrl.updateEdgeById}
-        onEditEdgeLabel={(id) => ctrl.setEditingEdgeId(id)}
-        onOpenAi={() => setAiOpen((v) => !v)}
-        onDelete={ctrl.deleteSelection}
-      />
+        {/* Center Infinite Canvas Stage */}
+        <CanvasStage
+          boardRef={boardRef}
+          ctrl={ctrl}
+          noteMap={noteMap}
+          documents={documents}
+          highlightMap={highlightMap}
+          searchMatchIds={search.searchMatchIds}
+          activeSearchNodeId={search.activeSearchNode?.id ?? null}
+          onSaveLinkedNote={handleSaveLinkedNote}
+          onUploadImageFile={(f, pos) => void handleUploadImageFile(f, pos)}
+          onOpenNote={onOpenNote}
+          onOpenNoteById={handleOpenNoteById}
+          onOpenNoteByTitle={handleOpenNoteByTitle}
+          onJumpToPage={(pid) => ctrl.selectPage(pid)}
+          onOpenTableEditor={() => setTableEditorOpen(true)}
+          onOpenDocument={onOpenDocument}
+          onOpenContextMenu={setContextMenu}
+        >
+          <CanvasStageOverlays
+            ctrl={ctrl}
+            actions={actions}
+            selectedNodes={selectedNodes}
+            noteMap={noteMap}
+            documents={documents}
+            searchOpen={search.searchOpen}
+            searchQuery={search.searchQuery}
+            searchMatchCount={search.searchMatches.length}
+            safeSearchIdx={search.safeSearchIdx}
+            aiOpen={aiOpen}
+            presenting={presenting}
+            slideIdx={slideIdx}
+            toast={toast}
+            onSearchQueryChange={(q) => {
+              search.setSearchQuery(q);
+              search.setSearchIdx(0);
+            }}
+            onSearchNext={search.handleNext}
+            onSearchPrev={search.handlePrev}
+            onCloseSearch={() => {
+              search.setSearchOpen(false);
+              search.setSearchQuery("");
+            }}
+            onCloseAi={() => setAiOpen(false)}
+            onChangeSlide={(nextIdx, node) => {
+              setSlideIdx(nextIdx);
+              ctrl.fitView([node]);
+            }}
+            onExitPresentation={handleExitPresentation}
+          />
+        </CanvasStage>
 
-      <CanvasAiPopover
-        open={aiOpen}
-        canvasTitle={ctrl.title}
-        selectedNodes={selectedNodes}
-        noteMap={noteMap}
-        documents={documents}
-        onClose={() => setAiOpen(false)}
-        onSynthesizeResult={handleAiSynthesizeResult}
-        onExpandResult={handleAiExpandResult}
-      />
+        {/* Right Docked Draw.io Format Panel */}
+        {inspectorPanelOpen && (
+          <CanvasInspectorPanel
+            data={ctrl.data}
+            selectedNodes={selectedNodes}
+            selectedEdge={selectedEdge}
+            layers={ctrl.layers}
+            activeLayerId={ctrl.activeLayerId}
+            diagram={ctrl.data.pwDiagram}
+            guidesCount={ctrl.data.pwGuides?.length ?? 0}
+            snapEnabled={ctrl.prefs.snapEnabled}
+            inputMode={ctrl.prefs.inputMode}
+            onToggleSnap={(snapEnabled) => ctrl.updatePrefs({ snapEnabled })}
+            onChangeInputMode={(inputMode) => ctrl.updatePrefs({ inputMode })}
+            onSelectActiveLayer={ctrl.setActiveLayerId}
+            onAddLayer={ctrl.addLayer}
+            onRenameLayer={ctrl.renameLayer}
+            onDeleteLayer={ctrl.deleteLayer}
+            onToggleLayerVisible={ctrl.toggleLayerVisible}
+            onToggleLayerLocked={ctrl.toggleLayerLocked}
+            onSetLayerOpacity={ctrl.setLayerOpacity}
+            onReorderLayers={ctrl.reorderLayers}
+            onMoveSelectionToLayer={ctrl.moveSelectionToLayer}
+            onUpdateNodeStyle={ctrl.updateSelectedNodeStyle}
+            onUpdateNodeShape={ctrl.updateSelectedNodeShape}
+            onUpdateNodeGeometry={(patch) =>
+              ctrl.updateNodesByIds(ctrl.selectedNodeIds, patch)
+            }
+            onAutosizeSelection={() => {
+              const ids = ctrl.selectedNodeIds;
+              if (ids.size === 0) return;
+              ctrl.mutateData((prev) => ({
+                ...prev,
+                nodes: prev.nodes.map((n) =>
+                  ids.has(n.id) &&
+                  !isNodeEffectivelyLocked(n, ctrl.layerLookup.lockedLayerIds)
+                    ? { ...n, ...computeAutosizeNodeDimensions(n) }
+                    : n
+                ),
+              }));
+            }}
+            onUpdateTableRows={(id, rows) =>
+              ctrl.updateNodesByIds(new Set([id]), { pwTableRows: rows })
+            }
+            onUpdateEdge={(patch) => {
+              if (selectedEdge) ctrl.updateEdgeById(selectedEdge.id, patch);
+            }}
+            onReorderZ={ctrl.reorderSelectedZ}
+            onRotate={ctrl.rotateSelection}
+            onFlip={ctrl.flipSelection}
+            onAlign={ctrl.alignSelection}
+            onDistribute={ctrl.distributeSelection}
+            onMatchWidth={ctrl.matchSelectionWidth}
+            onMatchHeight={ctrl.matchSelectionHeight}
+            onGroupLogical={ctrl.groupSelectionLogical}
+            onUngroupLogical={ctrl.ungroupSelectionLogical}
+            onToggleLock={() => {
+              const first = selectedNodes[0];
+              if (!first) return;
+              ctrl.updateNodesByIds(
+                ctrl.selectedNodeIds,
+                { pwLocked: !first.pwLocked },
+                true,
+                true
+              );
+            }}
+            onUpdateDiagram={ctrl.updateDiagramSettings}
+            onClearGuides={ctrl.clearManualGuides}
+            onToggleTagHidden={handleToggleTagHidden}
+            onSelectNode={(id) => {
+              const target = ctrl.data.nodes.find((n) => n.id === id);
+              if (target) search.focusNode(target);
+            }}
+            onOpenMetadataModal={() => setMetadataOpen(true)}
+            onOpenTableEditor={() => setTableEditorOpen(true)}
+            onReplaceAllText={search.handleReplaceAllText}
+            onClose={() => setInspectorPanelOpen(false)}
+          />
+        )}
+      </div>
 
-      <CanvasContextMenu
-        menu={contextMenu}
-        selectedCount={ctrl.selectedNodeIds.size}
-        boardSize={ctrl.boardSize}
-        onClose={() => setContextMenu(null)}
-        onAddTextAt={(pos) => ctrl.addTextNodeAt(pos, "", true)}
-        onAddGroupAt={(pos) => ctrl.addGroupNodeAt(pos)}
-        onPaste={() => ctrl.pasteInternalClipboard()}
-        onSelectAll={() =>
-          ctrl.setSelectedNodeIds(new Set(ctrl.data.nodes.map((n) => n.id)))
-        }
-        onFitView={ctrl.fitView}
-        onAutoLayoutGrid={() => ctrl.applyAutoLayout("grid")}
-        onEditNode={(id) => ctrl.setEditingNodeId(id)}
-        onConvertTextToNote={(node) => void handleConvertTextToNote(node)}
-        onCopy={ctrl.copySelection}
-        onDuplicate={ctrl.duplicateSelection}
-        onGroupSelection={ctrl.groupSelection}
-        onToggleLock={() => {
-          const anyLocked = selectedNodes.some((n) => n.pwLocked);
-          ctrl.updateNodesByIds(ctrl.selectedNodeIds, {
-            pwLocked: !anyLocked,
-          });
-        }}
-        onReorderZ={ctrl.reorderZ}
-        onOpenAi={() => setAiOpen(true)}
-        onEditEdgeLabel={(id) => ctrl.setEditingEdgeId(id)}
-        onReverseEdge={(edge) =>
-          ctrl.updateEdgeById(edge.id, {
-            fromNode: edge.toNode,
-            fromSide: edge.toSide,
-            toNode: edge.fromNode,
-            toSide: edge.fromSide,
-          })
-        }
-        onDelete={ctrl.deleteSelection}
-      />
-
-      <CanvasFloatingDock
-        toolMode={ctrl.toolMode}
-        prefs={ctrl.prefs}
+      {/* Bottom Docked Page Tabs + Status Bar */}
+      <CanvasPageTabs
+        pages={ctrl.pages}
+        activePageId={ctrl.activePageId}
         zoom={ctrl.cam.zoom}
-        hasSelection={ctrl.selectedNodeIds.size > 0}
+        selectedCount={selectedNodes.length}
+        totalNodes={ctrl.data.nodes.length}
+        totalEdges={ctrl.data.edges.length}
+        showMinimap={ctrl.prefs.showMinimap}
+        onSelectPage={ctrl.selectPage}
+        onAddPage={ctrl.addPage}
+        onRenamePage={ctrl.renamePage}
+        onDuplicatePage={ctrl.duplicatePage}
+        onDeletePage={ctrl.deletePage}
+        onReorderPage={ctrl.reorderPage}
+        onZoomIn={() => ctrl.zoomByStep(1.18)}
+        onZoomOut={() => ctrl.zoomByStep(0.85)}
+        onResetZoom={ctrl.resetZoom100}
+        onFitView={() => ctrl.fitView()}
+        onToggleMinimap={() =>
+          ctrl.updatePrefs({ showMinimap: !ctrl.prefs.showMinimap })
+        }
+      />
+
+      <CanvasWorkspaceModals
+        ctrl={ctrl}
+        actions={actions}
         notes={notes}
         documents={documents}
         highlights={highlights}
+        selectedNodes={selectedNodes}
+        contextMenu={contextMenu}
         pickerMode={pickerMode}
-        onSetPickerMode={setPickerMode}
-        onSetToolMode={ctrl.setToolMode}
-        onUpdatePrefs={ctrl.updatePrefs}
-        onAddText={() => ctrl.addTextNodeAt(undefined, "", true)}
-        onAddGroup={() => ctrl.addGroupNodeAt()}
-        onPickNote={(note) => ctrl.addNoteNodeAt(note)}
-        onPickDoc={(doc) => ctrl.addDocNodeAt(doc)}
-        onPickHighlight={(hl) => ctrl.addHighlightNodeAt(hl)}
-        onAddLink={(url) => ctrl.addLinkNodeAt(url)}
-        onUploadImageFile={(file) => void handleUploadImageFile(file)}
-        onZoomIn={() => ctrl.zoomCentered(1.18)}
-        onZoomOut={() => ctrl.zoomCentered(0.85)}
-        onResetZoom={ctrl.resetZoom}
-        onFitView={ctrl.fitView}
-        onZoomSelection={ctrl.zoomToSelection}
+        mermaidOpen={mermaidOpen}
+        metadataOpen={metadataOpen}
+        tableEditorOpen={tableEditorOpen}
+        commandOpen={commandOpen}
+        shortcutsOpen={shortcutsOpen}
+        onCloseContextMenu={() => setContextMenu(null)}
+        onClosePicker={() => setPickerMode(null)}
+        onCloseMermaid={() => setMermaidOpen(false)}
+        onOpenMermaid={() => setMermaidOpen(true)}
+        onCloseMetadata={() => setMetadataOpen(false)}
+        onOpenMetadata={() => setMetadataOpen(true)}
+        onCloseTableEditor={() => setTableEditorOpen(false)}
+        onOpenTableEditor={() => setTableEditorOpen(true)}
+        onCloseCommand={() => setCommandOpen(false)}
+        onCloseShortcuts={() => setShortcutsOpen(false)}
+        onOpenAi={() => setAiOpen(true)}
+        onOpenSearch={() => search.setSearchOpen(true)}
+        onStartPresentation={handleStartPresentation}
+        onToggleFocusMode={handleToggleFocusMode}
+        onConvertTextToNote={(n) => void handleConvertTextToNote(n)}
       />
-
-      {ctrl.prefs.showMinimap && (
-        <CanvasMinimap
-          nodes={ctrl.data.nodes}
-          selectedNodeIds={ctrl.selectedNodeIds}
-          cam={ctrl.cam}
-          viewport={ctrl.boardSize}
-          onNavigateWorld={(wx, wy) => ctrl.panToWorld(wx, wy)}
-        />
-      )}
-
-      {toast && (
-        <div
-          className="pointer-events-none absolute top-14 left-1/2 z-50 -translate-x-1/2 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-lg"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--accent)",
-            color: "var(--text-primary)",
-          }}
-        >
-          {toast}
-        </div>
-      )}
     </div>
   );
 }

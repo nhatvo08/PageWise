@@ -1,7 +1,20 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useApp } from "@/components/providers/AppProvider";
-import { MermaidBlock } from "@/components/viewer/MermaidBlock";
+
+const MermaidBlock = dynamic(
+  () => import("@/components/viewer/MermaidBlock").then((m) => m.MermaidBlock),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="h-64 w-full animate-pulse rounded-xl"
+        style={{ backgroundColor: "var(--bg-secondary)" }}
+      />
+    ),
+  }
+);
 
 /**
  * Transforms a Mermaid flowchart so non-root node labels are masked (`? #1`, `? #2`...)

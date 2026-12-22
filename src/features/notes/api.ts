@@ -46,18 +46,20 @@ export async function fetchNotesApi(params: {
   }>(`/api/notes?${sp.toString()}`);
 }
 
-export async function createNoteApi(payload: Partial<CreateNoteInput>) {
+export async function createNoteApi(payload: Partial<CreateNoteInput>, leaving = false) {
   return apiFetch<{ note: NoteItem }>("/api/notes", {
     method: "POST",
+    keepalive: leaving && new Blob([JSON.stringify(payload)]).size < 60 * 1024,
     body: payload,
   });
 }
 
-export async function updateNoteApi(id: string, payload: UpdateNoteInput) {
+export async function updateNoteApi(id: string, payload: UpdateNoteInput, leaving = false) {
   return apiFetch<{ note: NoteItem; updatedLinkedNotes?: NoteItem[] }>(
     `/api/notes/${id}`,
     {
       method: "PATCH",
+      keepalive: leaving && new Blob([JSON.stringify(payload)]).size < 60 * 1024,
       body: payload,
     }
   );
@@ -141,9 +143,10 @@ export async function createCanvasApi(payload: Partial<CreateCanvasInput> & { ti
   });
 }
 
-export async function updateCanvasApi(id: string, payload: UpdateCanvasInput) {
+export async function updateCanvasApi(id: string, payload: UpdateCanvasInput, leaving = false) {
   return apiFetch<{ canvas: NoteCanvasItem }>(`/api/notes/canvases/${id}`, {
     method: "PATCH",
+      keepalive: leaving && new Blob([JSON.stringify(payload)]).size < 60 * 1024,
     body: payload,
   });
 }
@@ -229,7 +232,8 @@ export async function runCanvasAiApi(
   payload: Partial<CanvasAiInput> & {
     action: CanvasAiInput["action"];
     cards: CanvasAiInput["cards"];
-  }
+  },
+  signal?: AbortSignal
 ) {
   return apiFetch<{
     action: CanvasAiInput["action"];
@@ -241,6 +245,24 @@ export async function runCanvasAiApi(
       markdown: string;
       edgeLabel?: string;
       color?: string;
+    }>;
+    diagramType?: string;
+    direction?: "TB" | "LR";
+    nodes?: Array<{
+      key: string;
+      label: string;
+      shape?: string;
+      fill?: string;
+      stroke?: string;
+      tableRows?: string[];
+    }>;
+    edges?: Array<{
+      from: string;
+      to: string;
+      label?: string;
+      dashed?: boolean;
+      fromArrow?: string;
+      toArrow?: string;
     }>;
     count?: number;
     documentId?: string;
@@ -254,6 +276,7 @@ export async function runCanvasAiApi(
   }>("/api/notes/canvas-ai", {
     method: "POST",
     body: payload,
+    signal,
   });
 }
 

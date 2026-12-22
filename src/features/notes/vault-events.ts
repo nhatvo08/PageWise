@@ -1,7 +1,7 @@
 const channelName = "pagewise:notes-changed";
 
-export function notifyVaultChange() {
-  window.dispatchEvent(new Event(channelName));
+export function notifyVaultChange(otherTabsOnly = false) {
+  if (!otherTabsOnly) window.dispatchEvent(new Event(channelName));
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(channelName);
     channel.postMessage("refresh");

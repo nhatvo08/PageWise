@@ -16,12 +16,20 @@ const THEME_CARDS: Array<{
   border: string;
 }> = [
   {
+    mode: "dark",
+    bg: "#0b0d11",
+    surface: "#141821",
+    text: "#f2f4f8",
+    accent: "#8db4ff",
+    border: "#1c2230",
+  },
+  {
     mode: "light",
-    bg: "#fafaf8",
+    bg: "#fbfcfd",
     surface: "#ffffff",
-    text: "#1a1917",
-    accent: "#2c5f4b",
-    border: "#e5e2d9",
+    text: "#0f172a",
+    accent: "#2563eb",
+    border: "#e4e8f0",
   },
   {
     mode: "sepia",
@@ -30,14 +38,6 @@ const THEME_CARDS: Array<{
     text: "#2d2419",
     accent: "#7a4b2a",
     border: "#dfd2ba",
-  },
-  {
-    mode: "dark",
-    bg: "#141413",
-    surface: "#232220",
-    text: "#eceae4",
-    accent: "#5fa88a",
-    border: "#2e2d29",
   },
 ];
 
@@ -59,7 +59,7 @@ const FONT_OPTIONS: Array<{
   },
 ];
 
-export function AppearanceSection() {
+export function AppearanceSection({ onManualTheme }: { onManualTheme?: () => void } = {}) {
   const { theme, setTheme, locale, setLocale, typography, setTypography, t } =
     useApp();
 
@@ -108,7 +108,7 @@ export function AppearanceSection() {
                 <button
                   key={card.mode}
                   type="button"
-                  onClick={() => setTheme(card.mode)}
+                  onClick={() => { onManualTheme?.(); setTheme(card.mode); }}
                   className="text-left rounded-xl border p-3 cursor-pointer transition-all"
                   style={{
                     backgroundColor: active

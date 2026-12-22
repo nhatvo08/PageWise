@@ -3,9 +3,9 @@
 import type { ThemeMode } from "@/components/providers/AppProvider";
 
 function getBackgroundForTheme(theme: ThemeMode): string {
-  if (theme === "dark") return "#1c1b19";
+  if (theme === "dark") return "#10131a";
   if (theme === "sepia") return "#fbf6eb";
-  return "#ffffff";
+  return "#fbfcfd";
 }
 
 function normalizeSvgForRaster(svgMarkup: string): {

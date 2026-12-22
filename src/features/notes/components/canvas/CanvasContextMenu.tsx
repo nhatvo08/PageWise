@@ -7,8 +7,10 @@ import {
   Maximize2,
   CheckSquare,
   Copy,
+  Scissors,
   Trash2,
   Group,
+  Ungroup,
   Lock,
   Unlock,
   ArrowUpToLine,
@@ -19,6 +21,10 @@ import {
   LayoutGrid,
   FilePlus2,
   Pencil,
+  Database,
+  Table2,
+  Paintbrush,
+  RotateCcw,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { JsonCanvasEdge, JsonCanvasNode } from "@/contracts";
@@ -41,20 +47,33 @@ interface CanvasContextMenuProps {
   onClose: () => void;
   onAddTextAt: (pos: { x: number; y: number }) => void;
   onAddGroupAt: (pos: { x: number; y: number }) => void;
+  onAddTableAt?: (pos: { x: number; y: number }) => void;
   onPaste: () => void;
   onSelectAll: () => void;
   onFitView: () => void;
+  onResetZoom?: () => void;
   onAutoLayoutGrid: () => void;
   onEditNode: (nodeId: string) => void;
+  onEditMetadata?: () => void;
+  onEditTable?: () => void;
+  onAutosizeNode?: (node: JsonCanvasNode) => void;
   onConvertTextToNote: (node: JsonCanvasNode) => void;
   onCopy: () => void;
+  onCut?: () => void;
+  onCopyStyle?: () => void;
+  onPasteStyle?: () => void;
+  hasCopiedStyle?: boolean;
   onDuplicate: () => void;
   onGroupSelection: () => void;
+  onGroupLogical?: () => void;
+  onUngroupLogical?: () => void;
+  hasLogicalGroup?: boolean;
   onToggleLock: () => void;
-  onReorderZ: (dir: "front" | "back") => void;
+  onReorderZ: (dir: "front" | "back" | "forward" | "backward") => void;
   onOpenAi: () => void;
   onEditEdgeLabel: (edgeId: string) => void;
   onReverseEdge: (edge: JsonCanvasEdge) => void;
+  onUpdateEdge?: (edgeId: string, patch: Partial<JsonCanvasEdge>) => void;
   onDelete: () => void;
 }
 
@@ -65,27 +84,40 @@ export function CanvasContextMenu({
   onClose,
   onAddTextAt,
   onAddGroupAt,
+  onAddTableAt,
   onPaste,
   onSelectAll,
   onFitView,
+  onResetZoom,
   onAutoLayoutGrid,
   onEditNode,
+  onEditMetadata,
+  onEditTable,
+  onAutosizeNode,
   onConvertTextToNote,
   onCopy,
+  onCut,
+  onCopyStyle,
+  onPasteStyle,
+  hasCopiedStyle,
   onDuplicate,
   onGroupSelection,
+  onGroupLogical,
+  onUngroupLogical,
+  hasLogicalGroup,
   onToggleLock,
   onReorderZ,
   onOpenAi,
   onEditEdgeLabel,
   onReverseEdge,
+  onUpdateEdge,
   onDelete,
 }: CanvasContextMenuProps) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   if (!menu) return null;
 
-  const menuW = 216;
-  const menuH = 290;
+  const menuW = 224;
+  const menuH = 420;
   const left = Math.max(8, Math.min(boardSize.width - menuW - 8, menu.screenX));
   const top = Math.max(8, Math.min(boardSize.height - menuH - 8, menu.screenY));
 
@@ -129,6 +161,18 @@ export function CanvasContextMenu({
             <SquareDashed className="h-3.5 w-3.5 opacity-75" />
             <span>{t("canvasAddGroup")}</span>
           </button>
+          {onAddTableAt && (
+            <button
+              type="button"
+              onClick={() =>
+                run(() => onAddTableAt({ x: menu.worldX, y: menu.worldY }))
+              }
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Table2 className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Chèn bảng" : "Insert Table"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => run(onPaste)}
@@ -165,6 +209,16 @@ export function CanvasContextMenu({
             <Maximize2 className="h-3.5 w-3.5 opacity-75" />
             <span>{t("canvasFitView")}</span>
           </button>
+          {onResetZoom && (
+            <button
+              type="button"
+              onClick={() => run(onResetZoom)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Zoom 100%" : "Reset Zoom 100%"}</span>
+            </button>
+          )}
         </>
       )}
 
@@ -186,6 +240,22 @@ export function CanvasContextMenu({
               </button>
             )}
 
+          {selectedCount <= 1 && onAutosizeNode && menu.target.node.type !== "group" && (
+            <button
+              type="button"
+              onClick={() => {
+                if (menu.target.kind === "node") {
+                  const n = menu.target.node;
+                  run(() => onAutosizeNode(n));
+                }
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5 opacity-75" />
+              <span>{t("canvasAutosize")}</span>
+            </button>
+          )}
+
           {selectedCount <= 1 && menu.target.node.type === "text" && (
             <button
               type="button"
@@ -202,6 +272,28 @@ export function CanvasContextMenu({
             </button>
           )}
 
+          {selectedCount <= 1 && onEditTable && menu.target.node.pwTableData && (
+            <button
+              type="button"
+              onClick={() => run(onEditTable)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Table2 className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Chỉnh sửa bảng" : "Edit Table"}</span>
+            </button>
+          )}
+
+          {selectedCount <= 1 && onEditMetadata && (
+            <button
+              type="button"
+              onClick={() => run(onEditMetadata)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Database className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Dữ liệu & Tags (Ctrl+M)" : "Data & Tags (Ctrl+M)"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => run(onCopy)}
@@ -210,6 +302,16 @@ export function CanvasContextMenu({
             <Copy className="h-3.5 w-3.5 opacity-75" />
             <span>{t("canvasCopy")}</span>
           </button>
+          {onCut && (
+            <button
+              type="button"
+              onClick={() => run(onCut)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Scissors className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Cắt (Ctrl+X)" : "Cut (Ctrl+X)"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => run(onDuplicate)}
@@ -218,6 +320,31 @@ export function CanvasContextMenu({
             <Copy className="h-3.5 w-3.5 opacity-75" />
             <span>{t("canvasDuplicate")}</span>
           </button>
+          {(onCopyStyle || (hasCopiedStyle && onPasteStyle)) && (
+            <div className="flex gap-1 px-1 py-0.5">
+              {onCopyStyle && (
+                <button
+                  type="button"
+                  onClick={() => run(onCopyStyle)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <Paintbrush className="h-3 w-3 opacity-75" />
+                  <span>{locale === "vi" ? "Chép kiểu" : "Copy Style"}</span>
+                </button>
+              )}
+              {hasCopiedStyle && onPasteStyle && (
+                <button
+                  type="button"
+                  onClick={() => run(onPasteStyle)}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+                >
+                  <span>{locale === "vi" ? "Dán kiểu" : "Paste Style"}</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {selectedCount >= 2 && (
             <button
@@ -227,6 +354,26 @@ export function CanvasContextMenu({
             >
               <Group className="h-3.5 w-3.5 opacity-75" />
               <span>{t("canvasGroupSelected")}</span>
+            </button>
+          )}
+          {selectedCount >= 2 && onGroupLogical && (
+            <button
+              type="button"
+              onClick={() => run(onGroupLogical)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Group className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Nhóm logic (Ctrl+G)" : "Logical Group (Ctrl+G)"}</span>
+            </button>
+          )}
+          {hasLogicalGroup && onUngroupLogical && (
+            <button
+              type="button"
+              onClick={() => run(onUngroupLogical)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Ungroup className="h-3.5 w-3.5 opacity-75" />
+              <span>{locale === "vi" ? "Tách nhóm logic" : "Ungroup Logical"}</span>
             </button>
           )}
 
@@ -320,6 +467,71 @@ export function CanvasContextMenu({
             <ArrowLeftRight className="h-3.5 w-3.5 opacity-75" />
             <span>{t("canvasEdgeReverse")}</span>
           </button>
+          {onUpdateEdge && (
+            <>
+              <div className="flex gap-1 px-1 py-1">
+                {(["orthogonal", "bezier", "straight"] as const).map((ps) => {
+                  const active =
+                    menu.target.kind === "edge" &&
+                    (menu.target.edge.pwPathStyle || "bezier") === ps;
+                  return (
+                    <button
+                      key={ps}
+                      type="button"
+                      onClick={() => {
+                        if (menu.target.kind === "edge") {
+                          const id = menu.target.edge.id;
+                          run(() => onUpdateEdge(id, { pwPathStyle: ps }));
+                        }
+                      }}
+                      className="flex-1 rounded border py-0.5 text-[10px] capitalize cursor-pointer"
+                      style={{
+                        borderColor: active ? "var(--accent)" : "var(--border-subtle)",
+                        backgroundColor: active ? "var(--accent-soft)" : "transparent",
+                        color: active ? "var(--accent)" : undefined,
+                      }}
+                    >
+                      {ps === "orthogonal" ? "Ortho" : ps}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (menu.target.kind === "edge") {
+                    const ed = menu.target.edge;
+                    run(() =>
+                      onUpdateEdge(ed.id, {
+                        pwLineStyle: ed.pwLineStyle === "dashed" ? "solid" : "dashed",
+                      })
+                    );
+                  }
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <span>{locale === "vi" ? "Nét đứt (Dashed)" : "Toggle Dashed"}</span>
+                <span className="text-[10px] opacity-60">
+                  {menu.target.edge.pwLineStyle === "dashed" ? "ON" : "OFF"}
+                </span>
+              </button>
+              {(menu.target.edge.pwWaypoints?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (menu.target.kind === "edge") {
+                      const id = menu.target.edge.id;
+                      run(() => onUpdateEdge(id, { pwWaypoints: [] }));
+                    }
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 opacity-75" />
+                  <span>{t("canvasStyleWaypointsClear")}</span>
+                </button>
+              )}
+            </>
+          )}
           <div
             className="my-1 border-t"
             style={{ borderColor: "var(--border-subtle)" }}

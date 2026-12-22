@@ -1,13 +1,12 @@
 "use client";
 
-import { TopNav } from "@/components/layout/TopNav";
+import { Suspense } from "react";
 import { SettingsWorkspace } from "@/features/settings";
 
 export default function SettingsPage() {
   return (
-    <div className="min-h-screen flex flex-col">
-      <TopNav />
+    <Suspense fallback={null}>
       <SettingsWorkspace />
-    </div>
+    </Suspense>
   );
 }

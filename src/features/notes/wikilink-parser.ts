@@ -1,4 +1,5 @@
 import type { NoteLinkType, NoteOutlineHeading } from "@/contracts";
+import { extractNoteBlocks } from "./note-blocks";
 
 export interface ParsedWikiLink {
   raw: string;
@@ -43,7 +44,11 @@ export function maskCodeRegions(content: string): string {
           return " ".repeat(line.length) + suffix;
         }
       }
-      // Mask CommonMark inline code spans (supports `` `code` ``)
+      // Mask CommonMark inline code spans (supports `` `code` ``).
+      // Guard ultra-long single lines (> 100 KB) to prevent slow regex scans on 5 MB notes.
+      if (line.length > 100_000) {
+        return line + suffix;
+      }
       const maskedInline = line.replace(
         /(`+)(?!`)(?:(?!\1)[^\r\n])+\1/g,
         (span) => " ".repeat(span.length)
@@ -256,6 +261,16 @@ export function extractHeadings(content: string): NoteOutlineHeading[] {
   return headings;
 }
 
+export function listNoteBlocks(content: string) {
+  return extractNoteBlocks(content, maskCodeRegions(content));
+}
+
+export function resolveNoteBlock(content: string, anchor: string) {
+  const id = anchor.trim().replace(/^\^/, "");
+  const matches = listNoteBlocks(content).filter((block) => block.id === id);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 /**
  * Extract only the content belonging to a specific heading (for ![[Note#Heading]] embeds).
  */
@@ -264,6 +279,9 @@ export function extractSectionByHeading(
   headingQuery: string
 ): string | null {
   if (!content || !headingQuery.trim()) return null;
+  if (headingQuery.trim().startsWith("^")) {
+    return resolveNoteBlock(content, headingQuery)?.content ?? null;
+  }
   const targetNorm = normalizeNoteKey(headingQuery);
   const targetSlug = slugifyHeading(headingQuery);
   const headings = extractHeadings(content);

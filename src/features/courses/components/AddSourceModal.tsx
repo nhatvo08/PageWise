@@ -1,6 +1,7 @@
 "use client";
 
-import { uploadDocument } from "@/features/library";
+import { extractYouTubeVideoId } from "@/lib/adapters/youtube-url";
+import { uploadDocument, UrlRenderSelect, useVideoImport, VideoImportProgress, importUrlSchema, VideoImportFields, type VideoOptions, type UrlRenderMode } from "@/features/library";
 
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -52,7 +53,11 @@ export function AddSourceModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [role, setRole] = useState<CourseDocRole>("core");
   const [urlInput, setUrlInput] = useState("");
-  const [urlTitle, setUrlTitle] = useState("");
+  const [renderMode, setRenderMode] = useState<UrlRenderMode>("auto");
+  const videoImport = useVideoImport();
+  const [video, setVideo] = useState<VideoOptions>({});
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const videoId = extractYouTubeVideoId(urlInput);
   const [textTitle, setTextTitle] = useState("");
   const [textBody, setTextBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -178,33 +183,19 @@ export function AddSourceModal({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const isYoutube =
-        /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts\/)/i.test(
-          trimmed
-        );
-      const endpoint = isYoutube
-        ? "/api/documents/import-media"
-        : "/api/documents/import-url";
-      const body = isYoutube
-        ? { youtubeUrl: trimmed, title: urlTitle.trim() }
-        : { url: trimmed };
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+      const input = importUrlSchema.safeParse({
+        url: trimmed, renderMode, ...(videoId ? { videoMode: "auto", ...video, pastedText: transcript ?? undefined } : {}),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.id) {
-        throw new Error(data.error || "Failed to import URL");
-      }
+      if (!input.success) throw new Error(t(input.error.issues[0]?.path[0] === "pastedText" ? "importUrlPasteLimit" : "importUrlInvalid"));
+      const data = await videoImport.run(input.data);
       const attached = await attachCourseSourceApi(course.id, {
         type: "document",
         documentId: data.id,
-        role: isYoutube ? "slides" : role,
+        role,
       });
       setUrlInput("");
-      setUrlTitle("");
+      setVideo({});
+      setTranscript(null);
       onUpdated(attached.course, [attached.documentId]);
       onClose();
     } catch (err) {
@@ -299,6 +290,7 @@ export function AddSourceModal({
               <button
                 key={item.id}
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   setTab(item.id);
                   setErrorMsg(null);
@@ -515,32 +507,30 @@ export function AddSourceModal({
               </p>
               <input
                 required
-                type="url"
+                type="text"
+                inputMode="url"
+                disabled={busy}
                 value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="https://... hoặc https://youtube.com/watch?v=..."
+                onChange={e => {
+                  if (videoId !== extractYouTubeVideoId(e.target.value)) setVideo({});
+                  setErrorMsg(null);
+                  setUrlInput(e.target.value);
+                }}
+                placeholder={t("importUrlPlaceholder")}
                 className="w-full rounded-xl border px-3 py-2.5 outline-none"
                 style={{
                   backgroundColor: "var(--bg-primary)",
                   borderColor: "var(--border-subtle)",
                 }}
               />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  value={urlTitle}
-                  onChange={(e) => setUrlTitle(e.target.value)}
-                  placeholder={
-                    locale === "vi"
-                      ? "Tiêu đề tùy chọn (cho YouTube)..."
-                      : "Optional title (for YouTube)..."
-                  }
-                  className="rounded-xl border px-3 py-2 outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-primary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                />
+              {videoId ? (
+                <VideoImportFields key={videoId} value={video} onChange={setVideo} busy={busy}
+                  text={transcript} onText={value => { setErrorMsg(null); setTranscript(value); }} />
+              ) : <UrlRenderSelect value={renderMode} onChange={setRenderMode} disabled={busy} />}
+              <VideoImportProgress progress={videoImport.progress} cancel={videoImport.cancel} />
+              <div className="grid gap-2">
                 <select
+                  disabled={busy}
                   value={role}
                   onChange={(e) => setRole(e.target.value as CourseDocRole)}
                   className="rounded-xl border px-3 py-2 outline-none"
@@ -557,7 +547,7 @@ export function AddSourceModal({
               </div>
               <button
                 type="submit"
-                disabled={busy || !urlInput.trim()}
+                disabled={busy || !urlInput.trim() || (!!videoId && transcript !== null && !transcript.trim())}
                 className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-semibold cursor-pointer disabled:opacity-40"
                 style={{
                   backgroundColor: "var(--accent)",

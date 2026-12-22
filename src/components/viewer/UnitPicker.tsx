@@ -161,11 +161,11 @@ export function UnitPicker({
         title={triggerText}
       >
         {value !== null ? (
-          <MapPin className="h-3 w-3 shrink-0" />
+          <MapPin className="h-3 w-3 shrink-0 @max-[32rem]/videoReader:hidden" />
         ) : (
           <Globe className="h-3 w-3 shrink-0" />
         )}
-        <span className="truncate">{triggerText}</span>
+        <span className="truncate @max-[32rem]/videoReader:hidden">{triggerText}</span>
         {showCountBadge && value !== null && (
           <span
             className="rounded px-1 text-[10px] font-mono shrink-0"
@@ -203,7 +203,7 @@ export function UnitPicker({
 
       {open && (
         <div
-          className={`absolute top-full z-40 mt-1.5 w-72 rounded-xl border shadow-xl overflow-hidden flex flex-col ${
+          className={`absolute top-full z-40 mt-1.5 w-72 @max-[25rem]/videoReader:w-[calc(100cqw-6rem)] rounded-xl border shadow-xl overflow-hidden flex flex-col ${
             align === "right" ? "right-0" : "left-0"
           }`}
           style={{

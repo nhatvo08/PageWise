@@ -228,7 +228,11 @@ export interface ChatCustomSlashCommand {
   command: string; // e.g. "/review"
   label: string;
   description: string;
-  promptTemplate: string; // supports {{input}}
+  promptTemplate: string; // supports {{input}}, {{selection}}, {{files}}, {{unit}}
+  overridesBuiltInId?: string;
+  skillSlug?: string;
+  category?: "workflow" | "file" | "content" | "system" | "custom";
+  surfaces?: "both" | "standalone" | "reader";
   runtimePatch?: {
     webSearch?: boolean;
     urlContext?: boolean;
@@ -244,6 +248,162 @@ export interface StarterRuleTemplate {
   contentVi: string;
   contentEn: string;
 }
+
+export interface BuiltInSlashCommandMeta {
+  readonly id: string;
+  readonly command: string;
+  readonly labelVi: string;
+  readonly labelEn: string;
+  readonly descVi: string;
+  readonly descEn: string;
+}
+
+export const BUILTIN_SLASH_COMMAND_META: readonly BuiltInSlashCommandMeta[] = [
+  {
+    id: "web",
+    command: "/web",
+    labelVi: "Tìm kiếm Web mới nhất",
+    labelEn: "Live Web Search",
+    descVi: "Bật Native Web Search để tra cứu thông tin thời gian thực",
+    descEn: "Enable native Web Search for up-to-date information",
+  },
+  {
+    id: "artifact",
+    command: "/artifact",
+    labelVi: "Tạo Artifact tương tác (HTML/SVG)",
+    labelEn: "Build Interactive Artifact",
+    descVi: "Tạo ứng dụng nhỏ, dashboard hoặc minh họa HTML/SVG chạy trực tiếp ở khung phải",
+    descEn: "Generate a self-contained interactive HTML/SVG artifact in the right pane",
+  },
+  {
+    id: "diagram",
+    command: "/diagram",
+    labelVi: "Vẽ sơ đồ Mermaid",
+    labelEn: "Draw Mermaid Diagram",
+    descVi: "Vẽ sơ đồ luồng, kiến trúc hoặc mindmap và mở ở khung Canvas",
+    descEn: "Generate a Mermaid flowchart, sequence, or architecture diagram",
+  },
+  {
+    id: "code",
+    command: "/code",
+    labelVi: "Viết / Tối ưu Code",
+    labelEn: "Write or Optimize Code",
+    descVi: "Viết giải pháp code sạch kèm phân tích độ phức tạp và edge cases",
+    descEn: "Write clean, production-grade code with edge cases and complexity notes",
+  },
+  {
+    id: "summarize",
+    command: "/summarize",
+    labelVi: "Tóm tắt có cấu trúc",
+    labelEn: "Structured Summary",
+    descVi: "Rút gọn ý chính, điểm hành động và bảng tóm lược",
+    descEn: "Distill key points, action items, and a concise overview",
+  },
+  {
+    id: "translate",
+    command: "/translate",
+    labelVi: "Dịch tự nhiên",
+    labelEn: "Natural Translation",
+    descVi: "Dịch mượt mà theo ngữ cảnh, giữ nguyên thuật ngữ chuyên môn",
+    descEn: "Context-aware natural translation preserving technical terms",
+  },
+  {
+    id: "compare",
+    command: "/compare",
+    labelVi: "Bảng so sánh chi tiết",
+    labelEn: "Comparison Matrix",
+    descVi: "So sánh đa tiêu chí bằng bảng Markdown trực quan",
+    descEn: "Compare options across key criteria in a Markdown table",
+  },
+  {
+    id: "library",
+    command: "/library",
+    labelVi: "Tra cứu thư viện & ghi chú PageWise",
+    labelEn: "Search PageWise Library & Notes",
+    descVi: "Bật Workspace Tools để AI tự tìm trong sách, ghi chú và khóa học của bạn",
+    descEn: "Enable Workspace Tools to search your PageWise documents, notes, and courses",
+  },
+  {
+    id: "note",
+    command: "/note",
+    labelVi: "Đề xuất lưu Ghi chú vào Vault",
+    labelEn: "Draft Note for Vault",
+    descVi: "Tổng hợp thành thẻ duyệt lưu 1 chạm vào Notes Vault",
+    descEn: "Summarize into a 1-click approval card to save into Notes Vault",
+  },
+  {
+    id: "plan",
+    command: "/plan",
+    labelVi: "Lập kế hoạch từng bước",
+    labelEn: "Step-by-Step Plan",
+    descVi: "Phân rã mục tiêu thành checklist từng bước trước khi thực hiện",
+    descEn: "Break down a complex goal into a structured step-by-step plan",
+  },
+  {
+    id: "grill-me",
+    command: "/grill-me",
+    labelVi: "Phỏng vấn làm rõ yêu cầu",
+    labelEn: "Interview & Clarify",
+    descVi: "AI hỏi ngược từng câu một kèm gợi ý để chốt chặt thiết kế trước khi làm",
+    descEn: "Have AI interview you one question at a time to clarify requirements",
+  },
+  {
+    id: "research",
+    command: "/research",
+    labelVi: "Nghiên cứu sâu đa nguồn",
+    labelEn: "Deep Multi-Source Research",
+    descVi: "Bật Web Search + đọc nhiều URL song song và lập báo cáo có dẫn chứng",
+    descEn: "Enable Web Search + parallel URL reading to produce a cited brief",
+  },
+  {
+    id: "analyze",
+    command: "/analyze",
+    labelVi: "Phân tích File / Thư mục / Bảng tính",
+    labelEn: "Analyze Workspace Files & Data",
+    descVi: "Duyệt cây tệp, đọc bảng tính/code và chạy JS Sandbox phân tích dữ liệu",
+    descEn: "Inspect uploaded folders, code, or spreadsheets with Workspace tools & JS Sandbox",
+  },
+  {
+    id: "export",
+    command: "/export",
+    labelVi: "Tạo & Xuất tệp tải về (DOCX/XLSX/ZIP)",
+    labelEn: "Export Downloadable File",
+    descVi: "Xuất trực tiếp kết quả thành tệp DOCX, XLSX, CSV, HTML, MD hoặc ZIP",
+    descEn: "Generate and export a downloadable DOCX, XLSX, CSV, HTML, MD, or ZIP file",
+  },
+  {
+    id: "compact",
+    command: "/compact",
+    labelVi: "Nén & Tóm tắt mạch hội thoại",
+    labelEn: "Compact Conversation Context",
+    descVi: "Tóm tắt toàn bộ quyết định và ngữ cảnh quan trọng để tiếp tục gọn nhẹ",
+    descEn: "Distill conversation decisions and key context into a compact checkpoint",
+  },
+  {
+    id: "memory",
+    command: "/memory",
+    labelVi: "Lưu / Tra cứu Bộ nhớ dài hạn",
+    labelEn: "Save or Search Memory",
+    descVi: "Lưu thông tin/sở thích mới vào Memory hoặc liệt kê những gì AI đã nhớ",
+    descEn: "Save a new long-term preference to Memory or search saved facts",
+  },
+  {
+    id: "skill",
+    command: "/skill",
+    labelVi: "Kích hoạt Skill chuyên môn",
+    labelEn: "Activate Specialist Skill",
+    descVi: "Nạp nhanh một Skill (VD: /skill codebase-reviewer) để AI tuân theo quy trình chuẩn",
+    descEn: "Load a specialist Skill (e.g. /skill codebase-reviewer) for structured execution",
+  },
+  {
+    id: "new",
+    command: "/new",
+    labelVi: "Phiên trò chuyện mới",
+    labelEn: "Start New Chat",
+    descVi: "Mở ngay một phiên chat mới sạch sẽ",
+    descEn: "Start a fresh conversation immediately",
+  },
+];
 
 export const STARTER_CHAT_RULES: readonly StarterRuleTemplate[] = [
   {
@@ -449,6 +609,24 @@ export function parseChatCustomSlashCommands(
         label: label || command,
         description,
         promptTemplate,
+        ...(typeof rec.overridesBuiltInId === "string" && rec.overridesBuiltInId.trim()
+          ? { overridesBuiltInId: rec.overridesBuiltInId.trim().slice(0, 60) }
+          : {}),
+        ...(typeof rec.skillSlug === "string" && rec.skillSlug.trim()
+          ? { skillSlug: rec.skillSlug.trim().slice(0, 60) }
+          : {}),
+        ...(rec.category === "workflow" ||
+        rec.category === "file" ||
+        rec.category === "content" ||
+        rec.category === "system" ||
+        rec.category === "custom"
+          ? { category: rec.category }
+          : {}),
+        ...(rec.surfaces === "both" ||
+        rec.surfaces === "standalone" ||
+        rec.surfaces === "reader"
+          ? { surfaces: rec.surfaces }
+          : {}),
         runtimePatch: rp
           ? {
               ...(rp.webSearch ? { webSearch: true } : {}),
@@ -458,7 +636,7 @@ export function parseChatCustomSlashCommands(
             }
           : undefined,
       });
-      if (out.length >= 30) break;
+      if (out.length >= 60) break;
     }
     return out;
   } catch {

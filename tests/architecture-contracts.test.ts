@@ -13,6 +13,9 @@ import {
   matchRegisteredSlashCommand,
   rerankerRegistry,
   retrievalStrategyRegistry,
+  shapeCategoryRegistry,
+  shapePackRegistry,
+  shapeRegistry,
   slashCommandRegistry,
   studioGeneratorRegistry,
   toolCallRecoveryRegistry,
@@ -205,7 +208,6 @@ describe("architecture boundaries", () => {
 
   it("prevents new API routes from skipping withApiHandler", () => {
     const allowlist = new Set([
-      "src/app/api/auth/route.ts",
       "src/app/api/documents/parts/route.ts",
       "src/app/api/health/route.ts",
     ]);
@@ -214,6 +216,8 @@ describe("architecture boundaries", () => {
     const unexpected: string[] = [];
     for (const file of routes) {
       const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+      // Auth routes operate on the accounts DB (not workspace DB) and wrap errors with formatErrorResponse.
+      if (rel.startsWith("src/app/api/auth/")) continue;
       const code = fs.readFileSync(file, "utf8");
       if (!code.includes("withApiHandler") && !allowlist.has(rel)) {
         unexpected.push(rel);
@@ -257,5 +261,10 @@ describe("architecture boundaries", () => {
     expect(retrievalStrategyRegistry.has("retrieval.vector")).toBe(true);
     expect(retrievalStrategyRegistry.has("retrieval.hybrid")).toBe(true);
     expect(rerankerRegistry.has("rerank.default")).toBe(true);
+
+    // Shape library registries exist and are client-safe
+    expect(shapeCategoryRegistry.name).toBe("shape-categories");
+    expect(shapeRegistry.name).toBe("shapes");
+    expect(shapePackRegistry.name).toBe("shape-packs");
   });
 });

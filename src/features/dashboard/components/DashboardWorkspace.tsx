@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useDashboard } from "../hooks/useDashboard";
 import { DashboardHeader } from "./DashboardHeader";
+import { GetStartedCard } from "./GetStartedCard";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
 import { ContinueReadingSection } from "./ContinueReadingSection";
 import { StudyActivityCard } from "./StudyActivityCard";
@@ -11,75 +12,31 @@ import { FocusRail } from "./FocusRail";
 
 function DashboardSkeleton() {
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 space-y-6 animate-pulse">
+    <main className="mx-auto w-full max-w-[1180px] flex-1 px-5 py-8 sm:px-9 space-y-6 animate-pulse">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
-          <div
-            className="h-3.5 w-36 rounded-md"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          />
-          <div
-            className="h-7 w-52 rounded-lg"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          />
+          <div className="h-3.5 w-32 rounded bg-bg-secondary" />
+          <div className="h-7 w-52 rounded-lg bg-bg-secondary" />
+          <div className="h-3.5 w-72 rounded bg-bg-secondary/70" />
         </div>
         <div className="flex gap-2">
-          <div
-            className="h-9 w-28 rounded-xl"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          />
-          <div
-            className="h-9 w-28 rounded-xl"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          />
+          <div className="h-8.5 w-28 rounded-lg bg-bg-secondary" />
+          <div className="h-8.5 w-28 rounded-lg bg-bg-secondary" />
+          <div className="h-8.5 w-28 rounded-lg bg-bg-secondary" />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-28 rounded-2xl border"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-        ))}
-      </div>
+      <div className="h-[104px] rounded-xl border border-border-subtle bg-bg-elevated" />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-5">
-          <div
-            className="h-56 rounded-2xl border"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          <div
-            className="h-64 rounded-2xl border"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        <div className="lg:col-span-8 space-y-6">
+          <div className="h-56 rounded-xl border border-border-subtle bg-bg-elevated" />
+          <div className="h-64 rounded-xl border border-border-subtle bg-bg-elevated" />
         </div>
         <div className="lg:col-span-4 space-y-5">
-          <div
-            className="h-44 rounded-2xl border"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          <div
-            className="h-48 rounded-2xl border"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
+          <div className="h-36 rounded-xl bg-bg-secondary/50" />
+          <div className="h-32 rounded-xl bg-bg-secondary/50" />
+          <div className="h-44 rounded-xl bg-bg-secondary/50" />
         </div>
       </div>
     </main>
@@ -105,28 +62,19 @@ export function DashboardWorkspace() {
 
   if (error && !data) {
     return (
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-16 sm:px-6">
+      <main className="mx-auto w-full max-w-[1180px] flex-1 px-5 py-16 sm:px-9">
         <div
           role="alert"
-          className="mx-auto max-w-md rounded-2xl border p-6 text-center space-y-3"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
+          className="mx-auto max-w-md rounded-xl border border-border-subtle bg-bg-elevated p-6 text-center space-y-3"
         >
-          <AlertCircle
-            className="mx-auto h-7 w-7"
-            style={{ color: "var(--danger)" }}
-          />
-          <p className="text-sm font-medium">{t("dashLoadError")}</p>
+          <AlertCircle className="mx-auto h-6 w-6 text-danger" />
+          <p className="text-sm font-medium text-text-primary">
+            {t("dashLoadError")}
+          </p>
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
+            className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-hover transition-colors cursor-pointer"
           >
             {t("dashRetry")}
           </button>
@@ -138,7 +86,7 @@ export function DashboardWorkspace() {
   if (!data) return null;
 
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 space-y-6">
+    <main className="mx-auto w-full max-w-[1180px] flex-1 px-5 py-8 sm:px-9 space-y-6">
       <DashboardHeader
         todayKey={data.todayKey}
         kpis={data.kpis}
@@ -146,21 +94,30 @@ export function DashboardWorkspace() {
         onOpenDailyNote={() => void handleOpenDailyNote()}
       />
 
+      {/* Full-width KPI strip so metrics breathe comfortably on one line */}
       <DashboardKpiGrid
         kpis={data.kpis}
         savingGoal={savingGoal}
         onUpdateDailyGoal={handleUpdateDailyGoal}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-8 space-y-5 min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        {/* Left Column: Primary Workspace Cards */}
+        <div className="lg:col-span-8 space-y-6 min-w-0">
+          <GetStartedCard
+            kpis={data.kpis}
+            hasNotes={data.recentNotes.length > 0}
+          />
+
           <ContinueReadingSection documents={data.recentDocuments} />
+
           <StudyActivityCard
             activityDays={data.activityDays}
             dailyGoalMinutes={data.kpis.dailyGoalMinutes}
           />
         </div>
 
+        {/* Right Column: Clean River-style Editorial Rail */}
         <div className="lg:col-span-4 min-w-0">
           <FocusRail
             weakSpots={data.weakSpots}

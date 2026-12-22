@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AtSign, Gauge, Layers, StickyNote, X } from "lucide-react";
+import { AtSign, Gauge, Layers, Minimize2, StickyNote, X } from "lucide-react";
 import type { ChatAttachmentItem, ChatMessageItem, PinnedContextItem } from "../types";
 
 interface ContextMeterPopoverProps {
@@ -13,9 +13,11 @@ interface ContextMeterPopoverProps {
   includeNotes: boolean;
   followPage: boolean;
   contextWindow?: number | null;
+  sessionId?: string;
   locale: "vi" | "en";
   onRemovePinnedContext?: (id: string) => void;
   onClearAllPinnedContexts?: () => void;
+  onCompacted?: () => void;
 }
 
 function estimateTokensFromChars(chars: number): number {
@@ -37,11 +39,15 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
   includeNotes,
   followPage,
   contextWindow,
+  sessionId,
   locale,
   onRemovePinnedContext,
   onClearAllPinnedContexts,
+  onCompacted,
 }: ContextMeterPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [compacting, setCompacting] = useState(false);
+  const [compactNotice, setCompactNotice] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -87,21 +93,34 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
       pinnedContexts.length * 550 +
       attachments.length * 1200;
 
+    const lastBudget = [...messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.meta?.contextBudget)
+      ?.meta?.contextBudget;
+
     const estimatedTotal =
-      lastAssistantWithUsage?.meta?.inputTokens &&
-      lastAssistantWithUsage.meta.inputTokens > historyTokens
-        ? lastAssistantWithUsage.meta.inputTokens +
-          pinnedContexts.length * 350 +
-          attachments.length * 800
-        : historyTokens + baseSystemTokens;
+      lastBudget?.totalEstimatedTokens && lastBudget.totalEstimatedTokens > 0
+        ? lastBudget.totalEstimatedTokens
+        : lastAssistantWithUsage?.meta?.inputTokens &&
+            lastAssistantWithUsage.meta.inputTokens > historyTokens
+          ? lastAssistantWithUsage.meta.inputTokens +
+            pinnedContexts.length * 350 +
+            attachments.length * 800
+          : historyTokens + baseSystemTokens;
 
     const limit =
       typeof contextWindow === "number" && contextWindow >= 1024
         ? contextWindow
-        : 128_000;
+        : lastBudget?.contextWindow ?? 128_000;
     const pct = Math.min(100, Math.round((estimatedTotal / limit) * 100));
 
-    return { estimatedTotal, limit, pct, historyTokens };
+    return {
+      estimatedTotal,
+      limit,
+      pct,
+      historyTokens,
+      offloadedOutputs: lastBudget?.offloadedOutputs ?? 0,
+    };
   }, [
     attachments.length,
     contextWindow,
@@ -231,7 +250,70 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
                 {messages.length} ({formatCompactTokens(stats.historyTokens)} tok)
               </span>
             </div>
+
+            {stats.offloadedOutputs > 0 && (
+              <div className="flex items-center justify-between">
+                <span>{locale === "vi" ? "Kết quả tool đã offload" : "Offloaded tool outputs"}</span>
+                <span className="font-mono text-[10.5px]">
+                  {stats.offloadedOutputs}
+                </span>
+              </div>
+            )}
           </div>
+
+          {sessionId && messages.length > 4 && (
+            <div
+              className="pt-2 border-t flex items-center justify-between gap-2"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <button
+                type="button"
+                disabled={compacting}
+                onClick={async () => {
+                  setCompacting(true);
+                  setCompactNotice(null);
+                  try {
+                    const res = await fetch("/api/chat/sessions/compact", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ sessionId, locale }),
+                    });
+                    if (res.ok) {
+                      setCompactNotice(
+                        locale === "vi" ? "Đã nén ngữ cảnh" : "Context compacted"
+                      );
+                      onCompacted?.();
+                    }
+                  } finally {
+                    setCompacting(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium cursor-pointer disabled:opacity-50"
+                style={{
+                  backgroundColor: "var(--bg-secondary)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <Minimize2 className="h-3 w-3" />
+                {compacting
+                  ? locale === "vi"
+                    ? "Đang nén..."
+                    : "Compacting..."
+                  : locale === "vi"
+                    ? "Nén ngữ cảnh"
+                    : "Compact context"}
+              </button>
+              {compactNotice && (
+                <span
+                  className="text-[10px]"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {compactNotice}
+                </span>
+              )}
+            </div>
+          )}
 
           {pinnedContexts.length > 0 && (
             <div

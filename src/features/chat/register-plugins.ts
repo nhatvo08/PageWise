@@ -7,6 +7,7 @@ import { approveNoteAction } from "./approve-note-action";
 import { approveWorkspaceAction } from "./approve-workspace-action";
 import { buildDocumentReadTools } from "./document-tools";
 import { extractDsmlToolCalls } from "./dsml";
+import { extractXmlAndFencedToolCalls } from "./harness";
 import { buildNoteTools } from "./note-tools";
 import { buildStudyAgentTools } from "./study-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
@@ -104,6 +105,20 @@ export function ensureChatPluginsRegistered(): void {
         const res = extractDsmlToolCalls(text);
         return {
           calls: res.calls.map((c) => ({ name: c.name, args: c.args })),
+          cleanedText: res.cleanedText,
+        };
+      },
+    });
+  }
+
+  if (!toolCallRecoveryRegistry.has("chat.xml-fenced-recovery")) {
+    toolCallRecoveryRegistry.register({
+      id: "chat.xml-fenced-recovery",
+      priority: 20,
+      extract: (text) => {
+        const res = extractXmlAndFencedToolCalls(text);
+        return {
+          calls: res.calls,
           cleanedText: res.cleanedText,
         };
       },

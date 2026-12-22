@@ -23,28 +23,40 @@ const TabLoader = () => (
   </div>
 );
 
+const loaders = {
+  notes: () => import("@/features/notes").then(m => m.NotesPanel),
+  flashcards: () => import("@/features/flashcards").then(m => m.FlashcardsPanel),
+  quiz: () => import("@/features/quiz").then(m => m.QuizPanel),
+  mindmap: () => import("@/features/mindmap").then(m => m.MindmapPanel),
+  coach: () => import("@/features/coach").then(m => m.StudyCoachPanel),
+};
+
+export function warmStudioTab(tab: StudioTab) {
+  if (tab !== "chat") void loaders[tab]().catch(() => { /* Retry on mount. */ });
+}
+
 export const LazyNotesPanel = dynamic(
-  () => import("@/features/notes").then((m) => m.NotesPanel),
+  loaders.notes,
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyFlashcardsPanel = dynamic(
-  () => import("@/features/flashcards").then((m) => m.FlashcardsPanel),
+  loaders.flashcards,
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyQuizPanel = dynamic(
-  () => import("@/features/quiz").then((m) => m.QuizPanel),
+  loaders.quiz,
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyMindmapPanel = dynamic(
-  () => import("@/features/mindmap").then((m) => m.MindmapPanel),
+  loaders.mindmap,
   { ssr: false, loading: TabLoader }
 );
 
 export const LazyStudyCoachPanel = dynamic(
-  () => import("@/features/coach").then((m) => m.StudyCoachPanel),
+  loaders.coach,
   { ssr: false, loading: TabLoader }
 );
 

@@ -4,6 +4,7 @@ import { createId, safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
 import {
   cleanupAttachmentsForDeletedSession,
+  cleanupWorkspaceFilesForDeletedSession,
   resolveActiveMessageChain,
   switchActiveBranch,
   type ChatAttachmentItem,
@@ -15,7 +16,6 @@ import type {
   StandaloneMessageItem,
   StandaloneRuntimeOptions,
   StandaloneSessionItem,
-  WorkspaceRefItem,
 } from "./types";
 import type {
   CreateStandaloneSessionInput,
@@ -395,6 +395,7 @@ export function deleteStandaloneSession(sessionId: string): void {
   // the run would later fail on the message FK and linger in running lists.
   stopStandaloneSessionRuns(sessionId);
   cleanupAttachmentsForDeletedSession(sessionId);
+  cleanupWorkspaceFilesForDeletedSession(sessionId);
   db.delete(schema.chatSessions).where(eq(schema.chatSessions.id, sessionId)).run();
 }
 

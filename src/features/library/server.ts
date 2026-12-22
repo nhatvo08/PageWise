@@ -3,6 +3,11 @@ import { pool, cloudEnabled } from "@/db/accounts";
 import { workspaceScope } from "@/db/data-dir";
 import { ApiError } from "@/shared/api/route-handler";
 
+export { importLibraryUrl } from "./import-url";
+export { speechRequestSchema } from "./speech-schemas";
+export { importMedia, runSpeechStep } from "./import-video";
+export { importMediaSchema, importUrlSchema } from "./schemas";
+
 const maxFile = 50 * 1024 ** 2;
 const maxPart = 3 * 1024 ** 2;
 const idSchema = z.string().uuid();

@@ -10,7 +10,6 @@ import {
   PanelLeft,
   PanelRight,
   Plus,
-  Settings,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
@@ -466,9 +465,11 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
           </button>
         )}
 
-        {artifactsCount > 0 && (
           <button
             type="button"
+            title="Artifacts"
+            aria-label="Artifacts"
+            aria-expanded={artifactsOpen}
             onClick={onToggleArtifacts}
             className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
             style={{
@@ -482,21 +483,19 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
             }}
           >
             <PanelRight className="h-3.5 w-3.5" />
-            <span>
-              Artifacts ({artifactsCount})
+            <span className="hidden sm:inline">
+              Artifacts{artifactsCount > 0 ? " (" + artifactsCount + ")" : ""}
             </span>
           </button>
-        )}
 
         <button
           type="button"
           onClick={onOpenSettings}
-          className="rounded-xl p-2 cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-          style={{ color: "var(--text-secondary)" }}
-          title={locale === "vi" ? "Cài đặt Chat AI" : "AI Chat Settings"}
-          aria-label={locale === "vi" ? "Cài đặt Chat AI" : "AI Chat Settings"}
+          className="rounded-xl p-2 cursor-pointer transition-colors text-text-secondary hover:bg-bg-elevated hover:text-text-primary"
+          title={locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"}
+          aria-label={locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"}
         >
-          <Settings className="h-4 w-4" />
+          <SlidersHorizontal className="h-4 w-4" />
         </button>
       </div>
     </header>

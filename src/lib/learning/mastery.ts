@@ -1,3 +1,4 @@
+import { parseFsrsAdvancedSettings, resolveSetting } from "@/features/settings/server";
 import type { CardLimits } from "@/contracts/card-limits";
 import { evaluateCardQueueEligibility, getDailyReviewProgress, getFsrsPolicyConfig } from "@/features/flashcards/server";
 import { latestGradedResults } from "./quiz-evidence";
@@ -89,10 +90,32 @@ export interface DocumentMasteryReport {
 
 const DAY_MS = 86_400_000;
 
-function computeQuizDecayFactor(attemptCreatedAt: number, now: number): number {
+export interface QuizDecayConfig {
+  graceDays?: number;
+  ratePerDay?: number;
+  floor?: number;
+}
+
+export function computeQuizDecayFactor(
+  attemptCreatedAt: number,
+  now: number,
+  config?: QuizDecayConfig
+): number {
+  const graceDays =
+    typeof config?.graceDays === "number" && Number.isFinite(config.graceDays)
+      ? Math.max(0, config.graceDays)
+      : 14;
+  const ratePerDay =
+    typeof config?.ratePerDay === "number" && Number.isFinite(config.ratePerDay)
+      ? Math.max(0, config.ratePerDay)
+      : 0.008;
+  const floor =
+    typeof config?.floor === "number" && Number.isFinite(config.floor)
+      ? Math.min(1, Math.max(0.1, config.floor))
+      : 0.72;
   const ageDays = Math.max(0, (now - attemptCreatedAt) / DAY_MS);
-  if (ageDays <= 14) return 1;
-  return Math.max(0.72, 1 - (ageDays - 14) * 0.008);
+  if (ageDays <= graceDays) return 1;
+  return Math.max(floor, 1 - (ageDays - graceDays) * ratePerDay);
 }
 
 export function computeDocumentMastery(
@@ -113,6 +136,7 @@ export function computeDocumentMastery(
   const totalUnits = Math.max(1, doc?.totalUnits || 1);
   const currentUnit = Math.min(totalUnits, Math.max(1, doc?.currentUnit || 1));
 
+  const tuning = parseFsrsAdvancedSettings(resolveSetting("fsrsAdvancedSettings").value);
   const goalRow = db
     .select({ value: schema.appSettings.value })
     .from(schema.appSettings)
@@ -195,7 +219,9 @@ export function computeDocumentMastery(
 
   for (const { quizId, createdAt, result: r, fallback } of latestGradedResults(attempts)) {
     const qs = quizQuestionsById.get(quizId) || [];
-    const decay = computeQuizDecayFactor(createdAt, now);
+    const decay = computeQuizDecayFactor(createdAt, now, {
+      graceDays: tuning.quizDecayGraceDays, ratePerDay: tuning.quizDecayRatePerDay, floor: tuning.quizDecayFloor,
+    });
     const q = qs.find((x) => x.id === r.questionId);
     if (!q || !q.unitIndex) continue;
     const item = ensureUnit(q.unitIndex, q.unitLabel);
@@ -464,7 +490,8 @@ export function computeDocumentMastery(
       : null;
 
   const { studyPlan, optionalSteps } = buildStudyPlan(
-    units, weakSpots[0], currentUnit, totalUnits, dueFlashcardsCount, remainingMinutes
+    units, weakSpots[0], currentUnit, totalUnits, dueFlashcardsCount, remainingMinutes,
+    { maxSteps: tuning.studyPlanMaxSteps, minutesPerCard: tuning.studyPlanMinutesPerCard }
   );
 
   return {

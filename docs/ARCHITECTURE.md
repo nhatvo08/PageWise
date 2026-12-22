@@ -1,5 +1,7 @@
 # PageWise Architecture & Plugin Socket Guide
 
+Để thêm công cụ, kỹ năng hoặc lệnh ngay trong Chat AI, xem [hướng dẫn plugin JSON](chat-plugins.vi.md). Mỗi lượt chat tạo registry riêng theo workspace và phạm vi trong `src/features/chat/plugins/runtime.ts`.
+
 Tài liệu này là **bản đồ nhanh cho AI agents và developers**: khi cần mở rộng tính năng, đọc bảng dưới để cắm đúng "chân cắm" (`src/core/`) thay vì phình to các file cũ.
 
 ## 1. Bản đồ mở rộng ("Muốn thêm X → Cắm vào Y")
@@ -14,6 +16,7 @@ Tài liệu này là **bản đồ nhanh cho AI agents và developers**: khi c�
 | `@Mention` source hoặc Context Injector | `mentionProviderRegistry`, `contextProviderRegistry` (`@/core`) | Tách khỏi UI composer. |
 | Định dạng tài liệu / Parser / Viewer mới | `documentFormatRegistry`, `documentAdapterRegistry`, `documentViewerRegistry` (`@/core`) | Đăng ký metadata (extensions, mimeTypes, unitLabel) tại một chỗ duy nhất. |
 | Studio / Learning Generator mới | `studioGeneratorRegistry` (`@/core`) | Tránh nối `switch` dài trong service. |
+| Hình khối / Stencil Pack mới cho Canvas | `shapeRegistry`, `shapeCategoryRegistry`, `shapePackRegistry` (`@/core`) | Hỗ trợ plugin TS có handle tham số lẫn JSON stencil pack khai báo (`0..100` primitives + color tokens). |
 | AI Provider Hook / RAG Strategy / Reranker / Embedding | `providerHookRegistry`, `retrievalStrategyRegistry`, `rerankerRegistry`, `embeddingHookRegistry` (`@/core`) | Độc lập với core factory. |
 
 ## 2. Quy tắc biên kiến trúc (tự động kiểm tra)
@@ -52,3 +55,26 @@ npm run scaffold:tool -- <feature-name> <tool-name>
 - **Phase 4 (Đã hoàn thành)**: Tách nhỏ `MermaidBlock` & `ProviderAdvancedTab`, chạy full regression suite (`npm run check` + `npm run build`).
 
 > Tiếp theo (tùy chọn khi mở rộng từng domain): tiếp tục tách các UI god files còn lại (`NoteEditor`, `VaultWorkspace`, `ObsidianEditor`, `CanvasStage`, `useChatSession`, `useStandaloneChat`) theo từng PR nhỏ khi chạm vào tính năng tương ứng.
+
+## Settings registration
+
+`npm run scaffold:feature -- writing-lab` creates a client-safe descriptor in
+`src/features/settings/modules/writing-lab.ts` and connects it through the static
+`modules/index.ts` barrel. The new section is immediately searchable and can be
+pinned to Settings quick access. Existing features can add a module the same way.
+See `modules/video.ts` for a complete example.
+
+1. Define unique fields using `section`, `labels` and `choices`. Give each field a Vietnamese
+   and English name, help text, type, default and appropriate limits. Use only non-secret
+   preferences. Keep provider credentials in the provider service.
+2. The catalog derives the TypeScript shape, input validation, defaults, editor, search,
+   modified counts, reset, profiles and JSON import/export. No new SQLite table or URL is needed.
+3. In a client feature, read `usePreferences()` from `@/features/settings`. For a quick control
+   that can override a starting value, use `usePreferenceDefault(usePreferences().videoMode)`.
+   A feature still needs to implement the behavior of its own options.
+4. Backend consumers use the public settings server barrel and `resolveSetting` with
+   the relevant document or course id. Add scoped options only when the consumer
+   implements that scope. Browser-only preferences such as Canvas use the existing
+   local store and do not travel in account profiles.
+5. Run `npm run check`, `npm run build` and `node scripts/smoke-settings.mjs`.
+   The smoke test uses a disposable account and database. It defaults to Edge.

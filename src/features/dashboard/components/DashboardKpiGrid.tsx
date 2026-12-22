@@ -81,15 +81,9 @@ export function DashboardKpiGrid({
   };
 
   return (
-    <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <section className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-border-subtle bg-bg-elevated divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
       {/* 1. Today's Study & Inline Daily Goal */}
-      <div
-        className="relative rounded-2xl border p-4 flex flex-col justify-between gap-2.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
+      <div className="relative p-4.5 flex flex-col justify-between gap-2.5">
         <div
           className="flex items-center justify-between text-xs font-medium"
           style={{ color: "var(--text-secondary)" }}
@@ -127,10 +121,10 @@ export function DashboardKpiGrid({
         </div>
 
         <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-2xl font-bold tracking-tight">
+          <span className="text-[22px] font-semibold tracking-tight text-text-primary">
             {formatDuration(kpis.todaySeconds, locale)}
           </span>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <span className="text-xs text-text-muted whitespace-nowrap">
             / {kpis.dailyGoalMinutes} {t("minutes")}
           </span>
         </div>
@@ -148,16 +142,13 @@ export function DashboardKpiGrid({
               }}
             />
           </div>
-          <div
-            className="flex items-center justify-between text-[11px] tabular-nums"
-            style={{ color: "var(--text-muted)" }}
-          >
+          <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-text-muted whitespace-nowrap">
             <span>
               {goalReached
                 ? t("dashKpiGoalReached")
                 : `${t("dashKpiGoalRemaining")} ${remainingMinutes} ${t("minutes")}`}
             </span>
-            <span className="font-medium">{goalPct}%</span>
+            <span className="font-medium text-text-secondary">{goalPct}%</span>
           </div>
         </div>
 
@@ -244,32 +235,20 @@ export function DashboardKpiGrid({
       </div>
 
       {/* 2. Study Streak */}
-      <div
-        className="rounded-2xl border p-4 flex flex-col justify-between gap-2.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="flex items-center justify-between text-xs font-medium"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <span>{t("dashKpiStreak")}</span>
-          <Flame className="h-4 w-4 text-amber-500" />
+      <div className="p-4.5 flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+          <span className="whitespace-nowrap">{t("dashKpiStreak")}</span>
+          <Flame className="h-3.5 w-3.5 text-amber-400 shrink-0" />
         </div>
         <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-2xl font-bold tracking-tight">
+          <span className="text-[22px] font-semibold tracking-tight text-text-primary">
             {kpis.streakDays}
           </span>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <span className="text-xs text-text-muted whitespace-nowrap">
             {t("days")}
           </span>
         </div>
-        <div
-          className="flex items-center justify-between text-[11px] tabular-nums"
-          style={{ color: "var(--text-muted)" }}
-        >
+        <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-text-muted whitespace-nowrap">
           <span>
             {t("dashKpiBestStreak")}: {kpis.bestStreakDays} {t("days")}
           </span>
@@ -282,32 +261,21 @@ export function DashboardKpiGrid({
       {/* 3. Due Flashcards */}
       <Link
         href="/flashcards"
-        className="rounded-2xl border p-4 flex flex-col justify-between gap-2.5 transition-colors hover:opacity-95"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor:
-            kpis.dueFlashcards > 0 ? "var(--accent)" : "var(--border-subtle)",
-        }}
+        className="p-4.5 flex flex-col justify-between gap-2.5 transition-colors hover:bg-bg-hover/40"
       >
-        <div
-          className="flex items-center justify-between text-xs font-medium"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <span>{t("dueCards")}</span>
-          <Layers className="h-4 w-4" style={{ color: "var(--accent)" }} />
+        <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+          <span className="whitespace-nowrap">{t("dueCards")}</span>
+          <Layers className="h-3.5 w-3.5 text-accent shrink-0" />
         </div>
         <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-2xl font-bold tracking-tight">
+          <span className="text-[22px] font-semibold tracking-tight text-text-primary">
             {kpis.dueFlashcards}
           </span>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <span className="text-xs text-text-muted whitespace-nowrap">
             / {kpis.totalFlashcards} {t("cardsCount")}
           </span>
         </div>
-        <div
-          className="flex items-center justify-between gap-2 text-[11px]"
-          style={{ color: "var(--accent)" }}
-        >
+        <div className="flex items-center justify-between gap-2 text-[11px] text-accent whitespace-nowrap">
           <span className="truncate">
             <CardLimitSummary limits={kpis.cardLimits} />
           </span>
@@ -316,43 +284,31 @@ export function DashboardKpiGrid({
       </Link>
 
       {/* 4. 7-day FSRS Retention (or Library Overview fallback) */}
-      <div
-        className="rounded-2xl border p-4 flex flex-col justify-between gap-2.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="flex items-center justify-between text-xs font-medium"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <span>
+      <div className="p-4.5 flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between text-xs font-medium text-text-secondary">
+          <span className="whitespace-nowrap">
             {kpis.retentionRate7d !== null
               ? t("dashKpiRetention")
               : t("totalBooks")}
           </span>
           {kpis.retentionRate7d !== null ? (
-            <Brain className="h-4 w-4" style={{ color: "var(--accent)" }} />
+            <Brain className="h-3.5 w-3.5 text-accent shrink-0" />
           ) : (
-            <BookOpen className="h-4 w-4" style={{ color: "var(--accent)" }} />
+            <BookOpen className="h-3.5 w-3.5 text-text-muted shrink-0" />
           )}
         </div>
 
         {kpis.retentionRate7d !== null ? (
           <>
             <div className="flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold tracking-tight">
+              <span className="text-[22px] font-semibold tracking-tight text-text-primary">
                 {kpis.retentionRate7d}%
               </span>
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+              <span className="text-xs text-text-muted whitespace-nowrap">
                 · {kpis.reviews7d} {t("dashKpiReviewsCount")}
               </span>
             </div>
-            <div
-              className="flex items-center justify-between text-[11px] tabular-nums"
-              style={{ color: "var(--text-muted)" }}
-            >
+            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-text-muted whitespace-nowrap">
               <span>
                 {kpis.totalDocuments} {t("dashKpiDocsShort")}
               </span>
@@ -361,10 +317,10 @@ export function DashboardKpiGrid({
           </>
         ) : (
           <>
-            <div className="text-2xl font-bold tracking-tight tabular-nums">
+            <div className="text-[22px] font-semibold tracking-tight tabular-nums text-text-primary">
               {kpis.totalDocuments}
             </div>
-            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <p className="text-[11px] text-text-muted truncate">
               {t("dashKpiNoReviewsYet")}
             </p>
           </>

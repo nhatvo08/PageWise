@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  consumeChatEventStream,
   sanitizeChatRuntimeOptions,
+  usePluginCommands,
   type ChatAttachmentItem,
   type ChatMessageItem,
 } from "@/features/chat";
@@ -46,19 +46,21 @@ import type {
   WorkspaceRefItem,
 } from "../types";
 import {
-  applyStreamEventToMessage,
   defaultRuntimeOptionsFrom,
   persistActiveSessionLocation,
   readStoredActiveSessionId,
 } from "./standalone-chat-utils";
+import { translations } from "@/lib/i18n/translations";
+import { receiveReply } from "./receive-reply";
 import { useStandaloneCrudActions } from "./useStandaloneCrudActions";
 
 export function useStandaloneChat(args: {
   locale: "vi" | "en";
   initialSessionId?: string | null;
+  startNew?: boolean;
   syncLocation?: boolean;
 }) {
-  const { locale, initialSessionId, syncLocation = true } = args;
+  const { locale, initialSessionId, startNew = false, syncLocation = true } = args;
 
   const [providers, setProviders] = useState<ProviderRow[]>([]);
   const [appSettings, setAppSettings] =
@@ -80,7 +82,12 @@ export function useStandaloneChat(args: {
   const [activeSessionDetail, setActiveSessionDetail] =
     useState<StandaloneSessionItem | null>(null);
   const [messages, setMessages] = useState<StandaloneMessageItem[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(Boolean(initialSessionId));
+  const [retryTurn, setRetryTurn] = useState<{
+    text: string;
+    regenerate?: boolean;
+    editMessageId?: string;
+  } | null>(null);
 
   const [selectedProviderId, setSelectedProviderId] = useState<string>("");
   const [compareMode, setCompareMode] = useState(false);
@@ -114,9 +121,13 @@ export function useStandaloneChat(args: {
   const syncedMetaSessionIdRef = useRef<string | null>(null);
   const viewStreamControllersRef = useRef<AbortController[]>([]);
   const sendInFlightRef = useRef(false);
+  const listRequestRef = useRef(0);
+  const creatingRef = useRef<Promise<string> | null>(null);
+  const branchPendingRef = useRef(false);
+  const stopPendingRef = useRef(false);
   const messagesRef = useRef<StandaloneMessageItem[]>([]);
   messagesRef.current = messages;
-  const uploadEpochRef = useRef(0);
+  const viewEpochRef = useRef(0);
   const uploadCountRef = useRef(0);
   const providerTouchedRef = useRef(false);
   const settingsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -133,6 +144,22 @@ export function useStandaloneChat(args: {
     }
     viewStreamControllersRef.current = [];
   }, []);
+
+  const resetView = useCallback(() => {
+    detachViewStreams();
+    viewEpochRef.current += 1;
+    creatingRef.current = null;
+    sendInFlightRef.current = false;
+    branchPendingRef.current = false;
+    stopPendingRef.current = false;
+    setRetryTurn(null);
+    setLoadingMessages(false);
+    setInput("");
+    uploadCountRef.current = 0;
+    setUploadingAttachments(false);
+    providerTouchedRef.current = false;
+    runtimeTouchedRef.current = false;
+  }, [detachViewStreams]);
 
   const markSessionRunning = useCallback(
     (sessionId: string, isRunning: boolean) => {
@@ -170,7 +197,12 @@ export function useStandaloneChat(args: {
     setProviders(provList);
     setAppSettings(parsedSettings);
     if (!activeSessionIdRef.current && !runtimeTouchedRef.current) {
-      setRuntimeOptions(defaultRuntimeOptionsFrom(parsedSettings));
+      const assistant = asstList.find((a) => a.id === parsedSettings.chatDefaultAssistantId);
+      setSelectedAssistantId(assistant?.id ?? "general");
+      setRuntimeOptions({
+        ...defaultRuntimeOptionsFrom(parsedSettings),
+        ...(assistant?.defaultRuntime ?? {}),
+      });
     }
     setProjects(projList);
     setAssistants(asstList);
@@ -199,7 +231,8 @@ export function useStandaloneChat(args: {
       projectId?: string | null;
       search?: string;
     }) => {
-      const { sessions: list, runningSessionIds: running } =
+      const request = ++listRequestRef.current;
+      const result =
         await fetchStandaloneSessionsWithStatusApi({
           scope: override?.scope ?? sidebarScope,
           projectId:
@@ -208,13 +241,13 @@ export function useStandaloneChat(args: {
               : activeProjectFilter,
           search:
             override?.search !== undefined ? override.search : searchQuery,
-        }).catch(() => ({
-          sessions: [] as StandaloneSessionItem[],
-          runningSessionIds: [] as string[],
-        }));
+        }).catch(() => null);
+      if (!result || request !== listRequestRef.current) return [];
+      const { sessions: list, runningSessionIds: running } = result;
       setSessions(list);
       setRunningSessionIds((prev) => {
-        if (!sendInFlightRef.current || !activeSessionIdRef.current) {
+        if ((!sendInFlightRef.current && !stopPendingRef.current && !viewStreamControllersRef.current.length) ||
+            !activeSessionIdRef.current) {
           return running;
         }
         const activeId = activeSessionIdRef.current;
@@ -272,41 +305,85 @@ export function useStandaloneChat(args: {
     [assistants, selectedAssistantId]
   );
 
+  const [skills, setSkills] = useState<
+    Array<{
+      id: string;
+      slug: string;
+      name: string;
+      description: string;
+      enabled: boolean;
+      toolPresets?: Partial<StandaloneRuntimeOptions>;
+    }>
+  >([]);
+
+  const refreshSkills = useCallback(async () => {
+    try {
+      const res = await fetch("/api/chat/skills?includeDisabled=0");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        skills?: Array<{
+          id: string;
+          slug: string;
+          name: string;
+          description: string;
+          enabled: boolean;
+          toolPresets?: Partial<StandaloneRuntimeOptions>;
+        }>;
+      };
+      if (Array.isArray(data.skills)) setSkills(data.skills);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSkills();
+  }, [refreshSkills]);
+
+  const pluginCommands = usePluginCommands("standalone");
   const effectiveSlashCommands = useMemo(
     () =>
       resolveEffectiveSlashCommands(
         appSettings.chatCustomSlashCommands,
-        appSettings.chatDisabledSlashCommands
+        appSettings.chatDisabledSlashCommands,
+        skills,
+        pluginCommands
       ),
-    [appSettings.chatCustomSlashCommands, appSettings.chatDisabledSlashCommands]
+    [
+      appSettings.chatCustomSlashCommands,
+      appSettings.chatDisabledSlashCommands,
+      skills,
+      pluginCommands,
+    ]
   );
 
-  // Poll background running sessions so sidebar spinners clear when off-screen runs finish
-  const hasBackgroundRunning = useMemo(
-    () => runningSessionIds.some((id) => id !== activeSessionId),
-    [runningSessionIds, activeSessionId]
-  );
-
+  // A background poll must not unlock an active stream while its POST is being prepared.
   useEffect(() => {
-    if (!hasBackgroundRunning) return;
-    const timer = setInterval(() => {
-      void fetchRunningSessionIdsApi().then((latest) => {
-        setRunningSessionIds((prev) => {
-          const prevSet = new Set(prev);
-          const nextSet = new Set(latest);
-          const someFinished = prev.some((id) => !nextSet.has(id));
-          const changed =
-            prevSet.size !== nextSet.size ||
-            prev.some((id) => !nextSet.has(id));
-          if (someFinished) {
-            void refreshSessions();
-          }
-          return changed ? latest : prev;
-        });
-      });
+    if (!runningSessionIds.length) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      const epoch = viewEpochRef.current;
+      const latest = await fetchRunningSessionIdsApi().catch(() => null);
+      if (!latest || cancelled || epoch !== viewEpochRef.current) return;
+      const sid = activeSessionIdRef.current;
+      const local = sendInFlightRef.current || stopPendingRef.current || viewStreamControllersRef.current.length > 0;
+      if (local && sid && !latest.includes(sid)) latest.push(sid);
+      const finished = runningSessionIds.filter((id) => !latest.includes(id));
+      if (finished.length || latest.length !== runningSessionIds.length) {
+        if (sid && finished.includes(sid) && !local && !branchPendingRef.current) {
+          const detail = await fetchSessionDetailApi(sid).catch(() => null);
+          if (cancelled || epoch !== viewEpochRef.current || sendInFlightRef.current) return;
+          if (detail && !detail.activeRuns.length) setMessages(detail.messages);
+        }
+        setRunningSessionIds(latest);
+        if (finished.length) void refreshSessions();
+      }
     }, 2500);
-    return () => clearInterval(timer);
-  }, [hasBackgroundRunning, refreshSessions]);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [runningSessionIds, refreshSessions]);
 
   // When sessions list finishes loading after mount, hydrate settings for the restored session
   useEffect(() => {
@@ -314,7 +391,7 @@ export function useStandaloneChat(args: {
     if (syncedMetaSessionIdRef.current === activeSessionId) return;
     // Wait for the provider list before applying a session's saved provider;
     // otherwise a restored conversation silently keeps the previous model.
-    if (activeSession.providerId && providers.length === 0) return;
+    if (loadingMessages || providers.length === 0) return;
     syncedMetaSessionIdRef.current = activeSessionId;
     setRuntimeOptions({
       ...defaultRuntimeOptionsFrom(appSettings),
@@ -330,7 +407,7 @@ export function useStandaloneChat(args: {
     ) {
       setSelectedProviderId(activeSession.providerId);
     }
-  }, [activeSession, activeSessionId, appSettings, providers]);
+  }, [activeSession, activeSessionId, appSettings, loadingMessages, providers]);
 
   const attachToActiveRuns = useCallback(
     async (
@@ -417,59 +494,27 @@ export function useStandaloneChat(args: {
             `/api/chat/stream?runId=${encodeURIComponent(run.runId)}`,
             { signal: ctrl.signal }
           );
-          if (!res.ok) return;
-          const slot: "A" | "B" = run.compareSlot === "B" ? "B" : "A";
-          await consumeChatEventStream(res, (ev) => {
-            if (activeSessionIdRef.current !== sessionId) return;
-            if (ev.type === "error") {
-              setErrorMsg(ev.message);
-              return;
-            }
-            setMessages((prev) =>
-              prev.map((m) => {
-                if (
-                  m.meta?.compareGroupId !== compareGroupId ||
-                  !m.compareSiblings
-                ) {
-                  return m;
-                }
-                const idx = slot === "A" ? 0 : 1;
-                const nextSiblings = [...m.compareSiblings];
-                nextSiblings[idx] = applyStreamEventToMessage(
-                  nextSiblings[idx],
-                  ev
-                );
-                return {
-                  ...(slot === "A" ? nextSiblings[0] : m),
-                  compareSiblings: nextSiblings,
-                };
-              })
-            );
-          });
+          const result = await receiveReply(res, {
+            assistantId: run.assistantId,
+            groupId: compareGroupId,
+            slot: run.compareSlot ?? "A",
+          }, { locale, signal: ctrl.signal, setMessages });
+          if (result.error) throw new Error(result.error);
         };
 
         viewStreamControllersRef.current = controllers;
         const results = await Promise.allSettled(
           activeRuns.map((r) => reconnectSlot(r))
         );
-        const wasDetached = results.some(
-          (r) =>
-            r.status === "rejected" &&
-            r.reason instanceof Error &&
-            r.reason.name === "AbortError"
-        );
-        if (!wasDetached) {
-          markSessionRunning(sessionId, false);
-          if (activeSessionIdRef.current === sessionId) {
-            const refreshed = await fetchSessionDetailApi(sessionId).catch(
-              () => null
-            );
-            if (refreshed && activeSessionIdRef.current === sessionId) {
-              setMessages(refreshed.messages);
-            }
-          }
-          await refreshSessions();
-        }
+        if (controllers.some((ctrl) => ctrl.signal.aborted)) return;
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) setErrorMsg(String(failed.reason));
+        const refreshed = await fetchSessionDetailApi(sessionId).catch(() => null);
+        if (controllers.some((ctrl) => ctrl.signal.aborted)) return;
+        setMessages(refreshed?.messages ?? baseMessages);
+        viewStreamControllersRef.current = [];
+        markSessionRunning(sessionId, false);
+        await refreshSessions();
         return;
       }
 
@@ -502,50 +547,31 @@ export function useStandaloneChat(args: {
           `/api/chat/stream?runId=${encodeURIComponent(run.runId)}`,
           { signal: ctrl.signal }
         );
-        if (!res.ok) {
-          markSessionRunning(sessionId, false);
-          return;
-        }
-        await consumeChatEventStream(res, (ev) => {
-          if (activeSessionIdRef.current !== sessionId) return;
-          if (ev.type === "error") {
-            setErrorMsg(ev.message);
-            return;
-          }
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === run.assistantId ? applyStreamEventToMessage(m, ev) : m
-            )
-          );
+        const result = await receiveReply(res, { assistantId: run.assistantId }, {
+          locale, signal: ctrl.signal, setMessages,
         });
-        markSessionRunning(sessionId, false);
-        if (activeSessionIdRef.current === sessionId) {
-          const refreshed = await fetchSessionDetailApi(sessionId).catch(
-            () => null
-          );
-          if (refreshed && activeSessionIdRef.current === sessionId) {
-            setMessages(refreshed.messages);
-          }
-        }
-        await refreshSessions();
+        if (result.error && !ctrl.signal.aborted) setErrorMsg(result.error);
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          // Locally detached while switching sessions; server keeps running
-          return;
-        }
-        markSessionRunning(sessionId, false);
+        if (ctrl.signal.aborted) return;
+        setErrorMsg(err instanceof Error ? err.message : String(err));
       }
+      const refreshed = await fetchSessionDetailApi(sessionId).catch(() => null);
+      if (ctrl.signal.aborted) return;
+      if (refreshed) setMessages(refreshed.messages);
+      else setMessages((prev) => prev.filter((msg) =>
+        msg.id !== run.assistantId || msg.content || msg.parts?.length
+      ));
+      viewStreamControllersRef.current = [];
+      markSessionRunning(sessionId, false);
+      await refreshSessions();
     },
-    [markSessionRunning, refreshSessions]
+    [locale, markSessionRunning, refreshSessions]
   );
 
   const selectSession = useCallback(
     async (sessionId: string | null) => {
-      detachViewStreams();
-      uploadEpochRef.current += 1;
-      uploadCountRef.current = 0;
-      setUploadingAttachments(false);
-      providerTouchedRef.current = false;
+      resetView();
+      const epoch = viewEpochRef.current;
       setActiveSessionId(sessionId);
       activeSessionIdRef.current = sessionId;
       syncedMetaSessionIdRef.current = null;
@@ -555,7 +581,6 @@ export function useStandaloneChat(args: {
       setWorkspaceRefs([]);
       setAttachments([]);
       setAttachedImage(null);
-      setInput("");
       if (!sessionId) {
         setActiveSessionDetail(null);
         setCustomSystemPrompt("");
@@ -574,7 +599,7 @@ export function useStandaloneChat(args: {
       let activeRuns: StandaloneActiveRunSummary[] = [];
       try {
         const detail = await fetchSessionDetailApi(sessionId);
-        if (activeSessionIdRef.current !== sessionId) return;
+        if (viewEpochRef.current !== epoch) return;
         loadedMsgs = detail.messages;
         activeRuns = detail.activeRuns;
         if (detail.session) {
@@ -583,13 +608,13 @@ export function useStandaloneChat(args: {
         setMessages(loadedMsgs);
         const found = detail.session ?? sessions.find((s) => s.id === sessionId);
         if (found) {
-          syncedMetaSessionIdRef.current = sessionId;
+          syncedMetaSessionIdRef.current = providers.length ? sessionId : null;
           setRuntimeOptions({
             ...defaultRuntimeOptionsFrom(appSettings),
             ...(found.settings ?? {}),
           });
           setCustomSystemPrompt(found.customSystemPrompt ?? "");
-          if (found.assistantId) setSelectedAssistantId(found.assistantId);
+          setSelectedAssistantId(found.assistantId || appSettings.chatDefaultAssistantId || "general");
           if (
             found.providerId &&
             providers.some((p) => p.id === found.providerId)
@@ -598,7 +623,7 @@ export function useStandaloneChat(args: {
           }
         }
       } catch (err) {
-        if (activeSessionIdRef.current === sessionId) {
+        if (viewEpochRef.current === epoch) {
           if (
             err instanceof StandaloneChatApiError &&
             err.status === 404
@@ -621,7 +646,7 @@ export function useStandaloneChat(args: {
         }
         return;
       } finally {
-        setLoadingMessages(false);
+        if (viewEpochRef.current === epoch) setLoadingMessages(false);
       }
 
       if (activeRuns.length > 0 && activeSessionIdRef.current === sessionId) {
@@ -631,7 +656,7 @@ export function useStandaloneChat(args: {
     [
       appSettings,
       attachToActiveRuns,
-      detachViewStreams,
+      resetView,
       locale,
       providers,
       sessions,
@@ -643,21 +668,23 @@ export function useStandaloneChat(args: {
   useEffect(() => {
     if (didRestoreRef.current) return;
     didRestoreRef.current = true;
+    if (startNew) {
+      if (syncLocation && typeof window !== "undefined") {
+        persistActiveSessionLocation(null, true);
+        window.history.replaceState(window.history.state, "", "/chat");
+      }
+      return;
+    }
     const restoredId = initialSessionId || readStoredActiveSessionId();
     if (restoredId) {
       void selectSession(restoredId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSessionId]);
+  }, [initialSessionId, startNew]);
 
   const startNewChat = useCallback(
     (opts?: { projectId?: string | null; assistantId?: string }) => {
-      detachViewStreams();
-      uploadEpochRef.current += 1;
-      uploadCountRef.current = 0;
-      setUploadingAttachments(false);
-      providerTouchedRef.current = false;
-      runtimeTouchedRef.current = false;
+      resetView();
       setActiveSessionId(null);
       setActiveSessionDetail(null);
       activeSessionIdRef.current = null;
@@ -685,10 +712,10 @@ export function useStandaloneChat(args: {
       });
       setCustomSystemPrompt("");
     },
-    [appSettings, assistants, detachViewStreams, syncLocation]
+    [appSettings, assistants, resetView, syncLocation]
   );
 
-  const ensureSession = useCallback(
+  const createSession = useCallback(
     async (overrideRuntime?: StandaloneRuntimeOptions): Promise<string> => {
       if (activeSessionIdRef.current) return activeSessionIdRef.current;
       const sanitizedSettings = sanitizeChatRuntimeOptions(
@@ -701,12 +728,13 @@ export function useStandaloneChat(args: {
         (a) => a.id === selectedAssistantId
       );
       const providerId =
-        providerTouchedRef.current && selectedProviderId
+        (providerTouchedRef.current || compareMode) && selectedProviderId
           ? selectedProviderId
           : activeProject?.defaultProviderId ??
             activeAssistant?.defaultProviderId ??
             selectedProviderId ??
             null;
+      const epoch = viewEpochRef.current;
       const created = await createStandaloneSessionApi({
         projectId: activeProjectFilter,
         assistantId: selectedAssistantId,
@@ -715,6 +743,7 @@ export function useStandaloneChat(args: {
         settings: sanitizedSettings,
         locale,
       });
+      if (epoch !== viewEpochRef.current) throw new DOMException("Session changed", "AbortError");
       setActiveSessionId(created.id);
       setActiveSessionDetail(created);
       activeSessionIdRef.current = created.id;
@@ -727,6 +756,7 @@ export function useStandaloneChat(args: {
     [
       activeProjectFilter,
       assistants,
+      compareMode,
       customSystemPrompt,
       locale,
       projects,
@@ -737,49 +767,45 @@ export function useStandaloneChat(args: {
     ]
   );
 
+  const ensureSession = useCallback((overrideRuntime?: StandaloneRuntimeOptions) => {
+    if (activeSessionIdRef.current) return Promise.resolve(activeSessionIdRef.current);
+    if (!creatingRef.current) {
+      const pending = createSession(overrideRuntime).finally(() => {
+        if (creatingRef.current === pending) creatingRef.current = null;
+      });
+      creatingRef.current = pending;
+    }
+    return creatingRef.current;
+  }, [createSession]);
+
   const handleStop = useCallback(async () => {
     const sid = activeSessionIdRef.current;
+    if (!sid || stopPendingRef.current) return;
+    const epoch = viewEpochRef.current;
+    stopPendingRef.current = true;
     detachViewStreams();
-    if (!sid) return;
     try {
       await stopStandaloneSessionApi(sid);
+      const detail = await fetchSessionDetailApi(sid);
+      if (epoch === viewEpochRef.current) setMessages(detail.messages);
     } catch (err) {
-      // The run may already have finished; only surface a real failure.
-      if (!(err instanceof StandaloneChatApiError && err.status === 404)) {
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : locale === "vi"
-              ? "Không thể dừng tạo phản hồi"
-              : "Could not stop generation"
-        );
+      if (epoch === viewEpochRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : translations[locale].chatStopFailed);
       }
-    }
-    if (activeSessionIdRef.current === sid) {
-      const detail = await fetchSessionDetailApi(sid).catch(() => null);
-      if (detail && activeSessionIdRef.current === sid) {
-        setMessages(detail.messages);
-      }
-    }
-    try {
-      await refreshSessions();
     } finally {
-      // Keep the composer locked until the aborted run has flushed its partial
-      // message, so a new turn cannot race the stop refresh.
-      markSessionRunning(sid, false);
+      if (epoch === viewEpochRef.current) {
+        stopPendingRef.current = false;
+        markSessionRunning(sid, false);
+        await refreshSessions();
+      }
     }
-  }, [
-    detachViewStreams,
-    locale,
-    markSessionRunning,
-    refreshSessions,
-  ]);
+  }, [detachViewStreams, locale, markSessionRunning, refreshSessions]);
 
   const handleUploadFiles = useCallback(async (files: File[]) => {
     if (files.length === 0) return;
     const remainingSlots = Math.max(0, 6 - attachments.length);
     if (remainingSlots === 0) return;
-    const uploadEpoch = uploadEpochRef.current;
+    const uploadEpoch = viewEpochRef.current;
     uploadCountRef.current += 1;
     setUploadingAttachments(true);
     setErrorMsg(null);
@@ -797,7 +823,7 @@ export function useStandaloneChat(args: {
         }
       }
     } finally {
-      if (uploadEpoch === uploadEpochRef.current) {
+      if (uploadEpoch === viewEpochRef.current) {
         if (uploaded.length > 0) {
           setAttachments((prev) => [...prev, ...uploaded].slice(0, 6));
         }
@@ -829,7 +855,9 @@ export function useStandaloneChat(args: {
             : "Analyze and use the attached context/file(s) to answer my question."
           : "");
       if (!trimmed && !opts?.regenerate) return;
-      if (streaming) return;
+      if (streaming || loadingMessages || uploadCountRef.current || branchPendingRef.current || stopPendingRef.current) return;
+      const epoch = viewEpochRef.current;
+      setRetryTurn(null);
       if (
         compareMode &&
         selectedProviderId &&
@@ -847,7 +875,7 @@ export function useStandaloneChat(args: {
       }
 
       const messagesSnapshot = messagesRef.current;
-      const draftSnapshot = input;
+      const draftSnapshot = input || rawText;
       const attachmentsSnapshot = [...attachments];
       const imageSnapshot = attachedImage;
       setErrorMsg(null);
@@ -871,30 +899,38 @@ export function useStandaloneChat(args: {
         }
       }
 
+      const newSession = !activeSessionIdRef.current;
+      const retry = { text: rawText, regenerate: opts?.regenerate, editMessageId: opts?.editMessageId };
       let sessionId: string;
       try {
         // Slash-command runtime toggles apply to this turn only; do not bake
         // them into a new session's persisted defaults.
         sessionId = await ensureSession();
+        if (epoch !== viewEpochRef.current) return;
       } catch (err) {
+        if (epoch !== viewEpochRef.current) return;
+        setRetryTurn(retry);
         setErrorMsg(
           err instanceof Error ? err.message : "Failed to initialize chat session"
         );
         return;
       }
 
-      const currentAttachments = [...attachments];
-      const currentImage = attachedImage;
-      const currentRefs = [...workspaceRefs];
+      const normalTurn = !opts?.regenerate && !opts?.editMessageId;
+      const currentAttachments = normalTurn ? attachments : [];
+      const currentImage = normalTurn ? attachedImage : null;
+      const currentRefs = normalTurn ? workspaceRefs : [];
       const restoreComposerDraft = () => {
-        if (activeSessionIdRef.current !== sessionId) return;
+        if (epoch !== viewEpochRef.current) return;
+        setRetryTurn(retry);
+        if (!normalTurn) return;
         setInput((prev) => (prev.trim() ? prev : draftSnapshot));
         setAttachments((prev) => (prev.length > 0 ? prev : attachmentsSnapshot));
         setAttachedImage((prev) => prev ?? imageSnapshot);
       };
 
       if (!opts?.regenerate && !opts?.editMessageId) {
-        setInput("");
+        setInput((value) => value === input ? "" : value);
         setAttachments([]);
         setAttachedImage(null);
       }
@@ -924,6 +960,7 @@ export function useStandaloneChat(args: {
             locale,
           });
           comparePrepared = true;
+          ctrlA.signal.throwIfAborted();
 
           const tempAId = `temp-a-${Date.now()}`;
           const tempBId = `temp-b-${Date.now()}`;
@@ -1000,74 +1037,34 @@ export function useStandaloneChat(args: {
                 existingUserMessageId: prep.userMessageId,
               }),
             });
-            if (!res.ok) {
-              const errData = (await res.json().catch(() => ({}))) as {
-                error?: string;
-              };
-              throw new Error(errData.error || `HTTP ${res.status}`);
-            }
-            await consumeChatEventStream(res, (ev) => {
-              if (activeSessionIdRef.current !== sessionId) return;
-              if (ev.type === "error") {
-                setErrorMsg(ev.message);
-                return;
-              }
-              setMessages((prev) =>
-                prev.map((m) => {
-                  if (
-                    m.meta?.compareGroupId !== prep.compareGroupId ||
-                    !m.compareSiblings
-                  ) {
-                    return m;
-                  }
-                  const idx = slot === "A" ? 0 : 1;
-                  const nextSiblings = [...m.compareSiblings];
-                  nextSiblings[idx] = applyStreamEventToMessage(
-                    nextSiblings[idx],
-                    ev
-                  );
-                  return {
-                    ...(slot === "A" ? nextSiblings[0] : m),
-                    compareSiblings: nextSiblings,
-                  };
-                })
-              );
-              opts?.onChunk?.();
-            });
+            const result = await receiveReply(res, {
+              assistantId: slot === "A" ? tempAId : tempBId,
+              slot,
+              groupId: prep.compareGroupId,
+            }, { locale, signal, setMessages, onChunk: opts?.onChunk });
+            if (result.error) throw new Error(`${slot}: ${result.error}`);
           };
 
           const results = await Promise.allSettled([
             runSlot("A", selectedProviderId, ctrlA.signal),
             runSlot("B", compareProviderId, ctrlB.signal),
           ]);
-          detached = results.some(
-            (r) =>
-              r.status === "rejected" &&
-              r.reason instanceof Error &&
-              r.reason.name === "AbortError"
+          detached = ctrlA.signal.aborted || ctrlB.signal.aborted;
+          if (detached) return;
+          const errors = results.flatMap((result) =>
+            result.status === "rejected" ? [String(result.reason)] : []
           );
-          const errs = results
-            .filter((r): r is PromiseRejectedResult => r.status === "rejected")
-            .map((r) =>
-              r.reason instanceof Error ? r.reason.message : String(r.reason)
-            )
-            .filter((msg) => !msg.toLowerCase().includes("abort"));
-          if (errs.length > 0 && activeSessionIdRef.current === sessionId) {
-            setErrorMsg(errs.join(" | "));
+          if (errors.length) setErrorMsg(errors.join(" | "));
+          const detail = await fetchSessionDetailApi(sessionId).catch(() => null);
+          if (ctrlA.signal.aborted || ctrlB.signal.aborted) return;
+          if (detail) setMessages(detail.messages);
+          if (errors.length === 2 && !detail?.messages.some((m) => m.id === prep.userMessageId)) {
+            if (!detail) setMessages(messagesSnapshot);
+            restoreComposerDraft();
           }
-          if (!detached) {
-            if (activeSessionIdRef.current === sessionId) {
-              const refreshed = await fetchSessionDetailApi(sessionId).catch(
-                () => null
-              );
-              if (refreshed && activeSessionIdRef.current === sessionId) {
-                setMessages(refreshed.messages);
-              }
-            }
-            await refreshSessions();
-          }
+          await refreshSessions();
         } catch (err) {
-          if (err instanceof Error && err.name === "AbortError") {
+          if (ctrlA.signal.aborted) {
             detached = true;
           } else {
             markSessionRunning(sessionId, false);
@@ -1086,7 +1083,7 @@ export function useStandaloneChat(args: {
           ) {
             viewStreamControllersRef.current = [];
           }
-          if (!detached) {
+          if (!detached && !ctrlA.signal.aborted) {
             markSessionRunning(sessionId, false);
           }
         }
@@ -1127,6 +1124,8 @@ export function useStandaloneChat(args: {
                 id: tempUserId,
                 role: "user",
                 content: messageToSend,
+                imageDataUrl: prev[idx]?.imageDataUrl,
+                attachments: prev[idx]?.attachments,
                 citations: [],
               },
               {
@@ -1174,7 +1173,7 @@ export function useStandaloneChat(args: {
           body: JSON.stringify({
             sessionId,
             message: messageToSend || "Continue",
-            providerId: selectedProviderId || undefined,
+            providerId: newSession ? undefined : selectedProviderId || undefined,
             locale,
             runtimeOptions: effectiveRuntime,
             customSystemPrompt,
@@ -1193,50 +1192,29 @@ export function useStandaloneChat(args: {
         }
         responseAccepted = true;
 
-        let resolvedAssistantId = tempAssistantId;
-        await consumeChatEventStream(res, (ev) => {
-          if (activeSessionIdRef.current !== sessionId) return;
-          if (ev.type === "meta") {
-            if (ev.messageId) resolvedAssistantId = ev.messageId;
-            setMessages((prev) =>
-              prev.map((m) => {
-                if (m.id === tempUserId && ev.userMessageId) {
-                  return { ...m, id: ev.userMessageId };
-                }
-                if (m.id === tempAssistantId || m.id === resolvedAssistantId) {
-                  return applyStreamEventToMessage(m, ev);
-                }
-                return m;
-              })
-            );
-            return;
-          }
-          if (ev.type === "error") {
-            setErrorMsg(ev.message);
-            return;
-          }
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === resolvedAssistantId || m.id === tempAssistantId
-                ? applyStreamEventToMessage(m, ev)
-                : m
-            )
-          );
-          opts?.onChunk?.();
-        });
-        // Reconcile persisted parts (e.g. fallback approval cards) with the
-        // server; the live stream can finish before onFinish persists.
-        if (!detached && activeSessionIdRef.current === sessionId) {
-          const refreshed = await fetchSessionDetailApi(sessionId).catch(
-            () => null
-          );
-          if (refreshed && activeSessionIdRef.current === sessionId) {
-            setMessages(refreshed.messages);
-          }
+        const reply = await receiveReply(res, {
+          assistantId: tempAssistantId,
+          userId: tempUserId,
+        }, { locale, signal: ctrl.signal, setMessages, onChunk: opts?.onChunk });
+        if (ctrl.signal.aborted) return;
+        if (reply.error) setErrorMsg(reply.error);
+        const detail = await fetchSessionDetailApi(sessionId).catch(() => null);
+        if (ctrl.signal.aborted) return;
+        if (detail && !detail.activeRuns.length) setMessages(detail.messages);
+        if (detail?.activeRuns.length && reply.error) {
+          viewStreamControllersRef.current = [];
+          detached = true;
+          void attachToActiveRuns(sessionId, detail.activeRuns, detail.messages);
+          return;
+        }
+        if (!reply.visible && !detail?.activeRuns.length &&
+            !detail?.messages.some((msg) => msg.id === reply.messageId)) {
+          if (!detail) setMessages(messagesSnapshot);
+          restoreComposerDraft();
         }
         await refreshSessions();
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
+        if (ctrl.signal.aborted) {
           // Locally detached (user switched sessions); server continues running
           detached = true;
         } else {
@@ -1256,13 +1234,14 @@ export function useStandaloneChat(args: {
         ) {
           viewStreamControllersRef.current = [];
         }
-        if (!detached) {
+        if (!detached && !ctrl.signal.aborted) {
           markSessionRunning(sessionId, false);
         }
       }
     },
     [
       activeProvider,
+      attachToActiveRuns,
       attachedImage,
       attachments,
       compareMode,
@@ -1272,6 +1251,7 @@ export function useStandaloneChat(args: {
       effectiveSlashCommands,
       ensureSession,
       input,
+      loadingMessages,
       locale,
       markSessionRunning,
       refreshSessions,
@@ -1294,11 +1274,12 @@ export function useStandaloneChat(args: {
       // A synchronous lock closes the window before React state reflects
       // `streaming` (notably while a brand-new session is being created).
       if (sendInFlightRef.current) return;
+      const epoch = viewEpochRef.current;
       sendInFlightRef.current = true;
       try {
         await sendMessageImpl(rawText, opts);
       } finally {
-        sendInFlightRef.current = false;
+        if (epoch === viewEpochRef.current) sendInFlightRef.current = false;
       }
     },
     [sendMessageImpl]
@@ -1489,14 +1470,28 @@ export function useStandaloneChat(args: {
 
   const handleSwitchBranch = useCallback(
     async (targetMessageId: string) => {
-      if (!activeSessionId) return;
-      const res = await patchStandaloneSessionApi({
-        sessionId: activeSessionId,
-        activeBranchMessageId: targetMessageId,
-      });
-      if (res.messages) setMessages(res.messages);
+      if (!activeSessionId || streaming || branchPendingRef.current || sendInFlightRef.current) return;
+      const epoch = viewEpochRef.current;
+      branchPendingRef.current = true;
+      setLoadingMessages(true);
+      setRetryTurn(null);
+      setErrorMsg(null);
+      try {
+        const res = await patchStandaloneSessionApi({
+          sessionId: activeSessionId,
+          activeBranchMessageId: targetMessageId,
+        });
+        if (epoch === viewEpochRef.current && res.messages) setMessages(res.messages);
+      } catch (err) {
+        if (epoch === viewEpochRef.current) setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (epoch === viewEpochRef.current) {
+          branchPendingRef.current = false;
+          setLoadingMessages(false);
+        }
+      }
     },
-    [activeSessionId]
+    [activeSessionId, streaming]
   );
 
   const {
@@ -1580,6 +1575,8 @@ export function useStandaloneChat(args: {
     settingsSaveStatus,
     updateChatSettings,
     effectiveSlashCommands,
+    skills,
+    refreshSkills,
     projects,
     assistants,
     sessions,
@@ -1624,7 +1621,12 @@ export function useStandaloneChat(args: {
     refreshSessions,
     selectSession,
     startNewChat,
+    ensureSession,
     sendMessage,
+    retryFailedTurn: retryTurn && !loadingMessages && !streaming &&
+      (retryTurn.regenerate || retryTurn.editMessageId || input === retryTurn.text)
+      ? (onChunk?: () => void) => sendMessage(retryTurn.text, { ...retryTurn, onChunk })
+      : null,
     handleStop,
     handleUploadFiles,
     handleUpdateRuntimeOptions,

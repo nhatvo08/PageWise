@@ -4,9 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   AtSign,
-  BookOpen,
   Brain,
-  FolderKanban,
+  FolderOpen,
+  FolderPlus,
   Globe,
   Link2,
   Loader2,
@@ -16,12 +16,20 @@ import {
   Plus,
   SlidersHorizontal,
   Square,
-  StickyNote,
   Terminal,
+  Upload,
   Wrench,
   X,
 } from "lucide-react";
-import type { ChatAttachmentItem, ProviderDefaultHints } from "@/features/chat";
+import {
+  extractDroppedWorkspaceEntries,
+  fileListToWorkspaceEntries,
+  WorkspaceFilesDrawer,
+  type ChatAttachmentItem,
+  type ChatWorkspaceFileItem,
+  type ProviderDefaultHints,
+  type UploadableWorkspaceEntry,
+} from "@/features/chat";
 import {
   getChatWidthClass,
   type ChatContentWidth,
@@ -35,10 +43,16 @@ import {
 } from "../presets";
 import type { StandaloneRuntimeOptions, WorkspaceRefItem } from "../types";
 import { ComposerToolsPopover } from "./ComposerToolsPopover";
+import {
+  StandaloneAttachmentChips,
+  StandaloneMentionPopover,
+  StandaloneSlashPopover,
+} from "./StandaloneComposerPopovers";
 
 interface StandaloneComposerProps {
   input: string;
   streaming: boolean;
+  loadingMessages?: boolean;
   locale: "vi" | "en";
   capabilities?: ModelCapabilities;
   providerDefaults?: ProviderDefaultHints;
@@ -48,6 +62,10 @@ interface StandaloneComposerProps {
   attachments: ChatAttachmentItem[];
   attachedImage: string | null;
   uploadingAttachments: boolean;
+  workspaceFiles?: ChatWorkspaceFileItem[];
+  workspaceUploading?: boolean;
+  workspaceNotice?: string | null;
+  workspaceProjectId?: string | null;
   sttSupported: boolean;
   listening: boolean;
   interimText: string;
@@ -59,6 +77,12 @@ interface StandaloneComposerProps {
   onSend: () => void;
   onStop: () => void;
   onUploadFiles: (files: File[]) => void;
+  onUploadWorkspaceEntries?: (entries: UploadableWorkspaceEntry[]) => void;
+  onOpenWorkspaceFile?: (file: ChatWorkspaceFileItem) => void;
+  onRemoveWorkspaceFile?: (id: string) => void;
+  onPinWorkspaceFileToProject?: (fileId: string, projectId: string) => void;
+  onClearWorkspaceNotice?: () => void;
+  onOpenAttachment?: (att: ChatAttachmentItem) => void;
   onRemoveAttachment: (id: string) => void;
   onAttachImage: (dataUrl: string) => void;
   onClearImage: () => void;
@@ -73,6 +97,7 @@ interface StandaloneComposerProps {
 export const StandaloneComposer = React.memo(function StandaloneComposer({
   input,
   streaming,
+  loadingMessages = false,
   locale,
   capabilities,
   providerDefaults,
@@ -82,6 +107,10 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   attachments,
   attachedImage,
   uploadingAttachments,
+  workspaceFiles = [],
+  workspaceUploading = false,
+  workspaceNotice = null,
+  workspaceProjectId = null,
   sttSupported,
   listening,
   interimText,
@@ -93,6 +122,12 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   onSend,
   onStop,
   onUploadFiles,
+  onUploadWorkspaceEntries,
+  onOpenWorkspaceFile,
+  onRemoveWorkspaceFile,
+  onPinWorkspaceFileToProject,
+  onClearWorkspaceNotice,
+  onOpenAttachment,
   onRemoveAttachment,
   onAttachImage,
   onClearImage,
@@ -104,12 +139,15 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   onToggleListening,
 }: StandaloneComposerProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const workspaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const workspaceFolderInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const plusMenuRef = useRef<HTMLDivElement | null>(null);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [dragging, setDragging] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolsOpenAdvanced, setToolsOpenAdvanced] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -212,6 +250,12 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragging(false);
+    if (onUploadWorkspaceEntries) {
+      void extractDroppedWorkspaceEntries(e.dataTransfer).then((entries) => {
+        if (entries.length > 0) onUploadWorkspaceEntries(entries);
+      });
+      return;
+    }
     const files = Array.from(e.dataTransfer.files);
     if (files.length > 0) onUploadFiles(files);
   };
@@ -228,7 +272,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     Boolean(customSystemPrompt.trim());
 
   const canSend =
-    !uploadingAttachments &&
+    !uploadingAttachments && !workspaceUploading && !loadingMessages &&
     (Boolean(input.trim()) ||
       Boolean(attachedImage) ||
       attachments.length > 0 ||
@@ -256,190 +300,49 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
           borderColor: dragging ? "var(--accent)" : "var(--border-subtle)",
         }}
       >
-        {/* Slash Commands Popover */}
-        {slashMatches.length > 0 && (
-          <div
-            className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-60 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-0.5"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            {slashMatches.map((cmd) => (
-              <button
-                key={cmd.id}
-                type="button"
-                onClick={() => onInputChange(`${cmd.command} `)}
-                className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-secondary)] cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <span
-                    className="font-mono font-semibold mr-2"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    {cmd.command}
-                  </span>
-                  <span className="font-medium">
-                    {locale === "vi" ? cmd.labelVi : cmd.labelEn}
-                  </span>
-                  <div
-                    className="text-[11px] truncate mt-0.5"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {locale === "vi" ? cmd.descVi : cmd.descEn}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
+        <StandaloneSlashPopover
+          matches={slashMatches}
+          locale={locale}
+          onSelectCommand={onInputChange}
+        />
+
+        <StandaloneMentionPopover
+          open={mentionOpen}
+          results={mentionResults}
+          locale={locale}
+          onClose={() => setMentionOpen(false)}
+          onSelectMention={handleSelectMention}
+        />
+
+        {/* Workspace Files Drawer (shown when opened, uploading, or has files) */}
+        {onUploadWorkspaceEntries && onRemoveWorkspaceFile && (
+          <WorkspaceFilesDrawer
+            files={workspaceFiles}
+            uploading={workspaceUploading}
+            notice={workspaceNotice}
+            projectId={workspaceProjectId}
+            locale={locale}
+            open={workspaceDrawerOpen}
+            onToggleOpen={() => setWorkspaceDrawerOpen((v) => !v)}
+            onTriggerUploadFiles={() => workspaceFileInputRef.current?.click()}
+            onTriggerUploadFolder={() => workspaceFolderInputRef.current?.click()}
+            onOpenFile={onOpenWorkspaceFile}
+            onRemoveFile={onRemoveWorkspaceFile}
+            onPinToProject={onPinWorkspaceFileToProject}
+            onClearNotice={onClearWorkspaceNotice}
+          />
         )}
 
-        {/* @Workspace Mention Popover */}
-        {mentionOpen && (
-          <div
-            className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-64 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-1"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div
-              className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <span>
-                {locale === "vi"
-                  ? "Đính kèm từ PageWise (@ Tài liệu / Ghi chú / Khóa học)"
-                  : "Attach from PageWise (@ Documents / Notes / Courses)"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setMentionOpen(false)}
-                className="cursor-pointer rounded-lg p-0.5 hover:bg-[var(--bg-secondary)]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {mentionResults.length === 0 ? (
-              <div
-                className="px-2 py-3 text-center text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {locale === "vi" ? "Không tìm thấy kết quả" : "No matches"}
-              </div>
-            ) : (
-              mentionResults.map((ref) => (
-                <button
-                  key={`${ref.kind}:${ref.id}`}
-                  type="button"
-                  onClick={() => handleSelectMention(ref)}
-                  className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-                >
-                  {ref.kind === "document" ? (
-                    <BookOpen
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: "var(--accent)" }}
-                    />
-                  ) : ref.kind === "note" ? (
-                    <StickyNote
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: "#10b981" }}
-                    />
-                  ) : (
-                    <FolderKanban
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: "#f59e0b" }}
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{ref.title}</div>
-                    {ref.subtitle && (
-                      <div
-                        className="truncate text-[10.5px]"
-                        style={{ color: "var(--text-muted)" }}
-                      >
-                        {ref.subtitle}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* Attached Workspace Refs, Files & Image Chips */}
-        {(workspaceRefs.length > 0 ||
-          attachments.length > 0 ||
-          attachedImage) && (
-          <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
-            {workspaceRefs.map((ref) => {
-              const key = `${ref.kind}:${ref.id}`;
-              return (
-                <span
-                  key={key}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent)",
-                  }}
-                >
-                  <AtSign className="h-3 w-3" />
-                  <span className="max-w-[160px] truncate">{ref.title}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveWorkspaceRef(key)}
-                    className="cursor-pointer hover:opacity-75"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-
-            {attachedImage && (
-              <div
-                className="relative inline-flex items-center rounded-xl border overflow-hidden"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={attachedImage}
-                  alt="Preview"
-                  className="h-11 w-11 object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={onClearImage}
-                  className="absolute right-0.5 top-0.5 rounded-full bg-black/65 p-0.5 text-white cursor-pointer"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </div>
-            )}
-
-            {attachments.map((att) => (
-              <span
-                key={att.id}
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <Paperclip className="h-3 w-3 opacity-70" />
-                <span className="max-w-[150px] truncate">{att.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onRemoveAttachment(att.id)}
-                  className="cursor-pointer opacity-70 hover:opacity-100"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <StandaloneAttachmentChips
+          workspaceRefs={workspaceRefs}
+          attachments={attachments}
+          attachedImage={attachedImage}
+          locale={locale}
+          onRemoveWorkspaceRef={onRemoveWorkspaceRef}
+          onClearImage={onClearImage}
+          onOpenAttachment={onOpenAttachment}
+          onRemoveAttachment={onRemoveAttachment}
+        />
 
         {/* Auto-resizing Textarea */}
         <textarea
@@ -449,6 +352,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
           onChange={(e) => handleInputChange(e.target.value)}
           onPaste={handlePaste}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (sendKey === "ctrl_enter") {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
@@ -456,8 +360,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
               }
             } else if (
               e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
+              !e.shiftKey
             ) {
               e.preventDefault();
               if (!streaming && canSend) onSend();
@@ -474,11 +377,11 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
                   ? "Ask anything... (Ctrl+Enter to send, / commands, @ attach Docs)"
                   : "Ask anything... (type / for commands, @ to attach Docs)"
           }
-          className="w-full resize-none bg-transparent px-1.5 py-1 text-[14.5px] leading-relaxed outline-none overflow-y-auto"
+          className="w-full resize-none bg-transparent px-1.5 py-1 text-[14.5px] leading-relaxed outline-none! overflow-y-auto"
           style={{ color: "var(--text-primary)" }}
         />
 
-        {/* Hidden file input */}
+        {/* Hidden file inputs */}
         <input
           ref={fileInputRef}
           type="file"
@@ -487,6 +390,33 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
             if (files.length > 0) onUploadFiles(files);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={workspaceFileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length && onUploadWorkspaceEntries) {
+              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
+              setWorkspaceDrawerOpen(true);
+            }
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={workspaceFolderInputRef}
+          type="file"
+          multiple
+          webkitdirectory=""
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length && onUploadWorkspaceEntries) {
+              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
+              setWorkspaceDrawerOpen(true);
+            }
             e.target.value = "";
           }}
         />
@@ -502,7 +432,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
                   setPlusOpen((v) => !v);
                   setToolsOpen(false);
                 }}
-                disabled={uploadingAttachments}
+                disabled={uploadingAttachments || workspaceUploading}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
                 style={{
                   backgroundColor: plusOpen ? "var(--bg-secondary)" : undefined,
@@ -510,11 +440,11 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
                 }}
                 title={
                   locale === "vi"
-                    ? "Đính kèm tệp, @PageWise, Thư viện"
-                    : "Attach files, @PageWise, Workspace tools"
+                    ? "Đính kèm tệp, Workspace Tệp/Thư mục, @PageWise, Thư viện"
+                    : "Attach files, Workspace Files/Folders, @PageWise, Tools"
                 }
               >
-                {uploadingAttachments ? (
+                {uploadingAttachments || workspaceUploading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Plus className="h-4 w-4" />
@@ -523,7 +453,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
 
               {plusOpen && (
                 <div
-                  className="absolute bottom-full left-0 mb-2 z-40 w-60 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+                  className="absolute bottom-full left-0 mb-2 z-40 w-64 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
                     borderColor: "var(--border-subtle)",
@@ -545,6 +475,89 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
                         : "Upload files / images / PDF"}
                     </span>
                   </button>
+
+                  {onUploadWorkspaceEntries && (
+                    <>
+                      <div
+                        className="my-1 border-t"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlusOpen(false);
+                          setWorkspaceDrawerOpen((v) => !v);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <FolderOpen
+                            className="h-4 w-4"
+                            style={{
+                              color:
+                                workspaceFiles.length > 0 || workspaceDrawerOpen
+                                  ? "var(--accent)"
+                                  : "var(--text-secondary)",
+                            }}
+                          />
+                          <span>
+                            {locale === "vi"
+                              ? "Workspace Tệp/Thư mục"
+                              : "Workspace Files"}
+                          </span>
+                        </span>
+                        {workspaceFiles.length > 0 && (
+                          <span
+                            className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              backgroundColor: "var(--accent-soft)",
+                              color: "var(--accent)",
+                            }}
+                          >
+                            {workspaceFiles.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={workspaceUploading}
+                        onClick={() => {
+                          setPlusOpen(false);
+                          workspaceFileInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        <Upload className="h-4 w-4 opacity-75" />
+                        <span>
+                          {locale === "vi" ? "+ Tệp / ZIP" : "+ File / ZIP"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={workspaceUploading}
+                        onClick={() => {
+                          setPlusOpen(false);
+                          workspaceFolderInputRef.current?.click();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        <FolderPlus className="h-4 w-4 opacity-75" />
+                        <span>
+                          {locale === "vi" ? "+ Thư mục" : "+ Folder"}
+                        </span>
+                      </button>
+
+                      <div
+                        className="my-1 border-t"
+                        style={{ borderColor: "var(--border-subtle)" }}
+                      />
+                    </>
+                  )}
 
                   <button
                     type="button"

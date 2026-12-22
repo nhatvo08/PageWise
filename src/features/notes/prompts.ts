@@ -535,3 +535,52 @@ Generate up to ${count} high-yield flashcards (mixing Q&A and Cloze {{c1::...}})
 SELECTED CANVAS CARDS:
 ${cardsBlock}`;
 }
+
+export function buildCanvasDiagramPrompt(opts: {
+  locale: "vi" | "en";
+  canvasTitle: string;
+  diagramType: "flowchart" | "architecture" | "uml" | "erd" | "mindmap" | "swimlane";
+  focusPrompt: string;
+  profilePrompt: string;
+  cardsBlock: string;
+}): string {
+  const { locale, canvasTitle, diagramType, focusPrompt, profilePrompt, cardsBlock } = opts;
+  const shapeHint: Record<typeof diagramType, string> = {
+    flowchart: "terminator (start/end), rounded (process), diamond (decision), parallelogram (I/O), cylinder (DB)",
+    architecture: "browser, mobile, client, api_gateway, server, microservice, cache, queue, cylinder, cloud, firewall, load_balancer",
+    uml: "uml_class (with tableRows), uml_interface (with tableRows), uml_actor, uml_usecase, uml_component",
+    erd: "erd_table (with tableRows like 'PK id: uuid', 'FK user_id: uuid', 'name: text') and edges with fromArrow/toArrow (erd_only_one, erd_zero_many, erd_one_many)",
+    mindmap: "ellipse (center topic), rounded (branches & sub-branches)",
+    swimlane: "rounded (process steps), diamond (decisions), terminator (start/end)",
+  };
+
+  const contextSection = cardsBlock.trim()
+    ? `\nSOURCE NOTES / CARDS:\n${cardsBlock}\n`
+    : "";
+
+  if (locale === "vi") {
+    return `Bạn là kiến trúc sư sơ đồ chuyên nghiệp (tương đương draw.io) trên Canvas "${canvasTitle}".
+${profilePrompt}
+Nhiệm vụ: Tạo một sơ đồ loại "${diagramType}" rõ ràng, đẹp mắt (4–12 node, có mũi tên liên kết hợp lý) dựa trên yêu cầu và ngữ cảnh dưới đây.
+YÊU CẦU: ${focusPrompt || "Tạo sơ đồ tổng quan rõ ràng từ các thẻ nguồn"}
+${contextSection}
+HÌNH DẠNG NÊN DÙNG: ${shapeHint[diagramType]}
+QUY TẮC BẮT BUỘC:
+- Chỉ trả về JSON hợp lệ dạng:
+{"direction":"TB","nodes":[{"key":"n1","label":"Nhãn ngắn gọn","shape":"rounded","fill":"#dbeafe","stroke":"#2563eb","tableRows":[]}],"edges":[{"from":"n1","to":"n2","label":"nhãn cạnh","dashed":false}]}
+- Dùng mã màu hex pastel rõ ràng cho fill (#dbeafe, #dcfce7, #fef3c7, #f3e8ff, #fee2e2, #e0f2fe) và màu viền đậm tương ứng (#2563eb, #16a34a, #d97706, #7c3aed, #dc2626, #0284c7).
+- Với UML/ERD, điền mảng \`tableRows\` (3–6 dòng ngắn gọn).`;
+  }
+
+  return `You are a professional diagram architect (draw.io grade) for Canvas "${canvasTitle}".
+${profilePrompt}
+Task: Generate a clean, structured "${diagramType}" diagram (4–12 nodes with meaningful directed edges) from the request and context below.
+REQUEST: ${focusPrompt || "Create a clear visual diagram from the source cards"}
+${contextSection}
+PREFERRED SHAPES: ${shapeHint[diagramType]}
+MANDATORY RULES:
+- Return ONLY valid JSON matching:
+{"direction":"TB","nodes":[{"key":"n1","label":"Concise Label","shape":"rounded","fill":"#dbeafe","stroke":"#2563eb","tableRows":[]}],"edges":[{"from":"n1","to":"n2","label":"edge label","dashed":false}]}
+- Use clean pastel hex fills (#dbeafe, #dcfce7, #fef3c7, #f3e8ff, #fee2e2, #e0f2fe) paired with matching crisp border strokes (#2563eb, #16a34a, #d97706, #7c3aed, #dc2626, #0284c7).
+- For UML/ERD, populate \`tableRows\` (3–6 concise attributes/methods/columns).`;
+}

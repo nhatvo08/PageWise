@@ -257,7 +257,7 @@ export function canvasToSvgString(
     const h = getEffectiveNodeHeight(node);
     const c = resolveCanvasColor(node.color);
     const stroke = c?.border || theme.border;
-    const fill = c?.bg ? theme.cardBg : theme.cardBg;
+    const fill = c?.bg || theme.cardBg;
     const clipId = `clip-${node.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const displayTitle = getNodeDisplayTitle(node, noteMap);
     const body = getNodeBodyText(node, noteMap);

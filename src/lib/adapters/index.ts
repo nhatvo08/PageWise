@@ -1,3 +1,5 @@
+import { parseRagSettings, resolveSetting } from "@/features/settings/server";
+import { chunkSections } from "./types";
 import fs from "fs";
 import path from "path";
 import { getDb, getSqlite, getUploadsDir, schema } from "@/db";
@@ -154,14 +156,16 @@ export async function parseDocumentBuffer(
   return adapter.parse(buffer, fileName, sourceUrl);
 }
 
-export async function ingestDocument(params: {
+interface DocumentInput {
   buffer: Buffer;
   fileName: string;
   fileType?: SupportedFileType;
   sourceUrl?: string;
   folder?: string;
   tags?: string[];
-}) {
+}
+
+export async function ingestDocument(params: DocumentInput) {
   // Automatically convert uploaded .srt / .vtt subtitle files into timestamped Markdown units
   if (/\.(srt|vtt)$/i.test(params.fileName)) {
     const converted = convertSubtitleBufferToMarkdown(
@@ -190,8 +194,16 @@ export async function ingestDocument(params: {
     params.sourceUrl
   );
 
+  return saveParsedDocument({ ...params, fileType: resolvedType }, parsed);
+}
+
+export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDocument) {
+  const rag = parseRagSettings(resolveSetting("ragSettings").value);
+  if (parsed.sections.length && parsed.chunks.length) {
+    parsed = { ...parsed, chunks: chunkSections(parsed.sections, rag.chunkSizeChars, rag.chunkOverlapChars) };
+  }
   const docId = createId("doc");
-  const safeExt = resolvedType;
+  const safeExt = params.fileType || parsed.fileType;
   const storedFileName = `${docId}.${safeExt}`;
   const absoluteFilePath = path.join(getUploadsDir(), storedFileName);
   const mediaDirPath = path.join(getUploadsDir(), `${docId}_media`);
@@ -286,7 +298,7 @@ export async function ingestDocument(params: {
 
   // Optional background vector embeddings if user enabled an Embedding Provider
   const embedProvider = getActiveEmbeddingProvider();
-  if (embedProvider && parsed.chunks.length > 0) {
+  if (rag.autoEmbedOnUpload && embedProvider && parsed.chunks.length > 0) {
     await reindexDocumentEmbeddings(docId, { missingOnly: true }).catch((err) => {
       console.warn(
         "[PageWise Background Embeddings]",

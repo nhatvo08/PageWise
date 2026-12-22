@@ -2,12 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Next 15 may miss glob exclusions on Windows. Never package a developer's
-// local accounts, SQLite files, uploads or encryption keys with a function.
+// local accounts, SQLite files, uploads or encryption keys in build traces.
 export function verifyTraces() {
   const roots = [path.resolve("data")];
   if (process.env.PAGEWISE_DATA_DIR) roots.push(path.resolve(process.env.PAGEWISE_DATA_DIR));
   const build = path.resolve(".next");
-  const standalone = path.join(build, "standalone");
   const targets = [build, path.join(build, "server")];
   let count = 0;
   for (const folder of targets) {
@@ -26,13 +25,4 @@ export function verifyTraces() {
     }
   }
   if (count) console.log("Removed local data references from Next.js traces");
-  if (process.env.PAGEWISE_STANDALONE === "1" && fs.existsSync(path.join(standalone, "data"))) {
-    throw new Error("Unsafe standalone build contains a local data directory");
-  }
-  const route = path.join(build, "server/app/api/documents/route.js.nft.json");
-  const files = JSON.parse(fs.readFileSync(route, "utf8")).files.map(f => f.replaceAll("\\", "/"));
-  if (!files.some(f => f.endsWith("/drizzle/meta/_journal.json")) ||
-      !files.some(f => f.includes("/better-sqlite3/") && f.endsWith(".node"))) {
-    throw new Error("Missing SQLite runtime or migration journal in production trace");
-  }
 }

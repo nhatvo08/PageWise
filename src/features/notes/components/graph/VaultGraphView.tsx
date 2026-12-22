@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
   RotateCcw,
@@ -50,10 +51,11 @@ export function VaultGraphView({
   const [includeTags, setIncludeTags] = useState(!compact);
   const [includeDocuments, setIncludeDocuments] = useState(true);
   const [includeGhosts, setIncludeGhosts] = useState(true);
-  const [includeOrphans, setIncludeOrphans] = useState(true);
+  const { graphShowOrphans, graphChargeStrength } = usePreferences().knowledgeWorkspaceSettings;
+  const [includeOrphans, setIncludeOrphans] = usePreferenceDefault(graphShowOrphans);
   const [depth, setDepth] = useState(1);
   const [searchFilter, setSearchFilter] = useState("");
-  const [repel, setRepel] = useState(compact ? 1500 : 2600);
+  const [repel, setRepel] = usePreferenceDefault(Math.round((compact ? 1500 : 2600) * (-graphChargeStrength / 180)));
   const [linkDist, setLinkDist] = useState(compact ? 70 : 95);
 
   const cameraRef = useRef({ x: 0, y: 0, zoom: compact ? 0.85 : 1 });
@@ -176,11 +178,11 @@ export function VaultGraphView({
     const readThemeColors = () => {
       const cs = getComputedStyle(document.documentElement);
       return {
-        bg: cs.getPropertyValue("--bg-primary").trim() || "#fafaf8",
-        accent: cs.getPropertyValue("--accent").trim() || "#2c5f4b",
-        text: cs.getPropertyValue("--text-primary").trim() || "#1a1917",
-        muted: cs.getPropertyValue("--text-muted").trim() || "#8a867d",
-        border: cs.getPropertyValue("--border-strong").trim() || "#d0ccc0",
+        bg: cs.getPropertyValue("--bg-primary").trim() || "#0b0d11",
+        accent: cs.getPropertyValue("--accent").trim() || "#8db4ff",
+        text: cs.getPropertyValue("--text-primary").trim() || "#f2f4f8",
+        muted: cs.getPropertyValue("--text-muted").trim() || "#667085",
+        border: cs.getPropertyValue("--border-strong").trim() || "#2b3447",
       };
     };
 
@@ -701,8 +703,8 @@ export function VaultGraphView({
                 <span style={{ color: "var(--text-muted)" }}>Repel</span>
                 <input
                   type="range"
-                  min={800}
-                  max={5000}
+                  min={300}
+                  max={8800}
                   step={200}
                   value={repel}
                   onChange={(e) => setRepel(Number(e.target.value))}

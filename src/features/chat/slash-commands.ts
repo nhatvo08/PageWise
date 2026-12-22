@@ -130,6 +130,77 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         ? `Hãy tìm kiếm trên web để đối chiếu và bổ sung thông tin mới nhất liên quan đến: ${arg || "chủ đề trang đang đọc"}, phân biệt rõ nguồn từ tài liệu và nguồn web.`
         : `Search the web to verify and enrich with up-to-date information regarding: ${arg || "the current page topic"}, clearly distinguishing document content from web sources.`,
   },
+  {
+    id: "plan",
+    command: "/plan",
+    labelVi: "Lập kế hoạch từng bước",
+    labelEn: "Step-by-Step Plan",
+    descVi: "Phân rã mục tiêu học/làm việc thành checklist từng bước",
+    descEn: "Break down the goal into a structured step-by-step checklist",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi update_task_plan và lập kế hoạch từng bước rõ ràng cho: ${arg || "nội dung đang học"}`
+        : `Call update_task_plan and build a clear step-by-step plan for: ${arg || "the current study topic"}`,
+  },
+  {
+    id: "grill-me",
+    command: "/grill-me",
+    labelVi: "Phỏng vấn kiểm tra sâu",
+    labelEn: "Deep Interview",
+    descVi: "AI hỏi từng câu một để làm rõ yêu cầu hoặc kiểm tra hiểu sâu",
+    descEn: "Have AI ask one targeted question at a time to clarify or probe understanding",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy hỏi tôi từng câu một (mỗi lượt 1 câu kèm gợi ý) để làm rõ hoặc kiểm tra sâu về: ${arg || "chủ đề đang mở"}`
+        : `Ask me one targeted question at a time (with a recommended option) to clarify or test deep understanding of: ${arg || "the current topic"}`,
+  },
+  {
+    id: "analyze",
+    command: "/analyze",
+    labelVi: "Phân tích tệp Workspace",
+    labelEn: "Analyze Workspace Files",
+    descVi: "Duyệt & phân tích các tệp/thư mục/bảng tính đã tải lên trong Workspace",
+    descEn: "Inspect and analyze uploaded Workspace files, folders, or spreadsheets",
+    runtimePatch: { agenticTools: true, codeExecution: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy dùng công cụ Workspace Files và run_workspace_js để phân tích các tệp đã tải lên${arg ? ` — tập trung vào: ${arg}` : ""}.`
+        : `Use Workspace File tools and run_workspace_js to analyze the uploaded files${arg ? ` — focusing on: ${arg}` : ""}.`,
+  },
+  {
+    id: "export",
+    command: "/export",
+    labelVi: "Xuất tệp tải về (DOCX/XLSX/ZIP)",
+    labelEn: "Export Downloadable File",
+    descVi: "Tạo tệp DOCX, XLSX, CSV, HTML hoặc Markdown tải về 1 chạm",
+    descEn: "Generate a 1-click downloadable DOCX, XLSX, CSV, HTML, or Markdown file",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi create_artifact_file để xuất tệp kết quả tải về cho: ${arg || "nội dung vừa trao đổi"}`
+        : `Call create_artifact_file to export a downloadable file for: ${arg || "our discussion"}`,
+  },
+  {
+    id: "skill",
+    command: "/skill",
+    labelVi: "Kích hoạt Skill chuyên môn",
+    labelEn: "Activate Specialist Skill",
+    descVi: "Nạp nhanh một Skill (VD: /skill study-designer) cho phiên hiện tại",
+    descEn: "Load a specialist Skill (e.g. /skill study-designer) for this turn",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) => {
+      const [slug, ...rest] = arg.trim().split(/\s+/);
+      const task = rest.join(" ");
+      if (!slug) {
+        return locale === "vi"
+          ? "Hãy liệt kê các Skills đang bật và gợi ý Skill phù hợp nhất."
+          : "List the enabled Skills and recommend the best one for my task.";
+      }
+      return locale === "vi"
+        ? `Hãy gọi load_skill({ slug: "${slug}" }) và áp dụng quy trình của Skill đó cho: ${task || "trang/tài liệu hiện tại"}`
+        : `Call load_skill({ slug: "${slug}" }) and follow its workflow for: ${task || "the current document"}`;
+    },
+  },
 ];
 
 // Register built-in slash commands into the core plugin socket (idempotent for HMR/tests).
@@ -151,12 +222,16 @@ for (const cmd of SLASH_COMMANDS) {
   }
 }
 
-export function matchSlashCommand(rawInput: string): {
+export function matchSlashCommand(rawInput: string, plugins: readonly SlashCommandDef[] = []): {
   cmd: SlashCommandDef;
   arg: string;
 } | null {
   const hit = matchRegisteredSlashCommand(rawInput, "reader");
-  if (!hit) return null;
+  if (!hit) {
+    const [token, ...args] = rawInput.trim().split(" ");
+    const cmd = plugins.find((entry) => entry.command === token.toLowerCase());
+    return cmd ? { cmd, arg: args.join(" ").trim() } : null;
+  }
   const builtin = SLASH_COMMANDS.find((c) => c.id === hit.cmd.id);
   return { cmd: builtin ?? (hit.cmd as unknown as SlashCommandDef), arg: hit.arg };
 }

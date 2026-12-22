@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
@@ -18,15 +19,54 @@ import { updateNoteApi } from "../../api";
 import {
   extractHeadings,
   maskCodeRegions,
+  resolveNoteBlock,
   normalizeNoteKey,
   slugifyHeading,
 } from "../../wikilink-parser";
 import { useVaultState, type VaultTab } from "../../hooks/useVaultState";
+import dynamic from "next/dynamic";
 import type { ObsidianEditorHandle } from "../editor/ObsidianEditor";
-import { CrossDocSynthesisPanel } from "../CrossDocSynthesisPanel";
 import { UndoDeleteToast } from "../UndoDeleteToast";
-import { VaultGraphView } from "../graph/VaultGraphView";
-import { CanvasWorkspace } from "../canvas/CanvasWorkspace";
+
+const CrossDocSynthesisPanel = dynamic(
+  () =>
+    import("../CrossDocSynthesisPanel").then((m) => m.CrossDocSynthesisPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="h-full w-full animate-pulse rounded-xl"
+        style={{ backgroundColor: "var(--bg-secondary)" }}
+      />
+    ),
+  }
+);
+
+const VaultGraphView = dynamic(
+  () => import("../graph/VaultGraphView").then((m) => m.VaultGraphView),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="h-full w-full animate-pulse"
+        style={{ backgroundColor: "var(--bg-secondary)" }}
+      />
+    ),
+  }
+);
+
+const CanvasWorkspace = dynamic(
+  () => import("../canvas/CanvasWorkspace").then((m) => m.CanvasWorkspace),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="h-full w-full animate-pulse"
+        style={{ backgroundColor: "var(--bg-secondary)" }}
+      />
+    ),
+  }
+);
 import { VaultRibbon, type VaultSidebarMode } from "./VaultRibbon";
 import { VaultFileTree } from "./VaultFileTree";
 import { VaultSearchPanel } from "./VaultSearchPanel";
@@ -46,9 +86,9 @@ export function VaultWorkspace() {
   const searchParams = useSearchParams();
   const vault = useVaultState(locale);
 
-  const [sidebarMode, setSidebarMode] = useState<VaultSidebarMode>("files");
+  const [sidebarMode, setSidebarMode] = usePreferenceDefault<VaultSidebarMode>(usePreferences().vaultSidebar);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = usePreferenceDefault(usePreferences().vaultInspector);
   const [selectedTag, setSelectedTag] = useState("");
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [importExportOpen, setImportExportOpen] = useState(false);
@@ -59,6 +99,11 @@ export function VaultWorkspace() {
   const [urlDocFilter, setUrlDocFilter] = useState<string | undefined>(undefined);
   const [focusedPane, setFocusedPane] = useState<"primary" | "split">("primary");
   const [vaultError, setVaultError] = useState<string | null>(null);
+  useEffect(() => {
+    const report = () => setVaultError(t("vaultWriteFailed"));
+    window.addEventListener("pw-vault-write-failed", report);
+    return () => window.removeEventListener("pw-vault-write-failed", report);
+  }, [t]);
   const [liveContentByNoteId, setLiveContentByNoteId] = useState<
     Record<string, string>
   >({});
@@ -96,7 +141,8 @@ export function VaultWorkspace() {
   const initializedFromUrlRef = useRef(false);
   const [pendingHeading, setPendingHeading] = useState<{
     noteId: string;
-    heading: string;
+    heading?: string;
+    line?: number;
   } | null>(null);
 
   // Open note/canvas/graph/document from URL query params (?noteId=..., ?documentId=..., ?canvasId=..., ?view=graph)
@@ -108,6 +154,17 @@ export function VaultWorkspace() {
     const docId = searchParams.get("documentId");
     const canvasId = searchParams.get("canvasId");
     const view = searchParams.get("view");
+    const shouldCreateNew = searchParams.get("new") === "1";
+
+    if (shouldCreateNew) {
+      void runSafe(
+        () => vault.handleCreateNote({}),
+        "Không thể tạo ghi chú mới.",
+        "Failed to create new note."
+      );
+      router.replace("/notes");
+      return;
+    }
 
     if (docId) {
       setUrlDocFilter(docId);
@@ -117,6 +174,8 @@ export function VaultWorkspace() {
       const target = vault.noteById.get(noteId);
       if (target) {
         vault.openNoteTab(target);
+        const anchor = searchParams.get("heading");
+        if (anchor) setPendingHeading({ noteId, heading: anchor });
         return;
       }
     }
@@ -141,7 +200,7 @@ export function VaultWorkspace() {
     if (vault.notes.length > 0 && vault.tabs.length === 0) {
       vault.openNoteTab(vault.notes[0]);
     }
-  }, [vault, searchParams]);
+  }, [vault, searchParams, router, runSafe]);
 
   const { navigateBack, navigateForward } = vault;
   // Global keyboard shortcuts: Ctrl+Shift+K / Ctrl+P Quick Switcher, Alt+Left / Alt+Right History
@@ -227,7 +286,7 @@ export function VaultWorkspace() {
     setSelectedTag(tag);
     setSidebarMode("tags");
     setSidebarOpen(true);
-  }, []);
+  }, [setSidebarMode]);
 
   const handleInsertHighlight = useCallback(
     async (hl: HighlightItem) => {
@@ -313,21 +372,32 @@ export function VaultWorkspace() {
     if (!pendingHeading || !activeNote || activeNote.id !== pendingHeading.noteId) {
       return;
     }
-    const headings = extractHeadings(activeNote.content);
-    const norm = normalizeNoteKey(pendingHeading.heading);
-    const slug = slugifyHeading(pendingHeading.heading);
-    const found = headings.find(
-      (h) => normalizeNoteKey(h.text) === norm || h.slug === slug
-    );
-    setPendingHeading(null);
-    if (!found) return;
-    const raf1 = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        primaryEditorRef.current?.scrollToLine(found.line, found.slug);
-      });
-    });
-    return () => cancelAnimationFrame(raf1);
-  }, [pendingHeading, activeNote]);
+    const { heading, line } = pendingHeading;
+    const isBlock = heading?.startsWith("^");
+    const block = isBlock && heading ? resolveNoteBlock(activeNote.content, heading) : null;
+    const found = heading && !isBlock ? extractHeadings(activeNote.content).find(
+      (h) => normalizeNoteKey(h.text) === normalizeNoteKey(heading) || h.slug === slugifyHeading(heading)
+    ) : undefined;
+    const target = line ?? block?.line ?? found?.line;
+    if (!target) {
+      if (isBlock) setVaultError(t("vaultBlockMissing"));
+      setPendingHeading(null);
+      return;
+    }
+    // The lazy editor can mount several frames after switching tabs.
+    let frame: number;
+    let attempts = 0;
+    const jump = () => {
+      if (!primaryEditorRef.current && ++attempts < 180) {
+        frame = requestAnimationFrame(jump);
+        return;
+      }
+      primaryEditorRef.current?.scrollToLine(target, found?.slug);
+      setPendingHeading(null);
+    };
+    frame = requestAnimationFrame(jump);
+    return () => cancelAnimationFrame(frame);
+  }, [pendingHeading, activeNote, t]);
 
   const renderTabContent = (tab: VaultTab | null, isPrimary: boolean) => {
     if (!tab) {
@@ -500,6 +570,7 @@ export function VaultWorkspace() {
         <CanvasWorkspace
           key={canvasObj.id}
           canvas={canvasObj}
+          shortcutsEnabled={!splitTab || isPrimary === (focusedPane === "primary")}
           notes={vault.notes}
           documents={vault.documents}
           highlights={vault.highlights}
@@ -530,6 +601,7 @@ export function VaultWorkspace() {
         <VaultNotePane
           key={noteObj.id}
           note={noteObj}
+          shortcutsEnabled={!splitTab || isPrimary === (focusedPane === "primary")}
           allNotes={vault.notes}
           folders={vault.folders}
           documents={vault.documents}
@@ -663,8 +735,13 @@ export function VaultWorkspace() {
                 ) : sidebarMode === "search" ? (
                   <VaultSearchPanel
                     notes={vault.notes}
+                    folders={vault.folders}
                     excludeNoteId={vault.pendingDeletedNoteId}
-                    onOpenNote={(n) => vault.openNoteTab(n)}
+                    onCanvasCreated={vault.registerAndOpenCanvas}
+                    onOpenNote={(n, line) => {
+                      vault.openNoteTab(n);
+                      if (line) setPendingHeading({ noteId: n.id, line });
+                    }}
                   />
                 ) : sidebarMode === "tags" ? (
                   <VaultTagTree
@@ -727,7 +804,8 @@ export function VaultWorkspace() {
                     >
                       <div
                         className="h-full overflow-hidden"
-                        onMouseDown={() => setFocusedPane("primary")}
+                        onPointerDownCapture={() => setFocusedPane("primary")}
+                        onFocusCapture={() => setFocusedPane("primary")}
                       >
                         {renderTabContent(activeTab, true)}
                       </div>
@@ -742,7 +820,8 @@ export function VaultWorkspace() {
                     >
                       <div
                         className="flex h-full flex-col overflow-hidden"
-                        onMouseDown={() => setFocusedPane("split")}
+                        onPointerDownCapture={() => setFocusedPane("split")}
+                        onFocusCapture={() => setFocusedPane("split")}
                       >
                         <div
                           className="flex items-center justify-between border-b px-3 py-1 text-[11px] shrink-0"

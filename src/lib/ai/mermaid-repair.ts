@@ -1,5 +1,4 @@
 import { generateText, type LanguageModel } from "ai";
-import { applyModelSystemPrefix, buildAiSdkProviderOptions, type ResolvedProviderConfig } from "./provider-factory";
 import { combineSignals, stripReasoningAndOuterFence } from "./json-repair";
 
 function cleanMermaidLabelText(inner: string): string {

@@ -1,15 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Calendar,
-  CheckCircle2,
-  FolderKanban,
-  Pin,
-  StickyNote,
-} from "lucide-react";
+import { ArrowUpRight, Calendar, CheckCircle2, Pin, Plus } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatRelativeDate } from "@/lib/utils";
 import type {
@@ -26,7 +18,10 @@ interface FocusRailProps {
   todayKey: string;
 }
 
-function computeDaysUntil(dateStr: string | null, todayKey: string): number | null {
+function computeDaysUntil(
+  dateStr: string | null,
+  todayKey: string
+): number | null {
   if (!dateStr) return null;
   const [ty, tm, td] = todayKey.split("-").map(Number);
   const [ey, em, ed] = dateStr.split("-").map(Number);
@@ -51,237 +46,126 @@ export function FocusRail({
   };
 
   return (
-    <div className="space-y-5">
-      {/* 1. Weak Spots */}
-      <section
-        className="rounded-2xl border p-5 space-y-3.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-            <h2 className="text-sm font-semibold tracking-tight">
-              {t("dashWeakSpotsTitle")}
-            </h2>
-          </div>
-          {weakSpots.length > 0 && (
-            <span
-              className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-              style={{
-                backgroundColor: "var(--danger-soft)",
-                color: "var(--danger)",
-              }}
-            >
-              {weakSpots.length}
-            </span>
-          )}
+    <div className="space-y-8 lg:pt-1">
+      {/* 1. Focus & Weak Spots */}
+      <section className="space-y-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[15.5px] font-semibold tracking-tight text-text-primary">
+            {t("dashWeakSpotsTitle")}
+          </h2>
+          <Link
+            href="/flashcards"
+            className="text-xs text-text-secondary hover:text-accent transition-colors"
+          >
+            {t("dashQuickReview")} →
+          </Link>
         </div>
 
         {weakSpots.length === 0 ? (
-          <div
-            className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            <CheckCircle2
-              className="h-4 w-4 shrink-0 mt-0.5"
-              style={{ color: "var(--accent)" }}
-            />
+          <div className="flex items-start gap-2.5 rounded-lg border border-border-subtle/80 bg-bg-elevated/60 px-3.5 py-3 text-[12.5px] text-text-secondary leading-relaxed">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-success" />
             <span>{t("dashWeakSpotsEmpty")}</span>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-3.5">
             {weakSpots.map((spot) => (
-              <Link
+              <div
                 key={`${spot.documentId}-${spot.unitIndex}`}
-                href={`/reader/${spot.documentId}?unit=${spot.unitIndex}&tab=coach`}
-                className="group flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors hover:opacity-95"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
+                className="space-y-1 pb-3 border-b border-border-subtle/70 last:border-b-0 last:pb-0"
               >
-                <div className="min-w-0 space-y-1">
-                  <p className="text-xs font-semibold truncate group-hover:underline">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13px] font-medium text-text-primary truncate">
                     {spot.documentTitle}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span style={{ color: "var(--text-secondary)" }}>
-                      {spot.unitLabel}
-                    </span>
-                    <span
-                      className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                      style={{
-                        backgroundColor: "var(--bg-secondary)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {reasonLabel(spot.reason)}
-                    </span>
-                  </div>
-                  {spot.topicPreview && (
-                    <p
-                      className="text-[11px] line-clamp-1"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {spot.topicPreview}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-col items-end gap-1 shrink-0">
-                  <span
-                    className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
-                    style={{
-                      backgroundColor: "var(--danger-soft)",
-                      color: "var(--danger)",
-                    }}
-                  >
+                  </span>
+                  <span className="text-[11px] font-semibold text-danger tabular-nums shrink-0">
                     {spot.masteryScore}%
                   </span>
-                  <span
-                    className="text-[10px] font-medium inline-flex items-center gap-0.5"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    {t("dashWeakReviewCta")}
-                    <ArrowRight className="h-2.5 w-2.5" />
-                  </span>
                 </div>
-              </Link>
+                <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-2">
+                  {spot.unitLabel} · {spot.topicPreview || reasonLabel(spot.reason)}
+                </p>
+                <Link
+                  href={`/reader/${spot.documentId}?unit=${spot.unitIndex}&tab=coach`}
+                  className="inline-block text-[12px] font-medium text-accent hover:text-accent-hover transition-colors"
+                >
+                  {t("dashWeakReviewCta")} →
+                </Link>
+              </div>
             ))}
           </div>
         )}
       </section>
 
       {/* 2. Courses & Upcoming Exams */}
-      <section
-        className="rounded-2xl border p-5 space-y-3.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FolderKanban
-              className="h-4 w-4"
-              style={{ color: "var(--accent)" }}
-            />
-            <h2 className="text-sm font-semibold tracking-tight">
-              {t("dashCoursesTitle")}
-            </h2>
-          </div>
+      <section className="space-y-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[15.5px] font-semibold tracking-tight text-text-primary">
+            {t("dashCoursesTitle")}
+          </h2>
           <Link
             href="/courses"
-            className="text-xs font-medium hover:underline"
-            style={{ color: "var(--accent)" }}
+            className="text-xs text-text-secondary hover:text-accent transition-colors"
           >
             {t("dashCoursesViewAll")} →
           </Link>
         </div>
 
         {courses.length === 0 ? (
-          <div
-            className="rounded-xl px-3.5 py-3 text-xs space-y-2"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              color: "var(--text-secondary)",
-            }}
-          >
+          <div className="rounded-lg border border-dashed border-border-strong px-3.5 py-3 space-y-1.5 text-[12.5px] text-text-secondary">
             <p>{t("dashCoursesEmpty")}</p>
             <Link
-              href="/courses"
-              className="inline-flex items-center gap-1 font-semibold hover:underline"
-              style={{ color: "var(--accent)" }}
+              href="/courses?new=1"
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover"
             >
-              {t("dashCoursesCreateCta")} →
+              <span>{t("dashCoursesCreateCta")}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {courses.map((course) => {
               const daysLeft = computeDaysUntil(course.examDate, todayKey);
               return (
                 <Link
                   key={course.id}
                   href={`/courses/${course.id}`}
-                  className="group block rounded-xl border p-3 space-y-2 transition-colors hover:opacity-95"
-                  style={{
-                    backgroundColor: "var(--bg-primary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
+                  className="group block rounded-lg border border-border-subtle/80 bg-bg-elevated/60 p-3 space-y-2 hover:border-border-strong hover:bg-bg-hover/35 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        className="h-2 w-2 rounded-full shrink-0"
                         style={{ backgroundColor: course.color }}
                       />
-                      <span className="text-xs font-semibold truncate group-hover:underline">
+                      <span className="text-[13px] font-medium text-text-primary truncate group-hover:text-accent transition-colors">
                         {course.title}
                       </span>
                     </div>
-
                     {daysLeft !== null && (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0 tabular-nums"
-                        style={{
-                          backgroundColor:
-                            daysLeft >= 0 && daysLeft <= 7
-                              ? "rgba(217, 119, 6, 0.14)"
-                              : "var(--accent-soft)",
-                          color:
-                            daysLeft >= 0 && daysLeft <= 7
-                              ? "#d97706"
-                              : "var(--accent)",
-                        }}
-                      >
-                        <Calendar className="h-2.5 w-2.5" />
+                      <span className="inline-flex items-center gap-1 text-[11px] text-text-muted tabular-nums shrink-0">
+                        <Calendar className="h-3 w-3" />
                         {daysLeft === 0
                           ? t("dashExamToday")
                           : daysLeft > 0
-                            ? `${t("dashExamDaysLeft")} ${daysLeft}${
-                                locale === "vi" ? " ngày" : "d"
-                              }`
+                            ? `${daysLeft}d`
                             : t("dashExamPast")}
                       </span>
                     )}
                   </div>
-
-                  <div
-                    className="h-1.5 w-full rounded-full overflow-hidden"
-                    style={{ backgroundColor: "var(--bg-secondary)" }}
-                  >
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${course.avgReadingProgress}%`,
-                        backgroundColor: course.color,
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className="flex items-center justify-between text-[11px] tabular-nums"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    <span>
-                      {course.documentCount}{" "}
-                      {locale === "en" && course.documentCount === 1
-                        ? "source"
-                        : t("dashSourcesShort")}{" "}
-                      · {course.avgReadingProgress}%
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-1 flex-1 rounded-full bg-bg-secondary overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${course.avgReadingProgress}%`,
+                          backgroundColor: course.color,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-text-muted tabular-nums shrink-0">
+                      {course.documentCount} {t("dashSourcesShort")} ·{" "}
+                      {course.avgReadingProgress}%
                     </span>
-                    {course.dueFlashcardsCount > 0 && (
-                      <span style={{ color: "var(--accent)" }}>
-                        {course.dueFlashcardsCount} {t("dashDueShort")}
-                      </span>
-                    )}
                   </div>
                 </Link>
               );
@@ -290,81 +174,48 @@ export function FocusRail({
         )}
       </section>
 
-      {/* 3. Recent & Pinned Notes */}
-      <section
-        className="rounded-2xl border p-5 space-y-3.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
+      {/* 3. Recent Notes (clean River-style list with + Add note pill) */}
+      <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <StickyNote
-              className="h-4 w-4"
-              style={{ color: "var(--accent)" }}
-            />
-            <h2 className="text-sm font-semibold tracking-tight">
-              {t("dashNotesTitle")}
-            </h2>
-          </div>
+          <h2 className="text-[15.5px] font-semibold tracking-tight text-text-primary">
+            {t("dashNotesTitle")}
+          </h2>
           <Link
-            href="/notes"
-            className="text-xs font-medium hover:underline"
-            style={{ color: "var(--accent)" }}
+            href="/notes?new=1"
+            className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-accent-foreground hover:bg-accent-hover transition-colors"
           >
-            {t("dashNotesViewAll")} →
+            <Plus className="h-3 w-3 stroke-[2.5]" />
+            <span>{locale === "vi" ? "Tạo ghi chú" : "Add note"}</span>
           </Link>
         </div>
 
         {recentNotes.length === 0 ? (
-          <p
-            className="rounded-xl px-3.5 py-3 text-xs"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              color: "var(--text-secondary)",
-            }}
-          >
+          <p className="text-[12.5px] text-text-secondary">
             {t("dashNotesEmpty")}
           </p>
         ) : (
-          <div className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+          <ul className="divide-y divide-border-subtle/70">
             {recentNotes.map((note) => (
-              <Link
-                key={note.id}
-                href={`/notes?noteId=${encodeURIComponent(note.id)}`}
-                className="group flex items-start justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0 space-y-0.5">
+              <li key={note.id}>
+                <Link
+                  href={`/notes?noteId=${encodeURIComponent(note.id)}`}
+                  className="group flex items-center justify-between gap-3 py-2.5 -mx-2 px-2 rounded-lg hover:bg-bg-hover/35 transition-colors min-w-0"
+                >
                   <div className="flex items-center gap-1.5 min-w-0">
                     {note.isPinned && (
-                      <Pin
-                        className="h-3 w-3 shrink-0"
-                        style={{ color: "var(--accent)" }}
-                      />
+                      <Pin className="h-3 w-3 shrink-0 text-accent" />
                     )}
-                    <p className="text-xs font-medium truncate group-hover:underline">
+                    <span className="text-[13px] font-medium text-text-primary truncate group-hover:text-accent transition-colors">
                       {note.title.trim() || t("dashUntitledNote")}
-                    </p>
+                    </span>
                   </div>
-                  {note.documentTitle && (
-                    <p
-                      className="text-[11px] truncate"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {note.documentTitle}
-                    </p>
-                  )}
-                </div>
-                <span
-                  className="text-[11px] shrink-0 tabular-nums"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {formatRelativeDate(note.updatedAt, locale)}
-                </span>
-              </Link>
+                  <span className="text-[11px] text-text-muted shrink-0 tabular-nums whitespace-nowrap">
+                    {formatRelativeDate(note.updatedAt, locale)}
+                  </span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

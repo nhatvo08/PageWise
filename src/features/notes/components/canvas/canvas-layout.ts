@@ -1,5 +1,12 @@
 import type { JsonCanvasData, JsonCanvasNode } from "@/contracts";
 import { computeNodesBounds, getEffectiveNodeHeight } from "./canvas-geometry";
+import { isNodeEffectivelyLocked } from "./canvas-layers";
+
+export {
+  buildCanvasTemplate,
+  type CanvasTemplateId,
+  type ExtendedCanvasTemplateId,
+} from "./canvas-templates";
 
 export type AlignMode =
   | "left"
@@ -9,14 +16,20 @@ export type AlignMode =
   | "center-v"
   | "bottom";
 
-export type CanvasTemplateId = "concept_map" | "comparison" | "cornell";
+function isMovable(node: JsonCanvasNode, lockedLayerIds?: Set<string>): boolean {
+  if (node.pwHidden) return false;
+  return !isNodeEffectivelyLocked(node, lockedLayerIds ?? new Set());
+}
 
 export function alignNodes(
   nodes: JsonCanvasNode[],
   selectedIds: Set<string>,
-  mode: AlignMode
+  mode: AlignMode,
+  lockedLayerIds?: Set<string>
 ): JsonCanvasNode[] {
-  const targets = nodes.filter((n) => selectedIds.has(n.id) && !n.pwLocked);
+  const targets = nodes.filter(
+    (n) => selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+  );
   if (targets.length < 2) return nodes;
   const bounds = computeNodesBounds(targets);
   if (!bounds) return nodes;
@@ -58,9 +71,12 @@ export function alignNodes(
 export function distributeNodes(
   nodes: JsonCanvasNode[],
   selectedIds: Set<string>,
-  axis: "horizontal" | "vertical"
+  axis: "horizontal" | "vertical",
+  lockedLayerIds?: Set<string>
 ): JsonCanvasNode[] {
-  const targets = nodes.filter((n) => selectedIds.has(n.id) && !n.pwLocked);
+  const targets = nodes.filter(
+    (n) => selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+  );
   if (targets.length < 3) return nodes;
 
   const sorted = [...targets].sort((a, b) =>
@@ -102,13 +118,84 @@ export function distributeNodes(
 
 export function matchNodeWidth(
   nodes: JsonCanvasNode[],
-  selectedIds: Set<string>
+  selectedIds: Set<string>,
+  lockedLayerIds?: Set<string>
 ): JsonCanvasNode[] {
-  const targets = nodes.filter((n) => selectedIds.has(n.id) && !n.pwLocked);
+  const targets = nodes.filter(
+    (n) => selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+  );
   if (targets.length < 2) return nodes;
   const maxWidth = Math.max(...targets.map((n) => n.width));
   return nodes.map((n) =>
-    selectedIds.has(n.id) && !n.pwLocked ? { ...n, width: maxWidth } : n
+    selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+      ? { ...n, width: maxWidth }
+      : n
+  );
+}
+
+export function matchNodeHeight(
+  nodes: JsonCanvasNode[],
+  selectedIds: Set<string>,
+  lockedLayerIds?: Set<string>
+): JsonCanvasNode[] {
+  const targets = nodes.filter(
+    (n) => selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+  );
+  if (targets.length < 2) return nodes;
+  const maxHeight = Math.max(...targets.map((n) => n.height));
+  return nodes.map((n) =>
+    selectedIds.has(n.id) && isMovable(n, lockedLayerIds)
+      ? { ...n, height: maxHeight }
+      : n
+  );
+}
+
+export function stepNodesZIndex(
+  nodes: JsonCanvasNode[],
+  selectedIds: Set<string>,
+  dir: "front" | "back" | "forward" | "backward"
+): JsonCanvasNode[] {
+  if (selectedIds.size === 0) return nodes;
+  const zVals = nodes.map((n) => n.pwZIndex ?? 0);
+  const maxZ = zVals.length ? Math.max(...zVals) : 0;
+  const minZ = zVals.length ? Math.min(...zVals) : 0;
+
+  return nodes.map((n) => {
+    if (!selectedIds.has(n.id)) return n;
+    const cur = n.pwZIndex ?? 0;
+    if (dir === "front") return { ...n, pwZIndex: maxZ + 1 };
+    if (dir === "back") return { ...n, pwZIndex: minZ - 1 };
+    if (dir === "forward") return { ...n, pwZIndex: cur + 1 };
+    return { ...n, pwZIndex: cur - 1 };
+  });
+}
+
+export function groupNodesLogical(
+  nodes: JsonCanvasNode[],
+  selectedIds: Set<string>,
+  groupId: string
+): JsonCanvasNode[] {
+  if (selectedIds.size < 2) return nodes;
+  return nodes.map((n) =>
+    selectedIds.has(n.id) ? { ...n, pwGroupId: groupId } : n
+  );
+}
+
+export function ungroupNodesLogical(
+  nodes: JsonCanvasNode[],
+  selectedIds: Set<string>
+): JsonCanvasNode[] {
+  const groupIdsToClear = new Set<string>();
+  for (const n of nodes) {
+    if (selectedIds.has(n.id) && n.pwGroupId) {
+      groupIdsToClear.add(n.pwGroupId);
+    }
+  }
+  if (groupIdsToClear.size === 0) return nodes;
+  return nodes.map((n) =>
+    n.pwGroupId && groupIdsToClear.has(n.pwGroupId)
+      ? { ...n, pwGroupId: undefined }
+      : n
   );
 }
 
@@ -148,12 +235,13 @@ export function fitGroupToInnerNodes(
 
 export function layoutCleanGrid(
   data: JsonCanvasData,
-  targetIds?: Set<string>
+  targetIds?: Set<string>,
+  lockedLayerIds?: Set<string>
 ): JsonCanvasData {
   const allTargets = data.nodes.filter(
     (n) =>
       n.type !== "group" &&
-      !n.pwLocked &&
+      isMovable(n, lockedLayerIds) &&
       (!targetIds || targetIds.size === 0 || targetIds.has(n.id))
   );
   if (allTargets.length === 0) return data;
@@ -166,7 +254,6 @@ export function layoutCleanGrid(
   const gapX = 40;
   const gapY = 36;
 
-  // Sort top-to-bottom, left-to-right to keep relative mental order
   const sorted = [...allTargets].sort(
     (a, b) => Math.round(a.y / 80) - Math.round(b.y / 80) || a.x - b.x
   );
@@ -201,19 +288,16 @@ export function layoutCleanGrid(
   };
 }
 
-/**
- * Cycle-safe layered hierarchical tree layout (Top-to-Bottom or Left-to-Right).
- * Automatically updates edge anchor sides for clean directional flow.
- */
 export function layoutHierarchicalTree(
   data: JsonCanvasData,
   direction: "TB" | "LR",
-  targetIds?: Set<string>
+  targetIds?: Set<string>,
+  lockedLayerIds?: Set<string>
 ): JsonCanvasData {
   const targets = data.nodes.filter(
     (n) =>
       n.type !== "group" &&
-      !n.pwLocked &&
+      isMovable(n, lockedLayerIds) &&
       (!targetIds || targetIds.size === 0 || targetIds.has(n.id))
   );
   if (targets.length === 0) return data;
@@ -243,7 +327,6 @@ export function layoutHierarchicalTree(
     .filter((n) => (inDegree.get(n.id) ?? 0) === 0)
     .sort((a, b) => (direction === "TB" ? a.x - b.x : a.y - b.y));
 
-  // Assign layers via BFS (handles cycles & disconnected components safely)
   const visited = new Set<string>();
   const layers = new Map<number, JsonCanvasNode[]>();
 
@@ -269,14 +352,9 @@ export function layoutHierarchicalTree(
     }
   };
 
-  if (roots.length > 0) {
-    bfsFrom(roots.map((r) => r.id));
-  }
-  // Remaining nodes (pure cycles or unvisited components)
+  if (roots.length > 0) bfsFrom(roots.map((r) => r.id));
   for (const n of targets) {
-    if (!visited.has(n.id)) {
-      bfsFrom([n.id]);
-    }
+    if (!visited.has(n.id)) bfsFrom([n.id]);
   }
 
   const bounds = computeNodesBounds(targets);
@@ -298,7 +376,6 @@ export function layoutHierarchicalTree(
         );
       })
     );
-
     let cursorY = startY;
     for (const d of sortedDepths) {
       const row = layers.get(d)!;
@@ -324,7 +401,6 @@ export function layoutHierarchicalTree(
         );
       })
     );
-
     let cursorX = startX;
     for (const d of sortedDepths) {
       const col = layers.get(d)!;
@@ -343,6 +419,7 @@ export function layoutHierarchicalTree(
   }
 
   return {
+    ...data,
     nodes: data.nodes.map((n) => {
       const u = updates.get(n.id);
       return u ? { ...n, ...u } : n;
@@ -353,264 +430,10 @@ export function layoutHierarchicalTree(
         ...e,
         fromSide: direction === "TB" ? "bottom" : "right",
         toSide: direction === "TB" ? "top" : "left",
+        pwFromPort: undefined,
+        pwToPort: undefined,
+        pwWaypoints: undefined,
       };
     }),
-  };
-}
-
-export function buildCanvasTemplate(
-  templateId: CanvasTemplateId,
-  locale: "vi" | "en",
-  origin: { x: number; y: number } = { x: 80, y: 80 },
-  makeId: (prefix: string) => string
-): JsonCanvasData {
-  const ox = Math.round(origin.x);
-  const oy = Math.round(origin.y);
-  const vi = locale === "vi";
-
-  if (templateId === "concept_map") {
-    const rootId = makeId("node");
-    const b1 = makeId("node");
-    const b2 = makeId("node");
-    const b3 = makeId("node");
-    return {
-      nodes: [
-        {
-          id: rootId,
-          type: "text",
-          x: ox + 260,
-          y: oy,
-          width: 280,
-          height: 120,
-          color: "6",
-          text: vi
-            ? "## Chủ đề trung tâm\nViết khái niệm cốt lõi cần phân tích tại đây."
-            : "## Central Concept\nDefine the core idea you are mapping here.",
-        },
-        {
-          id: b1,
-          type: "text",
-          x: ox,
-          y: oy + 220,
-          width: 240,
-          height: 150,
-          color: "5",
-          text: vi
-            ? "### 1. Nguyên lý / Bản chất\n- Ý chính A\n- Ý chính B"
-            : "### 1. Core Principles\n- Key idea A\n- Key idea B",
-        },
-        {
-          id: b2,
-          type: "text",
-          x: ox + 280,
-          y: oy + 220,
-          width: 240,
-          height: 150,
-          color: "4",
-          text: vi
-            ? "### 2. Ví dụ thực tế\n- Trường hợp ứng dụng\n- Minh họa cụ thể"
-            : "### 2. Concrete Examples\n- Real-world case\n- Worked example",
-        },
-        {
-          id: b3,
-          type: "text",
-          x: ox + 560,
-          y: oy + 220,
-          width: 240,
-          height: 150,
-          color: "2",
-          text: vi
-            ? "### 3. Câu hỏi mở & Phản biện\n- Giới hạn là gì?\n- Khi nào không áp dụng?"
-            : "### 3. Open Questions\n- What are the edge cases?\n- When does it fail?",
-        },
-      ],
-      edges: [
-        {
-          id: makeId("edge"),
-          fromNode: rootId,
-          fromSide: "bottom",
-          toNode: b1,
-          toSide: "top",
-          toEnd: "arrow",
-          label: vi ? "nền tảng" : "founded on",
-        },
-        {
-          id: makeId("edge"),
-          fromNode: rootId,
-          fromSide: "bottom",
-          toNode: b2,
-          toSide: "top",
-          toEnd: "arrow",
-          label: vi ? "minh họa" : "examples",
-        },
-        {
-          id: makeId("edge"),
-          fromNode: rootId,
-          fromSide: "bottom",
-          toNode: b3,
-          toSide: "top",
-          toEnd: "arrow",
-          label: vi ? "phản biện" : "critique",
-        },
-      ],
-    };
-  }
-
-  if (templateId === "comparison") {
-    const gA = makeId("grp");
-    const gB = makeId("grp");
-    const nA = makeId("node");
-    const nB = makeId("node");
-    const synth = makeId("node");
-    return {
-      nodes: [
-        {
-          id: gA,
-          type: "group",
-          x: ox,
-          y: oy,
-          width: 320,
-          height: 300,
-          color: "5",
-          label: vi ? "Phương án / Khái niệm A" : "Option / Concept A",
-        },
-        {
-          id: gB,
-          type: "group",
-          x: ox + 380,
-          y: oy,
-          width: 320,
-          height: 300,
-          color: "2",
-          label: vi ? "Phương án / Khái niệm B" : "Option / Concept B",
-        },
-        {
-          id: nA,
-          type: "text",
-          x: ox + 24,
-          y: oy + 56,
-          width: 272,
-          height: 216,
-          text: vi
-            ? "**Ưu điểm**\n- ...\n\n**Nhược điểm**\n- ..."
-            : "**Strengths**\n- ...\n\n**Trade-offs**\n- ...",
-        },
-        {
-          id: nB,
-          type: "text",
-          x: ox + 404,
-          y: oy + 56,
-          width: 272,
-          height: 216,
-          text: vi
-            ? "**Ưu điểm**\n- ...\n\n**Nhược điểm**\n- ..."
-            : "**Strengths**\n- ...\n\n**Trade-offs**\n- ...",
-        },
-        {
-          id: synth,
-          type: "text",
-          x: ox + 170,
-          y: oy + 360,
-          width: 360,
-          height: 130,
-          color: "4",
-          text: vi
-            ? "### Kết luận & Khi nào chọn cái nào?\nSo sánh điểm giao thoa và tiêu chí ra quyết định."
-            : "### Verdict & Decision Rule\nSynthesize when to prefer A vs B.",
-        },
-      ],
-      edges: [
-        {
-          id: makeId("edge"),
-          fromNode: nA,
-          fromSide: "bottom",
-          toNode: synth,
-          toSide: "top",
-          toEnd: "arrow",
-        },
-        {
-          id: makeId("edge"),
-          fromNode: nB,
-          fromSide: "bottom",
-          toNode: synth,
-          toSide: "top",
-          toEnd: "arrow",
-        },
-      ],
-    };
-  }
-
-  // Cornell synthesis
-  const gSources = makeId("grp");
-  const nCue = makeId("node");
-  const nNotes = makeId("node");
-  const nSummary = makeId("node");
-  return {
-    nodes: [
-      {
-        id: gSources,
-        type: "group",
-        x: ox,
-        y: oy,
-        width: 720,
-        height: 320,
-        color: "3",
-        label: vi ? "Vùng Ghi chép & Trích dẫn" : "Notes & Evidence",
-      },
-      {
-        id: nCue,
-        type: "text",
-        x: ox + 24,
-        y: oy + 56,
-        width: 220,
-        height: 236,
-        color: "6",
-        text: vi
-          ? "### Câu hỏi gợi nhớ (Cues)\n- Câu hỏi 1?\n- Từ khóa quan trọng"
-          : "### Cues & Questions\n- Key question 1?\n- Core terms",
-      },
-      {
-        id: nNotes,
-        type: "text",
-        x: ox + 268,
-        y: oy + 56,
-        width: 428,
-        height: 236,
-        text: vi
-          ? "### Nội dung chính\nKéo Highlight hoặc Note từ thanh bên trái vào đây để đối chiếu."
-          : "### Main Notes\nDrag Highlights or Vault Notes from the sidebar here.",
-      },
-      {
-        id: nSummary,
-        type: "text",
-        x: ox,
-        y: oy + 364,
-        width: 720,
-        height: 130,
-        color: "4",
-        text: vi
-          ? "### Tóm tắt bằng lời của mình (Summary)\nViết 3–4 câu tóm gọn điều quan trọng nhất bạn rút ra."
-          : "### Summary in Your Own Words\nDistill the 3–4 most important takeaways.",
-      },
-    ],
-    edges: [
-      {
-        id: makeId("edge"),
-        fromNode: nCue,
-        fromSide: "right",
-        toNode: nNotes,
-        toSide: "left",
-        toEnd: "arrow",
-      },
-      {
-        id: makeId("edge"),
-        fromNode: nNotes,
-        fromSide: "bottom",
-        toNode: nSummary,
-        toSide: "top",
-        toEnd: "arrow",
-        label: vi ? "đúc kết" : "distill",
-      },
-    ],
   };
 }

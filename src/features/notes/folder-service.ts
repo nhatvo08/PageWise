@@ -1,3 +1,4 @@
+import { parseKnowledgeWorkspaceSettings, resolveSetting } from "@/features/settings/server";
 import { asc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
@@ -337,6 +338,9 @@ export function getOrCreateDailyNote(input: DailyNoteInput): {
     }
 
     const folder = ensureDailyFolder();
+    const { vaultDailyNoteFormat } = parseKnowledgeWorkspaceSettings(resolveSetting("knowledgeWorkspaceSettings").value);
+    const [year, month, day] = dateKey.split("-");
+    const dailyTitle = vaultDailyNoteFormat.replaceAll("YYYY", year).replaceAll("MM", month).replaceAll("DD", day);
 
     const now = Date.now();
     const templateContent =
@@ -348,7 +352,7 @@ export function getOrCreateDailyNote(input: DailyNoteInput): {
       id: createId("note"),
       documentId: null,
       folderId: folder.id,
-      title: dateKey,
+      title: dailyTitle,
       content: templateContent,
       category: "general",
       tagsJson: JSON.stringify(["daily"]),

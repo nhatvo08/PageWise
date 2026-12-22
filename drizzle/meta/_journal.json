@@ -120,6 +120,62 @@
       "when": 1797576843085,
       "tag": "0016_careful_ironclad",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797767156960,
+      "tag": "0017_neat_wither",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797816346485,
+      "tag": "0018_closed_major_mapleleaf",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797818223566,
+      "tag": "0019_happy_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797819085241,
+      "tag": "0020_parallel_whirlwind",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797822258075,
+      "tag": "0021_daily_bucky",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797827417619,
+      "tag": "0022_famous_silhouette",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797830286655,
+      "tag": "0023_ambiguous_wolverine",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797855170837,
+      "tag": "0024_left_killer_shrike",
+      "breakpoints": true
     }
   ]
 }

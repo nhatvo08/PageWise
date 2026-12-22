@@ -1,24 +1,91 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+@theme inline {
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-elevated: var(--bg-elevated);
+  --color-bg-hover: var(--bg-hover);
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-nav-active: var(--nav-active-bg);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --z-sticky: 30;
+  --z-drawer: 50;
+  --z-popover: 60;
+  --z-modal: 80;
+  --z-command: 100;
+  --z-toast: 110;
+}
+
 :root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-primary: #0b0d11;
+  --bg-secondary: #10131a;
+  --bg-elevated: #141821;
+  --bg-hover: #1b212e;
+  --sidebar-bg: #0d1016;
+  --nav-active-bg: #1e2636;
+  --text-primary: #f2f4f8;
+  --text-secondary: #98a2b3;
+  --text-muted: #667085;
+  --border-subtle: #1c2230;
+  --border-strong: #2b3447;
+  --accent: #8db4ff;
+  --accent-hover: #a6c5ff;
+  --accent-soft: rgba(141, 180, 255, 0.13);
+  --accent-foreground: #0b0d11;
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --hl-yellow: rgba(202, 138, 4, 0.36);
+  --hl-green: rgba(22, 163, 74, 0.34);
+  --hl-blue: rgba(59, 130, 246, 0.36);
+  --hl-pink: rgba(219, 39, 119, 0.34);
+  --hl-purple: rgba(124, 58, 237, 0.36);
+}
+
 [data-theme="light"] {
   color-scheme: light;
-  --bg-primary: #fafaf8;
-  --bg-secondary: #f3f2ee;
+  --bg-primary: #fbfcfd;
+  --bg-secondary: #f3f5f8;
   --bg-elevated: #ffffff;
-  --bg-hover: #eae8e1;
-  --text-primary: #1a1917;
-  --text-secondary: #5c5952;
-  --text-muted: #8a867d;
-  --border-subtle: #e5e2d9;
-  --border-strong: #d0ccc0;
-  --accent: #2c5f4b;
-  --accent-hover: #214a3a;
-  --accent-soft: #e7f0ec;
+  --bg-hover: #e9edf4;
+  --sidebar-bg: #f6f8fb;
+  --nav-active-bg: #e7eefc;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-subtle: #e4e8f0;
+  --border-strong: #cbd3e1;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
   --accent-foreground: #ffffff;
-  --danger: #c43c35;
-  --danger-soft: #fdecea;
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.12);
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
 
   --hl-yellow: rgba(254, 240, 138, 0.72);
   --hl-green: rgba(187, 247, 208, 0.72);
@@ -27,37 +94,14 @@
   --hl-purple: rgba(221, 214, 254, 0.72);
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-primary: #141413;
-  --bg-secondary: #1c1b19;
-  --bg-elevated: #232220;
-  --bg-hover: #2d2c28;
-  --text-primary: #eceae4;
-  --text-secondary: #a8a49b;
-  --text-muted: #76726a;
-  --border-subtle: #2e2d29;
-  --border-strong: #3e3c37;
-  --accent: #5fa88a;
-  --accent-hover: #74bd9f;
-  --accent-soft: rgba(95, 168, 138, 0.16);
-  --accent-foreground: #0e1612;
-  --danger: #e2645c;
-  --danger-soft: rgba(226, 100, 92, 0.15);
-
-  --hl-yellow: rgba(202, 138, 4, 0.38);
-  --hl-green: rgba(22, 163, 74, 0.35);
-  --hl-blue: rgba(37, 99, 235, 0.38);
-  --hl-pink: rgba(219, 39, 119, 0.35);
-  --hl-purple: rgba(124, 58, 237, 0.38);
-}
-
 [data-theme="sepia"] {
   color-scheme: light;
   --bg-primary: #f5eedf;
   --bg-secondary: #ece2ce;
   --bg-elevated: #fbf6eb;
   --bg-hover: #e3d6bc;
+  --sidebar-bg: #efe6d4;
+  --nav-active-bg: #e5d7be;
   --text-primary: #2d2419;
   --text-secondary: #5f503d;
   --text-muted: #8a7861;
@@ -67,6 +111,8 @@
   --accent-hover: #5e381e;
   --accent-soft: #eadbc9;
   --accent-foreground: #fdf9f2;
+  --success: #2f7d57;
+  --success-soft: rgba(47, 125, 87, 0.14);
   --danger: #b03a2e;
   --danger-soft: #f5dfd9;
 
@@ -181,7 +227,7 @@ select optgroup {
   color: var(--text-secondary);
 }
 
-.reader-prose code {
+.reader-prose :not(pre) > code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.88em;
   background: var(--bg-secondary);
@@ -189,7 +235,7 @@ select optgroup {
   border-radius: 4px;
 }
 
-.reader-prose pre {
+.reader-prose pre:not(.not-prose pre) {
   background: var(--bg-secondary);
   border: 1px solid var(--border-subtle);
   padding: 0.9em 1.1em;
@@ -198,7 +244,7 @@ select optgroup {
   margin: 1em 0;
 }
 
-.reader-prose pre code {
+.reader-prose pre:not(.not-prose pre) code {
   background: transparent;
   padding: 0;
   font-size: 0.86em;
@@ -482,7 +528,7 @@ select optgroup {
 
 .pdf-text-layer span::selection,
 .pdf-text-layer br::selection {
-  background: rgba(44, 95, 75, 0.28);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* Highlight marks */
@@ -626,10 +672,11 @@ mark.pw-search-match[data-search-active="true"] {
   background-size: 18px 18px;
 }
 
-.mermaid-svg-host svg {
+.mermaid-svg-host > svg {
   display: block;
-  max-width: none;
-  height: auto;
+  max-width: none !important;
+  width: var(--diagram-width, revert-layer) !important;
+  height: var(--diagram-height, auto) !important;
   overflow: visible;
 }
 
@@ -725,6 +772,24 @@ mark.pw-search-match[data-search-active="true"] {
 .hljs {
   color: var(--text-primary);
   background: transparent;
+}
+
+/* Consistent keyboard focus indicator */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Respect OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .hljs-comment,
@@ -824,4 +889,30 @@ mark.pw-search-match[data-search-active="true"] {
 [data-theme="dark"] .hljs-symbol,
 [data-theme="dark"] .hljs-bullet {
   color: #c4b5fd;
+}
+
+/* Global Settings Hub appearance tokens (safe data-attribute controls) */
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-ui-density="compact"] {
+  font-size: 14.5px;
+}
+
+[data-app-font="serif"] body {
+  font-family: var(--font-serif), Georgia, Cambria, serif;
+}
+
+[data-app-font="mono"] body {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-app-font="system"] body {
+  font-family: system-ui, sans-serif;
 }

@@ -10,7 +10,7 @@ import {
   AlertCircle,
   Smartphone,
 } from "lucide-react";
-import { TopNav } from "@/components/layout/TopNav";
+import { Badge, ConfirmDialog, PageHeader } from "@/components/ui";
 import { useStudyTime } from "@/shared/useStudyTime";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
@@ -28,6 +28,8 @@ export default function GlobalFlashcardsPage() {
   const { cards, setCards, loading, loadCards, dailyStats, loadError,
     moreNew, moreReview, nextReviewAt } = useCardQueue();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleUnburyAll = useCallback(async () => {
     setErrorMsg(null);
@@ -112,8 +114,15 @@ export default function GlobalFlashcardsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
+    setPendingDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    const id = pendingDeleteId;
     const prev = cards;
+    setDeleting(true);
     setErrorMsg(null);
     setCards((c) => c.filter((x) => x.id !== id));
     try {
@@ -125,6 +134,7 @@ export default function GlobalFlashcardsPage() {
             (locale === "vi" ? "Không thể xóa thẻ." : "Failed to delete card.")
         );
       }
+      setPendingDeleteId(null);
       await loadCards();
     } catch (err) {
       setCards(prev);
@@ -135,70 +145,57 @@ export default function GlobalFlashcardsPage() {
             ? "Không thể xóa thẻ."
             : "Failed to delete card."
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <TopNav />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <Layers className="h-6 w-6" style={{ color: "var(--accent)" }} />
-              <span>{t("navFlashcards")} (FSRS + AI Active Recall)</span>
-            </h1>
-            <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-              {review.dueCount} {t("dueCount")} · {cards.length} {t("cardsCount")}
-              {dailyStats
-                ? locale === "vi"
-                  ? ` · Hôm nay: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} mới, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} ôn`
-                  : ` · Today: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} new, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} rev`
-                : ""}
-            </p>
-          </div>
+  const subtitleText =
+    `${review.dueCount} ${t("dueCount")} · ${cards.length} ${t("cardsCount")}` +
+    (dailyStats
+      ? locale === "vi"
+        ? ` · Hôm nay: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} mới, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} ôn`
+        : ` · Today: ${dailyStats.newStudiedToday}/${dailyStats.newLimit} new, ${dailyStats.reviewsDoneToday}/${dailyStats.reviewLimit} rev`
+      : "");
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/flashcards/review"
-              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold hover:opacity-90"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              <Smartphone className="h-4 w-4" />
-              <span>
-                {locale === "vi" ? "Ôn nhanh 1 tay" : "Focus / Mobile Review"}
-              </span>
-            </Link>
-            <a
-              href="/api/export?format=apkg"
-              download
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold hover:opacity-80"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--accent)",
-                color: "var(--accent)",
-              }}
-            >
-              <Download className="h-4 w-4" />
-              <span>{t("exportAnkiApkg")}</span>
-            </a>
-            <a
-              href="/api/export?format=anki"
-              download
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium hover:opacity-80"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <Download className="h-4 w-4" />
-              <span>{t("exportAnki")}</span>
-            </a>
-          </div>
-        </div>
+  return (
+    <>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 space-y-6">
+        <PageHeader
+          icon={Layers}
+          title={t("navFlashcards")}
+          count={review.dueCount}
+          subtitle={subtitleText}
+          actions={
+            <>
+              <Link
+                href="/flashcards/review"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent-hover transition-colors"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>
+                  {locale === "vi" ? "Ôn nhanh 1 tay" : "Focus Review"}
+                </span>
+              </Link>
+              <a
+                href="/api/export?format=apkg"
+                download
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-accent/40 bg-bg-elevated px-3 text-xs font-medium text-accent hover:bg-accent-soft transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{t("exportAnkiApkg")}</span>
+              </a>
+              <a
+                href="/api/export?format=anki"
+                download
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-bg-hover transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{t("exportAnki")}</span>
+              </a>
+            </>
+          }
+        />
 
         {(loadError || errorMsg) && (
           <div
@@ -214,7 +211,7 @@ export default function GlobalFlashcardsPage() {
         )}
 
         {/* Shared FSRS Review Session */}
-        <section>
+        <section className="mx-auto w-full max-w-3xl">
           {loading ? (
             <div
               className="rounded-2xl border py-12 flex justify-center"
@@ -263,7 +260,7 @@ export default function GlobalFlashcardsPage() {
             <h2 className="text-sm font-semibold">
               {locale === "vi" ? "Tất cả thẻ nhớ" : "All Flashcards"} ({cards.length})
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {cards.map((card) => {
                 const isCloze =
                   card.cardType === "cloze" || hasClozeSyntax(card.front);
@@ -323,15 +320,9 @@ export default function GlobalFlashcardsPage() {
                       </Link>
                       <span className="shrink-0 ml-2 flex items-center gap-1.5">
                         {card.isLeech && (
-                          <span
-                            className="rounded px-1 py-0.5 text-[10px] font-bold"
-                            style={{
-                              backgroundColor: "rgba(217, 119, 6, 0.16)",
-                              color: "#b45309",
-                            }}
-                          >
+                          <Badge variant="warning" className="text-[10px] px-1.5">
                             LEECH
-                          </span>
+                          </Badge>
                         )}
                         {card.isSuspended && (
                           <button
@@ -368,6 +359,18 @@ export default function GlobalFlashcardsPage() {
           </section>
         )}
       </main>
-    </div>
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title={
+          locale === "vi" ? "Xóa thẻ nhớ này?" : "Delete this flashcard?"
+        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        loading={deleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+    </>
   );
 }

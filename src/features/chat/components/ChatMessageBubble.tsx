@@ -21,23 +21,29 @@ import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import type { BookmarkItem, NoteItem } from "@/contracts";
 import type {
   ChatActionCardPart,
+  ChatAttachmentItem,
   ChatCitation,
   ChatCodeExecutionPart,
+  ChatGeneratedFilePart,
   ChatMessageItem,
   ChatProviderOption,
   ChatSourcesPart,
+  ChatTaskPlanPart,
 } from "../schemas";
+import { hasTimelineParts } from "../message-parts";
 import { AgenticTimeline } from "./AgenticTimeline";
 import { CodeExecutionBlock } from "./CodeExecutionBlock";
+import { GeneratedFileCard } from "./GeneratedFileCard";
+import { TaskPlanCard } from "./TaskPlanCard";
 import { WebSourcesBar } from "./WebSourcesBar";
 import { SaveReplyButton } from "./SaveReplyButton";
 import { ChatActionCard } from "./ChatActionCard";
 import {
   ArtifactPreviewCard,
   detectArtifactsInMarkdown,
-  detectCanvasArtifactsInMarkdown,
   type CanvasArtifact,
 } from "./ArtifactPreviewCard";
+import { detectStudioArtifactsInMarkdown } from "@/features/artifacts";
 
 export interface ChatMessageBubbleProps {
   msg: ChatMessageItem;
@@ -78,6 +84,8 @@ export interface ChatMessageBubbleProps {
   onHighlightSaved?: () => void;
   onOpenNote?: (noteId: string) => void;
   onOpenArtifact?: (artifact: CanvasArtifact) => void;
+  onOpenGeneratedFile?: (part: ChatGeneratedFilePart) => void;
+  onOpenAttachment?: (att: ChatAttachmentItem) => void;
   onRegenerate?: (messageId?: string, overrideProviderId?: string) => void;
   onEditMessage?: (messageId: string, nextContent: string) => void;
   onSwitchBranch?: (targetMessageId: string) => void;
@@ -107,6 +115,8 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   onHighlightSaved,
   onOpenNote,
   onOpenArtifact,
+  onOpenGeneratedFile,
+  onOpenAttachment,
   onRegenerate,
   onEditMessage,
   onSwitchBranch,
@@ -134,12 +144,25 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   const isActivelyStreamingThis = isLastAssistant && streaming;
 
   const canvasArtifacts = useMemo(() => {
-    if (msg.role !== "assistant" || isActivelyStreamingThis || !msg.content) {
+    if (msg.role !== "assistant" || !msg.content) {
       return [];
     }
-    return detectCanvasArtifactsInMarkdown(msg.content).map((a) => ({
-      ...a,
-      id: `${msg.id}:${a.id}`,
+    return detectStudioArtifactsInMarkdown(msg.content, {
+      idPrefix: `${msg.id}:art`,
+      allowUnclosed: isActivelyStreamingThis,
+    }).map((a) => ({
+      id: a.id,
+      title: a.title,
+      language:
+        a.kind === "html" ||
+        a.kind === "svg" ||
+        a.kind === "mermaid" ||
+        a.kind === "csv" ||
+        a.kind === "json"
+          ? a.kind
+          : ("code" as const),
+      codeLang: a.kind === "react" ? "react" : a.codeLang,
+      code: a.code,
     }));
   }, [isActivelyStreamingThis, msg.content, msg.id, msg.role]);
 
@@ -157,10 +180,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   const siblings = msg.siblingIds ?? [];
   const currentSiblingPos = siblings.indexOf(msg.id);
   const parts = msg.parts ?? [];
-  const hasTimelineParts = parts.some(
-    (p) =>
-      (p.type === "reasoning" && p.text.trim()) || p.type === "tool-invocation"
-  );
+  const showTimeline = hasTimelineParts(parts);
   const codeExecParts = parts.filter(
     (p): p is ChatCodeExecutionPart => p.type === "code-execution"
   );
@@ -169,6 +189,12 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   );
   const actionCardParts = parts.filter(
     (p): p is ChatActionCardPart => p.type === "action-card"
+  );
+  const generatedFileParts = parts.filter(
+    (p): p is ChatGeneratedFilePart => p.type === "generated-file"
+  );
+  const taskPlanParts = parts.filter(
+    (p): p is ChatTaskPlanPart => p.type === "task-plan"
   );
 
   const meta = msg.meta;
@@ -217,13 +243,42 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
             <div className="mb-2 flex flex-wrap gap-1.5">
               {msg.attachments.map((att) =>
                 att.kind === "image" ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <button
                     key={att.id}
-                    src={att.url}
-                    alt={att.name}
-                    className="max-h-36 rounded-lg object-contain border border-white/20"
-                  />
+                    type="button"
+                    onClick={() => onOpenAttachment?.(att)}
+                    className={onOpenAttachment ? "cursor-pointer" : "cursor-default"}
+                    title={
+                      onOpenAttachment
+                        ? locale === "vi"
+                          ? "Bấm để mở ảnh trong Artifact Studio"
+                          : "Click to open image in Artifact Studio"
+                        : att.name
+                    }
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={att.url}
+                      alt={att.name}
+                      className="max-h-36 rounded-lg object-contain border border-white/20"
+                    />
+                  </button>
+                ) : onOpenAttachment ? (
+                  <button
+                    key={att.id}
+                    type="button"
+                    onClick={() => onOpenAttachment(att)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium underline cursor-pointer hover:opacity-90"
+                    style={{ backgroundColor: "rgba(255,255,255,0.16)" }}
+                    title={
+                      locale === "vi"
+                        ? `${att.name} — Bấm để mở trong Artifact Studio`
+                        : `${att.name} — Click to open in Artifact Studio`
+                    }
+                  >
+                    <Paperclip className="h-3 w-3 shrink-0" />
+                    <span className="truncate max-w-[180px]">{att.name}</span>
+                  </button>
                 ) : (
                   <a
                     key={att.id}
@@ -360,7 +415,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
       </div>
 
       <div className="pl-7 chat-prose text-[13.5px] leading-[1.7] min-w-0">
-        {hasTimelineParts && (
+        {showTimeline && (
           <AgenticTimeline
             parts={parts}
             isStreaming={isActivelyStreamingThis}
@@ -371,6 +426,10 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
         {codeExecParts.map((cp) => (
           <CodeExecutionBlock key={cp.id} part={cp} locale={locale} />
+        ))}
+
+        {taskPlanParts.map((tp) => (
+          <TaskPlanCard key={tp.id} part={tp} />
         ))}
 
         {msg.content ? (
@@ -386,7 +445,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
             enableRichBlocks
             bare
           />
-        ) : isActivelyStreamingThis && !hasTimelineParts ? (
+        ) : isActivelyStreamingThis && !showTimeline ? (
           <div
             className="flex items-center gap-2 py-1 text-xs"
             style={{ color: "var(--text-muted)" }}
@@ -402,33 +461,45 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
         ) : null}
 
         {onOpenArtifact && canvasArtifacts.length > 0 && (
-          <div className="my-2.5 flex flex-wrap gap-1.5 not-prose">
+          <div className="my-2.5 grid grid-cols-1 gap-2 not-prose">
             {canvasArtifacts.map((art) => (
               <button
                 key={art.id}
                 type="button"
                 onClick={() => onOpenArtifact(art)}
-                className="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left text-xs transition-colors cursor-pointer hover:opacity-90"
+                className="group flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-2 text-left text-xs transition-all cursor-pointer hover:border-[var(--accent)] hover:shadow-xs"
                 style={{
                   backgroundColor: "var(--bg-elevated)",
                   borderColor: "var(--border-strong)",
                   color: "var(--text-primary)",
                 }}
               >
-                <span
-                  className="rounded px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase"
-                  style={{
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent)",
-                  }}
-                >
-                  {art.codeLang}
-                </span>
-                <span className="font-medium truncate max-w-[200px]">
-                  {art.title}
-                </span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl shrink-0"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      color: "var(--accent)",
+                    }}
+                  >
+                    <Layers className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{art.title}</div>
+                    <div
+                      className="text-[10.5px] flex items-center gap-1.5"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <span className="font-mono uppercase">{art.codeLang}</span>
+                      <span>·</span>
+                      <span>
+                        {locale === "vi" ? "Mở Artifact" : "Open Artifact"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
                 <PanelRightOpen
-                  className="h-3.5 w-3.5 shrink-0 opacity-75"
+                  className="h-4 w-4 shrink-0 opacity-70 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
                   style={{ color: "var(--accent)" }}
                 />
               </button>
@@ -438,6 +509,16 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
         {inlineArtifacts.map((art) => (
           <ArtifactPreviewCard key={art.id} artifact={art} locale={locale} />
+        ))}
+
+        {generatedFileParts.map((gf) => (
+          <GeneratedFileCard
+            key={gf.id}
+            part={gf}
+            locale={locale}
+            onOpenArtifact={onOpenArtifact}
+            onOpenGeneratedFile={onOpenGeneratedFile}
+          />
         ))}
 
         {actionCardParts.map((ac) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { translations } from "@/lib/i18n/translations";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Brain,
@@ -7,13 +8,17 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
+  Sparkles,
   Wrench,
   XCircle,
 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
+import { ApprovalPromptCard } from "./ApprovalPromptCard";
 import type {
+  ChatApprovalPromptPart,
   ChatMessagePart,
   ChatReasoningPart,
+  ChatSubAgentPart,
   ChatTextPart,
   ChatToolInvocationPart,
 } from "../types";
@@ -29,6 +34,8 @@ export interface AgenticTimelineProps {
 type TimelineStepItem =
   | { kind: "reasoning"; key: string; part: ChatReasoningPart }
   | { kind: "tool"; key: string; part: ChatToolInvocationPart }
+  | { kind: "subagent"; key: string; part: ChatSubAgentPart }
+  | { kind: "approval"; key: string; part: ChatApprovalPromptPart }
   | { kind: "note"; key: string; text: string };
 
 /**
@@ -43,6 +50,7 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
   locale = "vi",
   defaultExpanded = false,
 }: AgenticTimelineProps) {
+  const [decisions, setDecisions] = useState<Record<string, "approved" | "rejected">>({});
   const { items, totalReasoningMs, toolCount, hasRunningTool, hasToolError, isThinkingNow } =
     useMemo(() => {
       const timeline: TimelineStepItem[] = [];
@@ -72,6 +80,13 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
           if (p.status === "running") runningTool = true;
           if (p.status === "error") toolErr = true;
           timeline.push({ kind: "tool", key: `t-${p.id}`, part: p });
+        } else if (p.type === "subagent") {
+          if (p.status === "running") runningTool = true;
+          if (p.status === "error") toolErr = true;
+          timeline.push({ kind: "subagent", key: `sub-${p.id}`, part: p });
+        } else if (p.type === "approval-prompt") {
+          const status = decisions[p.id] ?? p.status;
+          timeline.push({ kind: "approval", key: `apr-${p.id}`, part: { ...p, status } });
         } else if (
           p.type === "text" &&
           hasAnyTool &&
@@ -87,13 +102,18 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
         }
       });
 
+      const hasPendingApproval = parts.some(
+        (p) => p.type === "approval-prompt" && p.status === "pending" && !decisions[p.id]
+      );
       const lastPart = parts[parts.length - 1];
       const thinkingNow =
-        isStreaming &&
-        (runningTool ||
-          !hasFinalAnswer ||
-          lastPart?.type === "reasoning" ||
-          lastPart?.type === "tool-invocation");
+        hasPendingApproval ||
+        (isStreaming &&
+          (runningTool ||
+            !hasFinalAnswer ||
+            lastPart?.type === "reasoning" ||
+            lastPart?.type === "tool-invocation" ||
+            lastPart?.type === "subagent"));
 
       return {
         items: timeline,
@@ -103,7 +123,7 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
         hasToolError: toolErr,
         isThinkingNow: thinkingNow,
       };
-    }, [parts, isStreaming, hasFinalAnswer]);
+    }, [parts, isStreaming, hasFinalAnswer, decisions]);
 
   const [expanded, setExpanded] = useState(
     defaultExpanded || (isStreaming && isThinkingNow)
@@ -166,7 +186,10 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
     }
   }
 
-  const headerLabel = summaryParts.join(" · ");
+  const awaitingDecision = items.some((item) => item.kind === "approval" && item.part.status === "pending");
+  const headerLabel = awaitingDecision
+    ? translations[locale].chatApprovalPending
+    : summaryParts.join(" · ") || translations[locale].chatTimeline;
 
   const toggleToolDetail = (id: string) => {
     setOpenToolIds((prev) => {
@@ -258,6 +281,59 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
                   style={{ color: "var(--text-muted)" }}
                 >
                   {item.text}
+                </div>
+              );
+            }
+
+            if (item.kind === "approval") {
+              return (
+                <ApprovalPromptCard
+                  key={item.key}
+                  part={item.part}
+                  locale={locale}
+                  onResolved={(_, decision) => setDecisions((prev) => ({
+                    ...prev, [item.part.id]: decision === "reject" ? "rejected" : "approved",
+                  }))}
+                />
+              );
+            }
+
+            if (item.kind === "subagent") {
+              const s = item.part;
+              return (
+                <div
+                  key={item.key}
+                  className="rounded-lg border px-2.5 py-1.5 flex items-start gap-2 text-[11.5px]"
+                  style={{
+                    backgroundColor: "var(--bg-primary)",
+                    borderColor:
+                      s.status === "error"
+                        ? "var(--danger)"
+                        : "var(--border-subtle)",
+                  }}
+                >
+                  <Sparkles
+                    className="h-3.5 w-3.5 mt-0.5 shrink-0"
+                    style={{
+                      color:
+                        s.status === "error"
+                          ? "var(--danger)"
+                          : "var(--accent)",
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium truncate">
+                      {locale === "vi" ? `Sub-agent: ${s.role}` : `Sub-agent: ${s.role}`}
+                    </div>
+                    {s.summary && (
+                      <p
+                        className="mt-0.5 text-[11px] break-words"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {s.summary}
+                      </p>
+                    )}
+                  </div>
                 </div>
               );
             }

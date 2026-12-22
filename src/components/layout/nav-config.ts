@@ -1,6 +1,5 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard,
   BookOpen,
   FolderKanban,
   StickyNote,
@@ -43,15 +42,6 @@ export interface QuickCreateActionConfig {
  */
 export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   {
-    id: "dashboard",
-    href: "/",
-    labelKey: "navDashboard",
-    icon: LayoutDashboard,
-    section: "primary",
-    exact: true,
-    keywords: ["home", "overview", "tong quan", "dashboard"],
-  },
-  {
     id: "library",
     href: "/library",
     labelKey: "navLibrary",
@@ -76,6 +66,15 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     keywords: ["vault", "markdown", "graph", "canvas", "ghi chu"],
   },
   {
+    id: "flashcards",
+    href: "/flashcards",
+    labelKey: "navFlashcards",
+    descriptionKey: "navFlashcardsDesc",
+    icon: Layers,
+    section: "primary",
+    keywords: ["fsrs", "spaced repetition", "review", "the nho", "on tap"],
+  },
+  {
     id: "chat",
     href: "/chat",
     labelKey: "navChat",
@@ -85,17 +84,7 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
-export const MORE_NAV_ITEMS: NavItemConfig[] = [
-  {
-    id: "flashcards",
-    href: "/flashcards",
-    labelKey: "navFlashcards",
-    descriptionKey: "navFlashcardsDesc",
-    icon: Layers,
-    section: "more",
-    keywords: ["fsrs", "spaced repetition", "review", "the nho", "on tap"],
-  },
-];
+export const MORE_NAV_ITEMS: NavItemConfig[] = [];
 
 export const SETTINGS_NAV_ITEM: NavItemConfig = {
   id: "settings",
@@ -115,7 +104,7 @@ export const ALL_NAV_ITEMS: NavItemConfig[] = [
 export const QUICK_CREATE_ACTIONS: QuickCreateActionConfig[] = [
   {
     id: "quick-upload",
-    href: "/library",
+    href: "/library?upload=1",
     labelKey: "navQuickUpload",
     descriptionKey: "navQuickUploadDesc",
     icon: Upload,
@@ -123,7 +112,7 @@ export const QUICK_CREATE_ACTIONS: QuickCreateActionConfig[] = [
   },
   {
     id: "quick-note",
-    href: "/notes",
+    href: "/notes?new=1",
     labelKey: "navQuickNewNote",
     descriptionKey: "navQuickNewNoteDesc",
     icon: FilePlus2,
@@ -131,7 +120,7 @@ export const QUICK_CREATE_ACTIONS: QuickCreateActionConfig[] = [
   },
   {
     id: "quick-chat",
-    href: "/chat",
+    href: "/chat?new=1",
     labelKey: "navQuickNewChat",
     descriptionKey: "navQuickNewChatDesc",
     icon: MessageSquarePlus,
@@ -139,7 +128,7 @@ export const QUICK_CREATE_ACTIONS: QuickCreateActionConfig[] = [
   },
   {
     id: "quick-course",
-    href: "/courses",
+    href: "/courses?new=1",
     labelKey: "navQuickNewCourse",
     descriptionKey: "navQuickNewCourseDesc",
     icon: FolderPlus,

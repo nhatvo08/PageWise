@@ -1,26 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
-import {
-  FileText,
-  BookOpen,
-  ExternalLink,
-  Globe,
-  Highlighter,
-  Image as ImageIcon,
-  Lock,
-  ChevronDown,
-  ChevronRight,
-  Bold,
-  Italic,
-  Heading2,
-  CheckSquare,
-  Code,
-  Check,
-  Pencil,
-} from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
-import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
+import { memo } from "react";
 import type {
   JsonCanvasNode,
   JsonCanvasSide,
@@ -32,50 +12,82 @@ import {
   CANVAS_COLLAPSED_HEIGHT,
   type ResizeHandle,
 } from "./canvas-geometry";
+import { computeNodeZIndex } from "./canvas-layers";
+import type { CanvasToolMode } from "./canvas-prefs";
+import {
+  CanvasShapeSvg,
+  getShapeStrokeDash,
+  getShapeTextPadding,
+  isStructuredTableShape,
+  resolveShapeTextPadding,
+} from "./canvas-shapes";
+import { CanvasStencilSvg } from "./shapes/CanvasStencilSvg";
+import { getFontFamilyCss, getReadableTextColorForFill } from "./canvas-style-presets";
+import { adaptColorForTheme } from "./engine/adaptive-color";
+import { resolvePlaceholders } from "./engine/placeholders";
+import type { CanvasZoomLod } from "./canvas-viewport";
+import { CanvasNodeBody } from "./CanvasNodeBody";
+import { CanvasStrokeNode } from "./CanvasNodeExtras";
+import { CanvasNodeHandles, type ActiveHoverPort } from "./CanvasNodeHandles";
+import { CanvasNodeHeader } from "./CanvasNodeHeader";
+import { CanvasParametricHandles } from "./CanvasParametricHandles";
+import type { ShapeControlHandle } from "./canvas-shape-params";
 
 interface CanvasNodeCardProps {
   node: JsonCanvasNode;
   linkedNote?: NoteItem | null;
+  pageTitle?: string;
+  canvasTitle?: string;
   selected: boolean;
+  showParamHandles?: boolean;
   isEditing: boolean;
   isConnecting?: boolean;
+  isDropReplaceTarget?: boolean;
+  activeHoverPort?: ActiveHoverPort | null;
   isSearchMatch?: boolean;
   isSearchActive?: boolean;
-  zoom: number;
+  toolMode?: CanvasToolMode;
+  showQuickCloneArrows?: boolean;
+  showConnectionPoints?: boolean;
+  adaptiveColors?: boolean;
+  isDarkTheme?: boolean;
+  lod?: CanvasZoomLod;
+  layerOrder?: number;
+  layerOpacity?: number;
+  layerLocked?: boolean;
   onSelect: (e: React.PointerEvent) => void;
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (handle: ResizeHandle, e: React.PointerEvent) => void;
-  onStartConnect: (side: JsonCanvasSide, e: React.PointerEvent) => void;
-  onCompleteConnect: (side?: JsonCanvasSide) => void;
+  onStartRotate?: (e: React.PointerEvent) => void;
+  onStartDragParam?: (handle: ShapeControlHandle, e: React.PointerEvent) => void;
+  onStartConnect: (
+    side: JsonCanvasSide,
+    e: React.PointerEvent,
+    offset?: number,
+    rowIndex?: number
+  ) => void;
+  onCompleteConnect: (
+    side?: JsonCanvasSide,
+    offset?: number,
+    rowIndex?: number
+  ) => void;
+  onQuickClone?: (side: JsonCanvasSide, anchorEl?: HTMLElement | null) => void;
+  onAutosize?: () => void;
   onStartEdit: () => void;
   onStopEdit: () => void;
+  onOpenTableEditor?: () => void;
   onUpdateNode: (patch: Partial<JsonCanvasNode>, recordHistory?: boolean) => void;
   onPushHistorySnapshot?: () => void;
   onSaveLinkedNote?: (noteId: string, content: string) => void;
   onOpenContextMenu: (e: React.MouseEvent) => void;
   onOpenNote?: (note: NoteItem) => void;
+  onOpenNoteById?: (noteId: string) => void;
   onOpenDocument?: (docId: string, unitIndex?: number) => void;
+  onOpenNoteByTitle?: (title: string) => void;
+  onJumpToPage?: (pageId: string) => void;
 }
 
-const ANCHORS: Array<{ side: JsonCanvasSide; cls: string }> = [
-  { side: "top", cls: "left-1/2 -top-2 -translate-x-1/2" },
-  { side: "right", cls: "-right-2 top-1/2 -translate-y-1/2" },
-  { side: "bottom", cls: "left-1/2 -bottom-2 -translate-x-1/2" },
-  { side: "left", cls: "-left-2 top-1/2 -translate-y-1/2" },
-];
-
-const RESIZE_HANDLES: Array<{ handle: ResizeHandle; cls: string }> = [
-  { handle: "nw", cls: "-top-1.5 -left-1.5 h-3 w-3 cursor-nwse-resize" },
-  { handle: "ne", cls: "-top-1.5 -right-1.5 h-3 w-3 cursor-nesw-resize" },
-  { handle: "sw", cls: "-bottom-1.5 -left-1.5 h-3 w-3 cursor-nesw-resize" },
-  { handle: "se", cls: "-bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize" },
-  { handle: "n", cls: "-top-1 left-3 right-3 h-2 cursor-ns-resize" },
-  { handle: "s", cls: "-bottom-1 left-3 right-3 h-2 cursor-ns-resize" },
-  { handle: "w", cls: "-left-1 top-3 bottom-3 w-2 cursor-ew-resize" },
-  { handle: "e", cls: "-right-1 top-3 bottom-3 w-2 cursor-ew-resize" },
-];
-
-function getPlainTextTitle(text?: string): string {
+function getPlainTitle(text?: string): string {
   const first = (text || "")
     .split(/\r?\n/)
     .map((l) => l.replace(/^#+\s*/, "").trim())
@@ -86,152 +98,200 @@ function getPlainTextTitle(text?: string): string {
 export const CanvasNodeCard = memo(function CanvasNodeCard({
   node,
   linkedNote,
+  pageTitle,
+  canvasTitle,
   selected,
+  showParamHandles = false,
   isEditing,
   isConnecting = false,
+  isDropReplaceTarget = false,
+  activeHoverPort,
   isSearchMatch = false,
   isSearchActive = false,
-  zoom,
+  toolMode = "select",
+  showQuickCloneArrows = true,
+  showConnectionPoints = true,
+  adaptiveColors = false,
+  isDarkTheme = false,
+  lod = "near",
+  layerOrder = 0,
+  layerOpacity = 1,
+  layerLocked = false,
   onSelect,
   onStartDrag,
   onStartResize,
+  onStartRotate,
+  onStartDragParam,
   onStartConnect,
   onCompleteConnect,
+  onQuickClone,
+  onAutosize,
   onStartEdit,
   onStopEdit,
+  onOpenTableEditor,
   onUpdateNode,
   onPushHistorySnapshot,
   onSaveLinkedNote,
   onOpenContextMenu,
   onOpenNote,
+  onOpenNoteById,
   onOpenDocument,
+  onOpenNoteByTitle,
+  onJumpToPage,
 }: CanvasNodeCardProps) {
-  const { t } = useApp();
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [noteDraft, setNoteDraft] = useState(linkedNote?.content ?? "");
-  const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noteDraftRef = useRef(noteDraft);
-  noteDraftRef.current = noteDraft;
-  const linkedNoteRef = useRef(linkedNote);
-  linkedNoteRef.current = linkedNote;
-  const onSaveLinkedNoteRef = useRef(onSaveLinkedNote);
-  onSaveLinkedNoteRef.current = onSaveLinkedNote;
-  const noteDirtyRef = useRef(false);
-  const textEditSnapshottedRef = useRef(false);
-  const groupLabelSnapshottedRef = useRef(false);
-
-  useEffect(() => {
-    if (!isEditing) {
-      textEditSnapshottedRef.current = false;
-      if (linkedNote && !noteDirtyRef.current) {
-        setNoteDraft(linkedNote.content);
-        noteDraftRef.current = linkedNote.content;
-      }
-    }
-  }, [linkedNote, isEditing]);
-
-  useEffect(() => {
-    return () => {
-      const hadPendingTimer = Boolean(noteSaveTimerRef.current);
-      if (noteSaveTimerRef.current) {
-        clearTimeout(noteSaveTimerRef.current);
-        noteSaveTimerRef.current = null;
-      }
-      const ln = linkedNoteRef.current;
-      if (
-        ln &&
-        onSaveLinkedNoteRef.current &&
-        (hadPendingTimer || noteDirtyRef.current) &&
-        noteDraftRef.current !== ln.content
-      ) {
-        noteDirtyRef.current = false;
-        onSaveLinkedNoteRef.current(ln.id, noteDraftRef.current);
-      }
-    };
-  }, []);
-
-  const colorStyle = resolveCanvasColor(node.color);
   const isGroup = node.type === "group";
-  const isImage = node.type === "file" && Boolean(node.pwAssetUrl);
-  const isHighlight = node.type === "text" && Boolean(node.pwHighlightId);
-  const isCollapsed = Boolean(node.pwCollapsed) && !isGroup;
-  const isLocked = Boolean(node.pwLocked);
-  const showHeader = isGroup || node.type !== "text" || isHighlight || isCollapsed;
-
+  const isImage = Boolean(node.pwAssetUrl);
+  const isHighlight = Boolean(node.pwHighlightId);
+  const isStroke = node.pwKind === "freehand" || node.pwKind === "line";
+  const isLocked = Boolean(node.pwLocked) || layerLocked;
+  const isCollapsed = Boolean(node.pwCollapsed) && !isGroup && !isStroke;
   const effectiveHeight = isCollapsed ? CANVAS_COLLAPSED_HEIGHT : node.height;
-  const baseZ = isGroup ? 1 : 10 + (node.pwZIndex ?? 0);
-  const zIndex = isGroup ? baseZ : selected ? Math.max(25, baseZ + 15) : baseZ;
+  const colorStyle = resolveCanvasColor(node.color);
+  const hasCustomShape =
+    !isGroup &&
+    !isImage &&
+    !isStroke &&
+    node.type === "text" &&
+    Boolean(node.pwShape || node.pwCustomStencil);
+  const zIndex = computeNodeZIndex(node, layerOrder);
+  const nodeOpacity = (node.pwStyle?.opacity ?? 1) * layerOpacity;
+  const canInteract = toolMode === "select";
 
-  // Keep anchor handles easy to click when zoomed out
-  const handleScale = Math.max(0.9, Math.min(1.8, 1 / Math.max(0.35, zoom)));
-
-  const insertFormat = (prefix: string, suffix = "") => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const val = el.value;
-    const selectedText = val.slice(start, end);
-    const next =
-      val.slice(0, start) + prefix + selectedText + suffix + val.slice(end);
-    if (node.type === "text") {
-      if (!textEditSnapshottedRef.current) {
-        textEditSnapshottedRef.current = true;
-        onPushHistorySnapshot?.();
-      }
-      onUpdateNode({ text: next }, false);
-    } else if (node.type === "file" && linkedNote) {
-      if (noteSaveTimerRef.current) {
-        clearTimeout(noteSaveTimerRef.current);
-        noteSaveTimerRef.current = null;
-      }
-      noteDirtyRef.current = false;
-      noteDraftRef.current = next;
-      setNoteDraft(next);
-      onSaveLinkedNote?.(linkedNote.id, next);
+  const handleCardPointerDown = (e: React.PointerEvent) => {
+    if (e.button === 1 || !canInteract) return; // let Pan/Pen/Line/Shape bubble to Stage!
+    e.stopPropagation();
+    onSelect(e);
+    if (e.button === 0 && !isEditing && !isLocked) {
+      onStartDrag(e);
     }
-    requestAnimationFrame(() => {
-      el.focus();
-      const cursor = start + prefix.length + selectedText.length;
-      el.setSelectionRange(cursor, cursor);
-    });
   };
 
-  const handleLinkedNoteChange = (nextVal: string) => {
-    noteDraftRef.current = nextVal;
-    setNoteDraft(nextVal);
-    if (!linkedNote || !onSaveLinkedNote) return;
-    noteDirtyRef.current = true;
-    if (noteSaveTimerRef.current) clearTimeout(noteSaveTimerRef.current);
-    const targetId = linkedNote.id;
-    noteSaveTimerRef.current = setTimeout(() => {
-      noteSaveTimerRef.current = null;
-      noteDirtyRef.current = false;
-      onSaveLinkedNoteRef.current?.(targetId, nextVal);
-    }, 550);
-  };
+  if (isStroke) {
+    return (
+      <CanvasStrokeNode
+        node={node}
+        selected={selected}
+        isLocked={isLocked}
+        zIndex={zIndex}
+        layerOpacity={layerOpacity}
+        canInteract={canInteract}
+        onPointerDown={handleCardPointerDown}
+        onStartResize={onStartResize}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onOpenContextMenu(e);
+        }}
+      />
+    );
+  }
 
-  const finishLinkedNoteEdit = () => {
-    if (noteSaveTimerRef.current) {
-      clearTimeout(noteSaveTimerRef.current);
-      noteSaveTimerRef.current = null;
-    }
-    if (
-      linkedNote &&
-      onSaveLinkedNote &&
-      (noteDirtyRef.current || noteDraft !== linkedNote.content)
-    ) {
-      noteDirtyRef.current = false;
-      onSaveLinkedNote(linkedNote.id, noteDraft);
-    }
-    onStopEdit();
-  };
+  // Far LOD for 60fps zoom-out performance
+  if (lod === "far" && !isEditing && !selected) {
+    const isPlainText = node.pwShape === "plain_text";
+    const lodRawFill = node.pwStyle?.fill || colorStyle?.bg || "var(--bg-elevated)";
+    const lodFill = isPlainText
+      ? "transparent"
+      : adaptiveColors
+        ? adaptColorForTheme(lodRawFill, isDarkTheme, "fill") || lodRawFill
+        : lodRawFill;
+    const lodRawStroke = isSearchActive
+      ? "#f59e0b"
+      : node.pwStyle?.stroke || colorStyle?.border || "var(--border-strong)";
+    const lodStroke = isPlainText
+      ? "transparent"
+      : adaptiveColors && !isSearchActive
+        ? adaptColorForTheme(lodRawStroke, isDarkTheme, "stroke") || lodRawStroke
+        : lodRawStroke;
+    const lodTitle = isGroup
+      ? node.label || "Group"
+      : isImage
+        ? node.label || node.file || "Image"
+        : node.type === "file"
+          ? linkedNote?.title || node.file || "Note"
+          : node.type === "link"
+            ? node.label || node.url || "Link"
+            : getPlainTitle(node.text);
+    return (
+      <div
+        data-canvas-node={node.id}
+        style={{
+          left: node.x,
+          top: node.y,
+          width: node.width,
+          height: effectiveHeight,
+          backgroundColor: lodFill,
+          borderColor: lodStroke,
+          opacity: nodeOpacity,
+          zIndex,
+          transform: node.pwRotation ? `rotate(${node.pwRotation}deg)` : undefined,
+        }}
+        onPointerDown={handleCardPointerDown}
+      onDoubleClick={(e) => {
+        if (isLocked || !canInteract || isGroup || isCollapsed) return;
+        e.stopPropagation();
+        if (node.pwTableData && onOpenTableEditor) {
+          onOpenTableEditor();
+          return;
+        }
+        if (node.type === "text" || linkedNote) onStartEdit();
+      }}
+        className={`absolute flex items-center justify-center rounded-xl ${
+          isPlainText ? "border-0" : "border-2"
+        } px-3 overflow-hidden select-none ${
+          isGroup ? "border-dashed items-start pt-2 justify-start" : ""
+        }`}
+      >
+        {lodTitle && (
+          <span
+            className="truncate font-bold"
+            style={{
+              fontSize: isGroup ? 24 : 18,
+              color:
+                getReadableTextColorForFill(node.pwStyle?.fill, node.pwStyle?.textColor) ||
+                "var(--text-primary)",
+            }}
+          >
+            {lodTitle}
+          </span>
+        )}
+      </div>
+    );
+  }
 
-  const highlightBarColor =
-    isHighlight && node.pwHighlightColor
-      ? HIGHLIGHT_COLOR_SWATCH[node.pwHighlightColor] ||
-        HIGHLIGHT_COLOR_SWATCH.yellow
-      : undefined;
+  const rawFill =
+    node.pwStyle?.fill ||
+    (isGroup
+      ? colorStyle?.bg || "color-mix(in srgb, var(--bg-secondary) 55%, transparent)"
+      : colorStyle?.bg || "var(--bg-elevated)");
+  const customFill = adaptiveColors
+    ? adaptColorForTheme(rawFill, isDarkTheme, "fill") || rawFill
+    : rawFill;
+  const rawStroke = isSearchActive
+    ? "#f59e0b"
+    : selected
+      ? "var(--accent)"
+      : node.pwStyle?.stroke || colorStyle?.border || "var(--border-strong)";
+  const customStroke =
+    adaptiveColors && !isSearchActive && !selected
+      ? adaptColorForTheme(rawStroke, isDarkTheme, "stroke") || rawStroke
+      : rawStroke;
+  const highlightBarColor = node.pwHighlightColor
+    ? HIGHLIGHT_COLOR_SWATCH[node.pwHighlightColor]
+    : null;
+
+  const showHeader = !hasCustomShape && (isGroup || node.type !== "text" || isHighlight || isCollapsed);
+  const headerTitle = isGroup
+    ? node.label || "Group"
+    : isImage
+      ? node.label || node.file || "Image"
+      : isHighlight
+        ? node.label || "Highlight"
+        : node.type === "file"
+          ? linkedNote?.title || node.label || node.file || "Note"
+          : node.type === "link"
+            ? node.label || node.url || "Link"
+            : getPlainTitle(node.text) || "Card";
 
   return (
     <div
@@ -241,26 +301,53 @@ export const CanvasNodeCard = memo(function CanvasNodeCard({
         top: node.y,
         width: node.width,
         height: effectiveHeight,
-        backgroundColor: isGroup
-          ? colorStyle?.bg ||
-            "color-mix(in srgb, var(--bg-secondary) 55%, transparent)"
-          : colorStyle?.bg || "var(--bg-elevated)",
-        borderColor: isSearchActive
-          ? "#f59e0b"
-          : selected
-            ? "var(--accent)"
-            : colorStyle?.border || "var(--border-strong)",
-        borderLeftWidth: highlightBarColor ? 4 : undefined,
-        borderLeftColor: highlightBarColor || undefined,
+        backgroundColor: hasCustomShape ? "transparent" : customFill,
+        backgroundImage:
+          !hasCustomShape && node.pwStyle?.fillGradient
+            ? `linear-gradient(${
+                node.pwStyle.gradientDir === "horizontal"
+                  ? "90deg"
+                  : node.pwStyle.gradientDir === "diagonal"
+                    ? "135deg"
+                    : "180deg"
+              }, ${customFill}, ${node.pwStyle.fillGradient})`
+            : !hasCustomShape && node.pwStyle?.glass
+              ? "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.1) 48%, rgba(255,255,255,0) 52%, rgba(0,0,0,0.05) 100%)"
+              : undefined,
+        borderColor: hasCustomShape ? "transparent" : customStroke,
+        borderWidth: hasCustomShape ? 0 : node.pwStyle?.strokeWidth ?? 1.5,
+        borderStyle: hasCustomShape
+          ? "none"
+          : node.pwStyle?.strokeDash || (isGroup ? "dashed" : "solid"),
+        borderRadius:
+          !hasCustomShape && node.pwStyle?.borderRadius !== undefined
+            ? node.pwStyle.borderRadius
+            : undefined,
+        borderLeftWidth: !hasCustomShape && highlightBarColor ? 4 : undefined,
+        borderLeftColor: !hasCustomShape && highlightBarColor ? highlightBarColor : undefined,
+        opacity: nodeOpacity,
         zIndex,
+        transform: node.pwRotation ? `rotate(${node.pwRotation}deg)` : undefined,
+        boxShadow:
+          !hasCustomShape && node.pwStyle?.shadow
+            ? `${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 8}px ${node.pwStyle.shadowBlur ?? 20}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"}`
+            : undefined,
+        outline:
+          !hasCustomShape && node.pwStyle?.doubleBorder
+            ? `1.5px solid ${customStroke}`
+            : undefined,
+        outlineOffset:
+          !hasCustomShape && node.pwStyle?.doubleBorder ? 3 : undefined,
       }}
-      onPointerDown={(e) => {
-        if (e.button === 1) return; // allow middle-click pan to bubble
+      onPointerDown={handleCardPointerDown}
+      onDoubleClick={(e) => {
+        if (isLocked || !canInteract || isGroup || isCollapsed) return;
         e.stopPropagation();
-        onSelect(e);
-        if (e.button === 0 && !isEditing && !isLocked) {
-          onStartDrag(e);
+        if (node.pwTableData && onOpenTableEditor) {
+          onOpenTableEditor();
+          return;
         }
+        if (node.type === "text" || linkedNote) onStartEdit();
       }}
       onPointerUp={(e) => {
         if (isConnecting) {
@@ -268,448 +355,308 @@ export const CanvasNodeCard = memo(function CanvasNodeCard({
           onCompleteConnect(undefined);
         }
       }}
-      onDoubleClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onOpenContextMenu(e);
       }}
-      className={`group absolute flex flex-col rounded-xl border-[1.75px] transition-shadow ${
-        isGroup ? "border-dashed" : ""
+      className={`group/node absolute flex flex-col rounded-xl transition-shadow ${
+        isDropReplaceTarget ? "ring-2 ring-emerald-500 shadow-lg" : ""
       } ${
-        selected
-          ? "shadow-lg ring-2 ring-[var(--accent)]/25"
-          : isSearchMatch
-            ? "shadow-md ring-2 ring-amber-400/50"
-            : "shadow-sm hover:shadow-md"
-      } ${isConnecting ? "hover:ring-2 hover:ring-[var(--accent)]" : ""} ${
-        !isEditing && !isLocked ? "cursor-grab active:cursor-grabbing" : ""
-      }`}
+        selected && !hasCustomShape && !isDropReplaceTarget ? "ring-2 ring-[var(--accent)]/40 shadow-lg" : ""
+      } ${selected && hasCustomShape && !isDropReplaceTarget ? "outline outline-1 outline-dashed outline-[var(--accent)]" : ""} ${
+        isSearchMatch ? "ring-2 ring-amber-400" : ""
+      } ${!canInteract ? "" : isLocked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
     >
-      {/* Header (shown for Groups, Notes, Docs, Links, Highlights, Images, or Collapsed Text cards) */}
-      {showHeader && (
-        <div
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold select-none shrink-0 ${
-            isCollapsed ? "" : isGroup ? "border-b border-dashed" : "border-b"
-          }`}
-          style={{
-            borderColor: "var(--border-subtle)",
-            color: colorStyle?.border || "var(--text-secondary)",
-          }}
-        >
-          {!isGroup && (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onUpdateNode({ pwCollapsed: !isCollapsed });
-              }}
-              className="rounded p-0.5 hover:bg-[var(--bg-hover)] cursor-pointer opacity-70 hover:opacity-100"
-              title={isCollapsed ? t("canvasExpand") : t("canvasCollapse")}
-            >
-              {isCollapsed ? (
-                <ChevronRight className="h-3 w-3" />
-              ) : (
-                <ChevronDown className="h-3 w-3" />
-              )}
-            </button>
-          )}
-
-          {isImage && <ImageIcon className="h-3.5 w-3.5 shrink-0" />}
-          {node.type === "file" && !isImage && (
-            <FileText className="h-3.5 w-3.5 shrink-0" />
-          )}
-          {node.type === "link" && node.pwDocId && (
-            <BookOpen className="h-3.5 w-3.5 shrink-0" />
-          )}
-          {node.type === "link" && !node.pwDocId && (
-            <Globe className="h-3.5 w-3.5 shrink-0" />
-          )}
-          {isHighlight && <Highlighter className="h-3.5 w-3.5 shrink-0" />}
-
-          {isGroup ? (
-            <input
-              value={node.label || ""}
-              onFocus={() => {
-                groupLabelSnapshottedRef.current = false;
-              }}
-              onBlur={() => {
-                groupLabelSnapshottedRef.current = false;
-              }}
-              onChange={(e) => {
-                if (!groupLabelSnapshottedRef.current) {
-                  groupLabelSnapshottedRef.current = true;
-                  onPushHistorySnapshot?.();
-                }
-                onUpdateNode({ label: e.target.value }, false);
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              placeholder="Group"
-              className="w-full bg-transparent text-xs font-bold outline-none"
-            />
-          ) : node.type === "file" ? (
-            <span className="flex-1 truncate">
-              {isImage
-                ? node.label || node.file || "Image"
-                : linkedNote?.title || node.file || "Note"}
-            </span>
-          ) : node.type === "link" ? (
-            <span className="flex-1 truncate">
-              {node.label || node.url || "Link"}
-            </span>
-          ) : isHighlight ? (
-            <span className="flex-1 truncate text-[11px]">
-              {node.label || "Highlight"}
-            </span>
-          ) : (
-            <span
-              className="flex-1 truncate"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {getPlainTextTitle(node.text) || t("canvasAddText")}
-            </span>
-          )}
-
-          {node.type === "file" && !isImage && linkedNote && !isCollapsed && (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isEditing) finishLinkedNoteEdit();
-                else onStartEdit();
-              }}
-              className="rounded p-0.5 hover:bg-[var(--bg-hover)] cursor-pointer opacity-70 hover:opacity-100"
-              title={isEditing ? t("canvasDoneEditing") : t("canvasEditCard")}
-            >
-              {isEditing ? (
-                <Check className="h-3 w-3" style={{ color: "var(--accent)" }} />
-              ) : (
-                <Pencil className="h-3 w-3" />
-              )}
-            </button>
-          )}
-
-          {isLocked && (
-            <Lock
-              className="h-3 w-3 shrink-0 opacity-75"
-              aria-label={t("canvasLock")}
-            />
-          )}
-        </div>
-      )}
-
-      {/* Subtle lock badge for headerless text cards */}
-      {!showHeader && isLocked && (
-        <div
-          className="pointer-events-none absolute right-2 top-2 opacity-60"
-          style={{ color: "var(--text-muted)" }}
-        >
-          <Lock className="h-3 w-3" />
-        </div>
-      )}
-
-      {/* Body */}
-      {!isGroup && !isCollapsed && (
-        <div
-          data-canvas-scroll="true"
-          className={`flex flex-1 min-h-0 flex-col overflow-y-auto text-xs ${
-            isImage ? "p-1.5" : "p-3"
-          }`}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            if (node.type === "text") {
-              onStartEdit();
-            } else if (node.type === "file" && !isImage && linkedNote) {
-              onStartEdit();
-            } else if (node.type === "link" && node.pwDocId) {
-              onOpenDocument?.(node.pwDocId, node.pwUnitIndex);
+      {/* Vector Shape or Custom Stencil SVG Background */}
+      {node.pwCustomStencil ? (
+        <CanvasStencilSvg
+          primitives={node.pwCustomStencil.primitives}
+          svgBody={node.pwCustomStencil.svgBody}
+          colorMode={node.pwCustomStencil.colorMode}
+          svgPath={node.pwCustomStencil.svgPath}
+          viewBox={node.pwCustomStencil.viewBox}
+          width={node.width}
+          height={effectiveHeight}
+          fill={customFill}
+          fillGradient={node.pwStyle?.fillGradient}
+          gradientDir={node.pwStyle?.gradientDir}
+          stroke={customStroke}
+          strokeWidth={node.pwStyle?.strokeWidth ?? 1.8}
+          strokeDash={getShapeStrokeDash(node.pwStyle?.strokeDash)}
+          keepAspect={node.pwCustomStencil.keepAspect ?? true}
+          shadow={node.pwStyle?.shadow}
+          shadowFilter={
+            node.pwStyle?.shadow &&
+            (node.pwStyle.shadowColor ||
+              node.pwStyle.shadowBlur !== undefined ||
+              node.pwStyle.shadowOffsetX !== undefined ||
+              node.pwStyle.shadowOffsetY !== undefined)
+              ? `drop-shadow(${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 6}px ${node.pwStyle.shadowBlur ?? 14}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"})`
+              : undefined
+          }
+          glass={node.pwStyle?.glass}
+          sketch={node.pwStyle?.sketch}
+          flipX={node.pwFlipX}
+          flipY={node.pwFlipY}
+        />
+      ) : (
+        hasCustomShape &&
+        node.pwShape && (
+          <CanvasShapeSvg
+            shape={node.pwShape}
+            shapeParams={node.pwShapeParams}
+            width={node.width}
+            height={effectiveHeight}
+            fill={customFill}
+            fillGradient={node.pwStyle?.fillGradient}
+            gradientDir={node.pwStyle?.gradientDir}
+            stroke={customStroke}
+            strokeWidth={node.pwStyle?.strokeWidth ?? 2}
+            strokeDash={node.pwStyle?.strokeDash}
+            borderRadius={node.pwStyle?.borderRadius ?? 12}
+            shadow={node.pwStyle?.shadow}
+            shadowFilter={
+              node.pwStyle?.shadow &&
+              (node.pwStyle.shadowColor ||
+                node.pwStyle.shadowBlur !== undefined ||
+                node.pwStyle.shadowOffsetX !== undefined ||
+                node.pwStyle.shadowOffsetY !== undefined)
+                ? `drop-shadow(${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 6}px ${node.pwStyle.shadowBlur ?? 14}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"})`
+                : undefined
             }
-          }}
+            doubleBorder={node.pwStyle?.doubleBorder}
+            glass={node.pwStyle?.glass}
+            sketch={node.pwStyle?.sketch}
+            flipX={node.pwFlipX}
+            flipY={node.pwFlipY}
+          />
+        )
+      )}
+
+      {/* Optional Icon / Emoji Badge */}
+      {node.pwStyle?.iconBadge && node.pwStyle.iconPosition !== "inline" && (
+        <span
+          className={`pointer-events-none absolute z-20 flex items-center justify-center rounded-full px-1 text-base leading-none ${
+            node.pwStyle.iconPosition === "top-right"
+              ? "-right-2 -top-2"
+              : node.pwStyle.iconPosition === "above"
+                ? "-top-6 left-1/2 -translate-x-1/2"
+                : "left-1.5 top-1.5"
+          }`}
         >
-          {node.type === "text" ? (
-            isEditing ? (
-              <div
-                className="flex h-full flex-col gap-1.5"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <div
-                  className="flex items-center gap-0.5 border-b pb-1 shrink-0"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => insertFormat("**", "**")}
-                    className="rounded p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-                    title={t("editorBold")}
-                  >
-                    <Bold className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertFormat("*", "*")}
-                    className="rounded p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-                    title={t("editorItalic")}
-                  >
-                    <Italic className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertFormat("## ")}
-                    className="rounded p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-                    title={t("editorHeading")}
-                  >
-                    <Heading2 className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertFormat("- [ ] ")}
-                    className="rounded p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-                    title={t("editorChecklist")}
-                  >
-                    <CheckSquare className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertFormat("`", "`")}
-                    className="rounded p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-                    title={t("editorCode")}
-                  >
-                    <Code className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onStopEdit()}
-                    className="ml-auto inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    <Check className="h-3 w-3" />
-                    <span>{t("canvasDoneEditing")}</span>
-                  </button>
-                </div>
-                <textarea
-                  ref={textareaRef}
-                  autoFocus
-                  value={node.text || ""}
-                  onChange={(e) => {
-                    if (!textEditSnapshottedRef.current) {
-                      textEditSnapshottedRef.current = true;
-                      onPushHistorySnapshot?.();
-                    }
-                    onUpdateNode({ text: e.target.value }, false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Escape" ||
-                      ((e.ctrlKey || e.metaKey) && e.key === "Enter")
-                    ) {
-                      e.preventDefault();
-                      onStopEdit();
-                    }
-                  }}
-                  placeholder={t("canvasDoubleClickEdit")}
-                  className="flex-1 w-full resize-none bg-transparent text-xs font-mono leading-relaxed outline-none"
-                />
-              </div>
-            ) : node.text?.trim() ? (
-              <div className="space-y-2 select-none">
-                <NoteMarkdown
-                  content={node.text}
-                  enableObsidian
-                  onOpenDocument={(id) => onOpenDocument?.(id)}
-                  compact
-                />
-                {isHighlight && node.pwDocId && onOpenDocument && (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() =>
-                      onOpenDocument(node.pwDocId!, node.pwUnitIndex)
-                    }
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    <ExternalLink className="h-2.5 w-2.5" />
-                    <span>{t("canvasOpenDocReader")}</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <p
-                className="italic text-[11px] select-none"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {t("canvasDoubleClickEdit")}
-              </p>
-            )
-          ) : isImage ? (
-            <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg bg-black/5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={node.pwAssetUrl}
-                alt={node.label || node.file || "Canvas image"}
-                draggable={false}
-                className="h-full w-full object-contain select-none"
-              />
-            </div>
-          ) : node.type === "file" ? (
-            linkedNote ? (
-              isEditing ? (
-                <div
-                  className="flex h-full flex-col gap-1.5"
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <textarea
-                    ref={textareaRef}
-                    autoFocus
-                    value={noteDraft}
-                    onChange={(e) => handleLinkedNoteChange(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (
-                        e.key === "Escape" ||
-                        ((e.ctrlKey || e.metaKey) && e.key === "Enter")
-                      ) {
-                        e.preventDefault();
-                        finishLinkedNoteEdit();
-                      }
-                    }}
-                    onBlur={finishLinkedNoteEdit}
-                    className="flex-1 w-full resize-none bg-transparent text-xs font-mono leading-relaxed outline-none"
-                  />
-                </div>
-              ) : (
-                <div className="select-none">
-                  <NoteMarkdown
-                    content={linkedNote.content}
-                    enableObsidian
-                    onOpenDocument={(id) => onOpenDocument?.(id)}
-                    compact
-                  />
-                </div>
-              )
-            ) : (
-              <p className="italic" style={{ color: "var(--text-muted)" }}>
-                {node.file || "Unlinked note"}
-              </p>
-            )
-          ) : (
-            <div className="space-y-2 select-none">
-              <p className="font-semibold leading-snug">
-                {node.label || node.url}
-              </p>
-              {node.text && (
-                <p
-                  className="text-[11px] leading-relaxed"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {node.text}
-                </p>
-              )}
-              {node.pwDocId && onOpenDocument ? (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onOpenDocument(node.pwDocId!, node.pwUnitIndex)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent)",
-                  }}
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  <span>{t("canvasOpenDocReader")}</span>
-                </button>
-              ) : node.url && /^https?:\/\//i.test(node.url) ? (
-                <a
-                  href={node.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium hover:underline"
-                  style={{
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent)",
-                  }}
-                >
-                  <ExternalLink className="h-3 w-3 shrink-0" />
-                  <span className="truncate max-w-[200px]">{node.url}</span>
-                </a>
-              ) : null}
-              {node.type === "link" && !node.pwDocId && linkedNote && onOpenNote && (
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onOpenNote(linkedNote)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  <span>{t("canvasOpenNoteTab")}</span>
-                </button>
-              )}
-            </div>
+          {node.pwStyle.iconBadge}
+        </span>
+      )}
+
+      {/* Cross-page & Linked Note jump badges (stacked cleanly so they never overlap iconBadge) */}
+      {((node.pwLinkPageId && onJumpToPage) || (node.pwLinkNoteId && onOpenNoteById)) && (
+        <div
+          className={`absolute -top-2 z-20 flex items-center gap-1 ${
+            node.pwStyle?.iconBadge && node.pwStyle.iconPosition === "top-right"
+              ? "right-5"
+              : "-right-2"
+          }`}
+        >
+          {node.pwLinkNoteId && onOpenNoteById && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenNoteById(node.pwLinkNoteId!);
+              }}
+              title="Open linked Vault note"
+              className="flex h-5 w-5 items-center justify-center rounded-full border text-[9px] shadow cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-strong)",
+                color: "var(--text-primary)",
+              }}
+            >
+              📄
+            </button>
+          )}
+          {node.pwLinkPageId && onJumpToPage && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onJumpToPage(node.pwLinkPageId!);
+              }}
+              title="Jump to linked page"
+              className="flex h-5 w-5 items-center justify-center rounded-full border text-[10px] shadow cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+            >
+              ↗
+            </button>
           )}
         </div>
       )}
 
-      {/* 4 Edge Connection Anchor Handles */}
-      {!isEditing &&
-        ANCHORS.map((a) => (
+      {/* Tag pills badge (offset below external bottom label to avoid overlap) */}
+      {node.pwTags && node.pwTags.length > 0 && !isEditing && (
+        <div
+          className={`pointer-events-none absolute left-0 z-10 flex max-w-full gap-1 overflow-hidden ${
+            hasCustomShape && node.pwStyle?.labelPosition === "bottom"
+              ? "-bottom-11"
+              : "-bottom-5"
+          }`}
+        >
+          {node.pwTags.slice(0, 3).map((tag) => (
+            <span
+              key={tag}
+              className="truncate rounded px-1 py-0.2 text-[8.5px] font-semibold"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              #{tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* External label positioning (top / bottom / left / right) when configured */}
+      {hasCustomShape &&
+        node.pwStyle?.labelPosition &&
+        node.pwStyle.labelPosition !== "inside" && (
           <div
-            key={a.side}
-            onPointerDown={(e) => {
+            onDoubleClick={(e) => {
+              if (isLocked || !canInteract) return;
               e.stopPropagation();
-              if (e.button === 0) onStartConnect(a.side, e);
+              onStartEdit();
             }}
-            onPointerUp={(e) => {
-              e.stopPropagation();
-              onCompleteConnect(a.side);
-            }}
-            className={`absolute ${a.cls} h-4 w-4 rounded-full border-2 transition-opacity cursor-crosshair z-30 ${
-              isConnecting || selected
-                ? "opacity-95"
-                : "opacity-0 group-hover:opacity-100"
+            className={`absolute z-20 whitespace-nowrap rounded px-1.5 py-0.5 ${
+              node.pwStyle.labelPosition === "top"
+                ? "-top-6 left-1/2 -translate-x-1/2"
+                : node.pwStyle.labelPosition === "bottom"
+                  ? "-bottom-6 left-1/2 -translate-x-1/2"
+                  : node.pwStyle.labelPosition === "left"
+                    ? "top-1/2 -left-2 -translate-x-full -translate-y-1/2"
+                    : "top-1/2 -right-2 translate-x-full -translate-y-1/2"
             }`}
             style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--accent)",
-              transform: `scale(${handleScale})`,
+              backgroundColor: node.pwStyle.textBg || "var(--bg-elevated)",
+              color: node.pwStyle.textColor || "var(--text-primary)",
+              fontSize: node.pwStyle.fontSize ?? 11,
+              fontFamily: getFontFamilyCss(node.pwStyle.fontFamily),
+              fontWeight: node.pwStyle.fontWeight === "normal" ? 400 : 600,
+              fontStyle: node.pwStyle.fontStyle ?? "normal",
+              textDecoration: node.pwStyle.textDecoration ?? "none",
+              lineHeight: node.pwStyle.lineHeight ?? 1.3,
             }}
-            title={t("canvasConnectHint")}
-          />
-        ))}
+          >
+            {resolvePlaceholders(node.text || node.label || "", node, { pageTitle, canvasTitle })}
+          </div>
+        )}
 
-      {/* 8-Direction Resize Handles when selected & unlocked & expanded */}
-      {selected &&
-        !isLocked &&
-        !isEditing &&
+      {/* Presentation Slide Order Badge */}
+      {typeof node.pwFrameOrder === "number" && node.pwFrameOrder > 0 && (
+        <span
+          className="pointer-events-none absolute -left-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white shadow"
+          style={{ backgroundColor: "var(--accent)" }}
+        >
+          #{node.pwFrameOrder}
+        </span>
+      )}
+
+      {/* Group / Card Header */}
+      {showHeader && (
+        <CanvasNodeHeader
+          node={node}
+          linkedNote={linkedNote}
+          isGroup={isGroup}
+          isImage={isImage}
+          isHighlight={isHighlight}
+          isLocked={isLocked}
+          isCollapsed={isCollapsed}
+          headerTitle={headerTitle}
+          onUpdateNode={onUpdateNode}
+          onPushHistorySnapshot={onPushHistorySnapshot}
+          onStartEdit={onStartEdit}
+          onOpenNote={onOpenNote}
+        />
+      )}
+
+      {/* Hide inside text when labelPosition is external */}
+      {!isGroup &&
         !isCollapsed &&
-        RESIZE_HANDLES.map((rh) => {
-          const isCorner = rh.handle.length === 2;
-          return (
-            <div
-              key={rh.handle}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (e.button === 0) onStartResize(rh.handle, e);
-              }}
-              className={`absolute ${rh.cls} z-20 ${
-                isCorner
-                  ? "rounded-full border bg-[var(--bg-elevated)] shadow-sm"
-                  : ""
-              }`}
-              style={
-                isCorner ? { borderColor: "var(--accent)" } : undefined
-              }
-            />
-          );
-        })}
+        (!hasCustomShape ||
+          !node.pwStyle?.labelPosition ||
+          node.pwStyle.labelPosition === "inside" ||
+          isEditing) && (
+        <div
+          onDoubleClick={(e) => {
+            if (isLocked || !canInteract) return;
+            e.stopPropagation();
+            if (node.pwTableData && onOpenTableEditor) {
+              onOpenTableEditor();
+              return;
+            }
+            if (node.type === "text" || linkedNote) onStartEdit();
+          }}
+          className="relative z-10 flex-1 overflow-hidden"
+          style={{
+            padding: hasCustomShape
+              ? isStructuredTableShape(node.pwShape)
+                ? "2px"
+                : resolveShapeTextPadding(node.pwShape, node.pwCustomStencil?.textBox) ??
+                  getShapeTextPadding(node.pwShape)
+              : "10px 12px",
+          }}
+        >
+          <CanvasNodeBody
+            node={node}
+            linkedNote={linkedNote}
+            pageTitle={pageTitle}
+            canvasTitle={canvasTitle}
+            isEditing={isEditing}
+            isLocked={isLocked}
+            strokeColor={customStroke}
+            onStopEdit={onStopEdit}
+            onUpdateNode={onUpdateNode}
+            onPushHistorySnapshot={onPushHistorySnapshot}
+            onSaveLinkedNote={onSaveLinkedNote}
+            onOpenNote={onOpenNote}
+            onOpenDocument={onOpenDocument}
+            onOpenNoteByTitle={onOpenNoteByTitle}
+          />
+        </div>
+      )}
+
+      <CanvasNodeHandles
+        node={node}
+        canInteract={canInteract}
+        isEditing={isEditing}
+        isConnecting={isConnecting}
+        isGroup={isGroup}
+        isLocked={isLocked}
+        selected={selected}
+        showQuickCloneArrows={showQuickCloneArrows}
+        showConnectionPoints={showConnectionPoints}
+        activeHoverPort={activeHoverPort}
+        onStartConnect={onStartConnect}
+        onCompleteConnect={onCompleteConnect}
+        onQuickClone={onQuickClone}
+        onStartRotate={onStartRotate}
+        onStartResize={onStartResize}
+        onAutosize={onAutosize}
+      />
+
+      {onStartDragParam && (
+        <CanvasParametricHandles
+          node={node}
+          visible={showParamHandles && selected && canInteract && !isLocked && !isEditing}
+          onStartDragParam={onStartDragParam}
+        />
+      )}
     </div>
   );
 });

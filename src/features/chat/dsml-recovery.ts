@@ -1,5 +1,6 @@
 import { generateText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { extractDsmlToolCalls } from "./dsml";
+import { repairToolArgsObject } from "./harness";
 import type {
   ChatActionCardPart,
   ChatToolInvocationPart,
@@ -98,9 +99,9 @@ export async function recoverDsmlFromText(args: {
     }
 
     const startedAt = Date.now();
-    let validatedArgs: unknown = call.args;
+    let validatedArgs: unknown = repairToolArgsObject(call.args);
     if (typeof toolDef?.inputSchema?.safeParse === "function") {
-      const check = toolDef.inputSchema.safeParse(call.args);
+      const check = toolDef.inputSchema.safeParse(validatedArgs);
       if (!check.success) {
         const issueMsg =
           check.error?.issues?.[0]?.message ||

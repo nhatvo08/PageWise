@@ -17,6 +17,7 @@ import { createFlashcard, listFlashcards, updateOrReviewFlashcard } from "@/feat
 import { nextWakeTime, reviewQueue } from "@/features/flashcards";
 import { draftKey, restoreExamDraft, type CourseExamSession } from "@/features/courses";
 import { normalizeLibraryText, uploadFiles } from "@/features/library";
+import { importLibraryUrl, importUrlSchema } from "@/features/library/server";
 
 const ai = vi.hoisted(() => ({ enabled: false, generate: vi.fn() }));
 vi.mock("@/lib/ai/provider-factory", async original => ({
@@ -131,6 +132,37 @@ it("includes the selected weak topic in the prompt and keeps the resulting quiz 
   expect(prompt).toContain(mcq.question);
   expect(prompt).not.toContain("Unrelated question");
   expect(result.questions[0].unitIndex).toBe(1);
+});
+
+it("keeps the selected video range in the quiz and passes provider configuration", async () => {
+  const lesson = await importLibraryUrl(importUrlSchema.parse({
+    url: "https://youtu.be/arj7oStGLkU", videoMode: "captions",
+    pastedText: "00:12 Introduction\n01:17.250 Selected part\n01:17.900 Next cue",
+  }));
+  ai.enabled = true;
+  ai.generate.mockResolvedValueOnce({ data: { questions: [{ ...mcq, unitIndex: 1 }] } });
+  const result = await generateQuiz(generateQuizSchema.parse({ documentId: lesson.id, scope: "unit", startUnit: 2 }));
+  const request = ai.generate.mock.calls[0][0];
+  expect(request.providerConfig).toMatchObject({ providerType: "openai" });
+  expect(request.prompt).toContain("[01:17.250] Selected part");
+    expect(request.prompt).toContain("Cite a real cue time");
+    expect(request.prompt).toContain('"type":"open"');
+    expect(request.prompt).toContain('"correctAnswer":"Concise reference answer"');
+  expect(request.prompt).toContain("[01:17.900] Next cue");
+  expect(result.questions[0]).toMatchObject({ unitIndex: 2, unitLabel: "01:17 – 01:22.900" });
+  expect(result.scopeLabel).toContain("01:17 – 01:22.900");
+});
+
+it("reports timeout and invalid AI output without saving an empty quiz", async () => {
+  ai.enabled = true;
+  const input = generateQuizSchema.parse({ documentId, scope: "unit" });
+  ai.generate.mockRejectedValueOnce(new DOMException("deadline", "TimeoutError"))
+    .mockRejectedValueOnce(new Error("AI structured generation timed out"))
+    .mockRejectedValueOnce(new Error("AI returned invalid structured output: private text"));
+  for (const status of [504, 504, 502]) {
+    await expect(generateQuiz(input)).rejects.toMatchObject({ status, message: expect.not.stringContaining("private text") });
+  }
+  expect(listQuizzes(documentId)).toHaveLength(0);
 });
 
 it("agrees across library, course, coach and queue at 0, 59 and 60 seconds, including a refetch", async () => {

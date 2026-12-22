@@ -7,6 +7,7 @@ import { AIChatPanel, type WorkspaceUiAction } from "@/features/chat";
 import type { StudioTab } from "@/contracts";
 import {
   STUDIO_TABS,
+  warmStudioTab,
   LazyNotesPanel,
   LazyFlashcardsPanel,
   LazyQuizPanel,
@@ -14,6 +15,7 @@ import {
   LazyStudyCoachPanel,
 } from "./tab-registry";
 import { useWorkspace } from "./workspace-store";
+import { studyVideoId } from "@/lib/adapters/youtube-url";
 
 export function StudioPane() {
   const { t, locale } = useApp();
@@ -208,6 +210,8 @@ export function StudioPane() {
               aria-label={t(tab.labelKey)}
               title={t(tab.labelKey)}
               aria-pressed={active}
+              onPointerEnter={() => warmStudioTab(tab.key)}
+              onFocus={() => warmStudioTab(tab.key)}
               onClick={() => setActiveTab(tab.key)}
               className="flex min-w-0 items-center justify-center gap-1 rounded-lg px-0.5 py-2 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer"
               style={{
@@ -279,9 +283,11 @@ export function StudioPane() {
             </button>
           </div>
         )}
-        {visitedTabs.has("chat") && (
+        {(activeTab === "chat" || visitedTabs.has("chat")) && (
           <div className={activeTab === "chat" ? "h-full" : "hidden"}>
             <AIChatPanel
+              videoStudy={!!studyVideoId(doc)}
+              hasTranscript={!doc.tags.includes("youtube-chapters")}
               documentId={doc.id}
               currentUnit={currentUnit}
               currentUnitLabel={currentUnitLabel}
@@ -305,7 +311,7 @@ export function StudioPane() {
             />
           </div>
         )}
-        {visitedTabs.has("notes") && (
+        {(activeTab === "notes" || visitedTabs.has("notes")) && (
           <div className={activeTab === "notes" ? "h-full" : "hidden"}>
             <LazyNotesPanel
               documentId={doc.id}
@@ -336,7 +342,7 @@ export function StudioPane() {
             />
           </div>
         )}
-        {visitedTabs.has("flashcards") && (
+        {(activeTab === "flashcards" || visitedTabs.has("flashcards")) && (
           <div className={activeTab === "flashcards" ? "h-full" : "hidden"}>
             <LazyFlashcardsPanel
               documentId={doc.id}
@@ -353,7 +359,7 @@ export function StudioPane() {
             />
           </div>
         )}
-        {visitedTabs.has("quiz") && (
+        {(activeTab === "quiz" || visitedTabs.has("quiz")) && (
           <div className={activeTab === "quiz" ? "h-full" : "hidden"}>
             <LazyQuizPanel
               documentId={doc.id}
@@ -369,7 +375,7 @@ export function StudioPane() {
             />
           </div>
         )}
-        {visitedTabs.has("mindmap") && (
+        {(activeTab === "mindmap" || visitedTabs.has("mindmap")) && (
           <div className={activeTab === "mindmap" ? "h-full" : "hidden"}>
             <LazyMindmapPanel
               documentId={doc.id}
@@ -385,7 +391,7 @@ export function StudioPane() {
             />
           </div>
         )}
-        {visitedTabs.has("coach") && (
+        {(activeTab === "coach" || visitedTabs.has("coach")) && (
           <div className={activeTab === "coach" ? "h-full" : "hidden"}>
             <LazyStudyCoachPanel
               documentId={doc.id}

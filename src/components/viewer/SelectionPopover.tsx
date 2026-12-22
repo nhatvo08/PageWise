@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences } from "@/features/settings";
 import {
   Sparkles,
   Languages,
@@ -9,6 +10,7 @@ import {
   Layers,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import type { QuickAiPopoverAction } from "@/features/settings";
 import type {
   HighlightColor,
   QuickAiAction,
@@ -25,17 +27,23 @@ const COLORS: { key: HighlightColor; swatch: string }[] = [
 
 interface SelectionPopoverProps {
   selection: TextSelectionInfo | null;
+  visibleActions?: Partial<Record<QuickAiPopoverAction, boolean>>;
   onHighlight: (color: HighlightColor, openNote: boolean) => void;
   onQuickAi: (action: QuickAiAction) => void;
 }
 
 export function SelectionPopover({
   selection,
+  visibleActions,
   onHighlight,
   onQuickAi,
 }: SelectionPopoverProps) {
   const { t } = useApp();
+  const { readerDefaultHighlightColor } = usePreferences().knowledgeWorkspaceSettings;
   if (!selection) return null;
+
+  const show = (action: QuickAiPopoverAction) =>
+    visibleActions?.[action] !== false;
 
   const viewportW = typeof window !== "undefined" ? window.innerWidth : 1024;
   const halfWidth = Math.min(240, Math.max(120, viewportW / 2 - 12));
@@ -74,7 +82,7 @@ export function SelectionPopover({
         ))}
         <button
           type="button"
-          onClick={() => onHighlight("yellow", true)}
+          onClick={() => onHighlight(readerDefaultHighlightColor, true)}
           className="ml-0.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
           style={{ color: "var(--text-primary)" }}
           title={t("actionNote")}
@@ -84,55 +92,65 @@ export function SelectionPopover({
       </div>
 
       {/* AI quick actions */}
-      <button
-        type="button"
-        onClick={() => onQuickAi("explain")}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer hover:opacity-85"
-        style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-      >
-        <Sparkles className="h-3.5 w-3.5" />
-        <span>{t("actionExplain")}</span>
-      </button>
+      {show("explain") && (
+        <button
+          type="button"
+          onClick={() => onQuickAi("explain")}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer hover:opacity-85"
+          style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{t("actionExplain")}</span>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => onQuickAi("summarize")}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
-        style={{ color: "var(--text-primary)" }}
-      >
-        <FileText className="h-3.5 w-3.5" />
-        <span>{t("actionSummarize")}</span>
-      </button>
+      {show("summarize") && (
+        <button
+          type="button"
+          onClick={() => onQuickAi("summarize")}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+          style={{ color: "var(--text-primary)" }}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span>{t("actionSummarize")}</span>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => onQuickAi("translate")}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
-        style={{ color: "var(--text-primary)" }}
-      >
-        <Languages className="h-3.5 w-3.5" />
-        <span>{t("actionTranslate")}</span>
-      </button>
+      {show("translate") && (
+        <button
+          type="button"
+          onClick={() => onQuickAi("translate")}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+          style={{ color: "var(--text-primary)" }}
+        >
+          <Languages className="h-3.5 w-3.5" />
+          <span>{t("actionTranslate")}</span>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => onQuickAi("ask")}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
-        style={{ color: "var(--text-primary)" }}
-      >
-        <MessageSquare className="h-3.5 w-3.5" />
-        <span>{t("actionAskAi")}</span>
-      </button>
+      {show("ask") && (
+        <button
+          type="button"
+          onClick={() => onQuickAi("ask")}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+          style={{ color: "var(--text-primary)" }}
+        >
+          <MessageSquare className="h-3.5 w-3.5" />
+          <span>{t("actionAskAi")}</span>
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => onQuickAi("flashcard")}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
-        style={{ color: "var(--text-primary)" }}
-      >
-        <Layers className="h-3.5 w-3.5" />
-        <span>{t("actionFlashcard")}</span>
-      </button>
+      {show("flashcard") && (
+        <button
+          type="button"
+          onClick={() => onQuickAi("flashcard")}
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+          style={{ color: "var(--text-primary)" }}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          <span>{t("actionFlashcard")}</span>
+        </button>
+      )}
     </div>
   );
 }

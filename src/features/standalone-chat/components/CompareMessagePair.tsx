@@ -12,15 +12,19 @@ import {
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
   AgenticTimeline,
+  hasTimelineParts,
+  TaskPlanCard,
   ChatActionCard,
   CodeExecutionBlock,
-  detectCanvasArtifactsInMarkdown,
+  GeneratedFileCard,
   WebSourcesBar,
   type CanvasArtifact,
   type ChatCodeExecutionPart,
+  type ChatGeneratedFilePart,
   type ChatMessageItem,
   type ChatSourcesPart,
 } from "@/features/chat";
+import { detectStudioArtifactsInMarkdown } from "@/features/artifacts";
 
 interface CompareMessagePairProps {
   activeMessageId: string;
@@ -34,6 +38,7 @@ interface CompareMessagePairProps {
   onToggleSpeak: (id: string, text: string) => void;
   onSelectWinner: (messageId: string) => void;
   onOpenArtifact?: (artifact: CanvasArtifact) => void;
+  onOpenGeneratedFile?: (part: ChatGeneratedFilePart) => void;
 }
 
 export const CompareMessagePair = React.memo(function CompareMessagePair({
@@ -48,6 +53,7 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
   onToggleSpeak,
   onSelectWinner,
   onOpenArtifact,
+  onOpenGeneratedFile,
 }: CompareMessagePairProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -57,19 +63,20 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
         const isSelected = item.id === activeMessageId;
         const slot = item.meta?.compareSlot ?? (idx === 0 ? "A" : "B");
         const parts = item.parts ?? [];
-        const hasTimelineParts = parts.some(
-          (p) =>
-            (p.type === "reasoning" && p.text.trim()) ||
-            p.type === "tool-invocation"
-        );
         const codeExecs = parts.filter(
           (p): p is ChatCodeExecutionPart => p.type === "code-execution"
         );
         const sources = parts.filter(
           (p): p is ChatSourcesPart => p.type === "sources"
         );
+        const generatedFiles = parts.filter(
+          (p): p is ChatGeneratedFilePart => p.type === "generated-file"
+        );
         const slotArtifacts = item.content
-          ? detectCanvasArtifactsInMarkdown(item.content, `art-${item.id}`)
+          ? detectStudioArtifactsInMarkdown(item.content, {
+              idPrefix: `${item.id}:art`,
+              allowUnclosed: streaming,
+            })
           : [];
 
         return (
@@ -143,7 +150,7 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
 
             {/* Body */}
             <div className="flex-1 text-sm space-y-2 min-w-0">
-              {hasTimelineParts && (
+              {hasTimelineParts(parts) && (
                 <AgenticTimeline
                   parts={parts}
                   isStreaming={streaming}
@@ -151,6 +158,14 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
                   locale={locale}
                 />
               )}
+              {parts.map((part) => part.type === "task-plan" && (
+                <TaskPlanCard key={part.id} part={part} />
+              ))}
+              {item.meta?.warnings?.map((warning) => (
+                <p key={warning} role="status" className="text-xs break-words text-[var(--text-secondary)]">
+                  {warning}
+                </p>
+              ))}
               {codeExecs.map((c) => (
                 <CodeExecutionBlock key={c.id} part={c} locale={locale} />
               ))}
@@ -180,8 +195,23 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
                     <button
                       key={art.id}
                       type="button"
-                      onClick={() => onOpenArtifact(art)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85"
+                      onClick={() =>
+                        onOpenArtifact({
+                          id: art.id,
+                          title: art.title,
+                          language:
+                            art.kind === "html" ||
+                            art.kind === "svg" ||
+                            art.kind === "mermaid" ||
+                            art.kind === "csv" ||
+                            art.kind === "json"
+                              ? art.kind
+                              : "code",
+                          codeLang: art.kind === "react" ? "react" : art.codeLang,
+                          code: art.code,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium cursor-pointer transition-colors hover:border-[var(--accent)]"
                       style={{
                         backgroundColor: "var(--bg-primary)",
                         borderColor: "var(--border-strong)",
@@ -192,11 +222,21 @@ export const CompareMessagePair = React.memo(function CompareMessagePair({
                         className="h-3 w-3 shrink-0"
                         style={{ color: "var(--accent)" }}
                       />
-                      <span className="truncate max-w-[150px]">{art.title}</span>
+                      <span className="truncate max-w-[170px]">{art.title}</span>
                     </button>
                   ))}
                 </div>
               )}
+
+              {generatedFiles.map((gf) => (
+                <GeneratedFileCard
+                  key={gf.id}
+                  part={gf}
+                  locale={locale}
+                  onOpenArtifact={onOpenArtifact}
+                  onOpenGeneratedFile={onOpenGeneratedFile}
+                />
+              ))}
 
               {parts.map((part) => part.type === "action-card" && (
                 <ChatActionCard

@@ -1,5 +1,6 @@
 import { workspaceScope } from "@/db/data-dir";
 import { ApiError } from "@/shared/api/route-handler";
+import { consumeChatEventStream } from "./stream-client";
 import type { ChatStreamEvent } from "./types";
 
 const FINISHED_RUN_TTL_MS = 30_000;
@@ -22,6 +23,8 @@ export interface ChatTurnLock {
   sessionId: string;
   kind: "single" | "compare";
   compareGroupId?: string;
+  compareSlots?: Set<"A" | "B">;
+  compareExpired?: boolean;
   pending: number;
   runIds: Set<string>;
   abortController: AbortController;
@@ -70,6 +73,8 @@ function getState(): RunManagerState {
 
 function maybeDeleteTurnLock(lock: ChatTurnLock): void {
   const state = getState();
+  // A fast failure in slot A must not discard the prepared question before B arrives.
+  if (lock.compareSlots?.size === 1 && !lock.compareExpired && !lock.abortController.signal.aborted) return;
   if (
     lock.pending <= 0 &&
     lock.runIds.size === 0 &&
@@ -113,49 +118,31 @@ export function bindSessionCompareTurn(
 ): void {
   lock.compareGroupId = compareGroupId;
   const timer = setTimeout(() => {
-    const state = getState();
-    if (
-      state.turnLocks.get(lock.sessionId) === lock &&
-      lock.pending <= 0 &&
-      lock.runIds.size === 0
-    ) {
-      state.turnLocks.delete(lock.sessionId);
-      for (const resolve of lock.idleWaiters) resolve();
-      lock.idleWaiters.clear();
-      try {
-        lock.onDispose?.();
-      } catch {
-        // ignore
-      }
-    }
+    lock.compareExpired = true;
+    maybeDeleteTurnLock(lock);
   }, 45_000);
   if (typeof timer.unref === "function") timer.unref();
 }
 
 export function cancelSessionTurn(lock: ChatTurnLock): void {
-  const state = getState();
-  if (
-    lock.pending <= 0 &&
-    lock.runIds.size === 0 &&
-    state.turnLocks.get(lock.sessionId) === lock
-  ) {
-    state.turnLocks.delete(lock.sessionId);
-    for (const resolve of lock.idleWaiters) resolve();
-    lock.idleWaiters.clear();
-    try {
-      lock.onDispose?.();
-    } catch {
-      // ignore
-    }
-  }
+  lock.compareSlots = undefined;
+  maybeDeleteTurnLock(lock);
 }
 
 export function reserveSessionTurn(
   sessionId: string,
-  compareGroupId?: string
+  compareGroupId?: string,
+  compareSlot?: "A" | "B"
 ): ChatTurnLock {
   const state = getState();
   const existing = state.turnLocks.get(sessionId);
+  if (compareSlot) {
+    if (!existing || existing.compareExpired || !compareGroupId || existing.compareGroupId !== compareGroupId ||
+        existing.abortController.signal.aborted || existing.compareSlots?.has(compareSlot)) {
+      throw new ApiError(409, "Comparison slot is unavailable or already requested.");
+    }
+    (existing.compareSlots ??= new Set()).add(compareSlot);
+  }
   if (existing) {
     if (compareGroupId && existing.compareGroupId === compareGroupId) {
       existing.pending += 1;
@@ -203,7 +190,26 @@ function scheduleCleanup(run: InternalActiveRun): void {
 }
 
 function emitToRun(run: InternalActiveRun, ev: ChatStreamEvent): void {
-  run.events.push(ev);
+  // Coalesce consecutive text-delta / reasoning-delta events for the same
+  // stepIndex inside the replay buffer so long streams do not leak memory and
+  // reconnecting clients receive an instant, compact replay.
+  const last = run.events[run.events.length - 1];
+  if (
+    last &&
+    ((last.type === "text-delta" &&
+      ev.type === "text-delta" &&
+      last.stepIndex === ev.stepIndex) ||
+      (last.type === "reasoning-delta" &&
+        ev.type === "reasoning-delta" &&
+        last.stepIndex === ev.stepIndex))
+  ) {
+    run.events[run.events.length - 1] = {
+      ...last,
+      text: last.text + ev.text,
+    };
+  } else {
+    run.events.push(ev);
+  }
   for (const listener of Array.from(run.listeners)) {
     try {
       listener(ev);
@@ -240,49 +246,12 @@ async function pumpRunResponse(
   run: InternalActiveRun,
   sourceResponse: Response
 ): Promise<void> {
-  const reader = sourceResponse.body?.getReader();
-  if (!reader) {
-    finalizeRun(run, run.abortController.signal.aborted ? "aborted" : "done");
-    return;
-  }
-
-  const decoder = new TextDecoder();
-  let buffer = "";
   let sawError = false;
-
   try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      let newlineIdx = buffer.indexOf("\n");
-      while (newlineIdx !== -1) {
-        const line = buffer.slice(0, newlineIdx).trim();
-        buffer = buffer.slice(newlineIdx + 1);
-        if (line) {
-          try {
-            const ev = JSON.parse(line) as ChatStreamEvent;
-            if (ev.type === "error") sawError = true;
-            emitToRun(run, ev);
-          } catch {
-            // ignore malformed line
-          }
-        }
-        newlineIdx = buffer.indexOf("\n");
-      }
-    }
-
-    const tail = buffer.trim();
-    if (tail) {
-      try {
-        const ev = JSON.parse(tail) as ChatStreamEvent;
-        if (ev.type === "error") sawError = true;
-        emitToRun(run, ev);
-      } catch {
-        // ignore
-      }
-    }
+    await consumeChatEventStream(sourceResponse, (ev) => {
+      if (ev.type === "error") sawError = true;
+      emitToRun(run, ev);
+    });
 
     const nextStatus = run.abortController.signal.aborted
       ? "aborted"
@@ -475,6 +444,7 @@ export function stopSessionChatRuns(sessionId: string): {
   if (lock) {
     if (lock.pending > 0 && stoppedCount === 0) stoppedCount += 1;
     lock.abortController.abort();
+    maybeDeleteTurnLock(lock);
   }
   return { stoppedCount };
 }

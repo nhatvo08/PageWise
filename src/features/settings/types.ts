@@ -26,6 +26,44 @@ import {
   type ChatSendKeyMode,
   type WorkspaceToolPermissions,
 } from "./chat-settings-types";
+import {
+  DEFAULT_QUICK_AI_SETTINGS,
+  parseQuickAiSettings,
+  type QuickAiSettings,
+} from "./quick-ai-settings";
+import {
+  getDefaultExperimentalFlags,
+  parseAiFallbackChain,
+  parseAiTaskRouting,
+  parseExperimentalFlags,
+  type AiTaskRoutingMap,
+  type ExperimentalFlagsMap,
+} from "./ai-routing-types";
+import {
+  parsePromptTemplateOverrides,
+  type PromptTemplateOverridesMap,
+} from "./prompt-template-types";
+import {
+  DEFAULT_FSRS_ADVANCED_SETTINGS,
+  DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS,
+  DEFAULT_RAG_SETTINGS,
+  parseFsrsAdvancedSettings,
+  parseKnowledgeWorkspaceSettings,
+  parseRagSettings,
+  type FsrsAdvancedSettings,
+  type KnowledgeWorkspaceSettings,
+  type RagSettings,
+} from "./domain-settings-types";
+import {
+  DEFAULT_APP_APPEARANCE_SETTINGS,
+  parseAppAppearanceSettings,
+  parseKeybindingsMap,
+  type AppAppearanceSettings,
+  type KeybindingsMap,
+} from "./appearance-keybindings-types";
+
+import type { FeatureValues } from "./feature-catalog";
+import { parseFeatureValues } from "./feature-values";
 
 export type ProviderProtocol =
   | "openai-compatible"
@@ -33,7 +71,8 @@ export type ProviderProtocol =
   | "google"
   | "anthropic";
 
-export type SettingsTabId = "ai" | "profile" | "study" | "appearance";
+/** Section ids are extensible. Existing URLs retain their short aliases. */
+export type SettingsTabId = string;
 
 export type SaveIndicatorState = "idle" | "saving" | "saved" | "error";
 
@@ -96,13 +135,13 @@ export interface DiscoveredModelOption {
 
 export const AI_SETTINGS_UPDATED_EVENT = "pw:ai-settings-updated";
 
-export function emitAiSettingsUpdated(): void {
+export function emitAiSettingsUpdated(patch?: Partial<AppSettingsValues>): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(AI_SETTINGS_UPDATED_EVENT));
+    window.dispatchEvent(new CustomEvent(AI_SETTINGS_UPDATED_EVENT, { detail: { patch } }));
   }
 }
 
-export interface AppSettingsValues {
+export interface AppSettingsValues extends FeatureValues {
   dailyGoalMinutes: number;
   learnerLevel: "beginner" | "intermediate" | "advanced";
   explanationStyle: "concise" | "balanced" | "academic";
@@ -135,9 +174,25 @@ export interface AppSettingsValues {
   chatCustomSlashCommands: ChatCustomSlashCommand[];
   chatDisabledSlashCommands: string[];
   chatAppearance: ChatAppearanceSettings;
+  quickAiSettings: QuickAiSettings;
+  aiTaskRouting: AiTaskRoutingMap;
+  aiFallbackChain: string[];
+  aiMaxRetries: number;
+  aiRequestTimeoutSec: number;
+  promptTemplateOverrides: PromptTemplateOverridesMap;
+  diagDebugPayloadLogging: boolean;
+  diagLogRetentionDays: number;
+  diagLogMaxEntries: number;
+  experimentalFlags: ExperimentalFlagsMap;
+  ragSettings: RagSettings;
+  fsrsAdvancedSettings: FsrsAdvancedSettings;
+  knowledgeWorkspaceSettings: KnowledgeWorkspaceSettings;
+  appAppearanceSettings: AppAppearanceSettings;
+  keybindingsMap: KeybindingsMap;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
+  ...parseFeatureValues({}),
   dailyGoalMinutes: 30,
   learnerLevel: "intermediate",
   explanationStyle: "balanced",
@@ -170,6 +225,25 @@ export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
   chatCustomSlashCommands: [],
   chatDisabledSlashCommands: [],
   chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
+  quickAiSettings: {
+    ...DEFAULT_QUICK_AI_SETTINGS,
+    actionMaxTokens: { ...DEFAULT_QUICK_AI_SETTINGS.actionMaxTokens },
+    visibleActions: { ...DEFAULT_QUICK_AI_SETTINGS.visibleActions },
+  },
+  aiTaskRouting: {},
+  aiFallbackChain: [],
+  aiMaxRetries: 1,
+  aiRequestTimeoutSec: 60,
+  promptTemplateOverrides: {},
+  diagDebugPayloadLogging: false,
+  diagLogRetentionDays: 7,
+  diagLogMaxEntries: 500,
+  experimentalFlags: getDefaultExperimentalFlags(),
+  ragSettings: { ...DEFAULT_RAG_SETTINGS },
+  fsrsAdvancedSettings: { ...DEFAULT_FSRS_ADVANCED_SETTINGS },
+  knowledgeWorkspaceSettings: { ...DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS },
+  appAppearanceSettings: { ...DEFAULT_APP_APPEARANCE_SETTINGS },
+  keybindingsMap: {},
 };
 
 function parseBoolSetting(
@@ -184,6 +258,7 @@ export function parseAppSettingsRecord(
   raw: Record<string, string>
 ): AppSettingsValues {
   return {
+    ...parseFeatureValues(raw),
     dailyGoalMinutes: Number(raw.dailyGoalMinutes) || 30,
     learnerLevel:
       (raw.learnerLevel as AppSettingsValues["learnerLevel"]) || "intermediate",
@@ -248,6 +323,40 @@ export function parseAppSettingsRecord(
       raw.chatDisabledSlashCommands
     ),
     chatAppearance: parseChatAppearance(raw.chatAppearance),
+    quickAiSettings: parseQuickAiSettings(raw.quickAiSettings),
+    aiTaskRouting: parseAiTaskRouting(raw.aiTaskRouting),
+    aiFallbackChain: parseAiFallbackChain(raw.aiFallbackChain),
+    aiMaxRetries:
+      raw.aiMaxRetries !== undefined && Number.isFinite(Number(raw.aiMaxRetries))
+        ? Math.max(0, Math.min(5, Math.trunc(Number(raw.aiMaxRetries))))
+        : 1,
+    aiRequestTimeoutSec:
+      raw.aiRequestTimeoutSec !== undefined &&
+      Number.isFinite(Number(raw.aiRequestTimeoutSec))
+        ? Math.max(10, Math.min(300, Math.trunc(Number(raw.aiRequestTimeoutSec))))
+        : 60,
+    promptTemplateOverrides: parsePromptTemplateOverrides(
+      raw.promptTemplateOverrides
+    ),
+    diagDebugPayloadLogging: parseBoolSetting(raw.diagDebugPayloadLogging, false),
+    diagLogRetentionDays:
+      raw.diagLogRetentionDays !== undefined &&
+      Number.isFinite(Number(raw.diagLogRetentionDays))
+        ? Math.max(1, Math.min(90, Math.trunc(Number(raw.diagLogRetentionDays))))
+        : 7,
+    diagLogMaxEntries:
+      raw.diagLogMaxEntries !== undefined &&
+      Number.isFinite(Number(raw.diagLogMaxEntries))
+        ? Math.max(50, Math.min(5000, Math.trunc(Number(raw.diagLogMaxEntries))))
+        : 500,
+    experimentalFlags: parseExperimentalFlags(raw.experimentalFlags),
+    ragSettings: parseRagSettings(raw.ragSettings),
+    fsrsAdvancedSettings: parseFsrsAdvancedSettings(raw.fsrsAdvancedSettings),
+    knowledgeWorkspaceSettings: parseKnowledgeWorkspaceSettings(
+      raw.knowledgeWorkspaceSettings
+    ),
+    appAppearanceSettings: parseAppAppearanceSettings(raw.appAppearanceSettings),
+    keybindingsMap: parseKeybindingsMap(raw.keybindingsMap),
   };
 }
 

@@ -17,16 +17,21 @@ import {
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
   AgenticTimeline,
+  hasTimelineParts,
+  TaskPlanCard,
   ChatActionCard,
   SaveReplyButton,
   CodeExecutionBlock,
-  detectCanvasArtifactsInMarkdown,
+  GeneratedFileCard,
   WebSourcesBar,
   type CanvasArtifact,
   type ChatActionCardPart,
+  type ChatAttachmentItem,
   type ChatCodeExecutionPart,
+  type ChatGeneratedFilePart,
   type ChatSourcesPart,
 } from "@/features/chat";
+import { detectStudioArtifactsInMarkdown } from "@/features/artifacts";
 import {
   DEFAULT_CHAT_APPEARANCE,
   getChatFontCssFamily,
@@ -53,6 +58,8 @@ interface StandaloneMessageListProps {
   onEditMessage: (messageId: string, nextText: string) => void;
   onSwitchBranch: (targetMessageId: string) => void;
   onOpenArtifact: (artifact: CanvasArtifact) => void;
+  onOpenGeneratedFile?: (part: ChatGeneratedFilePart) => void;
+  onOpenAttachment?: (att: ChatAttachmentItem) => void;
   onSaveMemory?: (content: string) => Promise<void>;
 }
 
@@ -71,6 +78,8 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
   onEditMessage,
   onSwitchBranch,
   onOpenArtifact,
+  onOpenGeneratedFile,
+  onOpenAttachment,
   onSaveMemory,
 }: StandaloneMessageListProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -141,20 +150,33 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                 {msg.attachments && msg.attachments.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {msg.attachments.map((att) => (
-                      <span
+                      <button
                         key={att.id}
-                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+                        type="button"
+                        onClick={() => onOpenAttachment?.(att)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                          onOpenAttachment
+                            ? "cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                            : "cursor-default"
+                        }`}
                         style={{
                           backgroundColor: "var(--bg-primary)",
                           borderColor: "var(--border-subtle)",
                           color: "var(--text-secondary)",
                         }}
+                        title={
+                          onOpenAttachment
+                            ? locale === "vi"
+                              ? `${att.name} — Bấm để mở trong Artifact Studio`
+                              : `${att.name} — Click to open in Artifact Studio`
+                            : att.name
+                        }
                       >
-                        <Paperclip className="h-3 w-3" />
-                        <span className="max-w-[160px] truncate">
+                        <Paperclip className="h-3 w-3 shrink-0" />
+                        <span className="max-w-[180px] truncate font-medium">
                           {att.name}
                         </span>
-                      </span>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -281,17 +303,13 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
               onToggleSpeak={onToggleSpeak}
               onSelectWinner={onSwitchBranch}
               onOpenArtifact={onOpenArtifact}
+              onOpenGeneratedFile={onOpenGeneratedFile}
             />
           );
         }
 
         // Standard Assistant Message
         const parts = msg.parts ?? [];
-        const hasTimelineParts = parts.some(
-          (p) =>
-            (p.type === "reasoning" && p.text.trim()) ||
-            p.type === "tool-invocation"
-        );
         const codeExecs = parts.filter(
           (p): p is ChatCodeExecutionPart => p.type === "code-execution"
         );
@@ -301,11 +319,16 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
         const actionCards = parts.filter(
           (p): p is ChatActionCardPart => p.type === "action-card"
         );
-        const canvasArtifacts = detectCanvasArtifactsInMarkdown(
-          msg.content,
-          `art-${msg.id}`
+        const generatedFiles = parts.filter(
+          (p): p is ChatGeneratedFilePart => p.type === "generated-file"
         );
         const isLast = idx === lastAssistantIdx;
+        const studioArtifacts = msg.content
+          ? detectStudioArtifactsInMarkdown(msg.content, {
+              idPrefix: `${msg.id}:art`,
+              allowUnclosed: streaming && isLast,
+            })
+          : [];
 
         return (
           <div
@@ -365,7 +388,7 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                   : ""
               } space-y-3 min-w-0`}
             >
-              {hasTimelineParts && (
+              {hasTimelineParts(parts) && (
                 <AgenticTimeline
                   parts={parts}
                   isStreaming={streaming && isLast}
@@ -374,6 +397,14 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                   defaultExpanded={appearance.expandThinkingByDefault}
                 />
               )}
+              {parts.map((part) => part.type === "task-plan" && (
+                <TaskPlanCard key={part.id} part={part} />
+              ))}
+              {msg.meta?.warnings?.map((warning) => (
+                <p key={warning} role="status" className="text-xs break-words text-[var(--text-secondary)]">
+                  {warning}
+                </p>
+              ))}
               {codeExecs.map((c) => (
                 <CodeExecutionBlock key={c.id} part={c} locale={locale} />
               ))}
@@ -403,39 +434,85 @@ export const StandaloneMessageList = React.memo(function StandaloneMessageList({
                 </div>
               ) : null}
 
-              {/* Clickable Artifact Launch Chips */}
-              {canvasArtifacts.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {canvasArtifacts.map((art) => (
+              {/* Claude-style Clickable Artifact Cards */}
+              {studioArtifacts.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5">
+                  {studioArtifacts.map((art) => (
                     <button
                       key={art.id}
                       type="button"
-                      onClick={() => onOpenArtifact(art)}
-                      className="inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-medium cursor-pointer transition-all hover:shadow-xs"
+                      onClick={() =>
+                        onOpenArtifact({
+                          id: art.id,
+                          title: art.title,
+                          language:
+                            art.kind === "html" ||
+                            art.kind === "svg" ||
+                            art.kind === "mermaid" ||
+                            art.kind === "csv" ||
+                            art.kind === "json"
+                              ? art.kind
+                              : "code",
+                          codeLang: art.kind === "react" ? "react" : art.codeLang,
+                          code: art.code,
+                        })
+                      }
+                      className="group flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] hover:shadow-xs"
                       style={{
                         backgroundColor: "var(--bg-elevated)",
                         borderColor: "var(--border-strong)",
                         color: "var(--text-primary)",
                       }}
                     >
-                      <Layers
-                        className="h-3.5 w-3.5"
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl shrink-0 transition-transform group-hover:scale-105"
+                          style={{
+                            backgroundColor: "var(--accent-soft)",
+                            color: "var(--accent)",
+                          }}
+                        >
+                          <Layers className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">
+                            {art.title}
+                          </div>
+                          <div
+                            className="text-[11px] flex items-center gap-1.5"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            <span className="font-mono uppercase">
+                              {art.kind === "react" ? "React" : art.codeLang}
+                            </span>
+                            <span>·</span>
+                            <span>
+                              {locale === "vi"
+                                ? "Bấm để mở Artifact"
+                                : "Click to open Artifact"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        className="h-4 w-4 shrink-0 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
                         style={{ color: "var(--accent)" }}
                       />
-                      <span>{art.title}</span>
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-mono uppercase"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {art.codeLang}
-                      </span>
                     </button>
                   ))}
                 </div>
               )}
+
+              {/* Clickable Generated Files -> Open directly in Artifact Studio */}
+              {generatedFiles.map((gf) => (
+                <GeneratedFileCard
+                  key={gf.id}
+                  part={gf}
+                  locale={locale}
+                  onOpenArtifact={onOpenArtifact}
+                  onOpenGeneratedFile={onOpenGeneratedFile}
+                />
+              ))}
 
               {sources.map((s, i) => (
                 <WebSourcesBar

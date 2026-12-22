@@ -7,6 +7,7 @@ import {
   reserveSessionTurn,
   stopSessionChatRuns,
   streamChatReply,
+  waitForChatSessionRunsToSettle,
 } from "@/features/chat/server";
 
 export const GET = withApiHandler(async (req: Request) => {
@@ -44,5 +45,7 @@ export const DELETE = withApiHandler(async (req: Request) => {
   if (!sessionId) {
     throw new ApiError(400, "sessionId is required");
   }
-  return NextResponse.json(stopSessionChatRuns(sessionId));
+  const result = stopSessionChatRuns(sessionId);
+  await waitForChatSessionRunsToSettle(sessionId);
+  return NextResponse.json(result);
 });

@@ -1,3 +1,4 @@
+import { parseFsrsAdvancedSettings, resolveSetting } from "@/features/settings/server";
 import fs from "fs";
 import path from "path";
 import { and, asc, desc, eq, inArray, like, ne, sql } from "drizzle-orm";
@@ -71,6 +72,7 @@ export function listFlashcards(opts: {
 
   const now = Date.now();
   const policy = getFsrsPolicyConfig();
+  const tuning = parseFsrsAdvancedSettings(resolveSetting("fsrsAdvancedSettings").value);
   // Daily limits are per learner, not per document. Counting only the current
   // document would let the learner overshoot the cap by switching documents.
   const progress = getDailyReviewProgress({ nowMs: now });
@@ -102,7 +104,7 @@ export function listFlashcards(opts: {
       isBuried,
       isSuspended,
       isLeech,
-      nextIntervals: previewNextIntervals(r),
+      nextIntervals: previewNextIntervals(r, undefined, tuning),
     };
   });
 
@@ -187,6 +189,7 @@ export function updateOrReviewFlashcard(
   }
 
   const policy = getFsrsPolicyConfig();
+  const tuning = parseFsrsAdvancedSettings(resolveSetting("fsrsAdvancedSettings").value);
 
   // Handle single-card unbury
   if (parsed.action === "unbury") {
@@ -207,7 +210,7 @@ export function updateOrReviewFlashcard(
             isBuried: false,
             isSuspended: unburied.isSuspended === 1,
             isLeech: unburied.isLeech === 1,
-            nextIntervals: previewNextIntervals(unburied),
+            nextIntervals: previewNextIntervals(unburied, undefined, tuning),
           }
         : null,
     };
@@ -249,7 +252,7 @@ export function updateOrReviewFlashcard(
       );
     }
 
-    let snapshot: (StoredFlashcardFsrs & { isLeech?: boolean }) | null = null;
+    let snapshot: (StoredFlashcardFsrs & { isLeech?: boolean; autoSuspended?: boolean }) | null = null;
     try {
       snapshot = JSON.parse(latestReview.previousStateJson) as StoredFlashcardFsrs & {
         isLeech?: boolean;
@@ -289,6 +292,7 @@ export function updateOrReviewFlashcard(
           dueAt: snapshot.dueAt,
           lastReviewAt: snapshot.lastReviewAt,
           isLeech: snapshot.isLeech ? 1 : 0,
+          ...(snapshot.autoSuspended ? { isSuspended: 0 } : {}),
         })
         .where(eq(schema.flashcards.id, id))
         .run();
@@ -345,7 +349,7 @@ export function updateOrReviewFlashcard(
             ),
             isSuspended: restored.isSuspended === 1,
             isLeech: restored.isLeech === 1,
-            nextIntervals: previewNextIntervals(restored),
+            nextIntervals: previewNextIntervals(restored, undefined, tuning),
           }
         : null,
       buriedSiblingIds,
@@ -394,13 +398,14 @@ export function updateOrReviewFlashcard(
       lastReviewAt: existing.lastReviewAt,
     };
     const now = new Date();
-    const nextFsrs = scheduleFlashcardReview(previousState, parsed.rating, now);
+    const nextFsrs = scheduleFlashcardReview(previousState, parsed.rating, now, tuning);
     Object.assign(updates, nextFsrs);
     if (
       nextFsrs.lapses > existing.lapses &&
       nextFsrs.lapses >= policy.leechThreshold
     ) {
       updates.isLeech = 1;
+      if (tuning.leechAction === "suspend") updates.isSuspended = 1;
     }
     reviewId = createId("frev");
 
@@ -430,6 +435,7 @@ export function updateOrReviewFlashcard(
           previousStateJson: JSON.stringify({
             ...previousState!,
             isLeech: existing.isLeech === 1,
+            autoSuspended: existing.isSuspended === 0 && updates.isSuspended === 1 && parsed.isSuspended === undefined,
           }),
         })
         .run();
@@ -483,7 +489,7 @@ export function updateOrReviewFlashcard(
           isBuried: Boolean(updated.buriedUntil && updated.buriedUntil > nowMs),
           isSuspended: updated.isSuspended === 1,
           isLeech: updated.isLeech === 1,
-          nextIntervals: previewNextIntervals(updated),
+          nextIntervals: previewNextIntervals(updated, undefined, tuning),
         }
       : null,
     reviewId,

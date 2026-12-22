@@ -1,4 +1,5 @@
 import { safeJsonParse } from "@/lib/utils";
+import { hasReplyContent } from "./message-parts";
 import type { ChatCitation, ChatMessagePart } from "./schemas";
 
 export const DEFAULT_CHAT_SESSION_TITLES = new Set([
@@ -12,14 +13,12 @@ const MAX_HEADER_CITATIONS_BYTES = 1800;
 
 /**
  * Checks whether an assistant message row contains anything user-visible
- * (non-empty text, an action card, or a code execution result).
+ * including file-only replies and pending approvals.
  * Shared by reader chat and standalone chat.
  */
 export function hasVisibleAssistantResult(content: string, partsJson: string): boolean {
   if (content.trim()) return true;
-  return safeJsonParse<ChatMessagePart[]>(partsJson, []).some(
-    (part) => part.type === "action-card" || part.type === "code-execution"
-  );
+  return hasReplyContent(content, safeJsonParse<ChatMessagePart[]>(partsJson, []));
 }
 
 /**

@@ -6,8 +6,9 @@ import {
   verifyBasicAuth,
   verifyClipperToken,
 } from "@/lib/security/request-guard";
+import { MAX_REQUEST_BODY_BYTES } from "@/lib/security/body-limits";
 
-const MAX_API_BODY_BYTES = 64 * 1024 * 1024;
+const MAX_API_BODY_BYTES = MAX_REQUEST_BODY_BYTES;
 
 function unauthorizedResponse(): NextResponse {
   return new NextResponse("Authentication required", {
@@ -25,7 +26,7 @@ export function middleware(req: NextRequest) {
   const clipperToken = process.env.PAGEWISE_CLIPPER_TOKEN || "";
 
   // Basic Auth is optional locally and recommended when exposing PageWise to a
-  // LAN or Docker. Preflight requests never carry credentials and are harmless.
+  // LAN. Preflight requests never carry credentials and are harmless.
   if (req.method !== "OPTIONS") {
     const auth = getBasicAuthConfig();
     if (auth.mode === "misconfigured") {
@@ -90,7 +91,13 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-pw-pathname", pathname);
+  return NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    },
+  });
 }
 
 export const config = {

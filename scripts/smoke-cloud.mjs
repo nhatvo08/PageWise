@@ -29,9 +29,7 @@ async function stop() {
 }
 
 async function start() {
-  const args = process.env.PAGEWISE_SMOKE_STANDALONE
-    ? [".next/standalone/server.js"]
-    : ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)];
+  const args = ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)];
   app = run(args);
   for (let i = 0; i < 60; i++) {
     await sleep(250);
@@ -65,7 +63,7 @@ try {
   Object.assign(process.env, {
     PAGEWISE_DATABASE_URL: "postgresql://postgres@" + server.getServerConn() + "/postgres",
     PAGEWISE_SECRET: randomBytes(32).toString("hex"),
-    PAGEWISE_DATA_DIR: dir, PAGEWISE_REGISTRATION: "open",
+    PAGEWISE_DATA_DIR: dir, PAGEWISE_COOKIE_SECURE: "1", PAGEWISE_REGISTRATION: "open",
     HOSTNAME: "127.0.0.1", PORT: String(port), NEXT_TELEMETRY_DISABLED: "1",
   });
   for (let i = 0; i < 2; i++) {

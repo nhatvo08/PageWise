@@ -1,5 +1,10 @@
 import type { ReasoningEffortOption } from "@/lib/ai/provider-options";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
+import type {
+  ContextBudgetSnapshot,
+  PendingApprovalItem,
+  SubAgentProgressEvent,
+} from "@/core";
 import type { NoteAction, NoteActionResult } from "./note-actions";
 import type { HighlightColor, TutorMode } from "@/contracts";
 
@@ -11,6 +16,8 @@ export interface ChatRuntimeOptions {
   followPage?: boolean;
   autoPageVision?: boolean;
   autoApproveSafeWrites?: boolean;
+  alwaysAllowTools?: string[];
+  deniedTools?: string[];
   reasoningEffort?: ReasoningEffortOption;
   thinkingBudget?: number | null;
   temperature?: number | null;
@@ -62,6 +69,42 @@ export interface ChatAttachmentItem {
   size: number;
   url: string;
   kind: "image" | "pdf" | "audio" | "document";
+}
+
+export type WorkspaceFileKind =
+  | "image"
+  | "pdf"
+  | "audio"
+  | "spreadsheet"
+  | "presentation"
+  | "ebook"
+  | "document"
+  | "code"
+  | "data";
+
+export interface WorkspaceFileMetadata {
+  language?: string;
+  lineCount?: number;
+  pageCount?: number;
+  slideCount?: number;
+  sheetNames?: string[];
+  rowCount?: number;
+  charCount?: number;
+}
+
+export interface ChatWorkspaceFileItem {
+  id: string;
+  sessionId: string | null;
+  projectId: string | null;
+  scope: "session" | "project";
+  relativePath: string;
+  originalName: string;
+  mediaType: string;
+  kind: WorkspaceFileKind;
+  size: number;
+  metadata: WorkspaceFileMetadata;
+  url: string;
+  createdAt: number;
 }
 
 export interface ChatWebSource {
@@ -238,13 +281,61 @@ export interface ChatSourcesPart {
   stepIndex?: number;
 }
 
+export interface ChatGeneratedFilePart {
+  type: "generated-file";
+  id: string;
+  fileName: string;
+  storedFileName: string;
+  mediaType: string;
+  size: number;
+  url: string;
+  previewContent?: string;
+  language?: string;
+  stepIndex?: number;
+}
+
+export interface ChatTaskPlanStep {
+  title: string;
+  status: "pending" | "in_progress" | "done";
+}
+
+export interface ChatTaskPlanPart {
+  type: "task-plan";
+  id: string;
+  title: string;
+  steps: ChatTaskPlanStep[];
+  stepIndex?: number;
+}
+
+export interface ChatApprovalPromptPart {
+  type: "approval-prompt";
+  id: string;
+  runId: string;
+  approval: PendingApprovalItem;
+  status: "pending" | "approved" | "rejected";
+  stepIndex?: number;
+}
+
+export interface ChatSubAgentPart {
+  type: "subagent";
+  id: string;
+  role: string;
+  status: "running" | "done" | "error";
+  summary?: string;
+  stepIndex?: number;
+}
+
 export type ChatMessagePart =
   | ChatReasoningPart
   | ChatTextPart
   | ChatToolInvocationPart
   | ChatCodeExecutionPart
   | ChatSourcesPart
-  | ChatActionCardPart;
+  | ChatActionCardPart
+  | ChatGeneratedFilePart
+  | ChatTaskPlanPart
+  | ChatApprovalPromptPart
+  | ChatSubAgentPart;
 
 export type WorkspaceUiAction =
   | {
@@ -284,6 +375,8 @@ export interface ChatMessageMeta {
   warnings?: string[];
   /** Note created from this assistant reply via the "Save to note" button. */
   savedNoteId?: string;
+  /** Real token-budget snapshot computed by the Agent Harness Context Engine. */
+  contextBudget?: ContextBudgetSnapshot;
 }
 
 export interface ChatCitation {
@@ -366,6 +459,14 @@ export type ChatStreamEvent =
       part: ChatCodeExecutionPart;
     }
   | {
+      type: "generated-file";
+      part: ChatGeneratedFilePart;
+    }
+  | {
+      type: "task-plan";
+      part: ChatTaskPlanPart;
+    }
+  | {
       type: "source";
       source: ChatWebSource;
     }
@@ -386,6 +487,19 @@ export type ChatStreamEvent =
   | {
       type: "citations";
       citations: ChatCitation[];
+    }
+  | {
+      type: "approval-required";
+      runId: string;
+      approval: PendingApprovalItem;
+    }
+  | {
+      type: "subagent-progress";
+      event: SubAgentProgressEvent;
+    }
+  | {
+      type: "context-budget";
+      budget: ContextBudgetSnapshot;
     }
   | {
       type: "warning";

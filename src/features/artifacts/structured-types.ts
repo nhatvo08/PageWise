@@ -1,0 +1,227 @@
+import { sceneSchema, type Scene } from "./scene";
+import { z } from "zod";
+import { sheetOptions, type CellStyle } from "./sheet-tools";
+import { parseCsvRows } from "./parser";
+
+export type SpreadsheetCellValue = string | number | boolean | null;
+
+export interface SpreadsheetSheetData {
+  name: string;
+  rows: SpreadsheetCellValue[][];
+  styles?: Record<string, CellStyle>;
+  widths?: Record<string, number>;
+  freeze?: boolean;
+}
+
+export interface SpreadsheetWorkbookData {
+  sheets: SpreadsheetSheetData[];
+}
+
+export type SlideThemeId = "corporate" | "academic" | "light" | "dark";
+export type SlideLayoutId = "title" | "content" | "two_column";
+
+export interface SlideItemData {
+  title: string;
+  subtitle?: string;
+  bullets?: string[];
+  body?: string;
+  notes?: string;
+  layout?: SlideLayoutId;
+  scene?: Scene;
+}
+
+export interface SlideDeckData {
+  theme: SlideThemeId;
+  slides: SlideItemData[];
+}
+
+export interface ZipEntryPreview {
+  path: string;
+  size: number;
+  isText: boolean;
+  content?: string;
+}
+
+export interface ZipArchiveData {
+  entries: ZipEntryPreview[];
+}
+
+export interface IcsEventData {
+  summary: string;
+  start: string;
+  end?: string;
+  location?: string;
+  description?: string;
+  timezone?: string;
+}
+
+export function parseWorkbookFromCode(
+  code: string,
+  kind: "xlsx" | "csv",
+  fallbackSheetName = "Sheet1",
+  delimiter = ","
+): SpreadsheetWorkbookData {
+  if (kind === "csv") {
+    const rows = parseCsvRows(code, Infinity, delimiter, true);
+    return {
+      sheets: [{ name: fallbackSheetName, rows: rows.length > 0 ? rows : [[""]] }],
+    };
+  }
+  try {
+    const parsed = JSON.parse(code) as Partial<SpreadsheetWorkbookData>;
+    if (Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+      return {
+        sheets: parsed.sheets.map((s, idx) => ({
+          ...sheetOptions.safeParse(s).data,
+          name: String(s?.name || `Sheet${idx + 1}`).slice(0, 31),
+          rows: Array.isArray(s?.rows) && s.rows.length > 0
+            ? s.rows.map((r) =>
+                Array.isArray(r) ? r.map((c) => (c === undefined ? "" : c)) : []
+              )
+            : [[""]],
+        })),
+      };
+    }
+  } catch {
+    // Fall back to CSV parsing if legacy previewContent was plain text
+  }
+  const rows = parseCsvRows(code, Infinity, ",", true);
+  return {
+    sheets: [{ name: fallbackSheetName, rows: rows.length > 0 ? rows : [[""]] }],
+  };
+}
+
+export function serializeSheetToCsv(rows: SpreadsheetCellValue[][], delimiter = ","): string {
+  return rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const str = cell === null || cell === undefined ? "" : String(cell);
+          if (str === "" && row.length === 1) return '""';
+          if (str.includes(delimiter) || /["\r\n]/.test(str)) {
+            return `"${str.replace(/"/g, '""')}"`;
+          }
+          return str;
+        })
+        .join(delimiter)
+    )
+    .join("\n");
+}
+
+export function parseSlideDeckFromCode(code: string): SlideDeckData {
+  try {
+    const parsed = JSON.parse(code) as Partial<SlideDeckData>;
+    if (Array.isArray(parsed.slides) && parsed.slides.length > 0) {
+      const theme: SlideThemeId =
+        parsed.theme === "academic" ||
+        parsed.theme === "light" ||
+        parsed.theme === "dark"
+          ? parsed.theme
+          : "corporate";
+      return {
+        theme,
+        slides: parsed.slides.map((s, i) => ({
+          scene: sceneSchema.safeParse(s?.scene).data,
+          title: String(s?.title ?? `Slide ${i + 1}`),
+          subtitle: s?.subtitle ? String(s.subtitle) : undefined,
+          bullets: Array.isArray(s?.bullets)
+            ? s.bullets.map((b) => String(b))
+            : undefined,
+          body: s?.body ? String(s.body) : undefined,
+          notes: s?.notes ? String(s.notes) : undefined,
+          layout:
+            s?.layout === "title" || s?.layout === "two_column"
+              ? s.layout
+              : "content",
+        })),
+      };
+    }
+  } catch {
+    // Fallback: parse markdown slides separated by ---
+  }
+  const blocks = code
+    .split(/\n---+\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  if (blocks.length === 0) {
+    return { theme: "corporate", slides: [{ title: "Slide 1", bullets: [] }] };
+  }
+  const slides: SlideItemData[] = blocks.map((block, idx) => {
+    const lines = block.split(/\r?\n/);
+    let title = `Slide ${idx + 1}`;
+    const bullets: string[] = [];
+    const bodyLines: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (/^#{1,3}\s+/.test(trimmed) && title === `Slide ${idx + 1}`) {
+        title = trimmed.replace(/^#{1,3}\s+/, "");
+      } else if (/^[-*•]\s+/.test(trimmed)) {
+        bullets.push(trimmed.replace(/^[-*•]\s+/, ""));
+      } else {
+        bodyLines.push(trimmed);
+      }
+    }
+    return {
+      title,
+      bullets: bullets.length > 0 ? bullets : undefined,
+      body: bodyLines.length > 0 ? bodyLines.join("\n") : undefined,
+      layout: idx === 0 ? "title" : "content",
+    };
+  });
+  return { theme: "corporate", slides };
+}
+
+export function parseZipArchiveFromCode(code: string): ZipArchiveData {
+  try {
+    const parsed = JSON.parse(code) as Partial<ZipArchiveData>;
+    if (Array.isArray(parsed.entries)) {
+      return {
+        entries: parsed.entries.map((e) => ({
+          path: String(e?.path || ""),
+          size: Number(e?.size || 0),
+          isText: Boolean(e?.isText),
+          content: typeof e?.content === "string" ? e.content : undefined,
+        })),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { entries: [] };
+}
+
+export function parseIcsEvents(icsText: string): IcsEventData[] {
+  const events: IcsEventData[] = [];
+  const blocks = icsText.replace(/\r?\n[ \t]/g, "").split(/^BEGIN:VEVENT\s*$/im).slice(1);
+  for (const raw of blocks) {
+    const body = raw.split(/^(?:BEGIN:VALARM|END:VEVENT)/im)[0] || "";
+    const getField = (name: string): string | undefined => {
+      const re = new RegExp(`^${name}(?:;[^:]*)?:(.*)$`, "im");
+      const m = re.exec(body);
+      return m?.[1]
+        ?.replace(/\\([nN,;\\])/g, (_, escaped) => escaped.toLowerCase() === "n" ? "\n" : escaped);
+    };
+    const summary = getField("SUMMARY");
+    const start = getField("DTSTART");
+    if (summary === undefined && start === undefined) continue;
+    events.push({
+      summary: summary ?? "",
+      start: start || "",
+      end: getField("DTEND"),
+      location: getField("LOCATION"),
+      description: getField("DESCRIPTION"),
+      timezone: /^DTSTART;[^:\r\n]*TZID=([^;:\r\n]+)/im.exec(body)?.[1],
+    });
+  }
+  return events;
+}
+
+export const artifactExportRequestSchema = z.object({
+  format: z.enum(["xlsx", "docx", "pptx", "pdf", "ics", "csv"]),
+  title: z.string().min(1).max(180),
+  fileName: z.string().min(1).max(180).optional(),
+  content: z.string().max(1_000_000),
+});
+
+export type ArtifactExportRequest = z.infer<typeof artifactExportRequestSchema>;

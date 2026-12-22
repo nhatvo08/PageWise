@@ -116,7 +116,7 @@ export function TopNav() {
           <div className="flex items-center gap-5 min-w-0">
             <Link
               href="/"
-              className="group flex shrink-0 items-center gap-2.5 focus:outline-none"
+              className="group flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               <div
                 className="flex h-8 w-8 items-center justify-center rounded-xl shadow-xs transition-transform duration-150 group-hover:scale-[1.04]"
@@ -154,17 +154,10 @@ export function TopNav() {
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-all duration-150 whitespace-nowrap",
-                      !active && "hover:opacity-85"
+                      active
+                        ? "bg-bg-elevated text-accent shadow-xs ring-1 ring-border-subtle"
+                        : "text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary"
                     )}
-                    style={{
-                      backgroundColor: active
-                        ? "var(--bg-elevated)"
-                        : "transparent",
-                      color: active ? "var(--accent)" : "var(--text-secondary)",
-                      boxShadow: active
-                        ? "0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--border-subtle)"
-                        : "none",
-                    }}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{t(item.labelKey)}</span>
@@ -367,8 +360,7 @@ export function TopNav() {
                           href={action.href}
                           role="menuitem"
                           onClick={() => setCreateOpen(false)}
-                          className="flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:opacity-90"
-                          style={{ color: "var(--text-primary)" }}
+                          className="flex items-start gap-3 rounded-xl p-2.5 text-text-primary transition-colors hover:bg-bg-hover"
                         >
                           <div
                             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"

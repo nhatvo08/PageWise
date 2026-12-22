@@ -17,6 +17,7 @@ import {
 } from "@/shared/reader-prefs";
 import type { VisionCaptureRequest } from "@/features/vision";
 import { SelectionPopover } from "./SelectionPopover";
+import { useQuickAiSettings } from "./useQuickAiSettings";
 import { UnitPicker } from "./UnitPicker";
 import { BookmarkButton } from "./BookmarkButton";
 import {
@@ -31,6 +32,7 @@ import {
 import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { NavigationHistoryEntry } from "./useNavigationHistory";
 import { captureSelectionLocator } from "./highlight-locator";
+import { studyVideoId } from "@/lib/adapters/youtube-url";
 import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
 import type {
@@ -59,6 +61,10 @@ const PdfViewer = dynamic(
 );
 const MarkdownViewer = dynamic(
   () => import("./MarkdownViewer").then((m) => m.MarkdownViewer),
+  { ssr: false, loading: ViewerLoading }
+);
+const YouTubeViewer = dynamic(
+  () => import("./VideoStudyViewer").then(m => m.YouTubeViewer),
   { ssr: false, loading: ViewerLoading }
 );
 const HtmlSectionViewer = dynamic(
@@ -122,6 +128,16 @@ interface DocumentViewerProps {
   onQuickNoteForUnit?: (unitIndex: number) => void;
   onQuizUnit?: (unitIndex: number) => void;
   onAnalyzeImage?: (capture: VisionCaptureRequest) => void;
+  onAskTutor?: (
+    prompt: string,
+    unitIndex: number,
+    overrideScope?: "unit" | "book"
+  ) => void;
+  onCreateFlashcardFromText?: (
+    front: string,
+    back: string,
+    unitIndex: number
+  ) => void;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -153,6 +169,7 @@ function SelectionController({
   onQuickAiAction: DocumentViewerProps["onQuickAiAction"];
 }) {
   const [selection, setSelection] = useState<TextSelectionInfo | null>(null);
+  const quickAiSettings = useQuickAiSettings();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -212,7 +229,7 @@ function SelectionController({
       const locator = captureSelectionLocator(range, unitEl, text);
 
       setSelection({
-        text: text.slice(0, 3000),
+        text: text.slice(0, quickAiSettings.maxSelectedChars),
         unitIndex,
         unitLabel,
         rect: {
@@ -237,11 +254,19 @@ function SelectionController({
       container.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("mousedown", handleMouseDown);
     };
-  }, [containerRef, currentUnitRef, fileType, units, locale]);
+  }, [
+    containerRef,
+    currentUnitRef,
+    fileType,
+    units,
+    locale,
+    quickAiSettings.maxSelectedChars,
+  ]);
 
   return (
     <SelectionPopover
       selection={selection}
+      visibleActions={quickAiSettings.visibleActions}
       onHighlight={(color, openNote) => {
         if (!selection) return;
         onCreateHighlight(selection, color, openNote);
@@ -287,8 +312,11 @@ export const DocumentViewer = React.memo(function DocumentViewer({
   onQuickNoteForUnit,
   onQuizUnit,
   onAnalyzeImage,
+  onAskTutor,
+  onCreateFlashcardFromText,
 }: DocumentViewerProps) {
   const { t, locale, typography, setTypography } = useApp();
+  const videoId = studyVideoId(doc);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const contentPaneRef = useRef<HTMLDivElement | null>(null);
   const currentUnitRef = useRef<number>(currentUnit);
@@ -449,18 +477,24 @@ export const DocumentViewer = React.memo(function DocumentViewer({
     findOpen && searchState.mode === "exact" ? searchState.query : "";
   const activeSearchTarget =
     findOpen && searchState.mode === "exact" ? searchState.activeMatch : null;
+  const markdownProps = {
+    documentId: doc.id, documentTitle: doc.title, sections: doc.sections,
+    initialUnit: currentUnit, currentUnit, highlights, activeHighlightId,
+    searchQuery: exactSearchQuery, activeSearchTarget, noteCounts, navigationRequest,
+    onUnitChange, onQuickNoteForUnit, onInspectHighlight, onAskTutor,
+  };
 
   return (
     <div
       ref={rootRef}
-      className="relative flex h-full flex-col overflow-hidden"
+      className={`relative flex h-full flex-col overflow-hidden ${videoId ? "@container/videoReader" : ""}`}
       style={{
         backgroundColor: "var(--bg-primary)",
       }}
     >
       {/* Reader Sub-Header */}
       <div
-        className="flex items-center justify-between gap-2 border-b px-3 py-1.5 shrink-0"
+        className="flex items-center justify-between gap-2 border-b px-3 py-1.5 shrink-0 @max-[22.5rem]/videoReader:flex-wrap @max-[28rem]/videoReader:px-1.5"
         style={{
           backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-subtle)",
@@ -470,6 +504,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
           <button
             type="button"
             onClick={handleToggleDrawer}
+            aria-label={t("toc")}
             className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
             style={{
               backgroundColor: drawerOpen
@@ -480,7 +515,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
             }}
           >
             <List className="h-3.5 w-3.5" />
-            <span>{t("toc")}</span>
+            <span className="@max-[32rem]/videoReader:hidden">{t("toc")}</span>
           </button>
 
           {/* Back / Forward Navigation History */}
@@ -547,11 +582,11 @@ export const DocumentViewer = React.memo(function DocumentViewer({
             title={`${t("findInDoc")} (Ctrl+F)`}
           >
             <Search className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{t("findInDoc")}</span>
+            <span className="hidden sm:inline @max-[32rem]/videoReader:hidden">{t("findInDoc")}</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 @max-[22.5rem]/videoReader:ml-auto @max-[22.5rem]/videoReader:max-w-full">
           <UnitPicker
             units={units}
             value={currentUnit}
@@ -738,22 +773,21 @@ export const DocumentViewer = React.memo(function DocumentViewer({
               onInspectHighlight={onInspectHighlight}
               onRegisterPageCapture={onRegisterPageCapture}
             />
+          ) : videoId ? (
+            <YouTubeViewer
+              key={doc.id}
+              {...markdownProps}
+              videoId={videoId}
+              tags={doc.tags}
+              onCreateFlashcard={onCreateFlashcardFromText}
+              onQuizUnit={onQuizUnit}
+            />
           ) : doc.fileType === "md" || doc.fileType === "txt" ? (
             <MarkdownViewer
-              documentId={doc.id}
-              sections={doc.sections}
-              initialUnit={currentUnit}
-              currentUnit={currentUnit}
+              {...markdownProps}
               isPlainText={doc.fileType === "txt"}
-              highlights={highlights}
-              activeHighlightId={activeHighlightId}
-              searchQuery={exactSearchQuery}
-              activeSearchTarget={activeSearchTarget}
-              noteCounts={noteCounts}
-              navigationRequest={navigationRequest}
-              onUnitChange={onUnitChange}
-              onQuickNoteForUnit={onQuickNoteForUnit}
-              onInspectHighlight={onInspectHighlight}
+              onNavigateUnit={(unitIndex) => onNavigate(unitIndex)}
+              onCreateFlashcard={onCreateFlashcardFromText}
             />
           ) : doc.fileType === "pptx" ? (
             <PptxViewer
@@ -774,6 +808,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
           ) : (
             <HtmlSectionViewer
               documentId={doc.id}
+              documentTitle={doc.title}
               sections={doc.sections}
               initialUnit={currentUnit}
               currentUnit={currentUnit}
@@ -787,6 +822,9 @@ export const DocumentViewer = React.memo(function DocumentViewer({
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
               onInspectHighlight={onInspectHighlight}
+              onNavigateUnit={(unitIndex) => onNavigate(unitIndex)}
+              onAskTutor={onAskTutor}
+              onCreateFlashcard={onCreateFlashcardFromText}
             />
           )}
         </div>

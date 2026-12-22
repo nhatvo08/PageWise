@@ -59,6 +59,20 @@ const TOOL_LABELS_VI: Record<string, string> = {
   propose_update_learner_profile: "Soạn đề xuất cập nhật hồ sơ học tập",
   propose_create_course_studio_item: "Soạn đề xuất lưu vào Course Studio",
   fetch_web_url: "Truy cập & đọc trang web",
+  list_workspace_files: "Liệt kê tệp trong Workspace",
+  read_workspace_file: "Đọc tệp trong Workspace",
+  search_workspace_files: "Tìm kiếm trong thư mục Workspace",
+  inspect_spreadsheet: "Phân tích bảng tính",
+  create_artifact_file: "Tạo tệp kết quả tải về",
+  run_workspace_js: "Chạy mã JS trên Workspace",
+  remember_user_fact: "Lưu vào bộ nhớ dài hạn",
+  search_user_memory: "Tra cứu bộ nhớ dài hạn",
+  fetch_multiple_urls: "Đọc song song nhiều trang web",
+  update_task_plan: "Cập nhật kế hoạch thực hiện",
+  load_skill: "Nạp kỹ năng chuyên môn (Skill)",
+  read_skill_reference: "Đọc tài liệu tham chiếu của Skill",
+  read_tool_output: "Đọc thêm kết quả công cụ đã lưu tạm",
+  delegate_subagent: "Giao việc cho Sub-agent nghiên cứu",
   google_search: "Tìm kiếm Google",
   web_search: "Tìm kiếm Web",
   url_context: "Đọc ngữ cảnh URL",
@@ -120,6 +134,20 @@ const TOOL_LABELS_EN: Record<string, string> = {
   propose_create_bookmark: "Drafting bookmark",
   propose_create_highlight_note: "Drafting highlight",
   fetch_web_url: "Fetching web page",
+  list_workspace_files: "Listing workspace files",
+  read_workspace_file: "Reading workspace file",
+  search_workspace_files: "Searching workspace files",
+  inspect_spreadsheet: "Inspecting spreadsheet",
+  create_artifact_file: "Generating downloadable file",
+  run_workspace_js: "Running Workspace JS sandbox",
+  remember_user_fact: "Saving to long-term memory",
+  search_user_memory: "Searching long-term memory",
+  fetch_multiple_urls: "Fetching multiple web pages",
+  update_task_plan: "Updating task plan",
+  load_skill: "Loading specialist Skill",
+  read_skill_reference: "Reading Skill reference",
+  read_tool_output: "Reading offloaded tool output",
+  delegate_subagent: "Running research sub-agent",
   google_search: "Google Search",
   web_search: "Web Search",
   url_context: "Reading URL context",
@@ -171,7 +199,9 @@ export function tryExtractCodeExecution(
   id: string
 ): ChatCodeExecutionPart | null {
   const isCodeTool =
-    toolName === "code_execution" || toolName === "code_interpreter";
+    toolName === "code_execution" ||
+    toolName === "code_interpreter" ||
+    toolName === "run_workspace_js";
   if (!isCodeTool) return null;
 
   const inObj = (input && typeof input === "object" ? input : {}) as Record<
@@ -218,7 +248,9 @@ export function tryExtractCodeExecution(
         ? inObj.language.toLowerCase()
         : typeof outObj.language === "string" && outObj.language
           ? outObj.language.toLowerCase()
-          : "python",
+          : toolName === "run_workspace_js"
+            ? "javascript"
+            : "python",
     code,
     stdout: stdout || undefined,
     stderr: stderr || undefined,

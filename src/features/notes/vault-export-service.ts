@@ -2,16 +2,17 @@ import fs from "fs";
 import JSZip from "jszip";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
+import { serializeNoteRow } from "@/lib/learning/note-templates";
 import { ApiError } from "@/shared/api/route-handler";
 import type { JsonCanvasData, NoteCategory } from "@/contracts";
 import { resolveNoteImageAsset } from "./asset-service";
+import { noteToMarkdown } from "./note-markdown";
 
 export const MAX_ZIP_ENTRIES = 2000;
-export const MAX_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
-export const MAX_TEXT_ENTRY_BYTES = 2 * 1024 * 1024;
+export const MAX_TOTAL_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
+export const MAX_TEXT_ENTRY_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_ENTRY_BYTES = 10 * 1024 * 1024;
-export const MAX_NOTE_CONTENT_CHARS = 200_000;
-const SAFE_YAML_KEY_RE = /^[A-Za-z0-9_-]{1,60}$/;
+export const MAX_NOTE_CONTENT_CHARS = 5 * 1024 * 1024;
 
 export function sanitizePathSegment(name: string, fallback: string): string {
   const cleaned = name
@@ -20,10 +21,6 @@ export function sanitizePathSegment(name: string, fallback: string): string {
     .trim()
     .replace(/^\.+|\.+$/g, "");
   return (cleaned || fallback).slice(0, 120);
-}
-
-export function escapeYaml(val: string): string {
-  return `"${val.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ")}"`;
 }
 
 export function safeDecodeUriComponent(raw: string): string {
@@ -157,63 +154,6 @@ export async function exportVaultToZip(): Promise<Buffer> {
     const depth = dir ? dir.split("/").filter(Boolean).length : 0;
     const relativePrefix = depth > 0 ? "../".repeat(depth) : "";
 
-    const tags = safeJsonParse<string[]>(note.tagsJson, []);
-    const aliases = safeJsonParse<string[]>(note.aliasesJson, []);
-    const properties = safeJsonParse<Record<string, string>>(note.propertiesJson, {});
-
-    const fm: string[] = ["---"];
-    fm.push(`pw_id: ${escapeYaml(note.id)}`);
-    fm.push(`title: ${escapeYaml(note.title || base)}`);
-    if (aliases.length > 0) {
-      fm.push("aliases:");
-      for (const a of aliases) fm.push(`  - ${escapeYaml(a)}`);
-    }
-    if (tags.length > 0) {
-      fm.push("tags:");
-      for (const tg of tags) fm.push(`  - ${escapeYaml(tg)}`);
-    }
-    if (note.category && note.category !== "general") {
-      fm.push(`category: ${note.category}`);
-    }
-    if (note.isPinned) fm.push("pinned: true");
-    if (note.dailyDate) fm.push(`daily_date: ${note.dailyDate}`);
-    if (note.documentId) {
-      const docTitle = docTitleMap.get(note.documentId) || note.documentId;
-      fm.push(`pagewise_document: ${escapeYaml(docTitle)}`);
-      fm.push(`pagewise_document_id: ${escapeYaml(note.documentId)}`);
-    }
-    if (note.unitIndex !== null) {
-      fm.push(`pagewise_unit: ${note.unitIndex}`);
-      if (note.unitLabel) fm.push(`pagewise_unit_label: ${escapeYaml(note.unitLabel)}`);
-    }
-    for (const [k, v] of Object.entries(properties)) {
-      if (
-        !SAFE_YAML_KEY_RE.test(k) ||
-        [
-          "pw_id",
-          "title",
-          "aliases",
-          "tags",
-          "category",
-          "pinned",
-          "daily_date",
-          "pagewise_document",
-          "pagewise_document_id",
-          "pagewise_unit",
-          "pagewise_unit_label",
-          "created",
-          "updated",
-        ].includes(k)
-      ) {
-        continue;
-      }
-      fm.push(`${k}: ${escapeYaml(String(v))}`);
-    }
-    fm.push(`created: ${new Date(note.createdAt).toISOString()}`);
-    fm.push(`updated: ${new Date(note.updatedAt).toISOString()}`);
-    fm.push("---");
-    fm.push("");
-
     const body = (note.content || "").replace(assetUrlRe, (full, assetName: string) => {
       const resolved = resolveNoteImageAsset(assetName);
       if (!resolved) return full;
@@ -223,7 +163,10 @@ export async function exportVaultToZip(): Promise<Buffer> {
       }
       return `${relativePrefix}attachments/${assetName}`;
     });
-    zip.file(filePath, `${fm.join("\n")}${body}${body.endsWith("\n") ? "" : "\n"}`);
+    const docTitle = note.documentId ? docTitleMap.get(note.documentId) : undefined;
+    zip.file(filePath, noteToMarkdown({
+      ...serializeNoteRow(note, docTitle), title: note.title || base, content: body,
+    }));
   }
 
   for (const canvas of canvases) {

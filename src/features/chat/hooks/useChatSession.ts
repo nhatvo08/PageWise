@@ -14,21 +14,32 @@ import {
   type ChatProviderOption,
   type ChatRuntimeOptions,
   type ChatSessionItem,
-  type ChatStreamEvent,
   type ChatStudioContext,
   type PendingChatTrigger,
   type PinnedContextItem,
   type WorkspaceUiAction,
 } from "../schemas";
-import {
-  applyStreamEvent,
-  buildAccumulatorParts,
-  createStreamAccumulator,
-} from "../stream-client";
-import { matchSlashCommand } from "../slash-commands";
+import { translations } from "@/lib/i18n/translations";
+import { consumeChatReply } from "../stream-reply";
+import { matchSlashCommand, SLASH_COMMANDS } from "../slash-commands";
+import { usePluginCommands } from "./usePluginCommands";
 import { useChatExtrasActions } from "./useChatExtrasActions";
 
+interface ReaderSendOptions {
+  preserveDraft?: boolean;
+  overrideScope?: "selection" | "unit" | "book";
+  overrideSelection?: TextSelectionInfo | null;
+  overrideImage?: string | null;
+  overrideUnit?: number;
+  regenerate?: boolean;
+  regenerateMessageId?: string;
+  overrideProviderId?: string;
+  editMessageId?: string;
+  onStreamChunk?: () => void;
+}
+
 interface UseChatSessionArgs {
+  videoStudy?: boolean;
   documentId: string;
   currentUnit: number;
   locale: "vi" | "en";
@@ -50,21 +61,23 @@ export function useChatSession({
   locale,
   newSessionLabel,
   pendingTrigger,
+  videoStudy,
   studioContext,
   onConsumeTrigger,
   onNavigate,
   onUiAction,
   onCaptureCurrentPage,
 }: UseChatSessionArgs) {
+  const pluginCommands = usePluginCommands("reader");
   const abortControllerRef = useRef<AbortController | null>(null);
   const followupAbortRef = useRef<AbortController | null>(null);
-  const rafIdRef = useRef<number | null>(null);
+  const stoppingRef = useRef(false);
   const isStreamingRef = useRef(false);
   const activeSessionIdRef = useRef("");
   const sessionsRef = useRef<ChatSessionItem[]>([]);
   const lastNonSelectionScopeRef = useRef<"unit" | "book">("book");
   const lastUserSelectionRef = useRef<TextSelectionInfo | null>(null);
-  const pendingRegeneratePrevRef = useRef<ChatMessageItem | null>(null);
+  const beforeSendRef = useRef<ChatMessageItem[] | null>(null);
   const messagesRef = useRef<ChatMessageItem[]>([]);
   const sendInFlightRef = useRef(false);
   const branchSwitchRef = useRef(false);
@@ -73,7 +86,6 @@ export function useChatSession({
   const loadedSessionIdRef = useRef("");
   const customPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const runtimePatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stopReconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [providers, setProviders] = useState<ChatProviderOption[]>([]);
   const [selectedProviderId, setSelectedProviderId] = useState<string>("");
@@ -131,6 +143,11 @@ export function useChatSession({
   const defaultAutoApproveRef = useRef(false);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [failedTurn, setFailedTurn] = useState<{
+    text: string;
+    draft: string;
+    options?: ReaderSendOptions;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [followups, setFollowups] = useState<string[]>([]);
   const [sessionLoadedNonce, setSessionLoadedNonce] = useState(0);
@@ -155,10 +172,6 @@ export function useChatSession({
       clearTimeout(runtimePatchTimerRef.current);
       runtimePatchTimerRef.current = null;
     }
-    if (stopReconcileTimerRef.current) {
-      clearTimeout(stopReconcileTimerRef.current);
-      stopReconcileTimerRef.current = null;
-    }
   }, []);
 
   const cancelPendingAsync = useCallback(() => {
@@ -167,19 +180,20 @@ export function useChatSession({
     abortControllerRef.current = null;
     followupAbortRef.current?.abort();
     followupAbortRef.current = null;
-    pendingRegeneratePrevRef.current = null;
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
+    beforeSendRef.current = null;
+    stoppingRef.current = false;
     isStreamingRef.current = false;
     setStreaming(false);
   }, [clearPendingTimers]);
 
   const resetComposerContext = useCallback(() => {
     uploadEpochRef.current += 1;
+    branchSwitchRef.current = false;
+    sendInFlightRef.current = false;
     uploadCountRef.current = 0;
+    setFailedTurn(null);
     setUploadingAttachments(false);
+    setInput("");
     setAttachedSelection(null);
     setAttachedImage(null);
     setAttachments([]);
@@ -377,78 +391,48 @@ export function useChatSession({
               `/api/ai/chat?runId=${encodeURIComponent(firstRun.runId)}`,
               { signal: ctrl.signal }
             );
-            if (runRes.ok && runRes.body) {
-              const reader = runRes.body.getReader();
-              const decoder = new TextDecoder();
-              const acc = createStreamAccumulator(liveId, []);
-              let buf = "";
-              const flushReconnect = () => {
-                rafIdRef.current = null;
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === liveId
-                      ? {
-                          ...m,
-                          content: acc.content,
-                          citations: acc.citations,
-                          parts: buildAccumulatorParts(acc),
-                          meta: { ...acc.meta },
-                        }
-                      : m
-                  )
-                );
-              };
-              const handleLine = (line: string) => {
-                const clean = line.trim();
-                if (!clean) return;
-                try {
-                  const ev = JSON.parse(clean) as ChatStreamEvent;
-                  applyStreamEvent(acc, ev, {
-                    onViewerNavigate: onNavigate,
-                    onUiAction: (action) => onUiActionRef.current?.(action),
-                  });
-                } catch {
-                  // ignore malformed line
-                }
-              };
-              while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                buf += decoder.decode(value, { stream: true });
-                const lines = buf.split("\n");
-                buf = lines.pop() ?? "";
-                for (const l of lines) handleLine(l);
-                if (rafIdRef.current === null) {
-                  rafIdRef.current = requestAnimationFrame(flushReconnect);
-                }
-              }
-              if (buf.trim()) handleLine(buf);
-              if (rafIdRef.current !== null) {
-                cancelAnimationFrame(rafIdRef.current);
-                rafIdRef.current = null;
-              }
-              flushReconnect();
-              if (acc.error) setErrorMsg(acc.error);
+            if (runRes.ok) {
+              // Replay may include old navigation and UI actions. Restore the message only.
+              const reply = await consumeChatReply(runRes, {
+                initialId: liveId,
+                locale: localeRef.current,
+                signal: ctrl.signal,
+                onUpdate: (snapshot) => {
+                  setMessages((prev) => prev.map((m) =>
+                    m.id === liveId ? { ...m, ...snapshot } : m
+                  ));
+                },
+              });
+              if (reply.error && !ctrl.signal.aborted) setErrorMsg(reply.error);
             }
+            ctrl.signal.throwIfAborted();
             if (activeSessionIdRef.current === targetSessionId && !cancelled) {
               const finalRes = await fetch(
                 `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`
               );
               const finalData = finalRes.ok ? await finalRes.json() : null;
               if (
-                finalData?.messages &&
+                !ctrl.signal.aborted && finalData?.messages &&
                 activeSessionIdRef.current === targetSessionId
               ) {
                 setMessages(finalData.messages);
               }
             }
-          } catch (err) {
-            if ((err as Error)?.name !== "AbortError") {
-              // ignore transient reconnect error
+          } catch {
+            if (!ctrl.signal.aborted) {
+              setErrorMsg(translations[localeRef.current].chatInterrupted);
+              setMessages((prev) => prev.filter((msg) =>
+                msg.id !== liveId || msg.content || msg.parts?.length
+              ));
             }
           } finally {
             if (abortControllerRef.current === ctrl) {
               abortControllerRef.current = null;
+              setRunningSessionIds((prev) => {
+                const next = new Set(prev);
+                next.delete(targetSessionId);
+                return next;
+              });
               isStreamingRef.current = false;
               setStreaming(false);
             }
@@ -473,7 +457,7 @@ export function useChatSession({
     return () => {
       cancelled = true;
     };
-  }, [activeSessionId, onNavigate]);
+  }, [activeSessionId]);
 
   const fetchFollowups = useCallback(
     async (
@@ -516,91 +500,54 @@ export function useChatSession({
     [documentId, locale, selectedProviderId]
   );
 
-  const handleStopStreaming = useCallback(() => {
-    const stoppedSessionId = activeSessionIdRef.current;
+  const handleStopStreaming = useCallback(async () => {
+    const sid = activeSessionIdRef.current;
+    if (!sid || stoppingRef.current || !isStreamingRef.current) return;
+    stoppingRef.current = true;
     abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    if (stoppedSessionId) {
-      fetch(`/api/ai/chat?sessionId=${encodeURIComponent(stoppedSessionId)}`, {
-        method: "DELETE",
-      }).catch(() => {});
-    }
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-    isStreamingRef.current = false;
-    setStreaming(false);
-    const prevRegen = pendingRegeneratePrevRef.current;
-    pendingRegeneratePrevRef.current = null;
-    // Remove empty placeholder if stopped before first token arrived,
-    // restoring the previous assistant reply on aborted regenerate.
-    setMessages((prev) => {
-      const hadEmptyTemp = prev.some(
-        (m) => m.id.startsWith("tmp-a-") && !m.content.trim() && !m.parts?.some((p) => p.type === "action-card")
-      );
-      const cleaned = prev.filter(
-        (m) => !(m.id.startsWith("tmp-a-") && !m.content.trim() && !m.parts?.some((p) => p.type === "action-card"))
-      );
-      if (
-        hadEmptyTemp &&
-        prevRegen &&
-        !cleaned.some((m) => m.id === prevRegen.id)
-      ) {
-        return [...cleaned, prevRegen];
-      }
-      return cleaned;
-    });
-    // The aborted request may have persisted a partial assistant message under
-    // its real ID. Re-read once the server has flushed the abort so approval
-    // cards and edit/regenerate use durable IDs.
-    if (stopReconcileTimerRef.current) {
-      clearTimeout(stopReconcileTimerRef.current);
-    }
-    if (stoppedSessionId) {
-      stopReconcileTimerRef.current = setTimeout(() => {
-        stopReconcileTimerRef.current = null;
-        if (
-          activeSessionIdRef.current !== stoppedSessionId ||
-          isStreamingRef.current ||
-          branchSwitchRef.current
-        ) {
-          return;
+    const stop = new AbortController();
+    abortControllerRef.current = stop;
+    const query = `?sessionId=${encodeURIComponent(sid)}`;
+    try {
+      const response = await fetch(`/api/ai/chat${query}`, { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      const detail = await fetch(`/api/ai/sessions${query}`, { signal: stop.signal });
+      if (!detail.ok) throw new Error();
+      const data = await detail.json();
+      if (!stop.signal.aborted && data.messages) setMessages(data.messages);
+    } catch {
+      if (!stop.signal.aborted) {
+        setErrorMsg(translations[localeRef.current].chatStopFailed);
+        const snapshot = beforeSendRef.current;
+        if (snapshot) {
+          setMessages((prev) => prev.at(-1)?.content ? prev : snapshot);
         }
-        fetch(`/api/ai/sessions?sessionId=${encodeURIComponent(stoppedSessionId)}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (
-              data?.messages &&
-              activeSessionIdRef.current === stoppedSessionId &&
-              !isStreamingRef.current
-            ) {
-              setMessages(data.messages);
-            }
-          })
-          .catch(() => {});
-      }, 350);
+      }
+    } finally {
+      if (abortControllerRef.current === stop) {
+        abortControllerRef.current = null;
+        stoppingRef.current = false;
+        beforeSendRef.current = null;
+        isStreamingRef.current = false;
+        setStreaming(false);
+        setRunningSessionIds((prev) => {
+          const next = new Set(prev);
+          next.delete(sid);
+          return next;
+        });
+      }
     }
   }, []);
 
   const sendMessageImpl = useCallback(
     async (
       textToSend: string,
-      opts?: {
-        overrideScope?: "selection" | "unit" | "book";
-        overrideSelection?: TextSelectionInfo | null;
-        overrideImage?: string | null;
-        overrideUnit?: number;
-        regenerate?: boolean;
-        regenerateMessageId?: string;
-        overrideProviderId?: string;
-        editMessageId?: string;
-        onStreamChunk?: () => void;
-      }
+      opts?: ReaderSendOptions
     ) => {
       const isEditTurn = Boolean(opts?.editMessageId);
       const isRegenerateTurn = Boolean(opts?.regenerate || opts?.regenerateMessageId);
-      const isNormalTurn = !isEditTurn && !isRegenerateTurn;
+      // Video shortcuts should neither send nor discard the unfinished composer draft.
+      const isNormalTurn = !isEditTurn && !isRegenerateTurn && !opts?.preserveDraft;
 
       const useImage =
         opts?.overrideImage !== undefined
@@ -611,7 +558,7 @@ export function useChatSession({
 
       const useAttachments = isNormalTurn ? attachments : [];
       const usePinnedContexts = isNormalTurn ? pinnedContexts : [];
-      const slashParsed = isNormalTurn ? matchSlashCommand(textToSend) : null;
+      const slashParsed = isNormalTurn ? matchSlashCommand(textToSend, pluginCommands) : null;
       const expandedText = slashParsed
         ? slashParsed.cmd.buildPrompt(slashParsed.arg, locale, currentUnit)
         : textToSend;
@@ -630,6 +577,7 @@ export function useChatSession({
       const sessionId = activeSessionIdRef.current;
       if (!trimmed || isStreamingRef.current || !sessionId) return;
 
+      const viewEpoch = uploadEpochRef.current;
       const effectiveRuntimeOpts: ChatRuntimeOptions = slashParsed?.cmd.runtimePatch
         ? { ...runtimeOptions, ...slashParsed.cmd.runtimePatch }
         : runtimeOptions;
@@ -674,6 +622,7 @@ export function useChatSession({
         }
       }
 
+      if (viewEpoch !== uploadEpochRef.current || activeSessionIdRef.current !== sessionId) return;
       if (isNormalTurn) {
         lastUserSelectionRef.current = useSelection ?? null;
       }
@@ -688,21 +637,18 @@ export function useChatSession({
         next.add(sessionId);
         return next;
       });
+      setFailedTurn(null);
       const previousInput = input;
-      if (isNormalTurn) setInput("");
+      const restoreTurn = () => {
+        const draft = previousInput || (isNormalTurn ? textToSend : "");
+        setFailedTurn({ text: textToSend, draft, options: opts });
+        if (isNormalTurn) setInput((current) => current || draft);
+      };
+      if (isNormalTurn) setInput((current) => current === input ? "" : current);
       const messagesSnapshot = messagesRef.current;
-      const previousAssistant = opts?.regenerateMessageId
-        ? messagesRef.current.find((m) => m.id === opts.regenerateMessageId) ?? null
-        : opts?.regenerate &&
-            messagesRef.current.length > 0 &&
-            messagesRef.current[messagesRef.current.length - 1].role === "assistant"
-          ? messagesRef.current[messagesRef.current.length - 1]
-          : null;
-      pendingRegeneratePrevRef.current = previousAssistant;
-
+      beforeSendRef.current = messagesSnapshot;
       const ctrl = new AbortController();
       abortControllerRef.current = ctrl;
-      let sawStreamContent = false;
 
       const tempUserId = `tmp-u-${Date.now()}`;
       const tempAssistantId = `tmp-a-${Date.now()}`;
@@ -819,210 +765,71 @@ export function useChatSession({
           }
         }
 
-        const contentType = res.headers.get("content-type") || "";
-        const isNdjson = contentType.includes("application/x-ndjson");
-        const reader = res.body?.getReader();
-        const decoder = new TextDecoder();
-        const acc = createStreamAccumulator(tempAssistantId, parsedCitations);
-        let ndjsonBuffer = "";
+        const reply = await consumeChatReply(res, {
+          initialId: tempAssistantId,
+          initialCitations: parsedCitations,
+          locale,
+          signal: ctrl.signal,
+          onViewerNavigate: onNavigate,
+          onUiAction: (action) => onUiActionRef.current?.(action),
+          onSessionTitle: (title) => {
+            setSessions((prev) => prev.map((s) =>
+              s.id === sessionId ? { ...s, title, mode: tutorMode } : s
+            ));
+          },
+          onUpdate(snapshot, userId) {
+            const previousId = liveAssistantId;
+            liveAssistantId = snapshot.id;
+            setMessages((prev) => prev.map((m) => {
+              if (m.id === tempUserId && userId) return { ...m, id: userId };
+              return m.id === previousId ? { ...m, ...snapshot } : m;
+            }));
+            opts?.onStreamChunk?.();
+          },
+        });
+        if (ctrl.signal.aborted) return;
+        if (reply.error) setErrorMsg(reply.error);
 
-        const flushStream = () => {
-          rafIdRef.current = null;
-          const snapshotText = acc.content;
-          const snapshotParts = buildAccumulatorParts(acc);
-          const snapshotMeta = { ...acc.meta };
-          const snapshotCitations = acc.citations;
-          if (snapshotText.trim() || snapshotParts.length > 0) {
-            pendingRegeneratePrevRef.current = null;
-            sawStreamContent = true;
-          }
-          const targetId = liveAssistantId;
-          const nextId =
-            acc.messageId && acc.messageId !== targetId ? acc.messageId : targetId;
-          liveAssistantId = nextId;
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === targetId
-                ? {
-                    ...m,
-                    id: nextId,
-                    content: snapshotText,
-                    citations: snapshotCitations,
-                    parts: snapshotParts,
-                    meta: snapshotMeta,
-                  }
-                : m
-            )
-          );
-          if (typeof opts?.onStreamChunk === "function") {
-            opts.onStreamChunk();
-          }
-        };
-
-        const processNdjsonLine = (line: string) => {
-          const clean = line.trim();
-          if (!clean) return;
-          try {
-            const ev = JSON.parse(clean) as ChatStreamEvent;
-            applyStreamEvent(acc, ev, {
-              onViewerNavigate: onNavigate,
-              onUiAction: (action) => onUiActionRef.current?.(action),
-              onSessionTitle: (title) => {
-                setSessions((prev) =>
-                  prev.map((s) =>
-                    s.id === sessionId ? { ...s, title, mode: tutorMode } : s
-                  )
-                );
-              },
-            });
-          } catch {
-            // ignore malformed line
-          }
-        };
-
-        if (reader) {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            const decoded = decoder.decode(value, { stream: true });
-            if (isNdjson) {
-              ndjsonBuffer += decoded;
-              const lines = ndjsonBuffer.split("\n");
-              ndjsonBuffer = lines.pop() ?? "";
-              for (const line of lines) processNdjsonLine(line);
-            } else {
-              acc.content += decoded;
-            }
-            if (rafIdRef.current === null) {
-              rafIdRef.current = requestAnimationFrame(flushStream);
-            }
-          }
-          const tail = decoder.decode();
-          if (tail) {
-            if (isNdjson) ndjsonBuffer += tail;
-            else acc.content += tail;
-          }
-          if (isNdjson && ndjsonBuffer.trim()) {
-            processNdjsonLine(ndjsonBuffer);
-          }
-          if (rafIdRef.current !== null) {
-            cancelAnimationFrame(rafIdRef.current);
-            rafIdRef.current = null;
-          }
-          flushStream();
-        }
-
-        const accumulated = acc.content;
-        if (acc.error && !accumulated.trim() && !acc.actionCards.length) {
-          throw new Error(acc.error);
-        }
-        if (acc.error) {
-          setErrorMsg(acc.error);
-        }
-
-        if (!accumulated.trim() && buildAccumulatorParts(acc).length === 0) {
-          setMessages((prev) => {
-            const cleaned = prev.filter((m) => m.id !== liveAssistantId);
-            if (
-              opts?.regenerate &&
-              previousAssistant &&
-              !cleaned.some((m) => m.id === previousAssistant.id)
-            ) {
-              return [...cleaned, previousAssistant];
-            }
-            return cleaned;
-          });
-          setErrorMsg(
-            locale === "vi"
-              ? "AI không trả về nội dung (có thể do lỗi API key, hết quota hoặc model không phản hồi)."
-              : "AI returned an empty response (check API key, quota, or model configuration)."
-          );
-        } else {
-          if (acc.messageId && liveAssistantId !== acc.messageId) {
-            const prevLive = liveAssistantId;
-            liveAssistantId = acc.messageId;
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === prevLive ? { ...m, id: acc.messageId } : m
-              )
-            );
-          }
-          // Only clear composer context for normal sends (not edit/regenerate)
-          if (isNormalTurn) {
-            setAttachedSelection(null);
-            setAttachedImage(null);
-            setAttachments([]);
-            setPageSnapshot(null);
-            setPageSnapshotUnit(null);
-            setScope((prev) =>
-              prev === "selection" ? lastNonSelectionScopeRef.current : prev
-            );
-          }
-          // Always reconcile real message IDs, stored parts, and branch sibling
-          // metadata before re-enabling the action buttons/composer.
-          try {
-            const detailRes = await fetch(
-              `/api/ai/sessions?sessionId=${encodeURIComponent(sessionId)}`
-            );
-            const data = detailRes.ok ? await detailRes.json() : null;
-            if (
-              data?.messages &&
-              activeSessionIdRef.current === sessionId
-            ) {
-              setMessages(data.messages);
-            }
-          } catch {
-            // The live state is still usable; a later refresh will reconcile.
-          }
-          void fetchFollowups(sessionId, trimmed, accumulated, tutorMode);
-        }
-      } catch (err) {
-        if ((err as Error)?.name === "AbortError") return;
-        setErrorMsg(
-          err instanceof Error ? err.message : "Failed to call AI provider"
-        );
-        if (!sawStreamContent) {
-          // Failed before any streamed content (validation, HTTP error, or an
-          // error event after an empty response): restore the exact prior UI.
-          setMessages(messagesSnapshot);
-        } else {
-          setMessages((prev) => {
-            const cleaned = prev.filter(
-              (m) =>
-                m.id !== liveAssistantId &&
-                m.id !== tempAssistantId &&
-                m.id !== tempUserId
-            );
-            // A failed regenerate must put the previous assistant reply back.
-            if (
-              opts?.regenerate &&
-              previousAssistant &&
-              !cleaned.some((m) => m.id === previousAssistant.id)
-            ) {
-              return [...cleaned, previousAssistant];
-            }
-            return cleaned;
-          });
+        // Reconcile IDs and siblings before unlocking, including after a partial stream.
+        const detail = await fetch(
+          `/api/ai/sessions?sessionId=${encodeURIComponent(sessionId)}`,
+          { signal: ctrl.signal }
+        ).then((r) => r.ok ? r.json() : null).catch(() => null);
+        if (ctrl.signal.aborted || activeSessionIdRef.current !== sessionId) return;
+        if (detail?.messages && !detail.activeRuns?.length) setMessages(detail.messages);
+        if (!reply.visible && !detail?.messages?.some((m: ChatMessageItem) => m.id === reply.messageId)) {
+          if (!detail?.messages) setMessages(messagesSnapshot);
+          restoreTurn();
+          return;
         }
         if (isNormalTurn) {
-          if (!previousInput) setInput(trimmed);
-          else setInput(previousInput);
+          setAttachedSelection(null);
+          setAttachedImage(null);
+          setAttachments([]);
+          setPageSnapshot(null);
+          setPageSnapshotUnit(null);
+          setScope((prev) => prev === "selection" ? lastNonSelectionScopeRef.current : prev);
         }
+        if (!reply.error && reply.content.trim()) {
+          void fetchFollowups(sessionId, trimmed, reply.content, tutorMode);
+        }
+      } catch (err) {
+        if (ctrl.signal.aborted) return;
+        setErrorMsg(err instanceof Error ? err.message : translations[locale].chatInterrupted);
+        setMessages(messagesSnapshot);
+        restoreTurn();
       } finally {
-        // A stopped request may already have been replaced by a new send.
-        // Only the current request is allowed to clear streaming state.
         if (abortControllerRef.current === ctrl) {
           abortControllerRef.current = null;
-          pendingRegeneratePrevRef.current = null;
+          beforeSendRef.current = null;
           isStreamingRef.current = false;
           setStreaming(false);
+          setRunningSessionIds((prev) => {
+            const next = new Set(prev);
+            next.delete(sessionId);
+            return next;
+          });
         }
-        setRunningSessionIds((prev) => {
-          if (!prev.has(sessionId)) return prev;
-          const next = new Set(prev);
-          next.delete(sessionId);
-          return next;
-        });
       }
     },
     [
@@ -1030,6 +837,7 @@ export function useChatSession({
       attachedSelection,
       attachments,
       currentUnit,
+      pluginCommands,
       customSystemPrompt,
       documentId,
       fetchFollowups,
@@ -1052,17 +860,7 @@ export function useChatSession({
   const sendMessage = useCallback(
     async (
       textToSend: string,
-      opts?: {
-        overrideScope?: "selection" | "unit" | "book";
-        overrideSelection?: TextSelectionInfo | null;
-        overrideImage?: string | null;
-        overrideUnit?: number;
-        regenerate?: boolean;
-        regenerateMessageId?: string;
-        overrideProviderId?: string;
-        editMessageId?: string;
-        onStreamChunk?: () => void;
-      }
+      opts?: ReaderSendOptions
     ) => {
       // Synchronous guard against double Enter/click before React state reflects
       // the streaming flag. Also blocks sending while branch switch is in flight.
@@ -1073,11 +871,12 @@ export function useChatSession({
       ) {
         return;
       }
+      const epoch = uploadEpochRef.current;
       sendInFlightRef.current = true;
       try {
         await sendMessageImpl(textToSend, opts);
       } finally {
-        sendInFlightRef.current = false;
+        if (epoch === uploadEpochRef.current) sendInFlightRef.current = false;
       }
     },
     [sendMessageImpl, uploadingAttachments]
@@ -1091,6 +890,7 @@ export function useChatSession({
     }
     if (
       !activeSessionId ||
+      uploadingAttachments ||
       streaming ||
       loadedSessionIdRef.current !== activeSessionId
     ) {
@@ -1120,6 +920,7 @@ export function useChatSession({
 
     if (customPrompt || imageDataUrl) {
       void sendMessage(customPrompt || "", {
+        preserveDraft: videoStudy,
         overrideScope: selection ? "selection" : overrideScope || "book",
         overrideSelection: selection ?? null,
         overrideImage: imageDataUrl ?? null,
@@ -1128,8 +929,10 @@ export function useChatSession({
     }
   }, [
     pendingTrigger,
+    videoStudy,
     activeSessionId,
     sessionLoadedNonce,
+    uploadingAttachments,
     streaming,
     currentUnit,
     onConsumeTrigger,
@@ -1180,7 +983,7 @@ export function useChatSession({
     setScope(lastNonSelectionScopeRef.current);
   }, []);
 
-  const handleCreateSession = useCallback(async () => {
+  const handleCreateSession = useCallback(async (): Promise<string | null> => {
     cancelPendingAsync();
     resetComposerContext();
     lastUserSelectionRef.current = null;
@@ -1206,11 +1009,14 @@ export function useChatSession({
         setActiveSessionId(data.session.id);
         setMessages([]);
         setFollowups([]);
+        return data.session.id as string;
       }
+      return null;
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to create session"
       );
+      return null;
     }
   }, [
     cancelPendingAsync,
@@ -1386,6 +1192,9 @@ export function useChatSession({
     providers.find((p) => p.id === selectedProviderId) || providers[0] || null;
 
   return {
+    slashCommands: [...SLASH_COMMANDS, ...pluginCommands.filter((cmd) =>
+      !SLASH_COMMANDS.some((item) => item.command === cmd.command)
+    )],
     providers,
     activeProvider,
     selectedProviderId,
@@ -1442,6 +1251,9 @@ export function useChatSession({
     handleCreateSession,
     handleSaveRename,
     handleDeleteSession,
+    retryFailedTurn: failedTurn && failedTurn.draft === input && !streaming
+      ? (onStreamChunk?: () => void) => sendMessage(failedTurn.text, { ...failedTurn.options, onStreamChunk })
+      : null,
     handleRegenerateLast,
     handleRegenerateMessage,
   };

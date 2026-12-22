@@ -152,6 +152,32 @@ describe("Chat streaming persistence and response variants", () => {
     expect(assistant?.content).toBe("First step. Second step.");
   });
 
+  it("rolls back an empty first answer, including its auto-title", async () => {
+    const session = createStandaloneSession({ locale: "en" });
+    aiState.replyText = "";
+    const response = await streamStandaloneChatReply({
+      sessionId: session.id, message: "An unanswered question", locale: "en", regenerate: false,
+    });
+    await response.text();
+    await waitForSessionRunsToSettle(session.id);
+    const db = getDb();
+    expect(db.select().from(schema.chatMessages)
+      .where(eq(schema.chatMessages.sessionId, session.id)).all()).toHaveLength(0);
+    expect(db.select().from(schema.chatSessions)
+      .where(eq(schema.chatSessions.id, session.id)).get()?.title).toEqual(session.title);
+  });
+
+  it("rejects regeneration without an active question on both chat surfaces", async () => {
+    const session = createStandaloneSession({ locale: "en" });
+    const request = { locale: "en" as const, regenerate: true, message: "Continue" };
+    await expect(streamStandaloneChatReply({ ...request, sessionId: session.id }))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(streamChatReply({
+      ...request, sessionId: docSessionId, documentId: docId, currentUnit: 1,
+      mode: "standard", scope: "book", includeNotes: false,
+    })).rejects.toMatchObject({ status: 409 });
+  });
+
   it("keeps the old standalone answer on failed regenerate and stores successful retries as variants", async () => {
     const session = createStandaloneSession({ title: "Variants", locale: "en" });
     const baseRequest = {

@@ -1,7 +1,29 @@
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { promisify } from "node:util";
+import { brotliDecompress, gunzip, inflate } from "node:zlib";
 import { resolveSafeExternalUrl } from "./url-guard";
+
+const decoders = new Map([
+  ["gzip", promisify(gunzip)],
+  ["x-gzip", promisify(gunzip)],
+  ["br", promisify(brotliDecompress)],
+  ["deflate", promisify(inflate)],
+]);
+
+// Bound every decoded layer as well as the bytes read from the socket.
+export async function decodeHttpBody(body: Buffer, encoding: string, limit: number) {
+  const layers = encoding.toLowerCase().split(",").map((value) => value.trim()).reverse();
+  if (layers.length > 3) throw new Error("Unsupported content encoding");
+  for (const layer of layers) {
+    if (!layer || layer === "identity") continue;
+    const decode = decoders.get(layer);
+    if (!decode) throw new Error("Unsupported content encoding");
+    body = await decode(body, { maxOutputLength: limit });
+  }
+  return body;
+}
 
 export interface SafeFetchOptions {
   headers?: Record<string, string>;
@@ -50,6 +72,7 @@ export async function fetchExternalWithPinnedDns(
     throw new Error("Could not resolve hostname");
   }
   const { url, addresses } = resolved;
+  if (url.username || url.password) throw new Error("URL credentials are not allowed");
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const isHttps = url.protocol === "https:";
   const transport = isHttps ? https : http;
@@ -97,8 +120,15 @@ export async function fetchExternalWithPinnedDns(
 
   const status = incoming.statusCode ?? 502;
   const nullBodyStatus = status === 204 || status === 205 || status === 304;
+  let body: Buffer = Buffer.concat(chunks, total);
+  const encoding = headers.get("content-encoding");
+  if (encoding && total && !nullBodyStatus && status >= 200 && status < 300) {
+    body = await decodeHttpBody(body, encoding, maxBytes);
+    headers.delete("content-encoding");
+    headers.set("content-length", String(body.length));
+  }
   return {
-    response: new Response(nullBodyStatus ? null : Buffer.concat(chunks, total), {
+    response: new Response(nullBodyStatus ? null : new Uint8Array(body), {
       status,
       headers,
     }),

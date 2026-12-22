@@ -1,14 +1,22 @@
 "use client";
 
+import { translations } from "@/lib/i18n/translations";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowDown, CheckCircle2, Sparkles, X } from "lucide-react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
 import {
-  detectCanvasArtifactsInMarkdown,
+  useWorkspaceFiles,
   type CanvasArtifact,
+  type UploadableWorkspaceEntry,
 } from "@/features/chat";
+import {
+  buildArtifactRefinePrompt,
+  useArtifactStudio,
+  type VersionedStudioArtifact,
+} from "@/features/artifacts";
 import {
   getChatAccentCssVars,
   getChatWidthClass,
@@ -32,13 +40,19 @@ import { StandaloneSidebar } from "./StandaloneSidebar";
 
 interface StandaloneChatWorkspaceProps {
   initialSessionId?: string | null;
+  startNew?: boolean;
 }
 
 export function StandaloneChatWorkspace({
   initialSessionId = null,
+  startNew = false,
 }: StandaloneChatWorkspaceProps) {
   const { locale, theme, t } = useApp();
-  const chat = useStandaloneChat({ locale, initialSessionId });
+  const chat = useStandaloneChat({ locale, initialSessionId, startNew });
+  const workspaceFiles = useWorkspaceFiles({
+    sessionId: chat.activeSessionId || null,
+    projectId: chat.activeSession?.projectId || null,
+  });
   const providerDrawer = useInlineProviderDrawer({
     locale,
     providersCount: chat.providers.length,
@@ -55,8 +69,6 @@ export function StandaloneChatWorkspace({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [artifactsOpen, setArtifactsOpen] = useState(false);
-  const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<ChatSettingsTabId>("general");
@@ -113,36 +125,34 @@ export function StandaloneChatWorkspace({
     }
   }, [chat.activeSessionId]);
 
-  // Collect all artifacts across assistant messages (including compare mode Slot A & Slot B)
-  const allArtifacts = useMemo(() => {
-    const out: CanvasArtifact[] = [];
-    for (const msg of chat.messages) {
-      if (msg.role !== "assistant") continue;
-      if (msg.compareSiblings && msg.compareSiblings.length >= 2) {
-        for (const sib of msg.compareSiblings) {
-          if (sib.content) {
-            out.push(...detectCanvasArtifactsInMarkdown(sib.content, `art-${sib.id}`));
-          }
-        }
-      } else if (msg.content) {
-        out.push(...detectCanvasArtifactsInMarkdown(msg.content, `art-${msg.id}`));
-      }
-    }
-    return out;
-  }, [chat.messages]);
+  const artifactStudio = useArtifactStudio({
+    sessionId: chat.activeSessionId || null,
+    messages: chat.messages,
+    streaming: chat.streaming,
+    ensureSession: chat.ensureSession,
+    autoOpen: chat.appSettings.chatAutoOpenArtifacts,
+  });
+  const allArtifacts = artifactStudio.artifacts;
+  const artifactsOpen = artifactStudio.open;
+  const setArtifactsOpen = artifactStudio.setOpen;
+  const activeArtifactId = artifactStudio.activeArtifactId;
+  const setActiveArtifactId = artifactStudio.setActiveArtifactId;
+  const showArtifactPane = artifactsOpen;
 
-  const prevArtifactCountRef = useRef(0);
+  // Auto-collapse left conversation sidebar on < 1440px when Artifact Studio opens
+  // so Chat + Artifact Studio get spacious Claude-style width
+  const prevShowArtifactRef = useRef(false);
   useEffect(() => {
     if (
-      chat.appSettings.chatAutoOpenArtifacts &&
-      allArtifacts.length > prevArtifactCountRef.current &&
-      allArtifacts.length > 0
+      showArtifactPane &&
+      !prevShowArtifactRef.current &&
+      typeof window !== "undefined" &&
+      window.innerWidth < 1440
     ) {
-      setActiveArtifactId(allArtifacts[allArtifacts.length - 1].id);
-      setArtifactsOpen(true);
+      setSidebarOpen(false);
     }
-    prevArtifactCountRef.current = allArtifacts.length;
-  }, [allArtifacts, chat.appSettings.chatAutoOpenArtifacts]);
+    prevShowArtifactRef.current = showArtifactPane;
+  }, [showArtifactPane]);
 
   const wasStreamingRef = useRef(false);
   useEffect(() => {
@@ -167,17 +177,35 @@ export function StandaloneChatWorkspace({
     voice,
   ]);
 
-  const handleOpenArtifact = useCallback((art: CanvasArtifact) => {
-    setActiveArtifactId(art.id);
-    setArtifactsOpen(true);
-  }, []);
+  const handleOpenArtifact = useCallback(
+    (art: CanvasArtifact) => {
+      artifactStudio.openArtifactById(art.id);
+    },
+    [artifactStudio]
+  );
 
   const handleAskAiFixArtifactError = useCallback(
-    (art: CanvasArtifact, errorMessage: string) => {
-      const prompt =
-        locale === "vi"
-          ? `Artifact "${art.title}" (${art.codeLang}) gặp lỗi runtime khi chạy preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nHãy sửa lỗi và trả về phiên bản hoàn chỉnh mới.`
-          : `Artifact "${art.title}" (${art.codeLang}) encountered a runtime error in preview:\n\`\`\`\n${errorMessage}\n\`\`\`\nPlease fix the error and return a complete updated version.`;
+    (art: VersionedStudioArtifact, errorMessage: string) => {
+      const prompt = buildArtifactRefinePrompt({
+        artifact: art,
+        instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage,
+        latestCode: art.code,
+        locale,
+      });
+      stickToBottomRef.current = true;
+      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+    },
+    [chat, locale, scrollIfNearBottom]
+  );
+
+  const handleRefineArtifact = useCallback(
+    (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
+      const prompt = buildArtifactRefinePrompt({
+        artifact: art,
+        instruction,
+        latestCode,
+        locale,
+      });
       stickToBottomRef.current = true;
       void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
     },
@@ -247,76 +275,103 @@ export function StandaloneChatWorkspace({
     [chat.appSettings.chatAppearance.accentPreset, theme]
   );
 
-  const isEmptyHero = chat.messages.length === 0 && chat.providers.length > 0;
-  const hasUserTurn = chat.messages.some((m) => m.role === "user");
-  const retryLastTurn = useCallback(() => {
-    if (!hasUserTurn || chat.streaming) return;
+  const isEmptyHero = !chat.loadingMessages && chat.messages.length === 0 && chat.providers.length > 0;
+  const retryLastTurn = () => {
     stickToBottomRef.current = true;
-    void chat.sendMessage("", {
-      regenerate: true,
-      onChunk: scrollIfNearBottom,
-    });
-  }, [
-    chat,
-    hasUserTurn,
-    scrollIfNearBottom,
-  ]);
+    void chat.retryFailedTurn?.(scrollIfNearBottom);
+  };
+
+  const handleUploadWorkspaceEntries = useCallback(
+    async (entries: UploadableWorkspaceEntry[]) => {
+      if (entries.length === 0) return;
+      try {
+        const sid = chat.activeSessionId || (await chat.ensureSession());
+        await workspaceFiles.uploadEntries(entries, { sessionId: sid });
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") chat.setErrorMsg(String(err));
+      }
+    },
+    [chat, workspaceFiles]
+  );
 
   const composerElement = (
-    <StandaloneComposer
-      input={chat.input}
-      streaming={chat.streaming}
-      locale={locale}
-      centered={isEmptyHero}
-      slashCommands={chat.effectiveSlashCommands}
-      sendKey={chat.appSettings.chatSendKey}
-      contentWidth={chat.appSettings.chatAppearance.contentWidth}
-      capabilities={chat.activeProvider?.capabilities}
-      providerDefaults={
-        chat.activeProvider
-          ? {
-              temperature: chat.activeProvider.temperature,
-              maxTokens: chat.activeProvider.maxTokens,
-              reasoningEffort: chat.activeProvider.options?.reasoningEffort,
-              thinkingBudget: chat.activeProvider.options?.thinkingBudget,
-            }
-          : undefined
-      }
-      runtimeOptions={chat.runtimeOptions}
-      customSystemPrompt={chat.customSystemPrompt}
-      workspaceRefs={chat.workspaceRefs}
-      attachments={chat.attachments}
-      attachedImage={chat.attachedImage}
-      uploadingAttachments={chat.uploadingAttachments}
-      sttSupported={voice.sttSupported}
-      listening={voice.listening}
-      interimText={voice.interimText}
-      onInputChange={chat.setInput}
-      onSend={handleSend}
-      onStop={() => void chat.handleStop()}
-      onUploadFiles={(files) => void chat.handleUploadFiles(files)}
-      onRemoveAttachment={(id) =>
-        chat.setAttachments((prev) => prev.filter((a) => a.id !== id))
-      }
-      onAttachImage={chat.setAttachedImage}
-      onClearImage={() => chat.setAttachedImage(null)}
-      onAddWorkspaceRef={(ref) =>
-        chat.setWorkspaceRefs((prev) =>
-          prev.some((r) => r.kind === ref.kind && r.id === ref.id)
-            ? prev
-            : [...prev, ref]
-        )
-      }
-      onRemoveWorkspaceRef={(key) =>
-        chat.setWorkspaceRefs((prev) =>
-          prev.filter((r) => `${r.kind}:${r.id}` !== key)
-        )
-      }
-      onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
-      onChangeCustomSystemPrompt={chat.handleUpdateCustomSystemPrompt}
-      onSaveAsDefault={() => void chat.handleSaveControlsAsDefault()}
-      onToggleListening={voice.toggleListening}
-    />
+    <div className="w-full">
+      <StandaloneComposer
+        input={chat.input}
+        streaming={chat.streaming}
+        locale={locale}
+        loadingMessages={chat.loadingMessages}
+        centered={isEmptyHero}
+        slashCommands={chat.effectiveSlashCommands}
+        sendKey={chat.appSettings.chatSendKey}
+        contentWidth={chat.appSettings.chatAppearance.contentWidth}
+        capabilities={chat.activeProvider?.capabilities}
+        providerDefaults={
+          chat.activeProvider
+            ? {
+                temperature: chat.activeProvider.temperature,
+                maxTokens: chat.activeProvider.maxTokens,
+                reasoningEffort: chat.activeProvider.options?.reasoningEffort,
+                thinkingBudget: chat.activeProvider.options?.thinkingBudget,
+              }
+            : undefined
+        }
+        runtimeOptions={chat.runtimeOptions}
+        customSystemPrompt={chat.customSystemPrompt}
+        workspaceRefs={chat.workspaceRefs}
+        attachments={chat.attachments}
+        attachedImage={chat.attachedImage}
+        uploadingAttachments={chat.uploadingAttachments}
+        workspaceFiles={workspaceFiles.files}
+        workspaceUploading={workspaceFiles.uploading}
+        workspaceNotice={workspaceFiles.notice}
+        workspaceProjectId={
+          chat.activeSession?.projectId ?? chat.activeProjectFilter ?? null
+        }
+        sttSupported={voice.sttSupported}
+        listening={voice.listening}
+        interimText={voice.interimText}
+        onInputChange={chat.setInput}
+        onSend={handleSend}
+        onStop={() => void chat.handleStop()}
+        onUploadFiles={(files) => void chat.handleUploadFiles(files)}
+        onUploadWorkspaceEntries={(entries) =>
+          void handleUploadWorkspaceEntries(entries)
+        }
+        onOpenWorkspaceFile={(file) =>
+          artifactStudio.openWorkspaceFile(file.id, file.relativePath)
+        }
+        onRemoveWorkspaceFile={(id) => void workspaceFiles.removeFile(id)}
+        onPinWorkspaceFileToProject={(fileId, projectId) =>
+          void workspaceFiles.pinFileToProject(fileId, projectId)
+        }
+        onClearWorkspaceNotice={workspaceFiles.clearNotice}
+        onOpenAttachment={(att) =>
+          artifactStudio.openAttachmentFile(att.url, att.name)
+        }
+        onRemoveAttachment={(id) =>
+          chat.setAttachments((prev) => prev.filter((a) => a.id !== id))
+        }
+        onAttachImage={chat.setAttachedImage}
+        onClearImage={() => chat.setAttachedImage(null)}
+        onAddWorkspaceRef={(ref) =>
+          chat.setWorkspaceRefs((prev) =>
+            prev.some((r) => r.kind === ref.kind && r.id === ref.id)
+              ? prev
+              : [...prev, ref]
+          )
+        }
+        onRemoveWorkspaceRef={(key) =>
+          chat.setWorkspaceRefs((prev) =>
+            prev.filter((r) => `${r.kind}:${r.id}` !== key)
+          )
+        }
+        onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
+        onChangeCustomSystemPrompt={chat.handleUpdateCustomSystemPrompt}
+        onSaveAsDefault={() => void chat.handleSaveControlsAsDefault()}
+        onToggleListening={voice.toggleListening}
+      />
+    </div>
   );
 
   const centerStage = (
@@ -466,18 +521,15 @@ export function StandaloneChatWorkspace({
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span className="break-words">{chat.errorMsg}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={retryLastTurn}
-                  disabled={!hasUserTurn || chat.streaming}
-                  className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-                  style={{
-                    borderColor: "var(--danger)",
-                    color: "var(--danger)",
-                  }}
-                >
-                  {locale === "vi" ? "Thử lại" : "Retry"}
-                </button>
+                {chat.retryFailedTurn && (
+                  <button
+                    type="button"
+                    onClick={retryLastTurn}
+                    className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    {locale === "vi" ? "Thử lại" : "Retry"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => chat.setErrorMsg(null)}
@@ -497,7 +549,11 @@ export function StandaloneChatWorkspace({
             onScroll={handleScroll}
             className="flex-1 overflow-y-auto min-h-0"
           >
-            {chat.providers.length === 0 ? (
+            {chat.loadingMessages && chat.messages.length === 0 ? (
+              <p role="status" className="p-6 text-center text-sm text-[var(--text-muted)]">
+                {t("chatLoadingHistory")}
+              </p>
+            ) : chat.providers.length === 0 && chat.messages.length === 0 ? (
               <div className="mx-auto max-w-lg px-4 pt-16">
                 <div
                   className="rounded-3xl border p-6 text-sm space-y-4 text-center shadow-xs"
@@ -569,6 +625,10 @@ export function StandaloneChatWorkspace({
                 }
                 onSwitchBranch={(id) => void chat.handleSwitchBranch(id)}
                 onOpenArtifact={handleOpenArtifact}
+                onOpenGeneratedFile={artifactStudio.openGeneratedFile}
+                onOpenAttachment={(att) =>
+                  artifactStudio.openAttachmentFile(att.url, att.name)
+                }
                 onSaveMemory={chat.handleSaveMemory}
               />
             )}
@@ -586,18 +646,15 @@ export function StandaloneChatWorkspace({
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span className="break-words">{chat.errorMsg}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={retryLastTurn}
-                    disabled={!hasUserTurn || chat.streaming}
-                    className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-                    style={{
-                      borderColor: "var(--danger)",
-                      color: "var(--danger)",
-                    }}
-                  >
-                    {locale === "vi" ? "Thử lại" : "Retry"}
-                  </button>
+                  {chat.retryFailedTurn && (
+                    <button
+                      type="button"
+                      onClick={retryLastTurn}
+                      className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                    >
+                      {locale === "vi" ? "Thử lại" : "Retry"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => chat.setErrorMsg(null)}
@@ -665,24 +722,33 @@ export function StandaloneChatWorkspace({
 
       {/* Center + Right Resizable Artifacts Split-Pane */}
       <div className="flex-1 min-w-0 h-full">
-        {artifactsOpen && allArtifacts.length > 0 ? (
+        {showArtifactPane ? (
           <PanelGroup direction="horizontal" className="h-full">
-            <Panel defaultSize={56} minSize={34}>
+            <Panel defaultSize={42} minSize={26}>
               {centerStage}
             </Panel>
             <PanelResizeHandle
               className="w-1.5 transition-colors hover:bg-[var(--accent)]"
               style={{ backgroundColor: "var(--border-subtle)" }}
             />
-            <Panel defaultSize={44} minSize={28}>
-              <ArtifactSplitPane
-                artifacts={allArtifacts}
-                activeArtifactId={activeArtifactId}
-                locale={locale}
-                onSelectArtifact={setActiveArtifactId}
-                onClose={() => setArtifactsOpen(false)}
-                onAskAiFixError={handleAskAiFixArtifactError}
-              />
+            <Panel defaultSize={58} minSize={35}>
+              <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
+                <ArtifactSplitPane
+                  artifacts={allArtifacts}
+                  activeArtifactId={activeArtifactId}
+                  locale={locale}
+                  isDark={theme === "dark"}
+                  loadingFile={artifactStudio.loadingFile}
+                  inspectError={artifactStudio.inspectError}
+                  draftStore={artifactStudio.draftStore}
+                  onCreate={artifactStudio.createArtifact}
+                  onSelectArtifact={artifactStudio.openArtifactById}
+                  onClose={() => setArtifactsOpen(false)}
+                  onAskAiFixError={handleAskAiFixArtifactError}
+                  onRefineArtifact={handleRefineArtifact}
+                  onSaveRevision={artifactStudio.saveUserRevision}
+                />
+              </div>
             </Panel>
           </PanelGroup>
         ) : (
@@ -741,6 +807,7 @@ export function StandaloneChatWorkspace({
         onDeleteProject={chat.handleDeleteProject}
         onExportAllChats={chat.handleExportAllChats}
         onBulkDeleteSessions={chat.handleBulkDeleteSessions}
+        onSkillsChanged={() => void chat.refreshSkills()}
       />
 
       {/* Synced Provider Drawer (exact same component as /settings) */}

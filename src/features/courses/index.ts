@@ -97,4 +97,5 @@ export { CourseDocumentsModal } from "./components/CourseDocumentsModal";
 export { AddSourceModal } from "./components/AddSourceModal";
 export { CourseSourcesPane } from "./components/CourseSourcesPane";
 export { CourseStudioPane } from "./components/CourseStudioPane";
+export { CourseFormCard, COURSE_COLORS } from "./components/CourseFormCard";
 export { CourseCitationMarkdown } from "./components/CourseCitationMarkdown";

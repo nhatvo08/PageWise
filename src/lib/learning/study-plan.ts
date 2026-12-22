@@ -5,15 +5,30 @@ export function dailyMinutes(input: unknown) {
   return Number.isFinite(n) && n > 0 ? Math.max(5, Math.min(480, Math.trunc(n))) : 30;
 }
 
+export interface StudyPlanTuningOptions {
+  maxSteps?: number;
+  minutesPerCard?: number;
+}
+
 export function buildStudyPlan(
   units: UnitMasteryItem[], topWeak: UnitMasteryItem | undefined,
-  currentUnit: number, totalUnits: number, due: number, minutes: number
+  currentUnit: number, totalUnits: number, due: number, minutes: number,
+  options?: StudyPlanTuningOptions
 ) {
+  const maxSteps =
+    typeof options?.maxSteps === "number" && Number.isFinite(options.maxSteps)
+      ? Math.max(1, Math.min(8, Math.trunc(options.maxSteps)))
+      : 4;
+  const minutesPerCard =
+    typeof options?.minutesPerCard === "number" && Number.isFinite(options.minutesPerCard)
+      ? Math.max(0.2, Math.min(3, options.minutesPerCard))
+      : 0.7;
+
   const studyPlan: StudyPlanStep[] = [];
   const optionalSteps: StudyPlanStep[] = [];
   let left = minutes;
   function add(step: StudyPlanStep) {
-    if (step.estimatedMinutes > left || studyPlan.length >= 4) {
+    if (step.estimatedMinutes > left || studyPlan.length >= maxSteps) {
       optionalSteps.push(step);
       return;
     }
@@ -22,10 +37,10 @@ export function buildStudyPlan(
   }
 
   if (due > 0) {
-    const estimate = Math.max(1, Math.min(12, left || 12, Math.ceil(due * 0.7)));
+    const estimate = Math.max(1, Math.min(12, left || 12, Math.ceil(due * minutesPerCard)));
     add({
       id: "plan-due-cards", kind: "review_flashcards", estimatedMinutes: estimate,
-      count: Math.min(due, Math.floor(estimate / 0.7)),
+      count: Math.min(due, Math.floor(estimate / minutesPerCard)),
     });
   }
   if (topWeak) {
@@ -54,7 +69,7 @@ export function buildStudyPlan(
       unitLabel: units.find(u => u.unitIndex === next)?.unitLabel || "#" + next });
   }
   // A short session must still offer something useful when a full quiz won't fit.
-  if (left > 0 && studyPlan.length < 4 && !studyPlan.some(s => s.kind === "continue_reading")) {
+  if (left > 0 && studyPlan.length < maxSteps && !studyPlan.some(s => s.kind === "continue_reading")) {
     const target = topWeak ?? current;
     add({ id: "plan-revisit", kind: "revisit", estimatedMinutes: Math.min(5, left),
       unitIndex: target?.unitIndex ?? currentUnit, unitLabel: target?.unitLabel || "#" + currentUnit });

@@ -56,8 +56,7 @@ export function wrapModelForChat(
   if (typeof model === "string") return model;
   try {
     return wrapLanguageModel({
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      model: model as any,
+      model: model as Parameters<typeof wrapLanguageModel>[0]["model"],
       middleware: extractReasoningMiddleware({
         tagName: "think",
         startWithReasoning: false,

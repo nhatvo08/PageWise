@@ -91,11 +91,10 @@ export async function fetchSessionMessagesApi(
 
 export async function fetchRunningSessionIdsApi(): Promise<string[]> {
   const res = await fetch("/api/chat/stream");
-  if (!res.ok) return [];
-  const data = (await res.json().catch(() => ({}))) as {
-    runningSessionIds?: string[];
-  };
-  return data.runningSessionIds ?? [];
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data.runningSessionIds)) throw new Error("Invalid chat run status");
+  return data.runningSessionIds;
 }
 
 export async function stopStandaloneSessionApi(

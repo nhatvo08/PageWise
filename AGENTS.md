@@ -4,7 +4,7 @@ This file defines the architectural boundaries, coding standards, and verificati
 
 ## 1. Tech Stack & Runtime
 
-- **Framework**: Next.js 15 (App Router, `output: "standalone"`), React 19, TypeScript (`strict: true`), Tailwind CSS v4.
+- **Framework**: Next.js 15 (App Router, `next start`), React 19, TypeScript (`strict: true`), Tailwind CSS v4.
 - **Database**: SQLite via `better-sqlite3` + Drizzle ORM (`drizzle-orm/better-sqlite3`), FTS5 full-text search, stored in `PAGEWISE_DATA_DIR` (defaults to `./data`).
 - **AI**: Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/anthropic`, `@ai-sdk/openai-compatible`) with multi-provider configuration stored encrypted in SQLite.
 - **Learning**: `ts-fsrs` spaced repetition, hybrid FTS5 + Vector RAG retrieval, KaTeX, Mermaid.
@@ -68,7 +68,7 @@ src/
 5. **Zero UX / Contract Regressions**:
    - Do not change existing `localStorage` keys (`pw_theme`, `pw_locale`, `pw_typography`, `pw_split_layout_v1`), API URL paths, or response JSON shapes without an explicit breaking-change plan.
    - Reuse `RichMarkdown` (`src/components/shared/RichMarkdown.tsx`) instead of configuring a new `ReactMarkdown` instance.
-   - Keep `Dockerfile` and `next.config.ts` aligned whenever runtime assets (like `drizzle/` migrations) are added.
+   - Verify that runtime assets (like `drizzle/` migrations) are available when running `npm start`.
 
 ## 4. Mandatory Verification Before Finishing a Task
 

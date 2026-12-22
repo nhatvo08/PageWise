@@ -12,6 +12,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   getVaultSyncConfigApi,
   importVaultZipApi,
@@ -48,6 +49,7 @@ export function VaultImportExportModal({
   } | null>(null);
   const [syncDir, setSyncDir] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   const [syncResult, setSyncResult] = useState<VaultFolderSyncSummary | null>(
     null
   );
@@ -122,17 +124,13 @@ export function VaultImportExportModal({
     }
   };
 
-  const handleFolderSync = async (dryRun: boolean) => {
+  const handleFolderSync = async (dryRun: boolean, confirmed = false) => {
     if (!syncDir.trim() || syncing) return;
-    if (!dryRun) {
-      const target = syncDir.trim();
-      const confirmed = window.confirm(
-        locale === "vi"
-          ? `Đồng bộ sẽ đọc/ghi/di chuyển các file .md trong thư mục:\n${target}\n\nChỉ tiếp tục nếu đây là thư mục Obsidian/Git bạn muốn đồng bộ. Tiếp tục?`
-          : `Sync will read/write/move .md files inside:\n${target}\n\nContinue only if this is the Obsidian/Git folder you want to sync with. Continue?`
-      );
-      if (!confirmed) return;
+    if (!dryRun && !confirmed) {
+      setSyncConfirmOpen(true);
+      return;
     }
+    setSyncConfirmOpen(false);
     setSyncing(true);
     setError(null);
     try {
@@ -498,6 +496,26 @@ export function VaultImportExportModal({
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={syncConfirmOpen}
+        title={
+          locale === "vi"
+            ? "Xác nhận đồng bộ thư mục 2 chiều"
+            : "Confirm 2-way folder sync"
+        }
+        description={
+          locale === "vi"
+            ? `Đồng bộ sẽ đọc/ghi/di chuyển các file .md trong thư mục:\n${syncDir.trim()}\n\nChỉ tiếp tục nếu đây là thư mục Obsidian/Git bạn muốn đồng bộ.`
+            : `Sync will read/write/move .md files inside:\n${syncDir.trim()}\n\nContinue only if this is the Obsidian/Git folder you want to sync with.`
+        }
+        confirmLabel={locale === "vi" ? "Tiếp tục đồng bộ" : "Continue sync"}
+        cancelLabel={t("cancel")}
+        danger={false}
+        loading={syncing}
+        onCancel={() => setSyncConfirmOpen(false)}
+        onConfirm={() => void handleFolderSync(false, true)}
+      />
     </div>
   );
 }

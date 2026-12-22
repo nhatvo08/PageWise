@@ -176,6 +176,7 @@ export function computeDragSnap(
     snapEnabled: boolean;
     zoom: number;
     grid?: number;
+    manualGuides?: Array<{ axis: "x" | "y"; pos: number }>;
   }
 ): { dx: number; dy: number; guides: SnapGuideLine[] } {
   if (!options.snapEnabled) {
@@ -242,6 +243,40 @@ export function computeDragSnap(
     }
   }
 
+  if (options.manualGuides && options.manualGuides.length > 0) {
+    for (const mg of options.manualGuides) {
+      if (mg.axis === "x") {
+        for (const mx of movingXEdges) {
+          const d = Math.abs(mg.pos - mx);
+          if (d <= threshold && d < bestDistX) {
+            bestDistX = d;
+            bestDx = mg.pos - mx;
+            snapGuideX = {
+              orientation: "vertical",
+              pos: mg.pos,
+              from: movingBounds.y - 40,
+              to: movingBounds.y + movingBounds.height + 40,
+            };
+          }
+        }
+      } else {
+        for (const my of movingYEdges) {
+          const d = Math.abs(mg.pos - my);
+          if (d <= threshold && d < bestDistY) {
+            bestDistY = d;
+            bestDy = mg.pos - my;
+            snapGuideY = {
+              orientation: "horizontal",
+              pos: mg.pos,
+              from: movingBounds.x - 40,
+              to: movingBounds.x + movingBounds.width + 40,
+            };
+          }
+        }
+      }
+    }
+  }
+
   const guides: SnapGuideLine[] = [];
   let dx = 0;
   let dy = 0;
@@ -273,11 +308,13 @@ export function computeResizeRect(
     minH?: number;
     snapToGrid?: boolean;
     keepAspect?: boolean;
+    grid?: number;
   }
 ): WorldRect {
   const minW = options?.minW ?? CANVAS_MIN_NODE_W;
   const minH = options?.minH ?? CANVAS_MIN_NODE_H;
   const snap = options?.snapToGrid ?? false;
+  const grid = options?.grid ?? CANVAS_GRID_SIZE;
 
   let left = orig.x;
   let top = orig.y;
@@ -290,10 +327,10 @@ export function computeResizeRect(
   if (handle.includes("n")) top = orig.y + dy;
 
   if (snap) {
-    if (handle.includes("e")) right = snapValueToGrid(right);
-    if (handle.includes("s")) bottom = snapValueToGrid(bottom);
-    if (handle.includes("w")) left = snapValueToGrid(left);
-    if (handle.includes("n")) top = snapValueToGrid(top);
+    if (handle.includes("e")) right = snapValueToGrid(right, grid);
+    if (handle.includes("s")) bottom = snapValueToGrid(bottom, grid);
+    if (handle.includes("w")) left = snapValueToGrid(left, grid);
+    if (handle.includes("n")) top = snapValueToGrid(top, grid);
   }
 
   if (right - left < minW) {
@@ -312,12 +349,19 @@ export function computeResizeRect(
     }
   }
 
-  const width = Math.round(right - left);
+  let width = Math.round(right - left);
   let height = Math.round(bottom - top);
 
   if (options?.keepAspect && orig.width > 0 && orig.height > 0 && handle.length === 2) {
     const ratio = orig.width / orig.height;
-    height = Math.max(minH, Math.round(width / ratio));
+    height = Math.round(width / ratio);
+    if (height < minH) {
+      height = minH;
+      width = Math.max(minW, Math.round(height * ratio));
+      if (handle.includes("w")) {
+        left = orig.x + orig.width - width;
+      }
+    }
     if (handle.includes("n")) {
       top = orig.y + orig.height - height;
     }

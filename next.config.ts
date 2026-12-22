@@ -1,35 +1,23 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { MAX_REQUEST_BODY_LIMIT } from "./src/lib/security/body-limits";
 
 export default function nextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
-  // Enable `standalone` output in Docker/CI (Linux) or when explicitly requested.
-  // Local runs use standard `next start` directly, avoiding Windows pnpm symlink EPERM errors
-  // and skipping expensive standalone trace copying on every rebuild.
-  const useStandalone = process.env.PAGEWISE_STANDALONE === "1";
-
   return {
     env: {
-      NEXT_PUBLIC_PAGEWISE_CHUNKS: process.env.VERCEL || process.env.PAGEWISE_DATABASE_URL ? "1" : "0",
+      NEXT_PUBLIC_PAGEWISE_CHUNKS: process.env.PAGEWISE_DATABASE_URL ? "1" : "0",
     },
+    poweredByHeader: false,
     // Isolate dev artifacts so running `dev` never wipes the production `.next` build
     distDir: isDev ? ".next-dev" : ".next",
-    ...(useStandalone ? { output: "standalone" as const } : {}),
     outputFileTracingExcludes: {
       "/**": ["./data/**/*", "./data/.secret"],
     },
-    outputFileTracingIncludes: {
-      "/api/**": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/reader/**": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/courses": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/courses/**": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/notes": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/flashcards": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/flashcards/**": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/settings": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-      "/": ["./drizzle/**/*", "./node_modules/sqlite-vec-*/**/*"],
-    },
     serverExternalPackages: [
+      // Let Node load ExcelJS so Webpack does not require unzipper's optional S3 client.
+      "exceljs",
+      "playwright-core",
       "pg",
       "better-sqlite3",
       "sqlite-vec",
@@ -39,9 +27,9 @@ export default function nextConfig(phase: string): NextConfig {
       "sanitize-html",
     ],
     experimental: {
-      cpus: 4,
+      cpus: process.env.PAGEWISE_BUILD_CPUS === "1" ? 1 : 4,
       serverActions: {
-        bodySizeLimit: "100mb",
+        bodySizeLimit: MAX_REQUEST_BODY_LIMIT,
       },
     },
   };

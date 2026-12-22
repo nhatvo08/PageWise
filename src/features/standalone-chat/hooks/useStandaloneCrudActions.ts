@@ -1,5 +1,6 @@
 "use client";
 
+import { exportAllChats } from "../export-chats";
 import { useCallback } from "react";
 import {
   cloneProviderApi,
@@ -12,7 +13,6 @@ import {
   deleteAssistantApi,
   deleteProjectApi,
   deleteStandaloneSessionApi,
-  fetchStandaloneChatDataApi,
   patchStandaloneSessionApi,
   saveAssistantApi,
   saveProjectApi,
@@ -198,38 +198,11 @@ export function useStandaloneCrudActions(args: {
 
   const handleExportAllChats = useCallback(
     async (format: "json" | "md") => {
-      const data = await fetchStandaloneChatDataApi(true);
-      const list = data.sessions ?? [];
-      const stamp = new Date().toISOString().slice(0, 10);
-      if (format === "json") {
-        downloadTextBlob(
-          JSON.stringify(data, null, 2),
-          "application/json;charset=utf-8",
-          `pagewise-chats-${stamp}.json`
-        );
-      } else {
-        const md = list
-          .map((s) => {
-            const header = `# ${s.title}\n\n_${new Date(s.updatedAt).toLocaleString()}_\n`;
-            const body = s.messages
-              .map(
-                (m) =>
-                  `### ${m.role === "user" ? "User" : "Assistant"}\n\n${m.content}`
-              )
-              .join("\n\n");
-            return `${header}\n${body}`;
-          })
-          .join("\n\n---\n\n");
-        downloadTextBlob(
-          md || "# PageWise Chats\n",
-          "text/markdown;charset=utf-8",
-          `pagewise-chats-${stamp}.md`
-        );
-      }
+      const count = await exportAllChats(format);
       showToast(
         locale === "vi"
-          ? `Đã xuất ${list.length} hội thoại (.${format})`
-          : `Exported ${list.length} chat(s) (.${format})`
+          ? `Đã xuất ${count} hội thoại (.${format})`
+          : `Exported ${count} chat(s) (.${format})`
       );
     },
     [locale, showToast]

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePreferences } from "@/features/settings";
 import { AlertCircle, CheckCircle2, Loader2, ScanText, Square } from "lucide-react";
 
 interface PdfOcrBannerProps {
@@ -26,7 +27,8 @@ export function PdfOcrBanner({
   onOcrAllScanned,
   onStop,
 }: PdfOcrBannerProps) {
-  if (scannedPages.length === 0 && !running && !statusMsg) {
+  const { ocrAutoFallback } = usePreferences().ragSettings;
+  if ((scannedPages.length === 0 || (!ocrAutoFallback && !scannedPages.includes(currentUnit))) && !running && !statusMsg) {
     return null;
   }
 

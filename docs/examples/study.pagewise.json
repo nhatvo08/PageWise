@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "study",
+  "name": "Ôn tập chủ động",
+  "version": "1.0.0",
+  "description": "Tra cứu thuật ngữ và kiểm tra kiến thức.",
+  "surfaces": [
+    "standalone",
+    "reader"
+  ],
+  "tools": [
+    {
+      "kind": "lookup",
+      "name": "glossary",
+      "description": "Tra FSRS hoặc RAG theo key.",
+      "entries": [
+        {
+          "key": "FSRS",
+          "value": "Free Spaced Repetition Scheduler"
+        },
+        {
+          "key": "RAG",
+          "value": "Retrieval-Augmented Generation"
+        }
+      ]
+    },
+    {
+      "kind": "template",
+      "name": "hint",
+      "description": "Định dạng một gợi ý cho người học.",
+      "template": "> Gợi ý — {{input}}"
+    }
+  ],
+  "skills": [
+    {
+      "slug": "tutor",
+      "name": "Gia sư",
+      "description": "Ôn từng khái niệm bằng câu hỏi ngắn.",
+      "instructionsMarkdown": "Nếu có plugin_study_glossary, tra thuật ngữ bằng key. Đặt một câu hỏi ngắn và chờ câu trả lời. Nếu người học gặp khó khăn, đọc hint.md và dùng plugin_study_hint nếu có.",
+      "references": [
+        {
+          "path": "hint.md",
+          "content": "Liên hệ khái niệm với một tình huống thực tế trước khi cho đáp án."
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "slug": "quiz",
+      "name": "Kiểm tra nhanh",
+      "description": "Ôn lại một thuật ngữ.",
+      "skill": "tutor",
+      "promptTemplate": "Kiểm tra kiến thức của tôi về {{input}}"
+    }
+  ]
+}

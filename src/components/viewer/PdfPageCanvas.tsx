@@ -1,8 +1,15 @@
 "use client";
 
+import { usePreferences } from "@/features/settings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StickyNote } from "lucide-react";
 import type { VisionCaptureRequest } from "@/features/vision";
+import type {
+  PdfDocumentLike,
+  PdfPageLike,
+  PdfRenderTaskLike,
+  PdfTextLayerLike,
+} from "./pdf-types";
 import {
   findTextRangesInContainer,
   parseHighlightLocator,
@@ -17,8 +24,8 @@ import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { HighlightItem, NormalizedRect } from "./types";
 
 // Cache pdfjs-dist dynamic import once per browser session
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let pdfjsCachedPromise: Promise<any> | null = null;
+type PdfjsModule = typeof import("pdfjs-dist");
+let pdfjsCachedPromise: Promise<PdfjsModule> | null = null;
 export function loadPdfjs() {
   if (!pdfjsCachedPromise) {
     pdfjsCachedPromise = import("pdfjs-dist")
@@ -38,8 +45,7 @@ export function loadPdfjs() {
  * Renders any PDF page offscreen to a bounded JPEG data URL for on-demand Vision LLM OCR.
  */
 export async function renderPdfPageToJpegDataUrl(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  pdfDoc: any,
+  pdfDoc: PdfDocumentLike,
   pageNumber: number,
   maxEdge = 1800
 ): Promise<string> {
@@ -58,7 +64,7 @@ export async function renderPdfPageToJpegDataUrl(
 
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const renderTask = page.render({ canvasContext: ctx, viewport });
+    const renderTask = page.render({ canvasContext: ctx, canvas, viewport });
     await renderTask.promise;
 
     return canvas.toDataURL("image/jpeg", 0.85);
@@ -79,8 +85,7 @@ export interface AreaHighlightCapture {
 }
 
 interface PdfPageCanvasProps {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  pdfDoc: any;
+  pdfDoc: PdfDocumentLike;
   pageNumber: number;
   scale: number;
   estimatedHeight: number;
@@ -135,6 +140,7 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const dragBoxRef = useRef<DragBox | null>(null);
 
+  const { readerShowPageNumbers } = usePreferences().knowledgeWorkspaceSettings;
   const [dims, setDims] = useState<{ width: number; height: number } | null>(
     null
   );
@@ -152,12 +158,9 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
 
   useEffect(() => {
     let cancelled = false;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let page: any = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let renderTask: any = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let textLayer: any = null;
+    let page: PdfPageLike | null = null;
+    let renderTask: PdfRenderTaskLike | null = null;
+    let textLayer: PdfTextLayerLike | null = null;
 
     async function render() {
       try {
@@ -186,7 +189,7 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
             canvas.style.width = `${viewport.width}px`;
             canvas.style.height = `${viewport.height}px`;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            renderTask = page.render({ canvasContext: ctx, viewport });
+            renderTask = page.render({ canvasContext: ctx, canvas, viewport });
             await renderTask.promise;
           }
         }
@@ -558,7 +561,7 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
             <span>{locale === "vi" ? "+ Ghi chú" : "+ Note"}</span>
           </button>
         )}
-        <div
+        <div hidden={!readerShowPageNumbers}
           className="rounded-md px-2 py-0.5 text-[11px] font-medium pointer-events-none"
           style={{
             backgroundColor: "rgba(0,0,0,0.62)",

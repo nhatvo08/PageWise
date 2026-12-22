@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import React, { useState } from "react";
 import Link from "next/link";
 import {
@@ -37,9 +38,9 @@ export function CourseExamPanel({
 }: CourseExamPanelProps) {
   const { locale, t } = useApp();
   const [count, setCount] = useState(6);
-  const [quizType, setQuizType] = useState<"mixed" | "mcq" | "open">("mixed");
+  const [quizType, setQuizType] = usePreferenceDefault<"mixed" | "mcq" | "open">(usePreferences().questionType);
   const [bloomLevel, setBloomLevel] = useState<BloomLevel>("adaptive_mix");
-  const [focusWeakSpots, setFocusWeakSpots] = useState(true);
+  const [focusWeakSpots, setFocusWeakSpots] = usePreferenceDefault(usePreferences().examWeakSpots);
   const {
     sessions, selected, select, loading, generate, submit, answer, exam,
     answers, submitted, errorMsg, setErrorMsg,

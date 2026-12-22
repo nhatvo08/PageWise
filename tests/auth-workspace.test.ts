@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { resetDbForTests, getSqlite } from "@/db";
 import { accountQuery } from "@/db/accounts";
 import { databaseUrl } from "@/db/cloud-url.mjs";
-import { currentAccount, resolveAccount } from "@/features/auth/server";
+import { configuredAppOrigin, currentAccount, resolveAccount } from "@/features/auth/server";
 import { POST, DELETE } from "@/app/api/auth/route";
 import { GET, POST as createNote } from "@/app/api/notes/route";
 import { GET as file } from "@/app/api/documents/[id]/file/route";
@@ -30,21 +30,29 @@ beforeEach(() => {
   vi.stubEnv("PAGEWISE_DATA_DIR", dir);
   vi.stubEnv("PAGEWISE_DATABASE_URL", "");
   vi.stubEnv("PAGEWISE_REGISTRATION", "open");
-  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("PAGEWISE_PUBLIC", "");
   token = "";
   resetDbForTests();
 });
 
-it("uses managed Neon only on Vercel and verifies TLS for both endpoints", () => {
-  vi.stubEnv("NEON_PROJECT_ID", "example");
-  vi.stubEnv("DATABASE_URL", "postgres://pool.neon.tech/db?sslmode=require");
-  vi.stubEnv("DATABASE_URL_UNPOOLED", "postgres://direct.neon.tech/db");
+it("only opens explicitly configured PageWise storage", () => {
+  vi.stubEnv("DATABASE_URL", "postgres://unrelated/db");
+  vi.stubEnv("PAGEWISE_MIGRATION_URL", "postgres://direct/db?sslmode=verify-full");
   expect(databaseUrl()).toBeUndefined();
-  vi.stubEnv("VERCEL", "1");
-  expect(databaseUrl()).toBe("postgres://pool.neon.tech/db?sslmode=verify-full");
-  expect(databaseUrl(true)).toBe("postgres://direct.neon.tech/db?sslmode=verify-full");
   vi.stubEnv("PAGEWISE_DATABASE_URL", "postgres://custom/db?sslmode=verify-full");
   expect(databaseUrl()).toBe(process.env.PAGEWISE_DATABASE_URL);
+  expect(databaseUrl(true)).toBe(process.env.PAGEWISE_MIGRATION_URL);
+});
+
+it("uses explicit PageWise origins and falls back to the configured database for migrations", () => {
+  vi.stubEnv("PAGEWISE_MIGRATION_URL", "");
+  vi.stubEnv("PAGEWISE_APP_URL", "");
+  expect(configuredAppOrigin()).toBe("");
+  expect(databaseUrl(true)).toBeUndefined();
+  vi.stubEnv("PAGEWISE_APP_URL", "https://study.example.org/");
+  vi.stubEnv("PAGEWISE_DATABASE_URL", "postgres://localhost/pagewise");
+  expect(configuredAppOrigin()).toBe("https://study.example.org");
+  expect(databaseUrl(true)).toBe(process.env.PAGEWISE_DATABASE_URL);
 });
 
 afterEach(() => {
@@ -67,7 +75,7 @@ it("rejects guests, forged cookies and tokenless clipper requests", async () => 
   expect((await auth("invalid", "register", "short")).status).toBe(400);
   vi.stubEnv("PAGEWISE_REGISTRATION", "closed");
   expect((await auth("reader@example.org")).status).toBe(403);
-  vi.stubEnv("VERCEL", "1");
+  vi.stubEnv("PAGEWISE_DATABASE_URL", "postgres://configured/db");
   expect(() => getSqlite()).toThrow();
 });
 

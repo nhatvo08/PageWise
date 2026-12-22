@@ -20,12 +20,14 @@ import {
 } from "@/lib/ai/learner-profile";
 import { ApiError } from "@/shared/api/route-handler";
 import {
+  canvasDiagramOutputSchema,
   canvasExpandOutputSchema,
   canvasSynthesizeOutputSchema,
   noteCardsSchema,
   type CanvasAiInput,
 } from "./schemas";
 import {
+  buildCanvasDiagramPrompt,
   buildCanvasExpandPrompt,
   buildCanvasFlashcardsPrompt,
   buildCanvasSynthesizePrompt,
@@ -106,12 +108,24 @@ export async function runCanvasAiAction(
     );
   }
 
-  if (cardSections.length === 0) {
+  if (cardSections.length === 0 && parsed.action !== "generate_diagram") {
     throw new ApiError(
       400,
       parsed.locale === "vi"
         ? "Các thẻ đã chọn chưa có nội dung để AI phân tích."
         : "Selected cards have no content for AI to analyze."
+    );
+  }
+  if (
+    parsed.action === "generate_diagram" &&
+    cardSections.length === 0 &&
+    !parsed.focusPrompt.trim()
+  ) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Hãy nhập mô tả sơ đồ hoặc chọn thẻ nguồn."
+        : "Please enter a diagram prompt or select source cards."
     );
   }
 
@@ -121,7 +135,7 @@ export async function runCanvasAiAction(
 
   const fastProvider = getActiveFastProvider();
   const provider =
-    parsed.action === "synthesize"
+    parsed.action === "synthesize" || parsed.action === "generate_diagram"
       ? getActiveChatProvider()
       : fastProvider;
   if (!provider) {
@@ -198,6 +212,37 @@ export async function runCanvasAiAction(
     };
   }
 
+  if (parsed.action === "generate_diagram") {
+    const prompt = buildCanvasDiagramPrompt({
+      locale: parsed.locale,
+      canvasTitle: parsed.canvasTitle,
+      diagramType: parsed.diagramType,
+      focusPrompt: parsed.focusPrompt,
+      profilePrompt,
+      cardsBlock,
+    });
+    const result = await generateStructuredJson({
+      model,
+      repairModel,
+      providerConfig: provider,
+      prompt,
+      schema: canvasDiagramOutputSchema,
+      expectedType: "object",
+      maxOutputTokens: Math.max(maxOutputTokens, 2500),
+      abortSignal,
+    });
+    return {
+      status: 200,
+      body: {
+        action: "generate_diagram",
+        diagramType: parsed.diagramType,
+        direction: result.data.direction,
+        nodes: result.data.nodes,
+        edges: result.data.edges,
+      },
+    };
+  }
+
   // generate_flashcards -> resolve targetDocumentId
   const resolvedDocId =
     parsed.targetDocumentId || Array.from(allReferencedDocIds)[0] || null;
@@ -249,40 +294,42 @@ export async function runCanvasAiAction(
     documentId: string;
   }> = [];
 
-  for (const item of generated.data.slice(0, parsed.count)) {
-    const id = createId("fc");
-    const cardType =
-      item.cardType === "cloze" || hasClozeSyntax(item.front) ? "cloze" : "qa";
-    db.insert(schema.flashcards)
-      .values({
+  db.transaction((tx) => {
+    for (const item of generated.data.slice(0, parsed.count)) {
+      const id = createId("fc");
+      const cardType =
+        item.cardType === "cloze" || hasClozeSyntax(item.front) ? "cloze" : "qa";
+      tx.insert(schema.flashcards)
+        .values({
+          id,
+          documentId: resolvedDocId,
+          highlightId: null,
+          front: item.front,
+          back: item.back,
+          cardType,
+          unitIndex: 1,
+          unitLabel: parsed.canvasTitle || "Canvas",
+          stability: fsrs.stability,
+          difficulty: fsrs.difficulty,
+          scheduledDays: fsrs.scheduledDays,
+          reps: fsrs.reps,
+          lapses: fsrs.lapses,
+          learningSteps: fsrs.learningSteps,
+          state: fsrs.state,
+          dueAt: fsrs.dueAt,
+          lastReviewAt: null,
+          createdAt: now,
+        })
+        .run();
+      created.push({
         id,
-        documentId: resolvedDocId,
-        highlightId: null,
         front: item.front,
         back: item.back,
         cardType,
-        unitIndex: 1,
-        unitLabel: parsed.canvasTitle || "Canvas",
-        stability: fsrs.stability,
-        difficulty: fsrs.difficulty,
-        scheduledDays: fsrs.scheduledDays,
-        reps: fsrs.reps,
-        lapses: fsrs.lapses,
-        learningSteps: fsrs.learningSteps,
-        state: fsrs.state,
-        dueAt: fsrs.dueAt,
-        lastReviewAt: null,
-        createdAt: now,
-      })
-      .run();
-    created.push({
-      id,
-      front: item.front,
-      back: item.back,
-      cardType,
-      documentId: resolvedDocId,
-    });
-  }
+        documentId: resolvedDocId,
+      });
+    }
+  });
 
   return {
     status: 201,

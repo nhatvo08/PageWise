@@ -20,12 +20,24 @@ export interface ReaderTypography {
   fontFamily: ReaderFont;
 }
 
+export interface AppAccountSummary {
+  id: string;
+  email: string;
+  displayName?: string | null;
+  avatar?: string | null;
+  role?: "user" | "admin";
+  emailVerified?: boolean;
+}
+
 interface AppContextValue {
+  account?: AppAccountSummary;
   accountEmail?: string;
+  setAccount: (account: AppAccountSummary | undefined) => void;
   theme: ThemeMode;
-  setTheme: (theme: ThemeMode) => void;
+  setTheme: (theme: ThemeMode, persist?: boolean) => void;
+  setSystemTheme: (theme: ThemeMode | null) => void;
   locale: Locale;
-  setLocale: (locale: Locale) => void;
+  setLocale: (locale: Locale, persist?: boolean) => void;
   typography: ReaderTypography;
   setTypography: (patch: Partial<ReaderTypography>) => void;
   t: (key: TranslationKey) => string;
@@ -39,19 +51,63 @@ const DEFAULT_TYPOGRAPHY: ReaderTypography = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children, accountEmail }: { children: React.ReactNode; accountEmail?: string }) {
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+export function AppProvider({
+  children,
+  account: initialAccount,
+  accountEmail: initialEmail,
+}: {
+  children: React.ReactNode;
+  account?: AppAccountSummary;
+  accountEmail?: string;
+}) {
+  const [account, setAccount] = useState<AppAccountSummary | undefined>(initialAccount);
+  const accountEmail = account?.email ?? initialEmail;
+  const [manualTheme, setThemeState] = useState<ThemeMode>("dark");
+  const [systemTheme, setSystemTheme] = useState<ThemeMode | null>(null);
+  const theme = systemTheme ?? manualTheme;
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme, manualTheme]);
   const [locale, setLocaleState] = useState<Locale>("vi");
   const [typography, setTypographyState] = useState<ReaderTypography>(DEFAULT_TYPOGRAPHY);
+  const currentAccountIdRef = useRef<string | undefined>(account?.id);
   useEffect(() => {
-    const reload = () => window.location.reload();
-    const restore = (event: PageTransitionEvent) => { if (event.persisted) reload(); };
-    window.addEventListener("pageshow", restore);
+    currentAccountIdRef.current = account?.id;
+  }, [account?.id]);
+
+  useEffect(() => {
+    const onSessionMessage = (event: MessageEvent) => {
+      const payload = event.data as { accountId?: string | null } | null | undefined;
+      if (payload && typeof payload === "object" && "accountId" in payload) {
+        if ((payload.accountId ?? undefined) === currentAccountIdRef.current) {
+          return;
+        }
+        window.location.reload();
+        return;
+      }
+      // Verify whether the active session actually changed (different user or logged out)
+      // before forcing a full-page reload that would discard unsaved editor/chat state.
+      fetch("/api/auth/account", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) {
+            if (currentAccountIdRef.current) window.location.reload();
+            return;
+          }
+          const data = (await res.json()) as { profile?: { id?: string } };
+          const nextId = data?.profile?.id;
+          if (nextId !== currentAccountIdRef.current) {
+            window.location.reload();
+          }
+        })
+        .catch(() => {
+          // Network blip: avoid wiping in-progress work
+        });
+    };
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pw_session") : null;
-    channel?.addEventListener("message", reload);
+    channel?.addEventListener("message", onSessionMessage);
     return () => {
+      channel?.removeEventListener("message", onSessionMessage);
       channel?.close();
-      window.removeEventListener("pageshow", restore);
     };
   }, []);
 
@@ -60,6 +116,7 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    document.cookie = `pw_locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }, [locale]);
 
   useEffect(() => {
@@ -75,7 +132,7 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
         setThemeState(savedTheme);
         document.documentElement.setAttribute("data-theme", savedTheme);
       } else {
-        document.documentElement.setAttribute("data-theme", "light");
+        document.documentElement.setAttribute("data-theme", "dark");
       }
       if (savedLocale && ["vi", "en"].includes(savedLocale)) {
         hasSavedLocale = true;
@@ -92,7 +149,7 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
         }
       }
     } catch {
-      document.documentElement.setAttribute("data-theme", "light");
+      document.documentElement.setAttribute("data-theme", "dark");
     }
 
     // Only hit server settings API if localStorage has no saved preference yet
@@ -139,23 +196,26 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
     };
   }, [accountEmail]);
 
-  const setTheme = useCallback((next: ThemeMode) => {
+  const setTheme = useCallback((next: ThemeMode, persist = true) => {
     userChangedThemeRef.current = true;
+    if (persist) setSystemTheme(null);
     setThemeState(next);
-    document.documentElement.setAttribute("data-theme", next);
+
     try {
       localStorage.setItem("pw_theme", next);
     } catch {
       // ignore
     }
-    fetch("/api/settings/app", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ theme: next }),
-    }).catch(() => {});
-  }, []);
+    if (accountEmail && persist) {
+      fetch("/api/settings/app", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: next }),
+      }).catch(() => {});
+    }
+  }, [accountEmail]);
 
-  const setLocale = useCallback((next: Locale) => {
+  const setLocale = useCallback((next: Locale, persist = true) => {
     userChangedLocaleRef.current = true;
     setLocaleState(next);
     try {
@@ -163,7 +223,7 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
     } catch {
       // ignore
     }
-    if (accountEmail) fetch("/api/settings/app", {
+    if (accountEmail && persist) fetch("/api/settings/app", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ locale: next }),
@@ -191,16 +251,19 @@ export function AppProvider({ children, accountEmail }: { children: React.ReactN
 
   const value = useMemo(
     () => ({
+      account,
       accountEmail,
+      setAccount,
       theme,
       setTheme,
+      setSystemTheme,
       locale,
       setLocale,
       typography,
       setTypography,
       t,
     }),
-    [accountEmail, theme, setTheme, locale, setLocale, typography, setTypography, t]
+    [account, accountEmail, theme, setTheme, locale, setLocale, typography, setTypography, t]
   );
 
   return (

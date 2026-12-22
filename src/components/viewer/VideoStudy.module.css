@@ -1,0 +1,73 @@
+.frame {
+  container: study / size;
+  height: 100%;
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.player {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: clamp(200px, min(56.25cqw, 49cqh), 62cqh);
+  background: #080a10;
+  color: white;
+}
+
+.poster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+  padding: .75rem;
+}
+
+.controls, .tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: .25rem;
+  padding: .25rem .75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.controls { background: var(--bg-secondary); }
+.tools { padding-block: .375rem; }
+.tools button[aria-pressed=true] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.panel {
+  flex: 1;
+  min-height: 9rem;
+  display: flex;
+  flex-direction: column;
+}
+
+@container study (width < 36rem) {
+  .tools, .controls { padding-inline: .375rem; gap: .125rem; }
+  .tools button { padding-inline: .45rem; }
+}
+@container study (height < 27rem) {
+  .panel { min-height: 14rem; }
+}
+
+@container study (width < 27rem) {
+  .tools { justify-content: space-between; gap: 0; }
+  .tools button { flex-direction: column; gap: .25rem; font-size: .6875rem; padding-inline: .25rem; }
+  .tools button:last-child { margin-left: 0; }
+}

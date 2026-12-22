@@ -37,7 +37,8 @@ export const POST = withApiHandler(async (req: Request) => {
   // between its two provider slots.
   const turnLock = reserveStandaloneSessionTurn(
     parsed.sessionId,
-    parsed.compareGroupId
+    parsed.compareGroupId,
+    parsed.compareSlot
   );
   try {
     return await streamStandaloneChatReply(parsed, turnLock);

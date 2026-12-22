@@ -1,3 +1,4 @@
+import { parseRagSettings, resolveSetting, parseKnowledgeWorkspaceSettings } from "@/features/settings/server";
 import { streamText, type ModelMessage } from "ai";
 import { eq, inArray, ne } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
@@ -101,8 +102,9 @@ export async function streamCourseChatReply(
 
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
 
+  const rag = parseRagSettings(resolveSetting("ragSettings", { courseId }).value);
   let searchQuery = parsed.message;
-  if (parsed.history.length >= 2) {
+  if (rag.enableQueryRewrite && parsed.history.length >= 2) {
     searchQuery = await rewriteQueryWithHistory({
       message: parsed.message,
       history: parsed.history,
@@ -112,8 +114,10 @@ export async function streamCourseChatReply(
     });
   }
 
-  const retrieved = await hybridRetrieveAcrossDocs(targetDocIds, searchQuery, 8, {
-    enableRerank: true,
+  const retrieved = await hybridRetrieveAcrossDocs(targetDocIds, searchQuery, rag.crossDocLimit, {
+    enableRerank: rag.enableRerank,
+    tuning: rag,
+    maxPerDocument: rag.maxPerDocument,
     providerId: parsed.providerId,
   });
 
@@ -326,6 +330,9 @@ export async function generateCourseExam(
 
   const contextBlock = truncateByBudget(contextParts.join("\n\n"), 14_000);
   const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
+  const { courseExamStrictGrading, courseExamDefaultMinutes } = parseKnowledgeWorkspaceSettings(
+    resolveSetting("knowledgeWorkspaceSettings", { courseId }).value
+  );
   const profilePrompt = buildLearnerProfilePrompt(
     getLearnerProfile(),
     parsed.locale
@@ -346,6 +353,8 @@ export async function generateCourseExam(
     prompt: `Create a comprehensive cross-document practice exam in ${lang} for the course "${course.title}".
 Generate exactly ${parsed.count} questions (type: ${parsed.quizType}, Bloom level: ${parsed.bloomLevel}).
 Cover multiple source documents when available and test synthesis, comparison, and application.
+Design this exam to take approximately ${courseExamDefaultMinutes} minutes in total.
+${courseExamStrictGrading ? "For every open question, include a strict self-grading rubric in the explanation with mandatory points and specific errors that lose credit." : ""}
 ${profilePrompt}
 Return ONLY valid JSON matching:
 {"title": "...", "questions": [{"type": "mcq" | "open", "question": "...", "options": ["...", "...", "...", "..."], "correctAnswer": "...", "explanation": "...", "bloomLevel": "understand" | "apply" | "case_study" | "adaptive_mix", "sourceDocumentId": "<exact docId from brackets>", "unitIndex": 1, "unitLabel": "Trang 1"}]}

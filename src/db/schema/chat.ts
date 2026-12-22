@@ -91,3 +91,147 @@ export const chatMessages = sqliteTable(
     index("idx_chat_messages_parent").on(table.sessionId, table.parentMessageId),
   ]
 );
+
+export const chatWorkspaceFiles = sqliteTable(
+  "chat_workspace_files",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").references(() => chatSessions.id, {
+      onDelete: "cascade",
+    }),
+    projectId: text("project_id").references(() => chatProjects.id, {
+      onDelete: "cascade",
+    }),
+    relativePath: text("relative_path").notNull(),
+    originalName: text("original_name").notNull(),
+    storedFileName: text("stored_file_name").notNull(),
+    mediaType: text("media_type").notNull(),
+    kind: text("kind").notNull(), // image | pdf | audio | spreadsheet | presentation | ebook | document | code | data
+    size: integer("size").default(0).notNull(),
+    metadataJson: text("metadata_json").default("{}").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_workspace_files_session").on(table.sessionId),
+    index("idx_chat_workspace_files_project").on(table.projectId),
+    index("idx_chat_workspace_files_session_path").on(
+      table.sessionId,
+      table.relativePath
+    ),
+    index("idx_chat_workspace_files_project_path").on(
+      table.projectId,
+      table.relativePath
+    ),
+  ]
+);
+
+export const chatSkills = sqliteTable(
+  "chat_skills",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    icon: text("icon").default("sparkles").notNull(),
+    category: text("category").default("general").notNull(),
+    instructionsMarkdown: text("instructions_markdown").default("").notNull(),
+    referencesJson: text("references_json").default("[]").notNull(),
+    toolPresetsJson: text("tool_presets_json").default("{}").notNull(),
+    isBuiltIn: integer("is_built_in").default(0).notNull(),
+    isCustomized: integer("is_customized").default(0).notNull(),
+    enabled: integer("enabled").default(1).notNull(),
+    scope: text("scope").default("global").notNull(), // global | project
+    projectId: text("project_id").references(() => chatProjects.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_skills_slug").on(table.slug),
+    index("idx_chat_skills_scope_project").on(table.scope, table.projectId),
+  ]
+);
+
+export const chatMcpServers = sqliteTable(
+  "chat_mcp_servers",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    transport: text("transport").default("http").notNull(), // http | sse | stdio
+    url: text("url").default("").notNull(),
+    headersEncrypted: text("headers_encrypted").default("").notNull(),
+    command: text("command").default("").notNull(),
+    argsJson: text("args_json").default("[]").notNull(),
+    envEncrypted: text("env_encrypted").default("").notNull(),
+    enabled: integer("enabled").default(1).notNull(),
+    allowedToolsJson: text("allowed_tools_json").default("[]").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_mcp_servers_slug").on(table.slug),
+    index("idx_chat_mcp_servers_enabled").on(table.enabled),
+  ]
+);
+
+export const chatRunCheckpoints = sqliteTable(
+  "chat_run_checkpoints",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    surface: text("surface").default("reader").notNull(), // reader | standalone | course
+    assistantMessageId: text("assistant_message_id").notNull(),
+    status: text("status").default("running").notNull(), // running | paused_for_approval | completed | failed | aborted
+    stepIndex: integer("step_index").default(0).notNull(),
+    pendingApprovalJson: text("pending_approval_json").default("null").notNull(),
+    checkpointPayloadJson: text("checkpoint_payload_json").default("{}").notNull(),
+    contextBudgetJson: text("context_budget_json").default("{}").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_run_checkpoints_session").on(table.sessionId, table.updatedAt),
+    index("idx_chat_run_checkpoints_status").on(table.status),
+  ]
+);
+
+export const chatPlugins = sqliteTable("chat_plugins", {
+  id: text("id").primaryKey(),
+  manifestJson: text("manifest_json").notNull(),
+  enabled: integer("enabled").default(0).notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const chatArtifactRevisions = sqliteTable(
+  "chat_artifact_revisions",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    artifactKey: text("artifact_key").notNull(),
+    version: integer("version").default(1).notNull(),
+    source: text("source").default("user").notNull(), // ai | user
+    kind: text("kind").notNull(), // html | react | svg | mermaid | markdown | csv | json | yaml | xml | xlsx | docx | pptx | pdf | ics | zip | code
+    codeLang: text("code_lang").default("text").notNull(),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    metadataJson: text("metadata_json").default("{}").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_artifact_revisions_session").on(
+      table.sessionId,
+      table.createdAt
+    ),
+    index("idx_chat_artifact_revisions_key").on(
+      table.sessionId,
+      table.artifactKey,
+      table.version
+    ),
+  ]
+);

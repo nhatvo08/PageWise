@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences } from "@/features/settings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -20,8 +21,29 @@ import {
   ChevronRight,
   ExternalLink,
 } from "lucide-react";
-import { MermaidBlock } from "@/components/viewer/MermaidBlock";
+import dynamic from "next/dynamic";
 import { CodeBlock } from "@/components/viewer/CodeBlock";
+
+const MermaidBlock = dynamic(
+  () => import("@/components/viewer/MermaidBlock").then((m) => m.MermaidBlock),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="my-4 h-44 w-full animate-pulse rounded-2xl border"
+        style={{
+          backgroundColor: "var(--bg-secondary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+    ),
+  }
+);
+import {
+  isMermaidLanguage,
+  isSvgMarkup,
+  looksLikeMermaidCode,
+} from "@/components/viewer/mermaid-format-helpers";
 import type { NoteCanvasItem } from "@/contracts";
 import {
   extractReactNodeText,
@@ -247,6 +269,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
 
   const visitedKey = visitedNoteIds.join("|");
 
+  const { vaultWikiLinkPreview } = usePreferences().knowledgeWorkspaceSettings;
   const components = useMemo<Components>(() => {
     const map: Components = {};
     const visitedSet = new Set(visitedKey ? visitedKey.split("|") : []);
@@ -305,7 +328,10 @@ export const RichMarkdown = React.memo(function RichMarkdown({
             /\n$/,
             ""
           );
-          if (language === "mermaid") {
+          if (
+            isMermaidLanguage(language) ||
+            (!language && looksLikeMermaidCode(raw))
+          ) {
             return (
               <MermaidBlock
                 code={raw}
@@ -327,7 +353,8 @@ export const RichMarkdown = React.memo(function RichMarkdown({
               />
             );
           }
-          return <CodeBlock language={language} code={raw} />;
+          const resolvedLang = !language && isSvgMarkup(raw) ? "svg" : language;
+          return <CodeBlock language={resolvedLang} code={raw} />;
         }
         return <pre>{children}</pre>;
       };
@@ -529,7 +556,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
                 textDecorationStyle: isGhost ? "dashed" : "solid",
               }}
               title={
-                isGhost
+                vaultWikiLinkPreview && resolved?.content ? targetTitle + "\n" + resolved.content.slice(0, 240) : isGhost
                   ? targetTitle
                   : heading
                     ? `${targetTitle} › ${heading}`
@@ -575,7 +602,8 @@ export const RichMarkdown = React.memo(function RichMarkdown({
           const alreadyVisited = embedDepth >= 3 || visitedSet.has(resolved.id);
           const embedBody =
             heading && extractEmbedSection
-              ? extractEmbedSection(resolved.content, heading) || resolved.content
+              ? extractEmbedSection(resolved.content, heading) ??
+                (heading.startsWith("^") ? `\`#${heading}\` ?` : resolved.content)
               : resolved.content;
 
           return (
@@ -682,6 +710,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
     resolveNote,
     extractEmbedSection,
     onOpenWikiLink,
+    vaultWikiLinkPreview,
     onOpenDocument,
     onClickTag,
     embedDepth,

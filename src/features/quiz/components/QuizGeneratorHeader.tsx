@@ -141,7 +141,7 @@ export function QuizGeneratorHeader({
             borderColor: "var(--border-subtle)",
           }}
         >
-          {[3, 4, 5, 8, 10].map((n) => (
+          {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
             <option key={n} value={n}>
               {n} {locale === "vi" ? "câu" : "Q"}
             </option>

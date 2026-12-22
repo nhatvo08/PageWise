@@ -1,10 +1,22 @@
-import { AuthForm } from "@/features/auth";
-import { currentAccount } from "@/features/auth/server";
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
+import { accountIncludingPending, verificationRequired } from "@/features/auth/server";
+import { sanitizeNextPath } from "@/features/auth/server";
 import "./globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
+import { SettingsRuntime } from "@/features/settings";
+import { AppShell } from "@/components/layout/AppShell";
 import { QuickChatLauncher } from "@/features/standalone-chat";
+
+const PUBLIC_AUTH_PATHS = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+]);
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -29,8 +41,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
+    { media: "(prefers-color-scheme: light)", color: "#fbfcfd" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0d11" },
   ],
 };
 
@@ -50,21 +62,48 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const account = await currentAccount();
+  const headerList = await headers();
+  const pathname = headerList.get("x-pw-pathname") || "/";
+  const isAuthPage = PUBLIC_AUTH_PATHS.has(pathname);
+  const session = await accountIncludingPending();
+  const pending = session && !session.emailVerified && verificationRequired();
+  if (pending && !isAuthPage) redirect("/verify-email");
+  const account = pending ? undefined : session;
+
+  if (!account && !isAuthPage) {
+    const next = sanitizeNextPath(pathname, "/");
+    redirect(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
+  }
+
+  const accountSummary = account
+    ? {
+        id: account.id,
+        email: account.email,
+        displayName: account.displayName,
+        avatar: account.avatar,
+        role: account.role,
+        emailVerified: account.emailVerified,
+      }
+    : undefined;
+
+  const themeInitScript = `(function(){try{var t=localStorage.getItem("pw_theme");if(t==="light"||t==="dark"||t==="sepia"){document.documentElement.setAttribute("data-theme",t);}var l=localStorage.getItem("pw_locale");if(l==="vi"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
+
   return (
     <html
       lang="vi"
+      data-theme="dark"
       suppressHydrationWarning
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="font-sans antialiased min-h-screen">
-        <AppProvider accountEmail={account?.email}>
-          {account ? (
-            <>
-              {children}
-              <QuickChatLauncher />
-            </>
-          ) : <AuthForm registrationOpen={process.env.PAGEWISE_REGISTRATION !== "closed"} />}
+        <AppProvider account={accountSummary} accountEmail={account?.email}>
+          <SettingsRuntime>
+            <AppShell>{children}</AppShell>
+            {account && !isAuthPage && <QuickChatLauncher />}
+          </SettingsRuntime>
         </AppProvider>
       </body>
     </html>

@@ -1,13 +1,24 @@
 import {
-  stepCountIs,
   streamText,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
 } from "ai";
+import { translations } from "@/lib/i18n/translations";
+import { hasReplyContent } from "./message-parts";
 import { draftNoteFromReply } from "./note-fallback";
-import { DsmlTextStreamFilter } from "./dsml";
+import { DsmlTextStreamFilter, extractDsmlToolCalls } from "./dsml";
 import { isDuplicateActionCard, recoverDsmlFromText } from "./dsml-recovery";
+import {
+  buildReadToolOutputTool,
+  buildSubAgentTool,
+  computeContextBudget,
+  createHarnessLoopController,
+  runBoundedAutoContinue,
+  saveRunCheckpoint,
+  ToolOutputOffloadStore,
+  wrapToolsWithHarness,
+} from "./harness";
 import {
   buildFinalParts,
   formatToolOutputPreview,
@@ -16,14 +27,22 @@ import {
   tryExtractCodeExecution,
 } from "./stream-event-helpers";
 import { createId } from "@/lib/utils";
+import {
+  evaluateToolPermission,
+  type ChatSurface,
+  type PendingApprovalItem,
+  type ToolPermissionPolicy,
+} from "@/core";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import type {
   ChatActionCardPart,
   ChatCitation,
   ChatCodeExecutionPart,
+  ChatGeneratedFilePart,
   ChatMessageMeta,
   ChatMessagePart,
   ChatStreamEvent,
+  ChatTaskPlanPart,
   ChatToolInvocationPart,
   ChatWebSource,
   WorkspaceUiAction,
@@ -41,6 +60,12 @@ export interface StreamRunnerArgs {
   abortSignal?: AbortSignal;
   streamFormat: "text" | "events";
   assistantId: string;
+  sessionId?: string;
+  runId?: string;
+  surface?: ChatSurface;
+  permissionPolicy?: ToolPermissionPolicy;
+  pauseOnDangerousTools?: boolean;
+  enableSubAgent?: boolean;
   userMessageId?: string;
   userRequest?: string;
   currentUnit?: number;
@@ -66,6 +91,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   let reasoningStartedAt: number | null = null;
   let reasoningEndedAt: number | null = null;
   let streamErrored = false;
+  let emptyReply = false;
   let assistantPersisted = false;
   let cleanupCalled = false;
   let timedOut = false;
@@ -84,7 +110,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   let reasoningText = "";
   let finalTextResolved = "";
   let currentStepIndex = 0;
-  let sawToolSinceLastText = false;
+  let onChunkSawToolSinceLastText = false;
   const timelineParts: ChatMessagePart[] = [];
   const pendingPostFinishEvents: ChatStreamEvent[] = [];
   const toolPartsMap = new Map<
@@ -117,12 +143,25 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     }
   }
 
-  function collectCard(callId: string, output: unknown, stepIdx = currentStepIndex) {
+  function collectCard(
+    callId: string,
+    output: unknown,
+    stepIdx = currentStepIndex,
+    addToTimeline = true
+  ) {
     if (!output || typeof output !== "object" || !("__pwActionCard" in output)) return;
     const data = output.__pwActionCard;
     if (!data || typeof data !== "object") return;
     const existing = cardsByCall.get(callId);
-    if (existing) return existing;
+    if (existing) {
+      if (addToTimeline) {
+        existing.stepIndex = stepIdx;
+        if (!timelineParts.some((p) => p.type === "action-card" && p.id === existing.id)) {
+          timelineParts.push(existing);
+        }
+      }
+      return existing;
+    }
     const card: ChatActionCardPart = {
       type: "action-card", id: createId("act"), status: "pending",
       data: data as ChatActionCardPart["data"],
@@ -130,39 +169,179 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     };
     cardsByCall.set(callId, card);
     actionCards.push(card);
-    timelineParts.push(card);
+    if (addToTimeline) {
+      timelineParts.push(card);
+    }
     return card;
   }
   let fallback: ChatActionCardPart | null = null;
   const warnings = [...args.initialWarnings];
+
+  const initialBudget = computeContextBudget({
+    contextWindow: args.providerCfg.options?.contextWindow,
+    systemText: args.system,
+    messages: args.messages,
+  });
 
   let latestMeta: ChatMessageMeta = {
     model: args.providerCfg.model,
     providerName: args.providerCfg.name,
     providerType: args.providerCfg.providerType,
     warnings: warnings.length > 0 ? warnings : undefined,
+    contextBudget: initialBudget,
   };
 
-  const hasTools = args.tools && Object.keys(args.tools).length > 0;
+  const hasTools = Boolean(args.tools && Object.keys(args.tools).length > 0);
+  const offloadStore = new ToolOutputOffloadStore();
+  const harnessController = createHarnessLoopController({
+    maxSteps: args.maxSteps,
+    hasTools,
+    locale: args.locale,
+  });
+  const mergedToolsWithOffload: ToolSet | undefined =
+    hasTools && args.tools
+      ? {
+          ...args.tools,
+          ...buildReadToolOutputTool(offloadStore, args.locale),
+          ...(args.enableSubAgent
+            ? buildSubAgentTool({
+                model: args.model,
+                availableTools: args.tools,
+                locale: args.locale,
+                abortSignal: args.abortSignal,
+              })
+            : {}),
+        }
+      : undefined;
+  const harnessTools =
+    hasTools && mergedToolsWithOffload
+      ? wrapToolsWithHarness({
+          tools: mergedToolsWithOffload,
+          locale: args.locale,
+          doomLoopGuard: harnessController.doomLoopGuard,
+          loopState: harnessController.state,
+          middlewares: harnessController.middlewares,
+          maxOutputChars: offloadStore.threshold,
+          onPermissionCheck:
+            args.pauseOnDangerousTools && args.sessionId
+              ? async ({ toolName, toolCallId, input, stepIndex }) => {
+                  const { decision, riskLevel } = evaluateToolPermission(
+                    toolName,
+                    args.permissionPolicy
+                  );
+                  if (decision === "deny") {
+                    return {
+                      allow: false,
+                      overrideOutput: {
+                        ok: false,
+                        error:
+                          args.locale === "vi"
+                            ? `Công cụ "${toolName}" đã bị tắt trong chính sách phiên này.`
+                            : `Tool "${toolName}" is denied by this session's policy.`,
+                      },
+                    };
+                  }
+                  if (decision === "ask" && riskLevel === "dangerous") {
+                    // Concurrent tool requests need distinct decision records.
+                    const effectiveRunId = harnessController.state.pendingApprovals.length
+                      ? createId("run")
+                      : args.runId || createId("run");
+                    const approval: PendingApprovalItem = {
+                      id: createId("apr"),
+                      toolCallId,
+                      toolName,
+                      label: getToolLabel(toolName, args.locale),
+                      riskLevel,
+                      args:
+                        input && typeof input === "object"
+                          ? (input as Record<string, unknown>)
+                          : undefined,
+                      stepIndex,
+                    };
+                    harnessController.state.pausedForApproval = true;
+                    harnessController.state.pendingApprovals.push(approval);
+                    try {
+                      saveRunCheckpoint({
+                        id: effectiveRunId,
+                        sessionId: args.sessionId!,
+                        surface: args.surface ?? "reader",
+                        assistantMessageId: args.assistantId,
+                        status: "paused_for_approval",
+                        stepIndex,
+                        pendingApproval: approval,
+                        contextBudget: initialBudget,
+                      });
+                    } catch {
+                      // Non-fatal in mock/unit environments without session row
+                    }
+                    timelineParts.push({
+                      type: "approval-prompt",
+                      id: approval.id,
+                      runId: effectiveRunId,
+                      approval,
+                      status: "pending",
+                      stepIndex,
+                    });
+                    pendingPostFinishEvents.push({
+                      type: "approval-required",
+                      runId: effectiveRunId,
+                      approval,
+                    });
+                    return { allow: false };
+                  }
+                  return { allow: true };
+                }
+              : undefined,
+          onOversizedOutput: ({ toolName, serialized }) => {
+            const offloaded = offloadStore.store(toolName, serialized);
+            return {
+              ok: true,
+              offloaded: true,
+              offloadedId: offloaded.offloadedId,
+              totalChars: offloaded.totalChars,
+              preview: offloaded.preview,
+            };
+          },
+        })
+      : undefined;
+
+  const isPlainTextStream = args.streamFormat === "text";
 
   const result = streamText({
     model: args.model,
     system: args.system,
     messages: args.messages,
     ...(args.callParams as Record<string, unknown>),
-    ...(hasTools
+    ...(hasTools && harnessTools
       ? {
-          tools: args.tools,
-          stopWhen: stepCountIs(args.maxSteps ?? 5),
+          tools: harnessTools,
+          stopWhen: harnessController.buildStopConditions(),
+          prepareStep: harnessController.prepareStep,
         }
       : {}),
     maxOutputTokens: args.maxOutputTokens,
     abortSignal: args.abortSignal,
+    onStepFinish: async (stepEvent) => {
+      await harnessController.onStepFinish(stepEvent.finishReason);
+    },
     onChunk: ({ chunk }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const c = chunk as any;
-      if (chunk.type === "tool-result" && !chunk.preliminary) {
-        collectCard(chunk.toolCallId, chunk.output);
+      const c = chunk as unknown as {
+        type: string;
+        text?: string;
+        delta?: string;
+      };
+      if (chunk.type === "tool-call") {
+        onChunkSawToolSinceLastText = true;
+      } else if (chunk.type === "tool-result") {
+        onChunkSawToolSinceLastText = true;
+        // Register the card immediately in actionCards/cardsByCall so onFinish
+        // never triggers the text-only fallback, but defer timelineParts push
+        // to fullStream in NDJSON mode so ordering & stepIndex stay exact.
+        if (!chunk.preliminary) {
+          collectCard(chunk.toolCallId, chunk.output, currentStepIndex, isPlainTextStream);
+        }
+      } else if (c.type === "tool-error") {
+        onChunkSawToolSinceLastText = true;
       } else if (chunk.type === "text-delta") {
         const delta = c.text ?? c.delta ?? "";
         if (!delta) return;
@@ -170,6 +349,15 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         if (reasoningStartedAt !== null && reasoningEndedAt === null) {
           reasoningEndedAt = Date.now();
         }
+        if (
+          onChunkSawToolSinceLastText &&
+          streamedText.trim().length > 0 &&
+          !streamedText.endsWith("\n") &&
+          !delta.startsWith("\n")
+        ) {
+          streamedText += "\n\n";
+        }
+        onChunkSawToolSinceLastText = false;
         streamedText += delta;
       } else if (chunk.type === "reasoning-delta") {
         const delta = c.text ?? c.delta ?? "";
@@ -190,14 +378,18 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         (args.abortSignal?.reason as { name?: string } | undefined)?.name ===
         "TimeoutError";
       if (timedOutAbort) timedOut = true;
-      const partial =
+      const rawPartial =
         streamedText.trim() ||
         steps
           .map((s) => s.text || "")
           .join("")
           .trim();
+      // Strip leaked DeepSeek DSML markup if the stream aborted mid-tool-tag.
+      const partial = rawPartial.includes("<｜DSML｜")
+        ? extractDsmlToolCalls(rawPartial).cleanedText.trim()
+        : rawPartial;
       const minChars = args.minAbortPersistChars ?? 16;
-      if (partial.length >= minChars || actionCards.length) {
+      if (partial.length >= minChars || actionCards.length || hasReplyContent("", timelineParts)) {
         const finalCitations = args.finalizeCitations(partial);
         latestMeta = {
           ...latestMeta,
@@ -347,6 +539,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
 
       // If the loop stopped on a tool step without a final answer, give the
       // user a clear recovery path instead of persisting a blank bubble.
+      const hasOutput = actionCards.length > 0 || hasReplyContent("", timelineParts);
       let incompleteFallback = false;
       let appendedNotice = "";
       const incompleteNotice =
@@ -381,28 +574,77 @@ export function runChatStream(args: StreamRunnerArgs): Response {
           ? `${finalText.trim()}\n\n${unsupportedToolNotice}`
           : unsupportedToolNotice;
         incompleteFallback = true;
-      } else if (event.finishReason === "tool-calls" && actionCards.length === 0) {
-        appendedNotice = finalText.trim()
-          ? `\n\n${incompleteNotice}`
-          : incompleteNotice;
-        finalText = finalText.trim()
-          ? `${finalText.trim()}\n\n${incompleteNotice}`
-          : incompleteNotice;
-        incompleteFallback = true;
+      } else if (event.finishReason === "tool-calls" && !hasOutput) {
+        const toolNames = Array.from(toolPartsMap.values())
+          .map((t) => t.part.toolName)
+          .slice(-5)
+          .join(", ");
+        const continued = await runBoundedAutoContinue({
+          reason: "tool-calls",
+          model: args.model,
+          system: args.system,
+          messages: args.messages,
+          partialText: finalText,
+          toolSummaryNotes: toolNames,
+          maxOutputTokens: args.maxOutputTokens,
+          locale: args.locale,
+          abortSignal: args.abortSignal,
+        });
+        if (continued) {
+          const sep = finalText.trim() ? "\n\n" : "";
+          const appended = `${sep}${continued}`;
+          finalText = `${finalText.trim()}${appended}`;
+          const nextStep = currentStepIndex + 1;
+          appendTimelineText(continued, nextStep);
+          pendingPostFinishEvents.push(
+            { type: "step-start", stepIndex: nextStep },
+            { type: "text-delta", text: appended, stepIndex: nextStep }
+          );
+        } else {
+          appendedNotice = finalText.trim()
+            ? `\n\n${incompleteNotice}`
+            : incompleteNotice;
+          finalText = finalText.trim()
+            ? `${finalText.trim()}\n\n${incompleteNotice}`
+            : incompleteNotice;
+          incompleteFallback = true;
+        }
       } else if (
         event.finishReason === "length" &&
         actionCards.length === 0
       ) {
-        appendedNotice = finalText.trim()
-          ? `\n\n${lengthNotice}`
-          : lengthNotice;
-        finalText = finalText.trim()
-          ? `${finalText.trim()}\n\n${lengthNotice}`
-          : lengthNotice;
-        incompleteFallback = true;
+        const continued = await runBoundedAutoContinue({
+          reason: "length",
+          model: args.model,
+          system: args.system,
+          messages: args.messages,
+          partialText: finalText,
+          maxOutputTokens: args.maxOutputTokens,
+          locale: args.locale,
+          abortSignal: args.abortSignal,
+        });
+        if (continued) {
+          const sep = finalText.trim() ? "\n" : "";
+          const appended = `${sep}${continued}`;
+          finalText = `${finalText.trim()}${appended}`;
+          const nextStep = currentStepIndex + 1;
+          appendTimelineText(continued, nextStep);
+          pendingPostFinishEvents.push(
+            { type: "step-start", stepIndex: nextStep },
+            { type: "text-delta", text: appended, stepIndex: nextStep }
+          );
+        } else {
+          appendedNotice = finalText.trim()
+            ? `\n\n${lengthNotice}`
+            : lengthNotice;
+          finalText = finalText.trim()
+            ? `${finalText.trim()}\n\n${lengthNotice}`
+            : lengthNotice;
+          incompleteFallback = true;
+        }
       } else if (
         !finalText.trim() &&
-        actionCards.length === 0 &&
+        !hasOutput &&
         (toolPartsMap.size > 0 || recoveredTextToolCalls > 0)
       ) {
         appendedNotice = incompleteNotice;
@@ -496,6 +738,10 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         ttftMs: firstTokenAt ? firstTokenAt - startedAt : undefined,
         finishReason: event.finishReason,
         warnings: warnings.length > 0 ? warnings : undefined,
+        contextBudget: {
+          ...initialBudget,
+          offloadedOutputs: offloadStore.size,
+        },
       };
 
       const finalCitations = args.finalizeCitations(finalText);
@@ -512,7 +758,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         searchQueries: Array.from(searchQueries),
         actionCards,
       });
-      if (finalText.trim() || finalParts.length > 0) {
+      if (hasReplyContent(finalText, finalParts)) {
         args.onPersistAssistant({
           text: finalText,
           citations: finalCitations,
@@ -520,10 +766,9 @@ export function runChatStream(args: StreamRunnerArgs): Response {
           meta: latestMeta,
         });
         assistantPersisted = true;
-      } else if (streamErrored || event.finishReason === "error") {
-        // Clean up only at the terminal point. Doing this in onError is unsafe:
-        // a tool step can have completed and onFinish may still persist an
-        // assistant reply after the error callback.
+      } else {
+        // An empty stop (including a reasoning-only reply) must restore the old branch.
+        emptyReply = true;
         cleanupFailedUser();
       }
       resolveFinish?.();
@@ -594,6 +839,33 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         }
       };
       const textFilter = new DsmlTextStreamFilter();
+      let streamSawToolSinceLastText = false;
+      let emittedText = "";
+      const emitFilteredText = (text: string) => {
+        if (!text) return;
+        if (
+          streamSawToolSinceLastText &&
+          emittedText.trim().length > 0 &&
+          !emittedText.endsWith("\n") &&
+          !text.startsWith("\n")
+        ) {
+          emittedText += "\n\n";
+          appendTimelineText("\n\n", currentStepIndex);
+          emit({
+            type: "text-delta",
+            text: "\n\n",
+            stepIndex: currentStepIndex,
+          });
+        }
+        streamSawToolSinceLastText = false;
+        emittedText += text;
+        appendTimelineText(text, currentStepIndex);
+        emit({
+          type: "text-delta",
+          text,
+          stepIndex: currentStepIndex,
+        });
+      };
 
       emit({
         type: "meta",
@@ -603,6 +875,8 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         model: args.providerCfg.model,
         providerName: args.providerCfg.name,
       });
+
+      emit({ type: "context-budget", budget: initialBudget });
 
       for (const w of warnings) {
         emit({ type: "warning", message: w });
@@ -615,8 +889,25 @@ export function runChatStream(args: StreamRunnerArgs): Response {
       try {
         let sawAnyStartStep = false;
         for await (const rawPart of result.fullStream) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const part = rawPart as any;
+          const part = rawPart as unknown as {
+            type: string;
+            id?: string;
+            text?: string;
+            delta?: string;
+            toolCallId?: string;
+            toolName?: string;
+            input?: unknown;
+            output?: unknown;
+            result?: unknown;
+            error?: unknown;
+            errorText?: string;
+            preliminary?: boolean;
+            sourceType?: string;
+            url?: string;
+            title?: string;
+            mediaType?: string;
+            file?: { base64?: string; mediaType?: string; uint8Array?: Uint8Array };
+          };
           switch (part.type) {
             case "start-step": {
               if (sawAnyStartStep) {
@@ -641,34 +932,13 @@ export function runChatStream(args: StreamRunnerArgs): Response {
             case "text-delta": {
               const delta = part.text ?? part.delta ?? "";
               if (delta) {
-                if (
-                  sawToolSinceLastText &&
-                  streamedText.trim().length > 0 &&
-                  !streamedText.endsWith("\n")
-                ) {
-                  sawToolSinceLastText = false;
-                  streamedText += "\n\n";
-                  emit({
-                    type: "text-delta",
-                    text: "\n\n",
-                    stepIndex: currentStepIndex,
-                  });
-                } else {
-                  sawToolSinceLastText = false;
-                }
-                textFilter.push(delta, (text) => {
-                  appendTimelineText(text, currentStepIndex);
-                  emit({
-                    type: "text-delta",
-                    text,
-                    stepIndex: currentStepIndex,
-                  });
-                });
+                textFilter.push(delta, emitFilteredText);
               }
               break;
             }
             case "tool-call": {
-              sawToolSinceLastText = true;
+              textFilter.flush(emitFilteredText);
+              streamSawToolSinceLastText = true;
               const id = String(part.toolCallId || createId("tc"));
               const toolName = String(part.toolName || "tool");
               const label = getToolLabel(toolName, args.locale);
@@ -703,7 +973,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
             }
             case "tool-error":
             case "tool-result": {
-              sawToolSinceLastText = true;
+              streamSawToolSinceLastText = true;
               const id = String(part.toolCallId || createId("tc"));
               const toolName = String(part.toolName || "tool");
               let existing = toolPartsMap.get(id);
@@ -817,6 +1087,80 @@ export function runChatStream(args: StreamRunnerArgs): Response {
                   emittedCardIds.add(cardPart.id);
                 }
                 if (
+                  outObj.__pwGeneratedFile &&
+                  typeof outObj.__pwGeneratedFile === "object"
+                ) {
+                  const gf = {
+                    ...(outObj.__pwGeneratedFile as ChatGeneratedFilePart),
+                    stepIndex: currentStepIndex,
+                  };
+                  timelineParts.push(gf);
+                  emit({ type: "generated-file", part: gf });
+                }
+                if (Array.isArray(outObj.__pwGeneratedFiles)) {
+                  for (const item of outObj.__pwGeneratedFiles) {
+                    if (!item || typeof item !== "object") continue;
+                    const gf = {
+                      ...(item as ChatGeneratedFilePart),
+                      stepIndex: currentStepIndex,
+                    };
+                    timelineParts.push(gf);
+                    emit({ type: "generated-file", part: gf });
+                  }
+                }
+                if (
+                  outObj.__pwSubAgent &&
+                  typeof outObj.__pwSubAgent === "object"
+                ) {
+                  const sub = outObj.__pwSubAgent as {
+                    id: string;
+                    role: string;
+                    status: "running" | "done" | "error";
+                    summary?: string;
+                  };
+                  const subPart = {
+                    type: "subagent" as const,
+                    id: sub.id,
+                    role: sub.role,
+                    status: sub.status,
+                    summary: sub.summary,
+                    stepIndex: currentStepIndex,
+                  };
+                  const previous = timelineParts.findIndex(
+                    (p) => p.type === "subagent" && p.id === sub.id
+                  );
+                  if (previous < 0) timelineParts.push(subPart);
+                  else timelineParts[previous] = subPart;
+                  emit({
+                    type: "subagent-progress",
+                    event: {
+                      subagentId: sub.id,
+                      role: sub.role,
+                      status: sub.status,
+                      summary: sub.summary,
+                      stepIndex: currentStepIndex,
+                    },
+                  });
+                }
+                if (
+                  outObj.__pwTaskPlan &&
+                  typeof outObj.__pwTaskPlan === "object"
+                ) {
+                  const tp = {
+                    ...(outObj.__pwTaskPlan as ChatTaskPlanPart),
+                    stepIndex: currentStepIndex,
+                  };
+                  const existingPlanIdx = timelineParts.findIndex(
+                    (p) => p.type === "task-plan"
+                  );
+                  if (existingPlanIdx >= 0) {
+                    timelineParts[existingPlanIdx] = tp;
+                  } else {
+                    timelineParts.push(tp);
+                  }
+                  emit({ type: "task-plan", part: tp });
+                }
+                if (
                   outObj.__pwViewerNavigate &&
                   typeof outObj.__pwViewerNavigate === "object"
                 ) {
@@ -925,21 +1269,22 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         }
 
         // Emit any normal text still buffered by the DSML detector.
-        textFilter.flush((text) => {
-          appendTimelineText(text, currentStepIndex);
-          emit({ type: "text-delta", text, stepIndex: currentStepIndex });
-        });
+        textFilter.flush(emitFilteredText);
 
         // Never emit `done` before onFinish has persisted the final assistant
-        // message; the client immediately re-reads the session on completion.
+        // message (and completed any DSML recovery continuation); the client
+        // immediately re-reads the session on completion.
         await Promise.race([
           finishPromise,
           new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 3_000);
+            const timer = setTimeout(resolve, 25_000);
             if (typeof timer.unref === "function") timer.unref();
           }),
         ]);
         if (streamErrored && !assistantPersisted) cleanupFailedUser();
+        if (emptyReply && !streamErrored && !timedOut) {
+          emit({ type: "error", message: translations[args.locale].chatEmptyReply });
+        }
         if (timedOut) {
           emit({
             type: "error",
@@ -968,7 +1313,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
           const finalCitations = args.finalizeCitations(
             finalTextResolved || streamedText
           );
-          if (finalCitations.length > 0) {
+          if (finalCitations.length > 0 || args.initialCitations.length > 0) {
             emit({ type: "citations", citations: finalCitations });
           }
         } catch {

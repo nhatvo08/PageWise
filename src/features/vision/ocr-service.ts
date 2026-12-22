@@ -1,3 +1,4 @@
+import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { generateText } from "ai";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
@@ -242,7 +243,9 @@ export async function ocrPdfPageWithVision(
     throw new ApiError(400, "Page index out of range");
   }
 
-  const prompt = `Transcribe ALL readable text from this PDF page image accurately into clean Markdown.
+  const { ocrLanguage } = parseRagSettings(resolveSetting("ragSettings", { documentId }).value);
+  const language = { auto: "", vi: "Vietnamese", en: "English", "vi+en": "Vietnamese and English" }[ocrLanguage];
+  const prompt = `${language ? "Expected source language: " + language + ". " : ""}Transcribe ALL readable text from this PDF page image accurately into clean Markdown.
 Rules:
 - Preserve exact headings, bullet lists, paragraphs, and reading order (handle multi-column layouts column-by-column).
 - Represent tables as Markdown tables.

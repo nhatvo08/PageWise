@@ -1,3 +1,4 @@
+import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { generateText, type ModelMessage } from "ai";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
@@ -24,6 +25,7 @@ import {
   extractBestMatchingSnippet,
   formatTocOutline,
   getChunksForUnit,
+  getChunksForUnitRange,
   getChunksMatchingSelection,
   hybridRetrieve,
   rewriteQueryWithHistory,
@@ -35,6 +37,7 @@ import {
   getLearnerProfile,
 } from "@/lib/ai/learner-profile";
 import { buildDocumentMasteryPromptContext } from "@/lib/ai/mastery-context";
+import { translations } from "@/lib/i18n/translations";
 import { ApiError } from "@/shared/api/route-handler";
 import type {
   ChatCitation,
@@ -44,6 +47,7 @@ import type {
   ChatRuntimeOptions,
 } from "./schemas";
 import { buildChatSystemPrompt } from "./prompts";
+import { videoLessonRules, videoTask } from "./video-lesson";
 import { ensureChatPluginsRegistered } from "./register-plugins";
 import {
   buildCompactHeaderCitations,
@@ -52,6 +56,7 @@ import {
   hasVisibleAssistantResult,
 } from "./service-helpers";
 import { runChatStream } from "./stream-runner";
+import { shapeToolsForModel } from "./harness";
 import {
   buildActivePageContextBlock,
   buildPinnedContextBlock,
@@ -60,6 +65,17 @@ import { noteHistoryText } from "./note-history";
 import { buildDocumentReadTools } from "./document-tools";
 import { buildStudyAgentTools } from "./study-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
+import { buildWorkspaceFileTools } from "./workspace-file-tools";
+import { buildFileGenerationTools } from "./file-generation-tools";
+import { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
+import { buildAgentResearchTools } from "./agent-research-tools";
+import { buildChatPluginRuntime } from "./plugins/runtime";
+import { buildExternalMcpTools } from "./mcp-client";
+import {
+  buildWorkspaceManifestPrompt,
+  buildWorkspaceMediaParts,
+  listWorkspaceFilesForContext,
+} from "./workspace-files";
 import { buildAttachmentModelParts } from "./attachments";
 import {
   repairLegacyMessageParents,
@@ -264,7 +280,10 @@ export async function streamChatReply(
       const targetIdx = existingRows.findIndex(
         (m) => m.id === parsed.regenerateMessageId && m.role === "assistant"
       );
-      if (targetIdx >= 0) {
+      if (targetIdx < 0) {
+        throw new ApiError(409, translations[parsed.locale].chatMissingPrompt);
+      }
+      {
         const targetAssistant = existingRows[targetIdx];
         if (
           !hasVisibleAssistantResult(
@@ -288,7 +307,10 @@ export async function streamChatReply(
       }
     }
     const prevUser = existingRows[existingRows.length - 1];
-    assistantParentId = prevUser?.id ?? null;
+    if (prevUser?.role !== "user") {
+      throw new ApiError(409, translations[parsed.locale].chatMissingPrompt);
+    }
+    assistantParentId = prevUser.id;
     deactivateAssistantSiblingsParentId = assistantParentId;
     const siblingAssistants = assistantParentId
       ? allSessionRows.filter(
@@ -376,8 +398,12 @@ export async function streamChatReply(
       : m.content,
   }));
 
+  const task = safeJsonParse<string[]>(doc.tagsJson, []).includes("youtube")
+    ? videoTask(parsed.message, parsed.scope, parsed.locale) : null;
+  const lessonOnly = task === "exercise" || task === "timeline";
+  const rag = parseRagSettings(resolveSetting("ragSettings", { documentId: doc.id }).value);
   let searchQuery = parsed.message;
-  if (parsed.scope === "book" && priorHistory.length >= 2) {
+  if (rag.enableQueryRewrite && parsed.scope === "book" && !lessonOnly && priorHistory.length >= 2) {
     searchQuery = await rewriteQueryWithHistory({
       message: parsed.message,
       history: priorHistory,
@@ -407,11 +433,15 @@ export async function streamChatReply(
   if (parsed.scope === "unit") {
     contextChunks = getChunksForUnit(doc.id, parsed.currentUnit);
     if (contextChunks.length === 0) {
-      contextChunks = await hybridRetrieve(doc.id, searchQuery, 5, {
-        expandNeighbors: true,
-        maxWithNeighbors: 7,
+      contextChunks = await hybridRetrieve(doc.id, searchQuery, rag.retrievalLimit, {
+        tuning: rag,
+        expandNeighbors: rag.expandNeighbors,
+        maxWithNeighbors: rag.retrievalLimit + 2,
       });
     }
+  } else if (task === "timeline") {
+    // A whole-video summary needs chronological coverage, not just keyword matches.
+    contextChunks = getChunksForUnitRange(doc.id, 1, doc.totalUnits, 48);
   } else if (parsed.scope === "selection") {
     if (effectiveSelectedText.trim()) {
       contextChunks = getChunksMatchingSelection(
@@ -422,16 +452,18 @@ export async function streamChatReply(
       );
     } else {
       // Defensive fallback if selection text is missing
-      contextChunks = await hybridRetrieve(doc.id, searchQuery, 6, {
-        expandNeighbors: true,
-        maxWithNeighbors: 8,
+      contextChunks = await hybridRetrieve(doc.id, searchQuery, rag.retrievalLimit, {
+        tuning: rag,
+        expandNeighbors: rag.expandNeighbors,
+        maxWithNeighbors: rag.retrievalLimit + 2,
       });
     }
   } else {
-    contextChunks = await hybridRetrieve(doc.id, searchQuery, 6, {
-      expandNeighbors: true,
-      maxWithNeighbors: 9,
-      enableRerank: true,
+    contextChunks = await hybridRetrieve(doc.id, searchQuery, rag.retrievalLimit, {
+      tuning: rag,
+      expandNeighbors: rag.expandNeighbors,
+      maxWithNeighbors: rag.retrievalLimit + 3,
+      enableRerank: rag.enableRerank,
       providerId: parsed.providerId,
     });
   }
@@ -470,7 +502,13 @@ export async function streamChatReply(
         )
       )
     : 24000;
-  const contextBlock = truncateByBudget(rawContextBlock, ragCharBudget);
+  const contextBlock = task === "timeline" && rawContextBlock.length > ragCharBudget
+    ? contextChunks.map(c => {
+        const limit = Math.floor(ragCharBudget / contextChunks.length);
+        const excerpt = ("[" + c.unitLabel + "] (unitIndex=" + c.unitIndex + ")\n" + c.content).slice(0, limit - 2);
+        return excerpt.slice(0, excerpt.lastIndexOf("\n") > 55 ? excerpt.lastIndexOf("\n") : excerpt.length);
+      }).join("\n\n")
+    : truncateByBudget(rawContextBlock, ragCharBudget);
 
   const tocOutline = formatTocOutline(doc.tocJson, 22, parsed.locale);
   const tocBlock = tocOutline
@@ -665,10 +703,19 @@ ${transcript}`,
     parsed.locale
   );
 
-  const allowAgenticDocTools = runtimeOpts.agenticTools !== false;
+  const workspaceFiles = listWorkspaceFilesForContext({
+    sessionId: parsed.sessionId,
+    projectId: null,
+  });
+  const workspaceFilesManifest = buildWorkspaceManifestPrompt(
+    workspaceFiles,
+    parsed.locale
+  );
+
+  const allowAgenticDocTools = !lessonOnly && runtimeOpts.agenticTools !== false;
   let nativeToolsFallback = false;
   if (
-    allowAgenticDocTools &&
+    (allowAgenticDocTools || workspaceFiles.length > 0) &&
     nativeToolsResult.hasProviderDefinedTools &&
     !caps.supportsMixedProviderAndCustomTools
   ) {
@@ -683,8 +730,24 @@ ${transcript}`,
     nativeToolsFallback = true;
   }
 
+  const { tools: extensionTools, skillsSummaryBlock, priorityTools } = await buildChatPluginRuntime({
+    surface: "reader",
+    userRequest: parsed.message,
+    locale: parsed.locale,
+    allowTools: allowAgenticDocTools && caps.supportsFunctionCalling,
+    mcp: allowAgenticDocTools && caps.supportsFunctionCalling ? await buildExternalMcpTools() : {},
+  });
+
+  const canAttachFileGenTools = !lessonOnly && (
+    allowAgenticDocTools ||
+    !nativeToolsResult.hasProviderDefinedTools ||
+    caps.supportsMixedProviderAndCustomTools);
+
   const combinedTools = {
     ...nativeToolsResult.tools,
+    ...(canAttachFileGenTools
+      ? buildFileGenerationTools({ locale: parsed.locale })
+      : {}),
     ...(allowAgenticDocTools
       ? {
           ...buildDocumentReadTools({
@@ -721,7 +784,26 @@ ${transcript}`,
             allowWrites: true,
             allowStudioUiControl: true,
           }),
+          ...buildAgentResearchTools({
+            locale: parsed.locale,
+            allowUrlFetch: Boolean(runtimeOpts.urlContext || runtimeOpts.webSearch),
+          }),
+          ...extensionTools,
         }
+      : {}),
+    ...(workspaceFiles.length > 0
+      ? buildWorkspaceFileTools({
+          sessionId: parsed.sessionId,
+          projectId: null,
+          locale: parsed.locale,
+        })
+      : {}),
+    ...(workspaceFiles.length > 0 || runtimeOpts.codeExecution
+      ? buildWorkspaceSandboxTool({
+          sessionId: parsed.sessionId,
+          projectId: null,
+          locale: parsed.locale,
+        })
       : {}),
   };
 
@@ -749,6 +831,8 @@ ${transcript}`,
         ? "\nCông cụ tài liệu đang tắt. Khi được yêu cầu tạo ghi chú, soạn nội dung Markdown và hướng dẫn dùng nút lưu. Không nói đã lưu."
         : "\nDocument tools are off. For note requests, draft Markdown and point to the save button. Never claim it was saved.") +
     studioContextBlock +
+    (workspaceFilesManifest ? `\n\n${workspaceFilesManifest}` : "") +
+    (skillsSummaryBlock ? `\n\n${skillsSummaryBlock}` : "") +
     (nativeToolsFallback
       ? parsed.locale === "vi"
         ? "\nLƯU Ý: Model không hỗ trợ trộn công cụ native với công cụ tài liệu, nên web/code dùng công cụ thay thế an toàn của PageWise."
@@ -764,14 +848,14 @@ ${transcript}`,
     learnerProfileBlock,
     masteryBlock,
     rollingSummaryBlock,
-    activePageBlock: activePageCtx.block,
+    activePageBlock: lessonOnly ? "" : activePageCtx.block,
     pinnedContextBlock: pinnedCtx.block,
-    tocBlock,
+    tocBlock: lessonOnly ? "" : tocBlock,
     contextBlock,
     selectionBlock,
     userNotesBlock,
     toolsHintBlock,
-  });
+  }) + (task ? videoLessonRules(parsed.scope, parsed.locale) : "");
 
   // Build bounded recent history (preserving past contextSnippets across turns)
   const boundedHistory: ModelMessage[] = [];
@@ -916,6 +1000,23 @@ ${transcript}`,
     }
   }
 
+  // Attach workspace image/audio media parts on latest user turn when supported
+  if (workspaceFiles.length > 0 && boundedHistory.length > 0) {
+    const wsMediaParts = buildWorkspaceMediaParts(workspaceFiles, caps);
+    const lastIdx = boundedHistory.length - 1;
+    const lastMsg = boundedHistory[lastIdx];
+    if (wsMediaParts.length > 0 && lastMsg && lastMsg.role === "user") {
+      const baseParts =
+        typeof lastMsg.content === "string"
+          ? [{ type: "text" as const, text: lastMsg.content }]
+          : [...lastMsg.content];
+      boundedHistory[lastIdx] = {
+        role: "user",
+        content: [...baseParts, ...wsMediaParts] as typeof lastMsg.content,
+      };
+    }
+  }
+
   // Attach live visual page snapshot (PDF/Slide) to the latest user turn when enabled
   if (parsedPageSnapshot && boundedHistory.length > 0) {
     const lastIdx = boundedHistory.length - 1;
@@ -978,7 +1079,6 @@ ${transcript}`,
     meta: ChatMessageMeta;
   }) => {
     if (persisted || (!payload.text.trim() && payload.parts.length === 0)) return;
-    persisted = true;
 
     const persistTx = sqlite.transaction(() => {
       const sessionStillExists = db
@@ -1019,6 +1119,7 @@ ${transcript}`,
         .run();
     });
     persistTx();
+    persisted = true;
   };
 
   const baseModel = createLanguageModelFromConfig(providerCfg);
@@ -1051,6 +1152,9 @@ ${transcript}`,
 
   // Defer inserting the user message until right before streaming starts
   // (after retrieval, query rewrite, rolling summary, and model setup succeed).
+  if (opts?.turnLock?.abortController.signal.aborted) {
+    throw new ApiError(409, "Generation was stopped.");
+  }
   let insertedUserMsgId: string | null = null;
   if (parsed.regenerate) {
     sqlite.transaction(() => {
@@ -1172,6 +1276,13 @@ ${transcript}`,
     }
   };
 
+  const shapedToolsResult = shapeToolsForModel(
+    Object.keys(combinedTools).length > 0 ? combinedTools : undefined,
+    caps,
+    { priorityTools }
+  );
+  const runId = createId("run");
+
   try {
     const sourceResponse = runChatStream({
       model,
@@ -1182,12 +1293,22 @@ ${transcript}`,
       currentUnit: parsed.currentUnit,
       callParams: callParams as Record<string, unknown>,
       maxOutputTokens: effectiveMaxTokens,
-      tools:
-        Object.keys(combinedTools).length > 0 ? combinedTools : undefined,
+      tools: shapedToolsResult.tools,
       maxSteps: 20,
       abortSignal: effectiveSignal,
       streamFormat: parsed.streamFormat ?? "text",
       assistantId,
+      sessionId: parsed.sessionId,
+      runId,
+      surface: "reader",
+      minAbortPersistChars: 1,
+      permissionPolicy: {
+        autoApproveSafeWrites: runtimeOpts.autoApproveSafeWrites,
+        alwaysAllowTools: runtimeOpts.alwaysAllowTools,
+        deniedTools: runtimeOpts.deniedTools,
+      },
+      pauseOnDangerousTools: true,
+      enableSubAgent: allowAgenticDocTools,
       userMessageId: insertedUserMsgId ?? undefined,
       resolvedSessionTitle,
       initialCitations: allUniqueCitations.slice(0, 5),
@@ -1204,7 +1325,6 @@ ${transcript}`,
       runAbortController &&
       (parsed.streamFormat ?? "text") === "events"
     ) {
-      const runId = createId("run");
       registerChatRun({
         summary: {
           runId,

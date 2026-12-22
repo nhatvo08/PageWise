@@ -8,12 +8,12 @@ import {
   Maximize2,
   MessageSquarePlus,
   MessageSquareText,
-  Settings,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { getChatAccentCssVars, ProviderDrawer } from "@/features/settings";
+import { getChatAccentCssVars, ProviderDrawer, usePreferences, getEffectiveKeybindings, matchesShortcut } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useVoiceIO } from "../hooks/useVoiceIO";
@@ -29,10 +29,12 @@ export function QuickChatLauncher() {
   const { locale } = useApp();
   const [open, setOpen] = useState(false);
 
-  // Global shortcut Alt+C to toggle quick chat drawer
+  const { showQuickChat, quickChatSide, keybindingsMap } = usePreferences();
+  const shortcut = getEffectiveKeybindings(keybindingsMap).toggleQuickChat;
+  const caption = (locale === "vi" ? "Mở nhanh AI Chat" : "Quick AI Chat") + " (" + shortcut + ")";
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === "c" || e.key === "C")) {
+      if (matchesShortcut(e, shortcut)) {
         if (pathname?.startsWith("/chat")) return;
         e.preventDefault();
         setOpen((v) => !v);
@@ -40,7 +42,7 @@ export function QuickChatLauncher() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pathname]);
+  }, [pathname, shortcut]);
 
   // Never show floating launcher on /chat itself
   if (pathname?.startsWith("/chat")) return null;
@@ -48,23 +50,15 @@ export function QuickChatLauncher() {
 
   return (
     <>
-      {!open && !hideButtonOnReader && (
+      {showQuickChat && !open && !hideButtonOnReader && (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold shadow-lg transition-transform hover:scale-105 cursor-pointer"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-          title={
-            locale === "vi"
-              ? "Mở nhanh AI Chat (Alt+C)"
-              : "Quick AI Chat (Alt+C)"
-          }
+          aria-label={caption}
+          className={`fixed bottom-4 ${quickChatSide === "left" ? "left-4" : "right-4"} z-40 inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg ring-1 ring-black/5 transition-all duration-150 hover:scale-105 hover:bg-accent-hover cursor-pointer`}
+          title={caption}
         >
-          <MessageSquareText className="h-4 w-4" />
-          <span className="hidden sm:inline">AI Chat</span>
+          <MessageSquareText className="h-4.5 w-4.5" />
         </button>
       )}
 
@@ -86,7 +80,11 @@ function QuickChatDrawerBody({
   onClose: () => void;
 }) {
   const { theme } = useApp();
-  const chat = useStandaloneChat({ locale, syncLocation: false });
+  const chat = useStandaloneChat({
+    locale,
+    startNew: true,
+    syncLocation: false,
+  });
   const scopedAccentVars = getChatAccentCssVars(
     chat.appSettings.chatAppearance.accentPreset,
     theme
@@ -236,12 +234,12 @@ function QuickChatDrawerBody({
               onClick={() => setSettingsOpen(true)}
               className="rounded-lg p-1.5 cursor-pointer hover:opacity-80"
               style={{ color: "var(--text-secondary)" }}
-              title={locale === "vi" ? "Cài đặt Chat AI" : "AI Chat Settings"}
+              title={locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"}
               aria-label={
-                locale === "vi" ? "Cài đặt Chat AI" : "AI Chat Settings"
+                locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"
               }
             >
-              <Settings className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4" />
             </button>
             <Link
               href={fullStudioHref}
@@ -337,10 +335,10 @@ function QuickChatDrawerBody({
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 flex-1 break-words">{chat.errorMsg}</span>
-            {chat.messages.some((m) => m.role === "user") && !chat.streaming && (
+            {chat.retryFailedTurn && (
               <button
                 type="button"
-                onClick={() => void chat.sendMessage("", { regenerate: true })}
+                onClick={() => void chat.retryFailedTurn?.()}
                 className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
                 style={{ borderColor: "var(--danger)" }}
               >
@@ -360,6 +358,7 @@ function QuickChatDrawerBody({
         {/* Composer */}
         <StandaloneComposer
           input={chat.input}
+          loadingMessages={chat.loadingMessages}
           streaming={chat.streaming}
           locale={locale}
           slashCommands={chat.effectiveSlashCommands}

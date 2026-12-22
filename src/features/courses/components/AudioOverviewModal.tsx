@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import React, { useState } from "react";
 import { Headphones, Loader2, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -22,7 +23,10 @@ export function AudioOverviewModal({
   onGenerated,
 }: AudioOverviewModalProps) {
   const { locale, t } = useApp();
-  const [length, setLength] = useState<AudioOverviewLength>("short");
+  const { courseDefaultAudioLength } = usePreferences().knowledgeWorkspaceSettings;
+  const [length, setLength] = usePreferenceDefault<AudioOverviewLength>(
+    courseDefaultAudioLength === "standard" ? "medium" : courseDefaultAudioLength
+  );
   const [focusPrompt, setFocusPrompt] = useState("");
   const [generating, setGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

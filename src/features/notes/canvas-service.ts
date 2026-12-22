@@ -11,14 +11,32 @@ function serializeCanvas(
   row: typeof schema.noteCanvases.$inferSelect
 ): NoteCanvasItem {
   const parsed = safeJsonParse<JsonCanvasData>(row.dataJson, EMPTY_CANVAS);
+  const data: JsonCanvasData = {
+    nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+    edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+  };
+  if (Array.isArray(parsed.pwLayers)) data.pwLayers = parsed.pwLayers;
+  if (Array.isArray(parsed.pwPages)) data.pwPages = parsed.pwPages;
+  if (typeof parsed.pwActivePageId === "string") {
+    data.pwActivePageId = parsed.pwActivePageId;
+  }
+  if (parsed.pwPageMeta && typeof parsed.pwPageMeta.id === "string") {
+    data.pwPageMeta = parsed.pwPageMeta;
+  }
+  if (parsed.pwDiagram && typeof parsed.pwDiagram === "object") {
+    data.pwDiagram = parsed.pwDiagram;
+  }
+  if (Array.isArray(parsed.pwGuides)) data.pwGuides = parsed.pwGuides;
+  if (Array.isArray(parsed.pwHiddenTags)) data.pwHiddenTags = parsed.pwHiddenTags;
+  if (typeof parsed.pwAdaptiveColors === "boolean") {
+    data.pwAdaptiveColors = parsed.pwAdaptiveColors;
+  }
+
   return {
     id: row.id,
     title: row.title,
     folderId: row.folderId ?? null,
-    data: {
-      nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
-      edges: Array.isArray(parsed.edges) ? parsed.edges : [],
-    },
+    data,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -1,8 +1,0 @@
-node_modules
-.next
-.next-dev
-data
-.git
-.env*
-*.tsbuildinfo
-npm-debug.log*

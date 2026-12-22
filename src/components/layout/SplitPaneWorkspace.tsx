@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, ReaderSettingsScope, type KnowledgeWorkspaceSettings } from "@/features/settings";
 import { useEffect, useState } from "react";
 import {
   PanelGroup,
@@ -31,6 +32,7 @@ import type {
 } from "@/contracts";
 
 interface SplitPaneWorkspaceProps {
+  readerPreferences: KnowledgeWorkspaceSettings;
   initialDocument: DocumentDetail;
   initialHighlights?: HighlightItem[];
   initialNotes?: NoteItem[];
@@ -58,6 +60,7 @@ function useIsDesktop(): boolean {
 }
 
 function SplitPaneWorkspaceInner() {
+  const { readerDefaultSplitRatio } = usePreferences().knowledgeWorkspaceSettings;
   const isDesktop = useIsDesktop();
   const [occlusionCapture, setOcclusionCapture] =
     useState<VisionCaptureRequest | null>(null);
@@ -90,8 +93,10 @@ function SplitPaneWorkspaceInner() {
     studioPanelRef,
     setStudioCollapsed,
     mobilePane,
-    quickCardState,
-    closeQuickCard,
+    quickCards,
+    toggleQuickCardPin,
+    focusQuickCard,
+    closeQuickCardById,
     visionCapture,
     openVisionCapture,
     closeVisionCapture,
@@ -103,6 +108,7 @@ function SplitPaneWorkspaceInner() {
     handleSelectHighlight,
     handleQuickAiAction,
     handleContinueQuickCardInChat,
+    handleAskTutorDeep,
     handleCreateFlashcardFromText,
     handleCreateFlashcardFromHighlight,
     handleQuickNoteForUnit,
@@ -160,6 +166,8 @@ function SplitPaneWorkspaceInner() {
       onQuickNoteForUnit={handleQuickNoteForUnit}
       onQuizUnit={handleLaunchRemedialQuiz}
       onAnalyzeImage={openVisionCapture}
+      onAskTutor={handleAskTutorDeep}
+      onCreateFlashcardFromText={handleCreateFlashcardFromText}
       onRegisterPageCapture={registerPageCapture}
     />
   );
@@ -171,7 +179,7 @@ function SplitPaneWorkspaceInner() {
       key="reader"
       id="reader"
       order={swapped ? 2 : 1}
-      defaultSize={58}
+      defaultSize={readerDefaultSplitRatio}
       minSize={25}
     >
       {readerNode}
@@ -184,8 +192,8 @@ function SplitPaneWorkspaceInner() {
       id="studio"
       order={swapped ? 1 : 2}
       ref={studioPanelRef}
-      defaultSize={42}
-      minSize={22}
+      defaultSize={100 - readerDefaultSplitRatio}
+      minSize={20}
       collapsible
       collapsedSize={0}
       onCollapse={() => {
@@ -254,16 +262,24 @@ function SplitPaneWorkspaceInner() {
         onCreateFlashcard={handleCreateFlashcardFromHighlight}
       />
 
-      {/* Floating Inline AI Quick Card on text selection */}
-      <SelectionQuickCard
-        documentId={doc.id}
-        selection={quickCardState?.selection ?? null}
-        action={quickCardState?.action ?? null}
-        onClose={closeQuickCard}
-        onContinueInChat={handleContinueQuickCardInChat}
-        onSaveToNote={handleSaveToNote}
-        onFlashcardSaved={bumpFlashcardsRefresh}
-      />
+      {/* Floating Inline AI Quick Cards on text selection (draggable, resizable, pinnable) */}
+      {quickCards.map((card, idx) => (
+        <SelectionQuickCard
+          key={card.id}
+          documentId={doc.id}
+          selection={card.selection}
+          action={card.action}
+          pinned={card.pinned}
+          cascadeIndex={idx}
+          zIndex={card.zIndex}
+          onFocus={() => focusQuickCard(card.id)}
+          onTogglePin={() => toggleQuickCardPin(card.id)}
+          onClose={() => closeQuickCardById(card.id)}
+          onContinueInChat={handleContinueQuickCardInChat}
+          onSaveToNote={handleSaveToNote}
+          onFlashcardSaved={bumpFlashcardsRefresh}
+        />
+      ))}
 
       {/* Multimodal AI Vision Quick Card (PDF Region Snip & PPTX Slide Images) */}
       <VisionQuickCard
@@ -297,8 +313,10 @@ function SplitPaneWorkspaceInner() {
 
 export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
   return (
-    <WorkspaceProvider {...props}>
-      <SplitPaneWorkspaceInner />
-    </WorkspaceProvider>
+    <ReaderSettingsScope preferences={props.readerPreferences}>
+      <WorkspaceProvider {...props}>
+        <SplitPaneWorkspaceInner />
+      </WorkspaceProvider>
+    </ReaderSettingsScope>
   );
 }

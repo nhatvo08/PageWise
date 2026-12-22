@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Play,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -14,6 +15,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { VideoWave } from "@/components/shared/VideoWave";
+import { libraryType } from "../search";
 import { formatRelativeDate } from "@/lib/utils";
 import type { LibraryDoc } from "../types";
 
@@ -34,6 +37,14 @@ interface DocumentCardProps {
 
 export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
   const { t, locale } = useApp();
+  const video = libraryType(doc) === "video";
+  const source = doc.tags.includes("youtube-chapters") ? "videoChapterList"
+    : doc.tags.includes("gemini-video") ? "videoNotes"
+    : doc.tags.includes("speech-to-text") ? "videoSpeechLabel"
+    : doc.tags.includes("auto-captions") ? "videoAutoCaption" : "videoTranscript";
+  const tags = video ? doc.tags.filter(tag => ![
+    "youtube", "youtube-chapters", "youtube-panel", "gemini-video", "speech-to-text", "transcript", "auto-captions",
+  ].includes(tag) && !tag.startsWith("cc:")) : doc.tags;
   const badge = FILE_BADGE[doc.fileType] || {
     label: doc.fileType.toUpperCase(),
     color: "#5c5952",
@@ -48,25 +59,31 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
           : FileText;
 
   return (
-    <Link
-      href={`/reader/${doc.id}`}
-      className="group rounded-xl border p-4 flex flex-col justify-between gap-4 transition-all hover:shadow-sm"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
-      }}
+    <article
+      className="group relative flex min-w-0 flex-col justify-between gap-4 rounded-xl border border-border-subtle bg-bg-elevated p-4 transition-colors hover:border-border-strong hover:bg-bg-hover/30 focus-within:border-accent"
     >
       <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold text-white"
-              style={{ backgroundColor: badge.color }}
-            >
-              <Icon className="h-3 w-3" />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {video ? <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-accent-soft px-3 py-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+                <Play size={14} fill="currentColor" />
+              </span>
+              <div className="shrink-0">
+                <p className="text-xs font-semibold">YouTube</p>
+                <p className="text-[11px] text-text-secondary">{t(source)}</p>
+              </div>
+              <VideoWave />
+            </div> :
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-bg-secondary px-2 py-0.5 text-[10.5px] font-semibold text-text-secondary">
+              <span
+                className="h-1.5 w-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: badge.color }}
+              />
+              <Icon className="h-3 w-3 opacity-75" />
               {badge.label}
-            </span>
-            {doc.folder && (
+            </span>}
+            {!video && doc.folder && (
               <span
                 className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]"
                 style={{
@@ -75,15 +92,14 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
                 }}
               >
                 <FolderOpen className="h-3 w-3" />
-                {doc.folder}
+                <span className="truncate">{doc.folder}</span>
               </span>
             )}
           </div>
           <button
             type="button"
             onClick={(e) => onDelete(doc.id, e)}
-            className="opacity-0 group-hover:opacity-100 rounded-md p-1 transition-opacity cursor-pointer"
-            style={{ color: "var(--danger)" }}
+            className="relative z-10 cursor-pointer rounded-lg p-2 text-text-secondary hover:bg-danger-soft hover:text-danger"
             title={t("deleteDoc")}
           >
             <Trash2 className="h-4 w-4" />
@@ -91,9 +107,14 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
         </div>
 
         <div>
-          <h3 className="font-semibold text-[15px] leading-snug line-clamp-2 group-hover:underline">
-            {doc.title}
+          <h3 className="text-[15px] leading-snug font-semibold group-hover:text-accent">
+            <Link href={`/reader/${doc.id}`} className="after:absolute after:inset-0 after:rounded-xl">
+              <span className="line-clamp-2 break-words">{doc.title}</span>
+            </Link>
           </h3>
+          {video && doc.folder && <p className="mt-1 flex items-center gap-1 text-xs text-text-secondary">
+            <FolderOpen size={13} /><span className="truncate">{doc.folder}</span>
+          </p>}
           {doc.author && (
             <p
               className="mt-0.5 text-xs truncate"
@@ -104,12 +125,12 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
           )}
         </div>
 
-        {doc.tags.length > 0 && (
+        {tags.length > 0 && (
           <div className="flex flex-wrap gap-1">
-            {doc.tags.slice(0, 4).map((tag) => (
+            {tags.slice(0, 4).map((tag) => (
               <span
                 key={tag}
-                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                className="max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-medium"
                 style={{
                   backgroundColor: "var(--accent-soft)",
                   color: "var(--accent)",
@@ -131,7 +152,7 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
           style={{ color: "var(--text-secondary)" }}
         >
           <span>
-            {doc.currentUnit}/{doc.totalUnits} (
+            {video && t("videoSection") + " "}{doc.currentUnit}/{doc.totalUnits} (
             {Math.round(doc.readingProgress)}%)
           </span>
           <div className="flex items-center gap-2.5">
@@ -153,7 +174,7 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
           <div
             className="h-full rounded-full"
             style={{
-              width: `${Math.max(4, doc.readingProgress)}%`,
+              width: `${Math.max(0, Math.min(100, doc.readingProgress))}%`,
               backgroundColor: "var(--accent)",
             }}
           />
@@ -168,11 +189,11 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
             className="inline-flex items-center gap-1 font-medium"
             style={{ color: "var(--accent)" }}
           >
-            {t("continueReading")}
+            {t(video ? doc.readingProgress > 0 ? "videoContinue" : "videoStart" : "continueReading")}
             <ArrowRight className="h-3 w-3" />
           </span>
         </div>
       </div>
-    </Link>
+    </article>
   );
 }

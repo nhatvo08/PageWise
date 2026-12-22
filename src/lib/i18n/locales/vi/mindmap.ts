@@ -29,7 +29,7 @@ export const viMindmap = {
   mapModeOcclusion: "Tự nhớ",
   mapOcclusionRevealAll: "Lật hết",
   mapOcclusionReset: "Ẩn lại",
-  mapFullscreen: "Toàn màn hình",
+  mapFullscreen: "Mở rộng",
   mapToggleDirection: "Đổi hướng TD ↔ LR",
   mapAiExpandBranch: "AI mở rộng",
   mapAiSimplify: "AI rút gọn sơ đồ",

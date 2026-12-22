@@ -9,7 +9,6 @@ import {
   Pin,
   Check,
   Copy,
-  Download,
   Layers,
   Trash2,
   FileText,
@@ -36,14 +35,9 @@ import {
   createNoteApi,
   fetchNoteBacklinksApi,
   fetchNotesApi,
-  runNoteAiApi,
   updateNoteApi,
 } from "../api";
-import type {
-  NoteAiAction,
-  NoteAiResultState,
-  SelectionNoteAiAction,
-} from "../schemas";
+import { useNoteAiActions } from "../hooks/useNoteAiActions";
 import {
   extractInlineTags,
   normalizeNoteKey,
@@ -51,12 +45,13 @@ import {
 } from "../wikilink-parser";
 import { AnchoredMenu } from "./AnchoredMenu";
 import { NoteAiMenu } from "./NoteAiMenu";
+import { NoteDownloadMenu } from "./NoteDownloadMenu";
 import { NoteAiResultPanel } from "./NoteAiResultPanel";
 import { NoteEditorMetaBar } from "./NoteEditorMetaBar";
 import {
-  ObsidianEditor,
+  LazyObsidianEditor as ObsidianEditor,
   type ObsidianEditorHandle,
-} from "./editor/ObsidianEditor";
+} from "./editor/LazyObsidianEditor";
 import type { ObsidianAutocompleteSources } from "./editor/cm-autocomplete";
 
 export interface NoteEditorProps {
@@ -153,18 +148,43 @@ export function NoteEditor({
   const [copied, setCopied] = useState(false);
 
   const [showTemplates, setShowTemplates] = useState(false);
-  const [showAiMenu, setShowAiMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
 
-  const [aiLoading, setAiLoading] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<NoteAiResultState | null>(null);
-  const [aiFlashcardMsg, setAiFlashcardMsg] = useState<string | null>(null);
-  const [undoReplaceBackup, setUndoReplaceBackup] = useState<string | null>(
-    null
-  );
-  const [creatingGapCards, setCreatingGapCards] = useState(false);
+  const {
+    showAiMenu,
+    setShowAiMenu,
+    aiLoading,
+    aiError,
+    setAiError,
+    aiResult,
+    setAiResult,
+    aiFlashcardMsg,
+    setAiFlashcardMsg,
+    creatingGapCards,
+    undoReplaceBackup,
+    setUndoReplaceBackup,
+    handleSelectionAiAction,
+    handleRunAi,
+    handleCreateGapFlashcards,
+  } = useNoteAiActions({
+    documentId: effectiveDocId,
+    fallbackDocumentId: documentId,
+    noteId,
+    title,
+    content,
+    unitIndex,
+    unitLabel,
+    fallbackUnitIndex: currentUnit,
+    fallbackUnitLabel: currentUnitLabel,
+    gapTitleFallback:
+      locale === "vi"
+        ? `Mục ${unitIndex ?? currentUnit}`
+        : `Section ${unitIndex ?? currentUnit}`,
+    locale,
+    onFlashcardsGenerated,
+    onFeynmanCompleted,
+  });
 
   const [vaultNotes, setVaultNotes] = useState<NoteItem[]>([]);
   const [vaultDocs, setVaultDocs] = useState<Array<{ id: string; title: string }>>(
@@ -178,7 +198,6 @@ export function NoteEditor({
   const editVersionRef = useRef(0);
   const savedVersionRef = useRef(0);
   const deletedRef = useRef(false);
-  const createInFlightRef = useRef(false);
   const committedTitleRef = useRef((initialNote?.title ?? "").trim());
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
@@ -304,10 +323,9 @@ export function NoteEditor({
   const inFlightSaveRef = useRef<Promise<NoteItem | null> | null>(null);
 
   const persistNote = useCallback(
-    async (opts?: { refactorLinks?: boolean }): Promise<NoteItem | null> => {
+    async (leaving = false): Promise<NoteItem | null> => {
       if (deletedRef.current) return null;
       const wantsRenameRefactor =
-        Boolean(opts?.refactorLinks) &&
         Boolean(latestStateRef.current.noteId) &&
         Boolean(latestStateRef.current.title.trim()) &&
         Boolean(committedTitleRef.current) &&
@@ -320,7 +338,7 @@ export function NoteEditor({
           (editVersionRef.current > savedVersionRef.current ||
             wantsRenameRefactor)
         ) {
-          return persistNote(opts);
+          return persistNote(leaving);
         }
         return prev;
       }
@@ -340,7 +358,6 @@ export function NoteEditor({
         setSaveState("saving");
         try {
           if (!s.noteId) {
-            createInFlightRef.current = true;
             const { note: created } = await createNoteApi({
               documentId: effectiveDocId,
               folderId: s.folderId,
@@ -354,7 +371,7 @@ export function NoteEditor({
               unitLabel:
                 effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
               sourceType: "manual",
-            });
+            }, leaving);
             setNoteId(created.id);
             latestStateRef.current.noteId = created.id;
             committedTitleRef.current = created.title.trim();
@@ -380,8 +397,9 @@ export function NoteEditor({
                 unitIndex: effectiveDocId ? s.unitIndex : null,
                 unitLabel:
                   effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-                updateIncomingLinks: wantsRenameRefactor,
-              }
+                updateIncomingLinks: true,
+              },
+              leaving
             );
             if (
               wantsRenameRefactor ||
@@ -407,7 +425,6 @@ export function NoteEditor({
           setSaveState("error");
           return null;
         } finally {
-          createInFlightRef.current = false;
           inFlightSaveRef.current = null;
         }
       })();
@@ -427,13 +444,15 @@ export function NoteEditor({
   );
 
   const handleOpenWikiLinkFromReader = useCallback(
-    async (targetTitle: string) => {
+    async (targetTitle: string, heading?: string) => {
       if (editVersionRef.current > savedVersionRef.current) {
-        await persistNote({ refactorLinks: true });
+        await persistNote();
       }
       const found = resolveVaultNote(targetTitle);
       if (found) {
-        if (onOpenInPlaceNote) {
+        if (heading) {
+          router.push(`/notes?noteId=${encodeURIComponent(found.id)}&heading=${encodeURIComponent(heading)}`);
+        } else if (onOpenInPlaceNote) {
           onOpenInPlaceNote(found);
         } else {
           router.push(`/notes?noteId=${found.id}`);
@@ -458,7 +477,7 @@ export function NoteEditor({
   const handleOpenBacklink = useCallback(
     async (sourceNoteId: string) => {
       if (editVersionRef.current > savedVersionRef.current) {
-        await persistNote({ refactorLinks: true });
+        await persistNote();
       }
       const found = vaultNotes.find((n) => n.id === sourceNoteId);
       if (found && onOpenInPlaceNote) {
@@ -490,7 +509,9 @@ export function NoteEditor({
     persistNote,
   ]);
 
-  // Flush unsaved changes on unmount (unless explicitly deleted or POST already in flight)
+  // Reuse the in-flight save instead of racing it with a second PATCH or POST.
+  const persistRef = useRef(persistNote);
+  persistRef.current = persistNote;
   useEffect(() => {
     return () => {
       if (deletedRef.current || editVersionRef.current <= savedVersionRef.current) {
@@ -499,10 +520,6 @@ export function NoteEditor({
       const s = latestStateRef.current;
       if (!s.noteId && !s.title.trim() && !s.content.trim()) return;
       if (s.noteId) {
-        const shouldRefactor =
-          Boolean(s.title.trim()) &&
-          Boolean(committedTitleRef.current) &&
-          s.title.trim() !== committedTitleRef.current;
         if (initialNoteRef.current) {
           onSavedRef.current(
             {
@@ -523,45 +540,8 @@ export function NoteEditor({
             false
           );
         }
-        void fetch(`/api/notes/${s.noteId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify({
-            folderId: s.folderId,
-            title: s.title,
-            content: s.content,
-            category: s.category,
-            tags: s.tags,
-            aliases: s.aliases,
-            isPinned: s.isPinned,
-            unitIndex: effectiveDocId ? s.unitIndex : null,
-            unitLabel:
-              effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-            updateIncomingLinks: shouldRefactor,
-          }),
-        }).catch(() => {});
-      } else if (!createInFlightRef.current) {
-        void fetch("/api/notes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify({
-            documentId: effectiveDocId,
-            folderId: s.folderId,
-            title: s.title,
-            content: s.content,
-            category: s.category,
-            tags: s.tags,
-            aliases: s.aliases,
-            isPinned: s.isPinned,
-            unitIndex: effectiveDocId ? s.unitIndex : null,
-            unitLabel:
-              effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-            sourceType: "manual",
-          }),
-        }).catch(() => {});
       }
+      void persistRef.current(true);
     };
   }, [effectiveDocId]);
 
@@ -572,7 +552,7 @@ export function NoteEditor({
       if (rootRef.current && rootRef.current.offsetParent === null) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void persistNote({ refactorLinks: true });
+        void persistNote();
       } else if (e.key === "Escape" && expanded) {
         setExpanded(false);
       }
@@ -588,7 +568,7 @@ export function NoteEditor({
 
   const handleBack = async () => {
     if (editVersionRef.current > savedVersionRef.current) {
-      await persistNote({ refactorLinks: true });
+      await persistNote();
     }
     onBack();
   };
@@ -678,129 +658,6 @@ export function NoteEditor({
       .catch(() => {});
   };
 
-  const handleSelectionAiAction = async (
-    action: SelectionNoteAiAction,
-    selectedText: string
-  ) => {
-    if (!selectedText.trim() || aiLoading) return;
-    setAiLoading(action);
-    setAiError(null);
-    setAiFlashcardMsg(null);
-    setAiResult(null);
-    try {
-      const data = await runNoteAiApi({
-        action,
-        documentId: effectiveDocId,
-        noteId,
-        title,
-        content,
-        selectedText,
-        locale,
-      });
-      setAiResult({
-        action,
-        selectedText,
-        markdown: data.markdown || "",
-      });
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI action failed");
-    } finally {
-      setAiLoading(null);
-    }
-  };
-
-  const handleRunAi = async (action: NoteAiAction) => {
-    setShowAiMenu(false);
-    if (action !== "draft_from_unit" && !content.trim()) {
-      setAiError(
-        locale === "vi"
-          ? "Hãy viết nội dung ghi chú trước khi dùng Trợ lý AI (hoặc chọn 'Soạn nháp từ mục đang đọc')."
-          : "Write some note content before running AI Assist (or choose 'Draft note from current section')."
-      );
-      return;
-    }
-
-    setAiLoading(action);
-    setAiError(null);
-    setAiFlashcardMsg(null);
-    if (action !== "generate_flashcards") setAiResult(null);
-
-    try {
-      const effectiveUnitIndex =
-        action === "draft_from_unit" ? (unitIndex ?? currentUnit) : unitIndex;
-      const effectiveUnitLabel =
-        effectiveUnitIndex !== null ? unitLabel || currentUnitLabel : "";
-
-      const data = await runNoteAiApi({
-        action,
-        documentId: effectiveDocId,
-        noteId,
-        title,
-        content,
-        unitIndex: effectiveUnitIndex,
-        unitLabel: effectiveUnitLabel,
-        count: 4,
-        locale,
-      });
-
-      if (action === "generate_flashcards") {
-        const count = data.flashcards?.length || 0;
-        setAiFlashcardMsg(
-          locale === "vi"
-            ? `Đã tạo ${count} thẻ nhớ (Flashcards) từ ghi chú này!`
-            : `Created ${count} flashcards from this note!`
-        );
-        onFlashcardsGenerated?.(count);
-      } else {
-        setAiResult({
-          action,
-          markdown: data.markdown || "",
-          score: data.score ?? null,
-          verdict: data.verdict || "",
-        });
-        if (action === "feynman_check") onFeynmanCompleted?.();
-      }
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI action failed");
-    } finally {
-      setAiLoading(null);
-    }
-  };
-
-  const handleCreateGapFlashcards = async (feedbackMarkdown: string) => {
-    if (creatingGapCards) return;
-    setCreatingGapCards(true);
-    setAiError(null);
-    try {
-      const targetUnit = unitIndex ?? currentUnit;
-      const data = await runNoteAiApi({
-        action: "generate_flashcards",
-        documentId: effectiveDocId ?? documentId,
-        noteId,
-        title:
-          locale === "vi"
-            ? `Lỗ hổng kiến thức Feynman — ${title || unitLabel || sectionFallback(targetUnit)}`
-            : `Feynman Knowledge Gaps — ${title || unitLabel || sectionFallback(targetUnit)}`,
-        content: feedbackMarkdown,
-        unitIndex: targetUnit,
-        unitLabel: unitLabel || currentUnitLabel,
-        count: 4,
-        locale,
-      });
-      const count = data.flashcards?.length || 0;
-      setAiFlashcardMsg(
-        locale === "vi"
-          ? `Đã chuyển các lỗ hổng Feynman thành ${count} Flashcards!`
-          : `Turned Feynman gaps into ${count} flashcards!`
-      );
-      onFlashcardsGenerated?.(count);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "Failed to create cards");
-    } finally {
-      setCreatingGapCards(false);
-    }
-  };
-
   const handleSocraticDrillGaps = (feedbackMarkdown: string) => {
     if (!onAskTutor) return;
     const targetUnit = unitIndex ?? currentUnit;
@@ -822,7 +679,7 @@ export function NoteEditor({
   const handleOpenInVault = async () => {
     setShowMoreMenu(false);
     if (editVersionRef.current > savedVersionRef.current) {
-      await persistNote({ refactorLinks: true });
+      await persistNote();
     }
     const targetId = latestStateRef.current.noteId || noteId;
     if (!targetId) return;
@@ -967,6 +824,11 @@ export function NoteEditor({
             className="relative"
           />
 
+          <NoteDownloadMenu note={{
+            ...initialNote, id: noteId ?? undefined, documentId: effectiveDocId,
+            title, content, folderId, category, tags, aliases, isPinned, unitIndex, unitLabel,
+          }} />
+
           {/* More Actions Menu (AnchoredMenu) */}
           <button
             ref={moreBtnRef}
@@ -1026,18 +888,6 @@ export function NoteEditor({
               )}
               <span>{copied ? t("copied") : t("copyMarkdown")}</span>
             </button>
-            {noteId && effectiveDocId && (
-              <a
-                role="menuitem"
-                href={`/api/export?documentId=${effectiveDocId}&format=markdown&noteId=${noteId}`}
-                download
-                onClick={() => setShowMoreMenu(false)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t("exportNotes")}</span>
-              </a>
-            )}
             {onCreateFlashcardFromNote && (
               <button
                 type="button"
@@ -1122,7 +972,7 @@ export function NoteEditor({
           {/* Save Button */}
           <button
             type="button"
-            onClick={() => void persistNote({ refactorLinks: true })}
+            onClick={() => void persistNote()}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium cursor-pointer hover:opacity-90"
             style={{
               backgroundColor: "var(--accent)",
@@ -1151,11 +1001,11 @@ export function NoteEditor({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              void persistNote({ refactorLinks: true });
+              void persistNote();
               e.currentTarget.blur();
             }
           }}
-          onBlur={() => void persistNote({ refactorLinks: true })}
+          onBlur={() => void persistNote()}
           placeholder={t("noteTitlePlaceholder")}
           className="w-full bg-transparent text-base font-bold tracking-tight outline-none placeholder:opacity-45"
           style={{ color: "var(--text-primary)" }}
@@ -1279,7 +1129,7 @@ export function NoteEditor({
             }
             onNavigate={onNavigate}
             resolveNote={resolveVaultNote}
-            onOpenWikiLink={(target) => void handleOpenWikiLinkFromReader(target)}
+            onOpenWikiLink={handleOpenWikiLinkFromReader}
             onOpenDocument={(docId) => router.push(`/reader/${docId}`)}
           />
         </div>
@@ -1297,7 +1147,6 @@ export function NoteEditor({
           placeholder={t("notePlaceholder")}
           initialMode="live"
           compact={!expanded}
-          minHeight="100%"
           units={effectiveDocId === documentId ? units : []}
           currentUnit={currentUnit}
           currentUnitLabel={currentUnitLabel}
@@ -1306,7 +1155,7 @@ export function NoteEditor({
           autocompleteSources={autocompleteSources}
           resolveNote={resolveVaultNote}
           visitedNoteIds={noteId ? [noteId] : []}
-          onOpenWikiLink={(target) => void handleOpenWikiLinkFromReader(target)}
+          onOpenWikiLink={handleOpenWikiLinkFromReader}
           onOpenDocument={(docId) => router.push(`/reader/${docId}`)}
           onNavigateUnit={onNavigate}
           onAskTutor={onAskTutor}

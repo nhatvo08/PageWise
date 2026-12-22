@@ -5,17 +5,16 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
-  useCallback,
 } from "react";
 import { ExternalLink, ChevronUp, ChevronDown, StickyNote } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useScrollUnitTracker } from "./useScrollUnitTracker";
-import { scrollAndFlashPassageInUnit } from "./highlight-locator";
+import { useSectionNavigation } from "./useSectionNavigation";
 import {
   applyUnitDomDecorations,
   unwrapManagedMarks,
 } from "./dom-highlights";
+import { HtmlRichContent } from "./HtmlRichContent";
 import type { ActiveExactMatch } from "./DocumentFindBar";
 import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { RenderedSection } from "@/lib/adapters/types";
@@ -23,16 +22,10 @@ import type { HighlightItem, NavigationRequest } from "./types";
 
 const WINDOW_BATCH = 8;
 
-const HtmlSectionBody = React.memo(function HtmlSectionBody({
-  html,
-}: {
-  html: string;
-}) {
-  return <div dangerouslySetInnerHTML={{ __html: html }} />;
-});
-
 interface HtmlSectionCardProps {
   section: RenderedSection;
+  documentId?: string;
+  documentTitle?: string;
   sectionHighlights?: HighlightItem[];
   activeHighlightId?: string | null;
   searchQuery?: string;
@@ -41,10 +34,19 @@ interface HtmlSectionCardProps {
   isFlashed: boolean;
   onQuickNote?: (unitIndex: number) => void;
   onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
+  onNavigateUnit?: (unitIndex: number) => void;
+  onAskTutor?: (
+    prompt: string,
+    unitIndex: number,
+    overrideScope?: "unit" | "book"
+  ) => void;
+  onCreateFlashcard?: (front: string, back: string, unitIndex: number) => void;
 }
 
 const HtmlSectionCard = React.memo(function HtmlSectionCard({
   section,
+  documentId,
+  documentTitle,
   sectionHighlights,
   activeHighlightId,
   searchQuery = "",
@@ -53,21 +55,21 @@ const HtmlSectionCard = React.memo(function HtmlSectionCard({
   isFlashed,
   onQuickNote,
   onInspectHighlight,
+  onNavigateUnit,
+  onAskTutor,
+  onCreateFlashcard,
 }: HtmlSectionCardProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     const container = contentRef.current;
     if (!container) return;
-    const { activeSearchEl } = applyUnitDomDecorations(container, {
+    applyUnitDomDecorations(container, {
       highlights: sectionHighlights,
       activeHighlightId,
       searchQuery,
       activeSearchIndexInUnit: activeSearchIndex,
     });
-    if (activeSearchEl) {
-      activeSearchEl.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
     return () => {
       unwrapManagedMarks(container);
     };
@@ -206,7 +208,15 @@ const HtmlSectionCard = React.memo(function HtmlSectionCard({
         </div>
       </div>
       <div ref={contentRef} onClick={handleContentClick}>
-        <HtmlSectionBody html={section.content} />
+        <HtmlRichContent
+          html={section.content}
+          documentId={documentId}
+          documentTitle={section.heading || documentTitle}
+          unitIndex={section.unitIndex}
+          onNavigateUnit={onNavigateUnit}
+          onAskTutor={onAskTutor}
+          onCreateFlashcard={onCreateFlashcard}
+        />
       </div>
     </section>
   );
@@ -214,6 +224,7 @@ const HtmlSectionCard = React.memo(function HtmlSectionCard({
 
 interface HtmlSectionViewerProps {
   documentId?: string;
+  documentTitle?: string;
   sections: RenderedSection[];
   initialUnit?: number;
   currentUnit?: number;
@@ -227,6 +238,13 @@ interface HtmlSectionViewerProps {
   onUnitChange: (unitIndex: number) => void;
   onQuickNoteForUnit?: (unitIndex: number) => void;
   onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
+  onNavigateUnit?: (unitIndex: number) => void;
+  onAskTutor?: (
+    prompt: string,
+    unitIndex: number,
+    overrideScope?: "unit" | "book"
+  ) => void;
+  onCreateFlashcard?: (front: string, back: string, unitIndex: number) => void;
 }
 
 type PendingScrollAnchor =
@@ -235,6 +253,7 @@ type PendingScrollAnchor =
 
 export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
   documentId,
+  documentTitle,
   sections,
   initialUnit = 1,
   currentUnit,
@@ -248,106 +267,18 @@ export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
   onUnitChange,
   onQuickNoteForUnit,
   onInspectHighlight,
+  onNavigateUnit,
+  onAskTutor,
+  onCreateFlashcard,
 }: HtmlSectionViewerProps) {
   const { typography } = useApp();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<PendingScrollAnchor | null>(null);
-  const navLockUntilRef = useRef<number>(0);
-  const [flashUnit, setFlashUnit] = useState<number | null>(null);
-  const [flashHighlightId, setFlashHighlightId] = useState<string | null>(null);
   const total = sections.length;
-
-  const clampStart = useCallback(
-    (unit: number) => Math.max(0, Math.min(Math.max(0, total - 1), unit - 1)),
-    [total]
-  );
-
-  const [range, setRange] = useState<[number, number]>(() => {
-    const start = Math.max(0, clampStart(initialUnit) - 1);
-    const end = Math.min(total, start + WINDOW_BATCH);
-    return [start, end];
+  const { navLockUntilRef, range, setRange, flashUnit, flashHighlightId } = useSectionNavigation({
+    containerRef, pendingScrollRef, sections, documentId, initialUnit, navigationRequest, batch: WINDOW_BATCH,
   });
-
-  // One-time initial scroll per document when resuming past unit 1
-  const didInitialScrollRef = useRef<string | null>(null);
-  useEffect(() => {
-    const docKey = documentId ?? "__default__";
-    if (didInitialScrollRef.current === docKey) return;
-    didInitialScrollRef.current = docKey;
-    if (initialUnit <= 1) return;
-
-    navLockUntilRef.current = Date.now() + 700;
-    let raf1 = 0;
-    let raf2 = 0;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        const el = containerRef.current?.querySelector<HTMLElement>(
-          `[data-unit-index="${initialUnit}"]`
-        );
-        el?.scrollIntoView({ behavior: "auto", block: "start" });
-      });
-    });
-    return () => {
-      if (raf1) cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-    };
-  }, [documentId, initialUnit]);
-
-  useEffect(() => {
-    if (!navigationRequest) return;
-    const targetIdx = sections.findIndex(
-      (s) => s.unitIndex === navigationRequest.unitIndex
-    );
-    if (targetIdx === -1) return;
-
-    pendingScrollRef.current = null;
-    navLockUntilRef.current = Date.now() + 700;
-    setRange((prev) => {
-      if (targetIdx >= prev[0] && targetIdx < prev[1]) return prev;
-      const start = Math.max(0, targetIdx - 1);
-      const end = Math.min(total, start + WINDOW_BATCH);
-      return [start, end];
-    });
-
-    if (navigationRequest.highlightId) {
-      setFlashHighlightId(navigationRequest.highlightId);
-      window.setTimeout(() => setFlashHighlightId(null), 2600);
-    }
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const el = containerRef.current?.querySelector<HTMLElement>(
-          `[data-unit-index="${navigationRequest.unitIndex}"]`
-        );
-        if (el) {
-          if (navigationRequest.matchOccurrenceIndex !== undefined) {
-            const matchEl = el.querySelector<HTMLElement>(
-              'mark[data-search-active="true"]'
-            );
-            if (matchEl) {
-              matchEl.scrollIntoView({ behavior: "smooth", block: "center" });
-            } else {
-              el.scrollIntoView({ behavior: "smooth", block: "start" });
-            }
-          } else if (navigationRequest.highlightId) {
-            const hlEl = el.querySelector<HTMLElement>(
-              `mark[data-hl-id="${navigationRequest.highlightId}"]`
-            );
-            if (hlEl) {
-              hlEl.scrollIntoView({ behavior: "smooth", block: "center" });
-            } else {
-              scrollAndFlashPassageInUnit(el, navigationRequest.snippet);
-            }
-          } else {
-            scrollAndFlashPassageInUnit(el, navigationRequest.snippet);
-          }
-          setFlashUnit(navigationRequest.unitIndex);
-          setTimeout(() => setFlashUnit(null), 1400);
-        }
-      });
-    });
-  }, [navigationRequest, sections, total]);
 
   const visibleSections = useMemo(
     () => sections.slice(range[0], range[1]),
@@ -395,7 +326,7 @@ export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
     );
     io.observe(sentinel);
     return () => io.disconnect();
-  }, [range, total]);
+  }, [range, total, setRange]);
 
   const resolvedActiveHighlightId =
     externalActiveHighlightId || flashHighlightId;
@@ -473,7 +404,7 @@ export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
         : "font-sans";
 
   return (
-    <div ref={containerRef} className="h-full overflow-y-auto px-6 py-8 sm:px-10">
+    <div ref={containerRef} style={{ scrollbarGutter: "stable" }} className="h-full overflow-y-auto px-6 py-8 sm:px-10">
       <div
         className={`mx-auto max-w-3xl reader-prose ${fontClass}`}
         style={{
@@ -522,6 +453,8 @@ export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
           <HtmlSectionCard
             key={sec.unitIndex}
             section={sec}
+            documentId={documentId}
+            documentTitle={documentTitle}
             sectionHighlights={highlightsByUnit.get(sec.unitIndex)}
             activeHighlightId={resolvedActiveHighlightId}
             searchQuery={searchQuery}
@@ -534,6 +467,9 @@ export const HtmlSectionViewer = React.memo(function HtmlSectionViewer({
             isFlashed={flashUnit === sec.unitIndex}
             onQuickNote={onQuickNoteForUnit}
             onInspectHighlight={onInspectHighlight}
+            onNavigateUnit={onNavigateUnit}
+            onAskTutor={onAskTutor}
+            onCreateFlashcard={onCreateFlashcard}
           />
         ))}
 

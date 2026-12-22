@@ -1,4 +1,7 @@
 export * from "./schemas";
+export { saveAppSettings } from "./app-service";
+export { parseFsrsAdvancedSettings, parseRagSettings, parseKnowledgeWorkspaceSettings } from "./domain-settings-types";
+export * from "./hub-schemas";
 export {
   cloneProvider,
   createProvider,
@@ -7,8 +10,57 @@ export {
   updateProvider,
   type SerializedProviderRow,
 } from "./service";
+export {
+  DEFAULT_APP_SETTINGS_RECORD,
+  applySettingsJson,
+  applySettingsProfile,
+  createSettingsProfile,
+  deleteScopeOverride,
+  deleteSettingsProfile,
+  getRawGlobalSettingsMap,
+  getScopeOverridesMap,
+  getStoredGlobalOverridesMap,
+  isSecretSettingKey,
+  listSettingsProfiles,
+  resetGlobalSettingsKeys,
+  resolveAllSettings,
+  resolveSetting,
+  stringifySettingValue,
+  stripSecretsFromSettings,
+  updateSettingsProfile,
+  upsertScopeOverride,
+  type SettingsProfileDTO,
+} from "./hub-service";
 export { testProviderConnection } from "./test-connection";
 export {
   discoverProviderModels,
   type DiscoveredModel,
 } from "./discover-models";
+export {
+  DEFAULT_QUICK_AI_SETTINGS,
+  QUICK_AI_LIMITS,
+  parseQuickAiSettings,
+  resolveQuickAiMaxTokens,
+  type QuickAiActionMaxTokens,
+  type QuickAiDetailLevel,
+  type QuickAiPopoverAction,
+  type QuickAiSettings,
+  type QuickAiTranslateLang,
+} from "./quick-ai-settings";
+export {
+  getFallbackProviderChain,
+  resolvePromptTemplateForTask,
+  resolveTaskProviderConfig,
+  type TaskProviderResolution,
+} from "./routing-service";
+export {
+  clearAllAiRequestLogs,
+  getDiagnosticsSummary,
+  listAiRequestLogs,
+  pruneAiRequestLogs,
+  recordAiRequestLog,
+  type AiRequestLogDTO,
+  type AiRequestLogStatus,
+  type DiagnosticsSummaryDTO,
+  type RecordAiRequestLogInput,
+} from "./diagnostics-service";

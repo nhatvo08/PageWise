@@ -13,22 +13,22 @@ import {
   Settings,
 } from "lucide-react";
 import { useApp, type ThemeMode } from "@/components/providers/AppProvider";
-import { useWorkspace } from "./workspace-store";
+import { useWorkspaceLayout, useWorkspaceReading } from "./workspace-store";
 
 export function WorkspaceHeader() {
   const { theme, setTheme, locale, setLocale, t } = useApp();
+  const { docTitle, docFileType, totalUnits, currentUnit } =
+    useWorkspaceReading();
   const {
-    doc,
-    currentUnit,
     mobilePane,
     setMobilePane,
     toggleSwapped,
     studioCollapsed,
     handleToggleStudio,
-  } = useWorkspace();
+  } = useWorkspaceLayout();
 
   const progressPct = Math.round(
-    (currentUnit / Math.max(1, doc.totalUnits)) * 100
+    (currentUnit / Math.max(1, totalUnits)) * 100
   );
 
   const cycleTheme = () => {
@@ -38,13 +38,15 @@ export function WorkspaceHeader() {
 
   return (
     <header
-      className="flex h-12 items-center justify-between gap-1.5 border-b px-2 sm:gap-3 sm:px-3 shrink-0"
+      className={`flex h-12 items-center justify-between gap-1.5 border-b px-2 sm:gap-3 sm:px-3 shrink-0 ${
+        docFileType === "YouTube" ? "max-[360px]:h-auto max-[360px]:flex-col max-[360px]:py-1.5" : ""
+      }`}
       style={{
-        backgroundColor: "var(--bg-elevated)",
+        backgroundColor: "var(--sidebar-bg)",
         borderColor: "var(--border-subtle)",
       }}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex max-w-full items-center gap-2.5 min-w-0">
         <Link
           href="/library"
           aria-label={t("backToLibrary")}
@@ -60,7 +62,7 @@ export function WorkspaceHeader() {
         </Link>
 
         <div className="min-w-0">
-          <h1 className="text-sm font-semibold truncate">{doc.title}</h1>
+          <h1 className="text-sm font-semibold truncate">{docTitle}</h1>
         </div>
 
         <span
@@ -70,7 +72,7 @@ export function WorkspaceHeader() {
             color: "var(--text-secondary)",
           }}
         >
-          {doc.fileType}
+          {docFileType}
         </span>
         <span
           className="hidden md:inline-block text-[11px] font-mono shrink-0"
@@ -99,7 +101,7 @@ export function WorkspaceHeader() {
                   : "var(--text-secondary)",
             }}
           >
-            {t("readerBook")}
+            {docFileType === "YouTube" ? "Video" : t("readerBook")}
           </button>
           <button
             type="button"

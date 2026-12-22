@@ -1,7 +1,7 @@
 import type { CanvasCamera } from "./canvas-geometry";
 
 export type CanvasInputMode = "trackpad" | "mouse";
-export type CanvasToolMode = "select" | "pan";
+export type CanvasToolMode = "select" | "pan" | "shape" | "line" | "pen";
 
 export interface CanvasPreferences {
   inputMode: CanvasInputMode;

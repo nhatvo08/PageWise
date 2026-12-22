@@ -1,6 +1,5 @@
 "use client";
 
-import { useId } from "react";
 import { LayoutGrid, Network, Columns3, Plus, Sparkles } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { CanvasCamera, SnapGuideLine, WorldRect } from "./canvas-geometry";
@@ -12,39 +11,25 @@ interface CanvasGridBackgroundProps {
 }
 
 export function CanvasGridBackground({ cam }: CanvasGridBackgroundProps) {
-  const patternId = useId().replace(/:/g, "");
   const gap = CANVAS_GRID_SIZE * cam.zoom;
   // Adaptive step so dots never become a dense blur when zoomed way out
   const effectiveGap = gap < 10 ? gap * 2 : gap;
   const dotRadius = Math.max(0.85, Math.min(1.6, 1.1 * Math.sqrt(cam.zoom)));
+  const opacity = cam.zoom < 0.35 ? 0.35 : 0.65;
   const offsetX = ((cam.x % effectiveGap) + effectiveGap) % effectiveGap;
   const offsetY = ((cam.y % effectiveGap) + effectiveGap) % effectiveGap;
 
   return (
-    <svg
+    <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full"
-    >
-      <defs>
-        <pattern
-          id={`pw-grid-${patternId}`}
-          x={offsetX}
-          y={offsetY}
-          width={effectiveGap}
-          height={effectiveGap}
-          patternUnits="userSpaceOnUse"
-        >
-          <circle
-            cx={dotRadius}
-            cy={dotRadius}
-            r={dotRadius}
-            fill="var(--border-strong)"
-            opacity={cam.zoom < 0.35 ? 0.35 : 0.65}
-          />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill={`url(#pw-grid-${patternId})`} />
-    </svg>
+      style={{
+        opacity,
+        backgroundImage: `radial-gradient(circle, var(--border-strong) ${dotRadius.toFixed(2)}px, transparent ${(dotRadius + 0.3).toFixed(2)}px)`,
+        backgroundSize: `${effectiveGap.toFixed(2)}px ${effectiveGap.toFixed(2)}px`,
+        backgroundPosition: `${offsetX.toFixed(2)}px ${offsetY.toFixed(2)}px`,
+      }}
+    />
   );
 }
 

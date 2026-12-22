@@ -86,7 +86,7 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
         const { data: graded } = await generateStructuredJson({
           model,
           repairModel,
-          providerType: providerCfg.providerType,
+          providerConfig: providerCfg,
           schema: openGradeArraySchema,
           expectedType: "array",
           temperature: 0.1,

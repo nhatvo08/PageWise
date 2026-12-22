@@ -14,14 +14,15 @@ describe("nav-config", () => {
     const ids = ALL_NAV_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(PRIMARY_NAV_ITEMS.map((i) => i.href)).toEqual([
-      "/",
       "/library",
       "/courses",
       "/notes",
+      "/flashcards",
       "/chat",
     ]);
-    expect(MORE_NAV_ITEMS.map((i) => i.href)).toContain("/flashcards");
+    expect(MORE_NAV_ITEMS).toEqual([]);
     expect(QUICK_CREATE_ACTIONS.length).toBeGreaterThanOrEqual(4);
+    expect(QUICK_CREATE_ACTIONS.every((a) => a.href.includes("?"))).toBe(true);
   });
 
   it("matches active routes accurately", () => {

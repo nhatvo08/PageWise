@@ -16,12 +16,20 @@ interface ThemeOption {
 
 export const THEME_OPTIONS: ThemeOption[] = [
   {
+    id: "dark",
+    labelKey: "navThemeDark",
+    icon: Moon,
+    bgSwatch: "#0b0d11",
+    accentSwatch: "#8db4ff",
+    borderSwatch: "#2b3447",
+  },
+  {
     id: "light",
     labelKey: "navThemeLight",
     icon: Sun,
-    bgSwatch: "#fafaf8",
-    accentSwatch: "#2c5f4b",
-    borderSwatch: "#d0ccc0",
+    bgSwatch: "#fbfcfd",
+    accentSwatch: "#2563eb",
+    borderSwatch: "#cbd3e1",
   },
   {
     id: "sepia",
@@ -31,17 +39,15 @@ export const THEME_OPTIONS: ThemeOption[] = [
     accentSwatch: "#7a4b2a",
     borderSwatch: "#c8b698",
   },
-  {
-    id: "dark",
-    labelKey: "navThemeDark",
-    icon: Moon,
-    bgSwatch: "#141413",
-    accentSwatch: "#5fa88a",
-    borderSwatch: "#3e3c37",
-  },
 ];
 
-export function ThemeMenu() {
+export function ThemeMenu({
+  variant = "button",
+  collapsed = false,
+}: {
+  variant?: "button" | "sidebar";
+  collapsed?: boolean;
+}) {
   const { theme, setTheme, t } = useApp();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -71,6 +77,8 @@ export function ThemeMenu() {
     THEME_OPTIONS.find((opt) => opt.id === theme) ?? THEME_OPTIONS[0];
   const CurrentIcon = current.icon;
 
+  const isSidebar = variant === "sidebar";
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -80,30 +88,61 @@ export function ThemeMenu() {
         aria-haspopup="menu"
         aria-label={`${t("navThemeTitle")}: ${t(current.labelKey)}`}
         title={`${t("navThemeTitle")}: ${t(current.labelKey)}`}
-        className="flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer"
-        style={{
-          backgroundColor: open ? "var(--bg-hover)" : "var(--bg-elevated)",
-          borderColor: open ? "var(--border-strong)" : "var(--border-subtle)",
-          color: "var(--text-secondary)",
-        }}
+        className={
+          isSidebar
+            ? collapsed
+              ? "flex h-9 w-full items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-bg-hover/70 hover:text-text-primary cursor-pointer"
+              : "flex h-9 w-full items-center justify-between gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-text-secondary transition-colors hover:bg-bg-hover/70 hover:text-text-primary cursor-pointer"
+            : "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer"
+        }
+        style={
+          isSidebar
+            ? {
+                backgroundColor: open ? "var(--bg-hover)" : "transparent",
+                color: open ? "var(--text-primary)" : undefined,
+              }
+            : {
+                backgroundColor: open ? "var(--bg-hover)" : "var(--bg-elevated)",
+                borderColor: open ? "var(--border-strong)" : "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }
+        }
       >
-        <CurrentIcon className="h-3.5 w-3.5" />
-        <span
-          className="h-2.5 w-2.5 rounded-full border"
-          style={{
-            backgroundColor: current.bgSwatch,
-            borderColor: current.accentSwatch,
-          }}
-        />
+        {isSidebar ? (
+          <>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <CurrentIcon className="h-4 w-4 shrink-0" />
+              {!collapsed && <span className="truncate">{t("navThemeTitle")}</span>}
+            </span>
+            {!collapsed && (
+              <span className="text-[11px] text-text-muted">{t(current.labelKey)}</span>
+            )}
+          </>
+        ) : (
+          <>
+            <CurrentIcon className="h-3.5 w-3.5" />
+            <span
+              className="h-2.5 w-2.5 rounded-full border"
+              style={{
+                backgroundColor: current.bgSwatch,
+                borderColor: current.accentSwatch,
+              }}
+            />
+          </>
+        )}
       </button>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-48 rounded-2xl border p-1.5 shadow-lg z-50"
+          className={
+            isSidebar
+              ? "absolute left-0 bottom-full mb-1.5 w-48 rounded-xl border p-1.5 shadow-xl z-50"
+              : "absolute right-0 mt-2 w-48 rounded-xl border p-1.5 shadow-xl z-50"
+          }
           style={{
             backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
+            borderColor: "var(--border-strong)",
           }}
         >
           <div

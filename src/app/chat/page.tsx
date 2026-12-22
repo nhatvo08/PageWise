@@ -1,19 +1,19 @@
-import { TopNav } from "@/components/layout/TopNav";
 import { StandaloneChatWorkspace } from "@/features/standalone-chat";
 
 interface ChatPageProps {
-  searchParams: Promise<{ session?: string }>;
+  searchParams: Promise<{ session?: string; new?: string }>;
 }
 
 export default async function ChatPage({ searchParams }: ChatPageProps) {
   const params = await searchParams;
+  const startNew = params?.new === "1";
   const initialSessionId =
-    typeof params?.session === "string" ? params.session : null;
+    !startNew && typeof params?.session === "string" ? params.session : null;
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden">
-      <TopNav />
-      <StandaloneChatWorkspace initialSessionId={initialSessionId} />
-    </div>
+    <StandaloneChatWorkspace
+      initialSessionId={initialSessionId}
+      startNew={startNew}
+    />
   );
 }

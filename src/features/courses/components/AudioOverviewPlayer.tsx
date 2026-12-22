@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -72,7 +73,7 @@ export function AudioOverviewPlayer({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = usePreferenceDefault(usePreferences().knowledgeWorkspaceSettings.courseDefaultAudioRate);
 
   // Web Speech fallback state
   const [activeTurnIdx, setActiveTurnIdx] = useState<number>(0);

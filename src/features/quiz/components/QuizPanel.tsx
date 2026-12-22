@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   AlertCircle,
@@ -55,9 +56,13 @@ export function QuizPanel({
   const [rangeEnd, setRangeEnd] = useState<number>(
     Math.min(totalUnits, currentUnit + 2)
   );
-  const [bloomLevel, setBloomLevel] = useState<BloomLevel>("adaptive_mix");
-  const [count, setCount] = useState(5);
-  const [quizType, setQuizType] = useState<"mcq" | "open" | "mixed">("mixed");
+  const { quizDefaultCount, quizDefaultDifficulty } = usePreferences().fsrsAdvancedSettings;
+  const [bloomLevel, setBloomLevel] = usePreferenceDefault<BloomLevel>({
+    easy: "understand", medium: "apply", hard: "case_study", mixed: "adaptive_mix",
+  }[quizDefaultDifficulty] as BloomLevel);
+  const [count, setCount] = usePreferenceDefault(quizDefaultCount);
+  const [partialQuiz, setPartialQuiz] = useState<{ id: string; requested: number } | null>(null);
+  const [quizType, setQuizType] = usePreferenceDefault<"mcq" | "open" | "mixed">(usePreferences().questionType);
   const [generating, setGenerating] = useState(false);
   const [grading, setGrading] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -160,6 +165,7 @@ export function QuizPanel({
       const useBloom = overrides?.bloomLevel ?? bloomLevel;
 
       setGenerating(true);
+      setPartialQuiz(null);
       setErrorMsg(null);
       try {
         const res = await fetch("/api/quizzes", {
@@ -182,6 +188,9 @@ export function QuizPanel({
         if (!res.ok) throw new Error(data.error || "Quiz generation failed");
         await loadQuizzes();
         if (data.quiz?.id) {
+          if (data.quiz.questions?.length < count) {
+            setPartialQuiz({ id: data.quiz.id, requested: count });
+          }
           setActiveQuizId(data.quiz.id);
           setAnswers({});
           setRetaking(false);
@@ -227,7 +236,7 @@ export function QuizPanel({
         bloomLevel: externalTrigger.bloomLevel,
       });
     }
-  }, [externalTrigger, onConsumeExternalTrigger, runGenerate]);
+  }, [externalTrigger, onConsumeExternalTrigger, runGenerate, setBloomLevel]);
 
   const submitAnswers = async (retryAttemptId?: string) => {
     if (!activeQuiz || grading || (activeQuiz.latestAttempt && !retaking && !retryAttemptId)) {
@@ -445,6 +454,13 @@ export function QuizPanel({
       />
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+        {activeQuiz && partialQuiz?.id === activeQuiz.id && !showingResults && (
+          <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-xs leading-relaxed">
+            {t("quizPartialResult")
+              .replace("{actual}", String(activeQuiz.questions.length))
+              .replace("{requested}", String(partialQuiz.requested))}
+          </p>
+        )}
         {errorMsg && (
           <div
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs"

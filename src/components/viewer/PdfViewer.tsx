@@ -29,6 +29,7 @@ import {
   runPdfPageOcrApi,
   type VisionCaptureRequest,
 } from "@/features/vision";
+import type { PdfDocumentLike, PdfLoadingTaskLike } from "./pdf-types";
 import { useScrollUnitTracker } from "./useScrollUnitTracker";
 import {
   computePageOffsetTop,
@@ -94,8 +95,7 @@ export const PdfViewer = React.memo(function PdfViewer({
   onRegisterPageCapture,
 }: PdfViewerProps) {
   const { locale, t } = useApp();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [pdfDoc, setPdfDoc] = useState<PdfDocumentLike | null>(null);
   const [numPages, setNumPages] = useState(totalUnits || 1);
   const [scale, setScale] = useState(() => loadPdfScale(documentId));
   const [pageInput, setPageInput] = useState(String(currentUnit || 1));
@@ -248,10 +248,8 @@ export const PdfViewer = React.memo(function PdfViewer({
   // Load PDF binary via pdfjs-dist
   useEffect(() => {
     let cancelled = false;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let loadingTask: any = null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let loadedDoc: any = null;
+    let loadingTask: PdfLoadingTaskLike | null = null;
+    let loadedDoc: PdfDocumentLike | null = null;
 
     async function loadPdf() {
       setLoading(true);
@@ -259,10 +257,11 @@ export const PdfViewer = React.memo(function PdfViewer({
       try {
         const pdfjs = await loadPdfjs();
         if (cancelled) return;
-        loadingTask = pdfjs.getDocument({
+        const task = pdfjs.getDocument({
           url: `/api/documents/${documentId}/file`,
         });
-        const doc = await loadingTask.promise;
+        loadingTask = task;
+        const doc: PdfDocumentLike = await task.promise;
         if (cancelled) {
           void doc.destroy?.().catch(() => {});
           return;
@@ -359,7 +358,7 @@ export const PdfViewer = React.memo(function PdfViewer({
   const jumpToPage = useCallback(
     (page: number, opts?: { snippet?: string; highlightId?: string }) => {
       const clamped = Math.max(1, Math.min(numPages, page));
-      navLockUntilRef.current = Date.now() + 800;
+      navLockUntilRef.current = Date.now() + 150;
       setPageInput(String(clamped));
       onUnitChange(clamped);
       setFlashPage(clamped);
@@ -379,13 +378,14 @@ export const PdfViewer = React.memo(function PdfViewer({
 
       const el = containerRef.current;
       if (el) {
-      const targetTop = computePageOffsetTop(
-        clamped,
-        measuredHeightsRef.current,
-        defaultPageHeightRef.current
-      );
-        el.scrollTo({ top: targetTop, behavior: "smooth" });
-        setScrollTop(targetTop);
+        const targetTop = computePageOffsetTop(
+          clamped,
+          measuredHeightsRef.current,
+          defaultPageHeightRef.current
+        );
+        // The virtual window and the real scroller must advance in the same frame.
+        el.scrollTo({ top: targetTop, behavior: "instant" });
+        setScrollTop(el.scrollTop);
       }
     },
     [numPages, onUnitChange]
@@ -412,7 +412,7 @@ export const PdfViewer = React.memo(function PdfViewer({
     }
   }, [pdfDoc, currentUnit, defaultPageHeight]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!navigationRequest || !pdfDoc) return;
     if (lastNavigationNonceRef.current === navigationRequest.nonce) return;
     lastNavigationNonceRef.current = navigationRequest.nonce;

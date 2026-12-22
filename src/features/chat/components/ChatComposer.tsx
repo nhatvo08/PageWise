@@ -5,11 +5,15 @@ import {
   AtSign,
   BookOpen,
   Eye,
+  FolderOpen,
+  FolderPlus,
   Loader2,
   Paperclip,
+  Plus,
   Send,
   Square,
   StickyNote,
+  Upload,
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -21,8 +25,15 @@ import type {
   ChatAttachmentItem,
   ChatMessageItem,
   ChatRuntimeOptions,
+  ChatWorkspaceFileItem,
   PinnedContextItem,
 } from "../types";
+import {
+  extractDroppedWorkspaceEntries,
+  fileListToWorkspaceEntries,
+  type UploadableWorkspaceEntry,
+} from "../hooks/useWorkspaceFiles";
+import { WorkspaceFilesDrawer } from "./WorkspaceFilesBar";
 import {
   ModelControlsPopover,
   type ProviderDefaultHints,
@@ -38,6 +49,8 @@ import {
 import { ContextMeterPopover } from "./ContextMeterPopover";
 
 interface ChatComposerProps {
+  videoStudy?: boolean;
+  slashCommands?: readonly import("../slash-commands").SlashCommandDef[];
   scope: "selection" | "unit" | "book";
   currentUnit: number;
   currentUnitLabel?: string;
@@ -51,6 +64,7 @@ interface ChatComposerProps {
   onClearAllPinnedContexts?: () => void;
   messages?: ChatMessageItem[];
   contextWindow?: number | null;
+  sessionId?: string;
   composerInputRef?: React.RefObject<HTMLTextAreaElement | null>;
   canCapturePage?: boolean;
   pageSnapshot?: string | null;
@@ -65,6 +79,13 @@ interface ChatComposerProps {
   uploadingAttachments?: boolean;
   onUploadFiles?: (files: File[]) => void;
   onRemoveAttachment?: (id: string) => void;
+  workspaceFiles?: ChatWorkspaceFileItem[];
+  workspaceUploading?: boolean;
+  workspaceNotice?: string | null;
+  onUploadWorkspaceEntries?: (entries: UploadableWorkspaceEntry[]) => void;
+  onOpenWorkspaceFile?: (file: ChatWorkspaceFileItem) => void;
+  onRemoveWorkspaceFile?: (id: string) => void;
+  onClearWorkspaceNotice?: () => void;
   input: string;
   streaming: boolean;
   capabilities?: ModelCapabilities;
@@ -87,7 +108,9 @@ const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_CLIENT_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export function ChatComposer({
+  slashCommands,
   scope,
+  videoStudy,
   currentUnit,
   currentUnitLabel,
   units = [],
@@ -100,6 +123,7 @@ export function ChatComposer({
   onClearAllPinnedContexts,
   messages = [],
   contextWindow,
+  sessionId,
   composerInputRef,
   canCapturePage = false,
   pageSnapshot = null,
@@ -114,6 +138,13 @@ export function ChatComposer({
   uploadingAttachments = false,
   onUploadFiles,
   onRemoveAttachment,
+  workspaceFiles = [],
+  workspaceUploading = false,
+  workspaceNotice = null,
+  onUploadWorkspaceEntries,
+  onOpenWorkspaceFile,
+  onRemoveWorkspaceFile,
+  onClearWorkspaceNotice,
   input,
   streaming,
   capabilities,
@@ -133,16 +164,39 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t, locale } = useApp();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const workspaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const workspaceFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const plusMenuRef = useRef<HTMLDivElement | null>(null);
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = composerInputRef ?? localTextareaRef;
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [slashDismissed, setSlashDismissed] = useState(false);
   const [menuActiveIndex, setMenuActiveIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!plusOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (plusMenuRef.current && !plusMenuRef.current.contains(e.target as Node)) {
+        setPlusOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPlusOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [plusOpen]);
 
   const mentionMatch = !mentionDismissed ? /(?:^|\s)@([^\s@]{0,40})$/.exec(input) : null;
   const slashMatch =
-    !slashDismissed && !mentionMatch ? /^\/([^\s/]{0,24})$/.exec(input.trimStart()) : null;
+    !slashDismissed && !mentionMatch ? /^\/([^\s/]{0,48})$/.exec(input.trimStart()) : null;
   const pinnedIds = useMemo(
     () => new Set(pinnedContexts.map((p) => p.id)),
     [pinnedContexts]
@@ -153,8 +207,8 @@ export function ChatComposer({
   const slashQuery = slashMatch ? slashMatch[1] || "" : null;
 
   const slashItems = useMemo(
-    () => (slashQuery !== null ? filterSlashCommands(slashQuery) : []),
-    [slashQuery]
+    () => (slashQuery !== null ? filterSlashCommands(slashQuery, slashCommands) : []),
+    [slashQuery, slashCommands]
   );
   const mentionItems = useMemo(
     () =>
@@ -232,8 +286,18 @@ export function ChatComposer({
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
+        if (streaming || uploadingAttachments || workspaceUploading) return;
+        if (onUploadWorkspaceEntries) {
+          void extractDroppedWorkspaceEntries(e.dataTransfer).then((entries) => {
+            if (entries.length > 0) {
+              onUploadWorkspaceEntries(entries);
+              setWorkspaceDrawerOpen(true);
+            }
+          });
+          return;
+        }
         const dropped = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
-        if (dropped.length > 0 && !streaming && !uploadingAttachments) {
+        if (dropped.length > 0) {
           if (onUploadFiles) onUploadFiles(dropped);
           else if (dropped[0]) readImageFile(dropped[0]);
         }
@@ -242,7 +306,7 @@ export function ChatComposer({
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         {(
           [
-            { key: "book", label: t("chatScopeBook") },
+            { key: "book", label: t(videoStudy ? "videoAiAll" : "chatScopeBook") },
             {
               key: "unit",
               label: currentUnitLabel
@@ -333,7 +397,7 @@ export function ChatComposer({
       <div className="relative">
         {slashMatch && (
           <SlashCommandMenu
-            query={slashMatch[1] || ""}
+            matches={slashItems}
             locale={locale}
             activeIndex={menuActiveIndex}
             onSelect={(cmd) => {
@@ -384,12 +448,29 @@ export function ChatComposer({
             includeNotes={includeNotes}
             followPage={runtimeOptions.followPage !== false}
             contextWindow={contextWindow}
+            sessionId={sessionId}
             locale={locale}
             onRemovePinnedContext={onRemovePinnedContext}
             onClearAllPinnedContexts={onClearAllPinnedContexts}
           />
         </div>
       </div>
+
+      {onUploadWorkspaceEntries && onRemoveWorkspaceFile && (
+        <WorkspaceFilesDrawer
+          files={workspaceFiles}
+          uploading={workspaceUploading}
+          notice={workspaceNotice}
+          locale={locale}
+          open={workspaceDrawerOpen}
+          onToggleOpen={() => setWorkspaceDrawerOpen((v) => !v)}
+          onTriggerUploadFiles={() => workspaceFileInputRef.current?.click()}
+          onTriggerUploadFolder={() => workspaceFolderInputRef.current?.click()}
+          onOpenFile={onOpenWorkspaceFile}
+          onRemoveFile={onRemoveWorkspaceFile}
+          onClearNotice={onClearWorkspaceNotice}
+        />
+      )}
 
       {pinnedContexts.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
@@ -588,28 +669,158 @@ export function ChatComposer({
             e.target.value = "";
           }}
         />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={streaming || uploadingAttachments}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-45"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
+        <input
+          ref={workspaceFileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length && onUploadWorkspaceEntries) {
+              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
+              setWorkspaceDrawerOpen(true);
+            }
+            e.target.value = "";
           }}
-          title={
-            locale === "vi"
-              ? "Đính kèm nhiều tệp (Ảnh, PDF, DOCX, TXT, CSV, Audio) hoặc Ctrl+V dán ảnh"
-              : "Attach files (Images, PDF, DOCX, TXT, CSV, Audio) or Ctrl+V paste image"
-          }
-        >
-          {uploadingAttachments ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Paperclip className="h-4 w-4" />
+        />
+        <input
+          ref={workspaceFolderInputRef}
+          type="file"
+          multiple
+          webkitdirectory=""
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length && onUploadWorkspaceEntries) {
+              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
+              setWorkspaceDrawerOpen(true);
+            }
+            e.target.value = "";
+          }}
+        />
+        <div ref={plusMenuRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setPlusOpen((v) => !v)}
+            disabled={streaming || uploadingAttachments || workspaceUploading}
+            className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-45"
+            style={{
+              backgroundColor: plusOpen ? "var(--bg-secondary)" : "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+            title={
+              locale === "vi"
+                ? "Đính kèm tệp, Workspace Tệp/Thư mục, ZIP"
+                : "Attach files, Workspace Files/Folders, ZIP"
+            }
+          >
+            {uploadingAttachments || workspaceUploading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+          </button>
+
+          {plusOpen && (
+            <div
+              className="absolute bottom-full left-0 mb-2 z-40 w-60 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setPlusOpen(false);
+                  fileInputRef.current?.click();
+                }}
+                className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                style={{ color: "var(--text-primary)" }}
+              >
+                <Paperclip className="h-4 w-4 opacity-75" />
+                <span>
+                  {locale === "vi"
+                    ? "Tải tệp / ảnh / PDF"
+                    : "Upload files / images / PDF"}
+                </span>
+              </button>
+
+              {onUploadWorkspaceEntries && (
+                <>
+                  <div
+                    className="my-1 border-t"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlusOpen(false);
+                      setWorkspaceDrawerOpen((v) => !v);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <FolderOpen
+                        className="h-4 w-4"
+                        style={{
+                          color:
+                            workspaceFiles.length > 0 || workspaceDrawerOpen
+                              ? "var(--accent)"
+                              : "var(--text-secondary)",
+                        }}
+                      />
+                      <span>
+                        {locale === "vi"
+                          ? "Workspace Tệp/Thư mục"
+                          : "Workspace Files"}
+                      </span>
+                    </span>
+                    {workspaceFiles.length > 0 && (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        {workspaceFiles.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={workspaceUploading}
+                    onClick={() => {
+                      setPlusOpen(false);
+                      workspaceFileInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <Upload className="h-4 w-4 opacity-75" />
+                    <span>{locale === "vi" ? "+ Tệp / ZIP" : "+ File / ZIP"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={workspaceUploading}
+                    onClick={() => {
+                      setPlusOpen(false);
+                      workspaceFolderInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <FolderPlus className="h-4 w-4 opacity-75" />
+                    <span>{locale === "vi" ? "+ Thư mục" : "+ Folder"}</span>
+                  </button>
+                </>
+              )}
+            </div>
           )}
-        </button>
+        </div>
 
         <textarea
           ref={textareaRef}
@@ -681,7 +892,7 @@ export function ChatComposer({
               onSend();
             }
           }}
-          placeholder={t("chatPlaceholder")}
+          placeholder={t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")}
           className="flex-1 resize-none overflow-y-auto rounded-xl border px-3 py-2 text-sm outline-none"
           style={{
             backgroundColor: "var(--bg-primary)",

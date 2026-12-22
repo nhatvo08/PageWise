@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Plus,
@@ -82,8 +83,8 @@ export function FlashcardsPanel({
   const [aiEndUnit, setAiEndUnit] = useState(
     Math.min(totalUnits, currentUnit + 2)
   );
-  const [aiStyle, setAiStyle] = useState<"mixed" | "qa" | "cloze">("mixed");
-  const [aiCount, setAiCount] = useState(5);
+  const [aiStyle, setAiStyle] = usePreferenceDefault<"mixed" | "qa" | "cloze">(usePreferences().flashcardStyle);
+  const [aiCount, setAiCount] = usePreferenceDefault(usePreferences().flashcardCount);
   const [generating, setGenerating] = useState(false);
   const [drafts, setDrafts] = useState<DraftCard[]>([]);
   const [savingDrafts, setSavingDrafts] = useState(false);

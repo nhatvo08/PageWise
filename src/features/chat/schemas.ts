@@ -6,14 +6,19 @@ import type { ChatRuntimeOptions } from "./types";
 export type {
   ChatActionCardData,
   ChatActionCardPart,
+  ChatApprovalPromptPart,
   ChatAttachmentItem,
   ChatCitation,
   ChatCodeExecutionPart,
+  ChatGeneratedFilePart,
   ChatMessageItem,
   ChatMessageMeta,
   ChatMessagePart,
   ChatProviderOption,
   ChatReasoningPart,
+  ChatSubAgentPart,
+  ChatTaskPlanPart,
+  ChatTaskPlanStep,
   ChatTextPart,
   ChatRuntimeOptions,
   ChatSessionItem,
@@ -45,6 +50,8 @@ export const chatRuntimeOptionsSchema = z.object({
   followPage: z.boolean().optional(),
   autoPageVision: z.boolean().optional(),
   autoApproveSafeWrites: z.boolean().optional(),
+  alwaysAllowTools: z.array(z.string().min(1).max(100)).max(50).optional(),
+  deniedTools: z.array(z.string().min(1).max(100)).max(50).optional(),
   reasoningEffort: z
     .enum(["auto", "none", "minimal", "low", "medium", "high"])
     .optional(),

@@ -9,6 +9,7 @@ export function buildGenerateQuizPrompt(opts: {
   profilePrompt: string;
   mistakesBrief: string;
   contextText: string;
+  videoRange?: string;
 }): string {
   const {
     count,
@@ -26,7 +27,7 @@ export function buildGenerateQuizPrompt(opts: {
       ? 'All questions must have "type": "mcq" with exactly 4 distinct strings in "options" and "correctAnswer" matching one option verbatim.'
       : quizType === "open"
         ? 'All questions must have "type": "open" with no options and a concise, clear reference answer in "correctAnswer".'
-        : 'Mix "mcq" (with 4 distinct "options" and verbatim "correctAnswer") and "open" (short conceptual answer) questions.';
+        : 'Include both "mcq" (4 distinct options, copy one verbatim as "correctAnswer") and "open" questions. Every question, including open questions, MUST have its own nonempty string "correctAnswer".';
 
   const bloomInstruction: Record<BloomLevel, string> = {
     understand:
@@ -40,7 +41,12 @@ export function buildGenerateQuizPrompt(opts: {
   };
 
   const lang = locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
-  const unitExample = locale === "vi" ? "Trang 1" : "Page 1";
+  const unitExample = opts.videoRange || (locale === "vi" ? "Trang 1" : "Page 1");
+  const openExample = {
+    id: "q2", type: "open", bloomLevel: "apply", question: "Short question",
+    correctAnswer: "Concise reference answer", explanation: "Source evidence",
+    hint: "Recall cue", unitIndex: 1, unitLabel: unitExample,
+  };
   const mistakesSection = mistakesBrief
     ? `\nLEARNER'S PREVIOUS WEAK SPOTS (design FRESH questions that re-test these exact concepts from new angles so the learner truly closes these gaps — do NOT copy old wording verbatim):\n${mistakesBrief}\n`
     : "";
@@ -51,6 +57,7 @@ ${bloomInstruction[bloomLevel]}
 ${profilePrompt}
 ${mistakesSection}
 Strict Item-Writing Rules:
+${opts.videoRange ? `- This is a video lesson at ${opts.videoRange}. Use natural learner-facing language (in Vietnamese say "đoạn video", never "excerpt"). Test different ideas. Cite a real cue time from this segment in each explanation, not in the question. Never invent advice or attribute inferred conclusions to the speaker. Keep reference answers limited to what the transcript supports.` : ""}
 - Markdown and LaTeX math ($...$) are supported in questions, options, hints, and explanations.
 - For every question, provide a helpful short "hint" that nudges recall without giving away the answer.
 - MCQ Distractor Quality:
@@ -60,7 +67,9 @@ Strict Item-Writing Rules:
   * Craft each wrong option around a plausible misconception, and provide "optionExplanations" mapping each option text to a 1-sentence reason why it is right or wrong.
 - Set accurate "unitIndex" and "unitLabel" from the excerpts.
 
-Return ONLY a valid JSON object (no markdown fences) with this exact schema:
+${quizType !== "mcq" ? "For open items include correctAnswer and omit options and optionExplanations." : ""}
+Return ONLY a valid JSON object (no markdown fences) with a title and exactly ${count} items. The example shows field names, not the required count:
+${quizType === "open" ? JSON.stringify({ title: "Quiz title", questions: [openExample] }) : `
 {
   "title": "Short quiz title",
   "questions": [
@@ -81,9 +90,9 @@ Return ONLY a valid JSON object (no markdown fences) with this exact schema:
       "explanation": "Clear explanation referencing the excerpt",
       "unitIndex": 1,
       "unitLabel": "${unitExample}"
-    }
+    }${quizType === "mixed" ? ",\n    " + JSON.stringify(openExample) : ""}
   ]
-}
+}`}
 
 SOURCE EXCERPTS:
 ${contextText}`;

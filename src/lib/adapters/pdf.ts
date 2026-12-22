@@ -69,8 +69,12 @@ export const pdfAdapter: DocumentAdapter = {
   },
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function parsePdfDocument(pdf: any, fileName: string): Promise<ParsedDocument> {
+type UnpdfDocumentProxy = Awaited<ReturnType<typeof getDocumentProxy>>;
+
+async function parsePdfDocument(
+  pdf: UnpdfDocumentProxy,
+  fileName: string
+): Promise<ParsedDocument> {
     const totalPages = pdf.numPages || 1;
     if (totalPages > MAX_PDF_PAGES) {
       throw new Error(
@@ -218,8 +222,10 @@ async function parsePdfDocument(pdf: any, fileName: string): Promise<ParsedDocum
     };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function extractPdfVisualLayouts(pdf: any, totalPages: number): Promise<PdfPageLayout[]> {
+async function extractPdfVisualLayouts(
+  pdf: UnpdfDocumentProxy,
+  totalPages: number
+): Promise<PdfPageLayout[]> {
   const layouts: PdfPageLayout[] = [];
   // Cap per-page textContent inspection on huge PDFs to keep ingest fast
   const maxInspectPages = Math.min(totalPages, 600);

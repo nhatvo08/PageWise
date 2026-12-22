@@ -13,7 +13,7 @@ import {
   type TranslationKey,
 } from "@/lib/i18n/translations";
 import type { UnitOption } from "@/lib/learning/units";
-import { extractHeadings, normalizeNoteKey } from "../../wikilink-parser";
+import { extractHeadings, listNoteBlocks, normalizeNoteKey } from "../../wikilink-parser";
 import { isInsideCode, isInsideUrl } from "./cm-markdown-utils";
 
 export interface AutocompleteNoteOption {
@@ -83,6 +83,19 @@ export function createObsidianAutocompleteExtension(
             (n.aliases || []).some((a) => normalizeNoteKey(a) === norm)
         );
         if (found?.content) {
+          if (headingQuery.startsWith("^")) {
+            const options = listNoteBlocks(found.content)
+              .filter((block) => block.id.toLowerCase().includes(headingQuery.slice(1)))
+              .slice(0, 25)
+              .map((block) => ({
+                label: `${found.title}#^${block.id}`,
+                displayLabel: "^" + block.id,
+                detail: block.content.slice(0, 60),
+                apply: `${found.title}#^${block.id}${suffix}`,
+                type: "text",
+              }));
+            return { from, options, filter: false };
+          }
           const headings = extractHeadings(found.content);
           const headingOptions: Completion[] = headings
             .filter(

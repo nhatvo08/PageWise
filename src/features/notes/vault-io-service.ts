@@ -5,14 +5,17 @@ import { getDb, getSqlite, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
 import type { JsonCanvasData, NoteCategory } from "@/contracts";
-import { jsonCanvasDataSchema } from "./schemas";
+import {
+  jsonCanvasDataSchema,
+  NOTE_MAX_CONTENT_BYTES,
+  truncateUtf8Bytes,
+} from "./schemas";
 import { extractInlineTags, normalizeNoteKey } from "./wikilink-parser";
 import { rebuildAllNoteLinks } from "./link-index-service";
 import { resolveNoteImageAsset, saveNoteImageAsset } from "./asset-service";
 import {
   exportVaultToZip,
   MAX_IMAGE_ENTRY_BYTES,
-  MAX_NOTE_CONTENT_CHARS,
   MAX_TEXT_ENTRY_BYTES,
   MAX_TOTAL_UNCOMPRESSED_BYTES,
   MAX_ZIP_ENTRIES,
@@ -291,9 +294,10 @@ export async function importVaultFromZip(
       }
 
       const folderId = ensureFolderChain(mdEntry.dirParts);
-      const bodyWithImages = remapImportedImages(fm.body)
-        .trim()
-        .slice(0, MAX_NOTE_CONTENT_CHARS);
+      const bodyWithImages = truncateUtf8Bytes(
+        remapImportedImages(fm.body).trim(),
+        NOTE_MAX_CONTENT_BYTES
+      );
 
       // Case-insensitive tag deduplication
       const inlineTags = extractInlineTags(bodyWithImages);

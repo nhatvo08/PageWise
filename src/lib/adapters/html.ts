@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import sanitizeHtml from "sanitize-html";
+import { prepareWebPage } from "./web-page";
 import {
   cleanHeadingTitle,
   collectHtmlBlocks,
@@ -23,14 +24,21 @@ const SANITIZE_OPTS: sanitizeHtml.IOptions = {
     "h1", "h2", "h3", "h4", "h5", "h6",
     "p", "br", "hr", "blockquote", "pre", "code",
     "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup",
-    "table", "thead", "tbody", "tr", "th", "td",
+    "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
+    "dl", "dt", "dd", "details", "summary", "kbd", "mark",
     "a", "img", "figure", "figcaption", "span", "div", "article", "section", "main",
   ],
   allowedAttributes: {
     a: ["href", "title", "target", "rel"],
     img: ["src", "alt", "title"],
+    ol: ["start"],
     th: ["colspan", "rowspan"],
     td: ["colspan", "rowspan"],
+  },
+  allowedClasses: {
+    code: ["mermaid", /^language-[a-z0-9_+-]+$/i],
+    pre: ["mermaid", /^language-[a-z0-9_+-]+$/i],
+    div: ["mermaid"],
   },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesByTag: {
@@ -57,7 +65,9 @@ export const htmlAdapter: DocumentAdapter = {
     sourceUrl?: string
   ): Promise<ParsedDocument> {
     const rawHtml = buffer.toString("utf8");
-    const { document } = parseHTML(rawHtml);
+    const fragment = sourceUrl && !/<(?:html|body)\b/i.test(rawHtml);
+    const { document } = parseHTML(fragment ? "<html><body>" + rawHtml + "</body></html>" : rawHtml);
+    const web = sourceUrl ? prepareWebPage(document, sourceUrl) : null;
 
     let title = cleanFileTitle(fileName);
     let author = "";
@@ -65,12 +75,15 @@ export const htmlAdapter: DocumentAdapter = {
 
     // Compute cleaned primary semantic container (<article> or <main>) as a safety net
     // against Readability aggressively pruning short sibling <section> blocks.
-    const primaryContainer =
-      document.querySelector("article") || document.querySelector("main");
+    const primaryContainer = web
+      ? web.primary
+      : document.querySelector("article") || document.querySelector("main");
     let primaryContainerHtml = "";
     let primaryContainerTextLen = 0;
     let primaryContainerHeadingCount = 0;
-    if (primaryContainer) {
+    if (web && primaryContainer?.textContent?.trim()) {
+      articleHtml = primaryContainer.innerHTML;
+    } else if (primaryContainer && !web) {
       const cloned = primaryContainer.cloneNode(true) as Element;
       for (const noise of Array.from(
         cloned.querySelectorAll("nav, footer, aside, script, style, noscript")
@@ -82,16 +95,25 @@ export const htmlAdapter: DocumentAdapter = {
       primaryContainerHeadingCount = cloned.querySelectorAll("h1, h2, h3, h4").length;
     }
 
-    try {
-      const reader = new Readability(document.cloneNode(true) as unknown as Document);
-      const parsed = reader.parse();
-      if (parsed) {
-        if (parsed.title) title = parsed.title.trim();
-        if (parsed.byline) author = parsed.byline.trim();
-        articleHtml = parsed.content || "";
+    if (!articleHtml) {
+      try {
+        const readableDoc = document.cloneNode(true) as unknown as Document;
+        // Preserve Mermaid blocks when Readability unwraps div elements.
+        for (const el of Array.from(readableDoc.querySelectorAll("div.mermaid"))) {
+          const pre = readableDoc.createElement("pre");
+          pre.setAttribute("class", "mermaid");
+          pre.textContent = el.textContent || "";
+          el.replaceWith(pre);
+        }
+        const parsed = new Readability(readableDoc, { keepClasses: true }).parse();
+        if (parsed) {
+          if (parsed.title) title = parsed.title.trim();
+          if (parsed.byline) author = parsed.byline.trim();
+          articleHtml = parsed.content || "";
+        }
+      } catch {
+        // Fall back to the cleaned body.
       }
-    } catch {
-      // Fallback to raw body
     }
 
     if (articleHtml && primaryContainerHtml) {
@@ -113,8 +135,10 @@ export const htmlAdapter: DocumentAdapter = {
     if (!articleHtml) {
       const titleTag = document.querySelector("title")?.textContent?.trim();
       if (titleTag) title = titleTag;
-      articleHtml = primaryContainerHtml || document.body?.innerHTML || rawHtml;
+      articleHtml = primaryContainerHtml || document.body?.innerHTML || (web ? "" : rawHtml);
     }
+    title = web?.title || title;
+    author = web?.author || author;
 
     const cleanHtml = sanitizeHtml(articleHtml, SANITIZE_OPTS);
     const { document: cleanDoc } = parseHTML(`<div id="root">${cleanHtml}</div>`);
@@ -127,12 +151,12 @@ export const htmlAdapter: DocumentAdapter = {
         const rel = el.getAttribute(attr)?.trim();
         if (!rel || /^(?:#|[a-z][a-z\d+.-]*:)/i.test(rel)) continue;
         try {
-          const resolved = new URL(rel, sourceUrl);
+          const resolved = new URL(rel, web?.base || sourceUrl);
           if (resolved.protocol === "http:" || resolved.protocol === "https:") {
             el.setAttribute(attr, resolved.href);
           }
         } catch {
-          // Keep the sanitized attribute if the URL cannot be resolved.
+          el.removeAttribute(attr);
         }
       }
     }

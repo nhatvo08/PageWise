@@ -141,7 +141,7 @@ export function FlashcardAiGenerator({
             borderColor: "var(--border-subtle)",
           }}
         >
-          {[3, 5, 8].map((n) => (
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
               {n} {t("cardsCount")}
             </option>

@@ -31,7 +31,7 @@ export const enMindmap = {
   mapModeOcclusion: "Self-Test",
   mapOcclusionRevealAll: "Reveal all",
   mapOcclusionReset: "Reset",
-  mapFullscreen: "Fullscreen",
+  mapFullscreen: "Expand",
   mapToggleDirection: "Flip direction TD ↔ LR",
   mapAiExpandBranch: "AI Expand",
   mapAiSimplify: "AI Simplify diagram",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import { isProviderEndpointChanged } from "@/lib/ai/provider-endpoint-security";
 import {
@@ -10,12 +10,10 @@ import {
   cloneProviderApi,
   deleteProviderApi,
   discoverModelsApi,
-  fetchAppSettingsApi,
   fetchProvidersApi,
   patchProviderRoleApi,
   saveProviderApi,
   testProviderApi,
-  updateAppSettingsApi,
 } from "../api";
 import type { ProviderPresetItem } from "../catalog";
 import {
@@ -25,33 +23,35 @@ import {
   validateProviderForm,
 } from "../provider-form";
 import {
-  AI_SETTINGS_UPDATED_EVENT,
   createEmptyProviderForm,
-  DEFAULT_APP_SETTINGS,
   emitAiSettingsUpdated,
-  parseAppSettingsRecord,
-  type AppSettingsValues,
   type DiscoveredModelOption,
   type ProviderFormState,
   type ProviderRow,
   type ProviderTestResult,
-  type SaveIndicatorState,
-  type SettingsTabId,
 } from "../types";
+import { useAppSettingsEditor } from "./useAppSettingsEditor";
 
-type SettingsSaveGroup = "profile" | "study" | "chatDefaults";
-
-export function useSettingsWorkspace() {
+export function useSettingsWorkspace(activeTab: string = "overview") {
   const { t, locale } = useApp();
-  const [activeTab, setActiveTab] = useState<SettingsTabId>("ai");
+
+  const setActiveTab = useCallback((next: string) => {
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.pushState(null, "", url.toString());
+    }
+  }, []);
   const [providers, setProviders] = useState<ProviderRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const editor = useAppSettingsEditor(setProviders);
+  const { setErrorBanner } = editor;
 
   // Provider drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [form, setForm] = useState<ProviderFormState>(createEmptyProviderForm);
   const [savingProvider, setSavingProvider] = useState(false);
+  const [pendingDeleteProviderId, setPendingDeleteProviderId] = useState<string | null>(null);
+  const [deletingProvider, setDeletingProvider] = useState(false);
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [testingKey, setTestingKey] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<ProviderTestResult | null>(null);
@@ -65,182 +65,10 @@ export function useSettingsWorkspace() {
     baseUrl: string;
   } | null>(null);
 
-  // App settings & auto-save state
-  const [appSettings, setAppSettings] =
-    useState<AppSettingsValues>(DEFAULT_APP_SETTINGS);
-  const [saveStatus, setSaveStatus] = useState<
-    Record<SettingsSaveGroup, SaveIndicatorState>
-  >({
-    profile: "idle",
-    study: "idle",
-    chatDefaults: "idle",
-  });
-
-  const debounceTimersRef = useRef<
-    Partial<Record<SettingsSaveGroup, ReturnType<typeof setTimeout>>>
-  >({});
-  const resetStatusTimersRef = useRef<
-    Partial<Record<SettingsSaveGroup, ReturnType<typeof setTimeout>>>
-  >({});
-  const pendingPatchRef = useRef<
-    Record<SettingsSaveGroup, Partial<AppSettingsValues>>
-  >({ profile: {}, study: {}, chatDefaults: {} });
-  const inFlightRef = useRef<Record<SettingsSaveGroup, boolean>>({
-    profile: false,
-    study: false,
-    chatDefaults: false,
-  });
-  const mountedRef = useRef(true);
-
-  const serializeAppSettingsPatch = (
-    patch: Partial<AppSettingsValues>
-  ): Record<string, string | number | boolean> => {
-    const payload: Record<string, string | number | boolean> = {};
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined) continue;
-      if (typeof value === "boolean") {
-        payload[key] = String(value);
-      } else if (typeof value === "object" && value !== null) {
-        payload[key] = JSON.stringify(value);
-      } else {
-        payload[key] = value;
-      }
-    }
-    return payload;
-  };
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [provList, rawSettings] = await Promise.all([
-        fetchProvidersApi().catch(() => [] as ProviderRow[]),
-        fetchAppSettingsApi().catch(() => ({}) as Record<string, string>),
-      ]);
-      setProviders(provList);
-      setAppSettings(parseAppSettingsRecord(rawSettings));
-    } finally {
-      setLoading(false);
-    }
+  const refreshProviders = useCallback(async () => {
+    setProviders(await fetchProvidersApi());
+    emitAiSettingsUpdated({});
   }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    void loadData();
-    const onExternalUpdate = () => {
-      if (mountedRef.current) void loadData();
-    };
-    window.addEventListener(AI_SETTINGS_UPDATED_EVENT, onExternalUpdate);
-    const debounceTimers = debounceTimersRef.current;
-    const resetTimers = resetStatusTimersRef.current;
-    const pendingPatches = pendingPatchRef.current;
-    return () => {
-      mountedRef.current = false;
-      window.removeEventListener(AI_SETTINGS_UPDATED_EVENT, onExternalUpdate);
-      Object.values(debounceTimers).forEach((id) => id && clearTimeout(id));
-      Object.values(resetTimers).forEach((id) => id && clearTimeout(id));
-      const combined: Partial<AppSettingsValues> = {
-        ...pendingPatches.profile,
-        ...pendingPatches.study,
-        ...pendingPatches.chatDefaults,
-      };
-      pendingPatches.profile = {};
-      pendingPatches.study = {};
-      pendingPatches.chatDefaults = {};
-      const payload = serializeAppSettingsPatch(combined);
-      if (Object.keys(payload).length > 0) {
-        void fetch("/api/settings/app", {
-          method: "PUT",
-          keepalive: true,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => {});
-      }
-    };
-  }, [loadData]);
-
-  const flushAppSettings = useCallback(async (group: SettingsSaveGroup) => {
-    if (inFlightRef.current[group]) {
-      return;
-    }
-    const patch = pendingPatchRef.current[group];
-    if (Object.keys(patch).length === 0) return;
-    pendingPatchRef.current[group] = {};
-    inFlightRef.current[group] = true;
-
-    if (mountedRef.current) {
-      setSaveStatus((prev) => ({ ...prev, [group]: "saving" }));
-    }
-
-    let hadError = false;
-    try {
-      await updateAppSettingsApi(patch);
-      if (group === "chatDefaults" || group === "profile") {
-        emitAiSettingsUpdated();
-      }
-      if (mountedRef.current && Object.keys(pendingPatchRef.current[group]).length === 0) {
-        setSaveStatus((prev) => ({ ...prev, [group]: "saved" }));
-        if (resetStatusTimersRef.current[group]) {
-          clearTimeout(resetStatusTimersRef.current[group]);
-        }
-        resetStatusTimersRef.current[group] = setTimeout(() => {
-          if (!mountedRef.current) return;
-          setSaveStatus((prev) =>
-            prev[group] === "saved" ? { ...prev, [group]: "idle" } : prev
-          );
-        }, 2200);
-      }
-    } catch (err) {
-      hadError = true;
-      pendingPatchRef.current[group] = {
-        ...patch,
-        ...pendingPatchRef.current[group],
-      };
-      if (mountedRef.current) {
-        setSaveStatus((prev) => ({ ...prev, [group]: "error" }));
-        setErrorBanner(
-          err instanceof Error ? err.message : "Failed to save settings"
-        );
-      }
-    } finally {
-      inFlightRef.current[group] = false;
-      if (
-        !hadError &&
-        mountedRef.current &&
-        !debounceTimersRef.current[group] &&
-        Object.keys(pendingPatchRef.current[group]).length > 0
-      ) {
-        void flushAppSettings(group);
-      }
-    }
-  }, []);
-
-  const updateAppField = useCallback(
-    (
-      group: SettingsSaveGroup,
-      patch: Partial<AppSettingsValues>,
-      options?: { immediate?: boolean }
-    ) => {
-      setAppSettings((prev) => ({ ...prev, ...patch }));
-      pendingPatchRef.current[group] = {
-        ...pendingPatchRef.current[group],
-        ...patch,
-      };
-      if (debounceTimersRef.current[group]) {
-        clearTimeout(debounceTimersRef.current[group]);
-        debounceTimersRef.current[group] = undefined;
-      }
-      if (options?.immediate) {
-        void flushAppSettings(group);
-      } else {
-        setSaveStatus((prev) => ({ ...prev, [group]: "saving" }));
-        debounceTimersRef.current[group] = setTimeout(() => {
-          debounceTimersRef.current[group] = undefined;
-          void flushAppSettings(group);
-        }, 600);
-      }
-    },
-    [flushAppSettings]
-  );
 
   const openCreateDrawer = useCallback(() => {
     setErrorBanner(null);
@@ -254,7 +82,7 @@ export function useSettingsWorkspace() {
     setForm(next);
     setOriginalEndpoint(null);
     setDrawerOpen(true);
-  }, [providers.length]);
+  }, [providers.length, setErrorBanner]);
 
   const openEditDrawer = useCallback((p: ProviderRow) => {
     setErrorBanner(null);
@@ -264,7 +92,7 @@ export function useSettingsWorkspace() {
     setForm(createProviderFormFromRow(p));
     setOriginalEndpoint({ providerType: p.providerType, baseUrl: p.baseUrl });
     setDrawerOpen(true);
-  }, []);
+  }, [setErrorBanner]);
 
   const closeDrawer = useCallback(() => {
     setDrawerOpen(false);
@@ -345,8 +173,7 @@ export function useSettingsWorkspace() {
         });
         closeDrawer();
         setTestResult(null);
-        await loadData();
-        emitAiSettingsUpdated();
+        await refreshProviders();
       } catch (err) {
         setErrorBanner(
           err instanceof Error
@@ -359,31 +186,35 @@ export function useSettingsWorkspace() {
         setSavingProvider(false);
       }
     },
-    [closeDrawer, form, loadData, locale, originalEndpoint, t]
+    [closeDrawer, form, refreshProviders, locale, originalEndpoint, t, setErrorBanner]
   );
 
-  const handleDeleteProvider = useCallback(
-    async (id: string) => {
-      const confirmed = window.confirm(
-        locale === "vi"
-          ? "Bạn có chắc muốn xóa cấu hình AI này không?"
-          : "Are you sure you want to delete this AI configuration?"
+  const handleDeleteProvider = useCallback((id: string) => {
+    setPendingDeleteProviderId(id);
+  }, []);
+
+  const cancelDeleteProvider = useCallback(() => {
+    if (!deletingProvider) setPendingDeleteProviderId(null);
+  }, [deletingProvider]);
+
+  const confirmDeleteProvider = useCallback(async () => {
+    if (!pendingDeleteProviderId) return;
+    const id = pendingDeleteProviderId;
+    setDeletingProvider(true);
+    setErrorBanner(null);
+    try {
+      await deleteProviderApi(id);
+      if (form.id === id) closeDrawer();
+      await refreshProviders();
+      setPendingDeleteProviderId(null);
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Failed to delete provider"
       );
-      if (!confirmed) return;
-      setErrorBanner(null);
-      try {
-        await deleteProviderApi(id);
-        if (form.id === id) closeDrawer();
-        await loadData();
-        emitAiSettingsUpdated();
-      } catch (err) {
-        setErrorBanner(
-          err instanceof Error ? err.message : "Failed to delete provider"
-        );
-      }
-    },
-    [closeDrawer, form.id, loadData, locale]
-  );
+    } finally {
+      setDeletingProvider(false);
+    }
+  }, [closeDrawer, form.id, refreshProviders, pendingDeleteProviderId, setErrorBanner]);
 
   const handleCloneProvider = useCallback(
     async (id: string) => {
@@ -391,8 +222,7 @@ export function useSettingsWorkspace() {
       setErrorBanner(null);
       try {
         const res = await cloneProviderApi(id);
-        await loadData();
-        emitAiSettingsUpdated();
+        await refreshProviders();
         if (res.provider) {
           openEditDrawer(res.provider);
         }
@@ -404,7 +234,7 @@ export function useSettingsWorkspace() {
         setCloningId(null);
       }
     },
-    [loadData, openEditDrawer]
+    [refreshProviders, openEditDrawer, setErrorBanner]
   );
 
   const handleAssignRole = useCallback(
@@ -431,15 +261,14 @@ export function useSettingsWorkspace() {
         } else {
           await patchProviderRoleApi(providerId, { [field]: true });
         }
-        await loadData();
-        emitAiSettingsUpdated();
+        await refreshProviders();
       } catch (err) {
         setErrorBanner(
           err instanceof Error ? err.message : "Failed to update AI role"
         );
       }
     },
-    [loadData, providers]
+    [refreshProviders, providers, setErrorBanner]
   );
 
   const handleTestProvider = useCallback(
@@ -522,13 +351,12 @@ export function useSettingsWorkspace() {
     }
   }, [form, t]);
 
+
   return {
     activeTab,
     setActiveTab,
     providers,
-    loading,
-    errorBanner,
-    setErrorBanner,
+    ...editor,
     drawerOpen,
     form,
     setForm,
@@ -539,15 +367,16 @@ export function useSettingsWorkspace() {
     discoveringModels,
     discoveredModels,
     discoverError,
-    appSettings,
-    saveStatus,
-    updateAppField,
     openCreateDrawer,
     openEditDrawer,
     closeDrawer,
     applyPreset,
     handleSaveProvider,
     handleDeleteProvider,
+    pendingDeleteProviderId,
+    deletingProvider,
+    cancelDeleteProvider,
+    confirmDeleteProvider,
     handleCloneProvider,
     handleAssignRole,
     handleTestProvider,

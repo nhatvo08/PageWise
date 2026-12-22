@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
@@ -14,7 +14,7 @@ import type {
   UpdateAssistantInput,
   UpdateProjectInput,
 } from "./schemas";
-import { listBuiltInAssistants, resolveBuiltInAssistant } from "./presets";
+import { listBuiltInAssistants } from "./presets";
 
 // ─── Projects CRUD ──────────────────────────────────────────────────────────
 

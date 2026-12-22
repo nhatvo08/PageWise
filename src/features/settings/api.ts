@@ -166,7 +166,7 @@ export async function fetchAppSettingsApi(): Promise<Record<string, string>> {
 }
 
 export async function updateAppSettingsApi(
-  patch: Partial<AppSettingsValues>
+  patch: Partial<AppSettingsValues>, keepalive = false
 ): Promise<void> {
   const payload: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(patch)) {
@@ -181,6 +181,7 @@ export async function updateAppSettingsApi(
   }
   const res = await fetch("/api/settings/app", {
     method: "PUT",
+    keepalive,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -66,7 +67,7 @@ export function StudyActivityCard({
   dailyGoalMinutes,
 }: StudyActivityCardProps) {
   const { t, locale } = useApp();
-  const [mode, setMode] = useState<ActivityMode>("7d");
+  const [mode, setMode] = usePreferenceDefault<ActivityMode>(usePreferences().activityPeriod);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const dailyGoalSeconds = Math.max(60, dailyGoalMinutes * 60);
@@ -140,28 +141,16 @@ export function StudyActivityCard({
   const goalY = padTop + plotH - (dailyGoalMinutes / maxMinutes) * plotH;
 
   return (
-    <section
-      className="rounded-2xl border p-5 space-y-4"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
+    <section className="rounded-xl border border-border-subtle bg-bg-elevated p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <BarChart3 className="h-4 w-4" style={{ color: "var(--accent)" }} />
-          <h2 className="text-sm font-semibold tracking-tight">
+          <BarChart3 className="h-4 w-4 text-text-secondary" />
+          <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
             {t("dashActivityTitle")}
           </h2>
         </div>
 
-        <div
-          className="inline-flex items-center rounded-xl border p-0.5 text-xs"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
+        <div className="inline-flex items-center rounded-lg border border-border-subtle bg-bg-primary p-0.5 text-xs">
           {tabs.map((tab) => {
             const active = mode === tab.id;
             return (
@@ -172,12 +161,12 @@ export function StudyActivityCard({
                   setMode(tab.id);
                   setHoveredKey(null);
                 }}
-                className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                className="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer"
                 style={{
                   backgroundColor: active
-                    ? "var(--accent-soft)"
+                    ? "var(--nav-active-bg)"
                     : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
+                  color: active ? "var(--text-primary)" : "var(--text-secondary)",
                 }}
               >
                 {tab.label}
@@ -289,7 +278,7 @@ export function StudyActivityCard({
               const isHovered = hoveredKey === day.dateKey;
               const fill = day.goalMet
                 ? "var(--accent)"
-                : "color-mix(in srgb, var(--accent) 52%, var(--bg-secondary))";
+                : "color-mix(in srgb, var(--accent) 68%, var(--bg-secondary))";
               const showLabel =
                 mode === "7d" ||
                 idx % 2 === 0 ||

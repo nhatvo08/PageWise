@@ -1,5 +1,14 @@
 export { uploadFiles, uploadDocument } from "./upload";
+export { importDocumentUrl } from "./api";
+export { importUrlSchema } from "./schemas";
+export type { UrlRenderMode } from "./schemas";
+export { UrlRenderSelect } from "./components/UrlRenderSelect";
 export type { LibraryDoc, LibraryStats } from "./types";
 export { LibraryStatsBar } from "./components/LibraryStatsBar";
 export { DocumentCard } from "./components/DocumentCard";
-export { normalizeLibraryText } from "./search";
+export { LibraryImportPanel } from "./components/LibraryImportPanel";
+export { libraryType, normalizeLibraryText } from "./search";
+export { VideoImportFields } from "./components/VideoImportFields";
+export type { VideoOptions } from "./schemas";
+export { useVideoImport } from "./hooks/useVideoImport";
+export { VideoImportProgress } from "./components/VideoImportProgress";

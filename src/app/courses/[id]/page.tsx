@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
-import { TopNav } from "@/components/layout/TopNav";
 import {
   CourseNotebookWorkspace,
   getCourseDetailApi,
@@ -47,8 +46,7 @@ export default function CourseDetailPage() {
   }, [courseId]);
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden">
-      <TopNav />
+    <>
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin" />
@@ -81,6 +79,6 @@ export default function CourseDetailPage() {
       ) : (
         <CourseNotebookWorkspace key={course.id} initialCourse={course} />
       )}
-    </div>
+    </>
   );
 }

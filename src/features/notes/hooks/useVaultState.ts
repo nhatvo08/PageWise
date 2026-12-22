@@ -21,7 +21,8 @@ import {
   updateNoteFolderApi,
 } from "../api";
 import { extractWikiLinks, normalizeNoteKey } from "../wikilink-parser";
-import { onVaultChange } from "../vault-events";
+import { usePreferences } from "@/features/settings";
+import { onVaultChange, notifyVaultChange } from "../vault-events";
 import { useUndoDelete } from "./useUndoDelete";
 
 export type VaultTabKind = "note" | "graph" | "canvas" | "synthesis";
@@ -55,6 +56,7 @@ interface NavHistoryState {
 }
 
 export function useVaultState(locale: Locale) {
+  const { vaultAutoSyncOnSave } = usePreferences().knowledgeWorkspaceSettings;
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [folders, setFolders] = useState<NoteFolderItem[]>([]);
   const [canvases, setCanvases] = useState<NoteCanvasItem[]>([]);
@@ -460,8 +462,9 @@ export function useVaultState(locale: Locale) {
       if (graphStructureChanged) {
         setGraphVersion((v) => v + 1);
       }
+      if (vaultAutoSyncOnSave) notifyVaultChange(true);
     },
-    []
+    [vaultAutoSyncOnSave]
   );
 
   const handleDeleteNote = useCallback(

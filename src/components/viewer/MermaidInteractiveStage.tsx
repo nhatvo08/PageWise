@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Hand, LocateFixed, ZoomIn, ZoomOut } from "lucide-react";
 import type { Locale, TranslationKey } from "@/lib/i18n/translations";
+import { sanitizeSvgMarkup } from "@/lib/security/client-sanitize";
 
-const MIN_ZOOM = 0.25;
+const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 3.0;
+const MAX_FIT_ZOOM = 1.5;
 const FIT_PADDING = 28;
-
-function clampZoom(value: number): number {
-  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(value.toFixed(3))));
-}
 
 function normalizeText(text: string): string {
   return text.replace(/^✓\s*/, "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -91,6 +89,22 @@ export function MermaidInteractiveStage({
     moved: boolean;
   } | null>(null);
 
+  // Some Mermaid formats emit width="100%" and an inline max-width.
+  // Use the same coordinate space for rendering, fitting and resetting zoom.
+  useLayoutEffect(() => {
+    const root = hostRef.current?.querySelector("svg");
+    const box = root?.viewBox.baseVal;
+    if (!root || !box || box.width <= 0 || box.height <= 0) return;
+    const host = hostRef.current;
+    if (!host) return;
+    host.style.setProperty("--diagram-width", box.width + "px");
+    host.style.setProperty("--diagram-height", box.height + "px");
+    return () => {
+      host.style.removeProperty("--diagram-width");
+      host.style.removeProperty("--diagram-height");
+    };
+  }, [svg]);
+
   const fitToView = useCallback(() => {
     const vp = viewportRef.current;
     const svgEl = hostRef.current?.querySelector("svg");
@@ -101,12 +115,12 @@ export function MermaidInteractiveStage({
     if (vpW <= 0 || vpH <= 0) return;
 
     const { width: svgW, height: svgH } = measureSvgDimensions(svgEl);
-    const availW = Math.max(80, vpW - FIT_PADDING * 2);
-    const availH = Math.max(80, vpH - FIT_PADDING * 2);
-    const rawScale = Math.min(availW / svgW, availH / svgH, 1.05);
-    const scale = clampZoom(Math.max(0.32, rawScale));
+    const availW = Math.max(1, vpW - FIT_PADDING * 2);
+    // Keep the bottom controls clear of tall diagrams.
+    const availH = Math.max(1, vpH - FIT_PADDING - 52);
+    const scale = Math.min(availW / svgW, availH / svgH, MAX_FIT_ZOOM);
     const x = Math.round((vpW - svgW * scale) / 2);
-    const y = Math.round((vpH - svgH * scale) / 2);
+    const y = Math.round(FIT_PADDING + (availH - svgH * scale) / 2);
     setTransform({ x, y, scale });
   }, []);
 
@@ -126,7 +140,8 @@ export function MermaidInteractiveStage({
   const zoomBy = useCallback((factor: number, anchor?: { x: number; y: number }) => {
     const vp = viewportRef.current;
     setTransform((prev) => {
-      const nextScale = clampZoom(prev.scale * factor);
+      const floor = Math.min(prev.scale, MIN_ZOOM);
+      const nextScale = Math.max(floor, Math.min(MAX_ZOOM, prev.scale * factor));
       if (nextScale === prev.scale) return prev;
       const cx = anchor ? anchor.x : (vp?.clientWidth ?? 400) / 2;
       const cy = anchor ? anchor.y : (vp?.clientHeight ?? 300) / 2;
@@ -141,11 +156,25 @@ export function MermaidInteractiveStage({
 
   const hasSvg = Boolean(svg);
 
-  // Auto-fit when a new diagram loads or stage layout changes (e.g. fullscreen)
+  // Auto-fit when a new diagram loads or stage layout changes (e.g. fullscreen / split resize)
   useEffect(() => {
     if (!hasSvg) return;
     const raf = requestAnimationFrame(() => fitToView());
-    return () => cancelAnimationFrame(raf);
+    const vp = viewportRef.current;
+    if (!vp || typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(raf);
+    }
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => fitToView());
+    });
+    ro.observe(vp);
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(resizeRaf);
+      ro.disconnect();
+    };
   }, [diagramKey, hasSvg, stageClassName, fitToView]);
 
   // Non-passive wheel listener for smooth Ctrl/Cmd+Wheel (and trackpad pinch) zoom-to-cursor
@@ -307,7 +336,7 @@ export function MermaidInteractiveStage({
         style={{
           transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
         }}
-        dangerouslySetInnerHTML={{ __html: svg }}
+        dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(svg) }}
       />
 
       {/* Bottom-Left Subtle Interaction Hint */}

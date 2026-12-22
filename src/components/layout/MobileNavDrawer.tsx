@@ -85,7 +85,7 @@ export function MobileNavDrawer({
             >
               <BookMarked className="h-3.5 w-3.5" />
             </div>
-            <span className="font-serif text-[17px] font-semibold tracking-tight">
+            <span className="font-sans text-[16px] font-semibold tracking-tight text-text-primary">
               {t("appName")}
             </span>
           </Link>
@@ -124,12 +124,12 @@ export function MobileNavDrawer({
                     href={item.href}
                     onClick={onClose}
                     aria-current={active ? "page" : undefined}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors"
+                    className="flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors"
                     style={{
                       backgroundColor: active
-                        ? "var(--accent-soft)"
+                        ? "var(--nav-active-bg)"
                         : "transparent",
-                      color: active ? "var(--accent)" : "var(--text-primary)",
+                      color: active ? "var(--text-primary)" : "var(--text-secondary)",
                     }}
                   >
                     <Icon className="h-4 w-4 shrink-0" />

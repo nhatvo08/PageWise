@@ -164,14 +164,14 @@ function isPageWiseResponding(host, targetPort) {
       {
         host,
         port: targetPort,
-        path: "/api/documents",
+        path: "/api/health",
         timeout: 1500,
       },
       (res) => {
         res.resume();
         const wwwAuth = String(res.headers["www-authenticate"] || "");
         resolve(
-          res.statusCode === 200 ||
+          (res.statusCode === 200 && res.headers["content-type"]?.includes("application/json")) ||
             (res.statusCode === 401 && wwwAuth.includes('realm="PageWise"'))
         );
       }
@@ -247,7 +247,7 @@ async function main() {
   } else if (!hasBuild) {
     if (skipBuild) {
       console.error(
-        "[pagewise] Production build not found. Remove `--no-build` or run `pnpm build` first."
+        "[pagewise] Production build not found. Remove `--no-build` or run `npm run build` first."
       );
       process.exit(1);
     }

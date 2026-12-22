@@ -154,3 +154,17 @@ export const feynmanChecks = sqliteTable(
   },
   (table) => [index("idx_feynman_doc").on(table.documentId)]
 );
+
+export const customShapePacks = sqliteTable(
+  "custom_shape_packs",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    groupName: text("group_name").default("custom").notNull(),
+    shapeCount: integer("shape_count").default(0).notNull(),
+    packJson: text("pack_json").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_custom_shape_packs_updated").on(table.updatedAt)]
+);

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import hljs from "highlight.js/lib/common";
+import React, { useEffect, useState } from "react";
+import { highlightCodeAsync, highlightCodeSync } from "@/lib/highlight-loader";
 import {
   AlertTriangle,
   Check,
@@ -28,19 +28,27 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
   const lang = (part.language || "python").toLowerCase();
   const isError = part.outcome === "error" || Boolean(part.stderr);
 
-  const highlightedCode = useMemo(() => {
-    if (!part.code) return "";
-    try {
-      if (hljs.getLanguage(lang)) {
-        return hljs.highlight(part.code, {
-          language: lang,
-          ignoreIllegals: true,
-        }).value;
-      }
-      return hljs.highlightAuto(part.code).value;
-    } catch {
-      return "";
+  const [highlightedCode, setHighlightedCode] = useState<string>(() =>
+    part.code ? (highlightCodeSync(part.code, lang) ?? "") : ""
+  );
+
+  useEffect(() => {
+    if (!part.code) {
+      setHighlightedCode("");
+      return;
     }
+    const syncResult = highlightCodeSync(part.code, lang);
+    if (syncResult !== null) {
+      setHighlightedCode(syncResult);
+      return;
+    }
+    let cancelled = false;
+    void highlightCodeAsync(part.code, lang).then((html) => {
+      if (!cancelled) setHighlightedCode(html);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [part.code, lang]);
 
   return (

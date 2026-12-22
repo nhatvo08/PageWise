@@ -21,28 +21,28 @@ import type {
 } from "@/contracts";
 import { buildDocumentUnits, type UnitOption } from "@/lib/learning/units";
 import type { DocumentDetail } from "@/components/viewer/types";
-import { runNoteAiApi, updateNoteApi } from "../../api";
+import { useVaultAutosave } from "../../hooks/useVaultAutosave";
+import { updateNoteApi } from "../../api";
+import { useNoteAiActions } from "../../hooks/useNoteAiActions";
 import {
   extractInlineTags,
   removeInlineTagFromMarkdown,
 } from "../../wikilink-parser";
-import type {
-  NoteAiAction,
-  NoteAiResultState,
-  SelectionNoteAiAction,
-} from "../../schemas";
+import { NOTE_LARGE_AUTOSAVE_BYTES } from "../../schemas";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 import { NoteAiMenu } from "../NoteAiMenu";
+import { NoteDownloadMenu } from "../NoteDownloadMenu";
 import { NoteAiResultPanel } from "../NoteAiResultPanel";
 import { AnchoredMenu } from "../AnchoredMenu";
 import {
-  ObsidianEditor,
+  LazyObsidianEditor as ObsidianEditor,
   type ObsidianEditorHandle,
-} from "../editor/ObsidianEditor";
+} from "../editor/LazyObsidianEditor";
 import type { ObsidianAutocompleteSources } from "../editor/cm-autocomplete";
 import { VaultNoteProperties } from "./VaultNoteProperties";
 
 interface VaultNotePaneProps {
+  shortcutsEnabled?: boolean;
   note: NoteItem;
   allNotes: NoteItem[];
   folders: NoteFolderItem[];
@@ -65,6 +65,7 @@ interface VaultNotePaneProps {
 }
 
 export function VaultNotePane({
+  shortcutsEnabled = true,
   note,
   allNotes,
   folders,
@@ -101,60 +102,61 @@ export function VaultNotePane({
   );
   const [isPinned, setIsPinned] = useState(note.isPinned);
 
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [copied, setCopied] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [showAiMenu, setShowAiMenu] = useState(false);
   const templatesTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [aiLoading, setAiLoading] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<NoteAiResultState | null>(null);
-  const [aiFlashcardMsg, setAiFlashcardMsg] = useState<string | null>(null);
-  const [undoReplaceBackup, setUndoReplaceBackup] = useState<string | null>(
-    null
-  );
-  const [creatingGapCards, setCreatingGapCards] = useState(false);
-
-  const editVersionRef = useRef(0);
-  const savedVersionRef = useRef(0);
-  const inFlightRef = useRef<Promise<void> | null>(null);
-  const localDeletedRef = useRef(false);
-  const deletedRef = useRef(isDeleted);
-  deletedRef.current = isDeleted || localDeletedRef.current;
-  const committedTitleRef = useRef(note.title.trim());
-  const onNoteUpdatedRef = useRef(onNoteUpdated);
-  onNoteUpdatedRef.current = onNoteUpdated;
-  const notePropRef = useRef(note);
-  notePropRef.current = note;
-
-  const latestRef = useRef({
-    id: note.id,
+  const {
+    showAiMenu,
+    setShowAiMenu,
+    aiLoading,
+    aiError,
+    setAiError,
+    aiResult,
+    setAiResult,
+    aiFlashcardMsg,
+    setAiFlashcardMsg,
+    creatingGapCards,
+    undoReplaceBackup,
+    setUndoReplaceBackup,
+    handleSelectionAiAction,
+    handleRunAi,
+    handleCreateGapFlashcards,
+  } = useNoteAiActions({
+    documentId,
+    noteId: note.id,
     title,
     content,
-    documentId,
     unitIndex,
     unitLabel,
-    folderId,
-    category,
-    tags,
-    aliases,
-    properties,
-    isPinned,
+    fallbackUnitIndex: note.unitIndex,
+    fallbackUnitLabel: note.unitLabel,
+    gapTitleFallback: "Vault",
+    locale,
   });
-  latestRef.current = {
-    id: note.id,
-    title,
-    content,
-    documentId,
-    unitIndex,
-    unitLabel,
-    folderId,
-    category,
-    tags,
-    aliases,
-    properties,
-    isPinned,
-  };
+
+  const deletedRef = useRef(isDeleted);
+  deletedRef.current = isDeleted;
+  const snapshot = () => ({
+    title, content, documentId, folderId, category, tags, aliases, properties, isPinned,
+    unitIndex: documentId ? unitIndex : null,
+    unitLabel: documentId && unitIndex !== null ? unitLabel : "",
+  });
+  const latestRef = useRef({ content });
+  latestRef.current = { content };
+
+  const { persist, saveState, triggerSave: markDirty, dirty } = useVaultAutosave({
+    key: "note:" + note.id,
+    delay: content.length > NOTE_LARGE_AUTOSAVE_BYTES ? 2000 : 800,
+    disabled: () => readOnly || deletedRef.current,
+    optimistic: () => onNoteUpdated({ ...note, ...snapshot(), title: title.trim(), updatedAt: Date.now() }),
+    save: async (leaving) => {
+      const { note: saved, updatedLinkedNotes } = await updateNoteApi(note.id, {
+        ...snapshot(),
+        updateIncomingLinks: true,
+      }, leaving);
+      onNoteUpdated(saved, updatedLinkedNotes);
+    },
+  });
 
   // Load linked document's units for UnitPicker & [[unit:...]] autocomplete parity
   useEffect(() => {
@@ -177,9 +179,8 @@ export function VaultNotePane({
 
   // Sync external updates ONLY when there are no unsaved local edits
   useEffect(() => {
-    if (editVersionRef.current === savedVersionRef.current) {
+    if (!dirty()) {
       setTitle(note.title);
-      committedTitleRef.current = note.title.trim();
       setContent(note.content);
       setDocumentId(note.documentId);
       setUnitIndex(note.unitIndex);
@@ -213,162 +214,12 @@ export function VaultNotePane({
     note.isPinned,
     folderId,
     folders,
+    dirty,
   ]);
 
-  const persist = useCallback(
-    async (opts?: { refactorLinks?: boolean }) => {
-      if (readOnly || deletedRef.current) return;
-      const wantsRenameRefactor =
-        Boolean(opts?.refactorLinks) &&
-        Boolean(latestRef.current.title.trim()) &&
-        Boolean(committedTitleRef.current) &&
-        latestRef.current.title.trim() !== committedTitleRef.current;
-
-      if (
-        editVersionRef.current <= savedVersionRef.current &&
-        !wantsRenameRefactor
-      ) {
-        return;
-      }
-      if (inFlightRef.current) {
-        if (wantsRenameRefactor) {
-          await inFlightRef.current;
-          return persist({ refactorLinks: true });
-        }
-        return;
-      }
-
-      const capturedVersion = editVersionRef.current;
-      const s = { ...latestRef.current };
-      let saveFailed = false;
-
-      const run = (async () => {
-        setSaveState("saving");
-        try {
-          const { note: saved, updatedLinkedNotes } = await updateNoteApi(
-            s.id,
-            {
-              title: s.title,
-              content: s.content,
-              documentId: s.documentId,
-              unitIndex: s.documentId ? s.unitIndex : null,
-              unitLabel: s.documentId && s.unitIndex !== null ? s.unitLabel : "",
-              folderId: s.folderId,
-              category: s.category,
-              tags: s.tags,
-              aliases: s.aliases,
-              properties: s.properties,
-              isPinned: s.isPinned,
-              updateIncomingLinks: wantsRenameRefactor,
-            }
-          );
-          if (wantsRenameRefactor || (!committedTitleRef.current && saved.title.trim())) {
-            committedTitleRef.current = saved.title.trim();
-          }
-          savedVersionRef.current = capturedVersion;
-          if (editVersionRef.current === capturedVersion) {
-            setSaveState("saved");
-            setTags(saved.tags);
-          }
-          onNoteUpdated(saved, updatedLinkedNotes);
-        } catch {
-          saveFailed = true;
-          setSaveState("error");
-        } finally {
-          inFlightRef.current = null;
-          if (
-            !saveFailed &&
-            !deletedRef.current &&
-            editVersionRef.current > savedVersionRef.current
-          ) {
-            void persist();
-          }
-        }
-      })();
-
-      inFlightRef.current = run;
-      await run;
-    },
-    [onNoteUpdated, readOnly]
-  );
-
+  // Only the focused editable pane owns Ctrl+S.
   useEffect(() => {
-    if (readOnly || editVersionRef.current <= savedVersionRef.current) return;
-    const timer = setTimeout(() => {
-      void persist();
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [
-    title,
-    content,
-    documentId,
-    unitIndex,
-    unitLabel,
-    folderId,
-    category,
-    tags,
-    aliases,
-    properties,
-    isPinned,
-    persist,
-    readOnly,
-  ]);
-
-  // Flush pending dirty edits on unmount / tab switch (unless deleted)
-  useEffect(() => {
-    return () => {
-      if (
-        !readOnly &&
-        !deletedRef.current &&
-        editVersionRef.current > savedVersionRef.current
-      ) {
-        const s = latestRef.current;
-        const shouldRefactor =
-          Boolean(s.title.trim()) &&
-          Boolean(committedTitleRef.current) &&
-          s.title.trim() !== committedTitleRef.current;
-        // Optimistically update parent Vault state so switching tabs back never shows stale content
-        onNoteUpdatedRef.current({
-          ...notePropRef.current,
-          title: s.title.trim(),
-          content: s.content,
-          documentId: s.documentId,
-          unitIndex: s.documentId ? s.unitIndex : null,
-          unitLabel: s.documentId && s.unitIndex !== null ? s.unitLabel : "",
-          folderId: s.folderId,
-          category: s.category,
-          tags: s.tags,
-          aliases: s.aliases,
-          properties: s.properties,
-          isPinned: s.isPinned,
-          updatedAt: Date.now(),
-        });
-        void fetch(`/api/notes/${s.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true,
-          body: JSON.stringify({
-            title: s.title,
-            content: s.content,
-            documentId: s.documentId,
-            unitIndex: s.documentId ? s.unitIndex : null,
-            unitLabel: s.documentId && s.unitIndex !== null ? s.unitLabel : "",
-            folderId: s.folderId,
-            category: s.category,
-            tags: s.tags,
-            aliases: s.aliases,
-            properties: s.properties,
-            isPinned: s.isPinned,
-            updateIncomingLinks: shouldRefactor,
-          }),
-        }).catch(() => {});
-      }
-    };
-  }, [readOnly]);
-
-  // Ctrl+S save shortcut (only for primary editable pane)
-  useEffect(() => {
-    if (readOnly) return;
+    if (readOnly || !shortcutsEnabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -377,13 +228,7 @@ export function VaultNotePane({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [persist, readOnly]);
-
-  const markDirty = () => {
-    if (readOnly) return;
-    editVersionRef.current += 1;
-    setSaveState("idle");
-  };
+  }, [persist, readOnly, shortcutsEnabled]);
 
   const folderNameMap = useMemo(
     () => new Map(folders.map((f) => [f.id, f.name])),
@@ -464,117 +309,6 @@ export function VaultNotePane({
     }
   };
 
-  const handleSelectionAiAction = async (
-    action: SelectionNoteAiAction,
-    selectedText: string
-  ) => {
-    if (!selectedText.trim() || aiLoading) return;
-    setAiLoading(action);
-    setAiError(null);
-    setAiFlashcardMsg(null);
-    setAiResult(null);
-    try {
-      const data = await runNoteAiApi({
-        action,
-        documentId,
-        noteId: note.id,
-        title,
-        content,
-        selectedText,
-        locale,
-      });
-      setAiResult({
-        action,
-        selectedText,
-        markdown: data.markdown || "",
-      });
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI action failed");
-    } finally {
-      setAiLoading(null);
-    }
-  };
-
-  const handleRunAi = async (action: NoteAiAction) => {
-    setShowAiMenu(false);
-    if (action !== "draft_from_unit" && !content.trim()) {
-      setAiError(
-        locale === "vi"
-          ? "Hãy viết nội dung ghi chú trước khi chạy Trợ lý AI."
-          : "Write some note content before running AI Assist."
-      );
-      return;
-    }
-    setAiLoading(action);
-    setAiError(null);
-    setAiFlashcardMsg(null);
-    if (action !== "generate_flashcards") setAiResult(null);
-    try {
-      const data = await runNoteAiApi({
-        action,
-        documentId,
-        noteId: note.id,
-        title,
-        content,
-        unitIndex,
-        unitLabel,
-        count: 4,
-        locale,
-      });
-      if (action === "generate_flashcards") {
-        const count = data.flashcards?.length || 0;
-        setAiFlashcardMsg(
-          locale === "vi"
-            ? `Đã tạo ${count} Flashcards từ ghi chú này!`
-            : `Created ${count} flashcards from this note!`
-        );
-      } else {
-        setAiResult({
-          action,
-          markdown: data.markdown || "",
-          score: data.score ?? null,
-          verdict: data.verdict || "",
-        });
-      }
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI action failed");
-    } finally {
-      setAiLoading(null);
-    }
-  };
-
-  const handleCreateGapFlashcards = async (feedbackMarkdown: string) => {
-    if (creatingGapCards) return;
-    setCreatingGapCards(true);
-    setAiError(null);
-    try {
-      const data = await runNoteAiApi({
-        action: "generate_flashcards",
-        documentId,
-        noteId: note.id,
-        title:
-          locale === "vi"
-            ? `Lỗ hổng Feynman — ${title || "Vault"}`
-            : `Feynman Gaps — ${title || "Vault"}`,
-        content: feedbackMarkdown,
-        unitIndex: note.unitIndex,
-        unitLabel: note.unitLabel,
-        count: 4,
-        locale,
-      });
-      const count = data.flashcards?.length || 0;
-      setAiFlashcardMsg(
-        locale === "vi"
-          ? `Đã tạo ${count} Flashcards từ lỗ hổng Feynman!`
-          : `Created ${count} flashcards from Feynman gaps!`
-      );
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "Failed to create cards");
-    } finally {
-      setCreatingGapCards(false);
-    }
-  };
-
   const handleCopy = () => {
     if (!navigator.clipboard?.writeText) return;
     navigator.clipboard
@@ -608,11 +342,11 @@ export function VaultNotePane({
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                void persist({ refactorLinks: true });
+                void persist();
                 e.currentTarget.blur();
               }
             }}
-            onBlur={() => void persist({ refactorLinks: true })}
+            onBlur={() => void persist()}
             placeholder={t("noteTitlePlaceholder")}
             className="w-full bg-transparent text-lg font-bold tracking-tight outline-none placeholder:opacity-45"
             style={{ color: "var(--text-primary)" }}
@@ -764,6 +498,10 @@ export function VaultNotePane({
             </button>
           )}
 
+          <NoteDownloadMenu note={{
+            ...note, ...snapshot(),
+            documentTitle: documents.find((doc) => doc.id === documentId)?.title,
+          }} />
           <button
             type="button"
             onClick={handleCopy}
@@ -787,7 +525,6 @@ export function VaultNotePane({
             <button
               type="button"
               onClick={() => {
-                localDeletedRef.current = true;
                 deletedRef.current = true;
                 onDeleteNote(note);
               }}

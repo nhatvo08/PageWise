@@ -358,7 +358,7 @@ export function rangesToNormalizedRects(
 
 /**
  * Finds the DOM block matching `snippet` inside a unit element (Markdown/HTML/EPUB),
- * scrolls it smoothly into the center of the viewport, and applies a brief accent pulse
+ * aligns it before the next paint and applies a brief accent pulse
  * without mutating React-managed DOM nodes.
  */
 export function scrollAndFlashPassageInUnit(
@@ -367,7 +367,7 @@ export function scrollAndFlashPassageInUnit(
 ): boolean {
   const needle = snippet?.trim();
   if (!needle || needle.length < 3) {
-    unitEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    unitEl.scrollIntoView({ behavior: "instant", block: "start" });
     return false;
   }
 
@@ -408,11 +408,11 @@ export function scrollAndFlashPassageInUnit(
   }
 
   if (!targetEl || targetEl === unitEl) {
-    unitEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    unitEl.scrollIntoView({ behavior: "instant", block: "start" });
     return false;
   }
 
-  targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  targetEl.scrollIntoView({ behavior: "instant", block: "center" });
   const prevOutline = targetEl.style.outline;
   const prevBg = targetEl.style.backgroundColor;
   const prevRadius = targetEl.style.borderRadius;

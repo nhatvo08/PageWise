@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import type { JsonCanvasNode } from "@/contracts";
 import { resolveCanvasColor } from "./canvas-colors";
 import { getEffectiveNodeHeight } from "./canvas-geometry";
@@ -13,18 +13,11 @@ interface CanvasMinimapProps {
   onNavigateWorld?: (wx: number, wy: number) => void;
 }
 
-export function CanvasMinimap({
-  nodes,
-  selectedNodeIds,
-  cam,
-  viewport,
-  onNavigateWorld,
-}: CanvasMinimapProps) {
-  const draggingRef = useRef(false);
-  const innerRef = useRef<HTMLDivElement | null>(null);
+const pad = 80;
+const mapW = 164;
+const mapH = 104;
 
-  if (nodes.length === 0) return null;
-
+function getMapBounds(nodes: JsonCanvasNode[]) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -38,6 +31,66 @@ export function CanvasMinimap({
     maxY = Math.max(maxY, n.y + h);
   }
 
+  const scale = Math.min(
+    mapW / Math.max(400, maxX - minX + pad * 2),
+    mapH / Math.max(260, maxY - minY + pad * 2)
+  );
+  return { minX, minY, maxX, maxY, scale };
+}
+
+// Keep the miniature at a fixed scale relative to the diagram. Only the
+// parent transform and viewport box need to change when the camera moves.
+const Miniature = memo(function Miniature({
+  nodes, selectedNodeIds, bounds,
+}: Pick<CanvasMinimapProps, "nodes" | "selectedNodeIds"> & {
+  bounds: ReturnType<typeof getMapBounds>;
+}) {
+  const { minX, minY, scale } = bounds;
+  return nodes.map((n) => {
+    const c = resolveCanvasColor(n.color);
+    const selected = selectedNodeIds.has(n.id);
+    const h = getEffectiveNodeHeight(n);
+    return (
+      <div
+        key={n.id}
+        className="absolute rounded-[2px]"
+        style={{
+          left: (n.x - minX) * scale,
+          top: (n.y - minY) * scale,
+          width: Math.max(4, n.width * scale),
+          height: Math.max(3, h * scale),
+          backgroundColor:
+            n.type === "group"
+              ? "transparent"
+              : selected
+                ? "var(--accent)"
+                : c?.border || "var(--text-muted)",
+          border:
+            n.type === "group"
+              ? `1px dashed ${c?.border || "var(--text-muted)"}`
+              : selected
+                ? "1px solid var(--accent)"
+                : undefined,
+          opacity: n.type === "group" ? 0.6 : selected ? 1 : 0.72,
+        }}
+      />
+    );
+  });
+});
+
+export function CanvasMinimap({
+  nodes,
+  selectedNodeIds,
+  cam,
+  viewport,
+  onNavigateWorld,
+}: CanvasMinimapProps) {
+  const draggingRef = useRef(false);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+
+  const bounds = useMemo(() => getMapBounds(nodes), [nodes]);
+  if (nodes.length === 0) return null;
+  const { minX, minY, maxX, maxY } = bounds;
   const vpLeft = -cam.x / cam.zoom;
   const vpTop = -cam.y / cam.zoom;
   const vpW = viewport.width / cam.zoom;
@@ -48,11 +101,8 @@ export function CanvasMinimap({
   const boundMaxX = Math.max(maxX, vpLeft + vpW);
   const boundMaxY = Math.max(maxY, vpTop + vpH);
 
-  const pad = 80;
   const spanX = Math.max(400, boundMaxX - boundMinX + pad * 2);
   const spanY = Math.max(260, boundMaxY - boundMinY + pad * 2);
-  const mapW = 164;
-  const mapH = 104;
   const scale = Math.min(mapW / spanX, mapH / spanY);
 
   const panToPointer = (clientX: number, clientY: number) => {
@@ -78,6 +128,7 @@ export function CanvasMinimap({
         e.stopPropagation();
         panToPointer(e.clientX, e.clientY);
       }}
+      onLostPointerCapture={() => { draggingRef.current = false; }}
       onPointerUp={(e) => {
         e.stopPropagation();
         draggingRef.current = false;
@@ -94,36 +145,14 @@ export function CanvasMinimap({
       title="Click or drag minimap to pan"
     >
       <div ref={innerRef} className="relative h-full w-full overflow-hidden">
-        {nodes.map((n) => {
-          const c = resolveCanvasColor(n.color);
-          const selected = selectedNodeIds.has(n.id);
-          const h = getEffectiveNodeHeight(n);
-          return (
-            <div
-              key={n.id}
-              className="absolute rounded-[2px]"
-              style={{
-                left: (n.x - boundMinX + pad) * scale,
-                top: (n.y - boundMinY + pad) * scale,
-                width: Math.max(4, n.width * scale),
-                height: Math.max(3, h * scale),
-                backgroundColor:
-                  n.type === "group"
-                    ? "transparent"
-                    : selected
-                      ? "var(--accent)"
-                      : c?.border || "var(--text-muted)",
-                border:
-                  n.type === "group"
-                    ? `1px dashed ${c?.border || "var(--text-muted)"}`
-                    : selected
-                      ? "1px solid var(--accent)"
-                      : undefined,
-                opacity: n.type === "group" ? 0.6 : selected ? 1 : 0.72,
-              }}
-            />
-          );
-        })}
+        <div
+          className="absolute left-0 top-0 origin-top-left pointer-events-none"
+          style={{
+            transform: `translate(${(minX - boundMinX + pad) * scale}px, ${(minY - boundMinY + pad) * scale}px) scale(${scale / bounds.scale})`,
+          }}
+        >
+          <Miniature nodes={nodes} selectedNodeIds={selectedNodeIds} bounds={bounds} />
+        </div>
 
         {/* Current Viewport Indicator Box */}
         <div

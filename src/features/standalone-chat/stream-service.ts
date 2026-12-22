@@ -23,16 +23,27 @@ import {
   buildLearnerProfilePrompt,
   getLearnerProfile,
 } from "@/lib/ai/learner-profile";
+import { translations } from "@/lib/i18n/translations";
 import { ApiError } from "@/shared/api/route-handler";
 import {
+  buildAgentResearchTools,
   buildAttachmentModelParts,
+  buildExternalMcpTools,
+  buildFileGenerationTools,
+  buildChatPluginRuntime,
+  buildWorkspaceFileTools,
+  buildWorkspaceManifestPrompt,
+  buildWorkspaceMediaParts,
+  buildWorkspaceSandboxTool,
   DEFAULT_CHAT_SESSION_TITLES,
   ensureChatPluginsRegistered,
   hasVisibleAssistantResult,
+  listWorkspaceFilesForContext,
   repairLegacyMessageParents,
   resolveActiveMessageChain,
   noteHistoryText,
   runChatStream,
+  shapeToolsForModel,
   type ChatCitation,
   type ChatMessageMeta,
   type ChatMessagePart,
@@ -151,6 +162,7 @@ export function prepareCompareTurn(input: PrepareCompareTurnInput): {
 
   let sessionTitle = sessionRow.title;
   const shouldAutoTitle =
+    getSyncedChatDefaults().chatAutoTitle &&
     activeChain.length === 0 &&
     (!sessionRow.title.trim() || DEFAULT_TITLES.has(sessionRow.title.trim()));
   if (shouldAutoTitle) {
@@ -247,6 +259,7 @@ export async function streamStandaloneChatReply(
     );
   }
 
+  repairLegacyMessageParents(parsed.sessionId);
   const allSessionRows = db
     .select()
     .from(schema.chatMessages)
@@ -395,7 +408,10 @@ export async function streamStandaloneChatReply(
       existingRows.pop();
     }
     const prevUser = existingRows[existingRows.length - 1];
-    assistantParentId = prevUser?.id ?? null;
+    if (prevUser?.role !== "user") {
+      throw new ApiError(409, translations[parsed.locale].chatMissingPrompt);
+    }
+    assistantParentId = prevUser.id;
     deactivateAssistantSiblingsParentId = assistantParentId;
     const assistantSiblings = assistantParentId
       ? allSessionRows.filter(
@@ -466,6 +482,8 @@ export async function streamStandaloneChatReply(
     }
   }
 
+  // Regeneration and comparison must use the persisted question for retrieval and tools.
+  const userRequest = existingRows[existingRows.length - 1]?.content ?? parsed.message;
   // Rolling summary for long standalone conversations (>12 turns).
   // Discard stale summary if the active branch diverged from summaryThroughMessageId.
   let rollingSummary = sessionRow.rollingSummary || "";
@@ -496,7 +514,7 @@ export async function streamStandaloneChatReply(
             model: fastModel,
             temperature: 0.2,
             maxOutputTokens: 320,
-            abortSignal: AbortSignal.timeout(12_000),
+            abortSignal: combineAbortSignals(turnLock?.abortController.signal, 12_000),
             prompt: `Update the concise conversation memory (<= 180 words, same language) capturing key decisions, preferences, facts, and open tasks.\n\nPREVIOUS MEMORY:\n${rollingSummary || "(none)"}\n\nNEW TURNS:\n${transcript}`,
           });
           const nextSummary = sumRes.text.trim().slice(0, 1400);
@@ -563,7 +581,7 @@ export async function streamStandaloneChatReply(
     allRefs.length > 0
       ? await buildWorkspaceContextBlock({
           refs: allRefs,
-          query: parsed.message,
+          query: userRequest,
           locale: parsed.locale,
           providerId: providerCfg.id,
           charBudget: workspaceContextBudget,
@@ -590,13 +608,23 @@ export async function streamStandaloneChatReply(
     );
   let nativeToolsResult = buildNative(true);
 
+  const workspaceFiles = listWorkspaceFilesForContext({
+    sessionId: parsed.sessionId,
+    projectId: sessionRow.projectId,
+  });
+  const workspaceFilesManifest = buildWorkspaceManifestPrompt(
+    workspaceFiles,
+    parsed.locale
+  );
+
   // Workspace tools take priority: if the provider cannot mix provider-defined
   // (native) tools with custom tools, drop the native ones instead of silently
   // dropping workspace access.
   const workspaceRequested = Boolean(runtimeOpts.workspaceTools);
+  const needsCustomTools = workspaceRequested || workspaceFiles.length > 0;
   let nativeToolsDropped = false;
   if (
-    workspaceRequested &&
+    needsCustomTools &&
     nativeToolsResult.hasProviderDefinedTools &&
     !caps.supportsMixedProviderAndCustomTools
   ) {
@@ -618,15 +646,53 @@ export async function streamStandaloneChatReply(
     sessionRow.documentId ??
     allRefs.find((ref) => ref.kind === "document")?.id;
 
+  const { tools: extensionTools, skillsSummaryBlock, priorityTools } = await buildChatPluginRuntime({
+    surface: "standalone",
+    projectId: sessionRow.projectId,
+    userRequest,
+    locale: parsed.locale,
+    allowTools: allowWorkspaceTools && caps.supportsFunctionCalling,
+    mcp: allowWorkspaceTools && caps.supportsFunctionCalling ? await buildExternalMcpTools() : {},
+  });
+
+  const canAttachFileGenTools =
+    allowWorkspaceTools ||
+    !nativeToolsResult.hasProviderDefinedTools ||
+    caps.supportsMixedProviderAndCustomTools;
+
   const combinedTools = {
     ...nativeToolsResult.tools,
+    ...(canAttachFileGenTools
+      ? buildFileGenerationTools({ locale: parsed.locale })
+      : {}),
     ...(allowWorkspaceTools
-      ? buildWorkspaceAgentTools({
+      ? {
+          ...buildWorkspaceAgentTools({
+            locale: parsed.locale,
+            providerId: providerCfg.id,
+            permissions: defaults.chatWorkspaceToolPermissions,
+            documentId: noteDocumentId,
+            preferredFlashcardDocumentId,
+          }),
+          ...buildAgentResearchTools({
+            locale: parsed.locale,
+            allowUrlFetch: Boolean(runtimeOpts.urlContext || runtimeOpts.webSearch),
+          }),
+          ...extensionTools,
+        }
+      : {}),
+    ...(workspaceFiles.length > 0
+      ? buildWorkspaceFileTools({
+          sessionId: parsed.sessionId,
+          projectId: sessionRow.projectId,
           locale: parsed.locale,
-          providerId: providerCfg.id,
-          permissions: defaults.chatWorkspaceToolPermissions,
-          documentId: noteDocumentId,
-          preferredFlashcardDocumentId,
+        })
+      : {}),
+    ...(workspaceFiles.length > 0 || runtimeOpts.codeExecution
+      ? buildWorkspaceSandboxTool({
+          sessionId: parsed.sessionId,
+          projectId: sessionRow.projectId,
+          locale: parsed.locale,
         })
       : {}),
   };
@@ -660,7 +726,13 @@ export async function streamStandaloneChatReply(
       .map((item) => item.content),
     learnerProfileBlock,
     rollingSummaryBlock,
-    workspaceContextBlock,
+    workspaceContextBlock: [
+      workspaceContextBlock,
+      workspaceFilesManifest,
+      skillsSummaryBlock,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     workspaceToolsEnabled: allowWorkspaceTools,
     documentScopedNotes: Boolean(noteDocumentId),
     nativeToolsDropped,
@@ -807,6 +879,23 @@ export async function streamStandaloneChatReply(
     }
   }
 
+  // Attach workspace image/audio media parts on latest user turn when supported
+  if (workspaceFiles.length > 0 && normalizedHistory.length > 0) {
+    const wsMediaParts = buildWorkspaceMediaParts(workspaceFiles, caps);
+    const lastIdx = normalizedHistory.length - 1;
+    const lastMsg = normalizedHistory[lastIdx];
+    if (wsMediaParts.length > 0 && lastMsg && lastMsg.role === "user") {
+      const baseParts =
+        typeof lastMsg.content === "string"
+          ? [{ type: "text" as const, text: lastMsg.content }]
+          : [...lastMsg.content];
+      normalizedHistory[lastIdx] = {
+        role: "user",
+        content: [...baseParts, ...wsMediaParts] as typeof lastMsg.content,
+      };
+    }
+  }
+
   // Prepare everything that can throw (decryption, provider setup, call
   // parameters) before committing the user message to the conversation tree.
   const baseModel = createLanguageModelFromConfig(providerCfg);
@@ -850,6 +939,7 @@ export async function streamStandaloneChatReply(
 
   // Persist the user message & session title IMMEDIATELY before streaming starts
   // so reloading or switching sessions mid-generation never loses the user's prompt.
+  const autoTitle = resolvedSessionTitle !== sessionRow.title ? resolvedSessionTitle : null;
   const prepareTurnTx = sqlite.transaction(() => {
     for (const emptyId of emptyAssistantIdsToDelete) {
       db.delete(schema.chatMessages)
@@ -920,7 +1010,6 @@ export async function streamStandaloneChatReply(
     meta: ChatMessageMeta;
   }) => {
     if (persisted || (!payload.text.trim() && payload.parts.length === 0)) return;
-    persisted = true;
 
     const enrichedMeta: ChatMessageMeta = {
       ...payload.meta,
@@ -982,6 +1071,7 @@ export async function streamStandaloneChatReply(
     });
 
     persistTx();
+    persisted = true;
   };
 
   const cleanupFailedUser = () => {
@@ -993,6 +1083,15 @@ export async function streamStandaloneChatReply(
         db.delete(schema.chatMessages)
           .where(eq(schema.chatMessages.id, pendingUserRow.id))
           .run();
+        if (autoTitle) {
+          db.update(schema.chatSessions)
+            .set({ title: sessionRow.title })
+            .where(and(
+              eq(schema.chatSessions.id, parsed.sessionId),
+              eq(schema.chatSessions.title, autoTitle)
+            ))
+            .run();
+        }
         if (previousActiveUserSiblingId) {
           db.update(schema.chatMessages)
             .set({ isActiveBranch: 1 })
@@ -1005,6 +1104,12 @@ export async function streamStandaloneChatReply(
     }
   };
 
+  const shapedStandaloneTools = shapeToolsForModel(
+    hasTools ? combinedTools : undefined,
+    caps,
+    { priorityTools }
+  );
+
   let sourceResponse: Response;
   try {
     sourceResponse = runChatStream({
@@ -1012,10 +1117,10 @@ export async function streamStandaloneChatReply(
       providerCfg,
       system: applyModelSystemPrefix(systemPrompt, providerCfg),
       messages: normalizedHistory,
-      userRequest: parsed.message,
+      userRequest,
       callParams,
       maxOutputTokens,
-      tools: hasTools ? combinedTools : undefined,
+      tools: shapedStandaloneTools.tools,
       // Long notes are read in chunks (16k chars each). A note-writing turn may
       // need search + many reads + propose, so reserve enough tool steps for the
       // whole read-before-write workflow.
@@ -1023,6 +1128,16 @@ export async function streamStandaloneChatReply(
       abortSignal: combinedSignal,
       streamFormat: "events",
       assistantId,
+      sessionId: parsed.sessionId,
+      runId,
+      surface: "standalone",
+      permissionPolicy: {
+        autoApproveSafeWrites: runtimeOpts.autoApproveSafeWrites,
+        alwaysAllowTools: runtimeOpts.alwaysAllowTools,
+        deniedTools: runtimeOpts.deniedTools,
+      },
+      pauseOnDangerousTools: true,
+      enableSubAgent: hasTools,
       userMessageId: pendingUserRow?.id ?? parsed.existingUserMessageId,
       resolvedSessionTitle,
       initialCitations: [],

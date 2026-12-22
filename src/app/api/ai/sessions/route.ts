@@ -8,6 +8,7 @@ import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 import {
   chatRuntimeOptionsSchema,
   cleanupAttachmentsForDeletedSession,
+  cleanupWorkspaceFilesForDeletedSession,
   getActiveChatRunsForSession,
   getRunningChatSessionIds,
   repairLegacyMessageParents,
@@ -254,6 +255,7 @@ export const DELETE = withApiHandler(async (req: Request) => {
   }
   stopSessionChatRuns(sessionId);
   cleanupAttachmentsForDeletedSession(sessionId);
+  cleanupWorkspaceFilesForDeletedSession(sessionId);
   db.delete(schema.chatSessions)
     .where(eq(schema.chatSessions.id, sessionId))
     .run();

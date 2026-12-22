@@ -1,28 +1,37 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { usePreferences, usePreferenceDefault } from "@/features/settings";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { Search, BookOpen, CirclePlay, Loader2, Plus, X, AlertCircle } from "lucide-react";
 import {
-  Upload,
-  Globe,
-  Search,
-  BookOpen,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
-import { TopNav } from "@/components/layout/TopNav";
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+} from "@/components/ui";
 import { useApp } from "@/components/providers/AppProvider";
+import { ApiClientError } from "@/shared/api/http-client";
+import { extractYouTubeVideoId } from "@/lib/adapters/youtube-url";
 import {
+  useVideoImport,
+  importUrlSchema,
   DocumentCard,
+  LibraryImportPanel,
+  libraryType,
   normalizeLibraryText,
-  uploadFiles, uploadDocument,
+  uploadFiles,
+  uploadDocument,
   type LibraryDoc,
+  type UrlRenderMode,
+  type VideoOptions,
 } from "@/features/library";
 
 export default function LibraryPage() {
-  const { t } = useApp();
+  const { t, locale } = useApp();
+  const prefs = usePreferences();
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoImport = useVideoImport();
 
   const [docs, setDocs] = useState<LibraryDoc[]>([]);
   const [failedFiles, setFailedFiles] = useState<File[]>([]);
@@ -31,11 +40,22 @@ export default function LibraryPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [folderFilter, setFolderFilter] = useState("all");
+  const [importOpen, setImportOpen] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [uploading, setUploading] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
-  const [urlInput, setUrlInput] = useState("");
-  const [folderInput, setFolderInput] = useState("");
+  const [videoMode, setVideoMode] = useState(false);
+  const [webUrl, setWebUrl] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [webText, setWebText] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [videoOptions, setVideoOptions] = useState<VideoOptions>({});
+  const urlInput = videoMode ? videoUrl : webUrl;
+  const pastedText = videoMode ? transcript : webText;
+  const setPastedText = videoMode ? setTranscript : setWebText;
+  const [importingUrl, setImportingUrl] = useState(false);
+  const [folderInput, setFolderInput] = usePreferenceDefault(prefs.libraryFolder);
   const [tagsInput, setTagsInput] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -56,11 +76,22 @@ export default function LibraryPage() {
 
   useEffect(() => {
     void fetchLibrary();
+    if (
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("upload") === "1"
+    ) {
+      setImportOpen(true);
+      const video = new URLSearchParams(window.location.search).get("video");
+      if (video && /^[\w-]{11}$/.test(video)) {
+        setVideoMode(true);
+        setVideoUrl("https://www.youtube.com/watch?v=" + video);
+      }
+    }
   }, [fetchLibrary]);
 
   const handleUploadFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
-    if (list.length === 0) return;
+    if (list.length === 0 || uploading || importingUrl) return;
     setUploading(true);
     setErrorMsg(null);
     setFailedFiles([]);
@@ -77,57 +108,65 @@ export default function LibraryPage() {
           error?: string;
         };
         if (!res.ok) throw new Error(data.error || t("uploadFailed"));
-        if (list.length === 1 && data.id) router.push("/reader/" + data.id);
+        if (prefs.libraryOpenAfterImport && list.length === 1 && data.id) router.push("/reader/" + data.id);
       },
       t("uploadFailed")
     );
     setErrorMsg(errors.join(" · ") || null);
     setFailedFiles(failed);
     setUploading(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
     await fetchLibrary();
   };
 
-  const handleImportUrl = async (e: React.FormEvent) => {
+  const handleImportUrl = async (e: React.FormEvent, renderMode: UrlRenderMode, options?: VideoOptions) => {
     e.preventDefault();
-    if (!urlInput.trim()) return;
+    if (!urlInput.trim() || uploading || importingUrl) return;
     setFailedFiles([]);
-    setUploading(true);
+    const parsed = importUrlSchema.safeParse({
+      ...options,
+      url: urlInput,
+      renderMode,
+      folder: folderInput.trim(),
+      tags: tagsInput.split(",").map((s) => s.trim()).filter(Boolean),
+      pastedText: pastedText ?? undefined,
+    });
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      setErrorMsg(t(field === "url" ? "importUrlInvalid"
+        : field === "pastedText" ? "importUrlPasteLimit" : "importUrlFields"));
+      return;
+    }
+    setImportingUrl(true);
     setErrorMsg(null);
     try {
-      const tags = tagsInput
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const res = await fetch("/api/documents/import-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: urlInput.trim(),
-          folder: folderInput.trim(),
-          tags,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        error?: string;
-      };
-      if (!res.ok) throw new Error(data.error || "Import failed");
-      setUrlInput("");
+      const data = await videoImport.run(parsed.data);
+      if (!data?.id) throw new Error();
+      if (videoMode) {
+        setVideoUrl("");
+        setVideoOptions({});
+      }
+      else setWebUrl("");
+      setPastedText(null);
       await fetchLibrary();
-      if (data.id) router.push(`/reader/${data.id}`);
+      if (prefs.libraryOpenAfterImport) router.push(`/reader/${data.id}`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Import failed");
+      setErrorMsg(err instanceof ApiClientError ? err.message : t("importUrlFetchError"));
     } finally {
-      setUploading(false);
+      setImportingUrl(false);
     }
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
+  const handleDelete = (id: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!confirm(t("confirmDeleteDoc"))) return;
+    setPendingDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    const id = pendingDeleteId;
     const removedDoc = docs.find((d) => d.id === id);
+    setDeleting(true);
     setErrorMsg(null);
     setDocs((prev) => prev.filter((d) => d.id !== id));
     try {
@@ -136,6 +175,7 @@ export default function LibraryPage() {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(data.error || `HTTP ${res.status}`);
       }
+      setPendingDeleteId(null);
       await fetchLibrary();
     } catch (err) {
       if (removedDoc) {
@@ -147,6 +187,8 @@ export default function LibraryPage() {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to delete document"
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -160,9 +202,10 @@ export default function LibraryPage() {
       setFolderFilter("all");
     }
   }, [folderFilter, folders]);
+
   const query = normalizeLibraryText(search);
   const filteredDocs = docs.filter((d) => {
-    if (typeFilter !== "all" && d.fileType !== typeFilter) return false;
+    if (typeFilter !== "all" && libraryType(d) !== typeFilter) return false;
     if (folderFilter !== "all" && d.folder !== folderFilter) return false;
     if (query) {
       return normalizeLibraryText(
@@ -172,217 +215,114 @@ export default function LibraryPage() {
     return true;
   });
 
+  filteredDocs.sort((a, b) => {
+    switch (prefs.librarySort) {
+      case "title": return a.title.localeCompare(b.title, locale, { numeric: true });
+      case "progress": return b.readingProgress - a.readingProgress;
+      case "new": return b.createdAt - a.createdAt;
+      default: return (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt);
+    }
+  });
+
+  const showImportPanel = importOpen || (!loading && docs.length === 0);
+  const chooseSource = (video: boolean) => {
+    setErrorMsg(null);
+    setVideoMode(video);
+    setImportOpen(true);
+  };
+
   return (
-    <div className="min-h-screen flex flex-col">
-      <TopNav />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
-              <BookOpen
-                className="h-6 w-6"
-                style={{ color: "var(--accent)" }}
-              />
-              <span>{t("libraryPageTitle")}</span>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent)",
-                }}
-              >
-                {docs.length}
-              </span>
-            </h1>
-            <p
-              className="mt-1 text-sm"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              {t("libraryPageSubtitle")}
-            </p>
-          </div>
+    <>
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 pt-6 pb-20 sm:px-8 sm:pt-8">
+        <PageHeader
+          icon={BookOpen}
+          title={t("libraryPageTitle")}
+          count={docs.length}
+          subtitle={t("libraryPageSubtitle")}
+          actions={
+            showImportPanel ? docs.length > 0 && (
+              <Button disabled={importingUrl || uploading} onClick={() => setImportOpen(false)}>
+                <X size={15} />{t("cancel")}
+              </Button>
+            ) : !loading && <>
+              <Button onClick={() => chooseSource(true)}>
+                <CirclePlay size={16} className="text-accent" />{t("videoLearn")}
+              </Button>
+              <Button variant="primary" onClick={() => chooseSource(false)}>
+                <Plus size={16} />{t("libraryAdd")}
+              </Button>
+            </>
+          }
+        />
+
+        <div hidden={!showImportPanel}>
+          <LibraryImportPanel
+            videoMode={videoMode}
+            videoOptions={videoOptions}
+            onVideoOptionsChange={setVideoOptions}
+            onModeChange={chooseSource}
+            uploading={uploading}
+            importingUrl={importingUrl}
+            videoProgress={videoImport.progress}
+            onCancelVideo={videoImport.cancel}
+            pastedText={pastedText}
+            onPastedTextChange={(text) => { setErrorMsg(null); setPastedText(text); }}
+            urlInput={urlInput}
+            folderInput={folderInput}
+            tagsInput={tagsInput}
+            errorMsg={errorMsg}
+            failedFiles={failedFiles}
+            onUrlInputChange={value => {
+              setErrorMsg(null);
+              const id = extractYouTubeVideoId(value);
+              if (videoMode || id) {
+                const oldId = extractYouTubeVideoId(videoUrl);
+                if (oldId && oldId !== id) {
+                  setVideoOptions({});
+                  setTranscript(null);
+                }
+                setVideoMode(true);
+                setVideoUrl(value);
+              } else setWebUrl(value);
+            }}
+            onFolderInputChange={setFolderInput}
+            onTagsInputChange={setTagsInput}
+            onUploadFiles={(files) => void handleUploadFiles(files)}
+            onImportUrl={handleImportUrl}
+          />
         </div>
 
-        {/* Upload & URL Import Panel */}
-        <section
-          className="rounded-2xl border p-5 space-y-4"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".pdf,.md,.markdown,.mdx,.txt,.docx,.epub,.html,.htm,.pptx,.srt,.vtt"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files?.length) {
-                  void handleUploadFiles(e.target.files);
-                }
-              }}
-            />
-            <button
-              type="button"
-              disabled={uploading}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                if (e.dataTransfer.files?.length) {
-                  void handleUploadFiles(e.dataTransfer.files);
-                }
-              }}
-              onClick={() => !uploading && fileInputRef.current?.click()}
-              className="lg:col-span-7 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors cursor-pointer"
-              style={{
-                borderColor: dragOver
-                  ? "var(--accent)"
-                  : "var(--border-strong)",
-                backgroundColor: dragOver
-                  ? "var(--accent-soft)"
-                  : "var(--bg-primary)",
-              }}
-            >
-              {uploading ? (
-                <Loader2
-                  className="h-7 w-7 animate-spin mb-2"
-                  style={{ color: "var(--accent)" }}
-                />
-              ) : (
-                <Upload
-                  className="h-7 w-7 mb-2"
-                  style={{ color: "var(--accent)" }}
-                />
-              )}
-              <span className="text-sm font-semibold">{t("dropzoneTitle")}</span>
-              <span
-                className="mt-1 text-xs max-w-md"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                {t("dropzoneSubtitle")}
-              </span>
-            </button>
-
-            <div className="min-w-0 lg:col-span-5 flex flex-col justify-between gap-3">
-              <form onSubmit={handleImportUrl} className="space-y-2">
-                <label className="flex items-center gap-1.5 text-xs font-semibold">
-                  <Globe
-                    className="h-3.5 w-3.5"
-                    style={{ color: "var(--accent)" }}
-                  />
-                  <span>{t("importUrl")}</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={urlInput}
-                    onChange={(e) => setUrlInput(e.target.value)}
-                    placeholder={t("importUrlPlaceholder")}
-                    className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{
-                      backgroundColor: "var(--bg-primary)",
-                      borderColor: "var(--border-subtle)",
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={uploading || !urlInput.trim()}
-                    className="rounded-lg px-3.5 py-2 text-xs font-medium shrink-0 cursor-pointer disabled:opacity-50"
-                    style={{
-                      backgroundColor: "var(--accent)",
-                      color: "var(--accent-foreground)",
-                    }}
-                  >
-                    {t("importUrlBtn")}
-                  </button>
-                </div>
-              </form>
-
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={folderInput}
-                  onChange={(e) => setFolderInput(e.target.value)}
-                  placeholder={t("folderLabel")}
-                  className="min-w-0 rounded-lg border px-3 py-1.5 text-xs outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-primary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                />
-                <input
-                  value={tagsInput}
-                  onChange={(e) => setTagsInput(e.target.value)}
-                  placeholder={t("tagsLabel")}
-                  className="min-w-0 rounded-lg border px-3 py-1.5 text-xs outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-primary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                />
-              </div>
-            </div>
+        {!showImportPanel && errorMsg && (
+          <div className="flex items-center gap-2 rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span className="break-words min-w-0">{errorMsg}</span>
           </div>
-
-          {errorMsg && (
-            <div
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: "var(--danger-soft)",
-                color: "var(--danger)",
-              }}
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span className="break-words min-w-0">{errorMsg}</span>
-              {failedFiles.length > 0 && (
-                <button
-                  type="button"
-                  className="underline shrink-0"
-                  disabled={uploading}
-                  onClick={() => void handleUploadFiles(failedFiles)}
-                >
-                  {t("retryUploads")}
-                </button>
-              )}
-            </div>
-          )}
-        </section>
+        )}
 
         {/* Search & Filters */}
-        <section className="flex flex-wrap items-center gap-3">
+        {docs.length > 0 && <section className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
               style={{ color: "var(--text-muted)" }}
             />
             <input
+              aria-label={t("searchLibrary")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("searchLibrary")}
-              className="w-full rounded-xl border pl-9 pr-3 py-2 text-sm outline-none"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
+              className="w-full rounded-xl border border-border-subtle bg-bg-elevated pl-9 pr-3 py-2 text-sm outline-none focus:border-accent"
             />
           </div>
 
           <select
+            aria-label={t("allTypes")}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="max-w-full rounded-xl border px-3 py-2 text-sm outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
+            className="max-w-full rounded-xl border border-border-subtle bg-bg-elevated px-3 py-2 text-sm outline-none focus:border-accent"
           >
             <option value="all">{t("allTypes")}</option>
+            <option value="video">Video · YouTube</option>
             <option value="pdf">PDF</option>
             <option value="md">Markdown</option>
             <option value="txt">Text</option>
@@ -394,13 +334,10 @@ export default function LibraryPage() {
 
           {folders.length > 0 && (
             <select
+              aria-label={t("allFolders")}
               value={folderFilter}
               onChange={(e) => setFolderFilter(e.target.value)}
-              className="rounded-xl border px-3 py-2 text-sm outline-none"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
+              className="max-w-full rounded-xl border border-border-subtle bg-bg-elevated px-3 py-2 text-sm outline-none focus:border-accent"
             >
               <option value="all">{t("allFolders")}</option>
               {folders.map((f) => (
@@ -410,22 +347,19 @@ export default function LibraryPage() {
               ))}
             </select>
           )}
-        </section>
+        </section>}
 
         {/* Document Grid */}
         {loading ? (
           <div className="py-16 flex justify-center">
-            <Loader2
-              className="h-6 w-6 animate-spin"
-              style={{ color: "var(--text-muted)" }}
-            />
+            <Loader2 className="h-6 w-6 animate-spin text-text-muted" />
           </div>
         ) : loadFailed ? (
-          <div role="alert" className="space-y-2 text-center">
+          <div role="alert" className="space-y-2 text-center py-8">
             <p>{t("libraryLoadError")}</p>
             <button
               type="button"
-              className="underline"
+              className="underline cursor-pointer"
               onClick={() => void fetchLibrary()}
             >
               {t("coachRetry")}
@@ -436,7 +370,7 @@ export default function LibraryPage() {
             <p>{t("libraryNoMatches")}</p>
             <button
               type="button"
-              className="underline"
+              className="underline cursor-pointer"
               onClick={() => {
                 setTypeFilter("all");
                 setFolderFilter("all");
@@ -446,35 +380,34 @@ export default function LibraryPage() {
               {t("libraryClear")}
             </button>
           </div>
-        ) : filteredDocs.length === 0 ? (
-          <div
-            className="rounded-2xl border border-dashed py-16 px-6 text-center space-y-2"
-            style={{ borderColor: "var(--border-strong)" }}
-          >
-            <BookOpen
-              className="mx-auto h-10 w-10"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <h2 className="text-base font-semibold">{t("noDocumentsTitle")}</h2>
-            <p
-              className="text-sm max-w-md mx-auto"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              {t("noDocumentsDesc")}
-            </p>
-          </div>
+        ) : filteredDocs.length === 0 ? videoMode ? null : (
+          <EmptyState
+            icon={BookOpen}
+            title={t("noDocumentsTitle")}
+            description={t("noDocumentsDesc")}
+          />
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredDocs.map((doc) => (
               <DocumentCard
                 key={doc.id}
                 doc={doc}
-                onDelete={(id, e) => void handleDelete(id, e)}
+                onDelete={(id, e) => handleDelete(id, e)}
               />
             ))}
           </section>
         )}
       </main>
-    </div>
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title={t("confirmDeleteDoc")}
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        loading={deleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+    </>
   );
 }

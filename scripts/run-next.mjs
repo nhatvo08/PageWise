@@ -47,9 +47,6 @@ switch (mode) {
     nextArgs = ["dev", "-H", hostname, "-p", port, ...extraArgs];
     break;
   case "build":
-    if (env.VERCEL_ENV === "production" && env.PAGEWISE_MIGRATE_ON_BUILD === "1") {
-      await import("./migrate-cloud.mjs");
-    }
     nextArgs = ["build", ...extraArgs];
     break;
   default:

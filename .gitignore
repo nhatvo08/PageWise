@@ -34,8 +34,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
-# vercel
-.vercel
+/backups/
 
 # typescript
 *.tsbuildinfo
@@ -43,3 +42,6 @@ next-env.d.ts
 
 # pagewise local data (SQLite DB, secret, uploads)
 /data/
+
+# Windows PowerShell analysis cache artifact
+/Microsoft/

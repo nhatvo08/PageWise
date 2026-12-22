@@ -17,6 +17,7 @@ import {
 import { useApp } from "@/components/providers/AppProvider";
 import type { VisionCaptureRequest } from "@/features/vision";
 import { safeJsonParse } from "@/lib/utils";
+import { useSectionNavigation } from "./useSectionNavigation";
 import { useScrollUnitTracker } from "./useScrollUnitTracker";
 import {
   applyUnitDomDecorations,
@@ -145,15 +146,12 @@ const PptxSlideCard = React.memo(function PptxSlideCard({
   useLayoutEffect(() => {
     const el = textWrapRef.current;
     if (!el) return;
-    const { activeSearchEl } = applyUnitDomDecorations(el, {
+    applyUnitDomDecorations(el, {
       highlights: slideHighlights,
       activeHighlightId,
       searchQuery,
       activeSearchIndexInUnit: activeSearchIndex,
     });
-    if (activeSearchEl) {
-      activeSearchEl.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
     return () => {
       unwrapManagedMarks(el);
     };
@@ -373,89 +371,21 @@ export const PptxViewer = React.memo(function PptxViewer({
   const { locale } = useApp();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
-  const navLockUntilRef = useRef<number>(0);
-  const [flashSlide, setFlashSlide] = useState<number | null>(null);
-  const [flashHighlightId, setFlashHighlightId] = useState<string | null>(null);
   const [loadingImageKey, setLoadingImageKey] = useState<string | null>(null);
   const total = sections.length;
-
-  const [range, setRange] = useState<[number, number]>(() => {
-    const start = Math.max(0, currentUnit - 2);
-    return [start, Math.min(total, start + SLIDE_WINDOW)];
+  const [step, setStep] = useState<{
+    previous: NavigationRequest | null;
+    request: NavigationRequest;
+  } | null>(null);
+  const { navLockUntilRef, range, setRange, flashUnit: flashSlide, flashHighlightId } = useSectionNavigation({
+    containerRef, sections, documentId, initialUnit: currentUnit, batch: SLIDE_WINDOW, center: true,
+    navigationRequest: step && step.previous === navigationRequest ? step.request : navigationRequest,
   });
-
-  // One-time initial scroll per document when resuming past slide 1
-  const didInitialScrollRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (didInitialScrollRef.current === documentId) return;
-    didInitialScrollRef.current = documentId;
-    if (currentUnit <= 1) return;
-
-    navLockUntilRef.current = Date.now() + 700;
-    let raf1 = 0;
-    let raf2 = 0;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        const el = containerRef.current?.querySelector<HTMLElement>(
-          `[data-unit-index="${currentUnit}"]`
-        );
-        el?.scrollIntoView({ behavior: "auto", block: "start" });
-      });
-    });
-    return () => {
-      if (raf1) cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-    };
-  }, [documentId, currentUnit]);
-
-  const jumpToSlide = (
-    idx: number,
-    opts?: { highlightId?: string; matchOccurrenceIndex?: number }
-  ) => {
-    const clamped = Math.max(1, Math.min(total, idx));
-    navLockUntilRef.current = Date.now() + 700;
-    onUnitChange(clamped);
-    setRange((prev) => {
-      const zeroIdx = clamped - 1;
-      if (zeroIdx >= prev[0] && zeroIdx < prev[1]) return prev;
-      const start = Math.max(0, zeroIdx - 1);
-      return [start, Math.min(total, start + SLIDE_WINDOW)];
-    });
-    setFlashSlide(clamped);
-    setTimeout(() => setFlashSlide(null), 1400);
-    if (opts?.highlightId) {
-      setFlashHighlightId(opts.highlightId);
-      setTimeout(() => setFlashHighlightId(null), 2600);
-    }
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const el = containerRef.current?.querySelector<HTMLElement>(
-          `[data-unit-index="${clamped}"]`
-        );
-        if (!el) return;
-        if (opts?.matchOccurrenceIndex !== undefined) {
-          const matchEl = el.querySelector<HTMLElement>(
-            'mark[data-search-active="true"]'
-          );
-          if (matchEl) {
-            matchEl.scrollIntoView({ behavior: "smooth", block: "center" });
-            return;
-          }
-        }
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-    });
+  const jumpToSlide = (idx: number) => {
+    const unitIndex = Math.max(1, Math.min(total, idx));
+    onUnitChange(unitIndex);
+    setStep({ previous: navigationRequest, request: { unitIndex, nonce: Date.now() } });
   };
-
-  useEffect(() => {
-    if (navigationRequest) {
-      jumpToSlide(navigationRequest.unitIndex, {
-        highlightId: navigationRequest.highlightId,
-        matchOccurrenceIndex: navigationRequest.matchOccurrenceIndex,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigationRequest]);
 
   // Smooth auto-load next slides when approaching bottom
   useEffect(() => {
@@ -476,7 +406,7 @@ export const PptxViewer = React.memo(function PptxViewer({
     );
     io.observe(sentinel);
     return () => io.disconnect();
-  }, [range, total]);
+  }, [range, total, setRange]);
 
   const highlightsBySlide = useMemo(() => {
     const map = new Map<number, HighlightItem[]>();

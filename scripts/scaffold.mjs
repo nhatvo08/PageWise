@@ -102,6 +102,20 @@ export { list${pascal}Items } from "./service";
 `
   );
 
+  const modules = path.join(ROOT, "src", "features", "settings", "modules");
+  const moduleName = "feature_" + arg1.replaceAll("-", "_");
+  const display = arg1.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+  writeIfMissing(
+    path.join(modules, `${arg1}.ts`),
+    `import { featureShortcut, labels, section } from "../feature-fields";
+
+export const ${moduleName} = section("feature-${arg1}", "knowledge", 55,
+  labels("${display}", "${display}", "Tùy chỉnh ${display}.", "Customize ${display}."), {
+    "pin.feature-${arg1}": featureShortcut("${display}"),
+  });
+`
+  );
+  fs.appendFileSync(path.join(modules, "index.ts"), `export { ${moduleName} } from "./${arg1}";\n`);
   console.log(`[scaffold] Feature "${arg1}" ready. Remember to add i18n keys in vi/en if UI is added.`);
 } else if (kind === "tool") {
   assertSlug(arg1, "feature-name");

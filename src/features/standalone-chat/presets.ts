@@ -192,6 +192,10 @@ export interface StandaloneSlashCommand {
   labelEn: string;
   descVi: string;
   descEn: string;
+  category?: "workflow" | "file" | "content" | "system" | "skill" | "custom";
+  skillSlug?: string;
+  isSkill?: boolean;
+  isCustomized?: boolean;
   runtimePatch?: Partial<StandaloneRuntimeOptions>;
   buildPrompt: (arg: string, locale: "vi" | "en") => string;
 }
@@ -308,32 +312,234 @@ export const STANDALONE_SLASH_COMMANDS: readonly StandaloneSlashCommand[] = [
         ? `Hãy tổng hợp nội dung ${arg ? `về "${arg}"` : "cuộc trò chuyện này"} thành một ghi chú Markdown mạch lạc và gọi công cụ propose_create_note để tôi lưu 1 chạm vào Notes Vault.`
         : `Synthesize ${arg ? `"${arg}"` : "this conversation"} into a clean Markdown note and call propose_create_note so I can save it to my Notes Vault in 1 click.`,
   },
+  {
+    id: "plan",
+    command: "/plan",
+    category: "workflow",
+    labelVi: "Lập kế hoạch từng bước",
+    labelEn: "Step-by-Step Plan",
+    descVi: "Phân rã mục tiêu thành checklist từng bước trước khi thực hiện",
+    descEn: "Break down a complex goal into a structured step-by-step plan",
+    runtimePatch: { workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy lập kế hoạch chi tiết từng bước (gọi update_task_plan để hiển thị checklist, nêu rõ rủi ro, phụ thuộc và thứ tự ưu tiên) trước khi triển khai cho: ${arg || "yêu cầu hiện tại"}`
+        : `Create a structured step-by-step plan (call update_task_plan for a live checklist, noting dependencies, risks, and execution order) before executing: ${arg || "the current request"}`,
+  },
+  {
+    id: "grill-me",
+    command: "/grill-me",
+    category: "workflow",
+    labelVi: "Phỏng vấn làm rõ yêu cầu",
+    labelEn: "Interview & Clarify",
+    descVi: "AI hỏi ngược từng câu một kèm gợi ý để chốt chặt thiết kế trước khi làm",
+    descEn: "Have AI interview you one question at a time to clarify requirements",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy phỏng vấn tôi từng câu một (mỗi lượt chỉ hỏi 1 câu quan trọng nhất kèm phương án bạn đề xuất) để làm rõ toàn bộ yêu cầu và quyết định thiết kế trước khi bắt tay làm cho: ${arg || "ý tưởng này"}`
+        : `Interview me one question at a time (provide your recommended option for each question) to clarify all requirements and design trade-offs before building: ${arg || "this idea"}`,
+  },
+  {
+    id: "research",
+    command: "/research",
+    category: "workflow",
+    labelVi: "Nghiên cứu sâu đa nguồn",
+    labelEn: "Deep Multi-Source Research",
+    descVi: "Bật Web Search + đọc nhiều URL song song và lập báo cáo có dẫn chứng",
+    descEn: "Enable Web Search + parallel URL reading to produce a cited brief",
+    skillSlug: "deep-researcher",
+    runtimePatch: { webSearch: true, urlContext: true, workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy nạp skill deep-researcher (nếu có), dùng tìm kiếm web và đọc song song nhiều nguồn để lập báo cáo nghiên cứu sâu có trích dẫn rõ ràng về: ${arg || "..."}`
+        : `Load the deep-researcher skill if available, use web search and parallel URL fetching to produce a well-cited deep research report on: ${arg || "..."}`,
+  },
+  {
+    id: "analyze",
+    command: "/analyze",
+    category: "file",
+    labelVi: "Phân tích File / Thư mục / Bảng tính",
+    labelEn: "Analyze Workspace Files & Data",
+    descVi: "Duyệt cây tệp, đọc bảng tính/code và chạy JS Sandbox phân tích dữ liệu",
+    descEn: "Inspect uploaded folders, code, or spreadsheets with Workspace tools & JS Sandbox",
+    runtimePatch: { workspaceTools: true, codeExecution: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy dùng list_workspace_files, read_workspace_file, inspect_spreadsheet và run_workspace_js để phân tích kỹ các tệp/thư mục đã tải lên trong Workspace${arg ? ` — tập trung vào: ${arg}` : ""}.`
+        : `Use list_workspace_files, read_workspace_file, inspect_spreadsheet, and run_workspace_js to thoroughly analyze the uploaded Workspace files/folders${arg ? ` — focusing on: ${arg}` : ""}.`,
+  },
+  {
+    id: "export",
+    command: "/export",
+    category: "file",
+    labelVi: "Tạo & Xuất tệp tải về (DOCX/XLSX/ZIP)",
+    labelEn: "Export Downloadable File",
+    descVi: "Xuất trực tiếp kết quả thành tệp DOCX, XLSX, CSV, HTML, MD hoặc ZIP",
+    descEn: "Generate and export a downloadable DOCX, XLSX, CSV, HTML, MD, or ZIP file",
+    runtimePatch: { workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy tổng hợp nội dung và gọi công cụ create_artifact_file để tạo tệp kết quả tải về trực tiếp cho: ${arg || "nội dung cuộc trò chuyện này (mặc định DOCX hoặc Markdown)"}`
+        : `Synthesize the content and call create_artifact_file to generate a downloadable file for: ${arg || "this conversation (default DOCX or Markdown)"}`,
+  },
+  {
+    id: "compact",
+    command: "/compact",
+    category: "system",
+    labelVi: "Nén & Tóm tắt mạch hội thoại",
+    labelEn: "Compact Conversation Context",
+    descVi: "Tóm tắt toàn bộ quyết định và ngữ cảnh quan trọng để tiếp tục gọn nhẹ",
+    descEn: "Distill conversation decisions and key context into a compact checkpoint",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy nén toàn bộ cuộc trò chuyện này thành một bản checkpoint ngắn gọn, súc tích gồm: (1) Mục tiêu chính, (2) Các quyết định/dữ kiện đã chốt, (3) Tệp/tài nguyên liên quan, (4) Việc cần làm tiếp theo.${arg ? ` Lưu ý thêm: ${arg}` : ""}`
+        : `Compact this conversation into a concise checkpoint covering: (1) Core goal, (2) Decisions & verified facts, (3) Relevant files/resources, (4) Next steps.${arg ? ` Additional focus: ${arg}` : ""}`,
+  },
+  {
+    id: "memory",
+    command: "/memory",
+    category: "system",
+    labelVi: "Lưu / Tra cứu Bộ nhớ dài hạn",
+    labelEn: "Save or Search Memory",
+    descVi: "Lưu thông tin/sở thích mới vào Memory hoặc liệt kê những gì AI đã nhớ",
+    descEn: "Save a new long-term preference to Memory or search saved facts",
+    runtimePatch: { workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      arg.trim()
+        ? locale === "vi"
+          ? `Hãy gọi remember_user_fact để lưu thông tin sau vào bộ nhớ dài hạn của tôi: ${arg}`
+          : `Call remember_user_fact to save this to my long-term memory: ${arg}`
+        : locale === "vi"
+          ? "Hãy gọi search_user_memory để liệt kê toàn bộ những thông tin bạn đang ghi nhớ về tôi."
+          : "Call search_user_memory to list everything currently saved in my long-term memory.",
+  },
+  {
+    id: "skill",
+    command: "/skill",
+    category: "system",
+    labelVi: "Kích hoạt Skill chuyên môn",
+    labelEn: "Activate Specialist Skill",
+    descVi: "Nạp nhanh một Skill (VD: /skill codebase-reviewer) để AI tuân theo quy trình chuẩn",
+    descEn: "Load a specialist Skill (e.g. /skill codebase-reviewer) for structured execution",
+    runtimePatch: { workspaceTools: true },
+    buildPrompt: (arg, locale) => {
+      const [slug, ...rest] = arg.trim().split(/\s+/);
+      const task = rest.join(" ");
+      if (!slug) {
+        return locale === "vi"
+          ? "Hãy liệt kê các Skills đang bật và gợi ý Skill phù hợp nhất cho nhu cầu hiện tại của tôi."
+          : "List the currently enabled Skills and suggest the best one for my task.";
+      }
+      return locale === "vi"
+        ? `Hãy gọi load_skill({ slug: "${slug}" }) và tuân thủ nghiêm ngặt quy trình của Skill đó để thực hiện: ${task || "yêu cầu tiếp theo của tôi"}`
+        : `Call load_skill({ slug: "${slug}" }) and follow its instructions closely for: ${task || "my current request"}`;
+    },
+  },
+  {
+    id: "new",
+    command: "/new",
+    category: "system",
+    labelVi: "Phiên trò chuyện mới",
+    labelEn: "Start New Chat",
+    descVi: "Mở ngay một phiên chat mới sạch sẽ",
+    descEn: "Start a fresh conversation immediately",
+    buildPrompt: (_arg, locale) =>
+      locale === "vi" ? "Bắt đầu phiên trò chuyện mới." : "Start a new conversation.",
+  },
 ];
+
+export interface SkillSlashSource {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  toolPresets?: Partial<StandaloneRuntimeOptions>;
+}
 
 export function resolveEffectiveSlashCommands(
   customCommands: ChatCustomSlashCommand[] = [],
-  disabledIds: string[] = []
+  disabledIds: string[] = [],
+  skills: SkillSlashSource[] = [],
+  pluginCommands: StandaloneSlashCommand[] = []
 ): StandaloneSlashCommand[] {
   const disabledSet = new Set(disabledIds);
-  const builtIns = STANDALONE_SLASH_COMMANDS.filter(
-    (c) => !disabledSet.has(c.id)
-  );
-  const customResolved: StandaloneSlashCommand[] = customCommands.map((c) => ({
-    id: c.id,
-    command: c.command.startsWith("/") ? c.command.toLowerCase() : `/${c.command.toLowerCase()}`,
+  const overridesByBuiltInId = new Map<string, ChatCustomSlashCommand>();
+  const pureCustoms: ChatCustomSlashCommand[] = [];
+
+  for (const c of customCommands) {
+    if (c.overridesBuiltInId) {
+      overridesByBuiltInId.set(c.overridesBuiltInId, c);
+    } else {
+      pureCustoms.push(c);
+    }
+  }
+
+  const toResolvedCustom = (
+    c: ChatCustomSlashCommand,
+    isCustomized = false
+  ): StandaloneSlashCommand => ({
+    id: c.overridesBuiltInId || c.id,
+    command: c.command.startsWith("/")
+      ? c.command.toLowerCase()
+      : `/${c.command.toLowerCase()}`,
     labelVi: c.label || c.command,
     labelEn: c.label || c.command,
     descVi: c.description || c.promptTemplate.slice(0, 80),
     descEn: c.description || c.promptTemplate.slice(0, 80),
+    category: c.category ?? (isCustomized ? "workflow" : "custom"),
+    skillSlug: c.skillSlug,
+    isCustomized,
     runtimePatch: c.runtimePatch,
     buildPrompt: (arg) => {
-      if (c.promptTemplate.includes("{{input}}")) {
-        return c.promptTemplate.replace(/\{\{input\}\}/g, arg || "");
+      const base = c.promptTemplate.includes("{{input}}")
+        ? c.promptTemplate.replace(/\{\{input\}\}/g, arg || "")
+        : arg
+          ? `${c.promptTemplate}\n\n${arg}`
+          : c.promptTemplate;
+      if (c.skillSlug) {
+        return `[Skill: /${c.skillSlug}] ${base}`;
       }
-      return arg ? `${c.promptTemplate}\n\n${arg}` : c.promptTemplate;
+      return base;
     },
-  }));
-  return [...customResolved, ...builtIns];
+  });
+
+  const builtIns = STANDALONE_SLASH_COMMANDS.filter(
+    (c) => !disabledSet.has(c.id)
+  ).map((b) => {
+    const override = overridesByBuiltInId.get(b.id);
+    return override ? toResolvedCustom(override, true) : b;
+  });
+
+  const customResolved = pureCustoms.map((c) => toResolvedCustom(c, false));
+
+  const usedTriggers = new Set([
+    ...customResolved.map((c) => c.command),
+    ...builtIns.map((c) => c.command),
+  ]);
+
+  const skillCommands: StandaloneSlashCommand[] = skills
+    .filter((s) => s.enabled && !usedTriggers.has(`/${s.slug.toLowerCase()}`))
+    .map((s) => ({
+      id: `skill:${s.slug}`,
+      command: `/${s.slug.toLowerCase()}`,
+      labelVi: s.name,
+      labelEn: s.name,
+      descVi: s.description || `Skill: ${s.name}`,
+      descEn: s.description || `Skill: ${s.name}`,
+      category: "skill",
+      skillSlug: s.slug,
+      isSkill: true,
+      runtimePatch: { workspaceTools: true, ...(s.toolPresets ?? {}) },
+      buildPrompt: (arg, locale) =>
+        locale === "vi"
+          ? `Hãy kích hoạt và làm theo Skill \`${s.slug}\` (${s.name}) (gọi \`load_skill({ slug: "${s.slug}" })\` nếu chưa nạp) cho yêu cầu: ${arg || "..."}`
+          : `Activate and follow Skill \`${s.slug}\` (${s.name}) (call \`load_skill({ slug: "${s.slug}" })\` if not yet loaded) for: ${arg || "..."}`,
+    }));
+
+  const existing = [...customResolved, ...builtIns, ...skillCommands];
+  const reserved = new Set(existing.map((c) => c.command));
+  return [...existing, ...pluginCommands.filter((c) => !reserved.has(c.command))];
 }
 
 export function matchStandaloneSlashCommand(

@@ -1,4 +1,11 @@
 export {
+  NOTE_MAX_CONTENT_BYTES,
+  CANVAS_MAX_JSON_BYTES,
+  CANVAS_MAX_NODE_TEXT_BYTES,
+  CANVAS_MAX_NODES,
+  CANVAS_MAX_EDGES,
+  utf8ByteLength,
+  truncateUtf8Bytes,
   createNoteSchema,
   updateNoteSchema,
   createFolderSchema,
@@ -73,6 +80,16 @@ export {
   updateNoteCanvas,
   deleteNoteCanvas,
 } from "./canvas-service";
+export {
+  getCompiledShapePacksDir,
+  getCompiledShapeCatalog,
+  queryCompiledShapeCatalog,
+  getCompiledShapePackById,
+  listCustomShapePacks,
+  getCustomShapePackById,
+  upsertCustomShapePack,
+  deleteCustomShapePack,
+} from "./shape-pack-service";
 export {
   exportVaultToZip,
   importVaultFromZip,

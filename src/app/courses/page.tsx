@@ -15,24 +15,22 @@ import {
   Trash2,
 } from "lucide-react";
 import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
-import { TopNav } from "@/components/layout/TopNav";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+} from "@/components/ui";
 import { useApp } from "@/components/providers/AppProvider";
 import {
+  COURSE_COLORS,
+  CourseFormCard,
   createCourseApi,
   deleteCourseApi,
   listCoursesApi,
   updateCourseApi,
   type CourseListItem,
 } from "@/features/courses";
-
-const COURSE_COLORS = [
-  "#2563eb",
-  "#7c3aed",
-  "#059669",
-  "#d97706",
-  "#dc2626",
-  "#0891b2",
-];
 
 function computeDaysUntil(dateStr: string | null): number | null {
   if (!dateStr) return null;
@@ -60,6 +58,8 @@ export default function CoursesPage() {
   const [examDate, setExamDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadCourses = useCallback(async () => {
     setLoading(true);
@@ -77,6 +77,12 @@ export default function CoursesPage() {
 
   useEffect(() => {
     void loadCourses();
+    if (
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("new") === "1"
+    ) {
+      setShowForm(true);
+    }
   }, [loadCourses]);
 
   const openCreateForm = () => {
@@ -131,15 +137,21 @@ export default function CoursesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    const id = pendingDeleteId;
+    setDeleting(true);
     setErrorMsg(null);
     try {
       await deleteCourseApi(id);
       setCourses((prev) => prev.filter((c) => c.id !== id));
+      setPendingDeleteId(null);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to delete course"
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -154,198 +166,77 @@ export default function CoursesPage() {
   }, [courses, query]);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <TopNav />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-              <FolderKanban
-                className="h-6 w-6"
-                style={{ color: "var(--accent)" }}
-              />
-              <span>{t("coursesPageTitle")}</span>
-            </h1>
-            <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-              {t("coursesPageSubtitle")}
-            </p>
-          </div>
+    <>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 space-y-6">
+        <PageHeader
+          icon={FolderKanban}
+          title={t("coursesPageTitle")}
+          count={courses.length}
+          subtitle={t("coursesPageSubtitle")}
+          actions={
+            <>
+              {courses.length > 0 && (
+                <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-bg-elevated px-3 py-1.5 text-xs">
+                  <Search className="h-3.5 w-3.5 text-text-muted" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t("nbSearchNotebooks")}
+                    className="w-40 sm:w-52 bg-transparent outline-none"
+                  />
+                </div>
+              )}
 
-          <div className="flex items-center gap-2">
-            {courses.length > 0 && (
-              <div
-                className="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <Search className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t("nbSearchNotebooks")}
-                  className="w-40 sm:w-52 bg-transparent outline-none"
-                />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={openCreateForm}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              <span>{t("createCourseBtn")}</span>
-            </button>
-          </div>
-        </div>
+              <Button variant="primary" size="sm" onClick={openCreateForm}>
+                <Plus className="h-4 w-4" />
+                <span>{t("createCourseBtn")}</span>
+              </Button>
+            </>
+          }
+        />
 
         {errorMsg && (
-          <div
-            className="rounded-xl px-4 py-2.5 text-xs"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
-          >
+          <div className="rounded-xl bg-danger-soft px-4 py-2.5 text-xs text-danger">
             {errorMsg}
           </div>
         )}
 
         {showForm && (
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-2xl border p-5 space-y-4"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
+          <CourseFormCard
+            editing={Boolean(editingId)}
+            title={title}
+            description={description}
+            color={color}
+            examDate={examDate}
+            saving={saving}
+            onTitleChange={setTitle}
+            onDescriptionChange={setDescription}
+            onColorChange={setColor}
+            onExamDateChange={setExamDate}
+            onCancel={() => {
+              setShowForm(false);
+              setEditingId(null);
             }}
-          >
-            <div className="text-sm font-bold">
-              {editingId ? t("nbEditCourse") : t("createCourseBtn")}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  locale === "vi"
-                    ? "Tên môn học / notebook (VD: Hệ điều hành, Machine Learning)..."
-                    : "Notebook / course title (e.g. Machine Learning, OS)..."
-                }
-                className="rounded-xl border px-3.5 py-2 text-sm outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-
-              <input
-                type="date"
-                value={examDate}
-                onChange={(e) => setExamDate(e.target.value)}
-                className="rounded-xl border px-3.5 py-2 text-sm outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-            </div>
-
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={
-                locale === "vi"
-                  ? "Mục tiêu học tập / mô tả môn học (tùy chọn)..."
-                  : "Learning goals or description (optional)..."
-              }
-              className="w-full rounded-xl border px-3.5 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                {COURSE_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className="h-6 w-6 rounded-full cursor-pointer transition-transform"
-                    style={{
-                      backgroundColor: c,
-                      transform: color === c ? "scale(1.18)" : undefined,
-                      outline:
-                        color === c ? "2px solid var(--text-primary)" : undefined,
-                      outlineOffset: "2px",
-                    }}
-                  />
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowForm(false);
-                    setEditingId(null);
-                  }}
-                  className="rounded-xl border px-3.5 py-1.5 text-xs cursor-pointer"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-foreground)",
-                  }}
-                >
-                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{t("save")}</span>
-                </button>
-              </div>
-            </div>
-          </form>
+            onSubmit={handleSubmit}
+          />
         )}
 
         {loading ? (
           <div className="py-16 flex justify-center">
-            <Loader2 className="h-6 w-6 animate-spin" />
+            <Loader2 className="h-6 w-6 animate-spin text-text-muted" />
           </div>
         ) : filtered.length === 0 ? (
-          <div
-            className="rounded-2xl border py-16 px-6 text-center space-y-3"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <FolderKanban
-              className="mx-auto h-10 w-10"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <p className="text-sm font-medium">{t("coursesEmptyTitle")}</p>
-            <p
-              className="text-xs max-w-md mx-auto"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              {t("coursesEmptyDesc")}
-            </p>
-          </div>
+          <EmptyState
+            icon={FolderKanban}
+            title={t("coursesEmptyTitle")}
+            description={t("coursesEmptyDesc")}
+            action={
+              <Button variant="primary" size="sm" onClick={openCreateForm}>
+                <Plus className="h-4 w-4" />
+                <span>{t("createCourseBtn")}</span>
+              </Button>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filtered.map((course) => {
@@ -353,12 +244,8 @@ export default function CoursesPage() {
               return (
                 <div
                   key={course.id}
-                  className="group relative flex flex-col rounded-2xl border p-5 space-y-3 transition-shadow hover:shadow-md"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                    borderTop: `4px solid ${course.color}`,
-                  }}
+                  className="group relative flex flex-col rounded-2xl border border-border-subtle bg-bg-elevated p-5 space-y-3 transition-shadow hover:shadow-md"
+                  style={{ borderTop: `4px solid ${course.color}` }}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <Link
@@ -378,9 +265,8 @@ export default function CoursesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(course.id)}
-                        className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
-                        style={{ color: "var(--danger)" }}
+                        onClick={() => setPendingDeleteId(course.id)}
+                        className="p-1 opacity-60 hover:opacity-100 cursor-pointer text-danger"
                         title={t("delete")}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -389,18 +275,12 @@ export default function CoursesPage() {
                   </div>
 
                   {course.description && (
-                    <p
-                      className="text-xs line-clamp-2"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
+                    <p className="text-xs line-clamp-2 text-text-secondary">
                       {course.description}
                     </p>
                   )}
 
-                  <div
-                    className="flex flex-wrap items-center gap-3 pt-1 text-xs"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-text-secondary">
                     <span className="inline-flex items-center gap-1">
                       <BookOpen className="h-3.5 w-3.5" />
                       {course.documentCount}{" "}
@@ -435,10 +315,7 @@ export default function CoursesPage() {
                   </div>
 
                   <div className="space-y-1 pt-1">
-                    <div
-                      className="h-1.5 w-full rounded-full overflow-hidden"
-                      style={{ backgroundColor: "var(--bg-secondary)" }}
-                    >
+                    <div className="h-1.5 w-full rounded-full overflow-hidden bg-bg-secondary">
                       <div
                         className="h-full rounded-full"
                         style={{
@@ -451,11 +328,7 @@ export default function CoursesPage() {
 
                   <Link
                     href={`/courses/${course.id}`}
-                    className="mt-auto inline-flex items-center justify-center rounded-xl py-2 text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
+                    className="mt-auto inline-flex items-center justify-center rounded-xl bg-accent-soft py-2 text-xs font-semibold text-accent hover:brightness-95 transition-all"
                   >
                     {locale === "vi"
                       ? "Mở Notebook Môn học →"
@@ -467,6 +340,25 @@ export default function CoursesPage() {
           </div>
         )}
       </main>
-    </div>
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title={
+          locale === "vi"
+            ? "Xóa môn học / notebook này?"
+            : "Delete this course notebook?"
+        }
+        description={
+          locale === "vi"
+            ? "Tài liệu gốc trong thư viện sẽ không bị xóa."
+            : "Original documents in your library will not be deleted."
+        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        loading={deleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+    </>
   );
 }

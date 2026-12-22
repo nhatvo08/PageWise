@@ -35,6 +35,11 @@ const SANITIZE_OPTS: sanitizeHtml.IOptions = {
     th: ["colspan", "rowspan"],
     td: ["colspan", "rowspan"],
   },
+  allowedClasses: {
+    code: ["mermaid", /^language-[a-z0-9_+-]+$/i],
+    pre: ["mermaid", /^language-[a-z0-9_+-]+$/i],
+    div: ["mermaid"],
+  },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesByTag: {
     img: ["http", "https", "data"],

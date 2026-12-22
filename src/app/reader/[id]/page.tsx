@@ -1,3 +1,4 @@
+import { resolveSetting, parseKnowledgeWorkspaceSettings } from "@/features/settings/server";
 import { currentAccount, renderWorkspace } from "@/features/auth/server";
 import Link from "next/link";
 import { asc, desc, eq } from "drizzle-orm";
@@ -148,6 +149,7 @@ function renderReader(id: string, sp: { unit?: string; tab?: string; noteId?: st
 
   return (
     <SplitPaneWorkspace
+      readerPreferences={parseKnowledgeWorkspaceSettings(resolveSetting("knowledgeWorkspaceSettings", { documentId: id }).value)}
       initialDocument={doc}
       initialHighlights={initialHighlights}
       initialNotes={initialNotes}

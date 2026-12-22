@@ -197,7 +197,9 @@ export function useChatExtrasActions(args: {
     async (targetMessageId: string) => {
       const sid = activeSessionIdRef.current;
       if (!sid || isStreamingRef.current || branchSwitchRef.current) return;
+      const epoch = uploadEpochRef.current;
       branchSwitchRef.current = true;
+      setErrorMsg(null);
       followupAbortRef.current?.abort();
       setFollowups([]);
       try {
@@ -209,9 +211,10 @@ export function useChatExtrasActions(args: {
             activeBranchMessageId: targetMessageId,
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (
+          epoch === uploadEpochRef.current &&
           Array.isArray(data.messages) &&
           activeSessionIdRef.current === sid &&
           !isStreamingRef.current
@@ -219,13 +222,13 @@ export function useChatExtrasActions(args: {
           setMessages(data.messages);
           lastUserSelectionRef.current = null;
         }
-      } catch {
-        // ignore
+      } catch (error) {
+        if (epoch === uploadEpochRef.current) setErrorMsg(String(error));
       } finally {
-        branchSwitchRef.current = false;
+        if (epoch === uploadEpochRef.current) branchSwitchRef.current = false;
       }
     },
-    [activeSessionIdRef, branchSwitchRef, followupAbortRef, isStreamingRef, lastUserSelectionRef, setFollowups, setMessages]
+    [activeSessionIdRef, branchSwitchRef, uploadEpochRef, setErrorMsg, followupAbortRef, isStreamingRef, lastUserSelectionRef, setFollowups, setMessages]
   );
 
   const handleCaptureCurrentPage = useCallback(async () => {

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import { Command } from "lucide-react";
 import { SLASH_COMMANDS, type SlashCommandDef } from "../slash-commands";
 
-export function filterSlashCommands(query: string): SlashCommandDef[] {
+export function filterSlashCommands(query: string, commands = SLASH_COMMANDS): SlashCommandDef[] {
   const q = query.trim().toLowerCase();
-  return SLASH_COMMANDS.filter(
+  return commands.filter(
     (c) =>
       !q ||
       c.command.slice(1).includes(q) ||
@@ -16,7 +16,7 @@ export function filterSlashCommands(query: string): SlashCommandDef[] {
 }
 
 interface SlashCommandMenuProps {
-  query: string;
+  matches: SlashCommandDef[];
   locale: "vi" | "en";
   activeIndex?: number;
   onSelect: (cmd: SlashCommandDef) => void;
@@ -24,13 +24,12 @@ interface SlashCommandMenuProps {
 }
 
 export const SlashCommandMenu = React.memo(function SlashCommandMenu({
-  query,
+  matches,
   locale,
   activeIndex = 0,
   onSelect,
   onClose,
 }: SlashCommandMenuProps) {
-  const matches = useMemo(() => filterSlashCommands(query), [query]);
 
   if (matches.length === 0) return null;
 

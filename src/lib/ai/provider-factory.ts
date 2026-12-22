@@ -186,7 +186,7 @@ export function createLanguageModelFromConfig(
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
   const sdkApiKey = cleanBaseUrl
     ? apiKey || "not-required"
-    : process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL
+    : process.env.PAGEWISE_DATABASE_URL || process.env.PAGEWISE_PUBLIC === "1"
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
@@ -281,7 +281,7 @@ export function createEmbeddingModelFromConfig(
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
   const sdkApiKey = cleanBaseUrl
     ? apiKey || "not-required"
-    : process.env.PAGEWISE_DATABASE_URL || process.env.VERCEL
+    : process.env.PAGEWISE_DATABASE_URL || process.env.PAGEWISE_PUBLIC === "1"
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);

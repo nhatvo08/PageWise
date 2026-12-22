@@ -67,14 +67,69 @@ export function toFsrsCard(row: StoredFlashcardFsrs): Card {
   };
 }
 
+export interface FsrsRuntimeOptions {
+  requestRetention?: number;
+  maximumInterval?: number;
+  enableFuzz?: boolean;
+  enableShortTerm?: boolean;
+  customWeights?: string;
+}
+
+export function parseFsrsWeights(raw: string | undefined): number[] | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const cleaned = raw.trim().replace(/^\[|\]$/g, "");
+  const parts = cleaned
+    .split(/[\s,;]+/)
+    .map((s) => Number(s))
+    .filter((n) => Number.isFinite(n));
+  if (parts.length !== 17 && parts.length !== 19 && parts.length !== 21) {
+    return undefined;
+  }
+  return parts;
+}
+
+export function createConfiguredFsrsScheduler(
+  options?: FsrsRuntimeOptions,
+  forceDisableFuzz = false
+) {
+  const weights = parseFsrsWeights(options?.customWeights);
+  return fsrs({
+    enable_fuzz: forceDisableFuzz ? false : (options?.enableFuzz ?? true),
+    enable_short_term: options?.enableShortTerm ?? true,
+    ...(typeof options?.requestRetention === "number" &&
+    Number.isFinite(options.requestRetention)
+      ? {
+          request_retention: Math.min(
+            0.99,
+            Math.max(0.7, options.requestRetention)
+          ),
+        }
+      : {}),
+    ...(typeof options?.maximumInterval === "number" &&
+    Number.isFinite(options.maximumInterval)
+      ? {
+          maximum_interval: Math.min(
+            36500,
+            Math.max(30, Math.trunc(options.maximumInterval))
+          ),
+        }
+      : {}),
+    ...(weights ? { w: weights } : {}),
+  });
+}
+
 export function scheduleFlashcardReview(
   current: StoredFlashcardFsrs,
   ratingKey: FsrsRatingKey,
-  now = new Date()
+  now = new Date(),
+  options?: FsrsRuntimeOptions
 ): StoredFlashcardFsrs {
   const card = toFsrsCard(current);
   const grade = RATING_MAP[ratingKey];
-  const record = scheduler.repeat(card, now);
+  const activeScheduler = options
+    ? createConfiguredFsrsScheduler(options, false)
+    : scheduler;
+  const record = activeScheduler.repeat(card, now);
   const next = record[grade].card;
 
   return {
@@ -116,10 +171,14 @@ export function computeCardRetrievability(
 
 export function previewNextIntervals(
   current: StoredFlashcardFsrs,
-  now = new Date()
+  now = new Date(),
+  options?: FsrsRuntimeOptions
 ): Record<FsrsRatingKey, string> {
   const card = toFsrsCard(current);
-  const record = previewScheduler.repeat(card, now);
+  const activePreview = options
+    ? createConfiguredFsrsScheduler(options, true)
+    : previewScheduler;
+  const record = activePreview.repeat(card, now);
 
   const fmt = (due: Date) => {
     const diffMin = Math.max(

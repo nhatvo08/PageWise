@@ -14,7 +14,6 @@ const shared = globalThis as typeof globalThis & { pwScope?: AsyncLocalStorage<C
 export const workspaceScope = shared.pwScope ??= new AsyncLocalStorage<Context>();
 
 export function dataRoot() {
-  if (process.env.VERCEL) throw new Error("Local data storage unavailable on Vercel");
   return process.env.PAGEWISE_DATA_DIR?.trim() || path.join(process.cwd(), "data");
 }
 

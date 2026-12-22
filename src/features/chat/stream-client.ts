@@ -179,6 +179,27 @@ export function applyStreamEvent(
       acc.codeExecs = [...acc.codeExecs, ev.part];
       acc.timelineParts = [...acc.timelineParts, ev.part];
       break;
+    case "generated-file":
+      if (
+        acc.timelineParts.some(
+          (p) => p.type === "generated-file" && p.id === ev.part.id
+        )
+      ) {
+        break;
+      }
+      acc.timelineParts = [...acc.timelineParts, ev.part];
+      break;
+    case "task-plan": {
+      const idx = acc.timelineParts.findIndex((p) => p.type === "task-plan");
+      if (idx >= 0) {
+        const next = [...acc.timelineParts];
+        next[idx] = ev.part;
+        acc.timelineParts = next;
+      } else {
+        acc.timelineParts = [...acc.timelineParts, ev.part];
+      }
+      break;
+    }
     case "source":
       if (!acc.sources.some((s) => s.url === ev.source.url)) {
         acc.sources = [...acc.sources, ev.source];
@@ -198,6 +219,55 @@ export function applyStreamEvent(
     case "citations":
       acc.citations = ev.citations;
       break;
+    case "approval-required": {
+      const partId = ev.approval.id;
+      if (
+        !acc.timelineParts.some(
+          (p) => p.type === "approval-prompt" && p.id === partId
+        )
+      ) {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          {
+            type: "approval-prompt",
+            id: partId,
+            runId: ev.runId,
+            approval: ev.approval,
+            status: "pending",
+            stepIndex: ev.approval.stepIndex,
+          },
+        ];
+      }
+      break;
+    }
+    case "subagent-progress": {
+      const sub = ev.event;
+      const idx = acc.timelineParts.findIndex(
+        (p) => p.type === "subagent" && p.id === sub.subagentId
+      );
+      const nextPart = {
+        type: "subagent" as const,
+        id: sub.subagentId,
+        role: sub.role,
+        status: sub.status,
+        summary: sub.summary,
+        stepIndex: sub.stepIndex ?? acc.currentStepIndex,
+      };
+      if (idx >= 0) {
+        const next = [...acc.timelineParts];
+        next[idx] = nextPart;
+        acc.timelineParts = next;
+      } else {
+        acc.timelineParts = [...acc.timelineParts, nextPart];
+      }
+      break;
+    }
+    case "context-budget":
+      acc.meta = {
+        ...acc.meta,
+        contextBudget: ev.budget,
+      };
+      break;
     case "warning":
       if (!acc.warnings.includes(ev.message)) {
         acc.warnings = [...acc.warnings, ev.message];
@@ -207,33 +277,20 @@ export function applyStreamEvent(
         };
       }
       break;
-    case "usage":
-      acc.meta = {
-        ...acc.meta,
-        ...ev.meta,
-        warnings:
-          ev.meta.warnings && ev.meta.warnings.length > 0
-            ? ev.meta.warnings
-            : acc.warnings.length > 0
-              ? acc.warnings
-              : undefined,
-      };
-      break;
     case "error":
       acc.error = ev.message;
       break;
-    case "done":
+    case "usage":
+    case "done": {
+      if (ev.type === "done" && ev.messageId) acc.messageId = ev.messageId;
+      acc.warnings = [...new Set([...acc.warnings, ...(ev.meta.warnings ?? [])])];
       acc.meta = {
         ...acc.meta,
         ...ev.meta,
-        warnings:
-          ev.meta.warnings && ev.meta.warnings.length > 0
-            ? ev.meta.warnings
-            : acc.warnings.length > 0
-              ? acc.warnings
-              : undefined,
+        warnings: acc.warnings.length ? acc.warnings : undefined,
       };
       break;
+    }
   }
 }
 
@@ -263,32 +320,27 @@ export async function consumeChatEventStream(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const dispatch = (line: string) => {
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as ChatStreamEvent;
+    if (!event || typeof event.type !== "string") throw new SyntaxError("Invalid chat event");
+    onEvent(event);
+  };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nlIdx = buffer.indexOf("\n");
-    while (nlIdx !== -1) {
-      const line = buffer.slice(0, nlIdx).trim();
-      buffer = buffer.slice(nlIdx + 1);
-      if (line) {
-        try {
-          onEvent(JSON.parse(line) as ChatStreamEvent);
-        } catch {
-          // ignore non-JSON line
-        }
-      }
-      nlIdx = buffer.indexOf("\n");
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) dispatch(line);
     }
-  }
-
-  const tail = buffer.trim();
-  if (tail) {
-    try {
-      onEvent(JSON.parse(tail) as ChatStreamEvent);
-    } catch {
-      // ignore trailing fragment
-    }
+    dispatch(buffer + decoder.decode());
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
 }

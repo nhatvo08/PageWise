@@ -76,6 +76,12 @@ ${message}`,
 
 const RRF_K = 60;
 
+export interface RrfTuningOptions {
+  rrfK?: number;
+  ftsWeight?: number;
+  vectorWeight?: number;
+}
+
 /**
  * Merges ranked FTS and Vector retrieval lists using Reciprocal Rank Fusion (RRF),
  * guaranteeing that chunks matched by both lexical and semantic retrieval always
@@ -84,15 +90,29 @@ const RRF_K = 60;
 export function fuseWithRrf(
   ftsResults: RetrievedChunk[],
   vectorResults: RetrievedChunk[],
-  limit: number
+  limit: number,
+  tuning?: RrfTuningOptions
 ): RetrievedChunk[] {
+  const k =
+    typeof tuning?.rrfK === "number" && Number.isFinite(tuning.rrfK) && tuning.rrfK > 0
+      ? tuning.rrfK
+      : RRF_K;
+  const ftsW =
+    typeof tuning?.ftsWeight === "number" && Number.isFinite(tuning.ftsWeight) && tuning.ftsWeight > 0
+      ? tuning.ftsWeight
+      : 1;
+  const vecW =
+    typeof tuning?.vectorWeight === "number" && Number.isFinite(tuning.vectorWeight) && tuning.vectorWeight > 0
+      ? tuning.vectorWeight
+      : 1.15;
+
   const merged = new Map<
     number,
     { chunk: RetrievedChunk; rrfScore: number; hasFts: boolean; hasVec: boolean }
   >();
 
   ftsResults.forEach((item, rank) => {
-    const contribution = 1 / (RRF_K + rank + 1);
+    const contribution = ftsW / (k + rank + 1);
     merged.set(item.id, {
       chunk: { ...item },
       rrfScore: contribution,
@@ -102,7 +122,7 @@ export function fuseWithRrf(
   });
 
   vectorResults.forEach((item, rank) => {
-    const contribution = 1.15 / (RRF_K + rank + 1);
+    const contribution = vecW / (k + rank + 1);
     const existing = merged.get(item.id);
     if (existing) {
       existing.rrfScore += contribution;
@@ -118,7 +138,7 @@ export function fuseWithRrf(
   });
 
   // Normalize RRF scores into a readable 0..1 scale relative to top possible dual-rank-0 score
-  const maxPossible = 1 / (RRF_K + 1) + 1.15 / (RRF_K + 1);
+  const maxPossible = ftsW / (k + 1) + vecW / (k + 1);
 
   return Array.from(merged.values())
     .sort((a, b) => b.rrfScore - a.rrfScore)
@@ -139,6 +159,7 @@ export async function hybridRetrieve(
     maxWithNeighbors?: number;
     allowFallback?: boolean;
     enableRerank?: boolean;
+    tuning?: RrfTuningOptions;
     providerId?: string;
   }
 ): Promise<RetrievedChunk[]> {
@@ -151,7 +172,7 @@ export async function hybridRetrieve(
     query,
     Math.max(limit * 2, 12)
   );
-  let ranked = fuseWithRrf(ftsResults, vectorResults, candidatePoolSize);
+  let ranked = fuseWithRrf(ftsResults, vectorResults, candidatePoolSize, options?.tuning);
 
   if (ranked.length === 0) {
     if (options?.allowFallback === false) {
@@ -196,6 +217,7 @@ export async function hybridRetrieveAcrossDocs(
   limit = 8,
   options?: {
     enableRerank?: boolean;
+    tuning?: RrfTuningOptions;
     providerId?: string;
     maxPerDocument?: number;
   }
@@ -210,7 +232,7 @@ export async function hybridRetrieveAcrossDocs(
     query,
     poolSize
   );
-  const fused = fuseWithRrf(ftsResults, vectorResults, poolSize);
+  const fused = fuseWithRrf(ftsResults, vectorResults, poolSize, options?.tuning);
 
   if (fused.length === 0) {
     // Stratified fallback: take 1–2 representative chunks per document so Course AI always has context

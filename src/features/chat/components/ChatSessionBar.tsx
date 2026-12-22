@@ -392,7 +392,7 @@ export function ChatSessionBar({
             </Link>
           )}
 
-          {artifactCount > 0 && onOpenArtifacts && (
+          {onOpenArtifacts && (
             <button
               type="button"
               onClick={onOpenArtifacts}
@@ -409,7 +409,7 @@ export function ChatSessionBar({
               }
             >
               <PanelRightOpen className="h-3.5 w-3.5" />
-              <span>{artifactCount}</span>
+              <span>{artifactCount || "Artifacts"}</span>
             </button>
           )}
 

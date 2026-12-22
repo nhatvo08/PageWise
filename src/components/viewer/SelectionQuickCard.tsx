@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useCallback } from "react";
-import { RichMarkdown } from "@/components/shared/RichMarkdown";
+import Link from "next/link";
 import {
   X,
   Sparkles,
@@ -12,25 +12,39 @@ import {
   StickyNote,
   Copy,
   Check,
-  Loader2,
-  AlertCircle,
-  Plus,
+  Pin,
+  PinOff,
+  Minus,
+  Maximize2,
+  Settings,
+  GripHorizontal,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { NoteItem, TextSelectionInfo } from "./types";
+import {
+  QuickAiCardBody,
+  type GeneratedQuickCard,
+  type QuickAskTurn,
+} from "./QuickAiCardBody";
+import { useFloatingCardLayout } from "./useFloatingCardLayout";
+import { useQuickAiSettings } from "./useQuickAiSettings";
 
-export type QuickCardAction = "explain" | "summarize" | "translate" | "flashcard";
-
-interface GeneratedQuickCard {
-  front: string;
-  back: string;
-  cardType: "qa" | "cloze";
-}
+export type QuickCardAction =
+  | "explain"
+  | "summarize"
+  | "translate"
+  | "ask"
+  | "flashcard";
 
 interface SelectionQuickCardProps {
   documentId: string;
   selection: TextSelectionInfo | null;
   action: QuickCardAction | null;
+  pinned?: boolean;
+  cascadeIndex?: number;
+  zIndex?: number;
+  onFocus?: () => void;
+  onTogglePin?: () => void;
   onClose: () => void;
   onContinueInChat: (selection: TextSelectionInfo, prompt: string) => void;
   onSaveToNote?: (payload: {
@@ -46,12 +60,24 @@ export function SelectionQuickCard({
   documentId,
   selection,
   action,
+  pinned = false,
+  cascadeIndex = 0,
+  zIndex = 50,
+  onFocus,
+  onTogglePin,
   onClose,
   onContinueInChat,
   onSaveToNote,
   onFlashcardSaved,
 }: SelectionQuickCardProps) {
   const { t, locale } = useApp();
+  const quickSettings = useQuickAiSettings();
+  const { layout, startDrag, startResize } = useFloatingCardLayout({
+    anchorRect: selection?.rect ?? null,
+    cascadeIndex,
+  });
+
+  const [minimized, setMinimized] = useState(false);
   const [tabOverride, setTabOverride] = useState<{
     selection: TextSelectionInfo | null;
     action: QuickCardAction | null;
@@ -59,6 +85,8 @@ export function SelectionQuickCard({
   } | null>(null);
   const [content, setContent] = useState("");
   const [cards, setCards] = useState<GeneratedQuickCard[]>([]);
+  const [askHistory, setAskHistory] = useState<QuickAskTurn[]>([]);
+  const [askInput, setAskInput] = useState("");
   const [savedCardIndices, setSavedCardIndices] = useState<Set<number>>(
     new Set()
   );
@@ -71,8 +99,6 @@ export function SelectionQuickCard({
   const abortRef = useRef<AbortController | null>(null);
   const rafRef = useRef<number | null>(null);
 
-  // Derive active tab without mutating refs during render: manual tab selection
-  // applies only while the current (selection, action) pair remains active.
   const effectiveAction: QuickCardAction =
     tabOverride &&
     tabOverride.selection === selection &&
@@ -80,8 +106,44 @@ export function SelectionQuickCard({
       ? tabOverride.tab
       : action || "explain";
 
+  const streamResponse = useCallback(
+    async (
+      res: Response,
+      ctrl: AbortController,
+      onChunk: (fullText: string) => void
+    ) => {
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let acc = "";
+      const flush = () => {
+        rafRef.current = null;
+        if (abortRef.current === ctrl) onChunk(acc);
+      };
+      if (reader) {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          acc += decoder.decode(value, { stream: true });
+          if (rafRef.current === null) {
+            rafRef.current = requestAnimationFrame(flush);
+          }
+        }
+        const tail = decoder.decode();
+        if (tail) acc += tail;
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        flush();
+      }
+      return acc;
+    },
+    []
+  );
+
   const runQuickAction = useCallback(
     async (sel: TextSelectionInfo, act: QuickCardAction) => {
+      if (act === "ask") return;
       abortRef.current?.abort();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -112,44 +174,15 @@ export function SelectionQuickCard({
             locale,
           }),
         });
-
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.error || `HTTP ${res.status}`);
         }
-
         if (act === "flashcard") {
           const data = await res.json();
-          if (abortRef.current === ctrl) {
-            setCards(data.cards || []);
-          }
+          if (abortRef.current === ctrl) setCards(data.cards || []);
         } else {
-          const reader = res.body?.getReader();
-          const decoder = new TextDecoder();
-          let acc = "";
-          const flush = () => {
-            rafRef.current = null;
-            if (abortRef.current === ctrl) {
-              setContent(acc);
-            }
-          };
-          if (reader) {
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              acc += decoder.decode(value, { stream: true });
-              if (rafRef.current === null) {
-                rafRef.current = requestAnimationFrame(flush);
-              }
-            }
-            const tail = decoder.decode();
-            if (tail) acc += tail;
-            if (rafRef.current !== null) {
-              cancelAnimationFrame(rafRef.current);
-              rafRef.current = null;
-            }
-            flush();
-          }
+          await streamResponse(res, ctrl, (text) => setContent(text));
         }
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
@@ -159,17 +192,80 @@ export function SelectionQuickCard({
           );
         }
       } finally {
-        // Only clear loading spinner if this request is still the active one
-        if (abortRef.current === ctrl) {
-          setLoading(false);
-        }
+        if (abortRef.current === ctrl) setLoading(false);
       }
     },
-    [documentId, locale]
+    [documentId, locale, streamResponse]
   );
+
+  const handleSubmitAsk = useCallback(async () => {
+    if (!selection) return;
+    const question = askInput.trim();
+    if (!question || loading) return;
+
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    const priorHistory = askHistory;
+    setAskInput("");
+    setErrorMsg(null);
+    setLoading(true);
+    setAskHistory([
+      ...priorHistory,
+      { role: "user", content: question },
+      { role: "assistant", content: "" },
+    ]);
+
+    try {
+      const res = await fetch("/api/ai/quick", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          documentId,
+          action: "ask",
+          selectedText: selection.text,
+          question,
+          history: priorHistory,
+          unitIndex: selection.unitIndex,
+          unitLabel: selection.unitLabel,
+          locale,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `HTTP ${res.status}`);
+      }
+      await streamResponse(res, ctrl, (text) => {
+        setAskHistory((prev) => {
+          const next = [...prev];
+          if (next.length > 0 && next[next.length - 1].role === "assistant") {
+            next[next.length - 1] = { role: "assistant", content: text };
+          }
+          return next;
+        });
+      });
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      if (abortRef.current === ctrl) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Quick AI request failed"
+        );
+      }
+    } finally {
+      if (abortRef.current === ctrl) setLoading(false);
+    }
+  }, [askHistory, askInput, documentId, loading, locale, selection, streamResponse]);
+
+  useEffect(() => {
+    setAskHistory([]);
+    setAskInput("");
+  }, [selection]);
 
   useEffect(() => {
     if (!selection || !action) return;
+    if (effectiveAction === "ask") return;
     void runQuickAction(selection, effectiveAction);
     return () => {
       abortRef.current?.abort();
@@ -180,33 +276,17 @@ export function SelectionQuickCard({
     };
   }, [selection, action, effectiveAction, runQuickAction]);
 
-  // Attach Escape listener ONLY while the Quick Card is open
+  // Only bind Escape if user explicitly enabled closeOnEscape in Settings
   useEffect(() => {
-    if (!selection || !action) return;
+    if (!selection || !action || !quickSettings.closeOnEscape) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selection, action, onClose]);
+  }, [selection, action, onClose, quickSettings.closeOnEscape]);
 
   if (!selection || !action) return null;
-
-  const cardWidth = 420;
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-  const left = Math.max(
-    16,
-    Math.min(
-      selection.rect.left + selection.rect.width / 2 - cardWidth / 2,
-      vw - cardWidth - 16
-    )
-  );
-  const preferBelow = selection.rect.top + selection.rect.height + 12;
-  const top =
-    preferBelow + 320 > vh
-      ? Math.max(58, selection.rect.top - 340)
-      : Math.max(58, preferBelow);
 
   const handleSaveCard = async (card: GeneratedQuickCard, idx: number) => {
     setSavingCardIdx(idx);
@@ -239,15 +319,25 @@ export function SelectionQuickCard({
     }
   };
 
+  const activeTextForExport =
+    effectiveAction === "flashcard"
+      ? cards.map((c) => `Q: ${c.front}\nA: ${c.back}`).join("\n\n")
+      : effectiveAction === "ask"
+        ? askHistory
+            .map((m) => `${m.role === "user" ? "Q" : "A"}: ${m.content}`)
+            .join("\n\n")
+        : content;
+
   const handleSaveNote = async () => {
-    if (!onSaveToNote || !content.trim()) return;
+    if (!onSaveToNote || !activeTextForExport.trim()) return;
     const actionNames: Record<QuickCardAction, string> = {
       explain: locale === "vi" ? "Giải thích" : "Explanation",
       summarize: locale === "vi" ? "Tóm tắt" : "Summary",
       translate: locale === "vi" ? "Bản dịch" : "Translation",
+      ask: locale === "vi" ? "Hỏi AI" : "Ask AI",
       flashcard: "Flashcards",
     };
-    const md = `> ${selection.text.slice(0, 320)}${selection.text.length > 320 ? "..." : ""}\n\n${content}`;
+    const md = `> ${selection.text.slice(0, 400)}${selection.text.length > 400 ? "..." : ""}\n\n${activeTextForExport}`;
     const created = await onSaveToNote({
       title: `${actionNames[effectiveAction]} · ${selection.unitLabel}`,
       content: md,
@@ -261,12 +351,8 @@ export function SelectionQuickCard({
   };
 
   const handleCopy = () => {
-    const text =
-      effectiveAction === "flashcard"
-        ? cards.map((c) => `Q: ${c.front}\nA: ${c.back}`).join("\n\n")
-        : content;
-    if (!text) return;
-    navigator.clipboard?.writeText(text).catch(() => {});
+    if (!activeTextForExport) return;
+    navigator.clipboard?.writeText(activeTextForExport).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -279,32 +365,101 @@ export function SelectionQuickCard({
     { key: "explain", label: t("actionExplain"), icon: Sparkles },
     { key: "summarize", label: t("actionSummarize"), icon: FileText },
     { key: "translate", label: t("actionTranslate"), icon: Languages },
+    { key: "ask", label: t("actionAskAi"), icon: MessageSquare },
     { key: "flashcard", label: t("quickCardAiFlashcard"), icon: Layers },
   ];
+
+  const cardBg = `color-mix(in srgb, var(--bg-elevated) ${quickSettings.bgOpacity}%, transparent)`;
+
+  if (minimized) {
+    return (
+      <div
+        data-selection-popover="true"
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          onFocus?.();
+        }}
+        onPointerDown={startDrag}
+        className="fixed flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-lg cursor-grab active:cursor-grabbing select-none"
+        style={{
+          top: `${layout.y}px`,
+          left: `${layout.x}px`,
+          zIndex,
+          backgroundColor: cardBg,
+          borderColor: pinned ? "var(--accent)" : "var(--border-strong)",
+          backdropFilter: quickSettings.bgBlur ? "blur(12px)" : undefined,
+        }}
+      >
+        <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+        <span className="max-w-[160px] truncate text-xs font-medium">
+          {selection.unitLabel} · “{selection.text.slice(0, 28)}”
+        </span>
+        {onTogglePin && (
+          <button
+            type="button"
+            onClick={onTogglePin}
+            className="rounded p-0.5 cursor-pointer hover:opacity-75"
+            style={{ color: pinned ? "var(--accent)" : "var(--text-muted)" }}
+            title={pinned ? (locale === "vi" ? "Bỏ ghim" : "Unpin") : (locale === "vi" ? "Ghim" : "Pin")}
+          >
+            {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          className="rounded p-0.5 cursor-pointer hover:opacity-75"
+          style={{ color: "var(--text-secondary)" }}
+          title={locale === "vi" ? "Mở rộng" : "Expand"}
+        >
+          <Maximize2 className="h-3 w-3" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded p-0.5 cursor-pointer hover:opacity-75"
+          style={{ color: "var(--text-muted)" }}
+          title={locale === "vi" ? "Đóng" : "Close"}
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       data-selection-popover="true"
-      onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-50 flex flex-col rounded-2xl border shadow-2xl overflow-hidden"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        onFocus?.();
+      }}
+      className="fixed flex flex-col rounded-2xl border shadow-2xl overflow-hidden"
       style={{
-        top: `${top}px`,
-        left: `${left}px`,
-        width: `min(${cardWidth}px, calc(100vw - 32px))`,
-        maxHeight: "min(440px, calc(100vh - 96px))",
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-strong)",
+        top: `${layout.y}px`,
+        left: `${layout.x}px`,
+        width: `${layout.width}px`,
+        height: `${layout.height}px`,
+        zIndex,
+        backgroundColor: cardBg,
+        borderColor: pinned ? "var(--accent)" : "var(--border-strong)",
+        backdropFilter: quickSettings.bgBlur ? "blur(12px)" : undefined,
       }}
     >
-      {/* Header tabs */}
+      {/* Draggable Header */}
       <div
-        className="flex items-center justify-between gap-1 border-b px-2.5 py-1.5 shrink-0"
+        onPointerDown={startDrag}
+        className="flex items-center justify-between gap-1 border-b px-2 py-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none"
         style={{
           backgroundColor: "var(--bg-secondary)",
           borderColor: "var(--border-subtle)",
         }}
       >
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+          <GripHorizontal
+            className="h-3.5 w-3.5 shrink-0 opacity-50"
+            style={{ color: "var(--text-muted)" }}
+          />
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = effectiveAction === tab.key;
@@ -327,14 +482,63 @@ export function SelectionQuickCard({
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md p-1 cursor-pointer hover:opacity-75 shrink-0"
-          style={{ color: "var(--text-muted)" }}
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={onTogglePin}
+              className="rounded-md p-1 cursor-pointer hover:opacity-75"
+              style={{
+                color: pinned ? "var(--accent)" : "var(--text-muted)",
+                backgroundColor: pinned ? "var(--accent-soft)" : "transparent",
+              }}
+              title={
+                pinned
+                  ? locale === "vi"
+                    ? "Bỏ ghim thẻ"
+                    : "Unpin card"
+                  : locale === "vi"
+                    ? "Ghim thẻ (bôi đen mới sẽ mở thẻ khác)"
+                    : "Pin card (new selection opens another card)"
+              }
+            >
+              {pinned ? (
+                <PinOff className="h-3.5 w-3.5" />
+              ) : (
+                <Pin className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+          <Link
+            href="/settings?tab=quick-ai"
+            className="rounded-md p-1 hover:opacity-75"
+            style={{ color: "var(--text-muted)" }}
+            title={
+              locale === "vi" ? "Cài đặt AI Bôi đen" : "Quick AI Settings"
+            }
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMinimized(true)}
+            className="rounded-md p-1 cursor-pointer hover:opacity-75"
+            style={{ color: "var(--text-muted)" }}
+            title={locale === "vi" ? "Thu gọn" : "Minimize"}
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 cursor-pointer hover:opacity-75"
+            style={{ color: "var(--text-muted)" }}
+            title={locale === "vi" ? "Đóng" : "Close"}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Selected quote preview */}
@@ -350,117 +554,25 @@ export function SelectionQuickCard({
         <span className="not-italic font-medium">{selection.unitLabel}</span>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-3 text-[13px] leading-relaxed">
-        {errorMsg ? (
-          <div
-            className="flex items-start gap-2 rounded-lg p-2.5 text-xs"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
-          >
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-          </div>
-        ) : effectiveAction === "flashcard" ? (
-          loading ? (
-            <div
-              className="flex items-center justify-center gap-2 py-8 text-xs"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <Loader2
-                className="h-4 w-4 animate-spin"
-                style={{ color: "var(--accent)" }}
-              />
-              <span>{t("quickCardGenerating")}</span>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {cards.map((card, idx) => {
-                const isSaved = savedCardIndices.has(idx);
-                return (
-                  <div
-                    key={idx}
-                    className="rounded-xl border p-2.5 space-y-1.5"
-                    style={{
-                      backgroundColor: "var(--bg-primary)",
-                      borderColor: isSaved
-                        ? "var(--accent)"
-                        : "var(--border-subtle)",
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {card.cardType === "cloze" ? "Cloze" : "Q&A"}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={isSaved || savingCardIdx === idx}
-                        onClick={() => handleSaveCard(card, idx)}
-                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer disabled:opacity-70"
-                        style={{
-                          backgroundColor: isSaved
-                            ? "var(--accent-soft)"
-                            : "var(--accent)",
-                          color: isSaved
-                            ? "var(--accent)"
-                            : "var(--accent-foreground)",
-                        }}
-                      >
-                        {savingCardIdx === idx ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : isSaved ? (
-                          <Check className="h-3 w-3" />
-                        ) : (
-                          <Plus className="h-3 w-3" />
-                        )}
-                        <span>{isSaved ? t("saved") : t("save")}</span>
-                      </button>
-                    </div>
-                    <div className="text-xs font-semibold">
-                      <RichMarkdown content={card.front} enableRichBlocks={false} bare />
-                    </div>
-                    <div
-                      className="text-xs"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      <RichMarkdown content={card.back} enableRichBlocks={false} bare />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          <div className="reader-prose text-[13px] leading-relaxed">
-            {content ? (
-              <RichMarkdown content={content} enableRichBlocks={false} bare />
-            ) : loading ? (
-              <div
-                className="flex items-center gap-2 py-6 text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <Loader2
-                  className="h-4 w-4 animate-spin"
-                  style={{ color: "var(--accent)" }}
-                />
-                <span>{t("quickCardGenerating")}</span>
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
+      <QuickAiCardBody
+        effectiveAction={effectiveAction}
+        content={content}
+        cards={cards}
+        savedCardIndices={savedCardIndices}
+        savingCardIdx={savingCardIdx}
+        askHistory={askHistory}
+        askInput={askInput}
+        loading={loading}
+        errorMsg={errorMsg}
+        fontSize={quickSettings.fontSize}
+        onSaveCard={handleSaveCard}
+        onAskInputChange={setAskInput}
+        onSubmitAsk={() => void handleSubmitAsk()}
+      />
 
       {/* Footer Actions */}
       <div
-        className="flex flex-wrap items-center justify-between gap-1.5 border-t px-3 py-2 shrink-0"
+        className="relative flex flex-wrap items-center justify-between gap-1.5 border-t px-3 py-2 shrink-0"
         style={{
           backgroundColor: "var(--bg-secondary)",
           borderColor: "var(--border-subtle)",
@@ -470,7 +582,7 @@ export function SelectionQuickCard({
           <button
             type="button"
             onClick={handleCopy}
-            disabled={!content && cards.length === 0}
+            disabled={!activeTextForExport}
             className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-45"
             style={{
               backgroundColor: "var(--bg-elevated)",
@@ -486,7 +598,7 @@ export function SelectionQuickCard({
             <span>{copied ? t("copied") : "Copy"}</span>
           </button>
 
-          {onSaveToNote && effectiveAction !== "flashcard" && content && (
+          {onSaveToNote && effectiveAction !== "flashcard" && activeTextForExport && (
             <button
               type="button"
               onClick={handleSaveNote}
@@ -514,10 +626,11 @@ export function SelectionQuickCard({
         <button
           type="button"
           onClick={() => {
-            const excerptContext = content.trim()
+            const excerpt = activeTextForExport.trim();
+            const excerptContext = excerpt
               ? locale === "vi"
-                ? `\n\n(Mình vừa xem nhanh phần tóm lược/giải thích:\n${content.slice(0, 600)})`
-                : `\n\n(I just read this quick explanation:\n${content.slice(0, 600)})`
+                ? `\n\n(Mình vừa xem nhanh phần phân tích:\n${excerpt.slice(0, 1200)})`
+                : `\n\n(I just read this quick analysis:\n${excerpt.slice(0, 1200)})`
               : "";
             const prompt =
               locale === "vi"
@@ -526,7 +639,7 @@ export function SelectionQuickCard({
             onContinueInChat(selection, prompt);
             onClose();
           }}
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-90"
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-90 mr-3"
           style={{
             backgroundColor: "var(--accent)",
             color: "var(--accent-foreground)",
@@ -535,6 +648,27 @@ export function SelectionQuickCard({
           <MessageSquare className="h-3 w-3" />
           <span>{t("continueInChat")}</span>
         </button>
+
+        {/* Bottom-right resize handle */}
+        <div
+          onPointerDown={startResize}
+          className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
+          title={locale === "vi" ? "Kéo để đổi kích thước" : "Drag to resize"}
+          aria-label="Resize quick card"
+        >
+          <svg
+            viewBox="0 0 12 12"
+            className="h-3 w-3 ml-0.5 mt-0.5 opacity-45"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <path
+              d="M11 1L1 11M11 5L5 11M11 9L9 11"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
       </div>
     </div>
   );

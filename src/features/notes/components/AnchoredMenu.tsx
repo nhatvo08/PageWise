@@ -151,7 +151,7 @@ export function AnchoredMenu({
     <div
       ref={menuRef}
       role="menu"
-      className={`fixed z-[70] overflow-y-auto rounded-xl border p-1.5 shadow-xl space-y-0.5 ${className}`}
+      className={`fixed z-[var(--z-popover,60)] overflow-y-auto rounded-xl border p-1.5 shadow-xl space-y-0.5 ${className}`}
       style={{
         top: `${coords.top}px`,
         left: `${coords.left}px`,

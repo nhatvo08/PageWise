@@ -1,0 +1,32 @@
+.paper {
+  background: white;
+  color: #202a3b;
+  font: 11pt/1.55 Arial, sans-serif;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+  min-height: 280px;
+  cursor: text;
+}
+.paper :global(.tiptap) {outline: none; min-height: inherit;}
+.paper p {margin: 0 0 .6em;}
+.paper h1,.paper h2,.paper h3,.paper h4 {font-weight: 700; line-height: 1.18; margin: 1em 0 .5em; letter-spacing: -.02em;}
+.paper h1 {font-size: 26pt; color: #173f70;}
+.paper h2 {font-size: 18pt; color: #225487;}
+.paper h3 {font-size: 14pt;}
+.paper :global(.tiptap) > :first-child {margin-top: 0;}
+.paper ol,.paper ul {padding-left: 1.65em; margin-bottom: 1em;}
+.paper ol {list-style: decimal;}
+.paper ul {list-style: disc;}
+.paper li p {margin: 0;}
+.paper a {color: #1d60b1; text-decoration: underline;}
+.paper blockquote {border-left: 3px solid #4878ba; padding: .2em 1em; color: #4a5770;}
+.paper pre {background: #eef2f6; padding: 1em; white-space: pre-wrap;}
+.paper hr {border-color: #b2bbca; margin: 1em 0;}
+.paper table {width: 100%; border-collapse: collapse; table-layout: fixed; margin: 1em 0;}
+.paper th,.paper td {border: 1px solid #b2bbca; padding: 6px 9px; position: relative; vertical-align: top;}
+.paper th {background: #e7effb; text-align: left;}
+.paper td p,.paper th p {margin: 0;}
+.paper :global(.selectedCell)::after {content: ""; position: absolute; inset: 0; background: #4385ec33; pointer-events: none;}
+.paper :global(.column-resize-handle) {position: absolute; top: 0; bottom: 0; right: -2px; width: 4px; background: #458be6;}
+.paper :global(.tableWrapper) {overflow: auto;}
+.paper :global(.resize-cursor) {cursor: col-resize;}

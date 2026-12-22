@@ -213,6 +213,16 @@ function formatSandboxValue(value: unknown): string {
   }
 }
 
+export interface SandboxWorkspaceBridge {
+  list: () => string[];
+  readText: (filePath: string) => string;
+  writeOutput: (fileName: string, content: string) => {
+    fileName: string;
+    url: string;
+    size: number;
+  };
+}
+
 export interface SandboxedExecutionResult {
   ok: boolean;
   language: "javascript";
@@ -229,8 +239,12 @@ export interface SandboxedExecutionResult {
  */
 export function executeSandboxedJavaScript(
   code: string,
-  timeoutMs = DEFAULT_SANDBOX_TIMEOUT_MS
+  timeoutMs = DEFAULT_SANDBOX_TIMEOUT_MS,
+  workspaceBridge?: SandboxWorkspaceBridge
 ): SandboxedExecutionResult {
+  if (process.env.PAGEWISE_PUBLIC === "1") {
+    return { ok: false, language: "javascript", code, stdout: "", stderr: "", error: "Server-side JavaScript is disabled on public installations." };
+  }
   const stdoutLines: string[] = [];
   const stderrLines: string[] = [];
   let stdoutChars = 0;
@@ -287,6 +301,43 @@ export function executeSandboxedJavaScript(
     ["out", "err"],
     { parsingContext: context }
   )(appendOut, appendErr);
+
+  if (workspaceBridge) {
+    sandbox.workspace = vm.compileFunction(
+      `const list = () => JSON.parse(hostListJson());
+       const readText = (p) => String(hostReadText(String(p)));
+       const readJson = (p) => JSON.parse(readText(p));
+       const readCsv = (p, sep = ",") => {
+         const raw = readText(p);
+         const rows = [];
+         let row = [], cell = "", inQ = false;
+         for (let i = 0; i < raw.length; i++) {
+           const ch = raw[i];
+           if (inQ) {
+             if (ch === '"') {
+               if (raw[i + 1] === '"') { cell += '"'; i++; }
+               else inQ = false;
+             } else cell += ch;
+           } else if (ch === '"') inQ = true;
+           else if (ch === sep) { row.push(cell); cell = ""; }
+           else if (ch === "\\r") { if (raw[i + 1] === "\\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+           else if (ch === "\\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+           else cell += ch;
+         }
+         if (cell.length > 0 || row.length > 0) { row.push(cell); rows.push(row); }
+         return rows;
+       };
+       const writeOutput = (name, content) => JSON.parse(hostWriteOutputJson(String(name), String(content)));
+       return Object.freeze({ list, readText, readJson, readCsv, writeOutput });`,
+      ["hostListJson", "hostReadText", "hostWriteOutputJson"],
+      { parsingContext: context }
+    )(
+      () => JSON.stringify(workspaceBridge.list()),
+      (p: string) => workspaceBridge.readText(p),
+      (name: string, content: string) =>
+        JSON.stringify(workspaceBridge.writeOutput(name, content))
+    );
+  }
 
   const timeout = Math.max(100, Math.min(10_000, timeoutMs));
   const deadline = Date.now() + timeout;

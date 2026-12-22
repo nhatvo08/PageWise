@@ -9,11 +9,13 @@ import {
   Database,
   Loader2,
   Palette,
+  Puzzle,
   Search,
   Settings2,
   Shield,
   Slash,
   Sliders,
+  Sparkles,
   Wrench,
   X,
 } from "lucide-react";
@@ -22,12 +24,15 @@ import type {
   ProviderRow,
   SaveIndicatorState,
 } from "@/features/settings";
+import { ChatPluginsPanel } from "@/features/chat";
+import { translations } from "@/lib/i18n/translations";
 import type { ChatAssistantItem, ChatProjectItem } from "../../types";
 import { ChatSettingsAppearanceTab } from "./ChatSettingsAppearanceTab";
 import { ChatSettingsDataTab } from "./ChatSettingsDataTab";
 import { ChatSettingsGeneralTab } from "./ChatSettingsGeneralTab";
 import { ChatSettingsModelsTab } from "./ChatSettingsModelsTab";
 import { ChatSettingsRulesTab } from "./ChatSettingsRulesTab";
+import { ChatSettingsSkillsTab } from "./ChatSettingsSkillsTab";
 import { ChatSettingsToolsTab } from "./ChatSettingsToolsTab";
 import { ChatSettingsWorkflowsTab } from "./ChatSettingsWorkflowsTab";
 
@@ -37,6 +42,8 @@ export type ChatSettingsTabId =
   | "models"
   | "tools"
   | "rules"
+  | "skills"
+  | "plugins"
   | "workflows"
   | "data";
 
@@ -71,6 +78,7 @@ interface ChatSettingsModalProps {
   onBulkDeleteSessions: (
     scope: "unpinned" | "all"
   ) => Promise<{ deletedCount: number }>;
+  onSkillsChanged?: () => void;
 }
 
 interface TabDef {
@@ -130,6 +138,24 @@ const TABS: TabDef[] = [
     icon: <Shield className="h-4 w-4" />,
   },
   {
+    id: "plugins",
+    labelVi: translations.vi.pluginTitle,
+    labelEn: translations.en.pluginTitle,
+    descVi: translations.vi.pluginSub,
+    descEn: translations.en.pluginSub,
+    keywords: "plugins extensions mcp json commands skills tools tien ich mo rong",
+    icon: <Puzzle className="h-4 w-4" />,
+  },
+  {
+    id: "skills",
+    labelVi: "Kỹ năng AI (Skills)",
+    labelEn: "AI Skills",
+    descVi: "Tạo, chỉnh sửa toàn bộ Skills (kể cả Built-in), gắn tài liệu tham chiếu & Import/Export SKILL.md / ZIP.",
+    descEn: "Create, customize all Skills (including built-in), manage references, and Import/Export SKILL.md / ZIP.",
+    keywords: "skills skill.md progressive disclosure template ky nang chuyen mon import export",
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
     id: "workflows",
     labelVi: "Lệnh nhanh (/)",
     labelEn: "Workflows (/)",
@@ -175,6 +201,7 @@ export function ChatSettingsModal({
   onDeleteProject,
   onExportAllChats,
   onBulkDeleteSessions,
+  onSkillsChanged,
 }: ChatSettingsModalProps) {
   const isVi = locale === "vi";
   const [activeTab, setActiveTab] = useState<ChatSettingsTabId>(initialTab);
@@ -314,12 +341,26 @@ export function ChatSettingsModal({
             style={{ borderColor: "var(--border-subtle)" }}
           >
             <Link
-              href="/settings"
+              href={
+                activeTab === "skills" || activeTab === "data"
+                  ? `/settings?tab=chat-${activeTab}`
+                  : activeTab === "appearance"
+                  ? "/settings?tab=chat-appearance"
+                  : activeTab === "tools" || activeTab === "plugins"
+                    ? "/settings?tab=chat-tools"
+                    : activeTab === "rules"
+                      ? "/settings?tab=chat-rules"
+                      : activeTab === "workflows"
+                        ? "/settings?tab=chat-workflows"
+                        : activeTab === "models"
+                          ? "/settings?tab=ai"
+                          : "/settings?tab=chat-general"
+              }
               onClick={onClose}
               className="flex items-center justify-between rounded-xl px-3 py-2 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-elevated)]"
               style={{ color: "var(--text-muted)" }}
             >
-              <span>{isVi ? "Cài đặt hệ thống" : "System Settings"}</span>
+              <span>{isVi ? "Mở trong Settings Hub" : "Open in Settings Hub"}</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -435,6 +476,15 @@ export function ChatSettingsModal({
                 onCreateProject={onCreateProject}
                 onEditProject={onEditProject}
                 onDeleteProject={onDeleteProject}
+              />
+            )}
+
+            {activeTab === "plugins" && <ChatPluginsPanel locale={locale} />}
+
+            {activeTab === "skills" && (
+              <ChatSettingsSkillsTab
+                locale={locale}
+                onSkillsChanged={onSkillsChanged}
               />
             )}
 

@@ -1,8 +1,3 @@
-import type {
-  ChatMessageItem,
-  ChatMessagePart,
-  ChatStreamEvent,
-} from "@/features/chat";
 import type { AppSettingsValues } from "@/features/settings";
 import type { StandaloneRuntimeOptions } from "../types";
 
@@ -29,9 +24,10 @@ export function defaultRuntimeOptionsFrom(
 
 export function persistActiveSessionLocation(
   sessionId: string | null,
-  syncUrl = true
+  syncLocation = true
 ): void {
   if (typeof window === "undefined") return;
+  if (!syncLocation) return;
   try {
     if (sessionId) {
       window.localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionId);
@@ -41,7 +37,6 @@ export function persistActiveSessionLocation(
   } catch {
     // ignore storage quota / privacy mode errors
   }
-  if (!syncUrl) return;
   try {
     const url = new URL(window.location.href);
     if (sessionId) {
@@ -64,110 +59,6 @@ export function readStoredActiveSessionId(): string | null {
   } catch {
     return null;
   }
-}
-
-export function applyStreamEventToMessage(
-  msg: ChatMessageItem,
-  ev: ChatStreamEvent
-): ChatMessageItem {
-  if (ev.type === "text-delta") {
-    return { ...msg, content: msg.content + ev.text };
-  }
-  if (ev.type === "reasoning-delta") {
-    const parts = [...(msg.parts ?? [])];
-    const last = parts[parts.length - 1];
-    if (last && last.type === "reasoning") {
-      parts[parts.length - 1] = { ...last, text: last.text + ev.text };
-    } else {
-      parts.push({ type: "reasoning", text: ev.text });
-    }
-    return { ...msg, parts };
-  }
-  if (ev.type === "tool-call") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "tool-invocation" && p.id === ev.id
-      )
-    ) {
-      return msg;
-    }
-    const parts: ChatMessagePart[] = [
-      ...(msg.parts ?? []),
-      {
-        type: "tool-invocation",
-        id: ev.id,
-        toolName: ev.toolName,
-        label: ev.label,
-        args: ev.args,
-        status: "running",
-      },
-    ];
-    return { ...msg, parts };
-  }
-  if (ev.type === "tool-result") {
-    const parts = (msg.parts ?? []).map((p) =>
-      p.type === "tool-invocation" && p.id === ev.id
-        ? {
-            ...p,
-            summary: ev.summary,
-            status: ev.status,
-            durationMs: ev.durationMs,
-          }
-        : p
-    );
-    return { ...msg, parts };
-  }
-  if (ev.type === "code-exec") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "code-execution" && p.id === ev.part.id
-      )
-    ) {
-      return msg;
-    }
-    return { ...msg, parts: [...(msg.parts ?? []), ev.part] };
-  }
-  if (ev.type === "source") {
-    const parts = [...(msg.parts ?? [])];
-    const existingIdx = parts.findIndex((p) => p.type === "sources");
-    if (existingIdx >= 0 && parts[existingIdx].type === "sources") {
-      const existing = parts[existingIdx];
-      if (!existing.sources.some((s) => s.url === ev.source.url)) {
-        parts[existingIdx] = {
-          ...existing,
-          sources: [...existing.sources, ev.source],
-        };
-      }
-    } else {
-      parts.push({ type: "sources", sources: [ev.source] });
-    }
-    return { ...msg, parts };
-  }
-  if (ev.type === "action-card") {
-    if (
-      (msg.parts ?? []).some(
-        (p) => p.type === "action-card" && p.id === ev.part.id
-      )
-    ) {
-      return msg;
-    }
-    return { ...msg, parts: [...(msg.parts ?? []), ev.part] };
-  }
-  if (ev.type === "usage" || ev.type === "done") {
-    return { ...msg, meta: { ...(msg.meta ?? {}), ...ev.meta } };
-  }
-  if (ev.type === "meta") {
-    return {
-      ...msg,
-      id: ev.messageId || msg.id,
-      meta: {
-        ...(msg.meta ?? {}),
-        model: ev.model,
-        providerName: ev.providerName,
-      },
-    };
-  }
-  return msg;
 }
 
 export function downloadTextBlob(

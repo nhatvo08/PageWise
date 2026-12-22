@@ -58,7 +58,7 @@ export const updateStandaloneSessionSchema = z
 
 export const standaloneStreamRequestSchema = z.object({
   sessionId: z.string().min(1),
-  message: z.string().min(1).max(64_000),
+  message: z.string().trim().min(1).max(64_000),
   providerId: z.string().max(120).optional(),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
   runtimeOptions: standaloneRuntimeOptionsSchema.optional(),
@@ -72,11 +72,15 @@ export const standaloneStreamRequestSchema = z.object({
   compareGroupId: z.string().min(1).max(120).optional(),
   compareSlot: z.enum(["A", "B"]).optional(),
   existingUserMessageId: z.string().min(1).max(120).optional(),
-});
+}).refine((input) => {
+  const compare = [input.compareGroupId, input.compareSlot, input.existingUserMessageId];
+  if (compare.some(Boolean)) return compare.every(Boolean) && !input.editMessageId && !input.regenerate;
+  return !(input.editMessageId && input.regenerate);
+}, { message: "Invalid combination of comparison, edit or regeneration fields" });
 
 export const prepareCompareTurnSchema = z.object({
   sessionId: z.string().min(1),
-  message: z.string().min(1).max(64_000),
+  message: z.string().trim().min(1).max(64_000),
   attachments: z.array(standaloneAttachmentSchema).max(6).optional(),
   imageDataUrl: z.string().min(32).max(6_000_000).optional(),
   locale: z.enum(["vi", "en"]).optional().default("vi"),

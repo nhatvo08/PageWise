@@ -56,6 +56,10 @@ export {
   type VersionedArtifact,
 } from "./components/ArtifactDrawer";
 export { CodeExecutionBlock } from "./components/CodeExecutionBlock";
+export { GeneratedFileCard } from "./components/GeneratedFileCard";
+export { TaskPlanCard } from "./components/TaskPlanCard";
+export { consumeChatReply, type ChatReplySnapshot } from "./stream-reply";
+export { hasTimelineParts } from "./message-parts";
 export { WebSourcesBar } from "./components/WebSourcesBar";
 export { ChatActionCard } from "./components/ChatActionCard";
 export {
@@ -84,3 +88,31 @@ export {
   matchSlashCommand,
   type SlashCommandDef,
 } from "./slash-commands";
+export type {
+  ChatWorkspaceFileItem,
+  ChatGeneratedFilePart,
+  ChatTaskPlanPart,
+  ChatTaskPlanStep,
+  WorkspaceFileKind,
+  WorkspaceFileMetadata,
+} from "./types";
+export {
+  useWorkspaceFiles,
+  extractDroppedWorkspaceEntries,
+  fileListToWorkspaceEntries,
+  type UploadableWorkspaceEntry,
+} from "./hooks/useWorkspaceFiles";
+export {
+  WorkspaceFilesBar,
+  WorkspaceFilesDrawer,
+} from "./components/WorkspaceFilesBar";
+export type {
+  ChatSkillItem,
+  ChatSkillReference,
+  ChatSkillToolPresets,
+} from "./skills-presets";
+export type { ChatMcpServerDTO, McpTransportType } from "./mcp-service";
+export { ChatPluginsPanel } from "./components/ChatPluginsPanel";
+export { usePluginCommands } from "./hooks/usePluginCommands";
+export { buildPluginCommands, type PluginSlashCommand } from "./plugins/commands";
+export { chatPluginManifest, type ChatPluginManifest } from "./plugins/manifest";

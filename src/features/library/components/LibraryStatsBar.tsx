@@ -18,118 +18,73 @@ export function LibraryStatsBar({ stats }: { stats: LibraryStats }) {
   );
 
   return (
-    <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-      <div
-        className="rounded-xl border p-4 space-y-2"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="flex items-center justify-between text-xs"
-          style={{ color: "var(--text-secondary)" }}
-        >
+    <section className="grid grid-cols-2 lg:grid-cols-4 rounded-xl border border-border-subtle bg-bg-elevated divide-y lg:divide-y-0 lg:divide-x divide-border-subtle">
+      <div className="p-4 space-y-2">
+        <div className="flex items-center justify-between text-xs text-text-secondary">
           <span>{t("todayStudy")}</span>
-          <Clock className="h-4 w-4" style={{ color: "var(--accent)" }} />
+          <Clock className="h-3.5 w-3.5 text-text-muted" />
         </div>
-        <div className="flex items-baseline gap-2">
-          <span className="text-xl font-bold">
+        <div className="flex items-baseline gap-2 tabular-nums">
+          <span className="text-xl font-semibold text-text-primary">
             {formatDuration(stats.todaySeconds, locale)}
           </span>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <span className="text-[11px] text-text-muted">
             / {stats.dailyGoalMinutes} {t("minutes")}
           </span>
         </div>
-        <div
-          className="h-1.5 w-full rounded-full overflow-hidden"
-          style={{ backgroundColor: "var(--bg-secondary)" }}
-        >
+        <div className="h-1 w-full rounded-full bg-bg-secondary overflow-hidden">
           <div
-            className="h-full rounded-full transition-all"
-            style={{
-              width: `${goalPct}%`,
-              backgroundColor: "var(--accent)",
-            }}
+            className="h-full rounded-full bg-accent transition-all"
+            style={{ width: `${goalPct}%` }}
           />
         </div>
       </div>
 
-      <div
-        className="rounded-xl border p-4 space-y-1.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="flex items-center justify-between text-xs"
-          style={{ color: "var(--text-secondary)" }}
-        >
+      <div className="p-4 space-y-1.5">
+        <div className="flex items-center justify-between text-xs text-text-secondary">
           <span>{t("streak")}</span>
-          <Flame className="h-4 w-4 text-amber-500" />
+          <Flame className="h-3.5 w-3.5 text-amber-400" />
         </div>
-        <div className="text-xl font-bold">
+        <div className="text-xl font-semibold tabular-nums text-text-primary">
           {stats.streakDays}{" "}
-          <span
-            className="text-xs font-normal"
-            style={{ color: "var(--text-muted)" }}
-          >
+          <span className="text-[11px] font-normal text-text-muted">
             {t("days")}
           </span>
         </div>
-        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+        <p className="text-[11px] text-text-muted">
           {stats.totalHighlights} highlights
         </p>
       </div>
 
       <Link
         href="/flashcards"
-        className="rounded-xl border p-4 space-y-1.5 transition-colors hover:opacity-90"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor:
-            stats.dueFlashcards > 0 ? "var(--accent)" : "var(--border-subtle)",
-        }}
+        className="p-4 space-y-1.5 transition-colors hover:bg-bg-hover/40"
       >
-        <div
-          className="flex items-center justify-between text-xs"
-          style={{ color: "var(--text-secondary)" }}
-        >
+        <div className="flex items-center justify-between text-xs text-text-secondary">
           <span>{t("dueCards")}</span>
-          <Layers className="h-4 w-4" style={{ color: "var(--accent)" }} />
+          <Layers className="h-3.5 w-3.5 text-accent" />
         </div>
-        <div className="text-xl font-bold">
+        <div className="text-xl font-semibold tabular-nums text-text-primary">
           {stats.dueFlashcards}{" "}
-          <span
-            className="text-xs font-normal"
-            style={{ color: "var(--text-muted)" }}
-          >
+          <span className="text-[11px] font-normal text-text-muted">
             / {stats.totalFlashcards} {t("cardsCount")}
           </span>
         </div>
-        <p className="text-[11px]" style={{ color: "var(--accent)" }}>
+        <p className="text-[11px] text-accent">
           <CardLimitSummary limits={stats.cardLimits} />
           {t("reviewNow")} →
         </p>
       </Link>
 
-      <div
-        className="rounded-xl border p-4 space-y-1.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div
-          className="flex items-center justify-between text-xs"
-          style={{ color: "var(--text-secondary)" }}
-        >
+      <div className="p-4 space-y-1.5">
+        <div className="flex items-center justify-between text-xs text-text-secondary">
           <span>{t("totalBooks")}</span>
-          <BookOpen className="h-4 w-4" style={{ color: "var(--accent)" }} />
+          <BookOpen className="h-3.5 w-3.5 text-text-muted" />
         </div>
-        <div className="text-xl font-bold">{stats.totalDocuments}</div>
-        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+        <div className="text-xl font-semibold tabular-nums text-text-primary">
+          {stats.totalDocuments}
+        </div>
+        <p className="text-[11px] text-text-muted">
           PDF · MD · DOCX · EPUB · WEB · PPTX
         </p>
       </div>

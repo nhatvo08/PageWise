@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { NoteCanvasItem, NoteFolderItem, NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 
@@ -86,6 +87,12 @@ export function VaultFileTree({
   const [renameCanvasText, setRenameCanvasText] = useState("");
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: "folder"; id: string; name: string }
+    | { kind: "canvas"; id: string; title: string }
+    | null
+  >(null);
+  const [deletingTarget, setDeletingTarget] = useState(false);
 
   const activeScopeDocId =
     scopeFilter !== "all" &&
@@ -342,23 +349,13 @@ export function VaultFileTree({
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              locale === "vi"
-                                ? `Xóa thư mục "${folder.name}"? Các ghi chú bên trong sẽ được giữ lại ở thư mục cha.`
-                                : `Delete folder "${folder.name}"? Notes inside will be preserved in the parent folder.`
-                            )
-                          ) {
-                            void onDeleteFolder(folder.id).catch((err) =>
-                              showTreeError(
-                                err,
-                                "Không thể xóa thư mục",
-                                "Failed to delete folder"
-                              )
-                            );
-                          }
-                        }}
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: "folder",
+                            id: folder.id,
+                            name: folder.name,
+                          })
+                        }
                         className="rounded p-0.5 hover:bg-[var(--bg-elevated)] cursor-pointer"
                         style={{ color: "var(--danger)" }}
                         title={t("delete")}
@@ -487,17 +484,13 @@ export function VaultFileTree({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            locale === "vi"
-                              ? `Xóa bảng Canvas "${canvas.title}"?`
-                              : `Delete canvas "${canvas.title}"?`
-                          )
-                        ) {
-                          onDeleteCanvas(canvas.id);
-                        }
-                      }}
+                      onClick={() =>
+                        setPendingDelete({
+                          kind: "canvas",
+                          id: canvas.id,
+                          title: canvas.title,
+                        })
+                      }
                       className="rounded p-0.5 cursor-pointer hover:bg-[var(--bg-elevated)]"
                       style={{ color: "var(--danger)" }}
                       title={t("delete")}
@@ -750,6 +743,57 @@ export function VaultFileTree({
             </div>
           )}
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === "folder"
+            ? locale === "vi"
+              ? `Xóa thư mục "${pendingDelete.name}"?`
+              : `Delete folder "${pendingDelete.name}"?`
+            : pendingDelete?.kind === "canvas"
+              ? locale === "vi"
+                ? `Xóa bảng Canvas "${pendingDelete.title}"?`
+                : `Delete canvas "${pendingDelete.title}"?`
+              : ""
+        }
+        description={
+          pendingDelete?.kind === "folder"
+            ? locale === "vi"
+              ? "Các ghi chú bên trong sẽ được giữ lại ở thư mục cha."
+              : "Notes inside will be preserved in the parent folder."
+            : undefined
+        }
+        confirmLabel={t("delete")}
+        cancelLabel={t("cancel")}
+        danger
+        loading={deletingTarget}
+        onCancel={() => {
+          if (!deletingTarget) setPendingDelete(null);
+        }}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === "folder") {
+            const targetId = pendingDelete.id;
+            setDeletingTarget(true);
+            void onDeleteFolder(targetId)
+              .catch((err) =>
+                showTreeError(
+                  err,
+                  "Không thể xóa thư mục",
+                  "Failed to delete folder"
+                )
+              )
+              .finally(() => {
+                setDeletingTarget(false);
+                setPendingDelete(null);
+              });
+          } else {
+            onDeleteCanvas(pendingDelete.id);
+            setPendingDelete(null);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -43,11 +43,11 @@ export function useScrollUnitTracker({
 
     let rafId: number | null = null;
 
+    const nodes = container.querySelectorAll<HTMLElement>("[data-unit-index]");
     const detectActiveUnit = () => {
       rafId = null;
       if (lockUntilRef && Date.now() < lockUntilRef.current) return;
 
-      const nodes = container.querySelectorAll<HTMLElement>("[data-unit-index]");
       if (nodes.length === 0) return;
 
       const cRect = container.getBoundingClientRect();
@@ -66,21 +66,17 @@ export function useScrollUnitTracker({
         if (parsed > 0) activeIdx = parsed;
       } else {
         const focalY = cRect.top + Math.min(200, cRect.height * 0.28);
-        let candidate: number | null = null;
-
-        for (let i = 0; i < nodes.length; i++) {
-          const rect = nodes[i].getBoundingClientRect();
-          const idx = Number(nodes[i].getAttribute("data-unit-index"));
-          if (!idx) continue;
-
-          if (rect.top <= focalY) {
-            candidate = idx;
-          } else {
-            if (candidate === null) candidate = idx;
-            break;
-          }
+        // The sections are vertically ordered. Avoid measuring every preceding
+        // section in long documents on each scroll frame.
+        let low = 0;
+        let high = nodes.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (nodes[mid].getBoundingClientRect().top <= focalY) low = mid + 1;
+          else high = mid;
         }
-        activeIdx = candidate;
+        const idx = Number(nodes[Math.max(0, low - 1)].dataset.unitIndex);
+        if (idx > 0) activeIdx = idx;
       }
 
       if (activeIdx !== null && activeIdx !== lastReportedRef.current) {

@@ -12,6 +12,8 @@ import {
   getChunksForUnitRange,
 } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
+import { viQuiz } from "@/lib/i18n/locales/vi/quiz";
+import { enQuiz } from "@/lib/i18n/locales/en/quiz";
 import {
   buildLearnerProfilePrompt,
   getLearnerProfile,
@@ -122,6 +124,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
 
   let contextText = "";
   let mistakesBrief = "";
+  let videoRange: string | undefined;
 
   if (resolvedScope === "notes") {
     const noteRows = db
@@ -272,6 +275,9 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     const endU =
       resolvedScope === "unit" ? startU : Math.max(startU, parsed.endUnit);
     const chunks = getChunksForUnitRange(doc.id, startU, endU, 12);
+    if (resolvedScope === "unit" && /^\d+:\d\d.* – \d+:\d\d/.test(chunks[0]?.unitLabel ?? "")) {
+      videoRange = chunks[0].unitLabel;
+    }
     if (parsed.remedial && resolvedScope === "unit") {
       const weak = computeDocumentMastery(doc.id).weakSpots.find(u => u.unitIndex === startU);
       if (weak) {
@@ -299,6 +305,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   );
 
   const prompt = buildGenerateQuizPrompt({
+    videoRange,
     count: parsed.count,
     locale: parsed.locale,
     docTitle: doc.title,
@@ -312,12 +319,23 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   const { data: parsedQuiz } = await generateStructuredJson({
     model,
     repairModel: fastModel,
-    providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     prompt,
     schema: quizResponseSchema,
     expectedType: "object",
     temperature: 0.35,
     maxOutputTokens: 3400,
+  }).catch((error: unknown) => {
+    const messages = parsed.locale === "vi" ? viQuiz : enQuiz;
+    if (error instanceof Error) {
+      if (error.name === "TimeoutError" || error.message === "AI structured generation timed out") {
+        throw new ApiError(504, messages.quizGenerationTimeout);
+      }
+      if (error.message.startsWith("AI returned invalid structured output:")) {
+        throw new ApiError(502, messages.quizGenerationInvalid);
+      }
+    }
+    throw error;
   });
 
   // Normalize first (resolving letter answers/options), then enforce the
@@ -326,7 +344,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     .slice(0, parsed.count)
     .map((q, idx) =>
       normalizeQuizQuestion(
-        resolvedScope === "unit" ? { ...q, unitIndex: parsed.startUnit, unitLabel: undefined } : q,
+        resolvedScope === "unit" ? { ...q, unitIndex: parsed.startUnit, unitLabel: videoRange } : q,
         idx,
         parsed.startUnit,
         parsed.bloomLevel,
@@ -379,7 +397,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
             ? `Toàn bộ sách · ${bloomTag}`
             : `Whole Book · ${bloomTag}`
           : parsed.startUnit === parsed.endUnit || resolvedScope === "unit"
-            ? `${unitWord} ${parsed.startUnit} · ${bloomTag}`
+            ? `${videoRange ?? unitWord + " " + parsed.startUnit} · ${bloomTag}`
             : `${unitWord} ${parsed.startUnit}–${parsed.endUnit} · ${bloomTag}`;
 
   const quizId = createId("quiz");

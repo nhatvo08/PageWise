@@ -1,0 +1,14 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { withApiHandler } from "@/shared/api/route-handler";
+import { testMcpServerConnection } from "@/features/chat/server";
+
+const testSchema = z.object({
+  id: z.string().min(1),
+});
+
+export const POST = withApiHandler(async (req: Request) => {
+  const { id } = testSchema.parse(await req.json());
+  const result = await testMcpServerConnection(id);
+  return NextResponse.json(result);
+});

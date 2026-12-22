@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tool } from "ai";
+import { z } from "zod";
 import { convertArrayToReadableStream, MockLanguageModelV3 } from "ai/test";
 import { getDb, resetDbForTests, schema } from "@/db";
 import { executeSandboxedJavaScript } from "@/lib/ai/fallback-tools";
@@ -427,5 +429,136 @@ describe("Phase 1: Core Chat Harness Bugfixes & Security Hardening", () => {
       "text",
     ]);
     expect(acc.meta.warnings).toEqual(["Using fallback tool"]);
+  });
+
+  it("does not split words with stray paragraph breaks after tool calls", async () => {
+    let callCount = 0;
+    const model = new MockLanguageModelV3({
+      doStream: async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          // Step 0: tool call with NO preceding text
+          return {
+            stream: convertArrayToReadableStream([
+              { type: "stream-start", warnings: [] },
+              {
+                type: "tool-call",
+                toolCallId: "tc_1",
+                toolName: "lookup",
+                input: JSON.stringify({ q: "os" }),
+              },
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                usage: {
+                  inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 5, text: 0, reasoning: 0 },
+                },
+              },
+            ]),
+          };
+        }
+        if (callCount === 2) {
+          // Step 1: text in small chunks followed by another tool call
+          return {
+            stream: convertArrayToReadableStream([
+              { type: "stream-start", warnings: [] },
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "Kh" },
+              { type: "text-delta", id: "t1", delta: "ông có tài liệu nào. Đã soạn xong:" },
+              { type: "text-end", id: "t1" },
+              {
+                type: "tool-call",
+                toolCallId: "tc_2",
+                toolName: "lookup",
+                input: JSON.stringify({ q: "canvas" }),
+              },
+              {
+                type: "finish",
+                finishReason: { unified: "tool-calls", raw: "tool_calls" },
+                usage: {
+                  inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+                  outputTokens: { total: 10, text: 10, reasoning: 0 },
+                },
+              },
+            ]),
+          };
+        }
+        // Step 2: final text in small chunks after second tool call
+        return {
+          stream: convertArrayToReadableStream([
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "t2" },
+            { type: "text-delta", id: "t2", delta: "Đã" },
+            { type: "text-delta", id: "t2", delta: " so" },
+            { type: "text-delta", id: "t2", delta: "ạn xong canvas." },
+            { type: "text-end", id: "t2" },
+            {
+              type: "finish",
+              finishReason: { unified: "stop", raw: "stop" },
+              usage: {
+                inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+              },
+            },
+          ]),
+        };
+      },
+    });
+
+    let persistedText = "";
+    const res = runChatStream({
+      model,
+      providerCfg: {
+        id: "p",
+        providerType: "openai-compatible",
+        model: "gpt-4o",
+        name: "Mock",
+        apiKey: "",
+        baseUrl: "",
+        temperature: 0,
+        maxTokens: 1000,
+        embeddingModel: "",
+        options: DEFAULT_PROVIDER_OPTIONS,
+      },
+      tools: {
+        lookup: tool({
+          description: "Lookup helper",
+          inputSchema: z.object({ q: z.string() }),
+          execute: async ({ q }) => ({ ok: true, summary: `Found ${q}` }),
+        }),
+      },
+      system: "",
+      messages: [{ role: "user", content: "Create OS canvas" }],
+      userRequest: "Create OS canvas",
+      callParams: {},
+      maxSteps: 5,
+      maxOutputTokens: 1000,
+      streamFormat: "events",
+      assistantId: "msg_no_word_split",
+      resolvedSessionTitle: "",
+      locale: "vi",
+      initialCitations: [],
+      initialWarnings: [],
+      compactHeaderCitations: "[]",
+      finalizeCitations: () => [],
+      onCleanupFailedUser: () => {},
+      onPersistAssistant: ({ text }) => {
+        persistedText = text;
+      },
+    });
+
+    const events = (await res.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string; text?: string });
+    const liveText = events
+      .filter((e) => e.type === "text-delta")
+      .map((e) => e.text ?? "")
+      .join("");
+
+    const expected = "Không có tài liệu nào. Đã soạn xong:\n\nĐã soạn xong canvas.";
+    expect(liveText).toBe(expected);
+    expect(persistedText).toBe(expected);
   });
 });

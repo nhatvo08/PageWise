@@ -25,25 +25,6 @@ import { markdown } from "@codemirror/lang-markdown";
 import { foldGutter, foldKeymap } from "@codemirror/language";
 import { searchKeymap } from "@codemirror/search";
 import { startCompletion } from "@codemirror/autocomplete";
-import {
-  Bold,
-  Italic,
-  Heading2,
-  List,
-  CheckSquare,
-  Quote,
-  Code,
-  Sigma,
-  Link2,
-  MessageSquareQuote,
-  Eye,
-  Columns2,
-  Code2,
-  Sparkles,
-  MapPin,
-  ImagePlus,
-  Loader2,
-} from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { ResolvedEmbedNote } from "@/components/shared/RichMarkdown";
@@ -51,6 +32,7 @@ import type { NoteCanvasItem } from "@/contracts";
 import { replaceMermaidBlockInMarkdown } from "@/features/mindmap";
 import type { UnitOption } from "@/lib/learning/units";
 import { uploadNoteImageApi } from "../../api";
+import { NOTE_LARGE_EDITOR_BYTES, utf8ByteLength } from "../../schemas";
 import { obsidianCmTheme, obsidianSyntaxHighlighting } from "./cm-theme";
 import {
   createObsidianLivePreviewExtension,
@@ -66,13 +48,32 @@ import {
   createObsidianBubbleMenuExtension,
   type SelectionAiAction,
 } from "./cm-bubble-menu";
-import {
-  createObsidianKeymapExtension,
-  toggleBlockPrefix,
-  toggleWrap,
-} from "./cm-keymap";
+import { createObsidianKeymapExtension } from "./cm-keymap";
+import { ObsidianEditorToolbar } from "./ObsidianEditorToolbar";
 
 const ExternalSyncAnnotation = Annotation.define<boolean>();
+
+function countWordsFast(text: string): number {
+  let count = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const isSpace =
+      c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 11;
+    if (isSpace) {
+      inWord = false;
+    } else if (!inWord) {
+      inWord = true;
+      count++;
+    }
+  }
+  return count;
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export type ObsidianViewMode = "live" | "source" | "split" | "reading";
 
@@ -84,6 +85,7 @@ export interface ObsidianEditorHandle {
 }
 
 export interface ObsidianEditorProps {
+  editorRef?: React.Ref<ObsidianEditorHandle>;
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
@@ -126,6 +128,7 @@ export const ObsidianEditor = forwardRef<
   ObsidianEditorProps
 >(function ObsidianEditor(
   {
+    editorRef,
     value,
     onChange,
     placeholder,
@@ -157,6 +160,7 @@ export const ObsidianEditor = forwardRef<
   );
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [forceFullLargeNote, setForceFullLargeNote] = useState(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const readingContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -205,12 +209,23 @@ export const ObsidianEditor = forwardRef<
   const initialValueRef = useRef(value);
   initialValueRef.current = value;
 
-  const getModeExtension = (mode: ObsidianViewMode) =>
-    mode === "live" || mode === "split"
+  const getModeExtension = (mode: ObsidianViewMode, lightweight = false) =>
+    !lightweight && (mode === "live" || mode === "split")
       ? createObsidianLivePreviewExtension(callbacksRef)
-      : mode === "source"
+      : mode === "source" || (lightweight && mode !== "reading")
         ? EditorView.editorAttributes.of({ class: "cm-source-mode" })
         : [];
+
+  const valueBytes = useMemo(
+    () => (value.length * 3 <= NOTE_LARGE_EDITOR_BYTES ? value.length : utf8ByteLength(value)),
+    [value]
+  );
+  const isLargeNote = valueBytes > NOTE_LARGE_EDITOR_BYTES;
+  const lightweightActive = isLargeNote && !forceFullLargeNote && !readOnly;
+  const effectiveViewMode: ObsidianViewMode =
+    lightweightActive && (viewMode === "live" || viewMode === "split")
+      ? "source"
+      : viewMode;
 
   // Exit split mode gracefully if container switches to compact
   useEffect(() => {
@@ -287,7 +302,7 @@ export const ObsidianEditor = forwardRef<
     if (!hostRef.current) return;
     mountedRef.current = true;
 
-    const initialModeExt = getModeExtension(viewMode);
+    const initialModeExt = getModeExtension(effectiveViewMode, lightweightActive);
     const slashSource = createSlashCommandSource({
       getLocale: () => localeRef.current,
       getCurrentUnit: () => currentUnitInfoRef.current,
@@ -410,11 +425,11 @@ export const ObsidianEditor = forwardRef<
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const ext = getModeExtension(viewMode);
+    const ext = getModeExtension(effectiveViewMode, lightweightActive);
     view.dispatch({
       effects: modeCompartmentRef.current.reconfigure(ext),
     });
-  }, [viewMode]);
+  }, [effectiveViewMode, lightweightActive]);
 
   // Refresh Live Preview decorations whenever vault note list, theme, or locale changes
   const noteSignatureKey = useMemo(() => {
@@ -432,9 +447,15 @@ export const ObsidianEditor = forwardRef<
 
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || (viewMode !== "live" && viewMode !== "split")) return;
+    if (
+      !view ||
+      lightweightActive ||
+      (effectiveViewMode !== "live" && effectiveViewMode !== "split")
+    ) {
+      return;
+    }
     view.dispatch({ effects: refreshLivePreviewEffect.of(null) });
-  }, [noteSignatureKey, viewMode, theme, locale]);
+  }, [noteSignatureKey, effectiveViewMode, lightweightActive, theme, locale]);
 
   // Sync external value changes WITHOUT triggering onChange dirty loops & preserving cursor
   useEffect(() => {
@@ -545,7 +566,7 @@ export const ObsidianEditor = forwardRef<
     }
   };
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(editorRef ?? ref, () => ({
     insertAtCursor,
     replaceContent(next: string) {
       if (readOnly) return;
@@ -609,252 +630,97 @@ export const ObsidianEditor = forwardRef<
     },
   }));
 
-  const tools = [
-    {
-      icon: Bold,
-      title: t("editorBold"),
-      run: () => runInEditorView((view) => toggleWrap(view, "**")),
-    },
-    {
-      icon: Italic,
-      title: t("editorItalic"),
-      run: () => runInEditorView((view) => toggleWrap(view, "*")),
-    },
-    {
-      icon: Heading2,
-      title: t("editorHeading"),
-      run: () => runInEditorView((view) => toggleBlockPrefix(view, "## ")),
-    },
-    {
-      icon: List,
-      title: t("editorBulletList"),
-      run: () => runInEditorView((view) => toggleBlockPrefix(view, "- ")),
-    },
-    {
-      icon: CheckSquare,
-      title: t("editorChecklist"),
-      run: () =>
-        runInEditorView((view) => toggleBlockPrefix(view, "- [ ] ")),
-    },
-    {
-      icon: Quote,
-      title: t("editorQuote"),
-      run: () => runInEditorView((view) => toggleBlockPrefix(view, "> ")),
-    },
-    {
-      icon: MessageSquareQuote,
-      title: t("editorCallout"),
-      run: () => {
-        const label = locale === "vi" ? "Ghi chú nổi bật" : "Key takeaway";
-        insertBlockSnippet(`> [!tip] ${label}\n> `);
-      },
-    },
-    {
-      icon: Code,
-      title: t("editorCode"),
-      run: () => runInEditorView((view) => toggleWrap(view, "`")),
-    },
-    {
-      icon: Sigma,
-      title: t("editorMath"),
-      run: () => runInEditorView((view) => toggleWrap(view, "$")),
-    },
-    {
-      icon: Link2,
-      title: t("editorWikilink"),
-      run: () => insertAtCursor("[[", "", "", true),
-    },
-  ];
-
-  const modeButtons: Array<{
-    id: ObsidianViewMode;
-    icon: typeof Sparkles;
-    label: string;
-  }> = readOnly
-    ? [{ id: "reading", icon: Eye, label: t("editorModeReading") }]
-    : [
-        { id: "live", icon: Sparkles, label: t("editorModeLive") },
-        { id: "source", icon: Code2, label: t("editorModeSource") },
-        ...(compact
-          ? []
-          : [{ id: "split" as const, icon: Columns2, label: t("editorModeSplit") }]),
-        {
-          id: "reading",
-          icon: Eye,
-          label: t("editorModeReading"),
-        },
-      ];
-
-  const showEditor = !readOnly && viewMode !== "reading";
-  const wordCount = value.trim() ? value.trim().split(/\s+/).length : 0;
+  const showEditor = !readOnly && effectiveViewMode !== "reading";
+  const wordCount = useMemo(() => countWordsFast(value), [value]);
   const charCount = value.length;
   const readingMinutes =
     wordCount === 0 ? 0 : Math.max(1, Math.ceil(wordCount / 200));
 
+  const handleToolbarUploadFiles = (files: File[]) => {
+    const fromReading = viewMode === "reading";
+    if (fromReading) setViewMode("live");
+    const applyUpload = () => {
+      const insertPos = fromReading
+        ? viewRef.current?.state.doc.length
+        : undefined;
+      void uploadAndInsertImagesRef.current(files, insertPos);
+    };
+    if (fromReading) {
+      requestAnimationFrame(applyUpload);
+    } else {
+      applyUpload();
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Compact Obsidian Formatting + View Mode Bar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-1.5 shrink-0"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex flex-wrap items-center gap-0.5">
-          {!readOnly &&
-            tools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button
-                  key={tool.title}
-                  type="button"
-                  onClick={tool.run}
-                  className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors"
-                  style={{ color: "var(--text-secondary)" }}
-                  title={tool.title}
-                  aria-label={tool.title}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              );
-            })}
+      <ObsidianEditorToolbar
+        t={t}
+        locale={locale}
+        readOnly={readOnly}
+        compact={compact}
+        viewMode={viewMode}
+        effectiveViewMode={effectiveViewMode}
+        uploadingImage={uploadingImage}
+        uploadError={uploadError}
+        currentUnit={currentUnit}
+        currentUnitLabel={currentUnitLabel}
+        fileInputRef={fileInputRef}
+        onSelectMode={setViewMode}
+        onRunInEditorView={runInEditorView}
+        onInsertBlockSnippet={insertBlockSnippet}
+        onInsertAtCursor={insertAtCursor}
+        onUploadFiles={handleToolbarUploadFiles}
+      />
 
-          {!readOnly && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                multiple
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  if (files.length > 0) {
-                    const fromReading = viewMode === "reading";
-                    if (fromReading) setViewMode("live");
-                    const applyUpload = () => {
-                      const insertPos = fromReading
-                        ? viewRef.current?.state.doc.length
-                        : undefined;
-                      void uploadAndInsertImagesRef.current(files, insertPos);
-                    };
-                    if (fromReading) {
-                      requestAnimationFrame(applyUpload);
-                    } else {
-                      applyUpload();
-                    }
-                  }
-                  e.target.value = "";
-                }}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => {
-                  if (viewMode === "reading") {
-                    setViewMode("live");
-                    requestAnimationFrame(() =>
-                      fileInputRef.current?.click()
-                    );
-                  } else {
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
-                style={{ color: "var(--text-secondary)" }}
-                title={uploadingImage ? t("uploadingImage") : t("insertImage")}
-                aria-label={t("insertImage")}
-              >
-                {uploadingImage ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <ImagePlus className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </>
-          )}
-
-          {uploadError && (
-            <span
-              className="ml-1 text-[11px] font-medium"
-              style={{ color: "var(--danger)" }}
-            >
-              {uploadError}
-            </span>
-          )}
-
-          {!readOnly && currentUnit !== undefined && currentUnitLabel && (
-            <button
-              type="button"
-              onClick={() =>
-                insertAtCursor(
-                  ` [[unit:${currentUnit}|${currentUnitLabel}]] `,
-                  "",
-                  ""
-                )
-              }
-              className="ml-1 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--accent)",
-              }}
-              title={`[[unit:${currentUnit}|${currentUnitLabel}]]`}
-            >
-              <MapPin className="h-3 w-3" />
-              <span className="hidden sm:inline truncate max-w-[120px]">
-                {currentUnitLabel}
-              </span>
-            </button>
-          )}
-        </div>
-
+      {/* Large-note lightweight mode notice */}
+      {isLargeNote && !readOnly && (
         <div
-          className="inline-flex items-center rounded-lg border p-0.5 text-[11px]"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
           style={{
-            backgroundColor: "var(--bg-primary)",
+            backgroundColor: "color-mix(in srgb, var(--accent-soft) 55%, var(--bg-secondary))",
             borderColor: "var(--border-subtle)",
+            color: "var(--text-secondary)",
           }}
         >
-          {modeButtons.map((btn) => {
-            const Icon = btn.icon;
-            const active = viewMode === btn.id;
-            return (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => setViewMode(btn.id)}
-                title={btn.label}
-                aria-label={btn.label}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                <Icon className="h-3 w-3" />
-                <span>{btn.label}</span>
-              </button>
-            );
-          })}
+          <span>
+            {t("editorLargeNoteNotice")} ({formatByteSize(valueBytes)})
+          </span>
+          <button
+            type="button"
+            onClick={() => setForceFullLargeNote((prev) => !prev)}
+            className="rounded px-2 py-0.5 font-semibold cursor-pointer hover:opacity-85"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              color: "var(--accent)",
+            }}
+          >
+            {forceFullLargeNote
+              ? t("editorLargeNoteUseLight")
+              : t("editorLargeNoteEnableFull")}
+          </button>
         </div>
-      </div>
+      )}
 
       {/* Main Editor / Split / Reading Surface */}
-      <div className="flex flex-1 min-h-0 overflow-hidden" style={{ minHeight }}>
+      <div
+        className="flex flex-1 min-h-0 overflow-hidden"
+        style={minHeight && minHeight !== "100%" ? { minHeight } : undefined}
+      >
         <div
           ref={hostRef}
           className={`min-h-0 flex-1 overflow-hidden ${
             showEditor ? "" : "hidden"
-          } ${viewMode === "split" ? "border-r" : ""}`}
+          } ${effectiveViewMode === "split" ? "border-r" : ""}`}
           style={{ borderColor: "var(--border-subtle)" }}
         />
 
-        {(viewMode === "reading" || viewMode === "split" || readOnly) && (
+        {(effectiveViewMode === "reading" ||
+          effectiveViewMode === "split" ||
+          readOnly) && (
           <div
             ref={readingContainerRef}
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-10"
             style={{ backgroundColor: "var(--bg-primary)" }}
           >
             <div className="mx-auto max-w-[780px]">
@@ -908,6 +774,12 @@ export const ObsidianEditor = forwardRef<
           color: "var(--text-muted)",
         }}
       >
+        {value.length > 50_000 && (
+          <>
+            <span>{formatByteSize(valueBytes)}</span>
+            <span aria-hidden="true">·</span>
+          </>
+        )}
         <span>
           {wordCount} {t("editorStatusWords")}
         </span>
