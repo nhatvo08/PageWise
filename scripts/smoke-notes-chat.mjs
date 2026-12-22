@@ -1,6 +1,8 @@
 // Run through npm run smoke:local -- --browser after a production build.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import { smokeChatHistory } from "./smoke-chat-history.mjs";
+import { smokeChatLayout } from "./smoke-chat-layout.mjs";
 
 async function checkChatDialogs(page) {
   const open = page.getByRole("button", { name: /Tùy chỉnh Chat AI|AI Chat Preferences/ }).first();
@@ -152,6 +154,9 @@ export async function smokeNotesChat(origin, headers) {
       await route.fulfill({ status: 503, json: { error: "offline-" + requests.length } });
     });
     await page.goto(origin + "/chat?new=1");
+    // Wait for provider loading to switch from the initial composer to the new-chat view.
+    await page.locator("header").getByText("gpt-4o-mini", { exact: true }).first().waitFor();
+    await smokeChatLayout(page);
     const composer = page.locator("textarea:visible").last();
     const question = "Thử gửi lại khi mất kết nối";
     await composer.fill(question);
@@ -166,6 +171,7 @@ export async function smokeNotesChat(origin, headers) {
     assert.equal(requests.length, 2);
     assert.equal(requests[0].sessionId, requests[1].sessionId);
     assert.equal(requests[1].message, question);
+    await smokeChatHistory(page, origin, requests[1].sessionId);
     assert.deepEqual(errors, []);
     console.log("Failed chat requests retain the draft and retry in the same session.");
   } finally {

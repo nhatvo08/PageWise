@@ -66,19 +66,20 @@ export function ComposerMenus({
 }: ComposerMenusProps) {
   return (
     <>
-      <StandaloneSlashPopover
-        matches={slashMatches}
-        locale={locale}
-        onSelectCommand={onInputChange}
-      />
-
-      <StandaloneMentionPopover
-        open={mentionOpen}
-        results={mentionResults}
-        locale={locale}
-        onClose={() => setMentionOpen(false)}
-        onSelectMention={handleSelectMention}
-      />
+      <div data-chat-suggestions>
+        <StandaloneSlashPopover
+          matches={slashMatches}
+          locale={locale}
+          onSelectCommand={onInputChange}
+        />
+        <StandaloneMentionPopover
+          open={mentionOpen}
+          results={mentionResults}
+          locale={locale}
+          onClose={() => setMentionOpen(false)}
+          onSelectMention={handleSelectMention}
+        />
+      </div>
 
       {/* Workspace Files Drawer (shown when opened, uploading, or has files) */}
       {onUploadWorkspaceEntries && onRemoveWorkspaceFile && (

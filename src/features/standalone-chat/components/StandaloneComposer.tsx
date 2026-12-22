@@ -117,6 +117,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolsOpenAdvanced, setToolsOpenAdvanced] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [slashDismissed, setSlashDismissed] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
   const [mentionResults, setMentionResults] = useState<WorkspaceRefItem[]>([]);
 
@@ -129,11 +130,26 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     el.style.height = `${nextHeight}px`;
   }, [input, centered]);
 
+  const slashMatches = useMemo(() => {
+    const trimmed = input.trimStart();
+    if (slashDismissed || !trimmed.startsWith("/") || trimmed.includes(" ")) return [];
+    const q = trimmed.toLowerCase();
+    return slashCommands.filter((c) => c.command.startsWith(q));
+  }, [input, slashCommands, slashDismissed]);
+  const slashOpen = slashMatches.length > 0;
+
   // Close popovers on outside click / Escape
   useEffect(() => {
-    if (!plusOpen && !toolsOpen) return;
+    if (!plusOpen && !toolsOpen && !mentionOpen && !slashOpen) return;
+    const dismissSuggestions = () => {
+      if (slashOpen) setSlashDismissed(true);
+      if (mentionOpen) setMentionOpen(false);
+    };
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
+      if (target !== textareaRef.current && !(target instanceof Element && target.closest("[data-chat-suggestions]"))) {
+        dismissSuggestions();
+      }
       if (plusOpen && plusMenuRef.current && !plusMenuRef.current.contains(target)) {
         setPlusOpen(false);
       }
@@ -143,7 +159,9 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.isComposing) {
+        e.stopPropagation();
+        dismissSuggestions();
         setPlusOpen(false);
         setToolsOpen(false);
         setToolsOpenAdvanced(false);
@@ -155,14 +173,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
       document.removeEventListener("mousedown", handleOutside);
       document.removeEventListener("keydown", handleKey);
     };
-  }, [plusOpen, toolsOpen]);
-
-  const slashMatches = useMemo(() => {
-    const trimmed = input.trimStart();
-    if (!trimmed.startsWith("/") || trimmed.includes(" ")) return [];
-    const q = trimmed.toLowerCase();
-    return slashCommands.filter((c) => c.command.startsWith(q));
-  }, [input, slashCommands]);
+  }, [plusOpen, toolsOpen, mentionOpen, slashOpen]);
 
   useEffect(() => {
     if (!mentionOpen) return;
@@ -179,6 +190,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   }, [mentionOpen, mentionQuery]);
 
   const handleInputChange = (val: string) => {
+    setSlashDismissed(false);
     onInputChange(val);
     const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(val);
     if (atMatch) {
@@ -280,7 +292,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
         }} />
 
         {/* Minimalist Bottom Controls Bar */}
-        <div className="mt-1.5 flex items-center justify-between gap-2">
+        <div className="relative mt-1.5 flex items-center justify-between gap-2">
           <ComposerControls {...{
             plusMenuRef, setPlusOpen, setToolsOpen, uploadingAttachments, workspaceUploading,
             plusOpen, locale, fileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,

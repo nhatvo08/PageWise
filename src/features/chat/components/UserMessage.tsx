@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Pencil, ChevronLeft, ChevronRight, Paperclip } from "lucide-react";
+import { Paperclip } from "lucide-react";
+import { PromptActions } from "./PromptActions";
 import type { ChatAttachmentItem, ChatMessageItem } from "../schemas";
 
 interface UserMessageProps {
@@ -14,17 +15,15 @@ interface UserMessageProps {
   setIsEditingUser: React.Dispatch<React.SetStateAction<boolean>>;
   onEditMessage: ((messageId: string, nextContent: string) => void) | undefined;
   streaming: boolean;
-  siblings: string[];
   onSwitchBranch: ((targetMessageId: string) => void) | undefined;
-  currentSiblingPos: number;
 }
 
 export function UserMessage({
   msg, onOpenAttachment, locale, isEditingUser, editDraft, setEditDraft, setIsEditingUser,
-  onEditMessage, streaming, siblings, onSwitchBranch, currentSiblingPos,
+  onEditMessage, streaming, onSwitchBranch,
 }: UserMessageProps) {
   return (
-    <div className="flex flex-col items-end">
+    <div data-chat-prompt={msg.id} className="flex flex-col items-end gap-1">
       <div
         className="max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed"
         style={{
@@ -110,8 +109,9 @@ export function UserMessage({
         )}
 
         {isEditingUser ? (
-          <div className="space-y-2 min-w-[220px]">
+          <div className="w-[220px] max-w-full space-y-2">
             <textarea
+              autoFocus
               rows={3}
               value={editDraft}
               onChange={(e) => setEditDraft(e.target.value)}
@@ -122,7 +122,7 @@ export function UserMessage({
                 borderColor: "var(--border-strong)",
               }}
             />
-            <div className="flex items-center justify-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -135,7 +135,7 @@ export function UserMessage({
               </button>
               <button
                 type="button"
-                disabled={!editDraft.trim()}
+                disabled={streaming || !editDraft.trim()}
                 onClick={() => {
                   setIsEditingUser(false);
                   onEditMessage?.(msg.id, editDraft.trim());
@@ -151,50 +151,16 @@ export function UserMessage({
             </div>
           </div>
         ) : (
-          <div className="group/user space-y-1">
-            <p className="whitespace-pre-wrap">{msg.content}</p>
-            {!streaming && onEditMessage && !msg.id.startsWith("tmp-") && (
-              <div className="flex items-center justify-end gap-2 pt-0.5 opacity-70 group-hover/user:opacity-100">
-                {siblings.length > 1 && onSwitchBranch && currentSiblingPos >= 0 && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px]">
-                    <button
-                      type="button"
-                      disabled={currentSiblingPos <= 0}
-                      onClick={() => onSwitchBranch(siblings[currentSiblingPos - 1])}
-                      className="p-0.5 cursor-pointer disabled:opacity-35"
-                    >
-                      <ChevronLeft className="h-3 w-3" />
-                    </button>
-                    <span>
-                      {currentSiblingPos + 1}/{siblings.length}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={currentSiblingPos >= siblings.length - 1}
-                      onClick={() => onSwitchBranch(siblings[currentSiblingPos + 1])}
-                      className="p-0.5 cursor-pointer disabled:opacity-35"
-                    >
-                      <ChevronRight className="h-3 w-3" />
-                    </button>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditDraft(msg.content);
-                    setIsEditingUser(true);
-                  }}
-                  className="inline-flex items-center gap-0.5 text-[10px] cursor-pointer hover:underline"
-                  title={locale === "vi" ? "Chỉnh sửa & rẽ nhánh" : "Edit & branch"}
-                >
-                  <Pencil className="h-2.5 w-2.5" />
-                  <span>{locale === "vi" ? "Sửa" : "Edit"}</span>
-                </button>
-              </div>
-            )}
-          </div>
+          <p className="whitespace-pre-wrap break-words">{msg.content}</p>
         )}
       </div>
+      {!isEditingUser && (
+        <PromptActions msg={msg} locale={locale} streaming={streaming} onSwitchBranch={onSwitchBranch}
+          onEdit={onEditMessage && (() => {
+            setEditDraft(msg.content);
+            setIsEditingUser(true);
+          })} />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Paperclip, Pencil } from "lucide-react";
-import { type ChatAttachmentItem } from "@/features/chat";
+import { Paperclip } from "lucide-react";
+import { PromptActions, type ChatAttachmentItem } from "@/features/chat";
 import { type ChatAppearanceSettings } from "@/features/settings";
 import type { StandaloneMessageItem } from "../types";
 
@@ -16,19 +16,18 @@ interface StandaloneUserMessageProps {
   setEditDraft: (value: string) => void;
   setEditingId: (id: string | null) => void;
   onEditMessage: (messageId: string, nextText: string) => void;
-  siblings: string[];
-  siblingPos: number;
   streaming: boolean;
   onSwitchBranch: (targetMessageId: string) => void;
 }
 
 export function StandaloneUserMessage({
   appearance, userUsesAccentFill, msg, onOpenAttachment, locale, isEditing, editDraft,
-  setEditDraft, setEditingId, onEditMessage, siblings, siblingPos, streaming, onSwitchBranch,
+  setEditDraft, setEditingId, onEditMessage, streaming, onSwitchBranch,
 }: StandaloneUserMessageProps) {
   return (
     <div
-      className={`group/user flex flex-col gap-1.5 ${
+      data-chat-prompt={msg.id}
+      className={`flex flex-col gap-1 ${
         appearance.messageStyle === "flat" ? "items-start" : "items-end"
       }`}
     >
@@ -98,7 +97,7 @@ export function StandaloneUserMessage({
         )}
 
         {isEditing ? (
-          <div className="space-y-2 min-w-[260px] sm:min-w-[360px]">
+          <div className="w-[min(360px,52vw)] max-w-full space-y-2">
             <textarea
               autoFocus
               rows={3}
@@ -111,7 +110,7 @@ export function StandaloneUserMessage({
                 borderColor: "var(--border-strong)",
               }}
             />
-            <div className="flex justify-end gap-1.5">
+            <div className="flex flex-wrap justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditingId(null)}
@@ -123,12 +122,11 @@ export function StandaloneUserMessage({
               <button
                 type="button"
                 onClick={() => {
-                  if (editDraft.trim()) {
-                    onEditMessage(msg.id, editDraft.trim());
-                  }
+                  onEditMessage(msg.id, editDraft.trim());
                   setEditingId(null);
                 }}
-                className="rounded-full px-3.5 py-1 text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90"
+                disabled={streaming || !editDraft.trim()}
+                className="rounded-full px-3.5 py-1 text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--accent)",
                   color: "var(--accent-foreground)",
@@ -145,59 +143,12 @@ export function StandaloneUserMessage({
         )}
       </div>
 
-      {/* User action strip (edit + branch switcher) */}
       {!isEditing && (
-        <div
-          className={`flex items-center gap-1.5 pr-1 text-[11px] transition-opacity ${
-            siblings.length > 1
-              ? "opacity-100"
-              : "opacity-100 md:opacity-0 md:group-hover/user:opacity-100 focus-within:opacity-100"
-          }`}
-          style={{ color: "var(--text-muted)" }}
-        >
-          {siblings.length > 1 && siblingPos >= 0 && (
-            <div className="inline-flex items-center gap-0.5">
-              <button
-                type="button"
-                disabled={siblingPos <= 0 || streaming}
-                onClick={() => onSwitchBranch(siblings[siblingPos - 1])}
-                className="p-0.5 cursor-pointer disabled:opacity-30"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <span className="font-mono text-[10.5px]">
-                {siblingPos + 1}/{siblings.length}
-              </span>
-              <button
-                type="button"
-                disabled={
-                  siblingPos >= siblings.length - 1 || streaming
-                }
-                onClick={() => onSwitchBranch(siblings[siblingPos + 1])}
-                className="p-0.5 cursor-pointer disabled:opacity-30"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-          {!streaming && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(msg.id);
-                setEditDraft(msg.content);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-              title={
-                locale === "vi"
-                  ? "Chỉnh sửa & rẽ nhánh"
-                  : "Edit & branch"
-              }
-            >
-              <Pencil className="h-3 w-3" />
-            </button>
-          )}
-        </div>
+        <PromptActions msg={msg} locale={locale} streaming={streaming} onSwitchBranch={onSwitchBranch}
+          onEdit={() => {
+            setEditingId(msg.id);
+            setEditDraft(msg.content);
+          }} />
       )}
     </div>
   );

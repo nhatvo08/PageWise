@@ -3,6 +3,16 @@ import type { viChat } from "../vi/chat";
 import { enVisuals } from "./visuals";
 
 export const enChat = {
+  chatPromptNavigation: "Jump to prompt",
+  chatPromptAttachment: "Attachment",
+  chatPromptCopy: "Copy prompt",
+  chatPromptCopyFailed: "Could not copy",
+  chatPromptEdit: "Edit and branch",
+  chatPromptMark: "Bookmark prompt",
+  chatPromptUnmark: "Remove bookmark",
+  chatPromptMarked: "Bookmarked",
+  chatPromptPrevious: "Previous branch",
+  chatPromptNext: "Next branch",
   pluginTitle: "AI plugins",
   pluginSub: "Bundle tools, skills and slash commands for AI chat and the reader.",
   pluginNew: "Start from example",

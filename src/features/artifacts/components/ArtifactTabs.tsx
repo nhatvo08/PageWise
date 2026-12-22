@@ -53,7 +53,7 @@ export function ArtifactTabs({ artifacts, active, start, dirtyIds, locale, onSel
   }
 
   return <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 pt-1 text-xs text-[var(--text-secondary)]">
-    <div ref={bar} role="tablist" aria-label="Artifact Studio" className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:thin]"
+    <div ref={bar} role="tablist" aria-label="Artifact Studio" className="pw-artifact-tabs flex min-w-0 gap-0.5 overflow-x-auto overscroll-x-contain"
       onKeyDown={e => {
         const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
         const index = tabs.indexOf(e.target as HTMLButtonElement);

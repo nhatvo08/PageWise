@@ -134,14 +134,12 @@ const MessageRow = React.memo(function MessageRow({
   const userUsesAccentFill =
     appearance.accentPreset !== "default" && appearance.messageStyle === "bubble";
   if (msg.role === "user") {
-    const siblings = msg.siblingIds ?? [msg.id];
-    const siblingPos = siblings.indexOf(msg.id);
     const isEditing = editing;
 
     return (
       <StandaloneUserMessage {...{
         appearance, userUsesAccentFill, msg, onOpenAttachment, locale, isEditing, editDraft,
-        setEditDraft, setEditingId, onEditMessage, siblings, siblingPos, streaming,
+        setEditDraft, setEditingId, onEditMessage, streaming,
         onSwitchBranch,
       }} />
     );

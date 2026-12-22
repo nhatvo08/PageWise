@@ -8,6 +8,7 @@ import type { BookmarkItem, NoteItem } from "@/contracts";
 import type { ChatAttachmentItem } from "../schemas";
 import { useChatSession } from "../hooks/useChatSession";
 import { ReaderMessageList } from "./ReaderMessageList";
+import { ChatHistory } from "./ChatHistory";
 import type { CanvasArtifact } from "./ArtifactPreviewCard";
 
 interface ReaderConversationProps {
@@ -51,11 +52,11 @@ export function ReaderConversation({
   handleSwitchBranchClick, showScrollBottom, scrollToBottom,
 }: ReaderConversationProps) {
   return (
-    <div className="relative flex-1 min-h-0">
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="h-full overflow-y-auto px-4 py-4 space-y-5"
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <ChatHistory
+        sessionId={chat.activeSessionId} messages={chat.messages} locale={locale}
+        scrollRef={scrollRef} stickToBottomRef={stickToBottomRef} onScroll={handleScroll}
+        contentClassName="px-4 py-4 space-y-5"
       >
         {chat.providers.length === 0 && (
           <div
@@ -238,7 +239,7 @@ export function ReaderConversation({
               )}
           </div>
         )}
-      </div>
+      </ChatHistory>
 
       {showScrollBottom && (
         <button

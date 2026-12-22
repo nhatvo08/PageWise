@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { ChatHistory } from "@/features/chat";
 import { getChatAccentCssVars, ProviderDrawer } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
@@ -221,10 +222,9 @@ export function QuickChatDrawerBody({
         </div>
 
         {/* Messages */}
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="flex-1 overflow-y-auto min-h-0"
+        <ChatHistory
+          sessionId={chat.activeSessionId} messages={chat.messages} locale={locale}
+          scrollRef={scrollRef} stickToBottomRef={stickToBottomRef} onScroll={handleScroll}
         >
           {chat.messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-2">
@@ -272,7 +272,7 @@ export function QuickChatDrawerBody({
               onSaveMemory={chat.handleSaveMemory}
             />
           )}
-        </div>
+        </ChatHistory>
 
         {chat.errorMsg && (
           <div

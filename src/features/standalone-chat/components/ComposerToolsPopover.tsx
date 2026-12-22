@@ -7,6 +7,7 @@ import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import { AI_PARAM_LIMITS, type ReasoningEffortOption } from "@/lib/ai/provider-options";
 import type { StandaloneRuntimeOptions } from "../types";
 import { ToggleRow } from "./ToggleRow";
+import { ComposerPopover } from "./ComposerPopover";
 
 interface ComposerToolsPopoverProps {
   capabilities?: ModelCapabilities;
@@ -42,6 +43,11 @@ export const ComposerToolsPopover = React.memo(function ComposerToolsPopover({
   onClose,
 }: ComposerToolsPopoverProps) {
   const [showAdvanced, setShowAdvanced] = useState(initialShowAdvanced);
+  const advancedToggle = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    const toggle = advancedToggle.current;
+    if (showAdvanced && toggle?.offsetParent) toggle.offsetParent.scrollTop = toggle.offsetTop - 8;
+  }, [showAdvanced]);
   const [maxTokensDraft, setMaxTokensDraft] = useState<string>(
     runtimeOptions.maxTokens != null ? String(runtimeOptions.maxTokens) : ""
   );
@@ -149,13 +155,7 @@ export const ComposerToolsPopover = React.memo(function ComposerToolsPopover({
     canReasoning && runtimeOptions.reasoningEffort !== "none";
 
   return (
-    <div
-      className="absolute bottom-full left-0 mb-2 z-40 w-[300px] sm:w-[330px] rounded-2xl border p-2 shadow-xl space-y-1.5"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
+    <ComposerPopover className="w-[300px] sm:w-[330px] p-2 space-y-1.5">
       <div className="flex items-center justify-between px-2 py-1">
         <span
           className="text-[11px] font-semibold uppercase tracking-wider"
@@ -166,6 +166,7 @@ export const ComposerToolsPopover = React.memo(function ComposerToolsPopover({
         <button
           type="button"
           onClick={onClose}
+          aria-label={locale === "vi" ? "Đóng công cụ" : "Close tools"}
           className="rounded-lg p-1 cursor-pointer opacity-60 hover:opacity-100"
           style={{ color: "var(--text-secondary)" }}
         >
@@ -266,7 +267,9 @@ export const ComposerToolsPopover = React.memo(function ComposerToolsPopover({
       >
         <button
           type="button"
+          ref={advancedToggle}
           onClick={() => setShowAdvanced((v) => !v)}
+          aria-expanded={showAdvanced}
           className="w-full flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
           style={{ color: "var(--text-secondary)" }}
         >
@@ -441,6 +444,6 @@ export const ComposerToolsPopover = React.memo(function ComposerToolsPopover({
           </div>
         )}
       </div>
-    </div>
+    </ComposerPopover>
   );
 });

@@ -25,7 +25,7 @@ export function ModelPicker({
 }: ModelPickerProps) {
   return (
     <div
-      className="absolute left-0 top-full mt-1.5 w-72 sm:w-80 rounded-2xl border p-1.5 shadow-xl z-40"
+      className="absolute left-2 @sm:left-0 top-full mt-1.5 w-72 sm:w-80 max-w-[100cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-2xl border p-1.5 shadow-xl z-40"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",

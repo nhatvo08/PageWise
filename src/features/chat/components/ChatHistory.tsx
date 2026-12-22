@@ -1,0 +1,80 @@
+"use client";
+
+import { createContext, useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import type { Locale } from "@/lib/i18n/translations";
+import type { ChatMessageItem } from "../schemas";
+import { PromptRail } from "./PromptRail";
+
+export const PromptMarks = createContext<{
+  ids: ReadonlySet<string>;
+  toggle: (id: string) => void;
+} | null>(null);
+
+interface Props {
+  sessionId: string | null;
+  messages: ChatMessageItem[];
+  locale: Locale;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  stickToBottomRef: RefObject<boolean>;
+  onScroll: () => void;
+  contentClassName?: string;
+  children: ReactNode;
+}
+
+function readMarks(key: string) {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (Array.isArray(ids)) return new Set(ids.filter((id): id is string => typeof id === "string"));
+  } catch { /* Storage may be unavailable. Keep navigation usable. */ }
+  return new Set<string>();
+}
+
+export function ChatHistory(props: Props) {
+  return <SessionHistory key={props.sessionId} {...props} />;
+}
+
+function SessionHistory({
+  sessionId, messages, locale, scrollRef, stickToBottomRef, onScroll, contentClassName, children,
+}: Props) {
+  const storageKey = `pw_chat_marks_v1:${sessionId}`;
+  const [ids, setIds] = useState(() => readMarks(storageKey));
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === storageKey || event.key === null) setIds(readMarks(storageKey));
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [storageKey]);
+
+  const marks = useMemo(() => ({
+    ids,
+    toggle(id: string) {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      setIds(next);
+      try {
+        if (next.size) localStorage.setItem(storageKey, JSON.stringify([...next]));
+        else localStorage.removeItem(storageKey);
+      } catch { /* Keep marks in memory when storage is disabled. */ }
+    },
+  }), [ids, storageKey]);
+
+  const prompts = useMemo(() => messages.filter(m => m.role === "user"), [messages]);
+  const showRail = prompts.length > 1;
+
+  return (
+    <PromptMarks.Provider value={sessionId ? marks : null}>
+      <div className="relative min-h-0 flex-1">
+        <div ref={scrollRef} onScroll={onScroll} className={`h-full overflow-y-auto ${showRail ? "pl-4" : ""}`}>
+          <div className={contentClassName ?? (messages.length ? "min-h-full" : "h-full")}>
+            {children}
+          </div>
+        </div>
+        {showRail && (
+          <PromptRail prompts={prompts} marked={ids} locale={locale}
+            scrollRef={scrollRef} stickToBottomRef={stickToBottomRef} />
+        )}
+      </div>
+    </PromptMarks.Provider>
+  );
+}

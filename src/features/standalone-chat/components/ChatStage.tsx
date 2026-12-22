@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowDown, CheckCircle2, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { type CanvasArtifact } from "@/features/chat";
+import { ChatHistory, type CanvasArtifact } from "@/features/chat";
 import { useArtifactStudio, type VersionedStudioArtifact } from "@/features/artifacts";
 import { getChatWidthClass } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
@@ -119,9 +119,9 @@ export function ChatStage({
 
       {/* Main Stage: Centered Hero on New Chat OR Scrollable Message Stream */}
       {isEmptyHero ? (
-        <div className="flex-1 overflow-y-auto min-h-0 flex flex-col items-center justify-center px-4 pb-12 pt-4">
+        <div data-composer-viewport className="flex-1 overflow-y-auto min-h-0 flex flex-col items-center justify-center-safe px-4 pb-12 pt-4">
           <div
-            className={`w-full ${getChatWidthClass(chat.appSettings.chatAppearance.contentWidth)} space-y-6`}
+            className={`w-full shrink-0 ${getChatWidthClass(chat.appSettings.chatAppearance.contentWidth)} space-y-6`}
           >
             <div className="text-center space-y-2.5">
               <div
@@ -216,10 +216,9 @@ export function ChatStage({
       ) : (
         <>
           {/* Messages Area */}
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            className="flex-1 overflow-y-auto min-h-0"
+          <ChatHistory
+            sessionId={chat.activeSessionId} messages={chat.messages} locale={locale}
+            scrollRef={scrollRef} stickToBottomRef={stickToBottomRef} onScroll={handleScroll}
           >
             {chat.loadingMessages && chat.messages.length === 0 ? (
               <p role="status" className="p-6 text-center text-sm text-[var(--text-muted)]">
@@ -337,7 +336,7 @@ export function ChatStage({
                 </div>
               </div>
             )}
-          </div>
+          </ChatHistory>
 
           {/* Floating Scroll-to-Bottom Button */}
           {showScrollBottom && chat.messages.length > 0 && (

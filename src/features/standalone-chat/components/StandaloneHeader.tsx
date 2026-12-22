@@ -97,7 +97,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
 
   return (
     <header
-      className="relative z-20 flex items-center justify-between gap-2 px-3 sm:px-4 h-12 shrink-0"
+      className="@container relative z-20 flex items-center justify-between gap-2 px-3 sm:px-4 h-12 shrink-0"
       style={{ backgroundColor: "transparent" }}
     >
       {/* Left: Sidebar toggle + Minimal Model Popover */}
@@ -113,9 +113,10 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
         </button>
 
         {/* Custom Model & Compare Popover */}
-        <div ref={modelMenuRef} className="relative min-w-0">
+        <div ref={modelMenuRef} className="@sm:relative min-w-0">
           <button
             type="button"
+            aria-expanded={modelMenuOpen}
             onClick={() => {
               setModelMenuOpen((v) => !v);
               setAssistantMenuOpen(false);
@@ -132,7 +133,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
             </span>
             {activeProvider && (
               <span
-                className="hidden sm:inline min-w-0 shrink truncate text-xs font-normal max-w-[110px]"
+                className="hidden @2xl:inline min-w-0 shrink truncate text-xs font-normal max-w-[110px]"
                 style={{ color: "var(--text-muted)" }}
               >
                 {activeProvider.name}
@@ -147,7 +148,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
                 }}
               >
                 <Columns2 className="h-2.5 w-2.5" />
-                <span className="hidden md:inline max-w-[90px] truncate">
+                <span className="hidden @3xl:inline max-w-[90px] truncate">
                   vs {compareProvider.model}
                 </span>
               </span>
@@ -173,9 +174,10 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
       {/* Right: Assistant Chip Popover + Export + Artifacts */}
       <div className="flex items-center gap-1.5 shrink-0">
         {/* Assistant Popover */}
-        <div ref={assistantMenuRef} className="relative">
+        <div ref={assistantMenuRef} className="@lg:relative">
           <button
             type="button"
+            aria-expanded={assistantMenuOpen}
             onClick={() => {
               setAssistantMenuOpen((v) => !v);
               setModelMenuOpen(false);
@@ -189,7 +191,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
             title={locale === "vi" ? "Chọn Trợ lý AI" : "Select Assistant"}
           >
             <Bot className="h-3.5 w-3.5 opacity-75" />
-            <span className="max-w-[110px] sm:max-w-[140px] truncate">
+            <span className="sr-only @lg:not-sr-only @lg:max-w-[140px] @lg:truncate">
               {activeAssistant?.name || (locale === "vi" ? "Trợ lý" : "Assistant")}
             </span>
             <ChevronDown className="h-3 w-3 opacity-60" />
@@ -197,7 +199,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
 
           {assistantMenuOpen && (
             <div
-              className="absolute right-0 top-full mt-1.5 w-64 rounded-2xl border p-1.5 shadow-xl z-40"
+              className="absolute right-2 @lg:right-0 top-full mt-1.5 w-64 max-w-[95cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-2xl border p-1.5 shadow-xl z-40"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 borderColor: "var(--border-subtle)",
@@ -292,7 +294,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
             }}
           >
             <PanelRight className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">
+            <span className="hidden @xl:inline">
               Artifacts{artifactsCount > 0 ? " (" + artifactsCount + ")" : ""}
             </span>
           </button>

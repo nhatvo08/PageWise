@@ -1,0 +1,34 @@
+.pw-artifact-tabs {
+  --tab-thumb: color-mix(in srgb, var(--text-muted) 45%, var(--border-strong));
+}
+
+.pw-artifact-tabs:is(:hover, :focus-within) {
+  --tab-thumb: var(--text-muted);
+}
+
+/* Keep the track continuous with the tab bar, including in sepia mode. */
+.pw-artifact-tabs::-webkit-scrollbar {
+  height: 6px;
+}
+
+.pw-artifact-tabs::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+
+.pw-artifact-tabs::-webkit-scrollbar-thumb {
+  border-block: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--tab-thumb);
+  background-clip: padding-box;
+}
+
+.pw-artifact-tabs::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .pw-artifact-tabs {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tab-thumb) var(--bg-secondary);
+  }
+}

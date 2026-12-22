@@ -60,6 +60,8 @@ export { GeneratedFileCard } from "./components/GeneratedFileCard";
 export { TaskPlanCard } from "./components/TaskPlanCard";
 export { consumeChatReply, type ChatReplySnapshot } from "./stream-reply";
 export { indexConversation } from "./conversation";
+export { ChatHistory } from "./components/ChatHistory";
+export { PromptActions } from "./components/PromptActions";
 export { hasTimelineParts } from "./message-parts";
 export { WebSourcesBar } from "./components/WebSourcesBar";
 export { ChatActionCard } from "./components/ChatActionCard";

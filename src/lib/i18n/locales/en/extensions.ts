@@ -53,6 +53,7 @@ export const enExtensions: typeof viExtensions = {
   bundle: "Bundle selected entries",
   download: "Download JSON",
   upload: "Import .pagewise.json",
+  invalidFile: "Could not import this file. Choose a valid .pagewise.json plugin file (schema version 2).",
   syncIn: "Import from folder",
   syncOut: "Export to folder",
   confirmSync: "Overwrite matching files in the selected folder?",

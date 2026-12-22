@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
+@import "../features/artifacts/components/ArtifactTabs.css";
 
 @theme inline {
   --color-bg-primary: var(--bg-primary);

@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { Download, Plus, Power, Puzzle, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, Plus, Power, Puzzle, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { apiFetch } from "@/shared/api/http-client";
 import { extensionTranslations, type Locale } from "@/lib/i18n/translations";
 import { changeExtension, endpoint } from "../api";
@@ -19,6 +19,7 @@ export function ExtensionStudio({ locale, children }: { locale: Locale; children
   const [error,setError] = useState("");
   const [status,setStatus] = useState("");
   const [busy,setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const load = useCallback(async () => {
     try { setData(await apiFetch<StudioData>(endpoint)); }
     catch (err) { setError(String(err)); }
@@ -50,11 +51,13 @@ export function ExtensionStudio({ locale, children }: { locale: Locale; children
     setDraft({ spec: parsed.data });
   };
   const install = async (file: File) => {
+    setError("");
+    setStatus("");
     try {
       const spec = pluginManifestV2.parse(JSON.parse(await file.text()));
       const existing = data.plugins.find(p => p.id === spec.id);
       setDraft({ id: existing?.id, spec });
-    } catch (err) { setError(t.invalid + " · " + String(err).slice(0,220)); }
+    } catch { setError(t.invalidFile); }
   };
   const toggle = (entry: Entry) => {
     if (!entry.enabled && (entry.tier !== "safe" || tab === "plugins" || tab === "hooks")) {
@@ -100,9 +103,14 @@ export function ExtensionStudio({ locale, children }: { locale: Locale; children
         <div className={styles.row}>
           <button data-primary onClick={() => setDraft({ spec: newSpec(tab,t) })}><Plus size={15}/>{t.add}</button>
           {tab === "plugins" && <>
-            <label>{t.upload}<input type="file" accept=".json" onChange={e => { if (e.target.files?.[0]) void install(e.target.files[0]); }}/></label>
+            <button type="button" onClick={() => fileInput.current?.click()}><Upload size={15}/>{t.upload}</button>
+            <input ref={fileInput} hidden type="file" accept=".json" onChange={e => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) void install(file);
+            }}/>
             <button disabled={!selected.length} onClick={bundle}>{t.bundle} ({selected.length})</button>
-            <small>{t.selectItems}</small>
+            <small className="basis-full">{t.selectItems}</small>
           </>}
         </div>
         {!data[tab].length && tab !== "plugins" && <p className="rounded-xl border border-dashed border-current/20 p-5">{t.empty}</p>}

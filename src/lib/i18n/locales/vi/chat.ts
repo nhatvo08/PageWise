@@ -1,6 +1,16 @@
 import { viVisuals } from "./visuals";
 
 export const viChat = {
+  chatPromptNavigation: "Đi tới câu hỏi",
+  chatPromptAttachment: "Tệp đính kèm",
+  chatPromptCopy: "Sao chép câu hỏi",
+  chatPromptCopyFailed: "Không thể sao chép",
+  chatPromptEdit: "Chỉnh sửa và rẽ nhánh",
+  chatPromptMark: "Đánh dấu câu hỏi",
+  chatPromptUnmark: "Bỏ đánh dấu câu hỏi",
+  chatPromptMarked: "Đã đánh dấu",
+  chatPromptPrevious: "Nhánh trước",
+  chatPromptNext: "Nhánh tiếp theo",
   pluginTitle: "Plugin AI",
   pluginSub: "Đóng gói công cụ, kỹ năng và lệnh / cho Chat AI và trình đọc.",
   pluginNew: "Tạo từ mẫu",

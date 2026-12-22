@@ -194,8 +194,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
     return (
       <UserMessage {...{
         msg, onOpenAttachment, locale, isEditingUser, editDraft, setEditDraft,
-        setIsEditingUser, onEditMessage, streaming, siblings, onSwitchBranch,
-        currentSiblingPos,
+        setIsEditingUser, onEditMessage, streaming, onSwitchBranch,
       }} />
     );
   }
