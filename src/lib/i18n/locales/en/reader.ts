@@ -1,6 +1,13 @@
 import type { viReader } from "../vi/reader";
 
 export const enReader = {
+  pptxOriginal: "Original",
+  pptxText: "Text",
+  pptxLoading: "Loading slides…",
+  pptxFallback: "Layout unavailable. Showing text.",
+  pptxLocating: "Locating content in text view",
+  pptxNote: "Note",
+  pptxSpeakerNotes: "Speaker notes",
   readerBook: "Read",
   readerTools: "Study tools",
   shortMap: "Map",

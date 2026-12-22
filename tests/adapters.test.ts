@@ -92,6 +92,38 @@ Self-attention computes scaled dot-product attention across tokens.`;
     expect(parsed.chunks[0].unitLabel).toBe("Slide 1");
   });
 
+  it("indexes only referenced, packaged PPTX charts and preserves sparse category indexes", async () => {
+    const zip = new JSZip();
+    zip.file("ppt/slides/slide1.xml", `<p:sld><p:cSld><p:spTree>
+      <p:grpSp><p:graphicFrame><a:graphic><a:graphicData>
+        <c:chart r:id="r1"/>
+      </a:graphicData></a:graphic></p:graphicFrame></p:grpSp>
+      <p:graphicFrame><a:graphic><a:graphicData><c:chart r:id="r3"/></a:graphicData></a:graphic></p:graphicFrame>
+    </p:spTree></p:cSld></p:sld>`);
+    zip.file("ppt/slides/_rels/slide1.xml.rels", `<Relationships>
+      <Relationship Id="r1" Type="office/chart" Target="../charts/chart2.xml"/>
+      <Relationship Id="r2" Type="office/chart" Target="../charts/chart1.xml"/>
+      <Relationship Id="r3" Type="office/chart" TargetMode="External" Target="../charts/chart1.xml"/>
+      <Relationship Id="r4" Type="office/image" Target="../media/photo.png"/>
+    </Relationships>`);
+    const chart = `<c:chartSpace><c:chart>
+      <c:title><c:tx><c:rich><a:p><a:r><a:t>Doanh thu</a:t></a:r></a:p></c:rich></c:tx></c:title>
+      <c:plotArea><c:barChart><c:ser>
+        <c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Miền Nam</c:v></c:pt></c:strCache></c:strRef></c:tx>
+        <c:cat><c:strLit><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strLit></c:cat>
+        <c:val><c:numRef><c:numCache><c:pt idx="1"><c:v>0</c:v></c:pt></c:numCache></c:numRef></c:val>
+      </c:ser></c:barChart></c:plotArea>
+    </c:chart></c:chartSpace>`;
+    zip.file("ppt/charts/chart2.xml", chart);
+    zip.file("ppt/charts/chart1.xml", chart.replace("Doanh thu", "Unused"));
+    zip.file("ppt/media/photo.png", Buffer.from([1, 2]));
+    const parsed = await parseDocumentBuffer(await zip.generateAsync({ type: "nodebuffer" }), "sales.pptx");
+    expect(parsed.sections[0].plainText).toContain("Doanh thu");
+    expect(parsed.sections[0].plainText).not.toMatch(/Q1|Unused/);
+    expect(parsed.chunks[0].content).toContain("Miền Nam — Q2 = 0");
+    expect(parsed.extractedMedia?.[0].relativePath).toBe("slide1_img1.png");
+  });
+
   it("parses EPUB archive chapters and metadata", async () => {
     const zip = new JSZip();
     zip.file(

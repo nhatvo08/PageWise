@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { VisionCaptureRequest } from "@/features/vision";
@@ -10,6 +10,7 @@ import type { ActiveExactMatch } from "./DocumentFindBar";
 import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { RenderedSection } from "@/lib/adapters/types";
 import type { HighlightItem, NavigationRequest } from "./types";
+import { useOriginalDeck } from "./PptxOriginal";
 import { SLIDE_WINDOW, PptxSlideCard } from "./PptxSlideCard";
 
 interface PptxViewerProps {
@@ -43,11 +44,19 @@ export const PptxViewer = React.memo(function PptxViewer({
   onAnalyzeImage,
   onInspectHighlight,
 }: PptxViewerProps) {
-  const { locale } = useApp();
+  const { locale, t } = useApp();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const [loadingImageKey, setLoadingImageKey] = useState<string | null>(null);
   const total = sections.length;
+  const deck = useOriginalDeck(documentId, total);
+  const [preferText, setPreferText] = useState(false);
+  const [viewedHighlight, setViewedHighlight] = useState<NavigationRequest | null>(null);
+  // Search and annotation anchors refer to the indexed text of each unit.
+  const searching = !!searchQuery.trim();
+  const locating = searching || !!externalActiveHighlightId ||
+    !!(navigationRequest?.highlightId && navigationRequest !== viewedHighlight);
+  const original = !preferText && !locating ? deck : null;
   const [step, setStep] = useState<{
     previous: NavigationRequest | null;
     request: NavigationRequest;
@@ -61,6 +70,16 @@ export const PptxViewer = React.memo(function PptxViewer({
     onUnitChange(unitIndex);
     setStep({ previous: navigationRequest, request: { unitIndex, nonce: Date.now() } });
   };
+
+  const lastView = useRef(!!original);
+  useLayoutEffect(() => {
+    if (lastView.current === !!original) return;
+    lastView.current = !!original;
+    if (locating) return;
+    navLockUntilRef.current = Date.now() + 150;
+    containerRef.current?.querySelector<HTMLElement>(`[data-unit-index="${currentUnit}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [original, currentUnit, locating, navLockUntilRef]);
 
   // Smooth auto-load next slides when approaching bottom
   useEffect(() => {
@@ -121,6 +140,30 @@ export const PptxViewer = React.memo(function PptxViewer({
         <span style={{ color: "var(--text-secondary)" }}>
           Slide {currentUnit} / {total}
         </span>
+        {deck ? (
+          <div className="flex gap-1 rounded-lg border border-[var(--border-subtle)] p-0.5">
+            {([false, true] as const).map(text => (
+              <button
+                key={String(text)}
+                type="button"
+                aria-pressed={text === !original}
+                disabled={!text && searching}
+                title={!text && searching ? t("pptxLocating") : undefined}
+                onClick={() => {
+                  setPreferText(text);
+                  if (!text) setViewedHighlight(navigationRequest);
+                }}
+                className="cursor-pointer rounded-md px-2 py-1 aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent)] disabled:cursor-default disabled:opacity-50"
+              >
+                {text ? t("pptxText") : t("pptxOriginal")}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span role="status" className="px-2 text-center text-[var(--text-secondary)]">
+            {deck === null ? t("pptxFallback") : t("pptxLoading")}
+          </span>
+        )}
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -159,6 +202,7 @@ export const PptxViewer = React.memo(function PptxViewer({
             key={sec.unitIndex}
             documentId={documentId}
             sec={sec}
+            deck={original}
             isCurrent={currentUnit === sec.unitIndex}
             isFlashed={flashSlide === sec.unitIndex}
             slideHighlights={highlightsBySlide.get(sec.unitIndex)}

@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useLayoutEffect, useMemo, useRef } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PptxOriginal, type OriginalDeck } from "./PptxOriginal";
+import { useApp } from "@/components/providers/AppProvider";
 import { StickyNote, Sparkles, Loader2 } from "lucide-react";
 import type { VisionCaptureRequest } from "@/features/vision";
 import { safeJsonParse } from "@/lib/utils";
@@ -66,6 +68,7 @@ const PptxSpeakerNotesBody = React.memo(function PptxSpeakerNotesBody({
 export const PptxSlideCard = React.memo(function PptxSlideCard({
   documentId,
   sec,
+  deck,
   isCurrent,
   isFlashed,
   slideHighlights,
@@ -83,6 +86,7 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
 }: {
   documentId: string;
   sec: RenderedSection;
+  deck?: OriginalDeck | null;
   isCurrent: boolean;
   isFlashed: boolean;
   slideHighlights?: HighlightItem[];
@@ -98,6 +102,10 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
   onSetLoadingImageKey: (key: string | null) => void;
   onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
 }) {
+  const { t } = useApp();
+  const [failed, setFailed] = useState(false);
+  const onFailure = useCallback(() => setFailed(true), []);
+  const original = failed ? null : deck;
   const textWrapRef = useRef<HTMLDivElement | null>(null);
   const slide = useMemo(
     () =>
@@ -121,6 +129,7 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
       unwrapManagedMarks(el);
     };
   }, [
+    original,
     sec.content,
     sec.notes,
     slideHighlights,
@@ -157,7 +166,7 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
       data-unit-index={sec.unitIndex}
       data-unit-label={sec.unitLabel}
       onClick={() => onSelectUnit(sec.unitIndex)}
-      className="mx-auto max-w-3xl rounded-2xl border overflow-hidden shadow-xs transition-all"
+      className={`mx-auto ${original ? "max-w-6xl" : "max-w-3xl"} rounded-2xl border overflow-hidden shadow-xs transition-colors`}
       style={{
         contentVisibility: "auto",
         containIntrinsicSize: "auto 320px",
@@ -168,11 +177,11 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
       }}
     >
       <div ref={textWrapRef} onClick={handleTextClick}>
-        <div className="p-6 sm:p-8 min-h-[260px] flex flex-col justify-between">
+        <div className={original ? "" : "p-6 sm:p-8 min-h-[260px]"}>
           <div>
             <div
               data-pw-no-decorate="true"
-              className="mb-3 flex items-center justify-between text-[11px] font-mono select-none"
+              className={`${original ? "px-4 py-2" : "mb-3"} flex items-center justify-between text-[11px] font-mono select-none`}
             >
               <span
                 className="rounded-md px-2 py-0.5 font-semibold"
@@ -211,15 +220,27 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
                     }}
                   >
                     <StickyNote className="h-2.5 w-2.5" />
-                    <span>+ Ghi chú</span>
+                    <span>+ {t("pptxNote")}</span>
                   </button>
                 )}
               </div>
             </div>
 
-            <PptxSlideTextBody title={slide.title} bullets={slide.bullets} />
+            {original ? (
+              <PptxOriginal
+                deck={original}
+                index={sec.unitIndex - 1}
+                label={sec.plainText || slide.title}
+                onFailure={onFailure}
+              />
+            ) : (
+              <>
+                {failed && deck && <p role="status" className="mb-2 text-xs">{t("pptxFallback")}</p>}
+                <PptxSlideTextBody title={slide.title} bullets={slide.bullets} />
+              </>
+            )}
 
-            {Array.isArray(slide.images) && slide.images.length > 0 && (
+            {!original && Array.isArray(slide.images) && slide.images.length > 0 && (
               <div
                 data-pw-no-decorate="true"
                 className={`mt-4 grid gap-3 ${
@@ -308,7 +329,7 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
               className="flex items-center gap-1.5 font-semibold"
             >
               <StickyNote className="h-3.5 w-3.5" />
-              <span>Speaker Notes</span>
+              <span>{t("pptxSpeakerNotes")}</span>
             </div>
             <PptxSpeakerNotesBody notes={sec.notes} />
           </div>

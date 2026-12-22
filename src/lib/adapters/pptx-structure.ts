@@ -10,6 +10,36 @@ interface SlideShapeInfo {
   yPos: number;
 }
 
+export interface SlideRelationship {
+  id: string;
+  type: string;
+  target: string;
+}
+
+export async function readSlideRelationships(zip: JSZip, slidePath: string, parser: XMLParser) {
+  const dir = path.posix.dirname(slidePath);
+  const part = zip.file(`${dir}/_rels/${path.posix.basename(slidePath)}.rels`);
+  const result: SlideRelationship[] = [];
+  if (!part) return result;
+  try {
+    const rels = parser.parse(await part.async("text"))?.Relationships?.Relationship;
+    for (const rel of toArray(rels)) {
+      const target = String(rel?.["@_Target"] ?? "").trim();
+      if (!target || String(rel?.["@_TargetMode"]).toLowerCase() === "external") continue;
+      const resolved = target.startsWith("/") ? path.posix.normalize(target.slice(1)) : path.posix.join(dir, target);
+      if (!resolved.startsWith("ppt/")) continue;
+      result.push({
+        id: String(rel?.["@_Id"] ?? ""),
+        type: String(rel?.["@_Type"] ?? "").split("/").pop()?.toLowerCase() ?? "",
+        target: resolved,
+      });
+    }
+  } catch {
+    // Text and conventionally named notes are still usable without relationships.
+  }
+  return result;
+}
+
 export const IGNORED_PLACEHOLDERS = new Set(["sldNum", "dt", "ftr", "hdr"]);
 
 export function toArray<T>(val: T | T[] | undefined): T[] {

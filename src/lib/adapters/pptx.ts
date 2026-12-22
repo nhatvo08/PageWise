@@ -1,3 +1,4 @@
+import { extractChartText } from "./pptx-charts";
 import JSZip from "jszip";
 import { XMLParser } from "fast-xml-parser";
 import path from "path";
@@ -10,7 +11,7 @@ import {
   type ExtractedMediaAsset, type ParsedDocument, type RenderedSection, type TocItem,
 } from "./types";
 import {
-  toArray, collectShapesFromTree, IGNORED_PLACEHOLDERS, resolvePresentationOrderAndSections,
+  readSlideRelationships, type SlideRelationship, collectShapesFromTree, IGNORED_PLACEHOLDERS, resolvePresentationOrderAndSections,
 } from "./pptx-structure";
 
 const SAFE_SLIDE_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
@@ -23,30 +24,11 @@ async function extractSpeakerNotes(
   zip: JSZip,
   slidePath: string,
   slideNum: number,
-  parser: XMLParser
+  parser: XMLParser,
+  rels: SlideRelationship[]
 ): Promise<string> {
-  let notesPath = "";
   const slideBase = path.posix.basename(slidePath);
-  const relsPath = `ppt/slides/_rels/${slideBase}.rels`;
-  const relsFile = zip.file(relsPath);
-
-  if (relsFile) {
-    try {
-      const relsObj = parser.parse(await relsFile.async("text"));
-      const rels = toArray(relsObj?.Relationships?.Relationship);
-      const noteRel = rels.find((r) =>
-        String(r?.["@_Type"] || "").toLowerCase().includes("notesslide")
-      );
-      if (noteRel?.["@_Target"]) {
-        const target = String(noteRel["@_Target"]);
-        notesPath = target.startsWith("/")
-          ? target.slice(1)
-          : path.posix.join(path.posix.dirname(slidePath), target);
-      }
-    } catch {
-      // Fallback below
-    }
-  }
+  let notesPath = rels.find(rel => rel.type === "notesslide")?.target;
 
   if (!notesPath || !zip.file(notesPath)) {
     const fileNumber = /^slide(\d+)\.xml$/i.exec(slideBase)?.[1] ?? slideNum;
@@ -71,24 +53,16 @@ async function extractSpeakerNotes(
 
 async function extractSlideImages(
   zip: JSZip,
-  slidePath: string,
+  rels: SlideRelationship[],
   slideNum: number,
-  parser: XMLParser,
   extractedMedia: ExtractedMediaAsset[]
 ): Promise<Array<{ file: string; alt: string }>> {
   if (extractedMedia.length >= MAX_TOTAL_PPTX_IMAGES) return [];
-
-  const slideBase = path.posix.basename(slidePath);
-  const relsPath = `ppt/slides/_rels/${slideBase}.rels`;
-  const relsFile = zip.file(relsPath);
-  if (!relsFile) return [];
 
   const slideImages: Array<{ file: string; alt: string }> = [];
   const seenTargets = new Set<string>();
 
   try {
-    const relsObj = parser.parse(await relsFile.async("text"));
-    const rels = toArray(relsObj?.Relationships?.Relationship);
     for (const rel of rels) {
       if (
         slideImages.length >= MAX_IMAGES_PER_SLIDE ||
@@ -97,25 +71,8 @@ async function extractSlideImages(
         break;
       }
 
-      const relType = String(rel?.["@_Type"] || "").toLowerCase();
-      const target = String(rel?.["@_Target"] || "").trim();
-      const targetMode = String(rel?.["@_TargetMode"] || "").toLowerCase();
-      if (!target || targetMode === "external") continue;
-      if (!relType.includes("/image") && !target.toLowerCase().includes("media/")) {
-        continue;
-      }
-
-      const resolvedZipPath = target.startsWith("/")
-        ? target.slice(1)
-        : path.posix.normalize(`ppt/slides/${target}`);
-
-      // Guard against zip slip / outside ppt/media/
-      if (
-        !resolvedZipPath.startsWith("ppt/media/") ||
-        resolvedZipPath.includes("..")
-      ) {
-        continue;
-      }
+      const resolvedZipPath = rel.target;
+      if (!resolvedZipPath.startsWith("ppt/media/") || resolvedZipPath.includes("..")) continue;
 
       const ext = path.posix.extname(resolvedZipPath).toLowerCase();
       if (!SAFE_SLIDE_IMAGE_EXTS.has(ext)) continue;
@@ -231,18 +188,16 @@ export const pptxAdapter: DocumentAdapter = {
         bodyLines.push(...shape.lines);
       }
 
+      const rels = await readSlideRelationships(zip, slidePath, parser);
+      if (rels.some(rel => rel.type === "chart")) {
+        bodyLines.push(...await extractChartText(zip, parsed?.sld?.cSld?.spTree, rels, parser));
+      }
       const uniqueBody = bodyLines.filter(
         (line, idx) => idx === 0 || line !== bodyLines[idx - 1]
       );
 
-      const speakerNotes = await extractSpeakerNotes(zip, slidePath, slideNum, parser);
-      const slideImages = await extractSlideImages(
-        zip,
-        slidePath,
-        slideNum,
-        parser,
-        extractedMedia
-      );
+      const speakerNotes = await extractSpeakerNotes(zip, slidePath, slideNum, parser, rels);
+      const slideImages = await extractSlideImages(zip, rels, slideNum, extractedMedia);
 
       const slideContentJson = JSON.stringify({
         title: slideTitle,

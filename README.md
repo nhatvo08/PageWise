@@ -5,6 +5,9 @@ PageWise is a local-first, AI-powered deep reading and active learning workspace
 ## Features
 
 - **Multi-format Document Ingestion & Reader**: PDF, Markdown (`.md`), Plain Text (`.txt`), Word (`.docx`), EPUB (`.epub`), HTML / Web URL import, and PowerPoint (`.pptx`).
+  - PowerPoint opens in **Original** view. PageWise reads the saved PPTX locally in your browser and scales each slide to fit the reader. The original file is also used for previously imported presentations.
+  - Switch to **Text** for highlighting, reading extracted content or analyzing individual images. Search automatically shows this view. New imports include cached chart labels and values in the text index. Existing indexes stay unchanged.
+  - Embedded fonts and locally available fonts are used when possible. Missing glyphs, advanced charts and SmartArt may differ from PowerPoint. External resources are skipped. If the original file cannot be loaded, the indexed text remains available.
 - **Split-Pane Study Studio**:
   - **AI Chat Tutor**: Streaming RAG chat with Standard, Socratic, Intuitive, and Exam modes, inline citations, and multi-session management.
   - **Notes & Highlights**: Markdown + KaTeX + Mermaid editor, unit citations (`[[unit:N|Label]]`), templates, AI Assist (Refine, Summarize, Feynman check, Flashcard generation), and a global Notes Hub (`/notes`).

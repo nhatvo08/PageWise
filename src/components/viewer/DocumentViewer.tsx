@@ -374,6 +374,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
             />
           ) : doc.fileType === "pptx" ? (
             <PptxViewer
+              key={doc.id}
               documentId={doc.id}
               sections={doc.sections}
               currentUnit={currentUnit}

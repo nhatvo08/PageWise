@@ -1,4 +1,11 @@
 export const viReader = {
+  pptxOriginal: "Bố cục gốc",
+  pptxText: "Văn bản",
+  pptxLoading: "Đang tải bố cục…",
+  pptxFallback: "Không tải được bố cục. Đang hiển thị văn bản.",
+  pptxLocating: "Đang định vị nội dung trong văn bản",
+  pptxNote: "Ghi chú",
+  pptxSpeakerNotes: "Ghi chú diễn giả",
   readerBook: "Sách",
   readerTools: "Công cụ học",
   shortMap: "Sơ đồ",
