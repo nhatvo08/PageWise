@@ -1,4 +1,6 @@
 import { viCommon } from "./locales/vi/common";
+import { viExtensions } from "./locales/vi/extensions";
+import { enExtensions } from "./locales/en/extensions";
 import { viReader } from "./locales/vi/reader";
 import { viChat } from "./locales/vi/chat";
 import { viNotes } from "./locales/vi/notes";
@@ -21,6 +23,8 @@ import { enSettings } from "./locales/en/settings";
 import { enCoach } from "./locales/en/coach";
 import { enCourses } from "./locales/en/courses";
 import { enDashboard } from "./locales/en/dashboard";
+
+export const extensionTranslations = { vi: viExtensions, en: enExtensions };
 
 export type Locale = "vi" | "en";
 

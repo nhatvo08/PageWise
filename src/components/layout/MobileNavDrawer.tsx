@@ -50,7 +50,6 @@ export function MobileNavDrawer({
       className="fixed inset-0 z-50 flex justify-end lg:hidden"
       style={{
         backgroundColor: "rgba(0, 0, 0, 0.4)",
-        backdropFilter: "blur(3px)",
       }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();

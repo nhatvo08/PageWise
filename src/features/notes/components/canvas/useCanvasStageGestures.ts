@@ -1,45 +1,22 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  CanvasPathPoint,
-  JsonCanvasEdge,
-  JsonCanvasNode,
-} from "@/contracts";
+import type { CanvasPathPoint } from "@/contracts";
 import {
-  getNodeRect,
-  rectsIntersect,
-  type ResizeHandle,
-  type SnapGuideLine,
-  type WorldRect,
+  getNodeRect, rectsIntersect, type ResizeHandle, type SnapGuideLine, type WorldRect,
 } from "./canvas-geometry";
 import {
-  applyDragGestureStep,
-  applyResizeGestureStep,
-  applyRotateGestureStep,
-  collectDragOrigins,
-  commitDrawGesture,
+  applyDragGestureStep, applyResizeGestureStep, applyRotateGestureStep, commitDrawGesture,
 } from "./canvas-gesture-helpers";
 import {
-  applyGroupResizeStep,
-  applyGroupRotateStep,
-  applyParamDragStep,
-  applySegmentDragStep,
-  initGroupResizeState,
-  initGroupRotateState,
-  type GroupResizeState,
-  type GroupRotateState,
-  type ParamDragState,
-  type SegmentDragState,
+  applyGroupResizeStep, applyGroupRotateStep, applyParamDragStep, applySegmentDragStep,
+  type GroupResizeState, type GroupRotateState, type ParamDragState, type SegmentDragState,
 } from "./canvas-drawio-gestures";
-import type { ShapeControlHandle } from "./canvas-shape-params";
 import { reparentMovedNodes, getCollapsedHiddenNodeIds } from "./engine/container";
-import { insertWaypointAt } from "./engine/geometry-helpers";
 import { isHiddenByTags } from "./engine/tags";
-import { isNodeEffectivelyLocked, isNodeEffectivelyVisible } from "./canvas-layers";
+import { isNodeEffectivelyVisible } from "./canvas-layers";
 import { useCanvasConnections } from "./useCanvasConnections";
 import type { CanvasController } from "./useCanvasController";
 import { useCanvasViewportInput } from "./useCanvasViewportInput";
+import { usePointerRelease } from "./usePointerRelease";
 
 export interface DrawPreviewState {
   kind: "pen" | "line" | "shape";
@@ -371,188 +348,15 @@ export function useCanvasStageGestures({
 
   useCanvasViewportInput({ boardRef, ctrlRef });
 
-  const startBoardPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      const c = ctrlRef.current;
-      const mode = c.effectiveToolMode;
-      if (e.button === 1 || (e.button === 0 && mode === "pan")) {
-        e.preventDefault();
-        panStateRef.current = {
-          startX: e.clientX,
-          startY: e.clientY,
-          origX: c.camRef.current.x,
-          origY: c.camRef.current.y,
-        };
-        setIsPanning(true);
-        return;
-      }
-      if (e.button !== 0) return;
-
-      if (mode === "pen" || mode === "line" || mode === "shape") {
-        const w = clientToWorld(e.clientX, e.clientY);
-        drawStateRef.current = { kind: mode, points: [w] };
-        setDrawPreview({ kind: mode, points: [w] });
-        return;
-      }
-
-      if (!e.shiftKey) c.clearSelection();
-      const w = clientToWorld(e.clientX, e.clientY);
-      marqueeStateRef.current = {
-        startWorldX: w.x,
-        startWorldY: w.y,
-        additive: e.shiftKey,
-        baseSelected: new Set(c.selectedNodeIds),
-      };
-    },
-    [clientToWorld]
-  );
-
-  const startDragNodes = useCallback(
-    (targetIds: Set<string>, e: React.PointerEvent) => {
-      const c = ctrlRef.current;
-      const origins = collectDragOrigins(
-        c.latestRef.current.data.nodes,
-        targetIds,
-        c.layerLookup.lockedLayerIds
-      );
-      if (origins.size === 0) return;
-      dragStateRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
-        origins,
-        moved: false,
-        historyPushed: false,
-      };
-    },
-    []
-  );
-
-  const startResizeNode = useCallback(
-    (node: JsonCanvasNode, handle: ResizeHandle, e: React.PointerEvent) => {
-      if (isNodeEffectivelyLocked(node, ctrlRef.current.layerLookup.lockedLayerIds)) return;
-      resizeStateRef.current = {
-        nodeId: node.id,
-        handle,
-        startX: e.clientX,
-        startY: e.clientY,
-        orig: getNodeRect(node),
-        historyPushed: false,
-      };
-    },
-    []
-  );
-
-  const startRotateNode = useCallback(
-    (node: JsonCanvasNode, e: React.PointerEvent) => {
-      if (isNodeEffectivelyLocked(node, ctrlRef.current.layerLookup.lockedLayerIds)) return;
-      const r = getNodeRect(node);
-      const cx = r.x + r.width / 2;
-      const cy = r.y + r.height / 2;
-      const w = clientToWorld(e.clientX, e.clientY);
-      rotateStateRef.current = {
-        nodeId: node.id,
-        cx,
-        cy,
-        startAngle: (Math.atan2(w.y - cy, w.x - cx) * 180) / Math.PI,
-        origRotation: node.pwRotation ?? 0,
-        historyPushed: false,
-      };
-    },
-    [clientToWorld]
-  );
-
-  const startDragWaypoint = useCallback(
-    (edge: JsonCanvasEdge, idx: number) => {
-      waypointDragRef.current = {
-        edgeId: edge.id,
-        idx,
-        historyPushed: false,
-      };
-    },
-    []
-  );
-
-  const startInsertAndDragWaypoint = useCallback(
-    (edge: JsonCanvasEdge, point: { x: number; y: number }, insertIdx: number) => {
-      const c = ctrlRef.current;
-      c.pushHistorySnapshot();
-      const next = insertWaypointAt(edge.pwWaypoints, point, insertIdx);
-      c.mutateData(
-        (prev) => ({
-          ...prev,
-          edges: prev.edges.map((ed) =>
-            ed.id === edge.id ? { ...ed, pwWaypoints: next } : ed
-          ),
-        }),
-        { recordHistory: false }
-      );
-      waypointDragRef.current = {
-        edgeId: edge.id,
-        idx: Math.min(insertIdx, next.length - 1),
-        historyPushed: true,
-      };
-    },
-    []
-  );
-
-  const startDragSegment = useCallback(
-    (
-      edge: JsonCanvasEdge,
-      points: Array<{ x: number; y: number }>,
-      segIndex: number,
-      orientation: "horizontal" | "vertical"
-    ) => {
-      segmentDragRef.current = {
-        edgeId: edge.id,
-        basePoints: points.map((p) => ({ x: p.x, y: p.y })),
-        segIndex,
-        orientation,
-        historyPushed: false,
-      };
-    },
-    []
-  );
-
-  const startDragShapeParam = useCallback(
-    (nodeId: string, handle: ShapeControlHandle) => {
-      const target = ctrlRef.current.latestRef.current.data.nodes.find((n) => n.id === nodeId);
-      if (!target || isNodeEffectivelyLocked(target, ctrlRef.current.layerLookup.lockedLayerIds)) {
-        return;
-      }
-      paramDragRef.current = {
-        nodeId,
-        handle,
-        historyPushed: false,
-      };
-    },
-    []
-  );
-
-  const startGroupResize = useCallback(
-    (nodes: JsonCanvasNode[], handle: ResizeHandle, e: React.PointerEvent) => {
-      groupResizeRef.current = initGroupResizeState(
-        nodes,
-        handle,
-        e.clientX,
-        e.clientY,
-        ctrlRef.current.layerLookup.lockedLayerIds
-      );
-    },
-    []
-  );
-
-  const startGroupRotate = useCallback(
-    (nodes: JsonCanvasNode[], e: React.PointerEvent) => {
-      const w = clientToWorld(e.clientX, e.clientY);
-      groupRotateRef.current = initGroupRotateState(
-        nodes,
-        w,
-        ctrlRef.current.layerLookup.lockedLayerIds
-      );
-    },
-    [clientToWorld]
-  );
-
+  const {
+    startBoardPointerDown, startDragNodes, startResizeNode, startRotateNode,
+    startDragWaypoint, startDragSegment, startDragShapeParam, startGroupResize,
+    startGroupRotate, startInsertAndDragWaypoint,
+  } = usePointerRelease({
+    ctrlRef, panStateRef, setIsPanning, clientToWorld, drawStateRef, setDrawPreview,
+    marqueeStateRef, dragStateRef, resizeStateRef, rotateStateRef, waypointDragRef,
+    segmentDragRef, paramDragRef, groupResizeRef, groupRotateRef,
+  });
   return {
     isPanning,
     snapGuides,

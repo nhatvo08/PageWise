@@ -25,9 +25,14 @@ export async function consumeChatReply(response: Response, options: ReplyOptions
   const acc = createStreamAccumulator(initialId, initialCitations);
   let finished = false;
   let frame: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let publishedAt = -Infinity;
+  let pending = true;
   const flush = () => {
     frame = undefined;
-    if (signal.aborted) return;
+    if (signal.aborted || !pending) return;
+    pending = false;
+    publishedAt = performance.now();
     onUpdate({
       id: acc.messageId,
       content: acc.content,
@@ -36,15 +41,25 @@ export async function consumeChatReply(response: Response, options: ReplyOptions
       meta: { ...acc.meta },
     }, acc.userMessageId);
   };
+  const requestFrame = () => {
+    timer = undefined;
+    if (!signal.aborted) frame = requestAnimationFrame(flush);
+  };
   const schedule = () => {
-    if (frame === undefined && typeof requestAnimationFrame === "function") {
-      frame = requestAnimationFrame(flush);
-    }
+    pending = true;
+    if (frame !== undefined || timer !== undefined || typeof requestAnimationFrame !== "function") return;
+    // Rendering the entire Markdown tree every frame crowds out input on long replies.
+    // Publish the first chunk immediately and always flush the final snapshot below.
+    const length = acc.content.length + acc.reasoning.length;
+    const interval = length > 8000 ? 125 : length > 1500 ? 75 : 32;
+    const wait = interval - (performance.now() - publishedAt);
+    if (wait <= 0) requestFrame();
+    else timer = setTimeout(requestFrame, wait);
   };
   try {
     signal.throwIfAborted();
     if (response.headers.get("content-type")?.includes("text/plain") && response.body) {
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      const reader = response.body.pipeThrough(new TextDecoderStream(), { signal }).getReader();
       try {
         while (true) {
           const { value, done } = await reader.read();
@@ -62,12 +77,13 @@ export async function consumeChatReply(response: Response, options: ReplyOptions
         applyStreamEvent(acc, event, options);
         if (event.type === "done") finished = true;
         schedule();
-      });
+      }, signal);
     }
   } catch (error) {
     if (signal.aborted) throw error;
     acc.error ||= translations[locale].chatInterrupted;
   } finally {
+    clearTimeout(timer);
     if (frame !== undefined) cancelAnimationFrame(frame);
     flush();
   }

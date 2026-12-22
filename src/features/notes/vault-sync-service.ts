@@ -1,37 +1,18 @@
 import fs from "fs";
 import path from "path";
 import { eq } from "drizzle-orm";
-import { getDb, getSqlite, schema } from "@/db";
-import { createId, safeJsonParse } from "@/lib/utils";
-import { ApiError } from "@/shared/api/route-handler";
+import { schema } from "@/db";
+import { createId } from "@/lib/utils";
 import { rebuildAllNoteLinks } from "./link-index-service";
 import { parseObsidianFrontmatter } from "./vault-io-service";
 import {
-  assertPathWithinVault,
-  assertSafeSyncDirectory,
-  buildDesiredNoteRelPath,
-  buildFolderPathMap,
-  CONFLICT_FILE_RE,
-  folderOfRelPath,
-  formatSyncTimestamp,
-  getVaultSyncConfig,
-  isPathInsideDir,
-  MAX_SYNC_FILES,
-  normalizeSyncAliases,
-  normalizeSyncTags,
-  readManifest,
-  RESERVED_FRONTMATTER_KEYS,
-  sanitizeSegment,
-  saveVaultSyncConfig,
-  serializeNoteToObsidianMd,
-  sha256,
-  SYNC_MANIFEST_FILE,
-  SYNC_TRASH_DIR,
-  walkMarkdownFiles,
-  type SyncManifest,
-  type SyncManifestEntry,
-  type VaultFolderSyncResult,
+  assertSafeSyncDirectory, buildDesiredNoteRelPath, folderOfRelPath, getVaultSyncConfig,
+  normalizeSyncAliases, normalizeSyncTags, saveVaultSyncConfig, serializeNoteToObsidianMd,
+  sha256, type SyncManifestEntry, type VaultFolderSyncResult,
 } from "./vault-sync-helpers";
+import { prepareSyncFolders } from "./prepareSyncFolders";
+import { prepareSyncWrites } from "./prepareSyncWrites";
+import { executeSyncWrites } from "./executeSyncWrites";
 
 export { assertSafeSyncDirectory, getVaultSyncConfig, saveVaultSyncConfig, type VaultFolderSyncResult };
 
@@ -47,79 +28,10 @@ export function syncVaultWithLocalFolder(
     saveVaultSyncConfig(dir);
   }
 
-  const db = getDb();
-  const sqlite = getSqlite();
-  const now = Date.now();
-  const stamp = formatSyncTimestamp(now);
-  const manifest = readManifest(dir);
-
-  const folders = db.select().from(schema.noteFolders).all();
-  const folderPathById = buildFolderPathMap(folders);
-  const folderIdByRelPath = new Map<string, string>();
-  for (const [fid, fpath] of folderPathById.entries()) {
-    folderIdByRelPath.set(fpath.toLowerCase(), fid);
-  }
-
-  const ensureFolderChain = (relFolderPath: string): string | null => {
-    if (!relFolderPath) return null;
-    const segments = relFolderPath.split("/").filter(Boolean);
-    let parentId: string | null = null;
-    let accum = "";
-    for (const seg of segments) {
-      accum = accum ? `${accum}/${seg}` : seg;
-      const key = accum.toLowerCase();
-      const existingId = folderIdByRelPath.get(key);
-      if (existingId) {
-        parentId = existingId;
-        continue;
-      }
-      const newId = createId("nf");
-      if (!dryRun) {
-        db.insert(schema.noteFolders)
-          .values({
-            id: newId,
-            name: seg,
-            parentId,
-            icon: "",
-            sortOrder: 0,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .run();
-      }
-      folderIdByRelPath.set(key, newId);
-      parentId = newId;
-    }
-    return parentId;
-  };
-
-  const dbNotes = db.select().from(schema.notes).all();
-  const noteById = new Map(dbNotes.map((n) => [n.id, n]));
-  const noteByRelPath = new Map<string, string>();
-  for (const [nid, entry] of Object.entries(manifest.entries)) {
-    noteByRelPath.set(entry.relPath.toLowerCase(), nid);
-  }
-
-  const maxSyncFiles =
-    options?.maxFiles && options.maxFiles > 0
-      ? Math.min(MAX_SYNC_FILES, Math.floor(options.maxFiles))
-      : MAX_SYNC_FILES;
-  const { files: diskRelFiles, truncated: diskScanTruncated } =
-    walkMarkdownFiles(dir, maxSyncFiles);
-  const diskByRelLower = new Map<
-    string,
-    { relPath: string; raw: string; hash: string }
-  >();
-  for (const rel of diskRelFiles) {
-    if (CONFLICT_FILE_RE.test(rel)) continue;
-    const raw = fs.readFileSync(path.join(dir, rel), "utf8");
-    diskByRelLower.set(rel.toLowerCase(), {
-      relPath: rel,
-      raw,
-      hash: sha256(raw),
-    });
-  }
-
+  const {
+    stamp, diskByRelLower, noteByRelPath, sqlite, manifest, noteById, ensureFolderChain, now,
+    db, folderPathById, diskScanTruncated, dbNotes,
+  } = prepareSyncFolders({ dir, dryRun, options });
   let pushedCreated = 0;
   let pushedUpdated = 0;
   let pulledCreated = 0;
@@ -133,101 +45,10 @@ export function syncVaultWithLocalFolder(
   const handledNoteIds = new Set<string>();
   let dbMutated = false;
 
-  // Filesystem mutations are planned during the DB transaction and executed
-  // only after it commits. Otherwise a failed DB write would still leave files
-  // renamed/trashed/deleted on disk with no matching DB state.
-  type PendingFsOp =
-    | { type: "write"; relPath: string; content: string }
-    | { type: "rename"; fromRel: string; toRel: string };
-  const pendingFsOps: PendingFsOp[] = [];
-  const plannedDestPaths = new Set<string>();
-  const plannedRemovedPaths = new Set<string>();
-
-  const relExistsOrPlanned = (relPath: string): boolean => {
-    const key = relPath.toLowerCase();
-    if (plannedDestPaths.has(key)) return true;
-    if (plannedRemovedPaths.has(key)) return false;
-    return fs.existsSync(path.join(dir, relPath));
-  };
-
-  const queueWriteFile = (relPath: string, content: string): void => {
-    const key = relPath.toLowerCase();
-    plannedDestPaths.add(key);
-    plannedRemovedPaths.delete(key);
-    if (!dryRun) {
-      pendingFsOps.push({ type: "write", relPath, content });
-    }
-  };
-
-  const queueRenameFile = (fromRel: string, toRel: string): void => {
-    const fromKey = fromRel.toLowerCase();
-    const toKey = toRel.toLowerCase();
-    plannedRemovedPaths.add(fromKey);
-    plannedDestPaths.add(toKey);
-    if (!dryRun) {
-      pendingFsOps.push({ type: "rename", fromRel, toRel });
-    }
-  };
-
-  const chooseUniqueNoteRelPath = (
-    desiredRelPath: string,
-    currentRelPath?: string
-  ): string => {
-    const currentLower = currentRelPath?.toLowerCase();
-    const parsed = path.posix.parse(desiredRelPath);
-    let candidate = desiredRelPath;
-    let suffix = 2;
-    while (
-      candidate.toLowerCase() !== currentLower &&
-      relExistsOrPlanned(candidate)
-    ) {
-      candidate = parsed.dir
-        ? `${parsed.dir}/${parsed.name} (${suffix++}).md`
-        : `${parsed.name} (${suffix++}).md`;
-    }
-    return candidate;
-  };
-
-  const chooseConflictRelPath = (
-    cleanRelFolder: string,
-    baseTitle: string
-  ): string => {
-    const makePath = (suffix?: number) => {
-      const stem = `${baseTitle} (PageWise Conflict ${stamp}${suffix !== undefined ? ` ${suffix}` : ""})`;
-      return cleanRelFolder ? `${cleanRelFolder}/${stem}.md` : `${stem}.md`;
-    };
-    let candidate = makePath();
-    let suffix = 2;
-    while (relExistsOrPlanned(candidate)) {
-      candidate = makePath(suffix++);
-    }
-    return candidate;
-  };
-
-  const planTrashMove = (relPath: string): string => {
-    const parsed = path.posix.parse(relPath);
-    const safeBase = sanitizeSegment(parsed.name || "Untitled", "Untitled");
-    const subDir = parsed.dir
-      ? `${SYNC_TRASH_DIR}/${parsed.dir}`
-      : SYNC_TRASH_DIR;
-    let trashRel = `${subDir}/${safeBase}_${stamp}.md`;
-    let suffix = 2;
-    while (relExistsOrPlanned(trashRel)) {
-      trashRel = `${subDir}/${safeBase}_${stamp}_${suffix++}.md`;
-    }
-    queueRenameFile(relPath, trashRel);
-    return trashRel;
-  };
-
-  // 1. Inspect every Markdown file on disk (Pull / Conflict / Push-over-disk / Safe Trash)
-  // Process files whose relPath matches an existing manifest entry first so a duplicated
-  // copy (e.g. "Note Copy.md" sorting before "Note.md") can never hijack the original pw_id.
-  const orderedDiskItems = Array.from(diskByRelLower.values()).sort((a, b) => {
-    const aKnown = noteByRelPath.has(a.relPath.toLowerCase()) ? 0 : 1;
-    const bKnown = noteByRelPath.has(b.relPath.toLowerCase()) ? 0 : 1;
-    if (aKnown !== bKnown) return aKnown - bKnown;
-    return a.relPath.localeCompare(b.relPath);
-  });
+  const {
+    orderedDiskItems, planTrashMove, chooseUniqueNoteRelPath, queueRenameFile,
+    chooseConflictRelPath, queueWriteFile, pendingFsOps,
+  } = prepareSyncWrites({ dir, dryRun, stamp, diskByRelLower, noteByRelPath });
 
   const syncTx = sqlite.transaction(() => {
     for (const diskItem of orderedDiskItems) {
@@ -654,53 +475,7 @@ export function syncVaultWithLocalFolder(
 
   syncTx();
 
-  if (!dryRun) {
-    const realVaultDir = fs.realpathSync(dir);
-    // Apply filesystem mutations only after the DB transaction has committed.
-    for (const op of pendingFsOps) {
-      if (op.type === "write") {
-        const absPath = path.join(dir, op.relPath);
-        assertPathWithinVault(absPath, realVaultDir);
-        const parentDir = path.dirname(absPath);
-        fs.mkdirSync(parentDir, { recursive: true });
-        if (!isPathInsideDir(fs.realpathSync(parentDir), realVaultDir)) {
-          throw new ApiError(
-            400,
-            "Refusing to write outside the sync directory via symlink"
-          );
-        }
-        fs.writeFileSync(absPath, op.content, "utf8");
-      } else {
-        const absFrom = path.join(dir, op.fromRel);
-        const absTo = path.join(dir, op.toRel);
-        assertPathWithinVault(absFrom, realVaultDir);
-        assertPathWithinVault(absTo, realVaultDir);
-        const parentTo = path.dirname(absTo);
-        fs.mkdirSync(parentTo, { recursive: true });
-        if (!isPathInsideDir(fs.realpathSync(parentTo), realVaultDir)) {
-          throw new ApiError(
-            400,
-            "Refusing to move file outside the sync directory via symlink"
-          );
-        }
-        fs.renameSync(absFrom, absTo);
-      }
-    }
-    const nextManifest: SyncManifest = {
-      version: 3,
-      lastSyncedAt: now,
-      entries: nextEntries,
-    };
-    const manifestPath = path.join(dir, SYNC_MANIFEST_FILE);
-    const tmpManifestPath = `${manifestPath}.tmp-${process.pid}-${Date.now()}`;
-    fs.writeFileSync(
-      tmpManifestPath,
-      JSON.stringify(nextManifest, null, 2),
-      "utf8"
-    );
-    fs.renameSync(tmpManifestPath, manifestPath);
-  }
-
+  executeSyncWrites({ dryRun, dir, pendingFsOps, now, nextEntries });
   return {
     directory: dir,
     dryRun,

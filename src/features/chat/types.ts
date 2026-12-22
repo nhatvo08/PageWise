@@ -1,12 +1,11 @@
 import type { ReasoningEffortOption } from "@/lib/ai/provider-options";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
-import type {
-  ContextBudgetSnapshot,
-  PendingApprovalItem,
-  SubAgentProgressEvent,
-} from "@/core";
-import type { NoteAction, NoteActionResult } from "./note-actions";
-import type { HighlightColor, TutorMode } from "@/contracts";
+import type { ContextBudgetSnapshot, PendingApprovalItem, SubAgentProgressEvent } from "@/core";
+import type { TutorMode } from "@/contracts";
+import type { ChatActionCardPart } from "./action-card-types";
+export {
+  type WorkspaceProposalAction, type ChatActionCardData, type ChatActionCardPart,
+} from "./action-card-types";
 
 export interface ChatRuntimeOptions {
   webSearch?: boolean;
@@ -142,123 +141,6 @@ export interface ChatStudioContext {
   activeTab?: "chat" | "notes" | "flashcards" | "quiz" | "mindmap" | "coach";
   openNoteId?: string | null;
   openNoteTitle?: string | null;
-}
-
-export type WorkspaceProposalAction =
-  | {
-      kind: "update_flashcard";
-      flashcardId: string;
-      frontPreview: string;
-      front?: string;
-      back?: string;
-      isSuspended?: boolean;
-      buryHours?: number;
-      reason?: string;
-    }
-  | {
-      kind: "delete_flashcard";
-      flashcardId: string;
-      frontPreview: string;
-      reason?: string;
-    }
-  | {
-      kind: "create_quiz";
-      documentId: string;
-      title: string;
-      scopeLabel?: string;
-      questions: Array<{
-        id: string;
-        type: "mcq" | "short_answer";
-        question: string;
-        options?: string[];
-        correctAnswer: string;
-        explanation: string;
-        unitIndex: number;
-      }>;
-    }
-  | {
-      kind: "create_summary";
-      documentId: string;
-      scopeKey: string;
-      scopeLabel: string;
-      format: "overview" | "study_guide" | "glossary" | "cheatsheet";
-      summaryMarkdown: string;
-      mermaidCode?: string;
-    }
-  | {
-      kind: "update_highlight";
-      highlightId: string;
-      quotePreview: string;
-      color?: HighlightColor;
-      note?: string;
-    }
-  | {
-      kind: "delete_highlight";
-      highlightId: string;
-      quotePreview: string;
-    }
-  | {
-      kind: "update_document_metadata";
-      documentId: string;
-      documentTitle: string;
-      title?: string;
-      folder?: string;
-      tags?: string[];
-    }
-  | {
-      kind: "update_learner_profile";
-      dailyGoalMinutes?: number;
-      learnerLevel?: "beginner" | "intermediate" | "advanced";
-      explanationStyle?: "concise" | "balanced" | "academic";
-      customStudyInstructions?: string;
-      reason?: string;
-    }
-  | {
-      kind: "create_course_studio_item";
-      courseId: string;
-      courseTitle: string;
-      itemKind: "note" | "study_guide" | "briefing" | "faq" | "comparison" | "mindmap";
-      title: string;
-      contentMarkdown: string;
-    };
-
-export type ChatActionCardData =
-  | NoteAction
-  | WorkspaceProposalAction
-  | {
-      kind: "create_flashcards";
-      /** Target document for standalone chats that are not bound to a document session. */
-      documentId?: string;
-      cards: Array<{
-        front: string;
-        back: string;
-        unitIndex: number;
-        cardType?: "qa" | "cloze";
-      }>;
-    }
-  | {
-      kind: "create_bookmark";
-      documentId?: string;
-      unitIndex: number;
-      title: string;
-      note?: string;
-    }
-  | {
-      kind: "create_highlight";
-      documentId?: string;
-      unitIndex: number;
-      exactQuote: string;
-      color?: HighlightColor;
-      note?: string;
-    };
-
-export interface ChatActionCardPart {
-  type: "action-card";
-  id: string;
-  data: ChatActionCardData;
-  status?: "pending" | "saved" | "dismissed";
-  savedTarget?: NoteActionResult;
-  stepIndex?: number;
 }
 
 export interface ChatReasoningPart {

@@ -165,6 +165,7 @@ export function createChatSkill(input: CreateChatSkillInput): ChatSkillItem {
   const scope = input.scope === "project" && input.projectId ? "project" : "global";
   const row = {
     id: createId("skill"),
+    assistantId: null, triggersJson: "{}", boundToolIdsJson: "[]",
     slug,
     name: input.name.trim().slice(0, 120) || slug,
     description: (input.description ?? "").trim().slice(0, 500),

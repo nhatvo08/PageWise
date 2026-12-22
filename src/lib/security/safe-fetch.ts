@@ -4,6 +4,7 @@ import net from "node:net";
 import { promisify } from "node:util";
 import { brotliDecompress, gunzip, inflate } from "node:zlib";
 import { resolveSafeExternalUrl } from "./url-guard";
+import { isLocalStdioMcpAllowed } from "./local-tools";
 
 const decoders = new Map([
   ["gzip", promisify(gunzip)],
@@ -26,6 +27,9 @@ export async function decodeHttpBody(body: Buffer, encoding: string, limit: numb
 }
 
 export interface SafeFetchOptions {
+  loopback?: boolean;
+  method?: string;
+  body?: string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   maxResponseBytes?: number;
@@ -67,7 +71,11 @@ export async function fetchExternalWithPinnedDns(
   rawUrl: string,
   options: SafeFetchOptions = {}
 ): Promise<SafeFetchResult> {
-  const resolved = await resolveSafeExternalUrl(rawUrl);
+  const target = new URL(rawUrl);
+  const resolved = options.loopback && isLocalStdioMcpAllowed() && process.env.PAGEWISE_ALLOW_LOCAL_HTTP === "1"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
+    ? { url: target, addresses: [target.hostname === "[::1]" ? "::1" : "127.0.0.1"] }
+    : await resolveSafeExternalUrl(rawUrl);
   if (resolved.addresses.length === 0) {
     throw new Error("Could not resolve hostname");
   }
@@ -85,7 +93,7 @@ export async function fetchExternalWithPinnedDns(
         hostname,
         port: url.port || undefined,
         path: `${url.pathname}${url.search}`,
-        method: "GET",
+        method: options.method ?? "GET",
         headers: {
           Host: url.host,
           ...(options.headers || {}),
@@ -97,7 +105,7 @@ export async function fetchExternalWithPinnedDns(
       resolve
     );
     req.on("error", reject);
-    req.end();
+    req.end(options.body);
   });
 
   const headers = new Headers();

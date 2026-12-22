@@ -1,7 +1,8 @@
 export { uploadFiles, uploadDocument } from "./upload";
 export { importDocumentUrl } from "./api";
 export { importUrlSchema } from "./schemas";
-export type { UrlRenderMode } from "./schemas";
+export type { VideoProgress } from "./api";
+export type { ImportUrlInput, UrlRenderMode } from "./schemas";
 export { UrlRenderSelect } from "./components/UrlRenderSelect";
 export type { LibraryDoc, LibraryStats } from "./types";
 export { LibraryStatsBar } from "./components/LibraryStatsBar";

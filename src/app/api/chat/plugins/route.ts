@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveExtensions } from "@/features/chat-extensions/server";
 import { withApiHandler } from "@/shared/api/route-handler";
 import { readRequestBodyWithLimit } from "@/lib/security/request-body";
 import {
@@ -15,7 +16,15 @@ async function readPayload(request: Request) {
 export const GET = withApiHandler((request: Request) => {
   const surface = new URL(request.url).searchParams.get("surface");
   if (surface !== null) {
-    return NextResponse.json({ commands: listPluginCommands(pluginSurface.parse(surface)) });
+    const query = new URL(request.url).searchParams;
+    const validated = pluginSurface.parse(surface);
+    const catalog = resolveExtensions({ surface: validated, projectId: query.get("projectId"), assistantId: query.get("assistantId") });
+    return NextResponse.json({ commands: [
+      ...listPluginCommands(validated),
+      ...catalog.commands.map(({ slug, name, description, argsSchema }) => ({ slug, name, description, argsSchema })),
+      ...catalog.skills.filter(s => s.scope === "assistant" || s.uid.includes(":"))
+        .map(({ slug, name, description }) => ({ slug, name, description, skill: slug })),
+    ] });
   }
   return NextResponse.json({ plugins: listChatPlugins() });
 });

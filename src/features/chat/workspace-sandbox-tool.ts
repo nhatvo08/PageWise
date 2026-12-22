@@ -34,49 +34,7 @@ export function buildWorkspaceSandboxTool(args: {
         code: z.string().min(1).max(25_000),
       }),
       execute: async ({ code }) => {
-        const files = listWorkspaceFilesForContext({ sessionId, projectId });
-        const generatedFiles: ChatGeneratedFilePart[] = [];
-
-        const bridge: SandboxWorkspaceBridge = {
-          list: () => files.map((f) => f.relativePath),
-          readText: (targetPath: string) => {
-            const norm = targetPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-            const lower = norm.toLowerCase();
-            const found =
-              files.find((f) => f.relativePath === norm) ??
-              files.find((f) => f.relativePath.toLowerCase() === lower) ??
-              files.find((f) => f.originalName.toLowerCase() === lower);
-            if (!found) {
-              throw new Error(`Workspace file not found: ${targetPath}`);
-            }
-            const row = getWorkspaceFileRowById(found.id);
-            if (!row) throw new Error(`Workspace file missing: ${targetPath}`);
-            const fullPath = resolveWorkspaceStoredFile(row.storedFileName);
-            if (!fullPath) throw new Error(`File missing on disk: ${targetPath}`);
-            const stat = fs.statSync(fullPath);
-            if (stat.size > MAX_SANDBOX_READ_BYTES) {
-              throw new Error(`File exceeds 2 MB sandbox read limit: ${found.relativePath}`);
-            }
-            return fs.readFileSync(fullPath, "utf8");
-          },
-          writeOutput: (fileName: string, content: string) => {
-            if (generatedFiles.length >= MAX_SANDBOX_OUTPUT_FILES) {
-              throw new Error(
-                `Exceeded max ${MAX_SANDBOX_OUTPUT_FILES} output files per execution`
-              );
-            }
-            const cleanName = path.basename(fileName || "output.txt");
-            const buf = Buffer.from(content, "utf8");
-            const part = saveGeneratedFileBuffer({
-              fileName: cleanName,
-              buffer: buf,
-              previewContent: content,
-            });
-            generatedFiles.push(part);
-            return { fileName: part.fileName, url: part.url, size: part.size };
-          },
-        };
-
+        const { bridge, generatedFiles } = workspaceBridge({ sessionId, projectId });
         const result = executeSandboxedJavaScript(code, 6_000, bridge);
         return {
           ...result,
@@ -103,4 +61,51 @@ export function buildWorkspaceSandboxTool(args: {
       },
     }),
   };
+}
+
+export function workspaceBridge({ sessionId, projectId }: { sessionId?: string | null; projectId?: string | null }) {
+  const files = listWorkspaceFilesForContext({ sessionId, projectId });
+  const generatedFiles: ChatGeneratedFilePart[] = [];
+
+  const bridge: SandboxWorkspaceBridge = {
+    list: () => files.map((f) => f.relativePath),
+    readText: (targetPath: string) => {
+      const norm = targetPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+      const lower = norm.toLowerCase();
+      const found =
+        files.find((f) => f.relativePath === norm) ??
+        files.find((f) => f.relativePath.toLowerCase() === lower) ??
+        files.find((f) => f.originalName.toLowerCase() === lower);
+      if (!found) {
+        throw new Error(`Workspace file not found: ${targetPath}`);
+      }
+      const row = getWorkspaceFileRowById(found.id);
+      if (!row) throw new Error(`Workspace file missing: ${targetPath}`);
+      const fullPath = resolveWorkspaceStoredFile(row.storedFileName);
+      if (!fullPath) throw new Error(`File missing on disk: ${targetPath}`);
+      const stat = fs.statSync(fullPath);
+      if (stat.size > MAX_SANDBOX_READ_BYTES) {
+        throw new Error(`File exceeds 2 MB sandbox read limit: ${found.relativePath}`);
+      }
+      return fs.readFileSync(fullPath, "utf8");
+    },
+    writeOutput: (fileName: string, content: string) => {
+      if (generatedFiles.length >= MAX_SANDBOX_OUTPUT_FILES) {
+        throw new Error(
+          `Exceeded max ${MAX_SANDBOX_OUTPUT_FILES} output files per execution`
+        );
+      }
+      const cleanName = path.basename(fileName || "output.txt");
+      const buf = Buffer.from(content, "utf8");
+      const part = saveGeneratedFileBuffer({
+        fileName: cleanName,
+        buffer: buf,
+        previewContent: content,
+      });
+      generatedFiles.push(part);
+      return { fileName: part.fileName, url: part.url, size: part.size };
+    },
+  };
+
+  return { bridge, generatedFiles };
 }

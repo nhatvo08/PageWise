@@ -1,32 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import {
-  Sparkles,
-  Loader2,
-  Network,
-  AlertCircle,
-  RefreshCw,
-  StickyNote,
-  X,
-} from "lucide-react";
+import { Loader2, Network, AlertCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { NoteItem, SummaryFormat } from "@/contracts";
-import {
-  buildAppendedNoteContent,
-  buildSummaryNoteMarkdown,
-  buildSummaryNoteProperties,
-  buildSummaryNoteTags,
-  buildUniqueSummaryNoteTitle,
-  findSavedNoteForSummary,
-  parseSummaryUnitIndex,
-  type MindmapSaveMode,
-} from "../note-export";
+import { findSavedNoteForSummary, type MindmapSaveMode } from "../note-export";
 import { MindmapDiagramView } from "./MindmapDiagramView";
-import { MindmapSaveMenu } from "./MindmapSaveMenu";
+import { useMindmapSave } from "./useMindmapSave";
+import { MindmapToolbar } from "./MindmapToolbar";
 
-interface SummaryRecord {
+export interface SummaryRecord {
   id: string;
   scopeKey: string;
   scopeLabel: string;
@@ -273,80 +257,10 @@ export function MindmapPanel({
     }
   };
 
-  const handleSaveNewNote = async (
-    mode: MindmapSaveMode
-  ): Promise<NoteItem | null> => {
-    if (!active || !onSaveToNote || savingNote) return null;
-    const content = buildSummaryNoteMarkdown(active, mode, locale);
-    if (!content.trim()) return null;
-
-    setSavingNote(true);
-    setErrorMsg(null);
-    try {
-      const title = buildUniqueSummaryNoteTitle(
-        active,
-        mode,
-        documentNotes.map((n) => n.title)
-      );
-      const tags = buildSummaryNoteTags(active, mode);
-      const properties = buildSummaryNoteProperties(active, mode);
-      const created = await onSaveToNote({
-        title,
-        content,
-        unitIndex: parseSummaryUnitIndex(active.scopeKey),
-        sourceType: "summary",
-        tags,
-        properties,
-      });
-      if (created) {
-        setConfirmRegenerate(false);
-        flashSavedToast(active, created.id, t("savedToNote"));
-      }
-      return created;
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to save summary to note"
-      );
-      return null;
-    } finally {
-      setSavingNote(false);
-    }
-  };
-
-  const handleAppendExistingNote = async (
-    targetNote: NoteItem,
-    mode: MindmapSaveMode
-  ) => {
-    if (!active || !onAppendToNote || savingNote) return;
-    const nextContent = buildAppendedNoteContent(
-      targetNote.content,
-      active,
-      mode,
-      locale
-    );
-    if (nextContent === targetNote.content) return;
-
-    setSavingNote(true);
-    setErrorMsg(null);
-    try {
-      const updated = await onAppendToNote({
-        noteId: targetNote.id,
-        content: nextContent,
-        tags: buildSummaryNoteTags(active, mode),
-        properties: buildSummaryNoteProperties(active, mode),
-      });
-      if (updated) {
-        setConfirmRegenerate(false);
-        flashSavedToast(active, updated.id, t("appendedToNote"));
-      }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to append summary to note"
-      );
-    } finally {
-      setSavingNote(false);
-    }
-  };
+  const { handleSaveNewNote, handleAppendExistingNote } = useMindmapSave({
+    active, onSaveToNote, savingNote, locale, setSavingNote, setErrorMsg, documentNotes,
+    setConfirmRegenerate, flashSavedToast, t, onAppendToNote,
+  });
 
   const handleRequestRegenerate = () => {
     if (!active || generating || savingNote) return;
@@ -377,184 +291,14 @@ export function MindmapPanel({
   return (
     <div className="flex h-full flex-col">
       {/* Toolbar */}
-      <div
-        className="border-b p-3 space-y-2 shrink-0"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as "book" | "unit")}
-            className="rounded-lg border px-2 py-1 outline-none max-w-[165px]"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <option value="book">{t("scopeWholeBook")}</option>
-            <option value="unit">
-              {currentUnitLabel || `${t("scopeCurrentUnit")} (${currentUnit})`}
-            </option>
-          </select>
-
-          <select
-            value={format}
-            onChange={(e) => setFormat(e.target.value as SummaryFormat)}
-            className="rounded-lg border px-2 py-1 outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <option value="overview">
-              {locale === "vi" ? "Tổng quan" : "Overview"}
-            </option>
-            <option value="study_guide">Study Guide</option>
-            <option value="glossary">
-              {locale === "vi" ? "Bảng thuật ngữ" : "Glossary"}
-            </option>
-            <option value="cheatsheet">Cheat Sheet</option>
-          </select>
-
-          <button
-            type="button"
-            disabled={generating}
-            onClick={() => void handleGenerate(false)}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
-          >
-            {generating ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            <span>{t("generateSummary")}</span>
-          </button>
-        </div>
-
-        {summaries.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <select
-              value={activeId}
-              onChange={(e) => handleSelectSummary(e.target.value)}
-              className="flex-1 min-w-[140px] rounded-lg border px-2 py-1 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              {summaries.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.scopeLabel}
-                </option>
-              ))}
-            </select>
-
-            {active && onSaveToNote && (
-              <MindmapSaveMenu
-                hasMermaid={hasMermaid}
-                hasSummary={hasSummary}
-                saving={savingNote}
-                justSavedLabel={activeSavedToast?.label ?? null}
-                savedNoteId={activeSavedNoteId}
-                documentNotes={documentNotes}
-                onSaveNew={async (mode) => {
-                  await handleSaveNewNote(mode);
-                }}
-                onAppendExisting={
-                  onAppendToNote ? handleAppendExistingNote : undefined
-                }
-                onOpenNote={onOpenNote}
-              />
-            )}
-
-            <button
-              type="button"
-              disabled={generating || savingNote || !active}
-              onClick={handleRequestRegenerate}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-50 shrink-0"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-              title={locale === "vi" ? "Tạo lại" : "Regenerate"}
-            >
-              <RefreshCw
-                className={`h-3 w-3 ${generating ? "animate-spin" : ""}`}
-              />
-            </button>
-          </div>
-        )}
-
-        {/* Inline Unsaved Regenerate Guard */}
-        {confirmRegenerate && active && (
-          <div
-            className="rounded-xl border px-3 py-2.5 text-xs space-y-2"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--accent)",
-            }}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2">
-                <StickyNote
-                  className="h-3.5 w-3.5 shrink-0 mt-0.5"
-                  style={{ color: "var(--accent)" }}
-                />
-                <span style={{ color: "var(--text-primary)" }}>
-                  {t("regenerateUnsavedWarning")}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmRegenerate(false)}
-                className="p-0.5 cursor-pointer opacity-60 hover:opacity-100"
-                aria-label={t("cancel")}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                disabled={savingNote || generating}
-                onClick={() => void handleSaveAndRegenerate()}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                {savingNote ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <StickyNote className="h-3 w-3" />
-                )}
-                <span>{t("saveAndRegenerate")}</span>
-              </button>
-              <button
-                type="button"
-                disabled={savingNote || generating}
-                onClick={() => void handleGenerate(true)}
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-50 hover:opacity-85"
-                style={{
-                  backgroundColor: "var(--bg-secondary)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-secondary)",
-                }}
-              >
-                <span>{t("regenerateOverwrite")}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <MindmapToolbar {...{
+        scope, setScope, t, currentUnitLabel, currentUnit, format, setFormat, locale,
+        generating, handleGenerate, summaries, activeId, handleSelectSummary, active,
+        onSaveToNote, hasMermaid, hasSummary, savingNote, activeSavedToast, activeSavedNoteId,
+        documentNotes, handleSaveNewNote, onAppendToNote, handleAppendExistingNote,
+        onOpenNote, handleRequestRegenerate, confirmRegenerate, setConfirmRegenerate,
+        handleSaveAndRegenerate,
+      }} />
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">

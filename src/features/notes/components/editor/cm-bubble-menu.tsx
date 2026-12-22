@@ -27,11 +27,12 @@ export type SelectionAiAction =
 export interface BubbleMenuOptions {
   getLocale: () => Locale;
   getOnSelectionAiAction?: () =>
-    | ((action: SelectionAiAction, selectedText: string) => void)
+    | ((action: SelectionAiAction, selectedText: string, start: number) => void)
     | undefined;
   onSelectionAiAction?: (
     action: SelectionAiAction,
-    selectedText: string
+    selectedText: string,
+    start: number
   ) => void;
 }
 
@@ -191,7 +192,7 @@ function BubbleMenu({
                 title={action.label}
                 aria-label={action.label}
                 onClick={() => {
-                  onSelectionAiAction(action.action, selectedText);
+                  onSelectionAiAction(action.action, selectedText, view.state.selection.main.from);
                   onClose();
                 }}
                 className="rounded-md p-1.5 transition-colors hover:bg-[var(--bg-secondary)] cursor-pointer"

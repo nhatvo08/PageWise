@@ -1,7 +1,7 @@
 "use client";
 
 import { usePreferences, usePreferenceDefault } from "@/features/settings";
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Search, BookOpen, CirclePlay, Loader2, Plus, X, AlertCircle } from "lucide-react";
 import {
@@ -59,18 +59,23 @@ export default function LibraryPage() {
   const [tagsInput, setTagsInput] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const requestRef = useRef<AbortController | null>(null);
   const fetchLibrary = useCallback(async () => {
+    requestRef.current?.abort();
+    const request = new AbortController();
+    requestRef.current = request;
     setLoading(true);
     try {
-      const res = await fetch("/api/documents");
+      const res = await fetch("/api/documents", { signal: request.signal });
       if (!res.ok) throw new Error();
       const data = await res.json();
+      if (request.signal.aborted) return;
       setDocs(data.documents || []);
       setLoadFailed(false);
     } catch {
-      setLoadFailed(true);
+      if (!request.signal.aborted) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   }, []);
 
@@ -87,6 +92,7 @@ export default function LibraryPage() {
         setVideoUrl("https://www.youtube.com/watch?v=" + video);
       }
     }
+    return () => requestRef.current?.abort();
   }, [fetchLibrary]);
 
   const handleUploadFiles = async (files: FileList | File[]) => {
@@ -156,11 +162,11 @@ export default function LibraryPage() {
     }
   };
 
-  const handleDelete = (id: string, e: React.MouseEvent) => {
+  const handleDelete = useCallback((id: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setPendingDeleteId(id);
-  };
+  }, []);
 
   const confirmDelete = async () => {
     if (!pendingDeleteId) return;
@@ -203,28 +209,33 @@ export default function LibraryPage() {
     }
   }, [folderFilter, folders]);
 
-  const query = normalizeLibraryText(search);
-  const filteredDocs = docs.filter((d) => {
-    if (typeFilter !== "all" && libraryType(d) !== typeFilter) return false;
-    if (folderFilter !== "all" && d.folder !== folderFilter) return false;
-    if (query) {
-      return normalizeLibraryText(
-        [d.title, d.author, d.folder, ...d.tags].join(" ")
-      ).includes(query);
-    }
-    return true;
-  });
+  const query = normalizeLibraryText(useDeferredValue(search));
+  const catalog = useMemo(() => {
+    const byTitle = new Intl.Collator(locale, { numeric: true });
+    const sorted = [...docs].sort((a, b) => {
+      switch (prefs.librarySort) {
+        case "title": return byTitle.compare(a.title, b.title);
+        case "progress": return b.readingProgress - a.readingProgress;
+        case "new": return b.createdAt - a.createdAt;
+        default: return (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt);
+      }
+    });
+    return sorted.map(doc => ({
+      doc,
+      type: libraryType(doc),
+      text: normalizeLibraryText([doc.title, doc.author, doc.folder, ...doc.tags].join(" ")),
+    }));
+  }, [docs, prefs.librarySort, locale]);
 
-  filteredDocs.sort((a, b) => {
-    switch (prefs.librarySort) {
-      case "title": return a.title.localeCompare(b.title, locale, { numeric: true });
-      case "progress": return b.readingProgress - a.readingProgress;
-      case "new": return b.createdAt - a.createdAt;
-      default: return (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt);
-    }
-  });
+  const filteredDocs = useMemo(() => catalog
+    .filter(({ doc, type, text }) =>
+      (typeFilter === "all" || type === typeFilter) &&
+      (folderFilter === "all" || doc.folder === folderFilter) &&
+      (!query || text.includes(query))
+    )
+    .map(item => item.doc), [catalog, typeFilter, folderFilter, query]);
 
-  const showImportPanel = importOpen || (!loading && docs.length === 0);
+  const showImportPanel = importOpen || (!loading && !loadFailed && docs.length === 0);
   const chooseSource = (video: boolean) => {
     setErrorMsg(null);
     setVideoMode(video);
@@ -392,7 +403,7 @@ export default function LibraryPage() {
               <DocumentCard
                 key={doc.id}
                 doc={doc}
-                onDelete={(id, e) => handleDelete(id, e)}
+                onDelete={handleDelete}
               />
             ))}
           </section>

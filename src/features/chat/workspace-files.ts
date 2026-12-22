@@ -2,23 +2,23 @@ import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
-import { getDataDir, getDb, schema } from "@/db";
+import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { assertSafeZipArchive } from "@/lib/adapters/zip-safety";
-import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
-import type { ResolvedAttachmentPart } from "./attachments";
 import {
-  classifyWorkspaceFile,
-  extractWorkspaceFileContent,
-  isZipFileName,
-  shouldIgnoreWorkspacePath,
-  type WorkspaceFileKind,
-  type WorkspaceFileMetadata,
+  classifyWorkspaceFile, extractWorkspaceFileContent, isZipFileName,
+  shouldIgnoreWorkspacePath, type WorkspaceFileKind, type WorkspaceFileMetadata,
 } from "./workspace-file-parsers";
+import {
+  resolveWorkspaceStoredFile, getChatWorkspacesDir, getWorkspaceFileRowById,
+} from "./workspace-file-storage";
+export {
+  getChatWorkspacesDir, resolveWorkspaceStoredFile, getWorkspaceFileRowById,
+} from "./workspace-file-storage";
+export { buildWorkspaceManifestPrompt, buildWorkspaceMediaParts } from "./workspace-file-context";
 
 export const MAX_WORKSPACE_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_WORKSPACE_FILES_PER_SCOPE = 150;
-const SAFE_STORED_NAME_RE = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/;
 
 export interface ChatWorkspaceFileItem {
   id: string;
@@ -33,27 +33,6 @@ export interface ChatWorkspaceFileItem {
   metadata: WorkspaceFileMetadata;
   url: string;
   createdAt: number;
-}
-
-export function getChatWorkspacesDir(): string {
-  const dir = path.join(getDataDir(), "chat-workspaces");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-export function resolveWorkspaceStoredFile(storedFileName: string): string | null {
-  const clean = storedFileName.trim();
-  if (!SAFE_STORED_NAME_RE.test(clean)) return null;
-  const dir = getChatWorkspacesDir();
-  const full = path.resolve(dir, clean);
-  const rel = path.relative(dir, full);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  try {
-    if (!fs.statSync(full).isFile()) return null;
-    return full;
-  } catch {
-    return null;
-  }
 }
 
 export function normalizeWorkspaceRelativePath(
@@ -369,16 +348,6 @@ export function listWorkspaceFilesForContext(opts: {
   );
 }
 
-export function getWorkspaceFileRowById(
-  fileId: string
-): typeof schema.chatWorkspaceFiles.$inferSelect | undefined {
-  return getDb()
-    .select()
-    .from(schema.chatWorkspaceFiles)
-    .where(eq(schema.chatWorkspaceFiles.id, fileId))
-    .get();
-}
-
 export function deleteWorkspaceFile(fileId: string): boolean {
   const db = getDb();
   const row = getWorkspaceFileRowById(fileId);
@@ -479,72 +448,4 @@ export function cleanupWorkspaceFilesForDeletedSession(sessionId: string): void 
   } catch {
     // non-fatal
   }
-}
-
-function formatBytesShort(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function buildWorkspaceManifestPrompt(
-  files: ChatWorkspaceFileItem[],
-  locale: "vi" | "en"
-): string {
-  if (files.length === 0) return "";
-  const capped = files.slice(0, 80);
-  const lines = capped.map((f) => {
-    const metaParts: string[] = [f.kind, formatBytesShort(f.size)];
-    if (f.metadata.lineCount) metaParts.push(`${f.metadata.lineCount} lines`);
-    if (f.metadata.pageCount) metaParts.push(`${f.metadata.pageCount} pages`);
-    if (f.metadata.slideCount) metaParts.push(`${f.metadata.slideCount} slides`);
-    if (f.metadata.sheetNames?.length) {
-      metaParts.push(`sheets: ${f.metadata.sheetNames.slice(0, 5).join(", ")}`);
-    }
-    if (f.scope === "project") metaParts.push("project-knowledge");
-    return `- ${f.relativePath} (${metaParts.join(" · ")})`;
-  });
-
-  if (files.length > capped.length) {
-    lines.push(
-      locale === "vi"
-        ? `- ... và ${files.length - capped.length} tệp khác (dùng list_workspace_files để xem đầy đủ)`
-        : `- ... and ${files.length - capped.length} more file(s) (call list_workspace_files to view all)`
-    );
-  }
-
-  return locale === "vi"
-    ? `[WORKSPACE FILES — Tệp & thư mục người dùng đã tải lên (${files.length} tệp)]\n${lines.join("\n")}\n\nQUY TẮC LÀM VIỆC VỚI WORKSPACE FILES:\n- Dùng \`list_workspace_files\`, \`search_workspace_files\`, \`read_workspace_file\`, và \`inspect_spreadsheet\` để đọc/tra cứu nội dung tệp theo nhu cầu thay vì đoán nội dung.\n- Khi trả lời, trích dẫn rõ tên đường dẫn tệp (và số dòng / trang / sheet / slide nếu có).`
-    : `[WORKSPACE FILES — User uploaded files & folders (${files.length} files)]\n${lines.join("\n")}\n\nWORKSPACE FILE RULES:\n- Use \`list_workspace_files\`, \`search_workspace_files\`, \`read_workspace_file\`, and \`inspect_spreadsheet\` to inspect file contents on demand instead of guessing.\n- Cite exact file paths (and line/page/sheet/slide numbers where applicable).`;
-}
-
-export function buildWorkspaceMediaParts(
-  files: ChatWorkspaceFileItem[],
-  caps: ModelCapabilities
-): ResolvedAttachmentPart[] {
-  const parts: ResolvedAttachmentPart[] = [];
-  const mediaFiles = files
-    .filter((f) => f.kind === "image" || f.kind === "audio")
-    .slice(0, 4);
-
-  for (const f of mediaFiles) {
-    const row = getWorkspaceFileRowById(f.id);
-    if (!row) continue;
-    const fullPath = resolveWorkspaceStoredFile(row.storedFileName);
-    if (!fullPath) continue;
-    if (f.kind === "image" && caps.supportsVision) {
-      parts.push({
-        type: "image",
-        image: fs.readFileSync(fullPath),
-        mediaType: f.mediaType,
-      });
-    } else if (f.kind === "audio" && caps.supportsAudioNative) {
-      parts.push({
-        type: "file",
-        data: fs.readFileSync(fullPath),
-        mediaType: f.mediaType,
-      });
-    }
-  }
-  return parts;
 }

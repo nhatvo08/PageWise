@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useImperativeHandle, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   FileText,
@@ -16,7 +16,6 @@ import type { NoteCanvasItem, NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 
 interface QuickSwitcherModalProps {
-  open: boolean;
   notes: NoteItem[];
   canvases: NoteCanvasItem[];
   documents: VaultDocSummary[];
@@ -47,8 +46,17 @@ function foldVietnamese(text: string): string {
     .toLowerCase();
 }
 
-export function QuickSwitcherModal({
-  open,
+type SwitcherProps = Omit<QuickSwitcherModalProps, "onClose"> & {
+  switcherRef: React.Ref<React.Dispatch<React.SetStateAction<boolean>>>;
+};
+
+export function QuickSwitcherModal({ switcherRef, ...props }: SwitcherProps) {
+  const [open, setOpen] = useState(false);
+  useImperativeHandle(switcherRef, () => setOpen, []);
+  return open ? <QuickSwitcher {...props} onClose={() => setOpen(false)} /> : null;
+}
+
+function QuickSwitcher({
   notes,
   canvases,
   documents,
@@ -68,20 +76,12 @@ export function QuickSwitcherModal({
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelectedIdx(0);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [onClose]);
 
   useEffect(() => {
     itemRefs.current[selectedIdx]?.scrollIntoView({ block: "nearest" });
@@ -101,6 +101,8 @@ export function QuickSwitcherModal({
     };
 
     const list: SwitcherItem[] = [];
+    let hidden = 0;
+    const limit = 20;
 
     const commands: SwitcherItem[] = [
       {
@@ -135,8 +137,16 @@ export function QuickSwitcherModal({
 
     for (const n of notes) {
       const title = n.title.trim() || "Untitled";
+      if (!qRaw && list.length >= limit) {
+        hidden++;
+        continue;
+      }
       const hay = `${title} ${n.aliases.join(" ")} ${n.tags.join(" ")}`;
       if (!matchesQuery(hay)) continue;
+      if (list.length >= limit) {
+        hidden++;
+        continue;
+      }
       list.push({
         id: `note-${n.id}`,
         label: title,
@@ -148,6 +158,10 @@ export function QuickSwitcherModal({
 
     for (const c of canvases) {
       if (!matchesQuery(c.title)) continue;
+      if (list.length >= limit) {
+        hidden++;
+        continue;
+      }
       list.push({
         id: `canvas-${c.id}`,
         label: `${c.title}.canvas`,
@@ -159,6 +173,10 @@ export function QuickSwitcherModal({
 
     for (const d of documents) {
       if (!matchesQuery(d.title)) continue;
+      if (list.length >= limit) {
+        hidden++;
+        continue;
+      }
       list.push({
         id: `doc-${d.id}`,
         label: d.title,
@@ -170,13 +188,10 @@ export function QuickSwitcherModal({
 
     for (const cmd of commands) {
       if (matchesQuery(cmd.label)) {
-        list.push(cmd);
+        if (list.length < limit) list.push(cmd);
+        else hidden++;
       }
     }
-
-    const totalMatched = list.length;
-    const sliced = list.slice(0, 20);
-    const hidden = Math.max(0, totalMatched - sliced.length);
 
     // Append "Create new note" at the END so pressing Enter opens the best existing match first!
     // (Only becomes index 0 automatically when zero items match.)
@@ -184,7 +199,7 @@ export function QuickSwitcherModal({
       qRaw &&
       !notes.some((n) => foldVietnamese(n.title.trim()) === qFolded)
     ) {
-      sliced.push({
+      list.push({
         id: "cmd-create-new",
         label: `${locale === "vi" ? "Tạo ghi chú mới" : "Create note"}: "${qRaw}"`,
         detail: locale === "vi" ? "Tạo mới" : "Create",
@@ -193,7 +208,7 @@ export function QuickSwitcherModal({
       });
     }
 
-    return { items: sliced, hiddenCount: hidden };
+    return { items: list, hiddenCount: hidden };
   }, [
     query,
     notes,
@@ -211,8 +226,6 @@ export function QuickSwitcherModal({
     onOpenImportExport,
   ]);
 
-  if (!open) return null;
-
   const runSelected = (item?: SwitcherItem) => {
     if (!item) return;
     onClose();
@@ -221,7 +234,7 @@ export function QuickSwitcherModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4"
       style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
       onClick={onClose}
     >

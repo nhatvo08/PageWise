@@ -115,7 +115,7 @@ export function ArtifactFrame({ mode, locale, fullscreen, onExitFullscreen, onCl
   if (mode === "drawer") {
     return (
       <div
-        className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]"
+        className="fixed inset-0 z-50 flex justify-end bg-black/35"
         onClick={onClose}
       >
         <div

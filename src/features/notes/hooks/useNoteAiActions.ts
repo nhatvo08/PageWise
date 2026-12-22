@@ -58,7 +58,7 @@ export function useNoteAiActions({
   }, []);
 
   const handleSelectionAiAction = useCallback(
-    async (action: SelectionNoteAiAction, selectedText: string) => {
+    async (action: SelectionNoteAiAction, selectedText: string, selectionStart: number) => {
       if (!selectedText.trim() || aiLoading) return;
       setAiLoading(action);
       setAiError(null);
@@ -77,6 +77,8 @@ export function useNoteAiActions({
         setAiResult({
           action,
           selectedText,
+          selectionStart,
+          sourceContent: content,
           markdown: data.markdown || "",
         });
       } catch (err) {
@@ -90,6 +92,7 @@ export function useNoteAiActions({
 
   const handleRunAi = useCallback(
     async (action: NoteAiAction) => {
+      if (aiLoading) return;
       setShowAiMenu(false);
       if (action !== "draft_from_unit" && !content.trim()) {
         setAiError(
@@ -138,6 +141,7 @@ export function useNoteAiActions({
         } else {
           setAiResult({
             action,
+            sourceContent: content,
             markdown: data.markdown || "",
             score: data.score ?? null,
             verdict: data.verdict || "",
@@ -151,6 +155,7 @@ export function useNoteAiActions({
       }
     },
     [
+      aiLoading,
       content,
       documentId,
       fallbackUnitIndex,

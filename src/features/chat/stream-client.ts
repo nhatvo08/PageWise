@@ -133,6 +133,9 @@ export function applyStreamEvent(
       break;
     }
     case "tool-result": {
+      if (ev.status === "done" && ev.toolName.startsWith("propose_upsert_") && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("pagewise:plugins-changed"));
+      }
       const exists = acc.tools.some((t) => t.id === ev.id);
       if (exists) {
         acc.tools = acc.tools.map((t) =>
@@ -314,13 +317,18 @@ export function buildAccumulatorParts(acc: StreamAccumulator): ChatMessagePart[]
 
 export async function consumeChatEventStream(
   res: Response,
-  onEvent: (ev: ChatStreamEvent) => void
+  onEvent: (ev: ChatStreamEvent) => void,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted();
   if (!res.body) return;
   const reader = res.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", cancel, { once: true });
   const decoder = new TextDecoder();
   let buffer = "";
   const dispatch = (line: string) => {
+    signal?.throwIfAborted();
     if (!line.trim()) return;
     const event = JSON.parse(line) as ChatStreamEvent;
     if (!event || typeof event.type !== "string") throw new SyntaxError("Invalid chat event");
@@ -338,9 +346,10 @@ export async function consumeChatEventStream(
     }
     dispatch(buffer + decoder.decode());
   } catch (error) {
-    void reader.cancel().catch(() => {});
+    cancel();
     throw error;
   } finally {
+    signal?.removeEventListener("abort", cancel);
     reader.releaseLock();
   }
 }

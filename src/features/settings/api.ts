@@ -156,7 +156,20 @@ export async function discoverModelsApi(payload: {
   };
 }
 
-export async function fetchAppSettingsApi(): Promise<Record<string, string>> {
+// Providers and feature panels mount together. Share reads in that turn only,
+// so a later refresh (including one following a write) always sees fresh data.
+let settingsRead: Promise<Record<string, string>> | undefined;
+
+export function fetchAppSettingsApi(): Promise<Record<string, string>> {
+  if (typeof window === "undefined") return readAppSettings();
+  if (!settingsRead) {
+    settingsRead = readAppSettings();
+    queueMicrotask(() => { settingsRead = undefined; });
+  }
+  return settingsRead;
+}
+
+async function readAppSettings(): Promise<Record<string, string>> {
   const res = await fetch("/api/settings/app");
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, "Failed to load app settings"));

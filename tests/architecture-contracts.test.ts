@@ -56,6 +56,13 @@ function extractImportSpecifiers(code: string): string[] {
 }
 
 describe("core plugin registry", () => {
+  it("keeps hook sockets and the extension client barrel independent of server services", () => {
+    for (const file of ["src/core/chat-hooks/index.ts", "src/features/chat-extensions/index.ts"]) {
+      const code = fs.readFileSync(path.join(ROOT, file), "utf8");
+      for (const spec of extractImportSpecifiers(code))
+        expect(spec).not.toMatch(/node:|@\/db|\/server$|service|engines|meta-tools/);
+    }
+  });
   it("prevents duplicate IDs unless allowOverride is true", () => {
     const reg = createRegistry<{ id: string; value: number }>("test-dup");
     reg.register({ id: "alpha", value: 1 });

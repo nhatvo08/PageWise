@@ -43,6 +43,15 @@ export interface BuiltInSkillPreset {
 
 export const BUILTIN_SKILL_PRESETS: readonly BuiltInSkillPreset[] = [
   {
+    id: "skill_builtin_extension_architect", slug: "extension-architect", name: "Extension Architect",
+    description: "Design, test and propose PageWise tools, commands, skills and plugins.",
+    icon: "puzzle", category: "general", references: [], toolPresets: { workspaceTools: true },
+    instructionsMarkdown: "Use the user's language. Ask one or two short questions if needed. Inspect existing extensions first. " +
+      "Use test_custom_tool_draft on each tool with realistic sampleArgs. Fix errors and retest. " +
+      "Propose the exact tested draft via propose_upsert_custom_tool and related commands via propose_upsert_command. " +
+      "For other kinds use their matching proposal tools. Never request secret values. Explain required domains, commands and approvals.",
+  },
+  {
     id: "skill_builtin_data_analyst",
     slug: "data-spreadsheet-analyst",
     name: "Phân tích Dữ liệu & Bảng tính",

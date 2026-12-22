@@ -68,13 +68,19 @@ export function useCardQueue(documentId?: string, active = true, refreshKey = 0)
   useEffect(() => {
     if (!active) return;
     void loadCards();
+    // Refocusing a tab often fires both visibilitychange and focus.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
-      if (document.visibilityState === "visible") void loadCards();
+      clearTimeout(timer);
+      if (document.visibilityState === "visible") {
+        timer = setTimeout(() => void loadCards(), 80);
+      }
     };
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
     return () => {
+      clearTimeout(timer);
       invalidate();
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
@@ -98,11 +104,12 @@ export function useCardQueue(documentId?: string, active = true, refreshKey = 0)
       if (target === midnight) {
         setExtraNew(0);
         setExtraReview(0);
+        if (extraNew || extraReview) return; // resetting limits already triggers a reload
       }
       void loadCards();
     }, Math.max(100, target - Date.now() + 50));
     return () => clearTimeout(timer);
-  }, [active, loadCards, wakeAt, dayRolloverAt, loadError, dailyStats]);
+  }, [active, loadCards, wakeAt, dayRolloverAt, loadError, dailyStats, extraNew, extraReview]);
 
   return {
     cards, setCards, loading, loadCards, dailyStats,

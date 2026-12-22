@@ -1,0 +1,72 @@
+"use client";
+
+import { FolderPlus, FilePlus2, LayoutDashboard } from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
+
+interface VaultTreeHeaderProps {
+  t: ReturnType<typeof useApp>["t"];
+  onCreateNote: (folderId?: string | null, documentId?: string | null) => void;
+  scopeFilter: string;
+  setCreatingFolderParent: React.Dispatch<React.SetStateAction<string | null | undefined>>;
+  setNewFolderName: React.Dispatch<React.SetStateAction<string>>;
+  onCreateCanvas: (folderId?: string | null) => void;
+}
+
+export function VaultTreeHeader({
+  t, onCreateNote, scopeFilter, setCreatingFolderParent, setNewFolderName, onCreateCanvas,
+}: VaultTreeHeaderProps) {
+  return (
+    <div
+      className="flex items-center justify-between border-b px-2.5 py-2 shrink-0"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      <span
+        className="text-[11px] font-bold uppercase tracking-wider"
+        style={{ color: "var(--text-muted)" }}
+      >
+        {t("vaultTitle")}
+      </span>
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() =>
+            onCreateNote(
+              null,
+              scopeFilter !== "all" &&
+                scopeFilter !== "standalone" &&
+                scopeFilter !== "pinned"
+                ? scopeFilter
+                : null
+            )
+          }
+          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("vaultNewStandaloneNote")}
+        >
+          <FilePlus2 className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCreatingFolderParent(null);
+            setNewFolderName("");
+          }}
+          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("vaultNewFolder")}
+        >
+          <FolderPlus className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onCreateCanvas(null)}
+          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("vaultNewCanvas")}
+        >
+          <LayoutDashboard className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}

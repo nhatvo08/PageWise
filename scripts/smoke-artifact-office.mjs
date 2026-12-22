@@ -28,12 +28,9 @@ const result = await build({
     }
     createRoot(document.getElementById("root")).render(<Fixture/>);
   `},bundle:true,write:false,jsx:"automatic",outdir:"out",
-  // The shared utils module also imports node:crypto for unrelated server utilities.
-  plugins:[{name:"browser-crypto",setup(b){
-    b.onResolve({filter:/^crypto$/},()=>({path:"crypto",namespace:"web"}));
-    b.onLoad({filter:/.*/,namespace:"web"},()=>({contents:"export default globalThis.crypto"}));
-  }}],
-  define:{"process.env.NODE_ENV":'"production"'},loader:{".woff2":"empty",".ttf":"empty",".woff":"empty"},
+  // Next normally substitutes its environment flags during compilation.
+  define:{"process.env.NODE_ENV":'"production"', "process.env":'{"NODE_ENV":"production"}'},
+  loader:{".woff2":"empty",".ttf":"empty",".woff":"empty"},
 });
 const asset = ext=>result.outputFiles.find(f=>f.path.endsWith(ext))?.text ?? "";
 const browser = await chromium.launch(process.env.PW_BROWSER

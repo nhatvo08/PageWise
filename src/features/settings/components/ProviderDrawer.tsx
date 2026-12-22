@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -46,8 +46,11 @@ interface ProviderDrawerProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
-export function ProviderDrawer({
-  open,
+export function ProviderDrawer(props: ProviderDrawerProps) {
+  return props.open ? <ProviderForm {...props} /> : null;
+}
+
+function ProviderForm({
   form,
   saving,
   testingKey,
@@ -65,25 +68,19 @@ export function ProviderDrawer({
   onSubmit,
 }: ProviderDrawerProps) {
   const { t } = useApp();
-  const [mode, setMode] = useState<ProviderConnectionMode>("custom");
+  const [mode, setMode] = useState<ProviderConnectionMode>(() => {
+    const preset = findMatchingPreset(form.providerType, form.baseUrl);
+    return preset && preset.id !== "custom" ? "third-party" : "custom";
+  });
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const formRef = useRef(form);
-  formRef.current = form;
 
   useEffect(() => {
-    if (!open) return;
-    const current = formRef.current;
-    const preset = findMatchingPreset(current.providerType, current.baseUrl);
-    setMode(preset && preset.id !== "custom" ? "third-party" : "custom");
-    setAdvancedOpen(false);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [onClose]);
 
   const validation = validateProviderForm(form);
   const changeForm = (next: ProviderFormState) =>
@@ -114,7 +111,7 @@ export function ProviderDrawer({
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4">
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-black/50"
         onClick={onClose}
       />
 

@@ -304,8 +304,13 @@ export function executeSandboxedJavaScript(
 
   if (workspaceBridge) {
     sandbox.workspace = vm.compileFunction(
-      `const list = () => JSON.parse(hostListJson());
-       const readText = (p) => String(hostReadText(String(p)));
+      `const unpack = (json) => {
+         const response = JSON.parse(json);
+         if (!response.ok) throw new Error(response.error);
+         return response.value;
+       };
+       const list = () => unpack(hostListJson());
+       const readText = (p) => unpack(hostReadText(String(p)));
        const readJson = (p) => JSON.parse(readText(p));
        const readCsv = (p, sep = ",") => {
          const raw = readText(p);
@@ -327,16 +332,21 @@ export function executeSandboxedJavaScript(
          if (cell.length > 0 || row.length > 0) { row.push(cell); rows.push(row); }
          return rows;
        };
-       const writeOutput = (name, content) => JSON.parse(hostWriteOutputJson(String(name), String(content)));
+       const writeOutput = (name, content) => unpack(hostWriteOutputJson(String(name), String(content)));
        return Object.freeze({ list, readText, readJson, readCsv, writeOutput });`,
       ["hostListJson", "hostReadText", "hostWriteOutputJson"],
       { parsingContext: context }
     )(
-      () => JSON.stringify(workspaceBridge.list()),
-      (p: string) => workspaceBridge.readText(p),
-      (name: string, content: string) =>
-        JSON.stringify(workspaceBridge.writeOutput(name, content))
+      () => bridgeResult(() => workspaceBridge.list()),
+      (p: string) => bridgeResult(() => workspaceBridge.readText(p)),
+      (name: string, content: string) => bridgeResult(() => workspaceBridge.writeOutput(name, content))
     );
+  }
+
+  // Host exceptions must never become objects inside the script context.
+  function bridgeResult(call: () => unknown) {
+    try { return JSON.stringify({ ok: true, value: call() }); }
+    catch (err) { return JSON.stringify({ ok: false, error: err instanceof Error ? err.message : "Workspace error" }); }
   }
 
   const timeout = Math.max(100, Math.min(10_000, timeoutMs));

@@ -72,9 +72,7 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
   }, [open]);
 
   const stats = useMemo(() => {
-    const lastAssistantWithUsage = [...messages]
-      .reverse()
-      .find(
+    const lastAssistantWithUsage = messages.findLast(
         (m) =>
           m.role === "assistant" &&
           typeof m.meta?.inputTokens === "number" &&
@@ -93,9 +91,7 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
       pinnedContexts.length * 550 +
       attachments.length * 1200;
 
-    const lastBudget = [...messages]
-      .reverse()
-      .find((m) => m.role === "assistant" && m.meta?.contextBudget)
+    const lastBudget = messages.findLast((m) => m.role === "assistant" && m.meta?.contextBudget)
       ?.meta?.contextBudget;
 
     const estimatedTotal =

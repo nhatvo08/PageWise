@@ -2,48 +2,24 @@
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
-import {
-  ArrowLeft,
-  ArrowRight,
-  List,
-  Search,
-  Type,
-  Loader2,
-} from "lucide-react";
-import { useApp, type ReaderFont } from "@/components/providers/AppProvider";
-import {
-  loadReaderPreferences,
-  saveReaderPreferences,
-} from "@/shared/reader-prefs";
+import { Loader2 } from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
+import { loadReaderPreferences, saveReaderPreferences } from "@/shared/reader-prefs";
 import type { VisionCaptureRequest } from "@/features/vision";
-import { SelectionPopover } from "./SelectionPopover";
-import { useQuickAiSettings } from "./useQuickAiSettings";
-import { UnitPicker } from "./UnitPicker";
-import { BookmarkButton } from "./BookmarkButton";
-import {
-  ReaderLeftDrawer,
-  type LeftDrawerTab,
-} from "./ReaderLeftDrawer";
-import {
-  DocumentFindBar,
-  type ActiveExactMatch,
-  type FindMode,
-} from "./DocumentFindBar";
+import { ReaderLeftDrawer, type LeftDrawerTab } from "./ReaderLeftDrawer";
+import { DocumentFindBar, type ActiveExactMatch, type FindMode } from "./DocumentFindBar";
 import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { NavigationHistoryEntry } from "./useNavigationHistory";
-import { captureSelectionLocator } from "./highlight-locator";
 import { studyVideoId } from "@/lib/adapters/youtube-url";
 import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
 import type {
-  BookmarkItem,
-  DocumentDetail,
-  HighlightColor,
-  HighlightItem,
-  NavigationRequest,
-  QuickAiAction,
-  TextSelectionInfo,
+  BookmarkItem, DocumentDetail, HighlightColor, HighlightItem, NavigationRequest,
+  QuickAiAction, TextSelectionInfo,
 } from "./types";
+import { useReaderKeyboard } from "./useReaderKeyboard";
+import { ReaderToolbar } from "./ReaderToolbar";
+import { SelectionController } from "./ReaderSelections";
 
 const ViewerLoading = () => (
   <div className="flex h-64 items-center justify-center">
@@ -76,7 +52,7 @@ const PptxViewer = dynamic(
   { ssr: false, loading: ViewerLoading }
 );
 
-interface DocumentViewerProps {
+export interface DocumentViewerProps {
   document: DocumentDetail;
   units: UnitOption[];
   currentUnit: number;
@@ -138,149 +114,6 @@ interface DocumentViewerProps {
     back: string,
     unitIndex: number
   ) => void;
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  const tag = el.tagName?.toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return true;
-  if (el.isContentEditable) return true;
-  if (el.closest(".cm-editor")) return true;
-  return false;
-}
-
-// Isolated selection listener so setting selection NEVER re-renders the heavy document viewer
-function SelectionController({
-  containerRef,
-  currentUnitRef,
-  fileType,
-  units,
-  locale,
-  onCreateHighlight,
-  onQuickAiAction,
-}: {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  currentUnitRef: React.RefObject<number>;
-  fileType: DocumentDetail["fileType"];
-  units: UnitOption[];
-  locale: "vi" | "en";
-  onCreateHighlight: DocumentViewerProps["onCreateHighlight"];
-  onQuickAiAction: DocumentViewerProps["onQuickAiAction"];
-}) {
-  const [selection, setSelection] = useState<TextSelectionInfo | null>(null);
-  const quickAiSettings = useQuickAiSettings();
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const handleMouseUp = () => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) {
-        setSelection((prev) => (prev ? null : prev));
-        return;
-      }
-      const text = sel.toString().trim();
-      if (text.length < 2) {
-        setSelection((prev) => (prev ? null : prev));
-        return;
-      }
-
-      const anchorNode = sel.anchorNode;
-      if (!anchorNode || !container.contains(anchorNode)) return;
-
-      const range = sel.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) return;
-
-      let el: HTMLElement | null =
-        anchorNode.nodeType === Node.ELEMENT_NODE
-          ? (anchorNode as HTMLElement)
-          : anchorNode.parentElement;
-      let unitIndex = currentUnitRef.current;
-      let unitLabel =
-        fileType === "pdf"
-          ? locale === "vi"
-            ? `Trang ${unitIndex}`
-            : `Page ${unitIndex}`
-          : fileType === "pptx"
-            ? `Slide ${unitIndex}`
-            : locale === "vi"
-              ? `Mục ${unitIndex}`
-              : `Section ${unitIndex}`;
-
-      let unitEl: HTMLElement | null = null;
-      while (el && el !== container) {
-        if (el.dataset.unitIndex) {
-          unitEl = el;
-          unitIndex = Number(el.dataset.unitIndex) || unitIndex;
-          unitLabel = el.dataset.unitLabel || unitLabel;
-          break;
-        }
-        el = el.parentElement;
-      }
-
-      const matchedUnit = units.find((u) => u.unitIndex === unitIndex);
-      if (matchedUnit?.displayLabel) {
-        unitLabel = matchedUnit.displayLabel;
-      }
-
-      const locator = captureSelectionLocator(range, unitEl, text);
-
-      setSelection({
-        text: text.slice(0, quickAiSettings.maxSelectedChars),
-        unitIndex,
-        unitLabel,
-        rect: {
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        },
-        locator,
-      });
-    };
-
-    const handleMouseDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-selection-popover="true"]')) return;
-      setSelection((prev) => (prev ? null : prev));
-    };
-
-    container.addEventListener("mouseup", handleMouseUp);
-    window.addEventListener("mousedown", handleMouseDown);
-    return () => {
-      container.removeEventListener("mouseup", handleMouseUp);
-      window.removeEventListener("mousedown", handleMouseDown);
-    };
-  }, [
-    containerRef,
-    currentUnitRef,
-    fileType,
-    units,
-    locale,
-    quickAiSettings.maxSelectedChars,
-  ]);
-
-  return (
-    <SelectionPopover
-      selection={selection}
-      visibleActions={quickAiSettings.visibleActions}
-      onHighlight={(color, openNote) => {
-        if (!selection) return;
-        onCreateHighlight(selection, color, openNote);
-        setSelection(null);
-        window.getSelection()?.removeAllRanges();
-      }}
-      onQuickAi={(action) => {
-        if (!selection) return;
-        onQuickAiAction(selection, action);
-        setSelection(null);
-        window.getSelection()?.removeAllRanges();
-      }}
-    />
-  );
 }
 
 export const DocumentViewer = React.memo(function DocumentViewer({
@@ -401,53 +234,10 @@ export const DocumentViewer = React.memo(function DocumentViewer({
   );
 
   // Global Reader shortcuts: Ctrl/Cmd+F (Find), Alt+Left/Right (History), B (Bookmark)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.key === "Dead") return;
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
-        // Do not hijack CodeMirror's own Ctrl+F or textarea editing inside Studio
-        const active = document.activeElement as HTMLElement | null;
-        if (active?.closest(".cm-editor") || active?.tagName?.toLowerCase() === "textarea") {
-          return;
-        }
-        e.preventDefault();
-        setFindOpen(true);
-        setFindFocusNonce((n) => n + 1);
-        return;
-      }
-
-      if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (e.key === "ArrowLeft" && canGoBack) {
-          if (isEditableElement(e.target)) return;
-          e.preventDefault();
-          onGoBack();
-          return;
-        }
-        if (e.key === "ArrowRight" && canGoForward) {
-          if (isEditableElement(e.target)) return;
-          e.preventDefault();
-          onGoForward();
-          return;
-        }
-      }
-
-      if (
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        !e.shiftKey &&
-        e.key.toLowerCase() === "b"
-      ) {
-        if (isEditableElement(e.target)) return;
-        e.preventDefault();
-        setBookmarkShortcutNonce((n) => n + 1);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canGoBack, canGoForward, onGoBack, onGoForward]);
+  useReaderKeyboard({
+    setFindOpen, setFindFocusNonce, canGoBack, onGoBack, canGoForward, onGoForward,
+    setBookmarkShortcutNonce,
+  });
 
   const handleSearchStateChange = useCallback(
     (next: { query: string; mode: FindMode; activeMatch: ActiveExactMatch | null }) => {
@@ -493,221 +283,14 @@ export const DocumentViewer = React.memo(function DocumentViewer({
       }}
     >
       {/* Reader Sub-Header */}
-      <div
-        className="flex items-center justify-between gap-2 border-b px-3 py-1.5 shrink-0 @max-[22.5rem]/videoReader:flex-wrap @max-[28rem]/videoReader:px-1.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleDrawer}
-            aria-label={t("toc")}
-            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
-            style={{
-              backgroundColor: drawerOpen
-                ? "var(--accent-soft)"
-                : "var(--bg-primary)",
-              borderColor: drawerOpen ? "var(--accent)" : "var(--border-subtle)",
-              color: drawerOpen ? "var(--accent)" : "var(--text-secondary)",
-            }}
-          >
-            <List className="h-3.5 w-3.5" />
-            <span className="@max-[32rem]/videoReader:hidden">{t("toc")}</span>
-          </button>
-
-          {/* Back / Forward Navigation History */}
-          <div
-            className="inline-flex items-center rounded-lg border overflow-hidden"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <button
-              type="button"
-              disabled={!canGoBack}
-              onClick={onGoBack}
-              className="p-1 cursor-pointer disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
-              style={{ color: "var(--text-secondary)" }}
-              title={
-                canGoBack
-                  ? `${t("navHistoryBack")} (${formatUnitTooltip(backTarget)}) · Alt+←`
-                  : `${t("navHistoryBack")} (Alt+←)`
-              }
-              aria-label={t("navHistoryBack")}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-            <span
-              className="h-3.5 w-px"
-              style={{ backgroundColor: "var(--border-subtle)" }}
-            />
-            <button
-              type="button"
-              disabled={!canGoForward}
-              onClick={onGoForward}
-              className="p-1 cursor-pointer disabled:opacity-30 hover:bg-[var(--bg-hover)] transition-colors"
-              style={{ color: "var(--text-secondary)" }}
-              title={
-                canGoForward
-                  ? `${t("navHistoryForward")} (${formatUnitTooltip(forwardTarget)}) · Alt+→`
-                  : `${t("navHistoryForward")} (Alt+→)`
-              }
-              aria-label={t("navHistoryForward")}
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {/* Unified Ctrl+F Find Bar Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setFindOpen((prev) => {
-                if (!prev) setFindFocusNonce((n) => n + 1);
-                return !prev;
-              });
-            }}
-            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
-            style={{
-              backgroundColor: findOpen
-                ? "var(--accent-soft)"
-                : "var(--bg-primary)",
-              borderColor: findOpen ? "var(--accent)" : "var(--border-subtle)",
-              color: findOpen ? "var(--accent)" : "var(--text-secondary)",
-            }}
-            title={`${t("findInDoc")} (Ctrl+F)`}
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline @max-[32rem]/videoReader:hidden">{t("findInDoc")}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 min-w-0 @max-[22.5rem]/videoReader:ml-auto @max-[22.5rem]/videoReader:max-w-full">
-          <UnitPicker
-            units={units}
-            value={currentUnit}
-            currentUnit={currentUnit}
-            onChange={(u) => {
-              if (u !== null) onNavigate(u);
-            }}
-            showSteppers
-            showCountBadge
-            noteCounts={noteCounts}
-            highlightCounts={highlightCounts}
-            bookmarkedUnits={bookmarkedUnits}
-            align="right"
-          />
-
-          <BookmarkButton
-            currentUnit={currentUnit}
-            currentUnitLabel={
-              currentUnitOption?.shortLabel ||
-              (doc.fileType === "pdf"
-                ? locale === "vi"
-                  ? `Trang ${currentUnit}`
-                  : `Page ${currentUnit}`
-                : locale === "vi"
-                  ? `Mục ${currentUnit}`
-                  : `Section ${currentUnit}`)
-            }
-            currentUnitHeading={currentUnitOption?.heading || ""}
-            activeBookmark={activeBookmark}
-            shortcutTriggerNonce={bookmarkShortcutNonce}
-            onCreate={onCreateBookmark}
-            onUpdate={onUpdateBookmark}
-            onDelete={onDeleteBookmark}
-          />
-
-          {doc.fileType !== "pdf" && doc.fileType !== "pptx" && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowTypo((s) => !s)}
-                className="flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: showTypo
-                    ? "var(--accent-soft)"
-                    : "var(--bg-primary)",
-                  borderColor: showTypo ? "var(--accent)" : "var(--border-subtle)",
-                }}
-                title={t("typography")}
-              >
-                <Type className="h-3.5 w-3.5" />
-              </button>
-
-              {showTypo && (
-                <div
-                  className="absolute right-0 top-9 z-40 w-60 rounded-xl border p-3.5 shadow-lg space-y-3"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-strong)",
-                  }}
-                >
-                  <div>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span>Font Size</span>
-                      <span className="font-mono">{typography.fontSize}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={14}
-                      max={24}
-                      value={typography.fontSize}
-                      onChange={(e) =>
-                        setTypography({ fontSize: Number(e.target.value) })
-                      }
-                      className="w-full accent-[var(--accent)]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span>Line Height</span>
-                      <span className="font-mono">{typography.lineHeight}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1.4}
-                      max={2.1}
-                      step={0.05}
-                      value={typography.lineHeight}
-                      onChange={(e) =>
-                        setTypography({ lineHeight: Number(e.target.value) })
-                      }
-                      className="w-full accent-[var(--accent)]"
-                    />
-                  </div>
-                  <div className="flex gap-1.5">
-                    {(["serif", "sans", "mono"] as ReaderFont[]).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setTypography({ fontFamily: f })}
-                        className="flex-1 rounded-md border py-1 text-xs capitalize cursor-pointer"
-                        style={{
-                          backgroundColor:
-                            typography.fontFamily === f
-                              ? "var(--accent-soft)"
-                              : "var(--bg-primary)",
-                          borderColor:
-                            typography.fontFamily === f
-                              ? "var(--accent)"
-                              : "var(--border-subtle)",
-                        }}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      <ReaderToolbar {...{
+        handleToggleDrawer, t, drawerOpen, canGoBack, onGoBack, formatUnitTooltip, backTarget,
+        canGoForward, onGoForward, forwardTarget, setFindOpen, setFindFocusNonce, findOpen,
+        units, currentUnit, onNavigate, noteCounts, highlightCounts, bookmarkedUnits,
+        currentUnitOption, doc, locale, activeBookmark, bookmarkShortcutNonce,
+        onCreateBookmark, onUpdateBookmark, onDeleteBookmark, setShowTypo, showTypo,
+        typography, setTypography,
+      }} />
 
       {/* Unified Ctrl+F Find Bar (Exact & Smart Hybrid) */}
       <DocumentFindBar

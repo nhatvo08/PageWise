@@ -21,14 +21,8 @@ export interface ChatMcpServerDTO {
   updatedAt: number;
 }
 
-export function isLocalStdioMcpAllowed(): boolean {
-  if (process.env.PAGEWISE_PUBLIC === "1") return false;
-  const explicit = (process.env.PAGEWISE_ENABLE_LOCAL_MCP || "").trim().toLowerCase();
-  if (explicit === "true" || explicit === "1") return true;
-  if (explicit === "false" || explicit === "0") return false;
-  const cloudMode = (process.env.PAGEWISE_CLOUD_MODE || "").trim().toLowerCase();
-  return cloudMode !== "true" && cloudMode !== "1";
-}
+import { isLocalStdioMcpAllowed } from "@/lib/security/local-tools";
+export { isLocalStdioMcpAllowed };
 
 export function normalizeMcpSlug(raw: string): string {
   const cleaned = raw

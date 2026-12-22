@@ -219,6 +219,7 @@ export function detectStudioArtifactsInMarkdown(
 ): StudioArtifact[] {
   const { idPrefix = "art", allowUnclosed = false, maxArtifacts = 12 } = options;
   const out: StudioArtifact[] = [];
+  if (!content.includes("```")) return out;
   const closedRe = /```([^\n`]*)\r?\n([\s\S]*?)```/g;
 
   let m: RegExpExecArray | null;
@@ -314,18 +315,34 @@ export function buildVersionedStudioArtifacts(
   revisions: ArtifactRevisionItem[] = []
 ): VersionedStudioArtifact[] {
   // A user-created template can precede the first AI response for its key.
-  const combined = [...aiArtifacts];
-  const aiByKey = new Map<string, StudioArtifact[]>();
+  const before = new Map<StudioArtifact, StudioArtifact[]>();
+  const trailing: StudioArtifact[] = [];
+  if (revisions.length) {
+    const aiByKey = new Map<string, StudioArtifact[]>();
+    for (const item of aiArtifacts) {
+      const versions = aiByKey.get(item.artifactKey) ?? [];
+      versions.push(item);
+      aiByKey.set(item.artifactKey, versions);
+    }
+    for (const rev of revisions) {
+      const next = aiByKey.get(rev.artifactKey)?.[rev.metadata?.aiCountBefore ?? -1];
+      const item = revisionToStudioArtifact(rev);
+      if (!next) trailing.push(item);
+      else {
+        const group = before.get(next) ?? [];
+        group.push(item);
+        before.set(next, group);
+      }
+    }
+  }
+
+  const combined: StudioArtifact[] = [];
   for (const item of aiArtifacts) {
-    const versions = aiByKey.get(item.artifactKey) ?? [];
-    versions.push(item);
-    aiByKey.set(item.artifactKey, versions);
+    const group = before.get(item);
+    if (group) combined.push(...group);
+    combined.push(item);
   }
-  for (const rev of revisions) {
-    const next = aiByKey.get(rev.artifactKey)?.[rev.metadata?.aiCountBefore ?? -1];
-    const index = next ? combined.indexOf(next) : combined.length;
-    combined.splice(index, 0, revisionToStudioArtifact(rev));
-  }
+  combined.push(...trailing);
 
   const counts = new Map<string, number>();
   for (const item of combined) {

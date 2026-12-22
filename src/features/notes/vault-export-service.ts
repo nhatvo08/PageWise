@@ -4,7 +4,7 @@ import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
 import { ApiError } from "@/shared/api/route-handler";
-import type { JsonCanvasData, NoteCategory } from "@/contracts";
+import type { JsonCanvasData } from "@/contracts";
 import { resolveNoteImageAsset } from "./asset-service";
 import { noteToMarkdown } from "./note-markdown";
 
@@ -205,16 +205,3 @@ export async function exportVaultToZip(): Promise<Buffer> {
     compressionOptions: { level: 6 },
   });
 }
-
-interface ParsedFrontmatter {
-  pwId?: string;
-  title?: string;
-  tags: string[];
-  aliases: string[];
-  category?: NoteCategory;
-  isPinned?: boolean;
-  dailyDate?: string | null;
-  properties: Record<string, string>;
-  body: string;
-}
-

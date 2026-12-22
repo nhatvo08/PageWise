@@ -14,6 +14,7 @@ interface UseUndoDeleteOptions {
   onRestoreNote?: (note: NoteItem) => void;
   onRestoreHighlight?: (hl: HighlightItem) => void;
   onDeleteCommitted?: (kind: "note" | "highlight", id: string) => void;
+  onDeleteFailed?: () => void;
 }
 
 export function useUndoDelete({
@@ -21,11 +22,17 @@ export function useUndoDelete({
   onRestoreNote,
   onRestoreHighlight,
   onDeleteCommitted,
+  onDeleteFailed,
 }: UseUndoDeleteOptions) {
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const pendingRef = useRef<PendingDelete | null>(null);
-  const committedCbRef = useRef(onDeleteCommitted);
-  committedCbRef.current = onDeleteCommitted;
+  const callbacks = useRef({ onDeleteCommitted, onDeleteFailed, onRestoreNote, onRestoreHighlight });
+  callbacks.current = { onDeleteCommitted, onDeleteFailed, onRestoreNote, onRestoreHighlight };
+
+  const restore = useCallback((pd: PendingDelete) => {
+    if (pd.kind === "note") callbacks.current.onRestoreNote?.(pd.item as NoteItem);
+    else callbacks.current.onRestoreHighlight?.(pd.item as HighlightItem);
+  }, []);
 
   const commitDeleteNow = useCallback((pd: PendingDelete) => {
     clearTimeout(pd.timerId);
@@ -37,23 +44,30 @@ export function useUndoDelete({
         ? `/api/notes/${pd.item.id}`
         : `/api/highlights/${pd.item.id}`;
     void fetch(url, { method: "DELETE", keepalive: true })
-      .then(() => {
-        committedCbRef.current?.(pd.kind, pd.item.id);
+      .then((res) => {
+        if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       })
-      .catch(() => {});
-  }, []);
+      .then(
+        () => callbacks.current.onDeleteCommitted?.(pd.kind, pd.item.id),
+        () => {
+          restore(pd);
+          callbacks.current.onDeleteFailed?.();
+        }
+      );
+  }, [restore]);
 
   useEffect(() => {
     const flushOnUnload = () => {
       if (pendingRef.current) {
         const pd = pendingRef.current;
         pendingRef.current = null;
+        setPendingDelete(null);
         commitDeleteNow(pd);
       }
     };
-    window.addEventListener("beforeunload", flushOnUnload);
+    window.addEventListener("pagehide", flushOnUnload);
     return () => {
-      window.removeEventListener("beforeunload", flushOnUnload);
+      window.removeEventListener("pagehide", flushOnUnload);
       if (pendingRef.current) {
         const pd = pendingRef.current;
         pendingRef.current = null;
@@ -93,12 +107,8 @@ export function useUndoDelete({
     pendingRef.current = null;
     clearTimeout(pd.timerId);
     setPendingDelete(null);
-    if (pd.kind === "note") {
-      onRestoreNote?.(pd.item as NoteItem);
-    } else {
-      onRestoreHighlight?.(pd.item as HighlightItem);
-    }
-  }, [onRestoreNote, onRestoreHighlight]);
+    restore(pd);
+  }, [restore]);
 
   const dismissPendingDelete = useCallback(() => {
     const pd = pendingRef.current;

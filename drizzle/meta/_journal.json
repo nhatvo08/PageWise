@@ -176,6 +176,13 @@
       "when": 1797855170837,
       "tag": "0024_left_killer_shrike",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797939614919,
+      "tag": "0025_stiff_ender_wiggin",
+      "breakpoints": true
     }
   ]
 }

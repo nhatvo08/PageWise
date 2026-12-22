@@ -1,0 +1,34 @@
+import fs from "node:fs";
+import path from "node:path";
+import { expect, it } from "vitest";
+import { getDataDir } from "@/db/data-dir";
+import { exportPlugins, importPlugins, listItems, saveItem } from "@/features/chat-extensions/server";
+import { isolatedExtensions, js } from "./extension-fixture";
+
+isolatedExtensions();
+it("syncs packages atomically, leaves malformed imports untouched and revokes changes", () => {
+  const spec = { schemaVersion: 2, version: "1.0.0", id: "math", name: "Math", tools: [js] };
+  saveItem("plugins", spec, true);
+  const root = path.join(getDataDir(), "plugins");
+  expect(exportPlugins().count).toBe(1);
+  expect(importPlugins().count).toBe(0);
+  expect(listItems("plugins")[0].enabled).toBe(true);
+  const file = path.join(root, "math.pagewise.json");
+  fs.writeFileSync(file, "{");
+  expect(() => importPlugins()).toThrow();
+  expect(listItems("plugins")[0].enabled).toBe(true);
+  fs.writeFileSync(file, JSON.stringify({ ...spec, tools: [{ ...js, kind: "cli", config: { command: "git", args: ["status"] } }] }));
+  importPlugins();
+  expect(listItems("plugins")[0].enabled).toBe(false);
+  const folder = path.join(root, "analyst");
+  for (const dir of ["skills", "tools"]) fs.mkdirSync(path.join(folder,dir), { recursive: true });
+  fs.writeFileSync(path.join(folder, "plugin.json"), JSON.stringify({ ...spec, id: "analyst" }));
+  fs.writeFileSync(path.join(folder, "skills", "guide.md"), "Read a CSV");
+  fs.writeFileSync(path.join(folder, "tools", "square.js"), "return 5");
+  expect(importPlugins().count).toBe(1);
+  const plugin = listItems("plugins").find(p => p.id === "analyst")!;
+  expect(plugin.spec.skills[0].instructionsMarkdown).toBe("Read a CSV");
+  expect(plugin.spec.tools[0].config).toMatchObject({ code: "return 5" });
+  expect(exportPlugins().count).toBe(2);
+  expect(importPlugins().count).toBe(0);
+});

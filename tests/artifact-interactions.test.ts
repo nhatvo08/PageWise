@@ -79,6 +79,52 @@ describe("Studio interactions", () => {
     expect(host.querySelector("polygon")).toBeNull();
   });
 
+  it("keeps an early open through initialization but closes on session switch", async () => {
+    let studio!: ReturnType<typeof useArtifactStudio>;
+    function Workspace({ sessionId }: { sessionId: string | null }) {
+      studio = useArtifactStudio({ sessionId, messages: [], streaming: false });
+      return null;
+    }
+    const render = (sessionId: string | null) =>
+      act(async () => { root.render(createElement(Workspace, { sessionId })); });
+    await render(null);
+    act(() => studio.setOpen(true));
+    await render("one");
+    expect(studio.open).toBe(true);
+    await render("two");
+    expect(studio.open).toBe(false);
+  });
+
+  it("opens new streamed artifacts once and drops incomplete fences when the stream ends", async () => {
+    let studio!: ReturnType<typeof useArtifactStudio>;
+    const earlier = {
+      id: "old", role: "assistant",
+      content: '```mermaid title="First"\nflowchart TD\n A --> B\n```',
+    };
+    function Workspace({ content, streaming }: { content: string; streaming: boolean }) {
+      studio = useArtifactStudio({
+        sessionId: "reader", streaming, autoOpen: streaming,
+        messages: [earlier, { id: "reply", role: "assistant", content }],
+      });
+      return null;
+    }
+    const showReply = (content: string, streaming: boolean) =>
+      act(async () => { root.render(createElement(Workspace, { content, streaming })); });
+
+    await showReply("", false);
+    expect(studio.open).toBe(false);
+    const partial = '```flashcards id="reader-1-flashcards"\n{"cards":[{"front":"Q"';
+    await showReply(partial, true);
+    expect(studio.open).toBe(true);
+    expect(studio.activeArtifactId).toBe("reply:art-0");
+    act(() => studio.setOpen(false));
+    await showReply(partial + ',"back":"A"', true);
+    expect(studio.open).toBe(false);
+    expect(studio.artifacts.at(-1)?.code).toContain('"back"');
+    await showReply(partial, false);
+    expect(studio.artifacts.map(a => a.title)).toEqual(["First"]);
+  });
+
   it("grades a round and starts a new queue for missed cards only", () => {
     show("flashcards");
     click("Flip card");

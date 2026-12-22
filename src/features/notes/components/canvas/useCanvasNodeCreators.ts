@@ -1,20 +1,9 @@
-"use client";
-
 import { useCallback } from "react";
 import { resolveShapeDefinition } from "@/core/shapes";
 import type {
-  CanvasArrowHead,
-  CanvasNodeStyle,
-  CanvasPathPoint,
-  CanvasShapeType,
-  HighlightItem,
-  JsonCanvasData,
-  JsonCanvasEdge,
-  JsonCanvasNode,
-  JsonCanvasSide,
-  NoteItem,
+  CanvasArrowHead, CanvasNodeStyle, CanvasPathPoint, CanvasShapeType, JsonCanvasData,
+  JsonCanvasEdge, JsonCanvasNode, JsonCanvasSide,
 } from "@/contracts";
-import type { VaultDocSummary } from "../../hooks/useVaultState";
 import { getEffectiveNodeHeight } from "./canvas-geometry";
 import { makeCanvasId } from "./canvas-prefs";
 import { buildCustomStencilSnapshot, cloneCustomStencil } from "./shapes/stencil-renderer";
@@ -22,6 +11,7 @@ import { getShapeMeta } from "./canvas-shape-catalog";
 import type { ScratchpadItem } from "./canvas-scratchpad";
 import type { CustomLibraryStencil } from "./engine/custom-stencils";
 import { createDefaultTableNode } from "./engine/geometry-helpers";
+import { useCanvasInsert } from "./useCanvasInsert";
 
 interface UseCanvasNodeCreatorsOptions {
   locale: "vi" | "en";
@@ -215,126 +205,9 @@ export function useCanvasNodeCreators({
     [activeLayerId, getViewportCenter, locale, mutateData, selectCreated]
   );
 
-  const addNoteNodeAt = useCallback(
-    (note: NoteItem, pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("note"),
-        type: "file",
-        x: Math.round(c.x - 160),
-        y: Math.round(c.y - 120),
-        width: 320,
-        height: 240,
-        file: `${note.title || "Note"}.md`,
-        pwNoteId: note.id,
-        pwLayerId: activeLayerId,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
-    },
-    [activeLayerId, getViewportCenter, mutateData, selectCreated]
-  );
-
-  const addDocNodeAt = useCallback(
-    (doc: VaultDocSummary, pos?: { x: number; y: number }, unitIndex?: number) => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("doc"),
-        type: "file",
-        x: Math.round(c.x - 150),
-        y: Math.round(c.y - 80),
-        width: 300,
-        height: 155,
-        file: doc.title,
-        label: unitIndex ? `${doc.title} · #${unitIndex}` : doc.title,
-        pwDocId: doc.id,
-        pwUnitIndex: unitIndex,
-        pwLayerId: activeLayerId,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
-    },
-    [activeLayerId, getViewportCenter, mutateData, selectCreated]
-  );
-
-  const addHighlightNodeAt = useCallback(
-    (hl: HighlightItem, pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      const snippet = hl.note?.trim()
-        ? `> ${hl.selectedText}\n\n${hl.note}`
-        : `> ${hl.selectedText}`;
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("hl"),
-        type: "text",
-        x: Math.round(c.x - 155),
-        y: Math.round(c.y - 95),
-        width: 310,
-        height: 190,
-        text: snippet,
-        label: hl.documentTitle
-          ? `${hl.documentTitle}${hl.unitLabel ? ` · ${hl.unitLabel}` : ""}`
-          : hl.unitLabel || undefined,
-        pwHighlightId: hl.id,
-        pwHighlightColor: hl.color,
-        pwDocId: hl.documentId,
-        pwUnitIndex: hl.unitIndex ?? undefined,
-        pwLayerId: activeLayerId,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
-    },
-    [activeLayerId, getViewportCenter, mutateData, selectCreated]
-  );
-
-  const addLinkNodeAt = useCallback(
-    (url: string, pos?: { x: number; y: number }) => {
-      const trimmed = url.trim();
-      if (!trimmed) return null;
-      const safeUrl = /^https?:\/\//i.test(trimmed)
-        ? trimmed
-        : `https://${trimmed}`;
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("lnk"),
-        type: "link",
-        x: Math.round(c.x - 150),
-        y: Math.round(c.y - 70),
-        width: 300,
-        height: 136,
-        url: safeUrl,
-        pwLayerId: activeLayerId,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
-    },
-    [activeLayerId, getViewportCenter, mutateData, selectCreated]
-  );
-
-  const addImageNodeAt = useCallback(
-    (assetUrl: string, fileName: string, pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("img"),
-        type: "file",
-        x: Math.round(c.x - 160),
-        y: Math.round(c.y - 115),
-        width: 320,
-        height: 230,
-        file: fileName,
-        label: fileName,
-        pwAssetUrl: assetUrl,
-        pwLayerId: activeLayerId,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
-    },
-    [activeLayerId, getViewportCenter, mutateData, selectCreated]
-  );
+  const {
+    addNoteNodeAt, addDocNodeAt, addHighlightNodeAt, addLinkNodeAt, addImageNodeAt,
+  } = useCanvasInsert({ getViewportCenter, activeLayerId, mutateData, selectCreated });
 
   /**
    * Draw.io signature feature: clicking one of the 4 hover directional arrows

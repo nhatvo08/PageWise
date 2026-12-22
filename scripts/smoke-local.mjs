@@ -79,6 +79,10 @@ try {
   await workbook.xlsx.load(await exported.arrayBuffer());
   assert.equal(workbook.worksheets[0].getCell("A1").value, "PageWise");
   console.log("SQLite smoke passed: direct access, local notes, clipper, upload, reader and XLSX export.");
+  if (process.argv.includes("--browser")) {
+    const { smokeNotesChat } = await import("./smoke-notes-chat.mjs");
+    await smokeNotesChat(origin, headers);
+  }
 } finally {
   if (app.exitCode === null && !app.signalCode) {
     const exit = once(app, "exit");

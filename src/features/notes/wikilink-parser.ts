@@ -22,6 +22,7 @@ const BINARY_ATTACHMENT_EXT_RE =
  * breaks and character offsets so line numbers and slice indices stay exact.
  */
 export function maskCodeRegions(content: string): string {
+  if (!content.includes("`") && !content.includes("~~~")) return content;
   const lines = content.split("\n");
   let fenceChar: "`" | "~" | null = null;
   let fenceLen = 0;
@@ -196,7 +197,7 @@ export function extractWikiLinks(content: string): ParsedWikiLink[] {
  * markdown links, URLs, pure numeric tokens, and hex color codes containing digits.
  */
 export function extractInlineTags(content: string): string[] {
-  if (!content) return [];
+  if (!content || !content.includes("#")) return [];
   const masked = maskCodeRegions(content);
   const cleaned = masked
     .replace(/!?\[\[[^\[\]\n]*\]\]/g, " ")

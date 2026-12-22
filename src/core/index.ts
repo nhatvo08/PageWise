@@ -1,3 +1,5 @@
+export * from "./chat-hooks";
+
 /**
  * PageWise Core Plugin Sockets (client-safe barrel).
  *

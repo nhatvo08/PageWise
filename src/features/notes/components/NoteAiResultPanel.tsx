@@ -431,7 +431,11 @@ export function NoteAiResultPanel({
               aiResult.action !== "feynman_check" && (
                 <button
                   type="button"
-                  onClick={() => onReplaceResult(aiResult.markdown)}
+                  onClick={() => {
+                    if (aiResult.sourceContent !== undefined && aiResult.sourceContent !== originalContent &&
+                        !window.confirm(t("noteReplaceChanged"))) return;
+                    onReplaceResult(aiResult.markdown);
+                  }}
                   className="rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: "var(--accent)",

@@ -4,6 +4,7 @@ import {
   toolCallRecoveryRegistry,
 } from "@/core";
 import { approveNoteAction } from "./approve-note-action";
+import { buildMetaTools, approveExtensionAction, type TurnContext } from "@/features/chat-extensions/server";
 import { approveWorkspaceAction } from "./approve-workspace-action";
 import { buildDocumentReadTools } from "./document-tools";
 import { extractDsmlToolCalls } from "./dsml";
@@ -21,6 +22,20 @@ let registered = false;
 export function ensureChatPluginsRegistered(): void {
   if (registered) return;
   registered = true;
+  if (!aiToolRegistry.has("chat-extensions.meta-tools")) {
+    aiToolRegistry.register({
+      id: "chat-extensions.meta-tools", scopes: ["reader", "standalone"], order: 45,
+      description: "Inspect, test and propose chat extensions.",
+      build: ctx => buildMetaTools(ctx as unknown as TurnContext),
+    });
+  }
+  if (!actionApprovalRegistry.has("chat-extensions.approval")) {
+    actionApprovalRegistry.register({
+      id: "chat-extensions.approval", kind: "extension_action",
+      description: "Review chat extensions and local command invocations.",
+      execute: approveExtensionAction,
+    });
+  }
 
   if (!aiToolRegistry.has("chat.document-tools")) {
     aiToolRegistry.register({

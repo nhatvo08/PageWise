@@ -24,6 +24,7 @@ export class StandaloneChatApiError extends Error {
 }
 
 export async function fetchStandaloneSessionsWithStatusApi(opts?: {
+  signal?: AbortSignal;
   scope?: "standalone" | "document" | "all";
   projectId?: string | null;
   search?: string;
@@ -35,7 +36,7 @@ export async function fetchStandaloneSessionsWithStatusApi(opts?: {
   if (opts?.scope) params.set("scope", opts.scope);
   if (opts?.projectId) params.set("projectId", opts.projectId);
   if (opts?.search?.trim()) params.set("search", opts.search.trim());
-  const res = await fetch(`/api/chat/sessions?${params.toString()}`);
+  const res = await fetch(`/api/chat/sessions?${params.toString()}`, { signal: opts?.signal });
   if (!res.ok) throw new Error(await parseErr(res, "Failed to load sessions"));
   const data = (await res.json()) as {
     sessions?: StandaloneSessionItem[];
@@ -139,14 +140,16 @@ export async function patchStandaloneSessionApi(payload: {
   customSystemPrompt?: string;
   settings?: StandaloneRuntimeOptions;
   activeBranchMessageId?: string;
-}): Promise<{
+}, keepalive = false): Promise<{
   session: StandaloneSessionItem;
   messages?: StandaloneMessageItem[];
 }> {
+  const body = JSON.stringify(payload);
   const res = await fetch("/api/chat/sessions", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    keepalive: keepalive && new Blob([body]).size < 60 * 1024,
+    body,
   });
   if (!res.ok) throw new Error(await parseErr(res, "Failed to update session"));
   return res.json();

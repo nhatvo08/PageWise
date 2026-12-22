@@ -1,5 +1,7 @@
 "use client";
 
+import { translations } from "@/lib/i18n/translations";
+
 import { useEffect, useRef, useState } from "react";
 import {
   Check, ExternalLink, Monitor, MoreHorizontal, PanelRight, Shield,
@@ -234,9 +236,7 @@ export function ArtifactOptions({
               <PanelRight className="h-3.5 w-3.5" />
               <span>
                 {mode === "pinned"
-                  ? isVi
-                    ? "Chuyển về cửa sổ rộng"
-                    : "Switch to wide overlay"
+                  ? translations[locale].studioUnpin
                   : isVi
                     ? "Ghim thành cột cạnh chat"
                     : "Pin as side column"}

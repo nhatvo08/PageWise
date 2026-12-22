@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAppSettingsApi } from "@/features/settings";
+
 import React, {
   createContext,
   useContext,
@@ -92,11 +94,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // Only hit server settings API if localStorage has no saved preference yet
     if (!hasSavedTheme || !hasSavedLocale) {
-      fetch("/api/settings/app")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (cancelled || !data?.settings) return;
-          const serverTheme = data.settings.theme;
+      fetchAppSettingsApi()
+        .then((settings) => {
+          if (cancelled) return;
+          const serverTheme = settings.theme;
           if (
             !hasSavedTheme &&
             !userChangedThemeRef.current &&
@@ -112,7 +113,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               // ignore
             }
           }
-          const serverLocale = data.settings.locale;
+          const serverLocale = settings.locale;
           if (
             !hasSavedLocale &&
             !userChangedLocaleRef.current &&

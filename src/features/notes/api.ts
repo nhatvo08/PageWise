@@ -29,6 +29,7 @@ export async function fetchNotesApi(params: {
   q?: string;
   includeHighlights?: boolean;
   includeVaultMeta?: boolean;
+  signal?: AbortSignal;
 }) {
   const sp = new URLSearchParams();
   if (params.documentId) sp.set("documentId", params.documentId);
@@ -43,7 +44,7 @@ export async function fetchNotesApi(params: {
     documents?: Array<{ id: string; title: string }>;
     folders?: NoteFolderItem[];
     canvases?: NoteCanvasItem[];
-  }>(`/api/notes?${sp.toString()}`);
+  }>(`/api/notes?${sp.toString()}`, { signal: params.signal });
 }
 
 export async function createNoteApi(payload: Partial<CreateNoteInput>, leaving = false) {

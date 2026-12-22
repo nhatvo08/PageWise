@@ -1,29 +1,17 @@
-"use client";
-
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import type {
-  HighlightItem,
-  NoteCanvasItem,
-  NoteFolderItem,
-  NoteItem,
-} from "@/contracts";
+import { useState, useCallback, useMemo, useRef } from "react";
+import type { HighlightItem, NoteCanvasItem, NoteFolderItem, NoteItem } from "@/contracts";
 import type { Locale } from "@/lib/i18n/translations";
 import {
-  createCanvasApi,
-  createNoteApi,
-  createNoteFolderApi,
-  deleteCanvasApi,
-  deleteNoteFolderApi,
-  fetchNotesApi,
-  openDailyNoteApi,
-  updateCanvasApi,
-  updateNoteApi,
+  createNoteApi, createNoteFolderApi, deleteNoteFolderApi, openDailyNoteApi, updateNoteApi,
   updateNoteFolderApi,
 } from "../api";
 import { extractWikiLinks, normalizeNoteKey } from "../wikilink-parser";
 import { usePreferences } from "@/features/settings";
-import { onVaultChange, notifyVaultChange } from "../vault-events";
+import { notifyVaultChange } from "../vault-events";
 import { useUndoDelete } from "./useUndoDelete";
+import { useVaultLoader } from "./useVaultLoader";
+import { useVaultTabs } from "./useVaultTabs";
+import { useVaultCanvas } from "./useVaultCanvas";
 
 export type VaultTabKind = "note" | "graph" | "canvas" | "synthesis";
 
@@ -50,12 +38,12 @@ export interface VaultDocSummary {
   title: string;
 }
 
-interface NavHistoryState {
+export interface NavHistoryState {
   stack: string[];
   index: number;
 }
 
-export function useVaultState(locale: Locale) {
+export function useVaultState(locale: Locale, onDeleteFailed?: () => void) {
   const { vaultAutoSyncOnSave } = usePreferences().knowledgeWorkspaceSettings;
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [folders, setFolders] = useState<NoteFolderItem[]>([]);
@@ -63,6 +51,12 @@ export function useVaultState(locale: Locale) {
   const [documents, setDocuments] = useState<VaultDocSummary[]>([]);
   const [highlights, setHighlights] = useState<HighlightItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadRequest = useRef<AbortController | null>(null);
+  const changedDuringLoad = useRef(new Map<string, NoteItem | null>());
+  const trackChange = useCallback((id: string, note: NoteItem | null) => {
+    if (loadRequest.current) changedDuringLoad.current.set(id, note);
+  }, []);
 
   const [tabs, setTabs] = useState<VaultTab[]>([]);
   const [activeTabKey, setActiveTabKeyState] = useState<string | null>(null);
@@ -75,12 +69,15 @@ export function useVaultState(locale: Locale) {
   const [deletingCanvasIds, setDeletingCanvasIds] = useState<Set<string>>(
     () => new Set()
   );
-  const pendingDeletedNoteIdRef = useRef<string | null>(null);
+  // A previous DELETE may still be in flight while the next note is undoable.
+  const deletingNotes = useRef(new Map<string, NoteItem>());
   const lastDeletedTabKeyRef = useRef<string | null>(null);
 
   const restoreNote = useCallback((restored: NoteItem) => {
-    pendingDeletedNoteIdRef.current = null;
-    setNotes((prev) => [restored, ...prev.filter((n) => n.id !== restored.id)]);
+    const latest = deletingNotes.current.get(restored.id) ?? restored;
+    deletingNotes.current.delete(restored.id);
+    trackChange(latest.id, latest);
+    setNotes((prev) => [latest, ...prev.filter((n) => n.id !== latest.id)]);
     if (lastDeletedTabKeyRef.current === `note:${restored.id}`) {
       lastDeletedTabKeyRef.current = null;
       const tabKey = `note:${restored.id}`;
@@ -93,14 +90,14 @@ export function useVaultState(locale: Locale) {
                 key: tabKey,
                 kind: "note",
                 entityId: restored.id,
-                title: restored.title.trim() || "Untitled",
+                title: latest.title.trim() || "Untitled",
               },
             ]
       );
       setActiveTabKeyState(tabKey);
     }
     setGraphVersion((v) => v + 1);
-  }, []);
+  }, [trackChange]);
 
   const restoreHighlight = useCallback(
     (restored: HighlightItem) =>
@@ -111,265 +108,54 @@ export function useVaultState(locale: Locale) {
     []
   );
 
-  const handleDeleteCommitted = useCallback(() => {
-    pendingDeletedNoteIdRef.current = null;
-    lastDeletedTabKeyRef.current = null;
+  const handleDeleteCommitted = useCallback((_kind: string, id: string) => {
+    deletingNotes.current.delete(id);
+    trackChange(id, null);
+    if (lastDeletedTabKeyRef.current === `note:${id}`) lastDeletedTabKeyRef.current = null;
     setGraphVersion((v) => v + 1);
-  }, []);
+    if (vaultAutoSyncOnSave) notifyVaultChange(true);
+  }, [vaultAutoSyncOnSave, trackChange]);
 
   const { pendingDelete, scheduleDelete, undoDelete } = useUndoDelete({
     onRestoreNote: restoreNote,
     onRestoreHighlight: restoreHighlight,
     onDeleteCommitted: handleDeleteCommitted,
+    onDeleteFailed,
   });
 
   const pendingDeletedNoteId =
     pendingDelete?.kind === "note" ? pendingDelete.item.id : null;
-  pendingDeletedNoteIdRef.current = pendingDeletedNoteId;
 
-  const loadVault = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setLoading(true);
-    try {
-      const data = await fetchNotesApi({
-        includeHighlights: true,
-        includeVaultMeta: true,
-      });
-      const pendingId = pendingDeletedNoteIdRef.current;
-      const loadedNotes = (data.notes || []).filter(
-        (n) => !pendingId || n.id !== pendingId
-      );
-      const loadedCanvases = data.canvases || [];
-      setNotes(loadedNotes);
-      setHighlights(data.highlights || []);
-      setDocuments(data.documents || []);
-      setFolders(data.folders || []);
-      setCanvases(loadedCanvases);
-      // Keep open tab titles in sync after silent reload (e.g. ZIP import / folder sync)
-      const noteTitleMap = new Map(
-        loadedNotes.map((n) => [n.id, n.title.trim() || "Untitled"])
-      );
-      const canvasTitleMap = new Map(
-        loadedCanvases.map((c) => [c.id, c.title])
-      );
-      setTabs((prev) =>
-        prev.map((t) => {
-          if (t.kind === "note" && t.entityId && noteTitleMap.has(t.entityId)) {
-            return { ...t, title: noteTitleMap.get(t.entityId)! };
-          }
-          if (
-            t.kind === "canvas" &&
-            t.entityId &&
-            canvasTitleMap.has(t.entityId)
-          ) {
-            return { ...t, title: canvasTitleMap.get(t.entityId)! };
-          }
-          return t;
-        })
-      );
-      setGraphVersion((v) => v + 1);
-    } finally {
-      if (!opts?.silent) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadVault();
-    return onVaultChange(() => void loadVault({ silent: true }));
-  }, [loadVault]);
-
+  const { loadVault } = useVaultLoader({
+    loadRequest, changedDuringLoad, setLoading, setLoadFailed, deletingNotes, setNotes,
+    setHighlights, setDocuments, setFolders, setCanvases, setTabs, setGraphVersion,
+  });
   // Keep Graph & Synthesis tab titles reactive when locale switches
-  useEffect(() => {
-    const graphLabel = locale === "vi" ? "Đồ thị tri thức" : "Knowledge Graph";
-    const synthLabel =
-      locale === "vi" ? "Tổng hợp liên tài liệu" : "Cross-Doc AI";
-    setTabs((prev) =>
-      prev.map((t) => {
-        if (t.key === "graph:global") return { ...t, title: graphLabel };
-        if (t.key === "synthesis:crossdoc") return { ...t, title: synthLabel };
-        return t;
-      })
-    );
-  }, [locale]);
-
-  const pushHistory = useCallback((tabKey: string) => {
-    setNavHistory((prev) => {
-      const sliced = prev.stack.slice(0, prev.index + 1);
-      if (sliced[sliced.length - 1] === tabKey) return prev;
-      const next = [...sliced, tabKey].slice(-40);
-      return { stack: next, index: next.length - 1 };
-    });
-  }, []);
-
-  const selectTab = useCallback(
-    (key: string | null) => {
-      setActiveTabKeyState(key);
-      if (key) pushHistory(key);
-    },
-    [pushHistory]
-  );
-
-  const openTab = useCallback(
-    (tab: VaultTab, options?: { inSplit?: boolean }) => {
-      setTabs((prev) => {
-        const exists = prev.find((t) => t.key === tab.key);
-        if (exists) {
-          return prev.map((t) =>
-            t.key === tab.key ? { ...t, title: tab.title } : t
-          );
-        }
-        return [...prev, tab];
-      });
-      if (options?.inSplit) {
-        setSplitTabKey(tab.key);
-      } else {
-        setActiveTabKeyState(tab.key);
-        pushHistory(tab.key);
-      }
-    },
-    [pushHistory]
-  );
-
-  const openNoteTab = useCallback(
-    (note: NoteItem, options?: { inSplit?: boolean }) => {
-      openTab(
-        {
-          key: `note:${note.id}`,
-          kind: "note",
-          entityId: note.id,
-          title: note.title.trim() || "Untitled",
-        },
-        options
-      );
-    },
-    [openTab]
-  );
-
-  const openGraphTab = useCallback(
-    (options?: { inSplit?: boolean }) => {
-      openTab(
-        {
-          key: "graph:global",
-          kind: "graph",
-          title: locale === "vi" ? "Đồ thị tri thức" : "Knowledge Graph",
-        },
-        options
-      );
-    },
-    [openTab, locale]
-  );
-
-  const openSynthesisTab = useCallback(
-    (options?: { inSplit?: boolean }) => {
-      openTab(
-        {
-          key: "synthesis:crossdoc",
-          kind: "synthesis",
-          title: locale === "vi" ? "Tổng hợp liên tài liệu" : "Cross-Doc AI",
-        },
-        options
-      );
-    },
-    [openTab, locale]
-  );
-
-  const openCanvasTab = useCallback(
-    (canvas: NoteCanvasItem, options?: { inSplit?: boolean }) => {
-      openTab(
-        {
-          key: `canvas:${canvas.id}`,
-          kind: "canvas",
-          entityId: canvas.id,
-          title: canvas.title,
-        },
-        options
-      );
-    },
-    [openTab]
-  );
-
-  const closeTab = useCallback(
-    (key: string) => {
-      const idx = tabs.findIndex((t) => t.key === key);
-      const nextTabs = tabs.filter((t) => t.key !== key);
-      setTabs(nextTabs);
-      if (activeTabKey === key) {
-        const fallback = nextTabs[Math.max(0, idx - 1)]?.key ?? null;
-        setActiveTabKeyState(fallback);
-      }
-      if (splitTabKey === key) {
-        setSplitTabKey(null);
-      }
-      setNavHistory((prev) => {
-        const nextStack: string[] = [];
-        let nextIndex = -1;
-        for (let i = 0; i < prev.stack.length; i++) {
-          const item = prev.stack[i];
-          if (item === key) continue;
-          // Collapse adjacent duplicate entries created by removing an intermediate tab
-          if (nextStack.length > 0 && nextStack[nextStack.length - 1] === item) {
-            if (i <= prev.index) nextIndex = nextStack.length - 1;
-            continue;
-          }
-          nextStack.push(item);
-          if (i <= prev.index) {
-            nextIndex = nextStack.length - 1;
-          }
-        }
-        return {
-          stack: nextStack,
-          index: nextStack.length === 0 ? -1 : Math.max(0, nextIndex),
-        };
-      });
-    },
-    [tabs, activeTabKey, splitTabKey]
-  );
-
-  const navigateBack = useCallback(() => {
-    const openKeySet = new Set(tabs.map((t) => t.key));
-    let targetIdx = navHistory.index - 1;
-    while (targetIdx >= 0 && !openKeySet.has(navHistory.stack[targetIdx])) {
-      targetIdx--;
-    }
-    if (targetIdx < 0) return;
-    const targetKey = navHistory.stack[targetIdx];
-    setNavHistory((prev) => ({ ...prev, index: targetIdx }));
-    setActiveTabKeyState(targetKey);
-  }, [navHistory, tabs]);
-
-  const navigateForward = useCallback(() => {
-    const openKeySet = new Set(tabs.map((t) => t.key));
-    let targetIdx = navHistory.index + 1;
-    while (
-      targetIdx < navHistory.stack.length &&
-      !openKeySet.has(navHistory.stack[targetIdx])
-    ) {
-      targetIdx++;
-    }
-    if (targetIdx >= navHistory.stack.length) return;
-    const targetKey = navHistory.stack[targetIdx];
-    setNavHistory((prev) => ({ ...prev, index: targetIdx }));
-    setActiveTabKeyState(targetKey);
-  }, [navHistory, tabs]);
-
+  const {
+    openNoteTab, closeTab, openCanvasTab, selectTab, openGraphTab, openSynthesisTab,
+    navigateBack, navigateForward,
+  } = useVaultTabs({
+    locale, setTabs, setNavHistory, setActiveTabKeyState, setSplitTabKey, tabs, activeTabKey,
+    splitTabKey, navHistory,
+  });
   const noteById = useMemo(
     () => new Map(notes.map((n) => [n.id, n])),
     [notes]
   );
 
-  const resolveNoteByTitle = useCallback(
-    (targetTitle: string): NoteItem | null => {
-      const norm = normalizeNoteKey(targetTitle);
-      if (!norm) return null;
-      const byTitle = notes.find((n) => normalizeNoteKey(n.title) === norm);
-      if (byTitle) return byTitle;
-      return (
-        notes.find((n) =>
-          n.aliases.some((a) => normalizeNoteKey(a) === norm)
-        ) ?? null
-      );
-    },
-    [notes]
-  );
+  const resolveNoteByTitle = useMemo(() => {
+    // Keep the first match in vault order. Exact titles take priority over aliases.
+    const lookup = new Map<string, NoteItem>();
+    const register = (name: string, note: NoteItem) => {
+      const key = normalizeNoteKey(name);
+      if (key && !lookup.has(key)) lookup.set(key, note);
+    };
+    for (const note of notes) register(note.title, note);
+    for (const note of notes) {
+      for (const alias of note.aliases) register(alias, note);
+    }
+    return (title: string) => lookup.get(normalizeNoteKey(title)) ?? null;
+  }, [notes]);
 
   const handleCreateNote = useCallback(
     async (opts?: {
@@ -385,12 +171,14 @@ export function useVaultState(locale: Locale) {
         folderId: opts?.folderId ?? null,
         documentId: opts?.documentId ?? null,
       });
-      setNotes((prev) => [note, ...prev]);
+      trackChange(note.id, note);
+      setNotes((prev) => [note, ...prev.filter((n) => n.id !== note.id)]);
+      if (vaultAutoSyncOnSave) notifyVaultChange(true);
       setGraphVersion((v) => v + 1);
       openNoteTab(note, { inSplit: opts?.inSplit });
       return note;
     },
-    [locale, openNoteTab]
+    [locale, openNoteTab, trackChange, vaultAutoSyncOnSave]
   );
 
   const handleOpenOrCreateWikiLink = useCallback(
@@ -413,30 +201,34 @@ export function useVaultState(locale: Locale) {
     [resolveNoteByTitle, openNoteTab, handleCreateNote]
   );
 
+  const currentNotes = useRef(noteById);
+  currentNotes.current = noteById;
   const handleNoteUpdated = useCallback(
-    (updated: NoteItem, updatedLinkedNotes?: NoteItem[]) => {
-      if (updated.id === pendingDeletedNoteIdRef.current) {
+    (updated: NoteItem, updatedLinkedNotes?: NoteItem[], optimistic = false) => {
+      const deleting = deletingNotes.current.get(updated.id);
+      if (deleting) {
+        if (optimistic || updated.updatedAt >= deleting.updatedAt) {
+          deletingNotes.current.set(updated.id, updated);
+        }
         return;
       }
       const filteredLinked = updatedLinkedNotes?.filter(
-        (n) => n.id !== pendingDeletedNoteIdRef.current
+        (n) => !deletingNotes.current.has(n.id)
       );
       const extraMap =
         filteredLinked && filteredLinked.length > 0
           ? new Map(filteredLinked.map((n) => [n.id, n]))
           : null;
-      let graphStructureChanged = Boolean(extraMap);
+      trackChange(updated.id, updated);
+      for (const linked of filteredLinked ?? []) trackChange(linked.id, linked);
+      const previous = currentNotes.current.get(updated.id);
+      const graphStructureChanged = Boolean(extraMap) || !previous ||
+        computeNoteGraphSignature(previous) !== computeNoteGraphSignature(updated);
       setNotes((prev) => {
         let foundPrimary = false;
         const next = prev.map((n) => {
           if (n.id === updated.id) {
             foundPrimary = true;
-            if (
-              !graphStructureChanged &&
-              computeNoteGraphSignature(n) !== computeNoteGraphSignature(updated)
-            ) {
-              graphStructureChanged = true;
-            }
             return updated;
           }
           if (extraMap && extraMap.has(n.id)) {
@@ -444,7 +236,6 @@ export function useVaultState(locale: Locale) {
           }
           return n;
         });
-        if (!foundPrimary) graphStructureChanged = true;
         return foundPrimary ? next : [updated, ...next];
       });
       setTabs((prev) =>
@@ -462,9 +253,9 @@ export function useVaultState(locale: Locale) {
       if (graphStructureChanged) {
         setGraphVersion((v) => v + 1);
       }
-      if (vaultAutoSyncOnSave) notifyVaultChange(true);
+      if (!optimistic && vaultAutoSyncOnSave) notifyVaultChange(true);
     },
-    [vaultAutoSyncOnSave]
+    [trackChange, vaultAutoSyncOnSave]
   );
 
   const handleDeleteNote = useCallback(
@@ -473,7 +264,7 @@ export function useVaultState(locale: Locale) {
       lastDeletedTabKeyRef.current = tabs.some((t) => t.key === tabKey)
         ? tabKey
         : null;
-      pendingDeletedNoteIdRef.current = note.id;
+      deletingNotes.current.set(note.id, note);
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
       closeTab(tabKey);
       scheduleDelete("note", note);
@@ -531,83 +322,21 @@ export function useVaultState(locale: Locale) {
         prev.some((f) => f.id === folder.id) ? prev : [folder, ...prev]
       );
     }
+    if (res.created) trackChange(res.note.id, res.note);
     setNotes((prev) =>
       prev.some((n) => n.id === res.note.id) ? prev : [res.note, ...prev]
     );
     openNoteTab(res.note);
     if (res.created) setGraphVersion((v) => v + 1);
     return res.note;
-  }, [locale, openNoteTab]);
+  }, [locale, openNoteTab, trackChange]);
 
-  const handleCreateCanvas = useCallback(
-    async (title?: string, folderId: string | null = null) => {
-      const { canvas } = await createCanvasApi({
-        title: title || (locale === "vi" ? "Bảng Canvas mới" : "New Canvas"),
-        folderId,
-      });
-      setCanvases((prev) => [canvas, ...prev]);
-      openCanvasTab(canvas);
-      return canvas;
-    },
-    [locale, openCanvasTab]
-  );
-
-  const handleCanvasUpdated = useCallback((updated: NoteCanvasItem) => {
-    setCanvases((prev) =>
-      prev.map((c) => (c.id === updated.id ? updated : c))
-    );
-    setTabs((prev) =>
-      prev.map((t) =>
-        t.key === `canvas:${updated.id}` ? { ...t, title: updated.title } : t
-      )
-    );
-  }, []);
-
-  const registerAndOpenCanvas = useCallback(
-    (created: NoteCanvasItem) => {
-      setCanvases((prev) => [
-        created,
-        ...prev.filter((c) => c.id !== created.id),
-      ]);
-      openCanvasTab(created);
-    },
-    [openCanvasTab]
-  );
-
-  const handleMoveCanvasToFolder = useCallback(
-    async (canvasId: string, folderId: string | null) => {
-      const { canvas } = await updateCanvasApi(canvasId, { folderId });
-      handleCanvasUpdated(canvas);
-    },
-    [handleCanvasUpdated]
-  );
-
-  const handleRenameCanvas = useCallback(
-    async (canvasId: string, title: string) => {
-      const { canvas } = await updateCanvasApi(canvasId, { title });
-      handleCanvasUpdated(canvas);
-    },
-    [handleCanvasUpdated]
-  );
-
-  const handleDeleteCanvas = useCallback(
-    async (canvasId: string) => {
-      setDeletingCanvasIds((prev) => new Set(prev).add(canvasId));
-      try {
-        await deleteCanvasApi(canvasId);
-        setCanvases((prev) => prev.filter((c) => c.id !== canvasId));
-        closeTab(`canvas:${canvasId}`);
-      } finally {
-        setDeletingCanvasIds((prev) => {
-          const next = new Set(prev);
-          next.delete(canvasId);
-          return next;
-        });
-      }
-    },
-    [closeTab]
-  );
-
+  const {
+    handleCreateCanvas, registerAndOpenCanvas, handleCanvasUpdated, handleRenameCanvas,
+    handleMoveCanvasToFolder, handleDeleteCanvas,
+  } = useVaultCanvas({
+    locale, setCanvases, openCanvasTab, setTabs, setDeletingCanvasIds, closeTab,
+  });
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const n of notes) {
@@ -630,6 +359,7 @@ export function useVaultState(locale: Locale) {
     documents,
     highlights,
     loading,
+    loadFailed,
     loadVault,
     tabs,
     activeTabKey,

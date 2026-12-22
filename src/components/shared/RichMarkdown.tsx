@@ -1,28 +1,20 @@
 "use client";
 
 import { usePreferences } from "@/features/settings";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import {
-  Info,
-  Lightbulb,
-  AlertTriangle,
-  Flame,
-  Quote,
-  HelpCircle,
-  FlaskConical,
-  CheckCircle2,
-  FileText,
-  StickyNote,
-  ChevronDown,
-  ChevronRight,
-  ExternalLink,
-} from "lucide-react";
 import dynamic from "next/dynamic";
 import { CodeBlock } from "@/components/viewer/CodeBlock";
+import { isMermaidLanguage, isSvgMarkup, looksLikeMermaidCode } from "@/components/viewer/mermaid-format-helpers";
+import type { NoteCanvasItem } from "@/contracts";
+import {
+  extractReactNodeText, getCalloutMeta, slugifyHeadingText, transformObsidianMarkdown,
+} from "./obsidian-markdown";
+import { splitFirstLineChildren, ObsidianCallout } from "./MarkdownCallout";
+import { configureMarkdownLinks } from "./configureMarkdownLinks";
 
 const MermaidBlock = dynamic(
   () => import("@/components/viewer/MermaidBlock").then((m) => m.MermaidBlock),
@@ -39,20 +31,6 @@ const MermaidBlock = dynamic(
     ),
   }
 );
-import {
-  isMermaidLanguage,
-  isSvgMarkup,
-  looksLikeMermaidCode,
-} from "@/components/viewer/mermaid-format-helpers";
-import type { NoteCanvasItem } from "@/contracts";
-import {
-  extractReactNodeText,
-  getCalloutMeta,
-  safeDecodeUriComponent,
-  slugifyHeadingText,
-  transformObsidianMarkdown,
-  type CalloutMeta,
-} from "./obsidian-markdown";
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath];
 const REHYPE_PLUGINS = [rehypeKatex];
@@ -97,132 +75,6 @@ export interface RichMarkdownProps {
   /** Optional className for wrapper div (omit wrapper when bare=true) */
   className?: string;
   bare?: boolean;
-}
-
-function CalloutIcon({ kind, color }: { kind: CalloutMeta["icon"]; color: string }) {
-  const cls = "h-3.5 w-3.5 shrink-0";
-  const style = { color };
-  switch (kind) {
-    case "info":
-      return <Info className={cls} style={style} />;
-    case "tip":
-      return <Lightbulb className={cls} style={style} />;
-    case "warning":
-      return <AlertTriangle className={cls} style={style} />;
-    case "danger":
-      return <Flame className={cls} style={style} />;
-    case "quote":
-      return <Quote className={cls} style={style} />;
-    case "question":
-      return <HelpCircle className={cls} style={style} />;
-    case "example":
-      return <FlaskConical className={cls} style={style} />;
-    case "success":
-      return <CheckCircle2 className={cls} style={style} />;
-    case "abstract":
-      return <FileText className={cls} style={style} />;
-    default:
-      return <StickyNote className={cls} style={style} />;
-  }
-}
-
-function ObsidianCallout({
-  meta,
-  titleNodes,
-  foldMode,
-  children,
-}: {
-  meta: CalloutMeta;
-  titleNodes: React.ReactNode;
-  foldMode: "+" | "-" | "";
-  children: React.ReactNode;
-}) {
-  const [collapsed, setCollapsed] = useState(foldMode === "-");
-  const collapsible = foldMode === "+" || foldMode === "-";
-
-  useEffect(() => {
-    setCollapsed(foldMode === "-");
-  }, [foldMode]);
-
-  return (
-    <div
-      className="my-3 rounded-xl border-l-4 px-3.5 py-2.5 text-[13px]"
-      style={{
-        backgroundColor: meta.bg,
-        borderLeftColor: meta.color,
-        borderTop: "1px solid var(--border-subtle)",
-        borderRight: "1px solid var(--border-subtle)",
-        borderBottom: "1px solid var(--border-subtle)",
-      }}
-    >
-      {collapsible ? (
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((c) => !c)}
-          className="flex w-full items-center gap-1.5 text-left font-semibold text-xs cursor-pointer select-none"
-          style={{ color: meta.color }}
-        >
-          <CalloutIcon kind={meta.icon} color={meta.color} />
-          <span className="flex-1">{titleNodes}</span>
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
-          )}
-        </button>
-      ) : (
-        <div
-          className="flex items-center gap-1.5 font-semibold text-xs"
-          style={{ color: meta.color }}
-        >
-          <CalloutIcon kind={meta.icon} color={meta.color} />
-          <span className="flex-1">{titleNodes}</span>
-        </div>
-      )}
-      {!collapsed && children && (
-        <div className="mt-1.5 space-y-1 [&>p:last-child]:mb-0">{children}</div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Split the first paragraph's inline children at the first newline or <br />
- * so formatted Callout titles like `> [!tip] **Bold** title` stay in the header.
- */
-function splitFirstLineChildren(nodes: React.ReactNode[]): {
-  firstLine: React.ReactNode[];
-  rest: React.ReactNode[];
-} {
-  const firstLine: React.ReactNode[] = [];
-  const rest: React.ReactNode[] = [];
-  let inRest = false;
-
-  for (const child of nodes) {
-    if (inRest) {
-      rest.push(child);
-      continue;
-    }
-    if (React.isValidElement(child) && child.type === "br") {
-      inRest = true;
-      continue;
-    }
-    if (typeof child === "string") {
-      const nlIdx = child.indexOf("\n");
-      if (nlIdx >= 0) {
-        const before = child.slice(0, nlIdx);
-        const after = child.slice(nlIdx + 1);
-        if (before) firstLine.push(before);
-        if (after) rest.push(after);
-        inRest = true;
-        continue;
-      }
-    }
-    firstLine.push(child);
-  }
-
-  return { firstLine, rest };
 }
 
 export const RichMarkdown = React.memo(function RichMarkdown({
@@ -472,234 +324,11 @@ export const RichMarkdown = React.memo(function RichMarkdown({
       );
     };
 
-    map.a = ({ href, children }) => {
-      if (typeof href === "string") {
-        if ((enableUnitLinks || enableObsidian) && href.startsWith("#pw-unit-")) {
-          const unitNum = parseInt(href.replace("#pw-unit-", ""), 10);
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!Number.isNaN(unitNum)) onNavigateUnit?.(unitNum);
-              }}
-              className="mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold align-baseline cursor-pointer transition-opacity hover:opacity-80"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              {children}
-            </button>
-          );
-        }
-
-        if (enableObsidian && href.startsWith("#pw-doc-")) {
-          const docId = safeDecodeUriComponent(href.replace("#pw-doc-", ""));
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenDocument?.(docId);
-              }}
-              className="mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold align-baseline cursor-pointer transition-opacity hover:opacity-80"
-              style={{
-                backgroundColor: "var(--bg-secondary)",
-                borderColor: "var(--border-strong)",
-                color: "var(--accent)",
-              }}
-            >
-              {children}
-            </button>
-          );
-        }
-
-        if (enableObsidian && href.startsWith("#pw-tag-")) {
-          const tag = safeDecodeUriComponent(href.replace("#pw-tag-", ""));
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClickTag?.(tag);
-              }}
-              className="mx-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium align-baseline cursor-pointer transition-opacity hover:opacity-80"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              {children}
-            </button>
-          );
-        }
-
-        if (enableObsidian && href.startsWith("#pw-wiki-")) {
-          const payload = href.replace("#pw-wiki-", "");
-          const [rawTarget, rawHeading = ""] = payload.split("::");
-          const targetTitle = safeDecodeUriComponent(rawTarget || "");
-          const heading = safeDecodeUriComponent(rawHeading || "");
-          const resolved = resolveNote ? resolveNote(targetTitle) : null;
-          const isGhost = resolveNote ? !resolved : false;
-
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenWikiLink?.(targetTitle, heading || undefined);
-              }}
-              className="inline font-medium underline underline-offset-2 cursor-pointer transition-opacity hover:opacity-80"
-              style={{
-                color: isGhost ? "var(--text-muted)" : "var(--accent)",
-                textDecorationStyle: isGhost ? "dashed" : "solid",
-              }}
-              title={
-                vaultWikiLinkPreview && resolved?.content ? targetTitle + "\n" + resolved.content.slice(0, 240) : isGhost
-                  ? targetTitle
-                  : heading
-                    ? `${targetTitle} › ${heading}`
-                    : targetTitle
-              }
-            >
-              {children}
-            </button>
-          );
-        }
-
-        if (enableObsidian && href.startsWith("#pw-embed-")) {
-          const payload = href.replace("#pw-embed-", "");
-          const [rawTarget, rawHeading = ""] = payload.split("::");
-          const targetTitle = safeDecodeUriComponent(rawTarget || "");
-          const heading = safeDecodeUriComponent(rawHeading || "");
-          const resolved = resolveNote ? resolveNote(targetTitle) : null;
-
-          if (!resolved) {
-            return (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenWikiLink?.(targetTitle, heading || undefined);
-                }}
-                className="my-2 flex w-full items-center justify-between rounded-xl border border-dashed px-3 py-2 text-left text-xs cursor-pointer hover:opacity-85"
-                style={{
-                  borderColor: "var(--border-strong)",
-                  backgroundColor: "var(--bg-secondary)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                <span>
-                  ![[{targetTitle}
-                  {heading ? `#${heading}` : ""}]]
-                </span>
-                <span className="text-[10px] underline">+</span>
-              </button>
-            );
-          }
-
-          const alreadyVisited = embedDepth >= 3 || visitedSet.has(resolved.id);
-          const embedBody =
-            heading && extractEmbedSection
-              ? extractEmbedSection(resolved.content, heading) ??
-                (heading.startsWith("^") ? `\`#${heading}\` ?` : resolved.content)
-              : resolved.content;
-
-          return (
-            <div
-              className="my-2.5 rounded-xl border overflow-hidden"
-              style={{
-                borderColor: "var(--border-strong)",
-                backgroundColor: "var(--bg-secondary)",
-              }}
-            >
-              <div
-                className="flex items-center justify-between border-b px-3 py-1.5 text-[11px] font-semibold"
-                style={{
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--accent)",
-                }}
-              >
-                <span className="truncate">
-                  {resolved.title}
-                  {heading ? ` › ${heading}` : ""}
-                </span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenWikiLink?.(resolved.title, heading || undefined);
-                  }}
-                  className="inline-flex items-center gap-1 cursor-pointer opacity-80 hover:opacity-100"
-                  aria-label={resolved.title}
-                >
-                  <ExternalLink className="h-3 w-3" />
-                </button>
-              </div>
-              <div className="px-3 py-2">
-                {alreadyVisited ? (
-                  <p
-                    className="text-xs italic"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    …
-                  </p>
-                ) : (
-                  <RichMarkdown
-                    content={embedBody}
-                    enableUnitLinks={enableUnitLinks}
-                    onNavigateUnit={onNavigateUnit}
-                    enableObsidian={enableObsidian}
-                    resolveNote={resolveNote}
-                    extractEmbedSection={extractEmbedSection}
-                    onOpenWikiLink={onOpenWikiLink}
-                    onOpenDocument={onOpenDocument}
-                    onClickTag={onClickTag}
-                    embedDepth={embedDepth + 1}
-                    visitedNoteIds={[...visitedArr, resolved.id]}
-                    enableRichBlocks={enableRichBlocks}
-                    className="text-xs"
-                  />
-                )}
-              </div>
-            </div>
-          );
-        }
-
-        // Internal heading anchor link
-        if (href.startsWith("#")) {
-          return (
-            <a
-              href={href}
-              onClick={(e) => {
-                e.stopPropagation();
-                const targetId = safeDecodeUriComponent(href.slice(1));
-                const el = targetId ? document.getElementById(targetId) : null;
-                if (el) {
-                  e.preventDefault();
-                  el.scrollIntoView({ behavior: "smooth", block: "start" });
-                }
-              }}
-            >
-              {children}
-            </a>
-          );
-        }
-      }
-
-      const isExternal = typeof href === "string" && /^https?:\/\//i.test(href);
-      return (
-        <a
-          href={href}
-          target={isExternal ? "_blank" : undefined}
-          rel={isExternal ? "noopener noreferrer" : undefined}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {children}
-        </a>
-      );
-    };
+    configureMarkdownLinks({ RichMarkdown,
+      map, enableUnitLinks, enableObsidian, onNavigateUnit, onOpenDocument, onClickTag,
+      resolveNote, onOpenWikiLink, vaultWikiLinkPreview, embedDepth, visitedSet,
+      extractEmbedSection, visitedArr, enableRichBlocks,
+    });
 
     return map;
   }, [

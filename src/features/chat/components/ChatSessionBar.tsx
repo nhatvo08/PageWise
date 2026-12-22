@@ -3,26 +3,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Plus,
-  Pencil,
-  Trash2,
-  GraduationCap,
-  Loader2,
-  AlertCircle,
-  X,
-  Check,
-  Lightbulb,
-  Target,
-  MessageCircle,
-  Sparkles,
-  ChevronDown,
-  Pin,
-  Search,
-  PanelRightOpen,
+  Plus, Pencil, Trash2, GraduationCap, Loader2, AlertCircle, X, Check, Lightbulb, Target,
+  MessageCircle, Sparkles, ChevronDown, Pin, PanelRightOpen,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
 import type { ChatProviderOption, ChatSessionItem } from "../schemas";
+import { SessionPicker } from "./SessionPicker";
 
 interface ChatSessionBarProps {
   sessions: ChatSessionItem[];
@@ -238,111 +225,10 @@ export function ChatSessionBar({
             </button>
 
             {pickerOpen && (
-              <div
-                className="absolute left-0 right-0 top-full mt-1.5 z-40 min-w-[230px] rounded-xl border shadow-xl overflow-hidden text-xs"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-strong)",
-                }}
-              >
-                <div
-                  className="flex items-center gap-1.5 border-b px-2.5 py-1.5"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  <Search
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: "var(--text-muted)" }}
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={
-                      locale === "vi" ? "Tìm phiên chat..." : "Search chats..."
-                    }
-                    className="w-full bg-transparent text-xs outline-none"
-                    autoFocus
-                  />
-                </div>
-                <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
-                  {filteredSessions.length === 0 ? (
-                    <div
-                      className="px-2.5 py-3 text-center text-[11px]"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {locale === "vi"
-                        ? "Không tìm thấy phiên nào"
-                        : "No matching chats"}
-                    </div>
-                  ) : (
-                    filteredSessions.map((s) => {
-                      const isActive = s.id === activeSessionId;
-                      const isRunning = runningSessionIds?.has(s.id);
-                      return (
-                        <div
-                          key={s.id}
-                          className="flex items-center gap-1 rounded-lg px-2 py-1.5 transition-colors"
-                          style={{
-                            backgroundColor: isActive
-                              ? "var(--accent-soft)"
-                              : "transparent",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPickerOpen(false);
-                              onSelectSession(s.id);
-                            }}
-                            className="flex flex-1 min-w-0 items-center gap-1.5 text-left cursor-pointer"
-                            style={{
-                              color: isActive
-                                ? "var(--accent)"
-                                : "var(--text-primary)",
-                            }}
-                          >
-                            {isRunning && (
-                              <span
-                                className="pw-thinking-dot inline-block h-1.5 w-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: "var(--accent)" }}
-                              />
-                            )}
-                            <span className="truncate font-medium">
-                              {s.title}
-                            </span>
-                          </button>
-                          {onTogglePinSession && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onTogglePinSession(s.id, !s.isPinned);
-                              }}
-                              className="rounded p-1 cursor-pointer opacity-65 hover:opacity-100 shrink-0"
-                              style={
-                                s.isPinned
-                                  ? { color: "var(--accent)", opacity: 1 }
-                                  : { color: "var(--text-muted)" }
-                              }
-                              title={
-                                s.isPinned
-                                  ? locale === "vi"
-                                    ? "Bỏ ghim"
-                                    : "Unpin"
-                                  : locale === "vi"
-                                    ? "Ghim lên đầu"
-                                    : "Pin to top"
-                              }
-                            >
-                              <Pin className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              <SessionPicker {...{
+                searchQuery, setSearchQuery, locale, filteredSessions, activeSessionId,
+                runningSessionIds, setPickerOpen, onSelectSession, onTogglePinSession,
+              }} />
             )}
           </div>
 
@@ -402,11 +288,7 @@ export function ChatSessionBar({
                 borderColor: "var(--accent)",
                 color: "var(--accent)",
               }}
-              title={
-                locale === "vi"
-                  ? `Mở ngăn Artifacts (${artifactCount})`
-                  : `Open Artifacts drawer (${artifactCount})`
-              }
+              title={`${t("studioOpenPanel")} (${artifactCount})`}
             >
               <PanelRightOpen className="h-3.5 w-3.5" />
               <span>{artifactCount || "Artifacts"}</span>

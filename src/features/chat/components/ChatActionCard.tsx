@@ -1,23 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Bookmark,
-  Check,
-  Highlighter,
-  Layers,
-  Loader2,
-  Pencil,
-  X,
-} from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Bookmark, Check, Highlighter, Layers, Loader2, Pencil, X } from "lucide-react";
 import { NoteProposalCard } from "./NoteProposalCard";
-import {
-  isWorkspaceProposalData,
-  WorkspaceActionCard,
-} from "./WorkspaceActionCard";
+import { ExtensionProposalCard, isExtensionAction } from "@/features/chat-extensions";
+import { isWorkspaceProposalData, WorkspaceActionCard } from "./WorkspaceActionCard";
 import { isNoteAction } from "../note-actions";
 import type { BookmarkItem } from "@/contracts";
 import type { ChatActionCardPart } from "../types";
+import { useChatApproval } from "./useChatApproval";
+import { ActionDrafts } from "./ActionDrafts";
 
 interface ChatActionCardProps {
   part: ChatActionCardPart;
@@ -87,151 +79,11 @@ export const ChatActionCard = React.memo(function ChatActionCard({
     else if (part.status === "dismissed") setStatus("dismissed");
   }, [part.status]);
 
-  const handleApprove = useCallback(async () => {
-    if (status === "saving" || status === "saved" || status === "dismissed") return;
-    setStatus("saving");
-    setErrorText(null);
-    try {
-      const data = part.data;
-      if (data.kind === "create_flashcards") {
-        const chosen = draftCards.filter((_, i) => selectedCardIndices.has(i));
-        if (chosen.length === 0) {
-          setStatus("pending");
-          return;
-        }
-        const targetDocumentId = data.documentId ?? documentId;
-        if (!targetDocumentId) {
-          throw new Error(
-            locale === "vi"
-              ? "Thẻ ghi nhớ cần một tài liệu đích. Hãy gắn tài liệu bằng @ rồi thử lại."
-              : "Flashcards need a target document. Attach one with @ and try again."
-          );
-        }
-        const res = await fetch("/api/flashcards", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "batch-create",
-            documentId: targetDocumentId,
-            deduplicate: true,
-            cards: chosen.map((card) => ({
-              front: card.front,
-              back: card.back,
-              unitIndex: card.unitIndex,
-              cardType: card.cardType ?? "qa",
-            })),
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        onFlashcardsSaved?.();
-      } else if (data.kind === "create_bookmark") {
-        const targetDocId = data.documentId ?? documentId;
-        if (!onCreateBookmark && !targetDocId) {
-          throw new Error(
-            locale === "vi"
-              ? "Bookmark cần một tài liệu đích."
-              : "Bookmark requires a target document."
-          );
-        }
-        const unitLabel =
-          locale === "vi" ? `Trang/Mục ${data.unitIndex}` : `Unit ${data.unitIndex}`;
-        const finalTitle = draftBookmarkTitle.trim() || data.title;
-        if (onCreateBookmark) {
-          const saved = await onCreateBookmark({
-            unitIndex: data.unitIndex,
-            unitLabel,
-            title: finalTitle,
-            note: draftNote,
-          });
-          if (!saved) {
-            throw new Error(
-              locale === "vi"
-                ? "Không thể lưu bookmark."
-                : "Could not save the bookmark."
-            );
-          }
-        } else {
-          const res = await fetch("/api/bookmarks", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              documentId: targetDocId,
-              unitIndex: data.unitIndex,
-              unitLabel,
-              title: finalTitle,
-              note: draftNote,
-            }),
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        }
-      } else if (data.kind === "create_highlight") {
-        const targetDocId = data.documentId ?? documentId;
-        if (!targetDocId) {
-          throw new Error(
-            locale === "vi"
-              ? "Highlight cần một tài liệu đích."
-              : "Highlight requires a target document."
-          );
-        }
-        const unitLabel =
-          locale === "vi" ? `Trang/Mục ${data.unitIndex}` : `Unit ${data.unitIndex}`;
-        const res = await fetch("/api/highlights", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            documentId: targetDocId,
-            unitIndex: data.unitIndex,
-            unitLabel,
-            selectedText: data.exactQuote,
-            color: data.color ?? "yellow",
-            note: draftNote,
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        onHighlightSaved?.();
-        onNavigate?.(data.unitIndex, data.exactQuote.slice(0, 80));
-      }
-
-      let receiptOk = false;
-      try {
-        const receipt = await fetch("/api/chat/action-cards", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messageId, cardId: part.id, action: "save" }),
-        });
-        receiptOk = receipt.ok;
-      } catch {
-        receiptOk = false;
-      }
-      if (!receiptOk) {
-        throw new Error(
-          locale === "vi"
-            ? "Đã lưu dữ liệu nhưng chưa xác nhận được trạng thái thẻ. Hãy tải lại cuộc trò chuyện trước khi thử lại."
-            : "The data was saved, but the card receipt could not be confirmed. Reload the conversation before retrying."
-        );
-      }
-      setEditing(false);
-      setStatus("saved");
-    } catch (err) {
-      setStatus("error");
-      setErrorText(err instanceof Error ? err.message : "Action failed");
-    }
-  }, [
-    documentId,
-    draftBookmarkTitle,
-    draftCards,
-    draftNote,
-    locale,
-    messageId,
-    onCreateBookmark,
-    onFlashcardsSaved,
-    onHighlightSaved,
-    onNavigate,
-    part.data,
-    part.id,
-    selectedCardIndices,
-    status,
-  ]);
+  const { handleApprove } = useChatApproval({
+    status, setStatus, setErrorText, part, draftCards, selectedCardIndices, documentId,
+    locale, onFlashcardsSaved, onCreateBookmark, draftBookmarkTitle, draftNote,
+    onHighlightSaved, onNavigate, messageId, setEditing,
+  });
 
   const handleDismiss = async () => {
     if (status === "saving" || status === "saved" || status === "dismissed" || streaming) return;
@@ -262,6 +114,7 @@ export const ChatActionCard = React.memo(function ChatActionCard({
       !editing &&
       !autoApprovedRef.current &&
       !isNoteAction(part.data) &&
+      !isExtensionAction(part.data) &&
       !isWorkspaceProposalData(part.data)
     ) {
       const targetDocId =
@@ -287,6 +140,10 @@ export const ChatActionCard = React.memo(function ChatActionCard({
   ]);
 
   const data = part.data;
+  if (isExtensionAction(data)) {
+    return <ExtensionProposalCard data={data} messageId={messageId} cardId={part.id}
+      locale={locale} streaming={streaming} status={part.status} />;
+  }
   if (isNoteAction(data)) {
     return (
       <NoteProposalCard
@@ -427,82 +284,10 @@ export const ChatActionCard = React.memo(function ChatActionCard({
         </div>
       </div>
 
-      {data.kind === "create_flashcards" && (
-        <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-          {draftCards.map((c, idx) => (
-            <div
-              key={idx}
-              className="flex items-start gap-2 rounded-lg border p-2"
-              style={{
-                backgroundColor: "var(--bg-secondary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={selectedCardIndices.has(idx)}
-                disabled={status === "saved"}
-                onChange={(e) => {
-                  setSelectedCardIndices((prev) => {
-                    const next = new Set(prev);
-                    if (e.target.checked) next.add(idx);
-                    else next.delete(idx);
-                    return next;
-                  });
-                }}
-                className="mt-0.5 accent-[var(--accent)]"
-              />
-              <div className="min-w-0 flex-1 space-y-1 text-[11px]">
-                {editing ? (
-                  <>
-                    <input
-                      type="text"
-                      value={c.front}
-                      onChange={(e) =>
-                        setDraftCards((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, front: e.target.value } : item
-                          )
-                        )
-                      }
-                      className="w-full rounded border px-1.5 py-0.5 font-semibold outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }}
-                    />
-                    <textarea
-                      rows={2}
-                      value={c.back}
-                      onChange={(e) =>
-                        setDraftCards((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, back: e.target.value } : item
-                          )
-                        )
-                      }
-                      className="w-full rounded border px-1.5 py-0.5 outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-secondary)",
-                      }}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <div className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                      Q: {c.front}
-                    </div>
-                    <div style={{ color: "var(--text-secondary)" }}>A: {c.back}</div>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <ActionDrafts {...{
+        data, draftCards, selectedCardIndices, status, setSelectedCardIndices, editing,
+        setDraftCards,
+      }} />
 
       {data.kind === "create_bookmark" &&
         (editing ? (

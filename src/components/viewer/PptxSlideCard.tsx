@@ -1,0 +1,319 @@
+"use client";
+
+import React, { useLayoutEffect, useMemo, useRef } from "react";
+import { StickyNote, Sparkles, Loader2 } from "lucide-react";
+import type { VisionCaptureRequest } from "@/features/vision";
+import { safeJsonParse } from "@/lib/utils";
+import { applyUnitDomDecorations, unwrapManagedMarks } from "./dom-highlights";
+import type { HighlightAnchorRect } from "./HighlightPopover";
+import type { RenderedSection } from "@/lib/adapters/types";
+import type { HighlightItem } from "./types";
+
+interface SlideData {
+  title: string;
+  bullets: string[];
+  images?: Array<{ file: string; alt?: string }>;
+}
+
+export const SLIDE_WINDOW = 10;
+
+async function fetchMediaAsDataUrl(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Failed to read image"));
+    };
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+const PptxSlideTextBody = React.memo(function PptxSlideTextBody({
+  title,
+  bullets,
+}: {
+  title: string;
+  bullets: string[];
+}) {
+  return (
+    <>
+      <h2 className="text-xl sm:text-2xl font-bold tracking-tight mb-4">
+        {title}
+      </h2>
+      {bullets.length > 0 && (
+        <ul className="space-y-2.5 text-[15px] leading-relaxed list-disc pl-5">
+          {bullets.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+});
+
+const PptxSpeakerNotesBody = React.memo(function PptxSpeakerNotesBody({
+  notes,
+}: {
+  notes: string;
+}) {
+  return <p className="whitespace-pre-wrap leading-relaxed">{notes}</p>;
+});
+
+export const PptxSlideCard = React.memo(function PptxSlideCard({
+  documentId,
+  sec,
+  isCurrent,
+  isFlashed,
+  slideHighlights,
+  activeHighlightId,
+  searchQuery = "",
+  activeSearchIndex = -1,
+  noteCount,
+  locale,
+  loadingImageKey,
+  onSelectUnit,
+  onQuickNoteForUnit,
+  onAnalyzeImage,
+  onSetLoadingImageKey,
+  onInspectHighlight,
+}: {
+  documentId: string;
+  sec: RenderedSection;
+  isCurrent: boolean;
+  isFlashed: boolean;
+  slideHighlights?: HighlightItem[];
+  activeHighlightId?: string | null;
+  searchQuery?: string;
+  activeSearchIndex?: number;
+  noteCount: number;
+  locale: "vi" | "en";
+  loadingImageKey: string | null;
+  onSelectUnit: (unitIndex: number) => void;
+  onQuickNoteForUnit?: (unitIndex: number) => void;
+  onAnalyzeImage?: (capture: VisionCaptureRequest) => void;
+  onSetLoadingImageKey: (key: string | null) => void;
+  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
+}) {
+  const textWrapRef = useRef<HTMLDivElement | null>(null);
+  const slide = useMemo(
+    () =>
+      safeJsonParse<SlideData>(sec.content, {
+        title: sec.heading,
+        bullets: [],
+      }),
+    [sec.content, sec.heading]
+  );
+
+  useLayoutEffect(() => {
+    const el = textWrapRef.current;
+    if (!el) return;
+    applyUnitDomDecorations(el, {
+      highlights: slideHighlights,
+      activeHighlightId,
+      searchQuery,
+      activeSearchIndexInUnit: activeSearchIndex,
+    });
+    return () => {
+      unwrapManagedMarks(el);
+    };
+  }, [
+    sec.content,
+    sec.notes,
+    slideHighlights,
+    activeHighlightId,
+    searchQuery,
+    activeSearchIndex,
+  ]);
+
+  const handleTextClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onInspectHighlight || !slideHighlights?.length) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      "mark[data-hl-id]"
+    );
+    if (!target) return;
+    const hlId = target.getAttribute("data-hl-id");
+    const found = slideHighlights.find((h) => h.id === hlId);
+    if (!found) return;
+    e.stopPropagation();
+    const box = target.getBoundingClientRect();
+    onInspectHighlight(found, {
+      top: box.top,
+      left: box.left,
+      width: box.width,
+      height: box.height,
+    });
+  };
+
+  const hlCount = slideHighlights?.length || 0;
+
+  return (
+    <div
+      data-unit-index={sec.unitIndex}
+      data-unit-label={sec.unitLabel}
+      onClick={() => onSelectUnit(sec.unitIndex)}
+      className="mx-auto max-w-3xl rounded-2xl border overflow-hidden shadow-xs transition-all"
+      style={{
+        contentVisibility: "auto",
+        containIntrinsicSize: "auto 320px",
+        backgroundColor: "var(--bg-elevated)",
+        borderColor:
+          isFlashed || isCurrent ? "var(--accent)" : "var(--border-subtle)",
+        boxShadow: isFlashed ? "0 0 0 2px var(--accent)" : undefined,
+      }}
+    >
+      <div ref={textWrapRef} onClick={handleTextClick}>
+        <div className="p-6 sm:p-8 min-h-[260px] flex flex-col justify-between">
+          <div>
+            <div
+              data-pw-no-decorate="true"
+              className="mb-3 flex items-center justify-between text-[11px] font-mono select-none"
+            >
+              <span
+                className="rounded-md px-2 py-0.5 font-semibold"
+                style={{
+                  backgroundColor: "var(--accent-soft)",
+                  color: "var(--accent)",
+                }}
+              >
+                {sec.unitLabel}
+              </span>
+              <div className="flex items-center gap-2">
+                {noteCount > 0 && (
+                  <span
+                    className="inline-flex items-center gap-0.5 font-medium"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <StickyNote className="h-3 w-3" />
+                    <span>{noteCount}</span>
+                  </span>
+                )}
+                {hlCount > 0 && (
+                  <span style={{ color: "var(--accent)" }}>{hlCount} hl</span>
+                )}
+                {onQuickNoteForUnit && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickNoteForUnit(sec.unitIndex);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-sans font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    style={{
+                      backgroundColor: "var(--bg-primary)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    <StickyNote className="h-2.5 w-2.5" />
+                    <span>+ Ghi chú</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <PptxSlideTextBody title={slide.title} bullets={slide.bullets} />
+
+            {Array.isArray(slide.images) && slide.images.length > 0 && (
+              <div
+                data-pw-no-decorate="true"
+                className={`mt-4 grid gap-3 ${
+                  slide.images.length === 1
+                    ? "grid-cols-1"
+                    : "grid-cols-1 sm:grid-cols-2"
+                }`}
+              >
+                {slide.images.map((img) => {
+                  const mediaUrl = `/api/documents/${documentId}/media/${encodeURIComponent(img.file)}`;
+                  const imgKey = `${sec.unitIndex}:${img.file}`;
+                  const busy = loadingImageKey === imgKey;
+                  return (
+                    <div
+                      key={img.file}
+                      className="group relative rounded-xl border overflow-hidden"
+                      style={{
+                        backgroundColor: "var(--bg-primary)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={mediaUrl}
+                        alt={img.alt || sec.unitLabel}
+                        loading="lazy"
+                        className="max-h-72 w-full object-contain"
+                      />
+                      {onAnalyzeImage && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            onSetLoadingImageKey(imgKey);
+                            try {
+                              const dataUrl = await fetchMediaAsDataUrl(mediaUrl);
+                              onAnalyzeImage({
+                                imageDataUrl: dataUrl,
+                                unitIndex: sec.unitIndex,
+                                unitLabel: sec.unitLabel,
+                              });
+                            } catch {
+                              // ignore fetch error
+                            } finally {
+                              onSetLoadingImageKey(null);
+                            }
+                          }}
+                          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold shadow-sm cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-60"
+                          style={{
+                            backgroundColor: "var(--accent)",
+                            color: "var(--accent-foreground)",
+                          }}
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3 w-3" />
+                          )}
+                          <span>
+                            {locale === "vi"
+                              ? "Phân tích hình với AI"
+                              : "Analyze with AI"}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {sec.notes && (
+          <div
+            className="border-t px-6 py-3.5 text-xs space-y-1"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <div
+              data-pw-no-decorate="true"
+              className="flex items-center gap-1.5 font-semibold"
+            >
+              <StickyNote className="h-3.5 w-3.5" />
+              <span>Speaker Notes</span>
+            </div>
+            <PptxSpeakerNotesBody notes={sec.notes} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});

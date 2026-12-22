@@ -1,30 +1,15 @@
 "use client";
 
 import { memo } from "react";
-import type {
-  JsonCanvasNode,
-  JsonCanvasSide,
-  NoteItem,
-} from "@/contracts";
+import type { JsonCanvasNode, JsonCanvasSide, NoteItem } from "@/contracts";
 import { HIGHLIGHT_COLOR_SWATCH } from "../HighlightCard";
 import { resolveCanvasColor } from "./canvas-colors";
-import {
-  CANVAS_COLLAPSED_HEIGHT,
-  type ResizeHandle,
-} from "./canvas-geometry";
+import { CANVAS_COLLAPSED_HEIGHT, type ResizeHandle } from "./canvas-geometry";
 import { computeNodeZIndex } from "./canvas-layers";
 import type { CanvasToolMode } from "./canvas-prefs";
-import {
-  CanvasShapeSvg,
-  getShapeStrokeDash,
-  getShapeTextPadding,
-  isStructuredTableShape,
-  resolveShapeTextPadding,
-} from "./canvas-shapes";
-import { CanvasStencilSvg } from "./shapes/CanvasStencilSvg";
-import { getFontFamilyCss, getReadableTextColorForFill } from "./canvas-style-presets";
+import { getShapeTextPadding, isStructuredTableShape, resolveShapeTextPadding } from "./canvas-shapes";
+import { getReadableTextColorForFill } from "./canvas-style-presets";
 import { adaptColorForTheme } from "./engine/adaptive-color";
-import { resolvePlaceholders } from "./engine/placeholders";
 import type { CanvasZoomLod } from "./canvas-viewport";
 import { CanvasNodeBody } from "./CanvasNodeBody";
 import { CanvasStrokeNode } from "./CanvasNodeExtras";
@@ -32,6 +17,8 @@ import { CanvasNodeHandles, type ActiveHoverPort } from "./CanvasNodeHandles";
 import { CanvasNodeHeader } from "./CanvasNodeHeader";
 import { CanvasParametricHandles } from "./CanvasParametricHandles";
 import type { ShapeControlHandle } from "./canvas-shape-params";
+import { CanvasNodeBackground } from "./CanvasNodeBackground";
+import { CanvasNodeBadges } from "./CanvasNodeBadges";
 
 interface CanvasNodeCardProps {
   node: JsonCanvasNode;
@@ -368,204 +355,12 @@ export const CanvasNodeCard = memo(function CanvasNodeCard({
         isSearchMatch ? "ring-2 ring-amber-400" : ""
       } ${!canInteract ? "" : isLocked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
     >
-      {/* Vector Shape or Custom Stencil SVG Background */}
-      {node.pwCustomStencil ? (
-        <CanvasStencilSvg
-          primitives={node.pwCustomStencil.primitives}
-          svgBody={node.pwCustomStencil.svgBody}
-          colorMode={node.pwCustomStencil.colorMode}
-          svgPath={node.pwCustomStencil.svgPath}
-          viewBox={node.pwCustomStencil.viewBox}
-          width={node.width}
-          height={effectiveHeight}
-          fill={customFill}
-          fillGradient={node.pwStyle?.fillGradient}
-          gradientDir={node.pwStyle?.gradientDir}
-          stroke={customStroke}
-          strokeWidth={node.pwStyle?.strokeWidth ?? 1.8}
-          strokeDash={getShapeStrokeDash(node.pwStyle?.strokeDash)}
-          keepAspect={node.pwCustomStencil.keepAspect ?? true}
-          shadow={node.pwStyle?.shadow}
-          shadowFilter={
-            node.pwStyle?.shadow &&
-            (node.pwStyle.shadowColor ||
-              node.pwStyle.shadowBlur !== undefined ||
-              node.pwStyle.shadowOffsetX !== undefined ||
-              node.pwStyle.shadowOffsetY !== undefined)
-              ? `drop-shadow(${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 6}px ${node.pwStyle.shadowBlur ?? 14}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"})`
-              : undefined
-          }
-          glass={node.pwStyle?.glass}
-          sketch={node.pwStyle?.sketch}
-          flipX={node.pwFlipX}
-          flipY={node.pwFlipY}
-        />
-      ) : (
-        hasCustomShape &&
-        node.pwShape && (
-          <CanvasShapeSvg
-            shape={node.pwShape}
-            shapeParams={node.pwShapeParams}
-            width={node.width}
-            height={effectiveHeight}
-            fill={customFill}
-            fillGradient={node.pwStyle?.fillGradient}
-            gradientDir={node.pwStyle?.gradientDir}
-            stroke={customStroke}
-            strokeWidth={node.pwStyle?.strokeWidth ?? 2}
-            strokeDash={node.pwStyle?.strokeDash}
-            borderRadius={node.pwStyle?.borderRadius ?? 12}
-            shadow={node.pwStyle?.shadow}
-            shadowFilter={
-              node.pwStyle?.shadow &&
-              (node.pwStyle.shadowColor ||
-                node.pwStyle.shadowBlur !== undefined ||
-                node.pwStyle.shadowOffsetX !== undefined ||
-                node.pwStyle.shadowOffsetY !== undefined)
-                ? `drop-shadow(${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 6}px ${node.pwStyle.shadowBlur ?? 14}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"})`
-                : undefined
-            }
-            doubleBorder={node.pwStyle?.doubleBorder}
-            glass={node.pwStyle?.glass}
-            sketch={node.pwStyle?.sketch}
-            flipX={node.pwFlipX}
-            flipY={node.pwFlipY}
-          />
-        )
-      )}
+      <CanvasNodeBackground {...{ node, effectiveHeight, customFill, customStroke, hasCustomShape }} />
 
-      {/* Optional Icon / Emoji Badge */}
-      {node.pwStyle?.iconBadge && node.pwStyle.iconPosition !== "inline" && (
-        <span
-          className={`pointer-events-none absolute z-20 flex items-center justify-center rounded-full px-1 text-base leading-none ${
-            node.pwStyle.iconPosition === "top-right"
-              ? "-right-2 -top-2"
-              : node.pwStyle.iconPosition === "above"
-                ? "-top-6 left-1/2 -translate-x-1/2"
-                : "left-1.5 top-1.5"
-          }`}
-        >
-          {node.pwStyle.iconBadge}
-        </span>
-      )}
-
-      {/* Cross-page & Linked Note jump badges (stacked cleanly so they never overlap iconBadge) */}
-      {((node.pwLinkPageId && onJumpToPage) || (node.pwLinkNoteId && onOpenNoteById)) && (
-        <div
-          className={`absolute -top-2 z-20 flex items-center gap-1 ${
-            node.pwStyle?.iconBadge && node.pwStyle.iconPosition === "top-right"
-              ? "right-5"
-              : "-right-2"
-          }`}
-        >
-          {node.pwLinkNoteId && onOpenNoteById && (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenNoteById(node.pwLinkNoteId!);
-              }}
-              title="Open linked Vault note"
-              className="flex h-5 w-5 items-center justify-center rounded-full border text-[9px] shadow cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-strong)",
-                color: "var(--text-primary)",
-              }}
-            >
-              📄
-            </button>
-          )}
-          {node.pwLinkPageId && onJumpToPage && (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onJumpToPage(node.pwLinkPageId!);
-              }}
-              title="Jump to linked page"
-              className="flex h-5 w-5 items-center justify-center rounded-full border text-[10px] shadow cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--accent)",
-                color: "var(--accent)",
-              }}
-            >
-              ↗
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Tag pills badge (offset below external bottom label to avoid overlap) */}
-      {node.pwTags && node.pwTags.length > 0 && !isEditing && (
-        <div
-          className={`pointer-events-none absolute left-0 z-10 flex max-w-full gap-1 overflow-hidden ${
-            hasCustomShape && node.pwStyle?.labelPosition === "bottom"
-              ? "-bottom-11"
-              : "-bottom-5"
-          }`}
-        >
-          {node.pwTags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="truncate rounded px-1 py-0.2 text-[8.5px] font-semibold"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* External label positioning (top / bottom / left / right) when configured */}
-      {hasCustomShape &&
-        node.pwStyle?.labelPosition &&
-        node.pwStyle.labelPosition !== "inside" && (
-          <div
-            onDoubleClick={(e) => {
-              if (isLocked || !canInteract) return;
-              e.stopPropagation();
-              onStartEdit();
-            }}
-            className={`absolute z-20 whitespace-nowrap rounded px-1.5 py-0.5 ${
-              node.pwStyle.labelPosition === "top"
-                ? "-top-6 left-1/2 -translate-x-1/2"
-                : node.pwStyle.labelPosition === "bottom"
-                  ? "-bottom-6 left-1/2 -translate-x-1/2"
-                  : node.pwStyle.labelPosition === "left"
-                    ? "top-1/2 -left-2 -translate-x-full -translate-y-1/2"
-                    : "top-1/2 -right-2 translate-x-full -translate-y-1/2"
-            }`}
-            style={{
-              backgroundColor: node.pwStyle.textBg || "var(--bg-elevated)",
-              color: node.pwStyle.textColor || "var(--text-primary)",
-              fontSize: node.pwStyle.fontSize ?? 11,
-              fontFamily: getFontFamilyCss(node.pwStyle.fontFamily),
-              fontWeight: node.pwStyle.fontWeight === "normal" ? 400 : 600,
-              fontStyle: node.pwStyle.fontStyle ?? "normal",
-              textDecoration: node.pwStyle.textDecoration ?? "none",
-              lineHeight: node.pwStyle.lineHeight ?? 1.3,
-            }}
-          >
-            {resolvePlaceholders(node.text || node.label || "", node, { pageTitle, canvasTitle })}
-          </div>
-        )}
-
-      {/* Presentation Slide Order Badge */}
-      {typeof node.pwFrameOrder === "number" && node.pwFrameOrder > 0 && (
-        <span
-          className="pointer-events-none absolute -left-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[9px] font-bold text-white shadow"
-          style={{ backgroundColor: "var(--accent)" }}
-        >
-          #{node.pwFrameOrder}
-        </span>
-      )}
+      <CanvasNodeBadges {...{
+        node, onJumpToPage, onOpenNoteById, isEditing, hasCustomShape, isLocked, canInteract,
+        onStartEdit, pageTitle, canvasTitle,
+      }} />
 
       {/* Group / Card Header */}
       {showHeader && (

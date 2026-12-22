@@ -3,115 +3,16 @@
 import { usePreferences } from "@/features/settings";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { StickyNote } from "lucide-react";
-import type { VisionCaptureRequest } from "@/features/vision";
-import type {
-  PdfDocumentLike,
-  PdfPageLike,
-  PdfRenderTaskLike,
-  PdfTextLayerLike,
-} from "./pdf-types";
 import {
-  findTextRangesInContainer,
-  parseHighlightLocator,
-  rangesToNormalizedRects,
+  findTextRangesInContainer, parseHighlightLocator, rangesToNormalizedRects,
 } from "./highlight-locator";
-import {
-  PdfHighlightLayer,
-  type ResolvedPdfHighlight,
-  type SearchMatchRect,
-} from "./PdfHighlightLayer";
-import type { HighlightAnchorRect } from "./HighlightPopover";
-import type { HighlightItem, NormalizedRect } from "./types";
-
-// Cache pdfjs-dist dynamic import once per browser session
-type PdfjsModule = typeof import("pdfjs-dist");
-let pdfjsCachedPromise: Promise<PdfjsModule> | null = null;
-export function loadPdfjs() {
-  if (!pdfjsCachedPromise) {
-    pdfjsCachedPromise = import("pdfjs-dist")
-      .then((mod) => {
-        mod.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-        return mod;
-      })
-      .catch((err) => {
-        pdfjsCachedPromise = null;
-        throw err;
-      });
-  }
-  return pdfjsCachedPromise;
-}
-
-/**
- * Renders any PDF page offscreen to a bounded JPEG data URL for on-demand Vision LLM OCR.
- */
-export async function renderPdfPageToJpegDataUrl(
-  pdfDoc: PdfDocumentLike,
-  pageNumber: number,
-  maxEdge = 1800
-): Promise<string> {
-  const page = await pdfDoc.getPage(pageNumber);
-  try {
-    const baseViewport = page.getViewport({ scale: 1 });
-    const longest = Math.max(baseViewport.width, baseViewport.height, 1);
-    const scale = Math.min(2.2, Math.max(1.2, maxEdge / longest));
-    const viewport = page.getViewport({ scale });
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas 2D context unavailable");
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const renderTask = page.render({ canvasContext: ctx, canvas, viewport });
-    await renderTask.promise;
-
-    return canvas.toDataURL("image/jpeg", 0.85);
-  } finally {
-    if (typeof page.cleanup === "function") {
-      page.cleanup();
-    }
-  }
-}
-
-export type PdfDragMode = "none" | "vision" | "area_highlight";
-
-export interface AreaHighlightCapture {
-  unitIndex: number;
-  unitLabel: string;
-  selectedText: string;
-  normalizedRect: NormalizedRect;
-}
-
-interface PdfPageCanvasProps {
-  pdfDoc: PdfDocumentLike;
-  pageNumber: number;
-  scale: number;
-  estimatedHeight: number;
-  isHighlightedPage: boolean;
-  pageHighlights: HighlightItem[];
-  activeHighlightId?: string | null;
-  passageSnippet?: string | null;
-  passageNonce?: number | null;
-  searchQuery?: string;
-  activeSearchIndex?: number;
-  noteCount: number;
-  dragMode: PdfDragMode;
-  locale: "vi" | "en";
-  onMeasureHeight?: (pageNumber: number, height: number) => void;
-  onQuickNote?: (unitIndex: number) => void;
-  onSnipCapture?: (capture: VisionCaptureRequest) => void;
-  onAreaHighlightCapture?: (capture: AreaHighlightCapture) => void;
-  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
-}
-
-interface DragBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+import { PdfHighlightLayer, type ResolvedPdfHighlight, type SearchMatchRect } from "./PdfHighlightLayer";
+import type { NormalizedRect } from "./types";
+import type { PdfPageCanvasProps, DragBox } from "./pdf-page-render";
+import { usePdfPageRender } from "./usePdfPageRender";
+export {
+  loadPdfjs, renderPdfPageToJpegDataUrl, type PdfDragMode, type AreaHighlightCapture,
+} from "./pdf-page-render";
 
 export const PdfPageCanvas = React.memo(function PdfPageCanvas({
   pdfDoc,
@@ -156,89 +57,10 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
     []
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    let page: PdfPageLike | null = null;
-    let renderTask: PdfRenderTaskLike | null = null;
-    let textLayer: PdfTextLayerLike | null = null;
-
-    async function render() {
-      try {
-        const pdfjs = await loadPdfjs();
-        page = await pdfDoc.getPage(pageNumber);
-        if (cancelled) {
-          try {
-            page?.cleanup?.();
-          } catch {
-            // ignore
-          }
-          return;
-        }
-
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const viewport = page.getViewport({ scale });
-        setDims({ width: viewport.width, height: viewport.height });
-        onMeasureHeight?.(pageNumber, Math.round(viewport.height));
-
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            canvas.width = Math.floor(viewport.width * dpr);
-            canvas.height = Math.floor(viewport.height * dpr);
-            canvas.style.width = `${viewport.width}px`;
-            canvas.style.height = `${viewport.height}px`;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            renderTask = page.render({ canvasContext: ctx, canvas, viewport });
-            await renderTask.promise;
-          }
-        }
-
-        if (cancelled) return;
-        const textContainer = textLayerRef.current;
-        if (textContainer) {
-          textContainer.innerHTML = "";
-          textContainer.style.setProperty("--scale-factor", String(scale));
-          textContainer.style.setProperty("--total-scale-factor", String(scale));
-          textContainer.style.setProperty("--scale-round-x", "1px");
-          textContainer.style.setProperty("--scale-round-y", "1px");
-          const textContent = await page.getTextContent();
-          if (cancelled) return;
-          textLayer = new pdfjs.TextLayer({
-            textContentSource: textContent,
-            container: textContainer,
-            viewport,
-          });
-          await textLayer.render();
-          if (!cancelled) {
-            setTextLayerEpoch((v) => v + 1);
-          }
-        }
-      } catch {
-        // Ignore cancelled render errors
-      }
-    }
-
-    render();
-    return () => {
-      cancelled = true;
-      try {
-        renderTask?.cancel();
-      } catch {
-        // ignore
-      }
-      try {
-        textLayer?.cancel();
-      } catch {
-        // ignore
-      }
-      try {
-        page?.cleanup?.();
-      } catch {
-        // ignore
-      }
-    };
-  }, [pdfDoc, pageNumber, scale, onMeasureHeight]);
+  usePdfPageRender({
+    pdfDoc, pageNumber, scale, setDims, onMeasureHeight, canvasRef, textLayerRef,
+    setTextLayerEpoch,
+  });
 
   // Re-anchor legacy highlights lacking stored rects via text quote search once textLayer is ready
   useEffect(() => {

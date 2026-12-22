@@ -6,12 +6,9 @@ import {
   fetchArtifactRevisionsApi,
   inspectStoredArtifactApi,
 } from "../api";
-import {
-  buildVersionedStudioArtifacts,
-  detectStudioArtifactsInMarkdown,
-} from "../parser";
+import { buildVersionedStudioArtifacts } from "../parser";
 import { createDraftStore } from "./useArtifactDrafts";
-import { resolveArtifactKind } from "../formats";
+import { createMessageArtifactReader } from "../message-artifacts";
 import type { ArtifactSeed } from "../templates";
 import type {
   ArtifactRevisionItem,
@@ -43,44 +40,6 @@ export interface ArtifactMessageLike {
   }>;
 }
 
-function collectGeneratedFileArtifacts(
-  parts: GeneratedFilePartLike[] | undefined
-): StudioArtifact[] {
-  if (!parts || parts.length === 0) return [];
-  const out: StudioArtifact[] = [];
-  for (const part of parts) {
-    if (
-      (part.type !== "generated-file" && part.type !== "generated_file") ||
-      !part.id ||
-      !part.fileName
-    ) {
-      continue;
-    }
-    const kind = /\.(epub|rtf)$/i.test(part.fileName) && part.previewContent
-      ? "markdown" : resolveArtifactKind(part.fileName);
-    out.push({
-      id: `gen:${part.id}`,
-      artifactKey: `${kind}:${part.fileName.toLowerCase()}`,
-      title: part.fileName,
-      kind,
-      codeLang: kind === "markdown" ? "markdown" : /\.tsv$/i.test(part.fileName)
-        ? "tsv" : part.language || part.fileName.split(".").pop()?.toLowerCase() || "text",
-      code: part.previewContent ?? "",
-      source: "ai",
-      metadata: {
-        fileName: part.fileName,
-        storedFileName:
-          part.storedFileName || part.url?.split("/").pop() || undefined,
-        fileUrl: part.url,
-        mimeType: part.mediaType,
-        size: part.size,
-        origin: "generated_file",
-      },
-    });
-  }
-  return out;
-}
-
 interface UseArtifactStudioOptions {
   sessionId: string | null;
   messages: ArtifactMessageLike[];
@@ -109,7 +68,7 @@ export function useArtifactStudio({
   const [loadingFile, setLoadingFile] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const currentSession = useRef(sessionId);
-  const creatingSession = useRef(false);
+  const prevSessionRef = useRef(sessionId);
   currentSession.current = sessionId;
 
   useEffect(() => {
@@ -118,7 +77,9 @@ export function useArtifactStudio({
 
   useEffect(() => {
     let cancelled = false;
-    if (!creatingSession.current) setOpen(false);
+    // Opening the panel while the first session loads is intentional. Close
+    // only when leaving a previous conversation.
+    if (prevSessionRef.current !== null) setOpen(false);
     setActiveArtifactId(null);
     setRevisions([]);
     setInspectedArtifacts([]);
@@ -138,6 +99,7 @@ export function useArtifactStudio({
     };
   }, [sessionId]);
 
+  const [readArtifacts] = useState(createMessageArtifactReader);
   const aiArtifacts = useMemo<StudioArtifact[]>(() => {
     const out: StudioArtifact[] = [];
     for (let i = 0; i < messages.length; i++) {
@@ -145,30 +107,9 @@ export function useArtifactStudio({
       if (msg.role !== "assistant") continue;
       const isLastStreaming = streaming && i === messages.length - 1;
 
-      if (msg.compareSiblings && msg.compareSiblings.length >= 2) {
-        for (const sib of msg.compareSiblings) {
-          if (sib.content) {
-            out.push(
-              ...detectStudioArtifactsInMarkdown(sib.content, {
-                idPrefix: `${sib.id}:art`,
-                allowUnclosed: isLastStreaming,
-              })
-            );
-          }
-          out.push(...collectGeneratedFileArtifacts(sib.parts));
-        }
-      } else {
-        if (msg.content) {
-          out.push(
-            ...detectStudioArtifactsInMarkdown(msg.content, {
-              idPrefix: `${msg.id}:art`,
-              allowUnclosed: isLastStreaming,
-            })
-          );
-        }
-        out.push(...collectGeneratedFileArtifacts(msg.parts));
-      }
+      out.push(...readArtifacts(msg, isLastStreaming));
     }
+    if (!inspectedArtifacts.length) return out;
     const inspectedById = new Map(inspectedArtifacts.map((a) => [a.id, a]));
     const merged: StudioArtifact[] = out.map((a) => inspectedById.get(a.id) ?? a);
     const existingIds = new Set(merged.map((a) => a.id));
@@ -178,7 +119,7 @@ export function useArtifactStudio({
       }
     }
     return merged;
-  }, [inspectedArtifacts, messages, streaming]);
+  }, [inspectedArtifacts, messages, streaming, readArtifacts]);
 
   const artifacts = useMemo<VersionedStudioArtifact[]>(
     () => buildVersionedStudioArtifacts(aiArtifacts, revisions),
@@ -186,31 +127,25 @@ export function useArtifactStudio({
   );
 
   const createArtifact = useCallback(async (seed: ArtifactSeed) => {
-    creatingSession.current = !sessionId;
-    try {
-      const sid = sessionId || await ensureSession?.();
-      if (!sid) throw new Error("Session unavailable");
-      const created = await createArtifactRevisionApi({
-        sessionId: sid,
-        artifactKey: seed.kind + ":" + crypto.randomUUID(),
-        title: seed.title,
-        kind: seed.kind,
-        codeLang: seed.codeLang,
-        content: seed.code,
-        source: "user",
-        metadata: { origin: "user_revision", aiCountBefore: 0 },
-      });
-      if (currentSession.current !== sid) return;
-      setRevisions(prev => prev.some(r => r.id === created.id) ? prev : [...prev, created]);
-      setActiveArtifactId("rev:" + created.id);
-      setInspectError(null);
-    } finally {
-      creatingSession.current = false;
-    }
+    const sid = sessionId || await ensureSession?.();
+    if (!sid) throw new Error("Session unavailable");
+    const created = await createArtifactRevisionApi({
+      sessionId: sid,
+      artifactKey: seed.kind + ":" + crypto.randomUUID(),
+      title: seed.title,
+      kind: seed.kind,
+      codeLang: seed.codeLang,
+      content: seed.code,
+      source: "user",
+      metadata: { origin: "user_revision", aiCountBefore: 0 },
+    });
+    if (currentSession.current !== sid) return;
+    setRevisions(prev => prev.some(r => r.id === created.id) ? prev : [...prev, created]);
+    setActiveArtifactId("rev:" + created.id);
+    setInspectError(null);
   }, [sessionId, ensureSession]);
 
   const prevCountRef = useRef(0);
-  const prevSessionRef = useRef<string | null>(sessionId);
   useEffect(() => {
     if (prevSessionRef.current !== sessionId) {
       prevSessionRef.current = sessionId;

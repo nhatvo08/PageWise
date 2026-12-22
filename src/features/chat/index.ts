@@ -59,6 +59,7 @@ export { CodeExecutionBlock } from "./components/CodeExecutionBlock";
 export { GeneratedFileCard } from "./components/GeneratedFileCard";
 export { TaskPlanCard } from "./components/TaskPlanCard";
 export { consumeChatReply, type ChatReplySnapshot } from "./stream-reply";
+export { indexConversation } from "./conversation";
 export { hasTimelineParts } from "./message-parts";
 export { WebSourcesBar } from "./components/WebSourcesBar";
 export { ChatActionCard } from "./components/ChatActionCard";
@@ -82,6 +83,7 @@ export {
   createStreamAccumulator,
   type StreamAccumulator,
 } from "./stream-client";
+export { createSessionEdits, useSessionEdits } from "./session-edits";
 export { SaveReplyButton } from "./components/SaveReplyButton";
 export {
   SLASH_COMMANDS,

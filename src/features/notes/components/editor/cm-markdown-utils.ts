@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Text } from "@codemirror/state";
+import type { ChangeDesc, EditorState, Text } from "@codemirror/state";
 
 /** Lowercase + strip Vietnamese/Unicode diacritics for accent-insensitive filtering. */
 export function normalizeSearchText(value: string): string {
@@ -12,14 +12,36 @@ export function normalizeSearchText(value: string): string {
     .trim();
 }
 
+const fencesByDoc = new WeakMap<Text, Set<number>>();
+
+// Ordinary typing outside code does not change any fence line numbers.
+// Reuse the index only if every changed range preserves that invariant.
+export function reuseFenceLines(before: Text, after: Text, changes: ChangeDesc): boolean {
+  const lines = fencesByDoc.get(before);
+  if (!lines || before.lines !== after.lines) return false;
+  let reusable = true;
+  changes.iterChangedRanges((from, to, nextFrom, nextTo) => {
+    if (!reusable) return;
+    const oldLine = before.lineAt(from);
+    const nextLine = after.lineAt(nextFrom);
+    if (to > oldLine.to || nextTo > nextLine.to || lines.has(oldLine.number) ||
+        /^[ \t]*(?:`{3,}|~{3,})/.test(nextLine.text)) reusable = false;
+  });
+  if (reusable) fencesByDoc.set(after, lines);
+  return reusable;
+}
+
 /** Returns every line number that belongs to a fenced code block (including fences). */
 export function getFencedCodeLines(doc: Text): Set<number> {
+  const cached = fencesByDoc.get(doc);
+  if (cached) return cached;
   const lines = new Set<number>();
   let fenceChar: "`" | "~" | null = null;
   let fenceLen = 0;
 
-  for (let lineNum = 1; lineNum <= doc.lines; lineNum++) {
-    const text = doc.line(lineNum).text;
+  let lineNum = 0;
+  for (const text of doc.iterLines()) {
+    lineNum++;
 
     if (!fenceChar) {
       const openM = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(text);
@@ -43,6 +65,7 @@ export function getFencedCodeLines(doc: Text): Set<number> {
     }
   }
 
+  fencesByDoc.set(doc, lines);
   return lines;
 }
 

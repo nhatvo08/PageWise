@@ -3,94 +3,36 @@
 import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { PanelGroup, Panel, PanelResizeHandle } from "react-resizable-panels";
-import {
-  FilePlus2,
-  CalendarDays,
-  Share2,
-  LayoutDashboard,
-  Command,
-  X,
-  Loader2,
-} from "lucide-react";
+import { X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightItem } from "@/contracts";
 import { updateNoteApi } from "../../api";
 import {
-  extractHeadings,
-  maskCodeRegions,
-  resolveNoteBlock,
-  normalizeNoteKey,
-  slugifyHeading,
+  extractHeadings, maskCodeRegions, resolveNoteBlock, normalizeNoteKey, slugifyHeading,
 } from "../../wikilink-parser";
-import { useVaultState, type VaultTab } from "../../hooks/useVaultState";
-import dynamic from "next/dynamic";
+import { useVaultState } from "../../hooks/useVaultState";
 import type { ObsidianEditorHandle } from "../editor/ObsidianEditor";
 import { UndoDeleteToast } from "../UndoDeleteToast";
-
-const CrossDocSynthesisPanel = dynamic(
-  () =>
-    import("../CrossDocSynthesisPanel").then((m) => m.CrossDocSynthesisPanel),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="h-full w-full animate-pulse rounded-xl"
-        style={{ backgroundColor: "var(--bg-secondary)" }}
-      />
-    ),
-  }
-);
-
-const VaultGraphView = dynamic(
-  () => import("../graph/VaultGraphView").then((m) => m.VaultGraphView),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="h-full w-full animate-pulse"
-        style={{ backgroundColor: "var(--bg-secondary)" }}
-      />
-    ),
-  }
-);
-
-const CanvasWorkspace = dynamic(
-  () => import("../canvas/CanvasWorkspace").then((m) => m.CanvasWorkspace),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="h-full w-full animate-pulse"
-        style={{ backgroundColor: "var(--bg-secondary)" }}
-      />
-    ),
-  }
-);
 import { VaultRibbon, type VaultSidebarMode } from "./VaultRibbon";
-import { VaultFileTree } from "./VaultFileTree";
-import { VaultSearchPanel } from "./VaultSearchPanel";
-import { VaultTagTree } from "./VaultTagTree";
-import { VaultHighlightsDrawer } from "./VaultHighlightsDrawer";
-import { VaultTabBar } from "./VaultTabBar";
-import { VaultNotePane } from "./VaultNotePane";
-import { VaultRightInspector } from "./VaultRightInspector";
 import { QuickSwitcherModal } from "./QuickSwitcherModal";
 import { VaultImportExportModal } from "./VaultImportExportModal";
-
-const VAULT_LAYOUT_KEY = "pw_vault_layout_v1";
+import { useVaultUrl } from "./useVaultUrl";
+import { createTabRenderer } from "./createTabRenderer";
+import { VaultPanels } from "./VaultPanels";
 
 export function VaultWorkspace() {
   const { t, locale } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const vault = useVaultState(locale);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const vault = useVaultState(locale, () => setVaultError(t("noteDeleteFailed")));
 
   const [sidebarMode, setSidebarMode] = usePreferenceDefault<VaultSidebarMode>(usePreferences().vaultSidebar);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = usePreferenceDefault(usePreferences().vaultInspector);
   const [selectedTag, setSelectedTag] = useState("");
-  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const switcherRef = useRef<React.Dispatch<React.SetStateAction<boolean>> | null>(null);
+  const openQuickSwitcher = useCallback(() => switcherRef.current?.(true), []);
   const [importExportOpen, setImportExportOpen] = useState(false);
 
   // Cross-doc AI selection
@@ -98,15 +40,15 @@ export function VaultWorkspace() {
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [urlDocFilter, setUrlDocFilter] = useState<string | undefined>(undefined);
   const [focusedPane, setFocusedPane] = useState<"primary" | "split">("primary");
-  const [vaultError, setVaultError] = useState<string | null>(null);
   useEffect(() => {
     const report = () => setVaultError(t("vaultWriteFailed"));
     window.addEventListener("pw-vault-write-failed", report);
     return () => window.removeEventListener("pw-vault-write-failed", report);
   }, [t]);
-  const [liveContentByNoteId, setLiveContentByNoteId] = useState<
-    Record<string, string>
-  >({});
+  const [outline, setOutline] = useState<{ id: string; content: string } | null>(null);
+  const updateOutline = useCallback((id: string, content: string) => {
+    setOutline((prev) => prev?.id === id && prev.content === content ? prev : { id, content });
+  }, []);
 
   const runSafe = useCallback(
     async <T,>(fn: () => Promise<T>, fallbackVi: string, fallbackEn: string) => {
@@ -146,61 +88,10 @@ export function VaultWorkspace() {
   } | null>(null);
 
   // Open note/canvas/graph/document from URL query params (?noteId=..., ?documentId=..., ?canvasId=..., ?view=graph)
-  useEffect(() => {
-    if (vault.loading || initializedFromUrlRef.current) return;
-    initializedFromUrlRef.current = true;
-
-    const noteId = searchParams.get("noteId");
-    const docId = searchParams.get("documentId");
-    const canvasId = searchParams.get("canvasId");
-    const view = searchParams.get("view");
-    const shouldCreateNew = searchParams.get("new") === "1";
-
-    if (shouldCreateNew) {
-      void runSafe(
-        () => vault.handleCreateNote({}),
-        "Không thể tạo ghi chú mới.",
-        "Failed to create new note."
-      );
-      router.replace("/notes");
-      return;
-    }
-
-    if (docId) {
-      setUrlDocFilter(docId);
-    }
-
-    if (noteId) {
-      const target = vault.noteById.get(noteId);
-      if (target) {
-        vault.openNoteTab(target);
-        const anchor = searchParams.get("heading");
-        if (anchor) setPendingHeading({ noteId, heading: anchor });
-        return;
-      }
-    }
-    if (docId) {
-      const firstDocNote = vault.notes.find((n) => n.documentId === docId);
-      if (firstDocNote) {
-        vault.openNoteTab(firstDocNote);
-        return;
-      }
-    }
-    if (canvasId) {
-      const target = vault.canvases.find((c) => c.id === canvasId);
-      if (target) {
-        vault.openCanvasTab(target);
-        return;
-      }
-    }
-    if (view === "graph") {
-      vault.openGraphTab();
-      return;
-    }
-    if (vault.notes.length > 0 && vault.tabs.length === 0) {
-      vault.openNoteTab(vault.notes[0]);
-    }
-  }, [vault, searchParams, router, runSafe]);
+  useVaultUrl({
+    vault, initializedFromUrlRef, searchParams, runSafe, router, setUrlDocFilter,
+    setPendingHeading,
+  });
 
   const { navigateBack, navigateForward } = vault;
   // Global keyboard shortcuts: Ctrl+Shift+K / Ctrl+P Quick Switcher, Alt+Left / Alt+Right History
@@ -212,7 +103,7 @@ export function VaultWorkspace() {
           (!e.shiftKey && e.key.toLowerCase() === "p"))
       ) {
         e.preventDefault();
-        setQuickSwitcherOpen((v) => !v);
+        switcherRef.current?.((v) => !v);
       } else if (e.altKey && e.key === "ArrowLeft") {
         e.preventDefault();
         navigateBack();
@@ -399,240 +290,12 @@ export function VaultWorkspace() {
     return () => cancelAnimationFrame(frame);
   }, [pendingHeading, activeNote, t]);
 
-  const renderTabContent = (tab: VaultTab | null, isPrimary: boolean) => {
-    if (!tab) {
-      return (
-        <div className="flex h-full flex-col items-center justify-center p-8 text-center space-y-4">
-          <div className="space-y-1.5 max-w-md">
-            <h2 className="text-lg font-bold tracking-tight">
-              {t("vaultEmptyStateTitle")}
-            </h2>
-            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              {t("vaultEmptyStateDesc")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                void runSafe(
-                  () => vault.handleCreateNote(),
-                  "Không thể tạo ghi chú",
-                  "Failed to create note"
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer hover:opacity-90"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
-              <span>{t("vaultNewStandaloneNote")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void runSafe(
-                  () => vault.handleOpenDailyNote(),
-                  "Không thể mở nhật ký hôm nay",
-                  "Failed to open daily note"
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              <span>{t("vaultDailyNote")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => vault.openGraphTab()}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              <span>{t("vaultGraph")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void runSafe(
-                  () => vault.handleCreateCanvas(),
-                  "Không thể tạo Canvas",
-                  "Failed to create canvas"
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>{t("vaultNewCanvas")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuickSwitcherOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <Command className="h-3.5 w-3.5" />
-              <span>Ctrl+Shift+K</span>
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (tab.kind === "synthesis") {
-      return (
-        <div className="h-full overflow-y-auto p-5">
-          <div className="mx-auto max-w-4xl">
-            <CrossDocSynthesisPanel
-              variant="default"
-              docs={vault.documents}
-              notes={vault.notes.map((n) => ({
-                id: n.id,
-                title: n.title,
-                hasContent: Boolean(n.content.trim()),
-              }))}
-              selectedNoteIds={selectedNoteIds}
-              selectedDocIds={selectedDocIds}
-              onToggleDoc={(docId) =>
-                setSelectedDocIds((prev) =>
-                  prev.includes(docId)
-                    ? prev.filter((x) => x !== docId)
-                    : prev.length >= 8
-                      ? prev
-                      : [...prev, docId]
-                )
-              }
-              onToggleNote={(noteId) =>
-                setSelectedNoteIds((prev) =>
-                  prev.includes(noteId)
-                    ? prev.filter((x) => x !== noteId)
-                    : prev.length >= 20
-                      ? prev
-                      : [...prev, noteId]
-                )
-              }
-              onClearSelection={() => {
-                setSelectedNoteIds([]);
-                setSelectedDocIds([]);
-              }}
-              onNoteSaved={(created) => {
-                vault.handleNoteUpdated(created);
-                vault.openNoteTab(created);
-              }}
-              onOpenWikiLink={(target, heading) =>
-                void openWikiLinkAndScroll(target, heading)
-              }
-              onOpenDocument={handleOpenDocument}
-              onClickTag={handleClickTag}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (tab.kind === "graph") {
-      return (
-        <VaultGraphView
-          refreshSignal={vault.graphVersion}
-          onOpenNoteById={(id) => {
-            const found = vault.noteById.get(id);
-            if (found) vault.openNoteTab(found);
-          }}
-          onOpenGhostNote={(title) =>
-            void vault.handleOpenOrCreateWikiLink(title)
-          }
-          onOpenDocument={handleOpenDocument}
-          onClickTag={handleClickTag}
-        />
-      );
-    }
-
-    if (tab.kind === "canvas" && tab.entityId) {
-      const canvasObj = vault.canvases.find((c) => c.id === tab.entityId);
-      if (!canvasObj) return null;
-      return (
-        <CanvasWorkspace
-          key={canvasObj.id}
-          canvas={canvasObj}
-          shortcutsEnabled={!splitTab || isPrimary === (focusedPane === "primary")}
-          notes={vault.notes}
-          documents={vault.documents}
-          highlights={vault.highlights}
-          isDeleted={vault.deletingCanvasIds.has(canvasObj.id)}
-          onCanvasUpdated={vault.handleCanvasUpdated}
-          onNoteUpdated={vault.handleNoteUpdated}
-          onNoteCreated={(created) => {
-            vault.setNotes((prev) =>
-              prev.some((n) => n.id === created.id) ? prev : [created, ...prev]
-            );
-            vault.bumpGraphVersion();
-          }}
-          onOpenNote={(n) => vault.openNoteTab(n)}
-          onOpenDocument={(docId, unitIndex) =>
-            unitIndex
-              ? handleNavigateUnit(docId, unitIndex)
-              : handleOpenDocument(docId)
-          }
-        />
-      );
-    }
-
-    if (tab.kind === "note" && tab.entityId) {
-      const noteObj = vault.noteById.get(tab.entityId);
-      if (!noteObj) return null;
-      const isMirrorReadOnly = !isPrimary && vault.activeTabKey === tab.key;
-      return (
-        <VaultNotePane
-          key={noteObj.id}
-          note={noteObj}
-          shortcutsEnabled={!splitTab || isPrimary === (focusedPane === "primary")}
-          allNotes={vault.notes}
-          folders={vault.folders}
-          documents={vault.documents}
-          allTags={allTagNames}
-          editorRef={isPrimary ? primaryEditorRef : splitEditorRef}
-          readOnly={isMirrorReadOnly}
-          isDeleted={vault.pendingDeletedNoteId === noteObj.id}
-          canSplit={isPrimary && !splitTab}
-          onSplitRight={() => vault.setSplitTabKey(tab.key)}
-          onNoteUpdated={vault.handleNoteUpdated}
-          onLiveContentChange={(id, nextContent) =>
-            setLiveContentByNoteId((prev) => ({
-              ...prev,
-              [id]: nextContent,
-            }))
-          }
-          onDeleteNote={vault.handleDeleteNote}
-          resolveNote={vault.resolveNoteByTitle}
-          onOpenCanvas={vault.registerAndOpenCanvas}
-          onOpenWikiLink={(target, heading) =>
-            void openWikiLinkAndScroll(target, heading)
-          }
-          onOpenDocument={handleOpenDocument}
-          onClickTag={handleClickTag}
-          onNavigateUnit={handleNavigateUnit}
-        />
-      );
-    }
-
-    return null;
-  };
+  const { renderTabContent } = createTabRenderer({
+    t, runSafe, vault, openQuickSwitcher, selectedNoteIds, selectedDocIds,
+    setSelectedDocIds, setSelectedNoteIds, openWikiLinkAndScroll, handleOpenDocument,
+    handleClickTag, splitTab, focusedPane, handleNavigateUnit, allTagNames, primaryEditorRef,
+    splitEditorRef, inspectorOpen, inspectedNote, updateOutline,
+  });
 
   return (
     <div className="relative flex flex-1 min-h-0 w-full overflow-hidden">
@@ -660,274 +323,27 @@ export function VaultWorkspace() {
             "Failed to create canvas"
           )
         }
-        onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
+        onOpenQuickSwitcher={openQuickSwitcher}
         onOpenImportExport={() => setImportExportOpen(true)}
       />
 
       <div className="flex-1 min-w-0 h-full">
-        <PanelGroup
-          direction="horizontal"
-          autoSaveId={VAULT_LAYOUT_KEY}
-          className="h-full"
-        >
-          {/* Left Sidebar Panel */}
-          {sidebarOpen && (
-            <>
-              <Panel
-                id="vault-left"
-                order={1}
-                defaultSize={21}
-                minSize={15}
-                maxSize={38}
-                className="h-full overflow-hidden"
-                style={{ backgroundColor: "var(--bg-secondary)" }}
-              >
-                {vault.loading ? (
-                  <div className="flex h-full items-center justify-center">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                ) : sidebarMode === "files" ? (
-                  <VaultFileTree
-                    folders={vault.folders}
-                    notes={vault.notes}
-                    canvases={vault.canvases}
-                    documents={vault.documents}
-                    activeTabKey={vault.activeTabKey}
-                    initialScopeFilter={urlDocFilter}
-                    onOpenNote={(n) => vault.openNoteTab(n)}
-                    onOpenCanvas={(c) => vault.openCanvasTab(c)}
-                    onCreateNote={(fId, dId) =>
-                      void runSafe(
-                        () =>
-                          vault.handleCreateNote({
-                            folderId: fId ?? null,
-                            documentId: dId ?? null,
-                          }),
-                        "Không thể tạo ghi chú",
-                        "Failed to create note"
-                      )
-                    }
-                    onCreateFolder={async (name, pId) => {
-                      await vault.handleCreateFolder(name, pId ?? null);
-                    }}
-                    onRenameFolder={vault.handleRenameFolder}
-                    onMoveFolder={vault.handleMoveFolder}
-                    onDeleteFolder={vault.handleDeleteFolder}
-                    onMoveNoteToFolder={vault.handleMoveNoteToFolder}
-                    onMoveCanvasToFolder={vault.handleMoveCanvasToFolder}
-                    onRenameCanvas={vault.handleRenameCanvas}
-                    onDeleteNote={vault.handleDeleteNote}
-                    onDeleteCanvas={(id) =>
-                      void runSafe(
-                        () => vault.handleDeleteCanvas(id),
-                        "Không thể xóa Canvas",
-                        "Failed to delete canvas"
-                      )
-                    }
-                    onCreateCanvas={(fId) =>
-                      void runSafe(
-                        () => vault.handleCreateCanvas(undefined, fId ?? null),
-                        "Không thể tạo Canvas",
-                        "Failed to create canvas"
-                      )
-                    }
-                  />
-                ) : sidebarMode === "search" ? (
-                  <VaultSearchPanel
-                    notes={vault.notes}
-                    folders={vault.folders}
-                    excludeNoteId={vault.pendingDeletedNoteId}
-                    onCanvasCreated={vault.registerAndOpenCanvas}
-                    onOpenNote={(n, line) => {
-                      vault.openNoteTab(n);
-                      if (line) setPendingHeading({ noteId: n.id, line });
-                    }}
-                  />
-                ) : sidebarMode === "tags" ? (
-                  <VaultTagTree
-                    notes={vault.notes}
-                    selectedTag={selectedTag}
-                    onSelectTag={setSelectedTag}
-                    onOpenNote={(n) => vault.openNoteTab(n)}
-                  />
-                ) : (
-                  <VaultHighlightsDrawer
-                    highlights={vault.highlights}
-                    documents={vault.documents}
-                    hasActiveNote={Boolean(inspectedNote)}
-                    onInsertHighlight={(hl) => void handleInsertHighlight(hl)}
-                  />
-                )}
-              </Panel>
-              <PanelResizeHandle className="w-1 bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors cursor-col-resize" />
-            </>
-          )}
-
-          {/* Center Multi-Tab + Split Pane Area */}
-          <Panel id="vault-center" order={2} minSize={32} className="h-full overflow-hidden">
-            <div className="flex h-full flex-col">
-              <VaultTabBar
-                tabs={vault.tabs}
-                activeTabKey={vault.activeTabKey}
-                splitTabKey={vault.splitTabKey}
-                canGoBack={vault.canGoBack}
-                canGoForward={vault.canGoForward}
-                onSelectTab={(key) => {
-                  setFocusedPane("primary");
-                  vault.setActiveTabKey(key);
-                }}
-                onSplitTab={(key) => {
-                  vault.setSplitTabKey(key);
-                  setFocusedPane("split");
-                }}
-                onCloseTab={vault.closeTab}
-                onNewNote={() =>
-                  void runSafe(
-                    () => vault.handleCreateNote(),
-                    "Không thể tạo ghi chú",
-                    "Failed to create note"
-                  )
-                }
-                onBack={vault.navigateBack}
-                onForward={vault.navigateForward}
-              />
-
-              <div className="flex flex-1 min-h-0 overflow-hidden">
-                {splitTab ? (
-                  <PanelGroup direction="horizontal" className="h-full w-full">
-                    <Panel
-                      id="vault-split-primary"
-                      order={1}
-                      defaultSize={50}
-                      minSize={25}
-                      className="h-full overflow-hidden"
-                    >
-                      <div
-                        className="h-full overflow-hidden"
-                        onPointerDownCapture={() => setFocusedPane("primary")}
-                        onFocusCapture={() => setFocusedPane("primary")}
-                      >
-                        {renderTabContent(activeTab, true)}
-                      </div>
-                    </Panel>
-                    <PanelResizeHandle className="w-1 bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors cursor-col-resize" />
-                    <Panel
-                      id="vault-split-secondary"
-                      order={2}
-                      defaultSize={50}
-                      minSize={25}
-                      className="h-full overflow-hidden"
-                    >
-                      <div
-                        className="flex h-full flex-col overflow-hidden"
-                        onPointerDownCapture={() => setFocusedPane("split")}
-                        onFocusCapture={() => setFocusedPane("split")}
-                      >
-                        <div
-                          className="flex items-center justify-between border-b px-3 py-1 text-[11px] shrink-0"
-                          style={{
-                            backgroundColor:
-                              focusedPane === "split"
-                                ? "var(--accent-soft)"
-                                : "var(--bg-secondary)",
-                            borderColor: "var(--border-subtle)",
-                          }}
-                        >
-                          <span className="truncate font-semibold">
-                            {splitTab.title}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => vault.setSplitTabKey(null)}
-                            className="rounded p-0.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-                            title={t("vaultCloseSplit")}
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="flex-1 min-h-0 overflow-hidden">
-                          {renderTabContent(splitTab, false)}
-                        </div>
-                      </div>
-                    </Panel>
-                  </PanelGroup>
-                ) : (
-                  <div className="flex-1 min-w-0 h-full overflow-hidden">
-                    {renderTabContent(activeTab, true)}
-                  </div>
-                )}
-              </div>
-            </div>
-          </Panel>
-
-          {/* Right Inspector Panel */}
-          {inspectorOpen && (
-            <>
-              <PanelResizeHandle className="w-1 bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors cursor-col-resize" />
-              <Panel
-                id="vault-right"
-                order={3}
-                defaultSize={22}
-                minSize={15}
-                maxSize={36}
-                className="h-full overflow-hidden"
-                style={{ backgroundColor: "var(--bg-secondary)" }}
-              >
-                <VaultRightInspector
-                  activeNote={inspectedNote}
-                  liveContent={
-                    inspectedNote
-                      ? liveContentByNoteId[inspectedNote.id]
-                      : undefined
-                  }
-                  refreshSignal={vault.graphVersion}
-                  onOpenNoteById={(id) => {
-                    const found = vault.noteById.get(id);
-                    if (found) vault.openNoteTab(found);
-                  }}
-                  onOpenWikiLink={(target, heading) =>
-                    void openWikiLinkAndScroll(target, heading)
-                  }
-                  onOpenDocument={handleOpenDocument}
-                  onNavigateUnit={handleNavigateUnit}
-                  onLinkUnlinkedMention={handleLinkUnlinkedMention}
-                  onJumpToHeadingLine={(line, slug) => {
-                    const targetRef =
-                      focusedPane === "split" && splitNote
-                        ? splitEditorRef.current
-                        : primaryEditorRef.current;
-                    targetRef?.scrollToLine(line, slug);
-                  }}
-                  renderLocalGraph={(noteId) => (
-                    <VaultGraphView
-                      centerNoteId={noteId}
-                      compact
-                      refreshSignal={vault.graphVersion}
-                      onOpenNoteById={(id) => {
-                        const found = vault.noteById.get(id);
-                        if (found) vault.openNoteTab(found);
-                      }}
-                      onOpenGhostNote={(title) =>
-                        void vault.handleOpenOrCreateWikiLink(title)
-                      }
-                      onOpenDocument={handleOpenDocument}
-                      onClickTag={handleClickTag}
-                    />
-                  )}
-                />
-              </Panel>
-            </>
-          )}
-        </PanelGroup>
+        <VaultPanels {...{
+          sidebarOpen, vault, sidebarMode, urlDocFilter, runSafe, setPendingHeading,
+          selectedTag, setSelectedTag, inspectedNote, handleInsertHighlight, setFocusedPane,
+          splitTab, renderTabContent, activeTab, focusedPane, t, inspectorOpen, outline,
+          openWikiLinkAndScroll, handleOpenDocument, handleNavigateUnit,
+          handleLinkUnlinkedMention, splitNote, splitEditorRef, primaryEditorRef,
+          handleClickTag,
+        }} />
       </div>
 
       {/* Quick Switcher (Ctrl+K) */}
       <QuickSwitcherModal
-        open={quickSwitcherOpen}
+        switcherRef={switcherRef}
         notes={vault.notes}
         canvases={vault.canvases}
         documents={vault.documents}
-        onClose={() => setQuickSwitcherOpen(false)}
         onOpenNote={(n) => vault.openNoteTab(n)}
         onCreateNoteWithTitle={(title) =>
           void runSafe(
@@ -963,8 +379,9 @@ export function VaultWorkspace() {
         onImported={() => void vault.loadVault({ silent: true })}
       />
 
-      {vaultError && (
+      {(vaultError || vault.loadFailed) && (
         <div
+          role="alert"
           className="fixed bottom-16 left-1/2 z-50 flex w-full max-w-md -translate-x-1/2 items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs shadow-lg"
           style={{
             backgroundColor: "var(--danger-soft)",
@@ -972,14 +389,20 @@ export function VaultWorkspace() {
             color: "var(--danger)",
           }}
         >
-          <span className="truncate font-medium">{vaultError}</span>
-          <button
+          <span className="font-medium">{vaultError || t("vaultLoadFailed")}</span>
+          {vaultError ? <button
             type="button"
+            aria-label={t("aiDismissResult")}
             onClick={() => setVaultError(null)}
             className="shrink-0 cursor-pointer hover:opacity-75"
           >
             <X className="h-3.5 w-3.5" />
-          </button>
+          </button> : (
+            <button type="button" className="shrink-0 cursor-pointer underline"
+              disabled={vault.loading} onClick={() => void vault.loadVault()}>
+              {t("errorBoundaryRetry")}
+            </button>
+          )}
         </div>
       )}
 

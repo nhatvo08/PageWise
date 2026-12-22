@@ -1,57 +1,21 @@
 "use client";
 
-import {
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  forwardRef,
-} from "react";
-import { Annotation, EditorState, Compartment } from "@codemirror/state";
-import {
-  EditorView,
-  keymap,
-  placeholder as cmPlaceholder,
-  highlightActiveLine,
-} from "@codemirror/view";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-} from "@codemirror/commands";
-import { markdown } from "@codemirror/lang-markdown";
-import { foldGutter, foldKeymap } from "@codemirror/language";
-import { searchKeymap } from "@codemirror/search";
-import { startCompletion } from "@codemirror/autocomplete";
+import { useCallback, useEffect, useMemo, useRef, useState, forwardRef } from "react";
+import { Compartment } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { useApp } from "@/components/providers/AppProvider";
-import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { ResolvedEmbedNote } from "@/components/shared/RichMarkdown";
 import type { NoteCanvasItem } from "@/contracts";
-import { replaceMermaidBlockInMarkdown } from "@/features/mindmap";
 import type { UnitOption } from "@/lib/learning/units";
 import { uploadNoteImageApi } from "../../api";
 import { NOTE_LARGE_EDITOR_BYTES, utf8ByteLength } from "../../schemas";
-import { obsidianCmTheme, obsidianSyntaxHighlighting } from "./cm-theme";
-import {
-  createObsidianLivePreviewExtension,
-  refreshLivePreviewEffect,
-  type LivePreviewCallbacks,
-} from "./cm-live-preview";
-import {
-  createObsidianAutocompleteExtension,
-  type ObsidianAutocompleteSources,
-} from "./cm-autocomplete";
-import { createSlashCommandSource } from "./cm-slash-command";
-import {
-  createObsidianBubbleMenuExtension,
-  type SelectionAiAction,
-} from "./cm-bubble-menu";
-import { createObsidianKeymapExtension } from "./cm-keymap";
+import { createObsidianLivePreviewExtension, type LivePreviewCallbacks } from "./cm-live-preview";
+import { type ObsidianAutocompleteSources } from "./cm-autocomplete";
+import { type SelectionAiAction } from "./cm-bubble-menu";
 import { ObsidianEditorToolbar } from "./ObsidianEditorToolbar";
-
-const ExternalSyncAnnotation = Annotation.define<boolean>();
+import { useEditorSetup } from "./useEditorSetup";
+import { useEditorCommands } from "./useEditorCommands";
+import { EditorOverlays } from "./EditorOverlays";
 
 function countWordsFast(text: string): number {
   let count = 0;
@@ -119,7 +83,8 @@ export interface ObsidianEditorProps {
   /** Called from the floating selection toolbar when the host wires AI selection actions. */
   onSelectionAiAction?: (
     action: SelectionAiAction,
-    selectedText: string
+    selectedText: string,
+    start: number
   ) => void;
 }
 
@@ -206,15 +171,16 @@ export const ObsidianEditor = forwardRef<
     onOpenCanvas,
   };
 
+  const editorValue = useRef(value);
   const initialValueRef = useRef(value);
   initialValueRef.current = value;
 
-  const getModeExtension = (mode: ObsidianViewMode, lightweight = false) =>
+  const getModeExtension = useCallback((mode: ObsidianViewMode, lightweight = false) =>
     !lightweight && (mode === "live" || mode === "split")
       ? createObsidianLivePreviewExtension(callbacksRef)
       : mode === "source" || (lightweight && mode !== "reading")
         ? EditorView.editorAttributes.of({ class: "cm-source-mode" })
-        : [];
+        : [], []);
 
   const valueBytes = useMemo(
     () => (value.length * 3 <= NOTE_LARGE_EDITOR_BYTES ? value.length : utf8ByteLength(value)),
@@ -298,337 +264,16 @@ export const ObsidianEditor = forwardRef<
   };
 
   // Mount CodeMirror 6 ONCE and keep alive across Reading/Live mode switches so Undo history & cursor survive!
-  useEffect(() => {
-    if (!hostRef.current) return;
-    mountedRef.current = true;
-
-    const initialModeExt = getModeExtension(effectiveViewMode, lightweightActive);
-    const slashSource = createSlashCommandSource({
-      getLocale: () => localeRef.current,
-      getCurrentUnit: () => currentUnitInfoRef.current,
-      onPickImage: () => pickImageRef.current(),
-    });
-
-    const state = EditorState.create({
-      doc: initialValueRef.current,
-      extensions: [
-        history(),
-        EditorView.lineWrapping,
-        highlightActiveLine(),
-        foldGutter(),
-        markdown(),
-        obsidianCmTheme,
-        obsidianSyntaxHighlighting,
-        placeholderCompartmentRef.current.of(cmPlaceholder(placeholder || "")),
-        createObsidianAutocompleteExtension(sourcesRef, {
-          getLocale: () => localeRef.current,
-          extraSources: [slashSource],
-        }),
-        modeCompartmentRef.current.of(initialModeExt),
-        createObsidianKeymapExtension(),
-        createObsidianBubbleMenuExtension({
-          getLocale: () => localeRef.current,
-          getOnSelectionAiAction: () => selectionAiActionRef.current,
-        }),
-        keymap.of([
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...foldKeymap,
-          ...searchKeymap,
-          indentWithTab,
-        ]),
-        EditorView.domEventHandlers({
-          paste(event) {
-            const dt = event.clipboardData;
-            if (!dt) return false;
-            // Rich text from Word/Docs/browsers must paste as text even when the
-            // clipboard also carries a screenshot bitmap.
-            if (
-              dt.getData("text/plain").trim() ||
-              dt.getData("text/html").trim()
-            ) {
-              return false;
-            }
-            const imageFiles: File[] = [];
-            for (const item of Array.from(dt.items || [])) {
-              if (item.kind === "file" && item.type.startsWith("image/")) {
-                const f = item.getAsFile();
-                if (f) imageFiles.push(f);
-              }
-            }
-            if (imageFiles.length === 0 && dt.files?.length) {
-              for (const f of Array.from(dt.files)) {
-                if (f.type.startsWith("image/")) imageFiles.push(f);
-              }
-            }
-            if (imageFiles.length > 0) {
-              event.preventDefault();
-              void uploadAndInsertImagesRef.current(imageFiles);
-              return true;
-            }
-            return false;
-          },
-          drop(event, view) {
-            const files = Array.from(event.dataTransfer?.files || []).filter(
-              (f) => f.type.startsWith("image/")
-            );
-            if (files.length === 0) return false;
-            event.preventDefault();
-            const pos =
-              view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
-              view.state.selection.main.to;
-            void uploadAndInsertImagesRef.current(files, pos);
-            return true;
-          },
-        }),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          if (
-            update.transactions.some((tr) =>
-              tr.annotation(ExternalSyncAnnotation)
-            )
-          ) {
-            return;
-          }
-          onChangeRef.current(update.state.doc.toString());
-        }),
-      ],
-    });
-
-    const editorView = new EditorView({
-      state,
-      parent: hostRef.current,
-    });
-    viewRef.current = editorView;
-
-    return () => {
-      mountedRef.current = false;
-      editorView.destroy();
-      viewRef.current = null;
-    };
-    // Keep CM mounted for the lifetime of this editor instance
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Reconfigure the placeholder without tearing down CodeMirror (and its undo history).
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.dispatch({
-      effects: placeholderCompartmentRef.current.reconfigure(
-        cmPlaceholder(placeholder || "")
-      ),
-    });
-  }, [placeholder]);
-
-  // Reconfigure Live Preview vs Source mode attributes without remounting CodeMirror
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const ext = getModeExtension(effectiveViewMode, lightweightActive);
-    view.dispatch({
-      effects: modeCompartmentRef.current.reconfigure(ext),
-    });
-  }, [effectiveViewMode, lightweightActive]);
-
-  // Refresh Live Preview decorations whenever vault note list, theme, or locale changes
-  const noteSignatureKey = useMemo(() => {
-    let hash = 5381;
-    for (const note of autocompleteSources.notes) {
-      const source = `${note.id}\u0001${note.title}\u0001${(
-        note.aliases || []
-      ).join("\u0002")}\u0003`;
-      for (let i = 0; i < source.length; i++) {
-        hash = ((hash << 5) + hash + source.charCodeAt(i)) | 0;
-      }
-    }
-    return `${autocompleteSources.notes.length}:${hash}`;
-  }, [autocompleteSources.notes]);
-
-  useEffect(() => {
-    const view = viewRef.current;
-    if (
-      !view ||
-      lightweightActive ||
-      (effectiveViewMode !== "live" && effectiveViewMode !== "split")
-    ) {
-      return;
-    }
-    view.dispatch({ effects: refreshLivePreviewEffect.of(null) });
-  }, [noteSignatureKey, effectiveViewMode, lightweightActive, theme, locale]);
-
-  // Sync external value changes WITHOUT triggering onChange dirty loops & preserving cursor
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const current = view.state.doc.toString();
-    if (current !== value) {
-      const prevAnchor = Math.min(view.state.selection.main.anchor, value.length);
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
-        selection: { anchor: prevAnchor },
-        annotations: ExternalSyncAnnotation.of(true),
-      });
-    }
-  }, [value]);
-
-  const insertAtCursor = (
-    before: string,
-    after = "",
-    ph = "",
-    triggerCompletion = false
-  ) => {
-    if (readOnly) return;
-    const applyInsert = () => {
-      if (!mountedRef.current) return;
-      const view = viewRef.current;
-      if (!view) {
-        onChangeRef.current(value + before + ph + after);
-        return;
-      }
-      const sel = view.state.selection.main;
-      const selected = view.state.sliceDoc(sel.from, sel.to) || ph;
-      const insert = `${before}${selected}${after}`;
-      view.dispatch({
-        changes: { from: sel.from, to: sel.to, insert },
-        selection: {
-          anchor: sel.from + before.length,
-          head: sel.from + before.length + selected.length,
-        },
-        scrollIntoView: true,
-      });
-      view.focus();
-      if (triggerCompletion) {
-        startCompletion(view);
-      }
-    };
-
-    if (viewMode === "reading") {
-      setViewMode("live");
-      requestAnimationFrame(applyInsert);
-    } else {
-      applyInsert();
-    }
-  };
-
-  const runInEditorView = (action: (view: EditorView) => void) => {
-    if (readOnly) return;
-    const run = () => {
-      if (!mountedRef.current) return;
-      const view = viewRef.current;
-      if (!view) return;
-      action(view);
-      view.focus();
-    };
-    if (viewMode === "reading") {
-      setViewMode("live");
-      requestAnimationFrame(run);
-    } else {
-      run();
-    }
-  };
-
-  const insertBlockSnippet = (snippet: string, cursorOffset?: number) => {
-    if (readOnly) return;
-    const run = () => {
-      if (!mountedRef.current) return;
-      const view = viewRef.current;
-      if (!view) {
-        onChangeRef.current(`${value}${snippet}`);
-        return;
-      }
-      const sel = view.state.selection.main;
-      const line = view.state.doc.lineAt(sel.from);
-      const before = view.state.sliceDoc(line.from, sel.from);
-      let insertFrom = sel.from;
-      let prefix = "";
-      if (before.trim()) {
-        prefix = "\n";
-      } else {
-        const indent = /^[ \t]*/.exec(before)?.[0] ?? "";
-        insertFrom = line.from + indent.length;
-      }
-      const insert = `${prefix}${snippet}`;
-      const cursor =
-        insertFrom + prefix.length + (cursorOffset ?? snippet.length);
-      view.dispatch({
-        changes: { from: insertFrom, to: sel.to, insert },
-        selection: { anchor: cursor },
-        scrollIntoView: true,
-      });
-      view.focus();
-    };
-    if (viewMode === "reading") {
-      setViewMode("live");
-      requestAnimationFrame(run);
-    } else {
-      run();
-    }
-  };
-
-  useImperativeHandle(editorRef ?? ref, () => ({
-    insertAtCursor,
-    replaceContent(next: string) {
-      if (readOnly) return;
-      const view = viewRef.current;
-      if (!view) {
-        onChange(next);
-        return;
-      }
-      const current = view.state.doc.toString();
-      if (current === next) return;
-      const prevAnchor = Math.min(view.state.selection.main.anchor, next.length);
-      // Dispatched WITHOUT ExternalSyncAnnotation so Ctrl+Z cleanly undoes it
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: next },
-        selection: { anchor: prevAnchor },
-      });
-    },
-    scrollToLine(lineNumber: number, headingSlug?: string) {
-      if (viewMode === "reading" && headingSlug && readingContainerRef.current) {
-        const target = readingContainerRef.current.querySelector(
-          `#${CSS.escape(headingSlug)}`
-        );
-        if (target) {
-          target.scrollIntoView({ behavior: "smooth", block: "start" });
-          return;
-        }
-      }
-      const view = viewRef.current;
-      if (!view) return;
-      const applyScroll = () => {
-        if (!mountedRef.current) return;
-        const current = viewRef.current;
-        if (!current) return;
-        const safeLine = Math.max(
-          1,
-          Math.min(current.state.doc.lines, lineNumber)
-        );
-        const line = current.state.doc.line(safeLine);
-        current.dispatch({
-          selection: { anchor: line.from },
-          effects: EditorView.scrollIntoView(line.from, { y: "start" }),
-        });
-        current.focus();
-      };
-      if (viewMode === "reading") {
-        setViewMode("live");
-        requestAnimationFrame(applyScroll);
-      } else {
-        applyScroll();
-      }
-    },
-    focus() {
-      if (viewMode === "reading") {
-        setViewMode("live");
-        requestAnimationFrame(() => {
-          if (mountedRef.current) viewRef.current?.focus();
-        });
-      } else {
-        viewRef.current?.focus();
-      }
-    },
-  }));
+  useEditorSetup({
+    hostRef, mountedRef, getModeExtension, effectiveViewMode, lightweightActive, localeRef,
+    currentUnitInfoRef, pickImageRef, initialValueRef, placeholderCompartmentRef, placeholder,
+    sourcesRef, modeCompartmentRef, selectionAiActionRef, uploadAndInsertImagesRef,
+    editorValue, onChangeRef, viewRef, autocompleteSources, theme, locale, value,
+  });
+  const { runInEditorView, insertBlockSnippet, insertAtCursor } = useEditorCommands({
+    readOnly, mountedRef, viewRef, onChangeRef, value, viewMode, setViewMode, editorRef, ref,
+    onChange, readingContainerRef,
+  });
 
   const showEditor = !readOnly && effectiveViewMode !== "reading";
   const wordCount = useMemo(() => countWordsFast(value), [value]);
@@ -703,67 +348,12 @@ export const ObsidianEditor = forwardRef<
       )}
 
       {/* Main Editor / Split / Reading Surface */}
-      <div
-        className="flex flex-1 min-h-0 overflow-hidden"
-        style={minHeight && minHeight !== "100%" ? { minHeight } : undefined}
-      >
-        <div
-          ref={hostRef}
-          className={`min-h-0 flex-1 overflow-hidden ${
-            showEditor ? "" : "hidden"
-          } ${effectiveViewMode === "split" ? "border-r" : ""}`}
-          style={{ borderColor: "var(--border-subtle)" }}
-        />
-
-        {(effectiveViewMode === "reading" ||
-          effectiveViewMode === "split" ||
-          readOnly) && (
-          <div
-            ref={readingContainerRef}
-            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-10"
-            style={{ backgroundColor: "var(--bg-primary)" }}
-          >
-            <div className="mx-auto max-w-[780px]">
-              {value.trim() ? (
-                <NoteMarkdown
-                  content={value}
-                  onNavigate={onNavigateUnit}
-                  enableObsidian
-                  resolveNote={resolveNote}
-                  onOpenWikiLink={onOpenWikiLink}
-                  onOpenDocument={onOpenDocument}
-                  onClickTag={onClickTag}
-                  visitedNoteIds={visitedNoteIds}
-                  mermaidDocumentId={documentId}
-                  mermaidNoteTitle={noteTitle}
-                  onUpdateMermaidCode={
-                    readOnly
-                      ? undefined
-                      : (oldCode, nextCode) => {
-                          const updated = replaceMermaidBlockInMarkdown(
-                            value,
-                            oldCode,
-                            nextCode
-                          );
-                          if (updated !== value) onChange(updated);
-                        }
-                  }
-                  onAskTutor={onAskTutor}
-                  onCreateFlashcardFromText={onCreateFlashcardFromText}
-                  onOpenCanvas={onOpenCanvas}
-                />
-              ) : (
-                <p
-                  className="text-xs italic"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {placeholder}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+      <EditorOverlays {...{
+        minHeight, hostRef, showEditor, effectiveViewMode, readOnly, readingContainerRef,
+        value, onNavigateUnit, resolveNote, onOpenWikiLink, onOpenDocument, onClickTag,
+        visitedNoteIds, documentId, noteTitle, onChange, onAskTutor,
+        onCreateFlashcardFromText, onOpenCanvas, placeholder,
+      }} />
 
       {/* Editor status bar */}
       <div

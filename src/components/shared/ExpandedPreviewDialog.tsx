@@ -22,7 +22,7 @@ export function ExpandedPreviewDialog({ label, onDismiss, children }: {
       ref={ref}
       aria-label={label}
       data-pw-no-decorate="true"
-      className="fixed inset-0 m-auto h-[94dvh] max-h-[880px] w-[96vw] max-w-[1200px] overflow-hidden overscroll-none rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs lg:h-[84dvh] lg:w-[86vw]"
+      className="fixed inset-0 m-auto h-[94dvh] max-h-[880px] w-[96vw] max-w-[1200px] overflow-hidden overscroll-none rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/60 lg:h-[84dvh] lg:w-[86vw]"
       onCancel={(event) => {
         event.preventDefault();
         onDismiss();

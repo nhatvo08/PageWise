@@ -35,7 +35,7 @@ interface DocumentCardProps {
   onDelete: (id: string, e: React.MouseEvent) => void;
 }
 
-export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
+export const DocumentCard = React.memo(function DocumentCard({ doc, onDelete }: DocumentCardProps) {
   const { t, locale } = useApp();
   const video = libraryType(doc) === "video";
   const source = doc.tags.includes("youtube-chapters") ? "videoChapterList"
@@ -196,4 +196,4 @@ export function DocumentCard({ doc, onDelete }: DocumentCardProps) {
       </div>
     </article>
   );
-}
+});

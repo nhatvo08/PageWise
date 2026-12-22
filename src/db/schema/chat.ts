@@ -136,6 +136,9 @@ export const chatSkills = sqliteTable(
     category: text("category").default("general").notNull(),
     instructionsMarkdown: text("instructions_markdown").default("").notNull(),
     referencesJson: text("references_json").default("[]").notNull(),
+    triggersJson: text("triggers_json").default("{}").notNull(),
+    boundToolIdsJson: text("bound_tool_ids_json").default("[]").notNull(),
+    assistantId: text("assistant_id").references(() => chatAssistants.id, { onDelete: "cascade" }),
     toolPresetsJson: text("tool_presets_json").default("{}").notNull(),
     isBuiltIn: integer("is_built_in").default(0).notNull(),
     isCustomized: integer("is_customized").default(0).notNull(),
@@ -200,10 +203,74 @@ export const chatRunCheckpoints = sqliteTable(
 );
 
 export const chatPlugins = sqliteTable("chat_plugins", {
+  schemaVersion: integer("schema_version").default(1).notNull(),
+  scope: text("scope").default("global").notNull(),
+  projectId: text("project_id").references(() => chatProjects.id, { onDelete: "cascade" }),
+  assistantId: text("assistant_id").references(() => chatAssistants.id, { onDelete: "cascade" }),
+  source: text("source").default("db").notNull(),
+  sourcePath: text("source_path"),
   id: text("id").primaryKey(),
   manifestJson: text("manifest_json").notNull(),
   enabled: integer("enabled").default(0).notNull(),
   updatedAt: integer("updated_at").notNull(),
+});
+
+function scopedColumns() {
+  return {
+    id: text("id").primaryKey(),
+    description: text("description").default("").notNull(),
+    scope: text("scope").default("global").notNull(),
+    projectId: text("project_id").references(() => chatProjects.id, { onDelete: "cascade" }),
+    assistantId: text("assistant_id").references(() => chatAssistants.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  };
+}
+
+function extensionColumns() {
+  return {
+    ...scopedColumns(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    pluginId: text("plugin_id").references(() => chatPlugins.id, { onDelete: "cascade" }),
+    enabled: integer("enabled").default(0).notNull(),
+  };
+}
+
+export const chatCustomTools = sqliteTable("chat_custom_tools", {
+  ...extensionColumns(),
+  kind: text("kind").notNull(),
+  inputSchemaJson: text("input_schema_json").notNull(),
+  configJson: text("config_json").notNull(),
+  securityTier: text("security_tier").notNull(),
+  confirmOnExecute: integer("confirm_on_execute").default(1).notNull(),
+});
+
+export const chatCustomCommands = sqliteTable("chat_custom_commands", {
+  ...extensionColumns(),
+  argsSchemaJson: text("args_schema_json").notNull(),
+  mode: text("mode").notNull(),
+  promptTemplate: text("prompt_template").notNull(),
+  stepsJson: text("steps_json").notNull(),
+  skillSlug: text("skill_slug"),
+  runtimeOverridesJson: text("runtime_overrides_json").notNull(),
+  surfacesJson: text("surfaces_json").notNull(),
+});
+
+export const chatHooks = sqliteTable("chat_hooks", {
+  ...extensionColumns(),
+  event: text("event").notNull(),
+  matcherJson: text("matcher_json").notNull(),
+  actionKind: text("action_kind").notNull(),
+  configJson: text("config_json").notNull(),
+  priority: integer("priority").default(0).notNull(),
+});
+
+export const chatExtensionSecrets = sqliteTable("chat_extension_secrets", {
+  ...scopedColumns(),
+  key: text("key").notNull(),
+  valueEncrypted: text("value_encrypted").notNull(),
+  allowedDomainsJson: text("allowed_domains_json").notNull(),
 });
 
 export const chatArtifactRevisions = sqliteTable(

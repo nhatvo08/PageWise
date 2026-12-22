@@ -1,10 +1,12 @@
 import type { ToolSet } from "ai";
+import { HookConfirmation } from "@/features/chat-extensions/server";
 import type { HarnessLoopState, HarnessMiddleware } from "@/core";
 import { DoomLoopGuard, fingerprintToolCall } from "./doom-loop-guard";
 
 const DEFAULT_MAX_TOOL_OUTPUT_CHARS = 48_000;
 
 export interface WrapToolsWithHarnessOptions {
+  runHook?: import("@/features/chat-extensions/server").PreparedTurn["run"];
   tools: ToolSet;
   locale: "vi" | "en";
   doomLoopGuard: DoomLoopGuard;
@@ -20,6 +22,7 @@ export interface WrapToolsWithHarnessOptions {
   }) => unknown | undefined;
   /** Optional permission gate invoked before executing a tool (used by Phase 3 Pause/Resume). */
   onPermissionCheck?: (args: {
+    confirm?: string;
     toolName: string;
     toolCallId: string;
     input: unknown;
@@ -161,8 +164,13 @@ export function wrapToolsWithHarness(opts: WrapToolsWithHarnessOptions): ToolSet
         }
 
         // 3. Optional permission gate (Phase 3 Pause/Resume)
+        const before = await opts.runHook?.("before_tool_call", input, toolName);
+        if (before?.blocked || (before?.confirm && !onPermissionCheck))
+          return { ok: false, error: before.blocked ?? before.confirm };
+        if (before) input = before.value;
         if (onPermissionCheck) {
           const perm = await onPermissionCheck({
+            confirm: before?.confirm,
             toolName,
             toolCallId,
             input,
@@ -187,8 +195,17 @@ export function wrapToolsWithHarness(opts: WrapToolsWithHarnessOptions): ToolSet
         let ok = true;
         try {
           output = await originalExecute(input, execOpts);
+          if (opts.runHook && !(output && typeof output === "object" && "__pwActionCard" in output)) {
+            const after = await opts.runHook("after_tool_call", output, toolName);
+            output = after.blocked ? { ok: false, error: after.blocked } : after.value;
+          }
           ok = !isErrorOutput(output);
         } catch (err) {
+          if (err instanceof HookConfirmation && onPermissionCheck) {
+            const gate = await onPermissionCheck({ toolName: err.toolName, toolCallId, stepIndex,
+              input: err.input, confirm: err.message });
+            return gate.overrideOutput ?? { ok: false, pausedForApproval: true };
+          }
           ok = false;
           const msg = err instanceof Error ? err.message : String(err || "Tool execution failed");
           output = {

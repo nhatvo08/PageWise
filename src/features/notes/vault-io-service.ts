@@ -2,9 +2,8 @@ import fs from "fs";
 import JSZip from "jszip";
 import { eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
-import { createId, safeJsonParse } from "@/lib/utils";
+import { createId } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
-import type { JsonCanvasData, NoteCategory } from "@/contracts";
 import {
   jsonCanvasDataSchema,
   NOTE_MAX_CONTENT_BYTES,

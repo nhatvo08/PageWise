@@ -2,27 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
-import type {
-  CanvasShapeType,
-  HighlightItem,
-  JsonCanvasEdge,
-  JsonCanvasNode,
-  JsonCanvasSide,
-  NoteItem,
-} from "@/contracts";
+import type { HighlightItem, NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
-import {
-  findShapeDropTarget,
-  replaceNodeShapeInData,
-  splitEdgeWithNewShape,
-  type DropHitTarget,
-} from "./canvas-drop-helpers";
+import { findShapeDropTarget, type DropHitTarget } from "./canvas-drop-helpers";
 import { buildStrokeSvgPath } from "./canvas-freehand";
-import { makeCanvasId } from "./canvas-prefs";
-import { resolveShapeDefinition } from "@/core/shapes";
-import { getEffectiveNodeHeight } from "./canvas-geometry";
-import { getShapeMeta } from "./canvas-shape-catalog";
-import { buildCustomStencilSnapshot } from "./shapes/stencil-renderer";
 import { cullNodesToViewport, getPanViewport, getZoomLod } from "./canvas-viewport";
 import { getCollapsedHiddenNodeIds } from "./engine/container";
 import { isHiddenByTags } from "./engine/tags";
@@ -31,18 +14,13 @@ import { useEdgeHandlers } from "./useEdgeHandlers";
 import { CanvasGuidesWorldLayer } from "./CanvasGuidesOverlay";
 import { CanvasMultiSelectOverlay } from "./CanvasMultiSelectOverlay";
 import { CanvasStageCard, useStageEvents } from "./CanvasStageCard";
-import {
-  CanvasQuickConnectPopover,
-  type QuickConnectState,
-} from "./CanvasQuickConnectPopover";
-import {
-  CanvasManualGuidesWorld,
-  CanvasPageViewOverlay,
-  CanvasRulersBar,
-} from "./CanvasRulersOverlay";
+import { CanvasQuickConnectPopover, type QuickConnectState } from "./CanvasQuickConnectPopover";
+import { CanvasManualGuidesWorld, CanvasPageViewOverlay, CanvasRulersBar } from "./CanvasRulersOverlay";
 import type { CanvasContextMenuState } from "./CanvasContextMenu";
 import type { CanvasController } from "./useCanvasController";
 import { useCanvasStageGestures } from "./useCanvasStageGestures";
+import { useQuickConnect } from "./useQuickConnect";
+import { useCanvasDrop } from "./useCanvasDrop";
 
 interface CanvasStageProps {
   boardRef: React.RefObject<HTMLDivElement | null>;
@@ -109,70 +87,7 @@ export function CanvasStage({
     [ctrl.data.nodes, ctrl.selectedNodeIds]
   );
 
-  const handleQuickConnectShape = (
-    source: JsonCanvasNode,
-    side: JsonCanvasSide,
-    shape: CanvasShapeType
-  ) => {
-    const meta = getShapeMeta(shape);
-    const w = meta?.defaultW ?? 180;
-    const h = meta?.defaultH ?? 100;
-    const gap = 80;
-    const x =
-      side === "right"
-        ? source.x + source.width + gap
-        : side === "left"
-          ? source.x - w - gap
-          : source.x + (source.width - w) / 2;
-    const srcH = getEffectiveNodeHeight(source);
-    const y =
-      side === "bottom"
-        ? source.y + srcH + gap
-        : side === "top"
-          ? source.y - h - gap
-          : source.y + (srcH - h) / 2;
-    const newNode: JsonCanvasNode = {
-      id: makeCanvasId("node"),
-      type: "text",
-      x: Math.round(x),
-      y: Math.round(y),
-      width: w,
-      height: h,
-      text: meta?.defaultText ?? "",
-      pwShape: shape,
-      pwKind: "shape",
-      pwLayerId: source.pwLayerId || ctrl.activeLayerId,
-      pwCustomStencil: buildCustomStencilSnapshot(resolveShapeDefinition(shape)),
-      pwStyle: meta?.defaultStyle ? { ...meta.defaultStyle } : undefined,
-      pwTableRows: meta?.defaultTableRows ? [...meta.defaultTableRows] : undefined,
-    };
-    const opp: Record<JsonCanvasSide, JsonCanvasSide> = {
-      top: "bottom",
-      bottom: "top",
-      left: "right",
-      right: "left",
-    };
-    const newEdge: JsonCanvasEdge = {
-      id: makeCanvasId("edge"),
-      fromNode: source.id,
-      fromSide: side,
-      pwFromPort: { side, offset: 0.5 },
-      toNode: newNode.id,
-      toSide: opp[side],
-      pwToPort: { side: opp[side], offset: 0.5 },
-      toEnd: "arrow",
-      pwPathStyle: ctrl.data.pwDiagram?.defaultEdgeStyle ?? "orthogonal",
-      pwRounded: true,
-    };
-    ctrl.mutateData((prev) => ({
-      ...prev,
-      nodes: [...prev.nodes, newNode],
-      edges: [...prev.edges, newEdge],
-    }));
-    ctrl.setSelectedNodeIds(new Set([newNode.id]));
-    ctrl.setSelectedEdgeId(null);
-    ctrl.setEditingNodeId(newNode.id);
-  };
+  const { handleQuickConnectShape } = useQuickConnect({ ctrl });
 
   const events = useStageEvents({
     ctrl, g, boardRef, setQuickConnect, onOpenTableEditor, onSaveLinkedNote, onOpenContextMenu,
@@ -248,85 +163,10 @@ export function CanvasStage({
     }
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDropTarget(null);
-    const pos = g.clientToWorld(e.clientX, e.clientY);
-
-    const shapeType = e.dataTransfer.getData("application/x-pw-shape") as CanvasShapeType;
-    if (shapeType) {
-      ctrl.setActiveShape(shapeType);
-      const hit = findShapeDropTarget(ctrl.data, pos.x, pos.y, {
-        hiddenLayerIds: ctrl.layerLookup.hiddenLayerIds,
-        lockedLayerIds: ctrl.layerLookup.lockedLayerIds,
-        hiddenNodeIds,
-      });
-      if (hit?.kind === "node") {
-        ctrl.mutateData((prev) => replaceNodeShapeInData(prev, hit.id, shapeType));
-        ctrl.setSelectedNodeIds(new Set([hit.id]));
-        ctrl.setSelectedEdgeId(null);
-        return;
-      }
-      if (hit?.kind === "edge") {
-        let createdId: string | null = null;
-        ctrl.mutateData((prev) => {
-          const res = splitEdgeWithNewShape(
-            prev,
-            hit.id,
-            shapeType,
-            pos,
-            ctrl.activeLayerId
-          );
-          if (!res) return prev;
-          createdId = res.newNodeId;
-          return res.data;
-        });
-        if (createdId) {
-          ctrl.setSelectedNodeIds(new Set([createdId]));
-          ctrl.setSelectedEdgeId(null);
-        }
-        return;
-      }
-      ctrl.addShapeNodeAt(shapeType, pos);
-      return;
-    }
-
-    const noteId = e.dataTransfer.getData("application/x-pw-note");
-    if (noteId) {
-      const n = noteMap.get(noteId);
-      if (n) ctrl.addNoteNodeAt(n, pos);
-      return;
-    }
-
-    const docId = e.dataTransfer.getData("application/x-pw-doc");
-    if (docId) {
-      const doc = documents.find((d) => d.id === docId);
-      if (doc) ctrl.addDocNodeAt(doc, pos);
-      return;
-    }
-
-    const hlId = e.dataTransfer.getData("application/x-pw-highlight");
-    if (hlId) {
-      const hl = highlightMap.get(hlId);
-      if (hl) ctrl.addHighlightNodeAt(hl, pos);
-      return;
-    }
-
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith("image/")) {
-      onUploadImageFile(file, pos);
-      return;
-    }
-
-    const text = e.dataTransfer.getData("text/plain")?.trim();
-    if (text) {
-      if (/^https?:\/\/\S+$/i.test(text)) {
-        ctrl.addLinkNodeAt(text, pos);
-      } else {
-        ctrl.addTextNodeAt(pos, text);
-      }
-    }
-  };
+  const { handleDrop } = useCanvasDrop({
+    setDropTarget, g, ctrl, hiddenNodeIds, noteMap, documents, highlightMap,
+    onUploadImageFile,
+  });
 
   const diagram = ctrl.data.pwDiagram;
   const gridStyle = diagram?.gridStyle ?? "dot";

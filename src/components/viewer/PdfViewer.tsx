@@ -1,57 +1,21 @@
 "use client";
 
-import React, {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useCallback,
-  useMemo,
-} from "react";
-import {
-  ZoomIn,
-  ZoomOut,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  AlertCircle,
-  Scissors,
-  Highlighter,
-  X,
-} from "lucide-react";
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useApp } from "@/components/providers/AppProvider";
-import {
-  clampPdfScale,
-  loadPdfScale,
-  savePdfScale,
-} from "@/shared/reader-prefs";
-import {
-  runPdfPageOcrApi,
-  type VisionCaptureRequest,
-} from "@/features/vision";
-import type { PdfDocumentLike, PdfLoadingTaskLike } from "./pdf-types";
+import { clampPdfScale, loadPdfScale, savePdfScale } from "@/shared/reader-prefs";
+import { type VisionCaptureRequest } from "@/features/vision";
+import type { PdfDocumentLike } from "./pdf-types";
 import { useScrollUnitTracker } from "./useScrollUnitTracker";
-import {
-  computePageOffsetTop,
-  computeVirtualPageWindow,
-  DEFAULT_PAGE_GAP_PX,
-} from "./pdf-virtual-layout";
-import {
-  loadPdfjs,
-  PdfPageCanvas,
-  renderPdfPageToJpegDataUrl,
-  type AreaHighlightCapture,
-  type PdfDragMode,
-} from "./PdfPageCanvas";
+import { computePageOffsetTop, computeVirtualPageWindow, DEFAULT_PAGE_GAP_PX } from "./pdf-virtual-layout";
+import { renderPdfPageToJpegDataUrl, type PdfDragMode } from "./PdfPageCanvas";
 import { PdfOcrBanner } from "./PdfOcrBanner";
 import type { ActiveExactMatch } from "./DocumentFindBar";
 import type { HighlightAnchorRect } from "./HighlightPopover";
-import type {
-  HighlightColor,
-  HighlightItem,
-  NavigationRequest,
-  TextSelectionInfo,
-} from "./types";
+import type { HighlightColor, HighlightItem, NavigationRequest, TextSelectionInfo } from "./types";
+import { usePdfLoading } from "./usePdfLoading";
+import { usePageOcr } from "./usePageOcr";
+import { PdfToolbar } from "./PdfToolbar";
+import { PdfPages } from "./PdfPages";
 
 interface PdfViewerProps {
   documentId: string;
@@ -246,103 +210,11 @@ export const PdfViewer = React.memo(function PdfViewer({
   }, [pdfDoc, numPages, currentUnit, onRegisterPageCapture]);
 
   // Load PDF binary via pdfjs-dist
-  useEffect(() => {
-    let cancelled = false;
-    let loadingTask: PdfLoadingTaskLike | null = null;
-    let loadedDoc: PdfDocumentLike | null = null;
-
-    async function loadPdf() {
-      setLoading(true);
-      setError(null);
-      try {
-        const pdfjs = await loadPdfjs();
-        if (cancelled) return;
-        const task = pdfjs.getDocument({
-          url: `/api/documents/${documentId}/file`,
-        });
-        loadingTask = task;
-        const doc: PdfDocumentLike = await task.promise;
-        if (cancelled) {
-          void doc.destroy?.().catch(() => {});
-          return;
-        }
-        loadedDoc = doc;
-
-        // Estimate baseline page height from Page 1 before publishing pdfDoc
-        // so didInitialJumpRef and virtual layout start with accurate dimensions
-        if (doc.numPages >= 1) {
-          try {
-            const p1 = await doc.getPage(1);
-            try {
-              const curScale = scaleRef.current;
-              const vp = p1.getViewport({ scale: curScale });
-              if (!cancelled && vp.height > 100) {
-                basePageHeightRef.current = vp.height / curScale;
-                const measured = Math.round(vp.height);
-                defaultPageHeightRef.current = measured;
-                setDefaultPageHeight(measured);
-              }
-            } finally {
-              p1.cleanup?.();
-            }
-          } catch {
-            // ignore
-          }
-        }
-        if (cancelled) return;
-
-        setNumPages(doc.numPages);
-        setPdfDoc(doc);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load PDF");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    loadPdf();
-    return () => {
-      cancelled = true;
-      setPdfDoc(null);
-      void loadingTask?.destroy?.().catch(() => {});
-      void loadedDoc?.destroy?.().catch(() => {});
-    };
-  }, [documentId]);
-
-  // Track container scroll & viewport size for continuous virtualization
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    let rafId = 0;
-
-    const syncMetrics = () => {
-      setScrollTop(el.scrollTop);
-      setViewportHeight(el.clientHeight || 760);
-    };
-
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        setScrollTop(el.scrollTop);
-      });
-    };
-
-    syncMetrics();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => syncMetrics())
-        : null;
-    ro?.observe(el);
-
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      ro?.disconnect();
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [pdfDoc]);
+  usePdfLoading({
+    setLoading, setError, documentId, scaleRef, basePageHeightRef, defaultPageHeightRef,
+    setDefaultPageHeight, setNumPages, setPdfDoc, containerRef, setScrollTop,
+    setViewportHeight, pdfDoc,
+  });
 
   const handleMeasureHeight = useCallback(
     (pageNumber: number, height: number) => {
@@ -475,257 +347,20 @@ export const PdfViewer = React.memo(function PdfViewer({
     visiblePages.push(p);
   }
 
-  const handleAreaHighlightCapture = useCallback(
-    (capture: AreaHighlightCapture) => {
-      setDragMode("none");
-      if (!onCreateHighlight) return;
-      onCreateHighlight(
-        {
-          text: capture.selectedText,
-          unitIndex: capture.unitIndex,
-          unitLabel: capture.unitLabel,
-          rect: { top: 0, left: 0, width: 0, height: 0 },
-          locator: {
-            version: 1,
-            kind: "area",
-            rects: [capture.normalizedRect],
-            quote: { exact: capture.selectedText },
-          },
-        },
-        "yellow",
-        true
-      );
-    },
-    [onCreateHighlight]
-  );
-
-  const runOcrPages = useCallback(
-    async (pagesToProcess: number[]) => {
-      if (!pdfDoc || ocrRunning || pagesToProcess.length === 0) return;
-      const activeDocId = documentId;
-      const isStillActive = () =>
-        isMountedRef.current && documentIdRef.current === activeDocId;
-
-      ocrCancelRef.current = false;
-      setOcrRunning(true);
-      setOcrStatusMsg(null);
-      let completed = 0;
-
-      try {
-        for (let i = 0; i < pagesToProcess.length; i++) {
-          if (ocrCancelRef.current || !isStillActive()) break;
-          const pageNum = pagesToProcess[i];
-          setOcrProgress({
-            current: i + 1,
-            total: pagesToProcess.length,
-            page: pageNum,
-          });
-          const imageDataUrl = await renderPdfPageToJpegDataUrl(
-            pdfDoc,
-            pageNum
-          );
-          if (ocrCancelRef.current || !isStillActive()) break;
-          const res = await runPdfPageOcrApi(activeDocId, {
-            unitIndex: pageNum,
-            unitLabel:
-              locale === "vi" ? `Trang ${pageNum}` : `Page ${pageNum}`,
-            imageDataUrl,
-            locale,
-          });
-          if (!isStillActive()) break;
-          setScannedPages(res.remainingScannedPages);
-          completed += 1;
-        }
-        if (completed > 0 && isStillActive()) {
-          setOcrStatusMsg({
-            ok: true,
-            text:
-              locale === "vi"
-                ? `Đã OCR xong ${completed} trang và cập nhật chỉ mục tìm kiếm/AI.`
-                : `OCR completed for ${completed} page(s) and search/AI index updated.`,
-          });
-        }
-      } catch (err) {
-        if (!ocrCancelRef.current && isStillActive()) {
-          setOcrStatusMsg({
-            ok: false,
-            text:
-              err instanceof Error
-                ? err.message
-                : locale === "vi"
-                  ? "OCR thất bại"
-                  : "OCR failed",
-          });
-        }
-      } finally {
-        if (isStillActive()) {
-          setOcrRunning(false);
-          setOcrProgress(null);
-        }
-      }
-    },
-    [pdfDoc, ocrRunning, documentId, locale]
-  );
-
+  const { runOcrPages, handleAreaHighlightCapture } = usePageOcr({
+    setDragMode, onCreateHighlight, pdfDoc, ocrRunning, documentId, isMountedRef,
+    documentIdRef, ocrCancelRef, setOcrRunning, setOcrStatusMsg, setOcrProgress, locale,
+    setScannedPages,
+  });
   const resolvedActiveHighlightId =
     externalActiveHighlightId || flashHighlightId;
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs shrink-0"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={currentUnit <= 1}
-            onClick={() => jumpToPage(currentUnit - 1)}
-            className="rounded-md border p-1 cursor-pointer disabled:opacity-40"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              jumpToPage(parseInt(pageInput, 10) || 1);
-            }}
-            className="flex items-center gap-1"
-          >
-            <input
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value)}
-              className="w-12 rounded-md border px-1.5 py-0.5 text-center text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            />
-            <span style={{ color: "var(--text-muted)" }}>/ {numPages}</span>
-          </form>
-          <button
-            type="button"
-            disabled={currentUnit >= numPages}
-            onClick={() => jumpToPage(currentUnit + 1)}
-            className="rounded-md border p-1 cursor-pointer disabled:opacity-40"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {onCreateHighlight && (
-            <button
-              type="button"
-              onClick={() =>
-                setDragMode((m) =>
-                  m === "area_highlight" ? "none" : "area_highlight"
-                )
-              }
-              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  dragMode === "area_highlight"
-                    ? "rgba(202, 138, 4, 0.9)"
-                    : "var(--bg-elevated)",
-                borderColor:
-                  dragMode === "area_highlight"
-                    ? "rgba(202, 138, 4, 0.9)"
-                    : "var(--border-subtle)",
-                color:
-                  dragMode === "area_highlight"
-                    ? "#ffffff"
-                    : "var(--text-secondary)",
-              }}
-              title={t("pdfAreaHighlightTip")}
-            >
-              {dragMode === "area_highlight" ? (
-                <X className="h-3 w-3" />
-              ) : (
-                <Highlighter className="h-3 w-3" />
-              )}
-              <span className="hidden md:inline">
-                {dragMode === "area_highlight"
-                  ? t("pdfCancelDrag")
-                  : t("pdfAreaHighlight")}
-              </span>
-            </button>
-          )}
-
-          {onAnalyzeImage && (
-            <button
-              type="button"
-              onClick={() =>
-                setDragMode((m) => (m === "vision" ? "none" : "vision"))
-              }
-              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  dragMode === "vision"
-                    ? "var(--accent)"
-                    : "var(--bg-elevated)",
-                borderColor:
-                  dragMode === "vision"
-                    ? "var(--accent)"
-                    : "var(--border-subtle)",
-                color:
-                  dragMode === "vision"
-                    ? "var(--accent-foreground)"
-                    : "var(--text-secondary)",
-              }}
-              title={t("pdfVisionSnipTip")}
-            >
-              {dragMode === "vision" ? (
-                <X className="h-3 w-3" />
-              ) : (
-                <Scissors className="h-3 w-3" />
-              )}
-              <span className="hidden md:inline">
-                {dragMode === "vision"
-                  ? t("pdfCancelDrag")
-                  : t("pdfVisionSnip")}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => handleAdjustScale(-0.15)}
-            className="rounded-md border p-1 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <span className="w-11 text-center font-mono">
-            {Math.round(scale * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => handleAdjustScale(0.15)}
-            className="rounded-md border p-1 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <PdfToolbar {...{
+        currentUnit, jumpToPage, pageInput, setPageInput, numPages, onCreateHighlight,
+        setDragMode, dragMode, t, onAnalyzeImage, handleAdjustScale, scale,
+      }} />
 
       <PdfOcrBanner
         scannedPages={scannedPages}
@@ -741,95 +376,13 @@ export const PdfViewer = React.memo(function PdfViewer({
         }}
       />
 
-      <div
-        ref={containerRef}
-        className="flex-1 overflow-auto px-4 py-4"
-        style={{ backgroundColor: "var(--bg-secondary)" }}
-      >
-        {loading ? (
-          <div className="flex h-64 items-center justify-center">
-            <Loader2
-              className="h-6 w-6 animate-spin"
-              style={{ color: "var(--accent)" }}
-            />
-          </div>
-        ) : error ? (
-          <div
-            className="mx-auto max-w-md rounded-xl border p-5 text-center space-y-2"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--danger)",
-              color: "var(--danger)",
-            }}
-          >
-            <AlertCircle className="mx-auto h-6 w-6" />
-            <p className="text-sm">{error}</p>
-          </div>
-        ) : pdfDoc ? (
-          <div>
-            {virtualWindow.topSpacerPx > 0 && (
-              <div
-                style={{ height: `${virtualWindow.topSpacerPx}px` }}
-                aria-hidden="true"
-              />
-            )}
-
-            <div
-              className="flex flex-col"
-              style={{ gap: `${DEFAULT_PAGE_GAP_PX}px` }}
-            >
-              {visiblePages.map((pageNum) => (
-                <PdfPageCanvas
-                  key={pageNum}
-                  pdfDoc={pdfDoc}
-                  pageNumber={pageNum}
-                  scale={scale}
-                  estimatedHeight={
-                    measuredHeightsRef.current.get(pageNum) ?? defaultPageHeight
-                  }
-                  isHighlightedPage={flashPage === pageNum}
-                  pageHighlights={highlightsByPage.get(pageNum) || []}
-                  activeHighlightId={resolvedActiveHighlightId}
-                  passageSnippet={
-                    passageTarget?.unitIndex === pageNum
-                      ? passageTarget.snippet
-                      : null
-                  }
-                  passageNonce={
-                    passageTarget?.unitIndex === pageNum
-                      ? passageTarget.nonce
-                      : null
-                  }
-                  searchQuery={searchQuery}
-                  activeSearchIndex={
-                    activeSearchTarget?.unitIndex === pageNum
-                      ? activeSearchTarget.occurrenceInUnit
-                      : -1
-                  }
-                  noteCount={noteCounts?.get(pageNum) || 0}
-                  dragMode={dragMode}
-                  locale={locale}
-                  onMeasureHeight={handleMeasureHeight}
-                  onQuickNote={onQuickNoteForUnit}
-                  onSnipCapture={(capture) => {
-                    setDragMode("none");
-                    onAnalyzeImage?.(capture);
-                  }}
-                  onAreaHighlightCapture={handleAreaHighlightCapture}
-                  onInspectHighlight={onInspectHighlight}
-                />
-              ))}
-            </div>
-
-            {virtualWindow.bottomSpacerPx > 0 && (
-              <div
-                style={{ height: `${virtualWindow.bottomSpacerPx}px` }}
-                aria-hidden="true"
-              />
-            )}
-          </div>
-        ) : null}
-      </div>
+      <PdfPages {...{
+        containerRef, loading, error, pdfDoc, virtualWindow, visiblePages, scale,
+        measuredHeightsRef, defaultPageHeight, flashPage, highlightsByPage,
+        resolvedActiveHighlightId, passageTarget, searchQuery, activeSearchTarget, noteCounts,
+        dragMode, locale, handleMeasureHeight, onQuickNoteForUnit, setDragMode,
+        onAnalyzeImage, handleAreaHighlightCapture, onInspectHighlight,
+      }} />
     </div>
   );
 });

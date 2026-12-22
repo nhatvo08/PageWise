@@ -3,236 +3,24 @@ import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { encryptSecret, maskApiKey } from "@/lib/crypto";
 import {
-  clampTemperature,
-  normalizeProviderBaseUrl,
-  parseProviderOptionsJson,
-  serializeProviderOptions,
-  type AiProviderOptions,
-  type ProviderType,
+  clampTemperature, normalizeProviderBaseUrl, parseProviderOptionsJson,
+  serializeProviderOptions, type ProviderType,
 } from "@/lib/ai/provider-factory";
-import {
-  resolveModelCapabilities,
-  type ModelCapabilities,
-} from "@/lib/ai/model-capabilities";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
 import { optionsForEndpoint } from "@/lib/ai/provider-options";
+import { makeUniqueProviderKey, slugifyProviderKey } from "@/lib/ai/provider-key";
 import {
-  isValidProviderKey,
-  makeUniqueProviderKey,
-  slugifyProviderKey,
-} from "@/lib/ai/provider-key";
-import {
-  getPrimaryChatModel,
-  getPrimaryEmbeddingModel,
-  normalizeProviderModels,
-  parseProviderModelsJson,
-  serializeProviderModels,
-  setProviderModelRole,
-  type ProviderModelEntry,
+  getPrimaryChatModel, getPrimaryEmbeddingModel, normalizeProviderModels,
+  parseProviderModelsJson, serializeProviderModels, type ProviderModelEntry,
 } from "@/lib/ai/provider-models";
 import { ApiError } from "@/shared/api/route-handler";
-import type {
-  CloneProviderInput,
-  CreateProviderInput,
-  UpdateProviderInput,
-} from "./schemas";
-
-export interface SerializedProviderRow {
-  id: string;
-  providerKey: string;
-  name: string;
-  providerType: ProviderType;
-  baseUrl: string;
-  apiKeyMasked: string;
-  hasApiKey: boolean;
-  model: string;
-  embeddingModel: string;
-  temperature: number;
-  maxTokens: number;
-  isDefaultChat: boolean;
-  isDefaultFast: boolean;
-  isDefaultEmbedding: boolean;
-  isDefaultVision: boolean;
-  options: AiProviderOptions;
-  models: ProviderModelEntry[];
-  capabilities: ModelCapabilities;
-  createdAt: number;
-  updatedAt: number;
-}
-
-function serializeProviderRow(
-  r: typeof schema.aiProviders.$inferSelect
-): SerializedProviderRow {
-  const providerType = r.providerType as ProviderType;
-  const options = parseProviderOptionsJson(r.optionsJson);
-  const models = parseProviderModelsJson(r.modelsJson, {
-    fallbackChatModel: r.model,
-    fallbackEmbeddingModel: r.embeddingModel,
-  });
-  return {
-    id: r.id,
-    providerKey: r.providerKey || r.id,
-    name: r.name,
-    providerType,
-    baseUrl: r.baseUrl,
-    apiKeyMasked: r.apiKeyMasked,
-    hasApiKey: Boolean(r.apiKeyEncrypted),
-    model: r.model,
-    embeddingModel: r.embeddingModel,
-    temperature: r.temperature,
-    maxTokens: r.maxTokens,
-    isDefaultChat: r.isDefaultChat === 1,
-    isDefaultFast: r.isDefaultFast === 1,
-    isDefaultEmbedding: r.isDefaultEmbedding === 1,
-    isDefaultVision: r.isDefaultVision === 1,
-    options,
-    models,
-    capabilities: resolveModelCapabilities({
-      providerType,
-      model: r.model,
-      baseUrl: r.baseUrl,
-      options,
-    }),
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-  };
-}
-
-export function listProviders(): SerializedProviderRow[] {
-  const db = getDb();
-  const rows = db
-    .select()
-    .from(schema.aiProviders)
-    .orderBy(
-      desc(schema.aiProviders.isDefaultChat),
-      desc(schema.aiProviders.updatedAt)
-    )
-    .all();
-  return rows.map(serializeProviderRow);
-}
-
-function takenProviderIdentifiers(excludeId?: string): string[] {
-  const rows = getDb()
-    .select({
-      id: schema.aiProviders.id,
-      providerKey: schema.aiProviders.providerKey,
-    })
-    .from(schema.aiProviders)
-    .all();
-  const keys: string[] = [];
-  for (const row of rows) {
-    if (row.id === excludeId) continue;
-    keys.push(row.id);
-    if (row.providerKey) keys.push(row.providerKey);
-  }
-  return keys;
-}
-
-function resolveRequestedProviderKey(params: {
-  requestedKey?: string;
-  name: string;
-  excludeId?: string;
-  existingKey?: string;
-}): string {
-  const requested = (params.requestedKey || "").trim().toLowerCase();
-  if (!requested) {
-    if (params.existingKey) return params.existingKey;
-    return makeUniqueProviderKey(
-      slugifyProviderKey(params.name),
-      takenProviderIdentifiers(params.excludeId)
-    );
-  }
-  if (!isValidProviderKey(requested)) {
-    throw new ApiError(
-      400,
-      "Provider ID must start with a lowercase letter and contain only lowercase letters, numbers, '-' or '_'."
-    );
-  }
-  if (takenProviderIdentifiers(params.excludeId).includes(requested)) {
-    throw new ApiError(409, `Provider ID "${requested}" is already in use.`);
-  }
-  return requested;
-}
-
-function modelsForProviderType(
-  models: ProviderModelEntry[],
-  providerType: ProviderType
-): ProviderModelEntry[] {
-  if (providerType !== "anthropic") return models;
-  return normalizeProviderModels(
-    models.filter((model) => model.kind !== "embedding")
-  );
-}
-
-function resolveModelsForCreate(
-  parsed: CreateProviderInput,
-  providerType: ProviderType
-): ProviderModelEntry[] {
-  const raw =
-    parsed.models && parsed.models.length > 0 ? parsed.models : [];
-  const models = normalizeProviderModels(raw, {
-    fallbackChatModel: parsed.model,
-    fallbackEmbeddingModel: parsed.embeddingModel,
-  });
-  return modelsForProviderType(models, providerType);
-}
-
-function replacePrimaryChatModel(
-  models: ProviderModelEntry[],
-  nextModelId: string
-): ProviderModelEntry[] {
-  const cleanId = nextModelId.trim();
-  if (!cleanId) return models;
-  if (models.some((model) => model.kind === "chat" && model.id === cleanId)) {
-    return setProviderModelRole(models, "chat", cleanId);
-  }
-  const primaryIndex = models.findIndex(
-    (model) => model.kind === "chat" && model.roles.includes("chat")
-  );
-  if (primaryIndex >= 0) {
-    const replaced = models.map((model, index) =>
-      index === primaryIndex ? { ...model, id: cleanId } : model
-    );
-    return normalizeProviderModels(replaced);
-  }
-  return normalizeProviderModels([
-    ...models,
-    { id: cleanId, kind: "chat", roles: ["chat"] },
-  ]);
-}
-
-function replacePrimaryEmbeddingModel(
-  models: ProviderModelEntry[],
-  nextEmbeddingModel: string
-): ProviderModelEntry[] {
-  const cleanId = nextEmbeddingModel.trim();
-  if (!cleanId) {
-    return normalizeProviderModels(
-      models.filter((model) => model.kind !== "embedding")
-    );
-  }
-  if (
-    models.some(
-      (model) => model.kind === "embedding" && model.id === cleanId
-    )
-  ) {
-    return setProviderModelRole(models, "embedding", cleanId);
-  }
-  const primaryIndex = models.findIndex(
-    (model) => model.kind === "embedding" && model.roles.includes("embedding")
-  );
-  if (primaryIndex >= 0) {
-    return normalizeProviderModels(
-      models.map((model, index) =>
-        index === primaryIndex ? { ...model, id: cleanId } : model
-      )
-    );
-  }
-  return normalizeProviderModels([
-    ...models,
-    { id: cleanId, kind: "embedding", roles: ["embedding"] },
-  ]);
-}
+import type { CloneProviderInput, CreateProviderInput, UpdateProviderInput } from "./schemas";
+import {
+  resolveModelsForCreate, resolveRequestedProviderKey, replacePrimaryEmbeddingModel,
+  replacePrimaryChatModel, modelsForProviderType, takenProviderIdentifiers,
+} from "./provider-models";
+import { type SerializedProviderRow, serializeProviderRow } from "./provider-serialization";
+export { type SerializedProviderRow, listProviders } from "./provider-serialization";
 
 export function createProvider(parsed: CreateProviderInput): { id: string } {
   const db = getDb();

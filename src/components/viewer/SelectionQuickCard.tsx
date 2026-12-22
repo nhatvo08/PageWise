@@ -1,33 +1,17 @@
 "use client";
 
-import React, { useEffect, useState, useRef, useCallback } from "react";
-import Link from "next/link";
+import { useEffect, useState, useRef } from "react";
 import {
-  X,
-  Sparkles,
-  FileText,
-  Languages,
-  Layers,
-  MessageSquare,
-  StickyNote,
-  Copy,
-  Check,
-  Pin,
-  PinOff,
-  Minus,
-  Maximize2,
-  Settings,
-  GripHorizontal,
+  X, Sparkles, FileText, Languages, Layers, MessageSquare, Pin, PinOff, Maximize2,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { NoteItem, TextSelectionInfo } from "./types";
-import {
-  QuickAiCardBody,
-  type GeneratedQuickCard,
-  type QuickAskTurn,
-} from "./QuickAiCardBody";
+import { QuickAiCardBody, type GeneratedQuickCard, type QuickAskTurn } from "./QuickAiCardBody";
 import { useFloatingCardLayout } from "./useFloatingCardLayout";
 import { useQuickAiSettings } from "./useQuickAiSettings";
+import { useQuickActions } from "./useQuickActions";
+import { SelectionCardHeader } from "./SelectionCardHeader";
+import { SelectionCardFooter } from "./SelectionCardFooter";
 
 export type QuickCardAction =
   | "explain"
@@ -106,157 +90,11 @@ export function SelectionQuickCard({
       ? tabOverride.tab
       : action || "explain";
 
-  const streamResponse = useCallback(
-    async (
-      res: Response,
-      ctrl: AbortController,
-      onChunk: (fullText: string) => void
-    ) => {
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let acc = "";
-      const flush = () => {
-        rafRef.current = null;
-        if (abortRef.current === ctrl) onChunk(acc);
-      };
-      if (reader) {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          acc += decoder.decode(value, { stream: true });
-          if (rafRef.current === null) {
-            rafRef.current = requestAnimationFrame(flush);
-          }
-        }
-        const tail = decoder.decode();
-        if (tail) acc += tail;
-        if (rafRef.current !== null) {
-          cancelAnimationFrame(rafRef.current);
-          rafRef.current = null;
-        }
-        flush();
-      }
-      return acc;
-    },
-    []
-  );
-
-  const runQuickAction = useCallback(
-    async (sel: TextSelectionInfo, act: QuickCardAction) => {
-      if (act === "ask") return;
-      abortRef.current?.abort();
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
-
-      setLoading(true);
-      setErrorMsg(null);
-      setContent("");
-      setCards([]);
-      setSavedCardIndices(new Set());
-      setSavedNote(false);
-
-      try {
-        const res = await fetch("/api/ai/quick", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            documentId,
-            action: act,
-            selectedText: sel.text,
-            unitIndex: sel.unitIndex,
-            unitLabel: sel.unitLabel,
-            locale,
-          }),
-        });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP ${res.status}`);
-        }
-        if (act === "flashcard") {
-          const data = await res.json();
-          if (abortRef.current === ctrl) setCards(data.cards || []);
-        } else {
-          await streamResponse(res, ctrl, (text) => setContent(text));
-        }
-      } catch (err) {
-        if ((err as Error)?.name === "AbortError") return;
-        if (abortRef.current === ctrl) {
-          setErrorMsg(
-            err instanceof Error ? err.message : "Quick AI request failed"
-          );
-        }
-      } finally {
-        if (abortRef.current === ctrl) setLoading(false);
-      }
-    },
-    [documentId, locale, streamResponse]
-  );
-
-  const handleSubmitAsk = useCallback(async () => {
-    if (!selection) return;
-    const question = askInput.trim();
-    if (!question || loading) return;
-
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-
-    const priorHistory = askHistory;
-    setAskInput("");
-    setErrorMsg(null);
-    setLoading(true);
-    setAskHistory([
-      ...priorHistory,
-      { role: "user", content: question },
-      { role: "assistant", content: "" },
-    ]);
-
-    try {
-      const res = await fetch("/api/ai/quick", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          documentId,
-          action: "ask",
-          selectedText: selection.text,
-          question,
-          history: priorHistory,
-          unitIndex: selection.unitIndex,
-          unitLabel: selection.unitLabel,
-          locale,
-        }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
-      }
-      await streamResponse(res, ctrl, (text) => {
-        setAskHistory((prev) => {
-          const next = [...prev];
-          if (next.length > 0 && next[next.length - 1].role === "assistant") {
-            next[next.length - 1] = { role: "assistant", content: text };
-          }
-          return next;
-        });
-      });
-    } catch (err) {
-      if ((err as Error)?.name === "AbortError") return;
-      if (abortRef.current === ctrl) {
-        setErrorMsg(
-          err instanceof Error ? err.message : "Quick AI request failed"
-        );
-      }
-    } finally {
-      if (abortRef.current === ctrl) setLoading(false);
-    }
-  }, [askHistory, askInput, documentId, loading, locale, selection, streamResponse]);
+  const { runQuickAction, handleSubmitAsk } = useQuickActions({
+    rafRef, abortRef, setLoading, setErrorMsg, setContent, setCards, setSavedCardIndices,
+    setSavedNote, documentId, locale, selection, askInput, loading, askHistory, setAskInput,
+    setAskHistory,
+  });
 
   useEffect(() => {
     setAskHistory([]);
@@ -267,13 +105,14 @@ export function SelectionQuickCard({
     if (!selection || !action) return;
     if (effectiveAction === "ask") return;
     void runQuickAction(selection, effectiveAction);
-    return () => {
+    const cancelAction = () => {
       abortRef.current?.abort();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
+    return () => cancelAction();
   }, [selection, action, effectiveAction, runQuickAction]);
 
   // Only bind Escape if user explicitly enabled closeOnEscape in Settings
@@ -447,99 +286,10 @@ export function SelectionQuickCard({
       }}
     >
       {/* Draggable Header */}
-      <div
-        onPointerDown={startDrag}
-        className="flex items-center justify-between gap-1 border-b px-2 py-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1 overflow-x-auto min-w-0">
-          <GripHorizontal
-            className="h-3.5 w-3.5 shrink-0 opacity-50"
-            style={{ color: "var(--text-muted)" }}
-          />
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = effectiveAction === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() =>
-                  setTabOverride({ selection, action, tab: tab.key })
-                }
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                <Icon className="h-3 w-3" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          {onTogglePin && (
-            <button
-              type="button"
-              onClick={onTogglePin}
-              className="rounded-md p-1 cursor-pointer hover:opacity-75"
-              style={{
-                color: pinned ? "var(--accent)" : "var(--text-muted)",
-                backgroundColor: pinned ? "var(--accent-soft)" : "transparent",
-              }}
-              title={
-                pinned
-                  ? locale === "vi"
-                    ? "Bỏ ghim thẻ"
-                    : "Unpin card"
-                  : locale === "vi"
-                    ? "Ghim thẻ (bôi đen mới sẽ mở thẻ khác)"
-                    : "Pin card (new selection opens another card)"
-              }
-            >
-              {pinned ? (
-                <PinOff className="h-3.5 w-3.5" />
-              ) : (
-                <Pin className="h-3.5 w-3.5" />
-              )}
-            </button>
-          )}
-          <Link
-            href="/settings?tab=quick-ai"
-            className="rounded-md p-1 hover:opacity-75"
-            style={{ color: "var(--text-muted)" }}
-            title={
-              locale === "vi" ? "Cài đặt AI Bôi đen" : "Quick AI Settings"
-            }
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMinimized(true)}
-            className="rounded-md p-1 cursor-pointer hover:opacity-75"
-            style={{ color: "var(--text-muted)" }}
-            title={locale === "vi" ? "Thu gọn" : "Minimize"}
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1 cursor-pointer hover:opacity-75"
-            style={{ color: "var(--text-muted)" }}
-            title={locale === "vi" ? "Đóng" : "Close"}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      <SelectionCardHeader {...{
+        startDrag, tabs, effectiveAction, setTabOverride, selection, action, onTogglePin,
+        pinned, locale, setMinimized, onClose,
+      }} />
 
       {/* Selected quote preview */}
       <div
@@ -571,105 +321,10 @@ export function SelectionQuickCard({
       />
 
       {/* Footer Actions */}
-      <div
-        className="relative flex flex-wrap items-center justify-between gap-1.5 border-t px-3 py-2 shrink-0"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleCopy}
-            disabled={!activeTextForExport}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            {copied ? (
-              <Check className="h-3 w-3 text-green-600" />
-            ) : (
-              <Copy className="h-3 w-3" />
-            )}
-            <span>{copied ? t("copied") : "Copy"}</span>
-          </button>
-
-          {onSaveToNote && effectiveAction !== "flashcard" && activeTextForExport && (
-            <button
-              type="button"
-              onClick={handleSaveNote}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: savedNote
-                  ? "var(--accent-soft)"
-                  : "var(--bg-elevated)",
-                borderColor: savedNote
-                  ? "var(--accent)"
-                  : "var(--border-subtle)",
-                color: savedNote ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              {savedNote ? (
-                <Check className="h-3 w-3" />
-              ) : (
-                <StickyNote className="h-3 w-3" />
-              )}
-              <span>{savedNote ? t("savedToNote") : t("saveToNote")}</span>
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            const excerpt = activeTextForExport.trim();
-            const excerptContext = excerpt
-              ? locale === "vi"
-                ? `\n\n(Mình vừa xem nhanh phần phân tích:\n${excerpt.slice(0, 1200)})`
-                : `\n\n(I just read this quick analysis:\n${excerpt.slice(0, 1200)})`
-              : "";
-            const prompt =
-              locale === "vi"
-                ? `Hãy đào sâu thêm về đoạn mình vừa chọn (${selection.unitLabel}) — đặc biệt là bản chất, mối liên hệ với phần còn lại của tài liệu và ví dụ thực tế.${excerptContext}`
-                : `Let's explore the highlighted passage (${selection.unitLabel}) more deeply — its core mechanism, connections to the rest of the document, and practical examples.${excerptContext}`;
-            onContinueInChat(selection, prompt);
-            onClose();
-          }}
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-90 mr-3"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          <MessageSquare className="h-3 w-3" />
-          <span>{t("continueInChat")}</span>
-        </button>
-
-        {/* Bottom-right resize handle */}
-        <div
-          onPointerDown={startResize}
-          className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
-          title={locale === "vi" ? "Kéo để đổi kích thước" : "Drag to resize"}
-          aria-label="Resize quick card"
-        >
-          <svg
-            viewBox="0 0 12 12"
-            className="h-3 w-3 ml-0.5 mt-0.5 opacity-45"
-            style={{ color: "var(--text-muted)" }}
-          >
-            <path
-              d="M11 1L1 11M11 5L5 11M11 9L9 11"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </svg>
-        </div>
-      </div>
+      <SelectionCardFooter {...{
+        handleCopy, activeTextForExport, copied, t, onSaveToNote, effectiveAction,
+        handleSaveNote, savedNote, locale, selection, onContinueInChat, onClose, startResize,
+      }} />
     </div>
   );
 }

@@ -43,6 +43,8 @@ export const enChat = {
   chatApprovalPending: "Awaiting approval",
   chatTimeline: "Activity",
   chatEmptyReply: "The AI returned an empty reply. Retry or check the model settings.",
+  chatLoadFailed: "Could not load this conversation.",
+  chatSessionSaveFailed: "Could not save conversation settings. Check your connection and try again.",
   chatInterrupted: "Connection interrupted. Reopen the conversation to check the saved reply.",
   chatLoadingHistory: "Loading conversation…",
   chatStopFailed: "Could not stop the reply. Check the conversation again.",

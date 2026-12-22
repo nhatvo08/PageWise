@@ -1,29 +1,17 @@
 "use client";
 
-import React from "react";
 import {
-  Brain,
-  Check,
-  Eye,
-  LayoutGrid,
-  Maximize2,
-  Palette,
-  Sparkles,
-  SunMoon,
-  Type,
+  Brain, Check, Eye, LayoutGrid, Maximize2, Palette, Sparkles, SunMoon, Type,
 } from "lucide-react";
 import { useApp, type ThemeMode } from "@/components/providers/AppProvider";
 import {
-  CHAT_ACCENT_PRESETS,
-  DEFAULT_CHAT_APPEARANCE,
-  getChatFontCssFamily,
-  type ChatAppearanceSettings,
-  type ChatContentWidth,
-  type ChatFontFamily,
+  CHAT_ACCENT_PRESETS, DEFAULT_CHAT_APPEARANCE, getChatFontCssFamily,
+  type ChatAppearanceSettings, type ChatContentWidth, type ChatFontFamily,
   type ChatMessageStyle,
 } from "../../chat-settings-types";
 import type { AppSettingsValues } from "../../types";
 import { ChatAppearancePreviewCard } from "./ChatAppearancePreviewCard";
+import { MiniSwitch } from "./AppearanceSwitch";
 
 export interface ChatAppearanceSettingsSectionProps {
   appSettings: AppSettingsValues;
@@ -45,51 +33,6 @@ const THEME_OPTIONS: Array<{
   { mode: "sepia", labelVi: "Giấy ấm", labelEn: "Sepia", bg: "#f5eedf", border: "#dfd2ba" },
   { mode: "dark", labelVi: "Tối", labelEn: "Dark", bg: "#141413", border: "#2e2d29" },
 ];
-
-function MiniSwitch({
-  icon,
-  label,
-  checked,
-  onToggle,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-      style={{
-        backgroundColor: "var(--bg-primary)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <span className="inline-flex items-center gap-2 min-w-0">
-        <span
-          className="shrink-0"
-          style={{ color: checked ? "var(--accent)" : "var(--text-muted)" }}
-        >
-          {icon}
-        </span>
-        <span className="truncate">{label}</span>
-      </span>
-      <span
-        className="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors"
-        style={{
-          backgroundColor: checked ? "var(--accent)" : "var(--border-strong)",
-        }}
-      >
-        <span
-          className="inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform"
-          style={{ transform: checked ? "translateX(14px)" : "translateX(2px)" }}
-        />
-      </span>
-    </button>
-  );
-}
 
 export function ChatAppearanceSettingsSection({
   appSettings,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 interface AnchoredMenuProps {
@@ -30,8 +30,12 @@ const VIEWPORT_MARGIN = 8;
  * bounds (horizontally and vertically), flips above the anchor if needed,
  * and closes on outside click or Escape.
  */
-export function AnchoredMenu({
-  open,
+export function AnchoredMenu(props: AnchoredMenuProps) {
+  if (!props.open || typeof document === "undefined") return null;
+  return <OpenMenu {...props} />;
+}
+
+function OpenMenu({
   anchorRef,
   onClose,
   align = "right",
@@ -44,7 +48,6 @@ export function AnchoredMenu({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const [mounted, setMounted] = useState(false);
   const [coords, setCoords] = useState<MenuCoords>({
     top: 0,
     left: 0,
@@ -53,16 +56,7 @@ export function AnchoredMenu({
     ready: false,
   });
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   useLayoutEffect(() => {
-    if (!open) {
-      setCoords((prev) => (prev.ready ? { ...prev, ready: false } : prev));
-      return;
-    }
-
     const updatePosition = () => {
       const anchor = anchorRef.current;
       if (!anchor) return;
@@ -96,17 +90,25 @@ export function AnchoredMenu({
         left = VIEWPORT_MARGIN;
       }
 
-      setCoords({
-        top,
-        left,
-        maxHeight: availableHeight,
-        width: resolvedWidth,
-        ready: true,
+      setCoords((prev) => {
+        if (prev.ready && prev.top === top && prev.left === left &&
+            prev.maxHeight === availableHeight && prev.width === resolvedWidth) return prev;
+        return { top, left, maxHeight: availableHeight, width: resolvedWidth, ready: true };
       });
     };
 
     updatePosition();
-    const rafId = requestAnimationFrame(updatePosition);
+    let frame: number | undefined;
+    const schedulePosition = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        updatePosition();
+      });
+    };
+    const observer = new ResizeObserver(schedulePosition);
+    if (menuRef.current) observer.observe(menuRef.current);
+    if (anchorRef.current) observer.observe(anchorRef.current);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -124,28 +126,27 @@ export function AnchoredMenu({
     };
 
     const handleScroll = (e: Event) => {
-      const target = e.target as Node | null;
-      if (target && menuRef.current?.contains(target)) return;
-      updatePosition();
+      const target = e.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      schedulePosition();
     };
 
-    window.addEventListener("resize", updatePosition);
+    window.addEventListener("resize", schedulePosition);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("keydown", handleKeyDown);
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("touchstart", handlePointerDown);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", updatePosition);
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("touchstart", handlePointerDown);
     };
-  }, [open, anchorRef, align, width, offset]);
-
-  if (!open || !mounted) return null;
+  }, [anchorRef, align, width, offset]);
 
   return createPortal(
     <div

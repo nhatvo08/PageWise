@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { generateText } from "ai";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
@@ -6,39 +6,20 @@ import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import {
-  createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
+  createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
-import {
-  formatTocOutline,
-  getChunksForUnit,
-  hybridRetrieve,
-  truncateByBudget,
-  type RetrievedChunk,
-} from "@/lib/ai/retrieval";
-import {
-  generateStructuredJson,
-  repairMermaidWithAi,
-  sanitizeMermaidDiagram,
-} from "@/lib/ai/structured";
-import {
-  buildLearnerProfilePrompt,
-  getLearnerProfile,
-} from "@/lib/ai/learner-profile";
+import { getChunksForUnit, hybridRetrieve, truncateByBudget } from "@/lib/ai/retrieval";
+import { generateStructuredJson, repairMermaidWithAi, sanitizeMermaidDiagram } from "@/lib/ai/structured";
+import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import { ApiError } from "@/shared/api/route-handler";
-import { feynmanSchema, noteCardsSchema, type NoteAiInput } from "./schemas";
+import { noteCardsSchema, type NoteAiInput } from "./schemas";
 import {
-  buildDraftFromUnitPrompt,
-  buildExpandMermaidNodePrompt,
-  buildFeynmanCheckPrompt,
-  buildGenerateNoteFlashcardsPrompt,
-  buildRefineOrSummarizePrompt,
-  buildSelectionAiPrompt,
-  buildSimplifyMermaidPrompt,
-  buildSynthesizeHighlightsPrompt,
+  buildDraftFromUnitPrompt, buildExpandMermaidNodePrompt, buildGenerateNoteFlashcardsPrompt,
+  buildRefineOrSummarizePrompt, buildSelectionAiPrompt, buildSimplifyMermaidPrompt,
 } from "./prompts";
+import { synthesizeHighlights } from "./synthesizeHighlights";
+import { checkFeynman } from "./checkFeynman";
 
 export async function runNoteAiAction(
   parsed: NoteAiInput,
@@ -239,94 +220,7 @@ export async function runNoteAiAction(
   }
 
   if (parsed.action === "synthesize_highlights" && doc) {
-    const conditions = [eq(schema.highlights.documentId, doc.id)];
-    if (parsed.unitIndex !== null && parsed.unitIndex !== undefined) {
-      conditions.push(eq(schema.highlights.unitIndex, parsed.unitIndex));
-    }
-    if (parsed.highlightColor && parsed.highlightColor !== "all") {
-      conditions.push(eq(schema.highlights.color, parsed.highlightColor));
-    }
-    if (parsed.highlightIds && parsed.highlightIds.length > 0) {
-      conditions.push(inArray(schema.highlights.id, parsed.highlightIds));
-    }
-
-    const targets = db
-      .select()
-      .from(schema.highlights)
-      .where(and(...conditions))
-      .orderBy(asc(schema.highlights.unitIndex), asc(schema.highlights.createdAt))
-      .all()
-      .slice(0, 60);
-
-    if (targets.length === 0) {
-      throw new ApiError(
-        400,
-        parsed.locale === "vi"
-          ? "Chưa có đoạn highlight nào khớp bộ lọc để AI tổng hợp."
-          : "No highlights match the current filter to synthesize."
-      );
-    }
-
-    const highlightsBlock = truncateByBudget(
-      targets
-        .map(
-          (h, idx) =>
-            `${idx + 1}. [${h.unitLabel || `Unit ${h.unitIndex}`} | unitIndex=${h.unitIndex} | color=${h.color}]\n"${h.selectedText.slice(0, 600)}"${h.note.trim() ? `\n  Learner note: ${h.note.trim().slice(0, 350)}` : ""}`
-        )
-        .join("\n\n"),
-      14_000
-    );
-
-    const scopeLabel =
-      parsed.unitIndex !== null && parsed.unitIndex !== undefined
-        ? parsed.unitLabel ||
-          (parsed.locale === "vi"
-            ? `Mục ${parsed.unitIndex}`
-            : `Section ${parsed.unitIndex}`)
-        : parsed.highlightColor && parsed.highlightColor !== "all"
-          ? parsed.locale === "vi"
-            ? `Highlight màu ${parsed.highlightColor}`
-            : `${parsed.highlightColor} highlights`
-          : parsed.locale === "vi"
-            ? `Toàn tài liệu (${targets.length} highlight)`
-            : `Whole document (${targets.length} highlights)`;
-
-    const tocOutline = formatTocOutline(doc.tocJson, 28, parsed.locale);
-    const prompt = buildSynthesizeHighlightsPrompt({
-      locale: parsed.locale,
-      docTitle: doc.title,
-      scopeLabel,
-      profilePrompt,
-      tocOutline,
-      highlightsBlock,
-    });
-
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2600),
-      abortSignal: combineAbortSignals(abortSignal, 60_000),
-    });
-
-    const defaultTitle =
-      parsed.locale === "vi"
-        ? `Tổng hợp AI (${targets.length} highlight) — ${
-            parsed.unitIndex ? parsed.unitLabel || `Mục ${parsed.unitIndex}` : doc.title
-          }`.slice(0, 140)
-        : `AI Synthesis (${targets.length} highlights) — ${
-            parsed.unitIndex ? parsed.unitLabel || `Section ${parsed.unitIndex}` : doc.title
-          }`.slice(0, 140);
-
-    return {
-      status: 200,
-      body: {
-        action: "synthesize_highlights",
-        title: defaultTitle,
-        markdown: result.text.trim(),
-        count: targets.length,
-      },
-    };
+    return await synthesizeHighlights({ doc, parsed, db, profilePrompt, model, providerCfg, abortSignal });
   }
 
   if (parsed.action === "draft_from_unit" && doc) {
@@ -415,127 +309,10 @@ export async function runNoteAiAction(
   }
 
   if (parsed.action === "feynman_check") {
-    let contextBlock = "";
-    let firstUnitIndex: number | null = null;
-    let firstUnitLabel = "";
-
-    if (doc) {
-      const chunkMap = new Map<number, RetrievedChunk>();
-      if (parsed.unitIndex) {
-        for (const c of getChunksForUnit(doc.id, parsed.unitIndex).slice(0, 4)) {
-          chunkMap.set(c.id, c);
-        }
-      }
-      const queryText = `${parsed.title} ${parsed.content.slice(0, 400)}`.trim();
-      const retrieved = await hybridRetrieve(doc.id, queryText, 5, {
-        expandNeighbors: true,
-        maxWithNeighbors: 7,
-      });
-      for (const c of retrieved) {
-        if (!chunkMap.has(c.id)) {
-          chunkMap.set(c.id, c);
-        }
-      }
-      const contextChunks = Array.from(chunkMap.values()).slice(0, 7);
-      firstUnitIndex = contextChunks[0]?.unitIndex ?? null;
-      firstUnitLabel = contextChunks[0]?.unitLabel ?? "";
-      contextBlock = contextChunks
-        .map(
-          (c) =>
-            `--- [${c.unitLabel}] (unitIndex=${c.unitIndex}${c.heading ? `, heading="${c.heading}"` : ""}) ---\n${c.content}`
-        )
-        .join("\n\n")
-        .slice(0, 11000);
-    } else if (parsed.noteId) {
-      // Gather linked [[wikilink]] notes as reference context for standalone Vault notes
-      const outgoing = db
-        .select({ targetNoteId: schema.noteLinks.targetNoteId })
-        .from(schema.noteLinks)
-        .where(eq(schema.noteLinks.sourceNoteId, parsed.noteId))
-        .all();
-      const linkedIds = Array.from(
-        new Set(
-          outgoing
-            .map((l) => l.targetNoteId)
-            .filter((x): x is string => Boolean(x) && x !== parsed.noteId)
-        )
-      ).slice(0, 5);
-      if (linkedIds.length > 0) {
-        const linkedNotes = db
-          .select({
-            title: schema.notes.title,
-            content: schema.notes.content,
-          })
-          .from(schema.notes)
-          .where(inArray(schema.notes.id, linkedIds))
-          .all();
-        contextBlock = linkedNotes
-          .map((n) => `--- [Linked Note: ${n.title || "Untitled"}] ---\n${n.content.slice(0, 2000)}`)
-          .join("\n\n")
-          .slice(0, 10000);
-      }
-    }
-
-    if (!contextBlock) {
-      contextBlock =
-        parsed.locale === "vi"
-          ? "(Ghi chú độc lập trong Vault — hãy đánh giá tính chính xác học thuật, logic mạch lạc, chỗ còn mơ hồ và gợi ý câu hỏi đào sâu dựa trên nội dung người học viết.)"
-          : "(Standalone Vault note — evaluate conceptual accuracy, logical clarity, vague areas, and probing follow-up questions based on the learner's explanation.)";
-    }
-
-    const prompt = buildFeynmanCheckPrompt({
-      locale: parsed.locale,
-      docTitle: docDisplayTitle,
-      profilePrompt,
-      contextBlock,
-      noteText,
+    return await checkFeynman({
+      doc, parsed, db, docDisplayTitle, profilePrompt, noteText, model, repairModel,
+      providerCfg, abortSignal,
     });
-
-    const { data: parsedEval } = await generateStructuredJson({
-      model,
-      repairModel,
-      prompt,
-      schema: feynmanSchema,
-      expectedType: "object",
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2048),
-      abortSignal,
-    });
-
-    const finalScore = Math.round(parsedEval.score);
-
-    if (doc) {
-      db.insert(schema.feynmanChecks)
-        .values({
-          id: createId("feyn"),
-          documentId: doc.id,
-          noteId: parsed.noteId || null,
-          unitIndex: parsed.unitIndex ?? firstUnitIndex ?? null,
-          unitLabel:
-            parsed.unitLabel ||
-            firstUnitLabel ||
-            (parsed.unitIndex
-              ? parsed.locale === "vi"
-                ? `Mục ${parsed.unitIndex}`
-                : `Section ${parsed.unitIndex}`
-              : ""),
-          score: finalScore,
-          verdict: parsedEval.verdict,
-          feedbackMarkdown: parsedEval.feedbackMarkdown.trim(),
-          createdAt: Date.now(),
-        })
-        .run();
-    }
-
-    return {
-      status: 200,
-      body: {
-        action: "feynman_check",
-        score: finalScore,
-        verdict: parsedEval.verdict,
-        markdown: parsedEval.feedbackMarkdown.trim(),
-      },
-    };
   }
 
   // action === "generate_flashcards"

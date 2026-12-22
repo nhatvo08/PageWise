@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { SessionEdits } from "../session-edits";
 import type { TextSelectionInfo } from "@/contracts";
 import type {
   ChatAttachmentItem,
@@ -17,8 +18,7 @@ export function useChatExtrasActions(args: {
   onCaptureCurrentPage?: () => Promise<string | null>;
   activeSessionIdRef: MutableRefObject<string>;
   runtimeOptionsRef: MutableRefObject<ChatRuntimeOptions>;
-  runtimePatchTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
-  customPromptTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
+  queueEdit: (sessionId: string, changes: SessionEdits) => void;
   uploadEpochRef: MutableRefObject<number>;
   uploadCountRef: MutableRefObject<number>;
   isStreamingRef: MutableRefObject<boolean>;
@@ -45,8 +45,7 @@ export function useChatExtrasActions(args: {
     onCaptureCurrentPage,
     activeSessionIdRef,
     runtimeOptionsRef,
-    runtimePatchTimerRef,
-    customPromptTimerRef,
+    queueEdit,
     uploadEpochRef,
     uploadCountRef,
     isStreamingRef,
@@ -99,20 +98,9 @@ export function useChatExtrasActions(args: {
       setSessions((list) =>
         list.map((s) => (s.id === sid ? { ...s, settings: next } : s))
       );
-      if (runtimePatchTimerRef.current) {
-        clearTimeout(runtimePatchTimerRef.current);
-      }
-      runtimePatchTimerRef.current = setTimeout(() => {
-        runtimePatchTimerRef.current = null;
-        if (activeSessionIdRef.current !== sid) return;
-        fetch("/api/ai/sessions", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sid, settings: next }),
-        }).catch(() => {});
-      }, 220);
+      queueEdit(sid, { settings: next });
     },
-    [activeSessionIdRef, runtimeOptionsRef, runtimePatchTimerRef, setRuntimeOptions, setSessions]
+    [activeSessionIdRef, runtimeOptionsRef, queueEdit, setRuntimeOptions, setSessions]
   );
 
   const handleUpdateCustomSystemPrompt = useCallback(
@@ -125,20 +113,9 @@ export function useChatExtrasActions(args: {
           s.id === sid ? { ...s, customSystemPrompt: value } : s
         )
       );
-      if (customPromptTimerRef.current) {
-        clearTimeout(customPromptTimerRef.current);
-      }
-      customPromptTimerRef.current = setTimeout(() => {
-        customPromptTimerRef.current = null;
-        if (activeSessionIdRef.current !== sid) return;
-        fetch("/api/ai/sessions", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId: sid, customSystemPrompt: value }),
-        }).catch(() => {});
-      }, 500);
+      queueEdit(sid, { customSystemPrompt: value });
     },
-    [activeSessionIdRef, customPromptTimerRef, setCustomSystemPrompt, setSessions]
+    [activeSessionIdRef, queueEdit, setCustomSystemPrompt, setSessions]
   );
 
   const handleUploadAttachments = useCallback(
@@ -154,6 +131,7 @@ export function useChatExtrasActions(args: {
       let uploadError: string | null = null;
       try {
         for (const file of files.slice(0, remainingSlots)) {
+          if (uploadEpoch !== uploadEpochRef.current) break;
           try {
             const fd = new FormData();
             fd.append("file", file);
@@ -248,31 +226,28 @@ export function useChatExtrasActions(args: {
         setPageSnapshotUnit(capturedUnit);
       }
     } finally {
-      setCapturingPage(false);
+      if (captureEpoch === uploadEpochRef.current) setCapturingPage(false);
     }
   }, [activeSessionIdRef, capturingPage, currentUnit, onCaptureCurrentPage, setCapturingPage, setPageSnapshot, setPageSnapshotUnit, uploadEpochRef]);
 
   const addPinnedContext = useCallback(
     (item: PinnedContextItem) => {
-      setPinnedContexts((prev) => {
-        if (prev.some((p) => p.id === item.id)) return prev;
-        const next = [...prev.slice(0, 9), item];
-        handleUpdateRuntimeOptions({ pinnedContexts: next });
-        return next;
-      });
+      const prev = runtimeOptionsRef.current.pinnedContexts ?? [];
+      if (prev.some((p) => p.id === item.id)) return;
+      const next = [...prev.slice(0, 9), item];
+      setPinnedContexts(next);
+      handleUpdateRuntimeOptions({ pinnedContexts: next });
     },
-    [handleUpdateRuntimeOptions, setPinnedContexts]
+    [handleUpdateRuntimeOptions, runtimeOptionsRef, setPinnedContexts]
   );
 
   const removePinnedContext = useCallback(
     (id: string) => {
-      setPinnedContexts((prev) => {
-        const next = prev.filter((p) => p.id !== id);
-        handleUpdateRuntimeOptions({ pinnedContexts: next });
-        return next;
-      });
+      const next = (runtimeOptionsRef.current.pinnedContexts ?? []).filter((p) => p.id !== id);
+      setPinnedContexts(next);
+      handleUpdateRuntimeOptions({ pinnedContexts: next });
     },
-    [handleUpdateRuntimeOptions, setPinnedContexts]
+    [handleUpdateRuntimeOptions, runtimeOptionsRef, setPinnedContexts]
   );
 
   const clearAllPinnedContexts = useCallback(() => {

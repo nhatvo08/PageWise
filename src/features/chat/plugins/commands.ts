@@ -2,6 +2,7 @@ import { createRegistry, type SlashCommandPlugin } from "@/core";
 import { renderPluginTemplate, type ChatPluginManifest } from "./manifest";
 
 export interface PluginCommand {
+  argsSchema?: import("@/features/chat-extensions").InputSchema;
   slug: string;
   name: string;
   description: string;
@@ -24,8 +25,10 @@ export function pluginCommands(manifest: ChatPluginManifest): PluginCommand[] {
 
 export function buildPluginCommands(commands: PluginCommand[]) {
   const registry = createRegistry<PluginSlashCommand>("workspace-plugin-commands");
-  for (const { slug, name, description, skill, promptTemplate } of commands) {
+  for (const { slug, name, description, skill, promptTemplate, argsSchema } of commands) {
+    if (registry.has("plugin:" + slug)) continue;
     const command = {
+      argsSchema,
       id: "plugin:" + slug,
       command: "/" + slug,
       labelVi: name,
@@ -33,6 +36,7 @@ export function buildPluginCommands(commands: PluginCommand[]) {
       descVi: description,
       descEn: description,
       buildPrompt: (input: string) => {
+        if (argsSchema) return ("/" + slug + " " + input).trim();
         const prompt = promptTemplate ? renderPluginTemplate(promptTemplate, input) : input;
         return skill ? `[Skill: /${skill}] ${prompt}`.trim() : prompt;
       },

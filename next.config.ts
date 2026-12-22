@@ -23,6 +23,15 @@ export default function nextConfig(phase: string): NextConfig {
       "sanitize-html",
     ],
     experimental: {
+      // Keep public feature imports while loading only the exports each route uses.
+      optimizePackageImports: [
+        "@/features/settings",
+        "@/features/standalone-chat",
+        "@/features/chat",
+        "@/features/notes",
+        "@/features/artifacts",
+        "@/features/flashcards",
+      ],
       cpus: process.env.PAGEWISE_BUILD_CPUS === "1" ? 1 : 4,
       serverActions: {
         bodySizeLimit: MAX_REQUEST_BODY_LIMIT,

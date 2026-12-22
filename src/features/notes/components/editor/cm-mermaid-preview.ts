@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ThemeMode } from "@/components/providers/AppProvider";
 import { MermaidBlock } from "@/components/viewer/MermaidBlock";
 import type { NoteCanvasItem } from "@/contracts";
+import { getFencedCodeLines, reuseFenceLines } from "./cm-markdown-utils";
 import type { Locale } from "@/lib/i18n/translations";
 
 export interface MermaidFenceBlock {
@@ -37,7 +38,7 @@ export function findMermaidFenceBlocks(
   let isMermaid = false;
   let codeLines: string[] = [];
 
-  for (let lineNum = 1; lineNum <= doc.lines; lineNum++) {
+  for (const lineNum of getFencedCodeLines(doc)) {
     const line = doc.line(lineNum);
     const text = line.text;
 
@@ -280,9 +281,14 @@ export function createMermaidLivePreviewExtension(
       return { blocks, decorations: buildDecorations(state, blocks) };
     },
     update(prev, tr) {
-      const blocks = tr.docChanged
-        ? findMermaidFenceBlocks(tr.state.doc)
-        : prev.blocks;
+      let blocks = prev.blocks;
+      if (tr.docChanged) {
+        blocks = reuseFenceLines(tr.startState.doc, tr.newDoc, tr.changes)
+          ? prev.blocks.map((block) => ({
+              ...block, from: tr.changes.mapPos(block.from), to: tr.changes.mapPos(block.to),
+            }))
+          : findMermaidFenceBlocks(tr.newDoc);
+      }
       const forced = tr.effects.some((e) => e.is(refreshEffect));
       if (tr.docChanged || tr.selection !== undefined || forced) {
         return {

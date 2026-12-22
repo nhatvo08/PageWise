@@ -8,6 +8,7 @@ import { ChatAppearanceSettingsSection } from "./chat/ChatAppearanceSettingsSect
 import { ChatGeneralSettingsSection } from "./chat/ChatGeneralSettingsSection";
 import { ChatRulesSettingsSection } from "./chat/ChatRulesSettingsSection";
 import { ChatPluginsPanel } from "@/features/chat";
+import { ExtensionStudio } from "@/features/chat-extensions";
 import { ChatToolsSettingsSection } from "./chat/ChatToolsSettingsSection";
 import { ChatWorkflowsSettingsSection } from "./chat/ChatWorkflowsSettingsSection";
 
@@ -110,7 +111,7 @@ export function ChatSettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWo
             }
           />
           <McpServersSection locale={locale} />
-          <ChatPluginsPanel locale={locale} />
+          <ExtensionStudio locale={locale}><ChatPluginsPanel locale={locale} /></ExtensionStudio>
         </ChatSectionShell>
       )}
 

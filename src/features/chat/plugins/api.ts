@@ -9,8 +9,9 @@ export function fetchChatPlugins() {
   return apiFetch<{ plugins: InstalledChatPlugin[] }>(endpoint);
 }
 
-export function fetchPluginCommands(surface: PluginSurface, signal: AbortSignal) {
-  return apiFetch<{ commands: PluginCommand[] }>(endpoint + "?surface=" + surface, { signal });
+export function fetchPluginCommands(surface: PluginSurface, signal: AbortSignal, projectId?: string | null, assistantId?: string | null) {
+  const query = new URLSearchParams({ surface, projectId: projectId ?? "", assistantId: assistantId ?? "" });
+  return apiFetch<{ commands: PluginCommand[] }>(endpoint + "?" + query, { signal });
 }
 
 export async function saveChatPlugin(manifest: ChatPluginManifest, editingId?: string) {

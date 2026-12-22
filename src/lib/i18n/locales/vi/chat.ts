@@ -41,6 +41,8 @@ export const viChat = {
   chatApprovalPending: "Đang chờ phê duyệt",
   chatTimeline: "Hoạt động",
   chatEmptyReply: "AI không trả về nội dung. Hãy thử lại hoặc kiểm tra cấu hình mô hình.",
+  chatLoadFailed: "Không tải được cuộc trò chuyện.",
+  chatSessionSaveFailed: "Không lưu được cài đặt cuộc trò chuyện. Hãy kiểm tra kết nối và thử lại.",
   chatInterrupted: "Kết nối bị gián đoạn. Hãy mở lại cuộc trò chuyện để kiểm tra phần trả lời đã lưu.",
   chatLoadingHistory: "Đang tải cuộc trò chuyện…",
   chatStopFailed: "Không thể dừng phản hồi. Hãy kiểm tra lại cuộc trò chuyện.",

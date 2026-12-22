@@ -129,7 +129,7 @@ export function CanvasMermaidModal({
 
   return (
     <div
-      className="fixed inset-0 z-[var(--z-modal,80)] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[var(--z-modal,80)] flex items-center justify-center bg-black/45 p-4"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

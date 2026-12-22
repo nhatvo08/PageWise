@@ -5,7 +5,7 @@ import { fetchPluginCommands, pluginsChanged } from "../plugins/api";
 import { buildPluginCommands, type PluginSlashCommand } from "../plugins/commands";
 import type { PluginSurface } from "../plugins/manifest";
 
-export function usePluginCommands(surface: PluginSurface) {
+export function usePluginCommands(surface: PluginSurface, projectId?: string | null, assistantId?: string | null) {
   const [commands, setCommands] = useState<PluginSlashCommand[]>([]);
   useEffect(() => {
     let controller: AbortController;
@@ -13,7 +13,7 @@ export function usePluginCommands(surface: PluginSurface) {
       controller?.abort();
       controller = new AbortController();
       const signal = controller.signal;
-      void fetchPluginCommands(surface, signal).then(({ commands }) => {
+      void fetchPluginCommands(surface, signal, projectId, assistantId).then(({ commands }) => {
         if (!signal.aborted) setCommands(buildPluginCommands(commands));
       }).catch(() => {
         if (!signal.aborted) setCommands([]);
@@ -27,6 +27,6 @@ export function usePluginCommands(surface: PluginSurface) {
       window.removeEventListener(pluginsChanged, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [surface]);
+  }, [surface, projectId, assistantId]);
   return commands;
 }

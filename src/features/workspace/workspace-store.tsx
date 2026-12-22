@@ -1,21 +1,11 @@
 "use client";
 
-import { usePreferences } from "@/features/settings";
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-  useMemo,
+import {
+  createContext, useContext, useState, useEffect, useCallback, useRef, useMemo,
 } from "react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
 import { useStudyTime } from "@/shared/useStudyTime";
-import {
-  loadReaderPreferences,
-  saveReaderPreferences,
-} from "@/shared/reader-prefs";
+import { loadReaderPreferences, saveReaderPreferences } from "@/shared/reader-prefs";
 import { useApp } from "@/components/providers/AppProvider";
 import { buildDocumentUnits, getUnitOption } from "@/lib/learning/units";
 import type { PendingChatTrigger } from "@/features/chat";
@@ -27,12 +17,10 @@ import type { DocumentDetail, NavigationRequest, StudioTab } from "@/contracts";
 import { useWorkspaceAnnotations } from "./hooks/useWorkspaceAnnotations";
 import { useWorkspaceStudyActions } from "./hooks/useWorkspaceStudyActions";
 import type {
-  QuickCardInstance,
-  WorkspaceContextValue,
-  WorkspaceLayoutContextValue,
-  WorkspaceProviderProps,
-  WorkspaceReadingContextValue,
+  QuickCardInstance, WorkspaceContextValue, WorkspaceLayoutContextValue,
+  WorkspaceProviderProps, WorkspaceReadingContextValue,
 } from "./workspace-types";
+import { useStudyProgress } from "./useStudyProgress";
 
 export type {
   QuickCardInstance,
@@ -249,51 +237,7 @@ export function WorkspaceProvider({
 
   useStudyTime(doc.id);
 
-  const { readerAutoSaveScroll } = usePreferences().knowledgeWorkspaceSettings;
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingUnitPersistRef = useRef<number | null>(null);
-
-  const persistCurrentUnit = useCallback(
-    (unitIndex: number) => {
-      pendingUnitPersistRef.current = null;
-      fetch(`/api/documents/${doc.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentUnit: unitIndex }),
-        keepalive: true,
-      }).catch(() => {});
-    },
-    [doc.id]
-  );
-
-  useEffect(() => {
-    return () => {
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
-      if (pendingUnitPersistRef.current !== null) {
-        persistCurrentUnit(pendingUnitPersistRef.current);
-      }
-    };
-  }, [persistCurrentUnit]);
-
-  const handleUnitChange = useCallback(
-    (unitIndex: number) => {
-      setCurrentUnit((prev) => {
-        if (prev === unitIndex) return prev;
-        if (!readerAutoSaveScroll) return unitIndex;
-        if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
-        pendingUnitPersistRef.current = unitIndex;
-        progressTimerRef.current = setTimeout(() => {
-          persistCurrentUnit(unitIndex);
-        }, 900);
-        return unitIndex;
-      });
-    },
-    [persistCurrentUnit, readerAutoSaveScroll]
-  );
-
+  const { handleUnitChange } = useStudyProgress({ doc, setCurrentUnit });
   const handleTocChange = useCallback((nextToc: TocItem[]) => {
     setDoc((prev) => ({ ...prev, toc: nextToc }));
   }, []);

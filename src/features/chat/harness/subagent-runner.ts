@@ -26,6 +26,8 @@ export function filterSafeSubAgentTools(tools: ToolSet): ToolSet {
   const safe: ToolSet = {};
   for (const [name, def] of Object.entries(tools)) {
     if (name === "delegate_subagent" || name === "read_tool_output") continue;
+    // Dynamic extensions and MCP connections need the parent turn's hooks and permission checks.
+    if (name.startsWith("custom_") || name.startsWith("mcp_") || name === "test_custom_tool_draft") continue;
     if (resolveToolRiskLevel(name) === "safe") {
       safe[name] = def;
     }

@@ -1,35 +1,20 @@
-"use client";
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  CanvasShapeType,
-  JsonCanvasData,
-  JsonCanvasNode,
-  NoteCanvasItem,
-} from "@/contracts";
-import {
-  CANVAS_MAX_ZOOM,
-  CANVAS_MIN_ZOOM,
-  computeNodesBounds,
-  type CanvasCamera,
-} from "./canvas-geometry";
+import type { CanvasShapeType, JsonCanvasData, NoteCanvasItem } from "@/contracts";
+import { type CanvasCamera } from "./canvas-geometry";
 import { pushBoundedHistory, type HistoryEntry } from "./canvas-history";
 import { DEFAULT_LAYER_ID, getCanvasLayers } from "./canvas-layers";
 import { getActivePageView, updateActivePageData } from "./canvas-pages";
 import { getCollapsedHiddenNodeIds } from "./engine/container";
 import { isHiddenByTags } from "./engine/tags";
 import {
-  loadCanvasPreferences,
-  loadSavedCamera,
-  saveCameraForCanvas,
-  saveCanvasPreferences,
-  type CanvasPreferences,
-  type CanvasToolMode,
+  loadCanvasPreferences, loadSavedCamera, saveCameraForCanvas, saveCanvasPreferences,
+  type CanvasPreferences, type CanvasToolMode,
 } from "./canvas-prefs";
 import { useCanvasActions } from "./useCanvasActions";
 import { useCanvasNodeCreators } from "./useCanvasNodeCreators";
 import { useCanvasPagesAndLayers } from "./useCanvasPagesAndLayers";
 import { useCanvasPersistence } from "./useCanvasPersistence";
+import { useCanvasZoom } from "./useCanvasZoom";
 
 interface UseCanvasControllerOptions {
   canvas: NoteCanvasItem;
@@ -221,93 +206,9 @@ export function useCanvasController({
     triggerSave();
   }, [pruneSelectionForData, syncHistoryMeta, triggerSave]);
 
-  const zoomAroundScreenPoint = useCallback(
-    (nextZoom: number, screenX: number, screenY: number) => {
-      const clamped = Math.max(
-        CANVAS_MIN_ZOOM,
-        Math.min(CANVAS_MAX_ZOOM, nextZoom)
-      );
-      setCam((prev) => {
-        const worldX = (screenX - prev.x) / prev.zoom;
-        const worldY = (screenY - prev.y) / prev.zoom;
-        return {
-          x: screenX - worldX * clamped,
-          y: screenY - worldY * clamped,
-          zoom: clamped,
-        };
-      });
-    },
-    []
-  );
-
-  const zoomByStep = useCallback(
-    (factor: number) => {
-      zoomAroundScreenPoint(
-        camRef.current.zoom * factor,
-        boardSize.width / 2,
-        boardSize.height / 2
-      );
-    },
-    [boardSize.height, boardSize.width, zoomAroundScreenPoint]
-  );
-
-  const resetZoom100 = useCallback(() => {
-    zoomAroundScreenPoint(1, boardSize.width / 2, boardSize.height / 2);
-  }, [boardSize.height, boardSize.width, zoomAroundScreenPoint]);
-
-  const fitView = useCallback(
-    (targetNodes?: JsonCanvasNode[]) => {
-      const list =
-        targetNodes && targetNodes.length > 0
-          ? targetNodes
-          : latestRef.current.data.nodes;
-      const bounds = computeNodesBounds(list);
-      if (!bounds) {
-        setCam({ x: 80, y: 80, zoom: 1 });
-        return;
-      }
-      const pad = 72;
-      const zoom = Math.max(
-        CANVAS_MIN_ZOOM,
-        Math.min(
-          1.25,
-          Math.min(
-            (boardSize.width - pad * 2) / Math.max(1, bounds.width),
-            (boardSize.height - pad * 2) / Math.max(1, bounds.height)
-          )
-        )
-      );
-      setCam({
-        x: boardSize.width / 2 - (bounds.x + bounds.width / 2) * zoom,
-        y: boardSize.height / 2 - (bounds.y + bounds.height / 2) * zoom,
-        zoom,
-      });
-    },
-    [boardSize.height, boardSize.width]
-  );
-
-  const panToWorld = useCallback(
-    (wx: number, wy: number, targetZoom?: number) => {
-      setCam((prev) => {
-        const z = targetZoom ?? prev.zoom;
-        return {
-          x: boardSize.width / 2 - wx * z,
-          y: boardSize.height / 2 - wy * z,
-          zoom: z,
-        };
-      });
-    },
-    [boardSize.height, boardSize.width]
-  );
-
-  const getViewportCenter = useCallback(() => {
-    const c = camRef.current;
-    return {
-      x: Math.round((boardSize.width / 2 - c.x) / c.zoom),
-      y: Math.round((boardSize.height / 2 - c.y) / c.zoom),
-    };
-  }, [boardSize.height, boardSize.width]);
-
+  const {
+    getViewportCenter, fitView, zoomAroundScreenPoint, zoomByStep, resetZoom100, panToWorld,
+  } = useCanvasZoom({ setCam, camRef, boardSize, latestRef });
   const pagesAndLayers = useCanvasPagesAndLayers({
     rawData,
     data,
