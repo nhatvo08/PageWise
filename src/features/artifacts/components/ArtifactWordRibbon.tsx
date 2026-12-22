@@ -5,18 +5,21 @@ import type { Editor } from "@tiptap/core";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Eraser, Highlighter, Italic, Link2, List,
   ListOrdered, Minus, Quote, Strikethrough, Table2, Underline } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
-import { wordColor, wordFonts, wordSizes } from "../word-source";
+import { OfficeGraphics } from "./OfficeGraphics";
+import { WordLayout } from "./WordLayout";
+import { type PageSetup, wordColor, wordFonts, wordSizes } from "../word-source";
 import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
 
-export function ArtifactWordRibbon({ editor, locale }: { editor: Editor; locale: Locale }) {
+export function ArtifactWordRibbon({ editor, locale, page, update, budget }: { budget:number; editor: Editor; locale: Locale; page: PageSetup; update:(patch:Partial<PageSetup>)=>void }) {
   const t = translations[locale];
+  const [layout,setLayout]=useState(false);
   const [link, setLink] = useState<string | null>(null);
   const text = editor.getAttributes("textStyle");
   const heading = editor.getAttributes("heading").level ?? 0;
   const focus = () => editor.chain().focus();
   const validLink = !link || /^(?:https?:\/\/|mailto:)/i.test(link);
   const table = editor.isActive("table");
-  return <div className="max-h-[36%] shrink-0 overflow-auto" onMouseDown={e => {
+  return <div className="max-h-[44%] shrink-0 overflow-auto" onMouseDown={e => {
     if ((e.target as Element).closest("button")) e.preventDefault();
   }}>
     <ToolRow>
@@ -43,6 +46,8 @@ export function ArtifactWordRibbon({ editor, locale }: { editor: Editor; locale:
         value={wordColor(text.color ?? "") || "#202a3b"} onChange={e => focus().setColor(e.target.value).run()}/>
       <Tool title={t.officeHighlight} aria-pressed={editor.isActive("highlight")}
         onClick={() => focus().toggleHighlight({ color: "#fde68a" }).run()}><Highlighter/></Tool>
+      <Tool title={t.officeSuper} aria-pressed={editor.isActive("sup")} onClick={()=>focus().toggleMark("sup").run()}>x²</Tool>
+      <Tool title={t.officeSub} aria-pressed={editor.isActive("sub")} onClick={()=>focus().toggleMark("sub").run()}>x₂</Tool>
       <Tool title={t.officeClear} onClick={() => focus().unsetAllMarks().clearNodes().run()}><Eraser/></Tool>
     </ToolRow>
     <ToolRow>
@@ -58,7 +63,17 @@ export function ArtifactWordRibbon({ editor, locale }: { editor: Editor; locale:
         onClick={() => setLink(link === null ? editor.getAttributes("link").href ?? "https://" : null)}><Link2/></Tool>
       <Tool title={t.studioTable} disabled={table}
         onClick={() => focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2/>{t.studioTable}</Tool>
+      <OfficeGraphics locale={locale} budget={budget} current={editor.getAttributes("officeGraphic").box}
+        insert={box=>{
+          const node={type:"officeGraphic",attrs:{box}};
+          if (editor.isActive("officeGraphic")) focus().insertContentAt(editor.state.selection.to,node).run();
+          else focus().insertContent(node).run();
+        }}
+        change={box=>focus().updateAttributes("officeGraphic",{box}).run()}
+        remove={()=>focus().deleteSelection().run()}/>
+      <Tool title={t.officePageSetup} aria-pressed={layout} onClick={()=>setLayout(!layout)}>{t.officePageSetup}</Tool>
     </ToolRow>
+    {layout && <WordLayout editor={editor} locale={locale} page={page} update={update}/>}
     {link !== null && <ToolRow>
       <input className={fieldStyle+" flex-1"} type="url" value={link} aria-label={t.studioLink} onChange={e => setLink(e.target.value)}/>
       <Tool title={t.officeApply} disabled={!validLink} onClick={() => {
@@ -71,10 +86,17 @@ export function ArtifactWordRibbon({ editor, locale }: { editor: Editor; locale:
       }}>{t.officeApply}</Tool>
     </ToolRow>}
     {table && <ToolRow>
+      <label>{t.officeCellShade} <input type="color" className="size-5" aria-label={t.officeCellShade}
+        value={editor.getAttributes("tableCell").shade || editor.getAttributes("tableHeader").shade || "#e7effb"}
+        onChange={e=>focus().setCellAttribute("shade",e.target.value).run()}/></label>
+      <Tool title={t.officeNoFill} onClick={()=>focus().setCellAttribute("shade",null).run()}>{t.officeNoFill}</Tool>
       <Tool title={t.studioAddRow} onClick={() => focus().addRowAfter().run()}>+ {t.studioRow}</Tool>
       <Tool title={t.officeAddColumn} onClick={() => focus().addColumnAfter().run()}>+ {t.studioCol}</Tool>
       <Tool title={t.studioRemoveRow} onClick={() => focus().deleteRow().run()}>− {t.studioRow}</Tool>
       <Tool title={t.officeDeleteColumn} onClick={() => focus().deleteColumn().run()}>− {t.studioCol}</Tool>
+      <Tool title={t.officeMerge} disabled={!editor.can().mergeCells()} onClick={()=>focus().mergeCells().run()}>{t.officeMerge}</Tool>
+      <Tool title={t.officeSplit} disabled={!editor.can().splitCell()} onClick={()=>focus().splitCell().run()}>{t.officeSplit}</Tool>
+      <Tool title={t.officeHeaderRow} aria-pressed={editor.isActive("tableHeader")} onClick={()=>focus().toggleHeaderRow().run()}>{t.officeHeaderRow}</Tool>
       <Tool title={t.officeDeleteTable} onClick={() => focus().deleteTable().run()}>{t.officeDeleteTable}</Tool>
     </ToolRow>}
   </div>;

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
+import { readSlideRelationships, toArray } from "@/lib/adapters/pptx-structure";
 import { readWord } from "./word-import";
 import { readSlideScene, renderSlides } from "./slide-codec";
 import { exportWord } from "./word-export";
@@ -83,7 +84,7 @@ function collectXmlStrings(node: unknown, out: string[]): void {
 export async function parsePptxBufferToDeck(buffer: Buffer) {
   const zip = await JSZip.loadAsync(buffer);
   const parser = new XMLParser({ ignoreAttributes: false, trimValues: true, parseTagValue: false });
-  const slidePaths = Object.keys(zip.files)
+  const fallback = Object.keys(zip.files)
     .filter((p) => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
     .sort((a, b) => {
       const na = Number(/slide(\d+)\.xml/i.exec(a)?.[1] ?? 0);
@@ -91,6 +92,17 @@ export async function parsePptxBufferToDeck(buffer: Buffer) {
       return na - nb;
     });
 
+  const presentationPath="ppt/presentation.xml";
+  const main=await zip.file(presentationPath)?.async("text");
+  const presentation=main ? parser.parse(main)?.["p:presentation"] : null;
+  const size=presentation?.["p:sldSz"];
+  const dimensions={width:Number(size?.["@_cx"]) || 12192000,height:Number(size?.["@_cy"]) || 6858000};
+  const links=await readSlideRelationships(zip,presentationPath,parser);
+  const ordered=toArray(presentation?.["p:sldIdLst"]?.["p:sldId"]).flatMap(id=>{
+    const link=links.find(l=>l.id===id?.["@_r:id"] && l.type==="slide");
+    return link && zip.file(link.target) ? [link.target] : [];
+  });
+  const slidePaths=ordered.length ? ordered : fallback;
   const slides: SlideItemData[] = [];
   let theme: SlideThemeId = "corporate";
   for (let i = 0; i < slidePaths.length; i++) {
@@ -101,7 +113,9 @@ export async function parsePptxBufferToDeck(buffer: Buffer) {
 
     const title = texts[0] || `Slide ${i + 1}`;
     const rest = texts.slice(1);
-    const notesPath = `ppt/notesSlides/notesSlide${i + 1}.xml`;
+    const relationships=await readSlideRelationships(zip,slidePaths[i],parser);
+    const number=/slide(\d+)\.xml$/i.exec(slidePaths[i])?.[1] ?? i+1;
+    const notesPath = relationships.find(r=>r.type==="notesslide")?.target ?? "ppt/notesSlides/notesSlide"+number+".xml";
     let notes: string | undefined;
     if (zip.files[notesPath]) {
       const notesXml = await zip.files[notesPath].async("string");
@@ -110,13 +124,18 @@ export async function parsePptxBufferToDeck(buffer: Buffer) {
       if (notesTexts.length > 0) notes = notesTexts.join("\n");
     }
 
-    const custom = readSlideScene(xml,notes);
+    const custom = await readSlideScene(xml,notes,dimensions,zip,slidePaths[i]);
     if (custom) {
       theme = custom.theme;
       slides.push(custom.slide);
       continue;
     }
+    const settings=parsed?.["p:sld"];
+    const effect=settings?.["p:transition"];
     slides.push({
+      hidden:["0","false"].includes(settings?.["@_show"]) || undefined,
+      transition:effect?.["p:fade"]!==undefined ? "fade" : effect?.["p:push"]!==undefined ? "push"
+        : effect?.["p:wipe"]!==undefined ? "wipe" : undefined,
       title,
       bullets: rest.length > 0 ? rest : undefined,
       notes,

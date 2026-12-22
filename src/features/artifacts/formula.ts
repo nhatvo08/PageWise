@@ -1,4 +1,4 @@
-import type { SpreadsheetCellValue } from "./structured-types";
+import type { SpreadsheetCellValue, SpreadsheetSheetData } from "./structured-types";
 
 export function colIndexToLetter(index: number): string {
   let n = index + 1;
@@ -29,232 +29,216 @@ export function parseCellRef(ref: string): { row: number; col: number } | null {
   return { row, col };
 }
 
-function getRangeNumbers(
-  rows: SpreadsheetCellValue[][],
-  rangeExpr: string,
-  visited: Set<string>
-): number[] {
-  const parts = rangeExpr.split(":").map((s) => s.trim());
-  if (parts.length === 1) {
-    const ref = parseCellRef(parts[0]);
-    if (ref) {
-      const val = evaluateCellNumber(rows, ref.row, ref.col, visited);
-      return Number.isFinite(val) ? [val] : [];
-    }
-    const num = Number(parts[0]);
-    return Number.isFinite(num) ? [num] : [];
+type Rows = SpreadsheetCellValue[][];
+type Value = SpreadsheetCellValue;
+type Rect = { rows: number; cols: number; get: (r: number, c: number) => Value };
+type Expr = () => Value | Rect;
+const fail = (error = "#ERR!"): never => { throw new Error(error); };
+const isRect = (v: Value | Rect): v is Rect => v !== null && typeof v === "object";
+function scalar(v: Value | Rect) {
+  return isRect(v) ? fail("#VALUE!") : v;
+}
+function numeric(v: Value) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fail("#VALUE!");
+}
+const str = (v: Value) => typeof v === "boolean" ? String(v).toUpperCase() : String(v ?? "");
+function compare(a: Value, b: Value) {
+  if (Number.isFinite(Number(a)) && Number.isFinite(Number(b))) return Number(a)-Number(b);
+  return str(a).toLowerCase().localeCompare(str(b).toLowerCase());
+}
+function test(op: string, diff: number) {
+  switch (op) {
+    case "=": return diff === 0;
+    case "<>": return diff !== 0;
+    case "<": return diff < 0;
+    case ">": return diff > 0;
+    case "<=": return diff <= 0;
+    case ">=": return diff >= 0;
+    default: return fail();
   }
-  if (parts.length === 2) {
-    const start = parseCellRef(parts[0]);
-    const end = parseCellRef(parts[1]);
-    if (!start || !end) return [];
-    const rMin = Math.min(start.row, end.row);
-    const rMax = Math.max(start.row, end.row);
-    const cMin = Math.min(start.col, end.col);
-    const cMax = Math.max(start.col, end.col);
-    const nums: number[] = [];
-    for (let r = rMin; r <= rMax && r < rows.length; r++) {
-      for (let c = cMin; c <= cMax && c < rows[r].length; c++) {
-        const raw = rows[r]?.[c];
-        if (raw === null || raw === undefined || String(raw).trim() === "") {
-          continue;
-        }
-        const val = evaluateCellNumber(rows, r, c, visited);
-        if (Number.isFinite(val)) nums.push(val);
-      }
-    }
-    return nums;
-  }
-  return [];
+}
+function binary(op: string, a: Value, b: Value): Value {
+  if (op === "&") return str(a)+str(b);
+  if (/^[<>=]/.test(op)) return test(op,compare(a,b));
+  const x = numeric(a), y = numeric(b);
+  if (op === "/" && y === 0) fail("#DIV/0!");
+  const result = op==="+" ? x+y : op==="-" ? x-y : op==="*" ? x*y : op==="/" ? x/y : x**y;
+  return Number.isFinite(result) ? result : fail("#NUM!");
 }
 
-function splitTopLevelArgs(argStr: string): string[] {
-  const args: string[] = [];
-  let depth = 0;
-  let cur = "";
-  for (let i = 0; i < argStr.length; i++) {
-    const ch = argStr[i];
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
-    else if (ch === "," && depth === 0) {
-      args.push(cur.trim());
-      cur = "";
-      continue;
-    }
-    cur += ch;
+function calculate(fn: string, args: Expr[]): Value {
+  const arg = (i: number) => args[i] ? scalar(args[i]()) : fail();
+  const range = (i: number) => {
+    const v = args[i]?.();
+    return isRect(v) ? v : fail("#VALUE!");
+  };
+  if (fn==="IF") return arg(0) ? arg(1) : args.length>2 ? arg(2) : false;
+  if (fn==="IFERROR") {
+    try { return arg(0); } catch { return arg(1); }
   }
-  if (cur.trim()) args.push(cur.trim());
-  return args;
+  if (fn==="NOT") return !arg(0);
+  if (fn==="LEN") return str(arg(0)).length;
+  if (fn==="TRIM") return str(arg(0)).trim().replace(/ +/g," ");
+  if (fn==="LOWER") return str(arg(0)).toLowerCase();
+  if (fn==="UPPER") return str(arg(0)).toUpperCase();
+  if (fn==="ABS") return Math.abs(numeric(arg(0)));
+  if (fn==="ROUND") {
+    const n = numeric(arg(0));
+    const factor = 10**Math.max(-15,Math.min(15,Math.trunc(numeric(arg(1)))));
+    return Math.sign(n)*Math.round((Math.abs(n)+Number.EPSILON)*factor)/factor;
+  }
+  if (fn==="VLOOKUP") {
+    const key = arg(0), table = range(1), col = numeric(arg(2))-1;
+    if (!Number.isInteger(col) || col<0 || col>=table.cols) fail("#REF!");
+    const approximate = args.length<4 || !!arg(3);
+    let match = -1;
+    for (let r=0;r<table.rows;r++) {
+      const diff = compare(table.get(r,0), key);
+      if (diff===0) return table.get(r,col) ?? 0;
+      if (approximate && diff<0) match = r;
+    }
+    return match<0 ? fail("#N/A") : table.get(match,col) ?? 0;
+  }
+  if (["SUMIF","COUNTIF","AVERAGEIF"].includes(fn)) {
+    const cells = range(0);
+    const [,op,target] = /^(<>|>=|<=|=|<|>)?([\s\S]*)$/.exec(str(arg(1)))!;
+    const values = fn==="COUNTIF" || !args[2] ? cells : range(2);
+    if (cells.rows!==values.rows || cells.cols!==values.cols) fail("#VALUE!");
+    let total=0, count=0;
+    for (let r=0;r<cells.rows;r++) for (let c=0;c<cells.cols;c++) {
+      const v = cells.get(r,c);
+      if (!test(op || "=",target==="" ? str(v).length : compare(v,target))) continue;
+      if (fn==="COUNTIF") { count++; continue; }
+      const n = values.get(r,c);
+      if (str(n).trim() && Number.isFinite(Number(n))) { total+=Number(n); count++; }
+    }
+    return fn==="COUNTIF" ? count : fn==="SUMIF" ? total : count ? total/count : fail("#DIV/0!");
+  }
+  const nums: number[] = [];
+  let text="", count=0, and=true, or=false;
+  function include(v: Value) {
+    if (v===null || v==="") return;
+    count++;
+    if (fn==="CONCAT" || fn==="CONCATENATE") text+=str(v);
+    if (text.length>32767) fail("#VALUE!");
+    and &&= !!v;
+    or ||= !!v;
+    if (Number.isFinite(Number(v))) nums.push(Number(v));
+  }
+  for (const evaluate of args) {
+    const value = evaluate();
+    if (!isRect(value)) include(value);
+    else for (let r=0;r<value.rows;r++) for (let c=0;c<value.cols;c++) include(value.get(r,c));
+  }
+  switch (fn) {
+    case "AND": return and;
+    case "OR": return or;
+    case "CONCAT": case "CONCATENATE": return text;
+    case "COUNTA": return count;
+    case "COUNT": return nums.length;
+    case "SUM": return nums.reduce((a,b)=>a+b,0);
+    case "AVERAGE": case "AVG": return nums.length ? nums.reduce((a,b)=>a+b,0)/nums.length : fail("#DIV/0!");
+    case "PRODUCT": return nums.length ? nums.reduce((a,b)=>a*b,1) : 0;
+    case "MIN": return nums.length ? nums.reduce((a,b)=>Math.min(a,b)) : 0;
+    case "MAX": return nums.length ? nums.reduce((a,b)=>Math.max(a,b)) : 0;
+    case "MEDIAN":
+      if (!nums.length) fail("#NUM!");
+      nums.sort((a,b)=>a-b);
+      return (nums[Math.floor(nums.length/2)] + nums[Math.floor((nums.length-1)/2)])/2;
+    default: return fail("#NAME?");
+  }
 }
 
-/** Safe recursive-descent arithmetic evaluator (no eval / Function). */
-function evalArithmetic(expr: string): number {
-  let pos = 0;
-  const s = expr.replace(/\s+/g, "");
-
-  function parseExpression(): number {
-    let val = parseTerm();
-    while (pos < s.length && (s[pos] === "+" || s[pos] === "-")) {
-      const op = s[pos++];
-      const rhs = parseTerm();
-      val = op === "+" ? val + rhs : val - rhs;
+// Compile to lazy expressions so inactive IF branches never visit cells or raise errors.
+const precedence: Record<string,number> = {"=":1,"<>":1,"<":1,">":1,"<=":1,">=":1,"&":2,"+":3,"-":3,"*":4,"/":4,"^":5};
+function parse(source: string, lookup: (sheet:string|undefined, a:string, b?:string)=>Value|Rect) {
+  if (source.length>8192) fail();
+  const tokens = source.match(/"(?:[^"]|"")*"|'(?:[^']|'')*'|#REF!|\d*\.?\d+(?:e[+-]?\d+)?|[\p{L}_$][\p{L}\p{N}_.$]*|>=|<=|<>|\S/giu) ?? [];
+  let i=0;
+  const accept = (s:string) => tokens[i]===s && ++i;
+  function atom(): Expr {
+    if (accept("(")) {
+      const inner=expression();
+      if (!accept(")")) fail();
+      return inner;
     }
-    return val;
-  }
-
-  function parseTerm(): number {
-    let val = parseFactor();
-    while (pos < s.length && (s[pos] === "*" || s[pos] === "/")) {
-      const op = s[pos++];
-      const rhs = parseFactor();
-      if (op === "/") {
-        if (rhs === 0) throw new Error("#DIV/0!");
-        val = val / rhs;
-      } else {
-        val = val * rhs;
+    if (accept("-")) { const term=atom(); return ()=>-numeric(scalar(term())); }
+    if (accept("+")) return atom();
+    const token=tokens[i++] ?? fail();
+    if (token==="#REF!") return ()=>fail("#REF!");
+    if (token.startsWith('"')) return ()=>token.slice(1,-1).replaceAll('""','"');
+    if (Number.isFinite(+token)) return ()=>+token;
+    const fn=token.toUpperCase();
+    if (accept("(")) {
+      const args: Expr[]=[];
+      if (!accept(")")) {
+        do { args.push(expression()); } while (accept(","));
+        if (!accept(")")) fail();
       }
+      return ()=>calculate(fn,args);
     }
-    return val;
+    if ((fn==="TRUE" || fn==="FALSE") && tokens[i]!=="!") return ()=>fn==="TRUE";
+    const sheet=accept("!") ? token.startsWith("'") ? token.slice(1,-1).replaceAll("''","'") : token : undefined;
+    const a=sheet!==undefined ? tokens[i++] ?? fail() : token;
+    const b=accept(":") ? tokens[i++] ?? fail() : undefined;
+    return ()=>lookup(sheet,a,b);
   }
-
-  function parseFactor(): number {
-    if (s[pos] === "+") {
-      pos++;
-      return parseFactor();
+  function expression(min=1): Expr {
+    let left=atom();
+    while (accept("%")) { const operand=left; left=()=>numeric(scalar(operand()))/100; }
+    while (precedence[tokens[i]]>=min) {
+      const op=tokens[i++], lhs=left, rhs=expression(precedence[op]+1);
+      left=()=>binary(op,scalar(lhs()),scalar(rhs()));
     }
-    if (s[pos] === "-") {
-      pos++;
-      return -parseFactor();
-    }
-    if (s[pos] === "(") {
-      pos++;
-      const val = parseExpression();
-      if (s[pos++] !== ")") throw new Error("#ERR!");
-      return val;
-    }
-    const start = pos;
-    while (pos < s.length && /[0-9.]/.test(s[pos])) pos++;
-    if (pos === start) throw new Error("#ERR!");
-    const num = Number(s.slice(start, pos));
-    if (!Number.isFinite(num)) throw new Error("#ERR!");
-    return num;
+    return left;
   }
-
-  const result = parseExpression();
-  if (pos < s.length) throw new Error("#ERR!");
-  return result;
+  const result=expression();
+  if (i!==tokens.length) fail();
+  return scalar(result());
 }
 
-function evaluateCellNumber(
-  rows: SpreadsheetCellValue[][],
-  row: number,
-  col: number,
-  visited: Set<string>
-): number {
-  const key = `${row}:${col}`;
-  if (visited.size > 100) throw new Error("#REF!");
-  if (visited.has(key)) throw new Error("#CYCLE!");
-  const raw = rows[row]?.[col];
-  if (typeof raw === "number") return raw;
-  if (typeof raw === "boolean") return raw ? 1 : 0;
-  if (raw === null || raw === undefined) return 0;
-  const str = String(raw).trim();
-  if (!str) return 0;
-  if (!str.startsWith("=")) {
-    const cleaned = str.replace(/,/g, "");
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : Number.NaN;
+export function spreadsheetReader(rows: Rows, sheets: SpreadsheetSheetData[] = [], active=0) {
+  const cache = new Map<string,Value>();
+  const visiting = new Set<string>();
+  let budget=0;
+  function read(index:number, row:number, col:number): Value {
+    if (--budget<0 || visiting.size>100) fail("#REF!");
+    const raw=(index===active ? rows : sheets[index].rows)[row]?.[col] ?? null;
+    if (typeof raw!=="string" || !raw.trimStart().startsWith("=")) return raw;
+    const key=[index,row,col].join(":");
+    if (cache.has(key)) return cache.get(key)!;
+    if (visiting.has(key)) fail("#CYCLE!");
+    visiting.add(key);
+    try {
+      const result=parse(raw.trim().slice(1),(name,a,b)=>{
+        const id=name===undefined ? index : sheets.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());
+        if (id<0) fail("#REF!");
+        const start=parseCellRef(a) ?? fail("#REF!");
+        if (!b) return read(id,start.row,start.col);
+        const end=parseCellRef(b) ?? fail("#REF!");
+        const top=Math.min(start.row,end.row), left=Math.min(start.col,end.col);
+        const height=Math.abs(start.row-end.row)+1, width=Math.abs(start.col-end.col)+1;
+        if (height*width>1_000_000) fail("#REF!");
+        return {rows:height,cols:width,get:(r,c)=>read(id,top+r,left+c)};
+      });
+      if (typeof result==="number" && !Number.isFinite(result)) fail("#NUM!");
+      if (typeof result==="string" && result.length>32767) fail("#VALUE!");
+      cache.set(key,result ?? 0);
+      return result ?? 0;
+    } finally { visiting.delete(key); }
   }
-  const nextVisited = new Set(visited);
-  nextVisited.add(key);
-  const res = evaluateFormulaExpression(rows, str.slice(1), nextVisited);
-  return typeof res === "number" ? res : Number.NaN;
-}
-
-function evaluateFormulaExpression(
-  rows: SpreadsheetCellValue[][],
-  rawExpr: string,
-  visited: Set<string>
-): number | string {
-  if (rawExpr.includes("#REF!")) throw new Error("#REF!");
-  const resolve = (text: string) => text.replace(/\$?[A-Za-z]+\$?\d+\b/g, token => {
-    const ref = parseCellRef(token);
-    if (!ref) throw new Error("#REF!");
-    const val = evaluateCellNumber(rows, ref.row, ref.col, visited);
-    return Number.isFinite(val) ? String(val) : "0";
-  });
-  // 1. Expand function calls from innermost to outermost
-  let expr = rawExpr.trim();
-  const fnRe = /\b(SUM|AVERAGE|AVG|MIN|MAX|COUNT|MEDIAN|PRODUCT|ABS|ROUND)\s*\(([^()]*)\)/i;
-  let guard = 0;
-  while (fnRe.test(expr) && guard++ < 25) {
-    expr = expr.replace(fnRe, (_match, fnName: string, argStr: string) => {
-      const fn = fnName.toUpperCase();
-      const args = splitTopLevelArgs(argStr);
-      const nums: number[] = [];
-      for (const arg of args) {
-        if (arg.includes(":")) {
-          for (const n of getRangeNumbers(rows, arg, visited)) nums.push(n);
-        } else {
-          const ref = parseCellRef(arg);
-          if (ref) {
-            const v = evaluateCellNumber(rows, ref.row, ref.col, visited);
-            if (Number.isFinite(v)) nums.push(v);
-          } else {
-            const v = evalArithmetic(resolve(arg));
-            if (Number.isFinite(v)) nums.push(v);
-          }
-        }
-      }
-      if (fn === "PRODUCT") return String(nums.length ? nums.reduce((a,b) => a*b,1) : 0);
-      if (fn === "MEDIAN") {
-        if (!nums.length) throw new Error("#NUM!");
-        nums.sort((a,b) => a-b);
-        return String((nums[Math.floor(nums.length/2)] + nums[Math.floor((nums.length-1)/2)])/2);
-      }
-      if (fn === "SUM") return String(nums.reduce((a, b) => a + b, 0));
-      if (fn === "AVERAGE" || fn === "AVG") {
-        return nums.length > 0
-          ? String(nums.reduce((a, b) => a + b, 0) / nums.length)
-          : "0";
-      }
-      if (fn === "MIN") return nums.length > 0 ? String(nums.reduce((a,b) => Math.min(a,b))) : "0";
-      if (fn === "MAX") return nums.length > 0 ? String(nums.reduce((a,b) => Math.max(a,b))) : "0";
-      if (fn === "COUNT") return String(nums.length);
-      if (fn === "ABS") return String(Math.abs(nums[0] ?? 0));
-      if (fn === "ROUND") {
-        const decimals = Math.max(0, Math.min(8, Math.round(nums[1] ?? 0)));
-        const factor = 10 ** decimals;
-        return String(Math.round((nums[0] ?? 0) * factor) / factor);
-      }
-      return "0";
-    });
-  }
-
-  return evalArithmetic(resolve(expr));
-}
-
-export function evaluateSpreadsheetCell(
-  rows: SpreadsheetCellValue[][],
-  row: number,
-  col: number
-): string {
-  const raw = rows[row]?.[col];
-  if (raw === null || raw === undefined) return "";
-  const str = String(raw);
-  if (!str.trim().startsWith("=")) return str;
-
-  try {
-    const visited = new Set<string>([`${row}:${col}`]);
-    const val = evaluateFormulaExpression(rows, str.trim().slice(1), visited);
-    if (typeof val === "number") {
-      if (!Number.isFinite(val)) return "#ERR!";
-      return Number.isInteger(val) ? String(val) : Number(val.toFixed(4)).toString();
+  return (row:number,col:number) => {
+    budget=2_100_000;
+    try {
+      const v=read(active,row,col);
+      return typeof v==="number" ? String(Number(v.toPrecision(15))) : str(v);
+    } catch (err) {
+      return err instanceof Error && err.message.startsWith("#") ? err.message : "#ERR!";
     }
-    return String(val);
-  } catch (err) {
-    return err instanceof Error && err.message.startsWith("#")
-      ? err.message
-      : "#ERR!";
-  }
+  };
+}
+
+export function evaluateSpreadsheetCell(rows: Rows, row:number, col:number): string {
+  return spreadsheetReader(rows)(row,col);
 }

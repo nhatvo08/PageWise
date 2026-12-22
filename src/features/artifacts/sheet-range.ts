@@ -1,5 +1,5 @@
 import { parseCsvRows } from "./parser";
-import { evaluateSpreadsheetCell } from "./formula";
+import { spreadsheetReader } from "./formula";
 import type { SpreadsheetSheetData } from "./structured-types";
 
 type Rows = SpreadsheetSheetData["rows"];
@@ -26,7 +26,7 @@ export function pasteSheetCells(rows: Rows, point: SheetPoint, text: string, ord
   return next;
 }
 
-export function sheetRange(rows: Rows, order: number[], from: SheetPoint, to: SheetPoint) {
+export function sheetRange(rows: Rows, order: number[], from: SheetPoint, to: SheetPoint, read = spreadsheetReader(rows)) {
   const a = order.indexOf(from.row);
   const b = order.indexOf(to.row);
   const indices = a < 0 || b < 0 ? [] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
@@ -37,7 +37,7 @@ export function sheetRange(rows: Rows, order: number[], from: SheetPoint, to: Sh
   const values = indices.map(row => {
     const cells = [];
     for (let col = left; col <= right; col++) {
-      const cell = evaluateSpreadsheetCell(rows, row, col);
+      const cell = read(row,col);
       cells.push(cell);
       if (cell.trim() && Number.isFinite(Number(cell))) {
         sum += Number(cell);

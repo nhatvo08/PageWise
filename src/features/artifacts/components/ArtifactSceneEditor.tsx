@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Circle, Diamond, Hand, Magnet, Minus, MousePointer2, Pencil, Plus, RectangleHorizontal, Star, StickyNote,
+import { arrangeLayers, arrangements, placeGraphic } from "../layer-arrange";
+import { moveLayers } from "../layer-arrange";
+import { Copy, ClipboardPaste, Trash2, Group, Circle, Diamond, Hand, Magnet, Minus, MousePointer2, Pencil, Plus, RectangleHorizontal, Star, StickyNote,
   Triangle, Type, ArrowBigRight, MoveDownRight, Scan, Grid2X2 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { clamp, makeLayer, saveSvg, toSvg, type Layer, type Scene, type ShapeKind } from "../scene";
+import { OfficeGraphics } from "./OfficeGraphics";
 import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
 import { ArtifactSceneStage, type StageProps } from "./ArtifactSceneStage";
 import { ArtifactLayerInspector, ArtifactTextTools } from "./ArtifactLayerInspector";
@@ -18,14 +21,18 @@ interface Props {
   original?: string;
   base?: string;
   children?: ReactNode;
+  budget?:number;
+  clipboard?: Layer[];
+  copyLayers?: (layers:Layer[])=>void;
 }
 
-export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, original, base, children }: Props) {
+export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, original, base, children, budget, clipboard=[], copyLayers }: Props) {
   const t = translations[locale];
   const board = variant === "board";
   const slides = variant === "slides";
   const { layers, width,height } = scene;
   const [active,setActive] = useState(-1);
+  const [extra,setExtra]=useState<number[]>([]);
   const [mode,setMode] = useState<StageProps["mode"]>("pointer");
   const [snap,setSnap] = useState(false);
   const [zoom,setZoom] = useState<number>();
@@ -49,14 +56,35 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
     return () => observer.disconnect();
   },[width,height,board]);
 
-  function select(i: number) {
-    setActive(i);
+  const selected=[active,...extra].filter(i=>layers[i] && !layers[i].locked);
+  const group=!board && selected.length>1 ? selected : [];
+  const chosen=layers.filter((_,i)=>selected.includes(i));
+  function select(i: number, extend=false) {
+    if (extend && !board && layers[i] && !layers[i].locked) {
+      const next=selected.includes(i) ? selected.filter(k=>k!==i) : [...selected,i];
+      setActive(next[0] ?? -1); setExtra(next.slice(1));
+    } else {
+      setExtra([]); setActive(i);
+    }
     setTyping(false);
     root.current?.focus({preventScroll:true});
   }
   function commit(next: Layer[]) { onChange({...scene,layers:next}); }
   function patch(value: Partial<Layer>) {
     commit(layers.map((l,i) => active===i ? {...l,...value} : l));
+  }
+  function paste(items:Layer[]) {
+    if (!items.length || layers.length+items.length>250) return;
+    const copies=items.map(l=>({...l,role:undefined,locked:false}));
+    const ids=copies.map((_,i)=>i);
+    commit([...layers,...moveLayers(copies,ids,20,20,width,height)]);
+    select(layers.length);
+    setExtra(ids.slice(1).map(i=>layers.length+i));
+  }
+  function selectAll() {
+    const ids=layers.flatMap((l,i)=>l.locked ? [] : [i]);
+    select(ids[0] ?? -1);
+    setExtra(ids.slice(1));
   }
   function add(type: ShapeKind, copy?: Layer) {
     if (full) return;
@@ -76,7 +104,7 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
   }
   function remove() {
     if (!item || item.locked) return;
-    commit(layers.filter((_,i) => i!==active)); select(-1);
+    commit(layers.filter((_,i) => !selected.includes(i))); select(-1);
   }
   function order(dir: number) {
     const next = [...layers];
@@ -84,8 +112,8 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
     commit(next); setActive(active+dir);
   }
   function edit(i: number) {
-    if (!layers[i] || layers[i].locked || ["line","ink"].includes(layers[i].type)) return;
-    setAdvanced(false); setActive(i); setTyping(true);
+    if (!layers[i] || layers[i].graphic || layers[i].locked || ["line","ink"].includes(layers[i].type)) return;
+    setExtra([]); setAdvanced(false); setActive(i); setTyping(true);
   }
   function tool(next: typeof mode) {
     setMode(next); select(-1);
@@ -101,7 +129,15 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
     ["triangle",Triangle,t.officeTriangle],["star",Star,t.officeStar],
   ] as const;
   return <div ref={root} tabIndex={0} className="flex h-full min-h-0 flex-col overflow-hidden outline-none" onKeyDown={e => {
-    if ((e.target as HTMLElement).matches("input,textarea,select") || !item) return;
+    if ((e.target as HTMLElement).matches("input,textarea,select")) return;
+    if (!board && (e.ctrlKey || e.metaKey)) {
+      const key=e.key.toLowerCase();
+      if (key==="a") { e.preventDefault(); selectAll(); return; }
+      if (key==="c" && chosen.length) { e.preventDefault(); copyLayers?.(chosen); return; }
+      if (key==="v" && clipboard.length) { e.preventDefault(); paste(clipboard); return; }
+      if (key==="d" && chosen.length) { e.preventDefault(); paste(chosen); return; }
+    }
+    if (!item) return;
     if (e.key==="Escape") { select(-1); e.stopPropagation(); return; }
     if (item.locked) return;
     if (e.key==="Enter" && e.target===root.current) { e.preventDefault(); edit(active); return; }
@@ -110,6 +146,11 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
     if (!e.key.startsWith("Arrow")) return;
     e.preventDefault(); e.stopPropagation();
     const by = e.shiftKey ? 10:1;
+    if (group.length) {
+      commit(moveLayers(layers,group,e.key==="ArrowRight"?by:e.key==="ArrowLeft"?-by:0,
+        e.key==="ArrowDown"?by:e.key==="ArrowUp"?-by:0,width,height));
+      return;
+    }
     patch({ x:clamp(item.x+(e.key==="ArrowRight"?by:e.key==="ArrowLeft"?-by:0),0,Math.max(0,width-item.w)),
       y:clamp(item.y+(e.key==="ArrowDown"?by:e.key==="ArrowUp"?-by:0),0,Math.max(0,height-item.h)) });
   }}>
@@ -117,6 +158,17 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
       <ToolRow>
         <Tool title={t.officeSelect} aria-pressed={mode==="pointer"} onClick={()=>tool("pointer")}><MousePointer2/></Tool>
         <Tool title={t.officePan} aria-pressed={mode==="pan"} onClick={()=>tool("pan")}><Hand/></Tool>
+        {!board && <>
+          <OfficeGraphics locale={locale} disabled={full} budget={budget} insert={({graphic,w,h})=>{
+            const pos=placeGraphic(layers,width,height,w,h);
+            const layer=makeLayer("rect",pos.x,pos.y,{...pos,graphic,fill:"none",radius:0});
+            commit([...layers,layer]); setMode("pointer");select(layers.length);
+          }}/>
+          <Tool title={t.officeAllObjects} disabled={!layers.some(l=>!l.locked)} onClick={selectAll}><Group/></Tool>
+          <Tool title={t.officeCopyObjects} disabled={!chosen.length} onClick={()=>copyLayers?.(chosen)}><Copy/></Tool>
+          <Tool title={t.officePasteObjects} disabled={!clipboard.length || layers.length+clipboard.length>250}
+            onClick={()=>paste(clipboard)}><ClipboardPaste/></Tool>
+        </>}
         {board && <Tool title={t.studioAdd} disabled={full} onClick={()=>add("note")}><StickyNote/>{t.studioAdd}</Tool>}
         {!slides && <Tool title={t.officePen} aria-pressed={mode==="pen"} onClick={()=>tool(mode==="pen"?"pointer":"pen")}><Pencil/></Tool>}
         {mode==="pen" && <input aria-label={t.officeStroke} className="size-5" type="color" value={ink} onChange={e=>setInk(e.target.value)}/>}
@@ -137,21 +189,33 @@ export function ArtifactSceneEditor({ scene, locale, title, variant, onChange, o
             onChange={e=>onChange({...scene,background:e.target.value})}/>
         </label>}
       </ToolRow>
-      {item && <ArtifactLayerInspector item={item} width={width} height={height} locale={locale} patch={patch} remove={remove} first={active===0}
+      {group.length>0 && <ToolRow>
+        <span>{group.length} {t.officeSelected}</span>
+        <select aria-label={t.officeArrange} className={fieldStyle} value=""
+          onChange={e=>commit(arrangeLayers(layers,group,e.target.value as typeof arrangements[number]))}>
+          <option value="" disabled>{t.officeArrange}</option>
+          {arrangements.map((action,i)=><option key={action} value={action} disabled={i>=6 && group.length<3}>
+            {[t.officeLeft,t.officeCenter,t.officeRight,t.officeAlignTop,t.officeAlignMiddle,t.officeAlignBottom,t.officeSpaceX,t.officeSpaceY][i]}
+          </option>)}
+        </select>
+        <Tool title={t.officeCopyObject} disabled={layers.length+chosen.length>250} onClick={()=>paste(chosen)}><Copy/></Tool>
+        <Tool title={t.officeDeleteObject} onClick={remove}><Trash2/></Tool>
+      </ToolRow>}
+      {item && !group.length && <ArtifactLayerInspector item={item} width={width} height={height} locale={locale} patch={patch} remove={remove} first={active===0}
         last={active===layers.length-1} order={order} duplicate={()=>add(item.type,item)} full={full}
         advanced={advanced} toggle={()=>{setAdvanced(!advanced); setTyping(false);}} openText={()=>edit(active)}/>}
       {item && !item.locked && typing && <ArtifactTextTools item={item} locale={locale} patch={patch} close={()=>setTyping(false)}/>}
     </div>
     <div ref={stage} className="min-h-0 flex-1 overflow-auto bg-[var(--bg-secondary)] p-4"
       style={board ? {backgroundImage:"radial-gradient(var(--border-strong) 1px,transparent 1px)",backgroundSize:24*scale+"px "+24*scale+"px",backgroundAttachment:"local"}:{}}>
-      <ArtifactSceneStage scene={scene} base={base} active={active} pick={select} mode={mode} snap={snap} edit={edit}
+      <ArtifactSceneStage scene={scene} base={base} active={active} group={group} pick={select} mode={mode} snap={snap} edit={edit}
         zoom={scale} ink={ink} commit={commit}/>
     </div>
     <ToolRow>
       <select className={fieldStyle+" max-w-32"} value={item ? active : -1} aria-label={t.officeLayers}
         onChange={e=>{ setMode("pointer"); select(+e.target.value); }}>
         <option value={-1}>{t.officeLayers} · {layers.length}</option>
-        {layers.map((l,i)=><option key={i} value={i}>{i+1}. {l.text.slice(0,26) || tools.find(([k])=>k===l.type)?.[2] || (l.type==="note"?t.studioCardText:t.officePen)}</option>)}
+        {layers.map((l,i)=><option key={i} value={i}>{i+1}. {(l.graphic ? l.graphic.kind==="image"?t.officePicture:l.graphic.title||t.officeChart : "") || l.text.slice(0,26) || tools.find(([k])=>k===l.type)?.[2] || (l.type==="note"?t.studioCardText:t.officePen)}</option>)}
       </select>
       {children}
       {error && <span role="alert">{t.studioDownloadError}</span>}

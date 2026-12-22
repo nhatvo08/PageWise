@@ -1,7 +1,14 @@
-export { resizeDesign, replacePaint, paletteFor } from "./design";
+export { designTemplate, resizeDesign, replacePaint, paletteFor } from "./design";
+export { fitText, restyle, overflows } from "./design-layouts";
+export { chartScale, chartWarning, reorderChart, chartTypes } from "./chart";
+export { readChartTable } from "./chart-table";
 export { makeLayer, toSvg, sceneSchema, type Scene } from "./scene";
 export { sceneForSlide, slideFromScene, relayoutSlide, applySlideTheme } from "./slide-scene";
-export { formatCell, changeRange, removeSheetRow, shiftFormula, validSheetName } from "./sheet-tools";
+export { defaultChart, graphicBox, wordFigure, fromRange, chartRows, previewUrl, type Box, type Graphic } from "./office-graphic";
+export { editSheetStructure } from "./sheet-structure";
+export { arrangeLayers, moveLayers } from "./layer-arrange";
+export { pageSetup, wordArticle } from "./word-source";
+export { formatCell, fillRight, changeSheetName, changeRange, removeSheetRow, shiftFormula, validSheetName } from "./sheet-tools";
 export { formatJsonSource } from "./json-format";
 export { addCalendarEvent, updateCalendarEvent, calendarLabel } from "./calendar";
 export { pasteSheetCells, sheetRange } from "./sheet-range";
@@ -46,7 +53,7 @@ export {
 
 export {
   colIndexToLetter,
-  evaluateSpreadsheetCell,
+  spreadsheetReader, evaluateSpreadsheetCell,
   letterToColIndex,
   parseCellRef,
 } from "./formula";

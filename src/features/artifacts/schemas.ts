@@ -91,9 +91,9 @@ export const createArtifactRevisionSchema = z.object({
   kind: z.enum(ARTIFACT_KINDS),
   codeLang: z.string().min(1).max(40).default("text"),
   title: z.string().min(1).max(200),
-  content: z.string().max(1_000_000),
+  content: z.string().max(6_000_000),
   metadata: z.record(z.string(), z.unknown()).optional(),
-});
+}).refine(value=>["xlsx","docx","pptx"].includes(value.kind) || value.content.length<=1_000_000,{path:["content"]});
 
 export type CreateArtifactRevisionInput = z.infer<
   typeof createArtifactRevisionSchema

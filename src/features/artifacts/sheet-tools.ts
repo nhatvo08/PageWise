@@ -1,13 +1,18 @@
 import { z } from "zod";
-import { colIndexToLetter, parseCellRef } from "./formula";
+import { colIndexToLetter, letterToColIndex, parseCellRef } from "./formula";
 import type { SpreadsheetSheetData as Sheet, SpreadsheetCellValue } from "./structured-types";
 
 const color = z.string().regex(/^#[\da-f]{6}$/i);
 const styleSchema = z.object({
+  font:z.enum(["Arial","Calibri","Georgia","Verdana","Times New Roman","Courier New"]).optional(),
+  vertical:z.enum(["top","middle","bottom"]).optional(), digits:z.number().int().min(0).max(6).optional(),
+  underline: z.boolean().optional(), border: z.boolean().optional(),
+  size: z.number().min(6).max(72).optional(),
+  rule: z.object({op:z.enum(["gt","lt","eq"]), threshold:z.number().finite(), fill:color}).optional(),
   bold: z.boolean().optional(), italic: z.boolean().optional(), wrap: z.boolean().optional(),
   fill: color.optional(), color: color.optional(),
   align: z.enum(["left","center","right"]).optional(),
-  format: z.enum(["general","number","percent","currency","date"]).optional(),
+  format: z.enum(["general","number","percent","currency","vnd","date"]).optional(),
 });
 export type CellStyle = z.infer<typeof styleSchema>;
 export const sheetOptions = z.object({
@@ -16,12 +21,18 @@ export const sheetOptions = z.object({
   freeze: z.boolean().optional().catch(undefined),
 });
 
-export function formatCell(value: string, format: CellStyle["format"], locale: string) {
+export function formatCell(value: string, format: CellStyle["format"], locale: string,digits?:number) {
   const n = Number(value);
   if (!value.trim() || !Number.isFinite(n) || !format || format === "general") return value;
   if (format === "date") {
     const date = new Date(Date.UTC(1899,11,30) + n * 86400000);
     return Number.isFinite(+date) ? date.toLocaleDateString(locale,{timeZone:"UTC"}) : value;
+  }
+  if (digits!==undefined || format==="vnd") {
+    const places=digits ?? 0;
+    return n.toLocaleString(locale,{minimumFractionDigits:places,maximumFractionDigits:places,
+      style:format==="currency" || format==="vnd" ? "currency" : format==="percent" ? "percent" : "decimal",
+      currency:format==="vnd" ? "VND":"USD"});
   }
   return n.toLocaleString(locale, format === "currency" ? { style: "currency", currency: "USD" }
     : format === "percent" ? { style: "percent", maximumFractionDigits: 2 } :
@@ -84,4 +95,40 @@ export function changeRange(sheet: Sheet, indices: Set<number>, left: number, ri
     }
   }
   return { ...sheet, styles, rows };
+}
+
+export function fillRight(sheet: Sheet, indices: Set<number>, left: number, right: number) {
+  const styles = { ...sheet.styles };
+  const rows = sheet.rows.slice();
+  for (const r of indices) {
+    while (rows.length<=r) rows.push([]);
+    rows[r]=rows[r].slice();
+    const style=styles[colIndexToLetter(left)+(r+1)];
+    const value=rows[r][left] ?? "";
+    for (let c=left+1;c<=right;c++) {
+      const key=colIndexToLetter(c)+(r+1);
+      if (style) styles[key]=style;
+      else delete styles[key];
+      rows[r][c]=typeof value==="string" && value.startsWith("=")
+        ? value.replace(refPattern,(all,fixed,col,absolute,n)=> !col || fixed ? all :
+          colIndexToLetter(letterToColIndex(col)+c-left)+absolute+n)
+        : value;
+    }
+  }
+  return {...sheet,styles,rows};
+}
+
+const qualified = /"(?:[^"]|"")*"|('(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_.]*)!(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)/gu;
+
+export function changeSheetName(sheets: Sheet[], active: number, name?: string) {
+  const old=sheets[active].name.toLowerCase();
+  return sheets.flatMap((sheet,i)=>{
+    if (active===i && !name) return [];
+    const rows=sheet.rows.map(row=>row.map(v=>typeof v!=="string" || !v.startsWith("=") ? v :
+      v.replace(qualified,(full,prefix,ref)=>{
+        if (!prefix || prefix.replace(/^'|'$/g,"").replaceAll("''","'").toLowerCase()!==old) return full;
+        return name ? "'"+name.replaceAll("'","''")+"'!"+ref : "#REF!";
+      })));
+    return [{...sheet,name:i===active ? name! : sheet.name,rows}];
+  });
 }

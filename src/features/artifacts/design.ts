@@ -1,6 +1,16 @@
 import { clamp, makeLayer, sceneSchema, type Scene } from "./scene";
+import { editorialLayout, fitText } from "./design-layouts";
+import type { Locale } from "@/lib/i18n/translations";
 
-export function designTemplate(kind: "poster" | "square" | "banner" | "blank", title: string): Scene {
+type DesignKind = "poster" | "square" | "banner" | "blank" | Parameters<typeof editorialLayout>[0];
+
+export function designTemplate(kind: DesignKind, title: string, locale:Locale="en"): Scene {
+  const scene = layout(kind,title,locale);
+  return {...scene,layers:scene.layers.map(fitText)};
+}
+
+function layout(kind:DesignKind,title:string,locale:Locale):Scene {
+  if (kind==="story" || kind==="cover" || kind==="quote" || kind==="process") return editorialLayout(kind,title,locale);
   if (kind==="blank") return {width:960,height:600,background:"#ffffff",layers:[]};
   if (kind==="square") return {width:900,height:900,background:"#ffecd1",layers:[
     makeLayer("ellipse",82,74,{w:736,h:736,fill:"#fa763d"}),

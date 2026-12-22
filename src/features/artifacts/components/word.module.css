@@ -30,3 +30,14 @@
 .paper :global(.column-resize-handle) {position: absolute; top: 0; bottom: 0; right: -2px; width: 4px; background: #458be6;}
 .paper :global(.tableWrapper) {overflow: auto;}
 .paper :global(.resize-cursor) {cursor: col-resize;}
+
+.paper { display:flex; flex-direction:column; }
+.paper header,.paper footer {display:flex; gap:1em; color:#64748b; font-size:10pt; white-space:pre-wrap; cursor:default;}
+.paper header {margin-bottom:1.4em; border-bottom:1px solid #d5dbe5; padding-bottom:.5em;}
+.paper footer {margin-top:auto; border-top:1px solid #d5dbe5; padding-top:.5em;}
+.paper [data-page-break] {border-top:2px dashed #94a3b8; margin:2em 0; cursor:pointer;}
+.paper [data-page-break]:global(.ProseMirror-selectednode) {border-color:#2563eb;}
+
+.paper figure {cursor:grab; width:fit-content;max-width:100%;}
+.paper figure:global(.ProseMirror-selectednode) {outline:2px solid #2563eb;outline-offset:2px;}
+.paper sup,.paper sub {font-size:.75em;}

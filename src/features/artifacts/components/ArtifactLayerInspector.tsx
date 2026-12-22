@@ -1,6 +1,7 @@
 "use client";
 
-import { AlignCenter, AlignLeft, AlignRight, Bold, Lock, Unlock, Trash2, Copy, ArrowDown, ArrowUp, Settings2 } from "lucide-react";
+import { OfficeGraphics } from "./OfficeGraphics";
+import { Italic, Underline, AlignCenter, AlignLeft, AlignRight, Bold, Lock, Unlock, Trash2, Copy, ArrowDown, ArrowUp, Settings2 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { clamp, type Layer } from "../scene";
 import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
@@ -42,8 +43,10 @@ export function ArtifactLayerInspector({ item,width,height,locale,patch,advanced
         {item.locked ? <Lock/> : <Unlock/>}
       </Tool>
       {!item.locked && <>
-        {!line && <Tool title={t.officeEditText} onClick={openText}>{t.officeEditText}</Tool>}
-        {!line && item.type !== "text" && color("fill", t.officeFill)}
+        {item.graphic && <OfficeGraphics locale={locale} hideInsert insert={()=>{}} current={{...item,graphic:item.graphic}}
+          change={({graphic,w,h})=>patch({graphic,w,h})}/>}
+        {!item.graphic && !line && <Tool title={t.officeEditText} onClick={openText}>{t.officeEditText}</Tool>}
+        {!item.graphic && !line && item.type !== "text" && color("fill", t.officeFill)}
         {(item.text || item.type==="text" || item.type==="note") && color("color",t.officeTextColor)}
         {line && color("stroke",t.officeStroke)}
         <Tool title={t.officeProperties} aria-pressed={advanced} onClick={toggle}><Settings2/>{t.officeProperties}</Tool>
@@ -59,17 +62,21 @@ export function ArtifactLayerInspector({ item,width,height,locale,patch,advanced
       <Tool title={t.officeCenterObject} onClick={()=>patch({x:Math.round((width-item.w)/2),y:Math.round((height-item.h)/2)})}>
         <AlignCenter/>{t.officeCenterObject}
       </Tool>
+      {(!item.graphic || item.graphic.kind==="image") && <>
       {number("rotation","°",-360,360)}
       <label className="flex items-center gap-1 text-[11px]">{t.officeOpacity}
         <input className="w-20" type="range" min={0} max={1} step={0.05} value={item.opacity}
           onChange={e=>patch({opacity:+e.target.value})}/>{Math.round(item.opacity*100)}%
       </label>
+      </>}
+      {!item.graphic && <>
       {!line && color("stroke",t.officeStroke)}
       {number("weight",t.officeWeight,0,50)}
       {["text","note","rect"].includes(item.type) && number("radius",t.officeRadius,0,256)}
       {!line && <>
         <Tool title={t.officeNoFill} onClick={() => patch({fill:"none"})}>{t.officeNoFill}</Tool>
         <Tool title={t.officeNoStroke} onClick={() => patch({stroke:"none"})}>{t.officeNoStroke}</Tool>
+      </>}
       </>}
     </ToolRow>}
   </>;
@@ -87,6 +94,8 @@ export function ArtifactTextTools({ item,locale,patch,close }: Pick<Props,"item"
     </select>
     <input aria-label={t.officeSize} className={fieldStyle+" w-16"} type="number" min={6} max={240}
       value={item.size} onChange={e=>patch({size:clamp(+e.target.value,6,240)})}/>
+    <Tool title={t.studioItalic} aria-pressed={!!item.italic} onClick={()=>patch({italic:!item.italic})}><Italic/></Tool>
+    <Tool title={t.officeUnderline} aria-pressed={!!item.underline} onClick={()=>patch({underline:!item.underline})}><Underline/></Tool>
     <Tool title={t.studioBold} aria-pressed={item.bold} onClick={() => patch({bold:!item.bold})}><Bold/></Tool>
     {([["left",AlignLeft,t.officeLeft],["center",AlignCenter,t.officeCenter],["right",AlignRight,t.officeRight]] as const)
       .map(([align,Icon,label]) => <Tool key={align} title={label} aria-pressed={item.align===align} onClick={()=>patch({align})}><Icon/></Tool>)}

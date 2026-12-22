@@ -1,4 +1,5 @@
 import { studioFences } from "./formats";
+import { compileDesign } from "./visual-source";
 import type {
   ArtifactKind,
   ArtifactRevisionItem,
@@ -91,6 +92,7 @@ function classifyBlock(
   const minJsonLen = isStreaming ? 20 : 40;
   const minCodeLines = explicitArtifact ? 1 : isStreaming ? 8 : 12;
   const format = studioFences.get(lang);
+  if (lang === "design") return { kind:"svg", codeLang:"svg", title:explicitTitle || "Design" };
   if (format) {
     const [kind, title] = format;
     return { kind, codeLang: kind, title: explicitTitle || title };
@@ -234,6 +236,7 @@ export function detectStudioArtifactsInMarkdown(
 
     const classified = classifyBlock(meta, code, false);
     if (!classified) continue;
+    const design = meta.lang==="design" ? compileDesign(code) : undefined;
 
     out.push({
       id: `${idPrefix}-${idx++}`,
@@ -243,9 +246,9 @@ export function detectStudioArtifactsInMarkdown(
         meta.id
       ),
       title: classified.title,
-      kind: classified.kind,
-      codeLang: classified.codeLang,
-      code,
+      kind: design===null ? "code" : classified.kind,
+      codeLang: design===null ? "json" : classified.codeLang,
+      code: design ?? code,
       source: "ai",
       isStreaming: false,
       metadata: { origin: "markdown" },

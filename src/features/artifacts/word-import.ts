@@ -1,8 +1,8 @@
-import JSZip from "jszip";
+import { prepareWordDrawings } from "./word-graphics";
 import { DOMParser, parseHTML } from "linkedom";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
-import { wordFonts } from "./word-source";
+import { wordArticle, pageSetup, gapOptions, lineOptions, wordFonts } from "./word-source";
 
 function runStyle(run:Element) {
   const value = (tag:string, attr="val") => run.getElementsByTagName("w:"+tag)[0]?.getAttribute("w:"+attr);
@@ -27,6 +27,11 @@ function decorate(block:Element, paragraph:Element) {
   if (align && ["left","right","center","both"].includes(align)) {
     block.setAttribute("style","text-align: "+(align==="both"?"justify":align));
   }
+  const layout=(tag:string,key:string)=>Number(paragraph.getElementsByTagName("w:"+tag)[0]?.getAttribute("w:"+key) ?? NaN);
+  const line=layout("spacing","line")/240, gap=layout("spacing","after")/20, indent=layout("ind","left")/20;
+  const css=[block.getAttribute("style"),lineOptions.includes(line) && "line-height: "+line,
+    gapOptions.includes(gap) && "margin-bottom: "+gap+"pt",indent>0 && indent<=108 && "margin-left: "+indent+"pt"];
+  if (css.some(Boolean)) block.setAttribute("style",css.filter(Boolean).join("; "));
   const runs = Array.from(paragraph.getElementsByTagName("w:r")).map(run=>({
     text:Array.from(run.getElementsByTagName("w:t")).map(n=>n.textContent).join(""),...runStyle(run),
   })).filter(r=>r.text);
@@ -66,11 +71,12 @@ function decorate(block:Element, paragraph:Element) {
 }
 
 export async function readWord(buffer:Buffer) {
-  const result = await mammoth.convertToHtml({buffer},{
-    styleMap:["u => u","strike => s"],convertImage:mammoth.images.imgElement(async()=>({src:""})),
+  const {buffer:prepared,zip,xml,restore}=await prepareWordDrawings(buffer);
+  const result = await mammoth.convertToHtml({buffer:prepared},{
+    styleMap:["u => u","strike => s","br[type='page'] => br.pw-break:fresh"],convertImage:mammoth.images.imgElement(async()=>({src:""})),
   });
-  const safe = sanitizeHtml(result.value,{allowedTags:[...sanitizeHtml.defaults.allowedTags,"u","s"]});
-  const xml = await (await JSZip.loadAsync(buffer)).file("word/document.xml")?.async("string");
+  const safe = sanitizeHtml(result.value,{allowedTags:[...sanitizeHtml.defaults.allowedTags,"u","s"],
+    allowedAttributes:{...sanitizeHtml.defaults.allowedAttributes,br:["class"],td:["colspan","rowspan"],th:["colspan","rowspan"]}});
   if (!xml || xml.length>8_000_000) return "<article>"+safe+"</article>";
   const root = new DOMParser().parseFromString(xml,"text/xml").documentElement as unknown as Element;
   const {document} = parseHTML("<html><body>"+safe+"</body></html>");
@@ -86,5 +92,30 @@ export async function readWord(buffer:Buffer) {
       break;
     }
   }
-  return "<article>"+document.body.innerHTML+"</article>";
+  for (const mark of document.body.querySelectorAll("br.pw-break")) {
+    const br=document.createElement("div");
+    br.setAttribute("data-page-break","true");
+    if (mark.parentElement?.tagName==="P" && mark.parentElement.childNodes.length===1) mark.parentElement.replaceWith(br);
+    else mark.replaceWith(br);
+  }
+  const page=pageSetup("");
+  const size=root.getElementsByTagName("w:pgSz")[0];
+  page.landscape=size?.getAttribute("w:orient")==="landscape";
+  if (Number(size?.getAttribute(page.landscape?"w:h":"w:w"))===12240) page.paper="Letter";
+  const left=Number(root.getElementsByTagName("w:pgMar")[0]?.getAttribute("w:left"))*25.4/1440;
+  if ([12,20,25,32].includes(Math.round(left))) page.margin=Math.round(left);
+  for (const key of ["header","footer"] as const) {
+    const part=await zip.file("word/"+key+"1.xml")?.async("string");
+    if (!part || part.length>500000) continue;
+    const doc=new DOMParser().parseFromString(part,"text/xml").documentElement as unknown as Element;
+    page[key]=Array.from(doc.getElementsByTagName("w:t")).map(t=>t.textContent).join("").trimEnd().slice(0,160);
+    if (key==="footer") page.numbered=Array.from(doc.getElementsByTagName("w:instrText")).some(t=>/\bPAGE\b/.test(t.textContent ?? ""));
+  }
+  const cells=Array.from(root.getElementsByTagName("w:tc")).filter(c=>
+    !Array.from(c.getElementsByTagName("w:vMerge")).some(v=>v.getAttribute("w:val")!=="restart"));
+  Array.from(document.body.querySelectorAll("td,th")).forEach((cell,i)=>{
+    const shade=cells[i]?.getElementsByTagName("w:tcPr")[0]?.getElementsByTagName("w:shd")[0]?.getAttribute("w:fill");
+    if (shade && /^[a-f0-9]{6}$/i.test(shade)) cell.setAttribute("style","background-color: #"+shade);
+  });
+  return wordArticle(restore(document.body.innerHTML),page);
 }

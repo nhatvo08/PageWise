@@ -9,7 +9,7 @@ import {
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { buildArtifactSeed, templateTitle, type ArtifactSeed, type TemplateKind } from "../templates";
 
-const choices: [TemplateKind, LucideIcon, string, string][] = [
+export const choices: [TemplateKind, LucideIcon, string, string][] = [
   ["docx", FileText, "#4091eb", "DOCX"],
   ["xlsx", Table2, "#24aa66", "XLSX"],
   ["pptx", Presentation, "#ed843d", "PPTX"],

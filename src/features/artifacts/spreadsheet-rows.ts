@@ -1,18 +1,19 @@
-import { evaluateSpreadsheetCell } from "./formula";
+import { spreadsheetReader } from "./formula";
 import type { SpreadsheetSheetData } from "./structured-types";
 
 export function visibleSpreadsheetRows(
   rows: SpreadsheetSheetData["rows"],
   searchQuery: string,
-  sortCol: { col: number; dir: "asc" | "desc" } | null
+  sortCol: { col: number; dir: "asc" | "desc" } | null,
+  read = spreadsheetReader(rows)
 ) {
   const indices = rows.map((_, idx) => idx);
   const q = searchQuery.trim().toLowerCase();
   let filtered = q
     ? indices.filter((rIdx) =>
         rIdx === 0 ||
-        rows[rIdx].some((cell) =>
-          String(cell ?? "").toLowerCase().includes(q)
+        rows[rIdx].some((cell,col) =>
+          String(cell ?? "").toLowerCase().includes(q) || read(rIdx,col).toLowerCase().includes(q)
         )
       )
     : indices;
@@ -20,8 +21,8 @@ export function visibleSpreadsheetRows(
   if (sortCol && filtered.length > 1) {
     const [headerIdx, ...bodyIndices] = filtered;
     const sorted = [...bodyIndices].sort((a, b) => {
-      const va = evaluateSpreadsheetCell(rows, a, sortCol.col);
-      const vb = evaluateSpreadsheetCell(rows, b, sortCol.col);
+      const va = read(a, sortCol.col);
+      const vb = read(b, sortCol.col);
       const na = Number(va);
       const nb = Number(vb);
       const cmp =

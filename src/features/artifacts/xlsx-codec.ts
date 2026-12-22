@@ -1,10 +1,12 @@
+import { wordFonts } from "./word-source";
+import { addSheetGraphics, readSheetGraphics } from "./sheet-graphics";
 import ExcelJS from "exceljs";
 import { ApiError } from "@/shared/api/route-handler";
 import { parseCellRef } from "./formula";
 import type { SpreadsheetSheetData as Sheet, SpreadsheetCellValue } from "./structured-types";
 import type { CellStyle } from "./sheet-tools";
 
-const formats = { general: "General", number: "#,##0.00", currency: '"$"#,##0.00', percent: "0.00%", date: "yyyy-mm-dd" };
+const formats = { general: "General", vnd:'#,##0 "₫"', number: "#,##0.00", currency: '"$"#,##0.00', percent: "0.00%", date: "yyyy-mm-dd" };
 const rgb = (value: string) => "FF" + value.slice(1).toUpperCase();
 function color(value?: Partial<ExcelJS.Color>) {
   return value?.argb?.match(/^[a-f0-9]{8}$/i) ? "#" + value.argb.slice(2).toLowerCase() : undefined;
@@ -28,13 +30,27 @@ export async function writeSpreadsheet(sheets: Sheet[]) {
       const ref = parseCellRef(key);
       if (!ref || ref.row >= 10000 || ref.col >= 100) continue;
       const cell = ws.getCell(key);
-      cell.font = { bold: s.bold, italic: s.italic, ...(s.color && { color: { argb: rgb(s.color) } }) };
+      cell.font = { name:s.font, bold: s.bold, italic: s.italic, underline:s.underline, size:s.size, ...(s.color && { color: { argb: rgb(s.color) } }) };
+      if (s.border) {
+        const edge = {style:"thin" as const,color:{argb:"FF64748B"}};
+        cell.border={top:edge,bottom:edge,left:edge,right:edge};
+      }
+      if (s.rule) {
+        const operator = ({gt:"greaterThan",lt:"lessThan",eq:"equal"} as const)[s.rule.op];
+        ws.addConditionalFormatting({ref:key,rules:[{
+          type:"cellIs", operator, formulae:[s.rule.threshold], priority:1,
+          style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:rgb(s.rule.fill)},fgColor:{argb:rgb(s.rule.fill)}}},
+        }]});
+      }
       if (s.fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rgb(s.fill) } };
-      cell.alignment = { horizontal: s.align, wrapText: s.wrap };
-      if (s.format) cell.numFmt = formats[s.format];
+      cell.alignment = { vertical:s.vertical,horizontal: s.align, wrapText: s.wrap };
+      if (s.format) {
+        const format=formats[s.format];
+        cell.numFmt=s.digits===undefined ? format : format.replace(/0(?:\.00)?/,s.digits?"0."+"0".repeat(s.digits):"0");
+      }
     }
   }
-  return Buffer.from(await book.xlsx.writeBuffer());
+  return addSheetGraphics(Buffer.from(await book.xlsx.writeBuffer()),sheets);
 }
 
 function readValue(cell: ExcelJS.Cell): SpreadsheetCellValue {
@@ -50,7 +66,7 @@ export async function readSpreadsheet(buffer: Buffer): Promise<Sheet[]> {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(Uint8Array.from(buffer).buffer);
   if (book.worksheets.length > 20) throw new ApiError(422, "Up to 20 sheets per workbook.");
-  return book.worksheets.map(ws => {
+  const sheets=book.worksheets.map(ws => {
     if (ws.rowCount > 10000 || ws.columnCount > 100) throw new ApiError(422, "Sheet exceeds 10,000 rows or 100 columns.");
     const rows: SpreadsheetCellValue[][] = Array.from({ length: Math.max(1,ws.rowCount) }, () => []);
     const styles: Record<string, CellStyle> = {};
@@ -61,7 +77,13 @@ export async function readSpreadsheet(buffer: Buffer): Promise<Sheet[]> {
     ws.eachRow({ includeEmpty: true },(row,r) => row.eachCell({ includeEmpty: true },(cell,c) => {
       rows[r-1][c-1] = cell.isMerged && cell.master !== cell ? "" : readValue(cell);
       const style: CellStyle = {};
+      if (cell.font?.name && wordFonts.includes(cell.font.name)) style.font=cell.font.name as CellStyle["font"];
+      const vertical=cell.alignment?.vertical;
+      if (vertical==="top" || vertical==="middle" || vertical==="bottom") style.vertical=vertical;
       if (cell.font?.bold) style.bold = true;
+      if (cell.font?.underline) style.underline=true;
+      if (cell.font?.size && cell.font.size>=6 && cell.font.size<=72) style.size=cell.font.size;
+      if (cell.border?.top?.style && cell.border.bottom?.style && cell.border.left?.style && cell.border.right?.style) style.border=true;
       if (cell.font?.italic) style.italic = true;
       if (cell.font?.color) style.color = color(cell.font.color);
       if (cell.fill?.type === "pattern" && cell.fill.pattern === "solid") style.fill = color(cell.fill.fgColor);
@@ -71,10 +93,27 @@ export async function readSpreadsheet(buffer: Buffer): Promise<Sheet[]> {
       const fmt = cell.numFmt || "";
       if (cell.value instanceof Date || /yy|dd/i.test(fmt)) style.format = "date";
       else if (fmt.includes("%")) style.format = "percent";
+      else if (fmt.includes("₫")) style.format="vnd";
       else if (fmt.includes("$")) style.format = "currency";
-      else if (fmt.includes("0.00")) style.format = "number";
+      else if (fmt.includes("#,##0") || fmt.includes("0.00")) style.format = "number";
+      if (style.format && style.format!=="date" && fmt!==formats[style.format]) {
+        style.digits=Math.min(6,fmt.match(/\.(0+)/)?.[1].length ?? 0);
+      }
       if (Object.values(style).some(Boolean)) styles[cell.address] = style;
     }));
+    for (const group of (ws as ExcelJS.Worksheet & {conditionalFormattings?:ExcelJS.ConditionalFormattingOptions[]}).conditionalFormattings ?? []) {
+      if (!/^[A-Z]{1,2}[1-9]\d{0,3}$/.test(group.ref)) continue;
+      const rule=group.rules[0];
+      if (rule?.type!=="cellIs") continue;
+      const op=rule.operator==="greaterThan" ? "gt" : rule.operator==="lessThan" ? "lt" : rule.operator==="equal" ? "eq" : null;
+      const threshold=Number(rule.formulae?.[0]);
+      const pattern=rule.style?.fill;
+      const fill=pattern?.type==="pattern" && (color(pattern.bgColor) || color(pattern.fgColor));
+      if (op && fill && Number.isFinite(threshold)) {
+        styles[group.ref]={...styles[group.ref],rule:{op,threshold,fill}};
+      }
+    }
     return { name: ws.name, rows, widths, styles, freeze: ws.views?.some(v => v.state === "frozen" && !!v.ySplit) };
   });
+  return readSheetGraphics(buffer,sheets);
 }

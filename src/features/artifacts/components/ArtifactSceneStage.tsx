@@ -1,10 +1,14 @@
 "use client";
 
+import { previewUrl } from "../office-graphic";
+import { moveLayers } from "../layer-arrange";
 import { useRef, useState } from "react";
 import { clamp, inkLayer, layerPath, wrapLayerText, type Layer, type Scene } from "../scene";
 
 export function LayerGraphic({ item }: { item: Layer }) {
   const l = item;
+  if (l.graphic) return <image aria-label={l.graphic.kind==="image"?l.graphic.alt:l.graphic.title} href={previewUrl(l.graphic)}
+    opacity={l.opacity} width={l.w} height={l.h} preserveAspectRatio="none"/>;
   const tx = l.align === "center" ? l.w/2 : l.align === "right" ? l.w-4 : l.type === "note" ? 12 : 2;
   return <g opacity={l.opacity}>
     <g fill={l.fill} stroke={l.stroke} strokeWidth={l.weight} strokeLinecap="round" strokeLinejoin="round">
@@ -14,7 +18,7 @@ export function LayerGraphic({ item }: { item: Layer }) {
     </g>
     {l.text && wrapLayerText(l).map((line,i) => <text key={i} x={tx}
       y={l.size*(1+i*1.23)+(l.type==="note"?8:0)} fontFamily={l.font} fontWeight={l.bold?700:400}
-      fontSize={l.size} fill={l.color} textAnchor={l.align==="center" ? "middle" : l.align==="right" ? "end":"start"}>{line}</text>)}
+      fontStyle={l.italic?"italic":undefined} textDecoration={l.underline?"underline":undefined} fontSize={l.size} fill={l.color} textAnchor={l.align==="center" ? "middle" : l.align==="right" ? "end":"start"}>{line}</text>)}
   </g>;
 }
 
@@ -32,7 +36,8 @@ export interface StageProps {
   scene: Scene;
   base?: string;
   active: number;
-  pick: (i: number) => void;
+  group?: number[];
+  pick: (i: number, extend?: boolean) => void;
   edit: (i: number) => void;
   mode: "pointer" | "pan" | "pen";
   snap: boolean;
@@ -44,7 +49,7 @@ export interface StageProps {
 type Drag = { x: number; y: number; index: number; pointer: number; op: "move"|"resize"|"pen"|"pan";
   points: [number,number][]; left: number; top: number; next?: Layer };
 
-export function ArtifactSceneStage({ scene, active, mode, snap, zoom, commit, pick, edit, base, ink }: StageProps) {
+export function ArtifactSceneStage({ scene, active, group=[], mode, snap, zoom, commit, pick, edit, base, ink }: StageProps) {
   const stage = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const [preview, setPreview] = useState<{ item: Layer; index: number }>();
@@ -57,7 +62,10 @@ export function ArtifactSceneStage({ scene, active, mode, snap, zoom, commit, pi
     const pan = mode === "pan" || e.button === 1;
     const pen = mode === "pen" && !pan;
     const bounds = stage.current.getBoundingClientRect();
-    if (!pan) pick(pen ? -1 : index);
+    if (!pan && !pen && index>=0 && (e.shiftKey || e.metaKey || e.ctrlKey) && !resize) {
+      e.preventDefault(); pick(index,true); return;
+    }
+    if (!pan && !group.includes(index)) pick(pen ? -1 : index);
     if (!pan && !pen && (index < 0 || layers[index]?.locked)) return;
     if (pen && layers.length >= 250) return;
     e.preventDefault();
@@ -104,13 +112,19 @@ export function ArtifactSceneStage({ scene, active, mode, snap, zoom, commit, pi
     drag.current = null;
     setPreview(undefined);
     if (!apply || !d.next) return;
+    if (d.op==="move" && group.includes(d.index)) {
+      commit(moveLayers(layers,group,d.next.x-layers[d.index].x,d.next.y-layers[d.index].y,width,height));
+      return;
+    }
     const next = layers.slice();
     next[d.index] = d.next;
     commit(next);
   }
 
-  const visible = layers.slice();
-  if (preview) visible[preview.index] = preview.item;
+  const moving=preview && group.includes(preview.index);
+  const visible = moving ? moveLayers(layers,group,preview.item.x-layers[preview.index].x,
+    preview.item.y-layers[preview.index].y,width,height) : layers.slice();
+  if (preview && !moving) visible[preview.index] = preview.item;
   return <svg ref={stage} data-scene="" width={width*zoom} height={height*zoom} viewBox={"0 0 "+width+" "+height}
     className="mx-auto block max-w-none select-none"
     style={{ touchAction: "none", cursor: mode==="pan" ? "grab" : mode==="pen" ? "crosshair":"default",
@@ -133,10 +147,10 @@ export function ArtifactSceneStage({ scene, active, mode, snap, zoom, commit, pi
       {l.type === "ink" || l.type === "line" ?
         <path d={layerPath(l)} stroke="transparent" fill="none" strokeWidth={size*1.7}/> :
         <rect width={l.w} height={l.h} fill="transparent"/>}
-      {active === i && mode === "pointer" && <>
+      {(active === i || group.includes(i)) && mode === "pointer" && <>
         <rect width={l.w} height={l.h} fill="none" stroke="#3688ff" vectorEffect="non-scaling-stroke" strokeWidth={1.8}
           strokeDasharray={l.locked?"4 4":undefined} pointerEvents="none"/>
-        {!l.locked && <rect data-handle="" x={l.w-size} y={l.h-size} width={size*1.6} height={size*1.6} rx={size/4}
+        {!l.locked && !group.length && <rect data-handle="" x={l.w-size} y={l.h-size} width={size*1.6} height={size*1.6} rx={size/4}
           fill="white" stroke="#3688ff" strokeWidth={size/5} style={{cursor:"nwse-resize"}}/>}
       </>}
     </g>)}

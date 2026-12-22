@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Send, Sparkles } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
 import type { ArtifactKind, VersionedStudioArtifact } from "../schemas";
+import { visualSource } from "../visual-source";
 
 interface ArtifactRefineBarProps {
   artifact: VersionedStudioArtifact;
@@ -74,16 +75,21 @@ export function buildArtifactRefinePrompt(opts: {
   locale: "vi" | "en";
 }): string {
   const { artifact, instruction, latestCode, locale } = opts;
-  const language = ["docx", "pptx", "xlsx", "chart", "whiteboard", "flashcards", "latex"].includes(artifact.kind)
-    ? artifact.kind : artifact.kind === "markdown" ? "markdown" : artifact.codeLang;
+  const visual = visualSource(artifact.kind,latestCode);
+  const language = visual?.language ?? (["docx", "pptx", "xlsx", "whiteboard", "flashcards", "latex"].includes(artifact.kind)
+    ? artifact.kind : artifact.kind === "markdown" ? "markdown" : artifact.codeLang);
+  const rule = !visual ? "" : locale==="vi"
+    ? "Trả về đúng một khối "+language+" hoàn chỉnh. Giữ dữ liệu, đơn vị, nguồn và lớp bị khóa trừ khi có yêu cầu thay đổi."
+    : "Return exactly one complete "+language+" fence. Preserve data, units, sources and locked layers unless explicitly asked to change them.";
   const snippet =
-    latestCode.length > 14_000
+    visual ? visual.source : latestCode.length > 14_000
       ? `${latestCode.slice(0, 14_000)}\n... (truncated)`
       : latestCode;
 
   if (locale === "vi") {
     return `Hãy chỉnh sửa Artifact "${artifact.title}" (id="${artifact.artifactKey}", loại: ${artifact.kind}) theo yêu cầu sau:
 ${instruction}
+${rule}
 
 Dưới đây là nội dung phiên bản mới nhất hiện tại (bao gồm các chỉnh sửa của tôi):
 \`\`\`${language} title="${artifact.title}" id="${artifact.artifactKey}"
@@ -95,6 +101,7 @@ Hãy trả về phiên bản hoàn chỉnh mới, giữ nguyên \`title\` và \`
 
   return `Please refine Artifact "${artifact.title}" (id="${artifact.artifactKey}", kind: ${artifact.kind}) according to this request:
 ${instruction}
+${rule}
 
 Here is the latest version (including my edits):
 \`\`\`${language} title="${artifact.title}" id="${artifact.artifactKey}"
@@ -114,6 +121,7 @@ export const ArtifactRefineBar = React.memo(function ArtifactRefineBar({
   const isVi = locale === "vi";
   const [instruction, setInstruction] = useState("");
   const t = translations[locale];
+  const tooLarge = React.useMemo(()=>(visualSource(artifact.kind,draftCode)?.source.length ?? 0)>14000,[artifact.kind,draftCode]);
   const suggestions: Partial<Record<ArtifactKind, [string, string]>> = {
     chart: [t.studioChart, t.studioChartTip],
     whiteboard: [t.studioArrange, t.studioBoardTip],
@@ -130,16 +138,18 @@ export const ArtifactRefineBar = React.memo(function ArtifactRefineBar({
     docx: [t.studioOutline, t.studioOutlineTip],
   };
   const suggestion = suggestions[artifact.kind];
-  const chips = getQuickChips(artifact.kind, isVi);
+  const chips = artifact.kind==="svg" ? [{label:t.studioTheme,prompt:t.studioThemeTip}] :
+    artifact.kind==="chart" ? [{label:t.studioInsight,prompt:t.studioInsightTip}] : getQuickChips(artifact.kind, isVi);
   if (suggestion) chips.unshift({ label: suggestion[0], prompt: suggestion[1] });
 
   const submit = (text: string) => {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean || tooLarge) return;
     onRefine(artifact, clean, draftCode);
     setInstruction("");
   };
 
+  if (tooLarge) return <p role="status" className="shrink-0 p-3 text-xs text-[var(--text-muted)]">{t.studioLargeVisual}</p>;
   return (
     <div
       className="@container border-t px-3 py-2 shrink-0"

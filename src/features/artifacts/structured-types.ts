@@ -1,3 +1,4 @@
+import { boxSchema, type Box } from "./office-graphic";
 import { sceneSchema, type Scene } from "./scene";
 import { z } from "zod";
 import { sheetOptions, type CellStyle } from "./sheet-tools";
@@ -11,6 +12,7 @@ export interface SpreadsheetSheetData {
   styles?: Record<string, CellStyle>;
   widths?: Record<string, number>;
   freeze?: boolean;
+  graphics?: Box[];
 }
 
 export interface SpreadsheetWorkbookData {
@@ -20,7 +22,10 @@ export interface SpreadsheetWorkbookData {
 export type SlideThemeId = "corporate" | "academic" | "light" | "dark";
 export type SlideLayoutId = "title" | "content" | "two_column";
 
+export type Transition = "fade" | "push" | "wipe";
 export interface SlideItemData {
+  transition?: Transition;
+  hidden?: boolean;
   title: string;
   subtitle?: string;
   bullets?: string[];
@@ -73,6 +78,7 @@ export function parseWorkbookFromCode(
       return {
         sheets: parsed.sheets.map((s, idx) => ({
           ...sheetOptions.safeParse(s).data,
+          graphics: z.array(boxSchema).max(40).safeParse(s?.graphics).data,
           name: String(s?.name || `Sheet${idx + 1}`).slice(0, 31),
           rows: Array.isArray(s?.rows) && s.rows.length > 0
             ? s.rows.map((r) =>
@@ -121,6 +127,8 @@ export function parseSlideDeckFromCode(code: string): SlideDeckData {
       return {
         theme,
         slides: parsed.slides.map((s, i) => ({
+          transition: s?.transition==="fade" || s?.transition==="push" || s?.transition==="wipe" ? s.transition : undefined,
+          hidden: s?.hidden===true || undefined,
           scene: sceneSchema.safeParse(s?.scene).data,
           title: String(s?.title ?? `Slide ${i + 1}`),
           subtitle: s?.subtitle ? String(s.subtitle) : undefined,
@@ -221,7 +229,7 @@ export const artifactExportRequestSchema = z.object({
   format: z.enum(["xlsx", "docx", "pptx", "pdf", "ics", "csv"]),
   title: z.string().min(1).max(180),
   fileName: z.string().min(1).max(180).optional(),
-  content: z.string().max(1_000_000),
-});
+  content: z.string().max(6_000_000),
+}).refine(value=>["xlsx","docx","pptx"].includes(value.format) || value.content.length<=1_000_000,{path:["content"]});
 
 export type ArtifactExportRequest = z.infer<typeof artifactExportRequestSchema>;

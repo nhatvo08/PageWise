@@ -2,12 +2,7 @@ import { layerSchema } from "./scene";
 import { z } from "zod";
 import type { ArtifactKind } from "./schemas";
 
-export const chartSchema = z.object({
-  type: z.enum(["bar", "line", "area"]).default("bar"),
-  color: z.string().regex(/^#[\da-f]{6}$/i).optional(),
-  labels: z.array(z.string()).min(1).max(100),
-  values: z.array(z.number().min(-1e15).max(1e15)).min(1).max(100),
-}).refine((chart) => chart.values.length === chart.labels.length);
+export { chartSchema } from "./chart";
 
 export const boardSchema = z.object({
   layers: z.array(layerSchema).max(250).optional(),

@@ -7,6 +7,7 @@ import { translations } from "@/lib/i18n/translations";
 import { downloadArtifact } from "../download";
 import type { ArtifactSeed } from "../templates";
 import { ArtifactStart } from "./ArtifactStart";
+import { ArtifactTabs } from "./ArtifactTabs";
 import { ArtifactFrame, ArtifactFileStatus } from "./ArtifactFrame";
 import { LazyArtifactCodeEditor as ArtifactCodeEditor } from "./LazyArtifactCodeEditor";
 import { useArtifactDrafts } from "../hooks/useArtifactDrafts";
@@ -110,7 +111,7 @@ export const ArtifactStudioShell = React.memo(function ArtifactStudioShell({
   useEffect(() => {
     setError("");
     setShowStart(false);
-  }, [active?.id, active?.code]);
+  }, [active?.id]);
 
   const activeKind = active?.kind;
   useEffect(() => {
@@ -161,20 +162,28 @@ export const ArtifactStudioShell = React.memo(function ArtifactStudioShell({
     }
   };
 
+  const tabs = artifacts.length > 0 && <ArtifactTabs artifacts={artifacts} active={active} locale={locale}
+    dirtyIds={dirtyIds} start={showStart} onNew={onCreate ? () => setShowStart(true) : undefined}
+    onSelect={id => { setShowStart(false); onSelectArtifact(id); }}/>;
   if (!active || showStart) {
     return (
       <ArtifactFrame mode={mode} locale={locale} fullscreen={fullscreen} onExitFullscreen={() => showStart ? setShowStart(false) : setFullscreen(false)} onClose={close}>
-        {onCreate && !loadingFile && (!inspectError || showStart) ? (
-          <ArtifactStart locale={locale} onClose={close} startContent={startContent}
-            onBack={active ? () => setShowStart(false) : undefined}
-            onCreate={async seed => {
-              await onCreate(seed);
-              setShowStart(false);
-            }}
-          />
-        ) : (
-          <ArtifactFileStatus locale={locale} loadingFile={loadingFile} inspectError={inspectError} onClose={close}/>
-        )}
+        <div className="flex h-full min-w-0 flex-col">
+          {tabs}
+          <div className="min-h-0 flex-1">
+            {onCreate && !loadingFile && (!inspectError || showStart) ? (
+              <ArtifactStart locale={locale} onClose={close} startContent={startContent}
+                onBack={active ? () => setShowStart(false) : undefined}
+                onCreate={async seed => {
+                  await onCreate(seed);
+                  setShowStart(false);
+                }}
+              />
+            ) : (
+              <ArtifactFileStatus locale={locale} loadingFile={loadingFile} inspectError={inspectError} onClose={close}/>
+            )}
+          </div>
+        </div>
       </ArtifactFrame>
     );
   }
@@ -245,8 +254,9 @@ export const ArtifactStudioShell = React.memo(function ArtifactStudioShell({
         borderColor: "var(--border-strong)",
       }}
     >
+      {tabs}
       <ArtifactToolbar
-        artifacts={artifacts}
+        artifacts={artifacts.filter(a => a.kind === active.kind)}
         active={active}
         siblingCount={siblingVersions.length}
         tab={tab}
@@ -266,7 +276,6 @@ export const ArtifactStudioShell = React.memo(function ArtifactStudioShell({
         canPinColumn={canPinColumn}
         canSaveRevision={Boolean(onSaveRevision)}
         canSaveToNote={Boolean(onSaveToNote && active.kind !== "audio")}
-        onNew={onCreate ? () => setShowStart(true) : undefined}
         onSelectArtifact={onSelectArtifact}
         onChangeTab={setTab}
         onSaveRevision={() => void handleSaveRevisionClick()}

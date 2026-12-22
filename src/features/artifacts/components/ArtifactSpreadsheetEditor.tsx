@@ -5,11 +5,13 @@ import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { visibleSpreadsheetRows } from "../spreadsheet-rows";
 import { exportArtifactBinaryApi } from "../api";
-import { colIndexToLetter, evaluateSpreadsheetCell } from "../formula";
+import { colIndexToLetter, spreadsheetReader } from "../formula";
 import { parseWorkbookFromCode, serializeSheetToCsv, type SpreadsheetSheetData } from "../structured-types";
 import { pasteSheetCells, spreadsheetValue, sheetRange, type SheetPoint } from "../sheet-range";
+import { useSheetGraphics } from "./SheetGraphics";
 import { ArtifactSheetRibbon } from "./ArtifactSheetRibbon";
-import { changeRange, formatCell, removeSheetRow, validSheetName } from "../sheet-tools";
+import { editSheetStructure } from "../sheet-structure";
+import { changeRange, changeSheetName, fillRight, formatCell, removeSheetRow, validSheetName } from "../sheet-tools";
 import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
 
 interface Props {
@@ -42,19 +44,28 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
   const active = Math.min(index, sheets.length - 1);
   const sheet = sheets[active];
   const excel = kind === "xlsx";
-  const rows = useMemo(() => !excel || sheet.rows.length >= 24 ? sheet.rows :
-    [...sheet.rows, ...Array.from({length: 24-sheet.rows.length}, () => [])], [sheet,excel]);
-  const width = rows.reduce((max, row) => Math.max(max, row.length), excel ? 8 : 1);
+  const minRows=Math.min(10000,Math.max(24,...(sheet.graphics ?? []).map(b=>b.y+1)));
+  const rows = useMemo(() => !excel || sheet.rows.length >= minRows ? sheet.rows :
+    [...sheet.rows, ...Array.from({length:minRows-sheet.rows.length}, () => [])], [sheet,excel,minRows]);
+  const width = rows.reduce((max, row) => Math.max(max, row.length), excel ? Math.min(100,Math.max(8,...(sheet.graphics ?? []).map(b=>b.x+1))) : 1);
   const colWidth = (i: number) => sheet.widths?.[i] ?? 112;
-  const order = useMemo(() => visibleSpreadsheetRows(rows, query, sort), [rows, query, sort]);
+  const read = useMemo(() => spreadsheetReader(rows,sheets,active),[rows,sheets,active]);
+  const order = useMemo(() => visibleSpreadsheetRows(rows, query, sort,read), [rows, query, sort,read]);
   const lastPage = Math.max(0, Math.ceil(order.length / limit) - 1);
   const offset = Math.min(page, lastPage) * limit;
   const point = order.includes(selected.row) && selected.col < width ? selected : first;
   const edge = order.includes(end.row) && end.col < width ? end : point;
-  const range = sheetRange(rows, order, point, edge);
+  const range = sheetRange(rows, order, point, edge,read);
   const multiple = range.indices.size > 1 || range.left !== range.right;
   function patch(next: SpreadsheetSheetData) {
     commit(sheets.map((s,i) => i === active ? next : s));
+  }
+
+  const visuals=useSheetGraphics(sheet,locale,point,range,read,patch,6000000-code.length,!!(sort || query.trim()));
+  function restructure(axis:"row"|"col",at:number,delta:1|-1) {
+    commit(editSheetStructure(sheets,active,axis,at,delta));
+    setQuery(""); setSort(null); setPage(Math.floor(point.row/limit));
+    setSelected(point); setEnd(point);
   }
 
   function resize(col: number, w: number) {
@@ -99,6 +110,7 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
   }
 
   function changeSheet(i: number) {
+    visuals.reset();
     setRenaming(null);
     setIndex(i);
     setSelected(first);
@@ -144,7 +156,7 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
   return <div className="flex h-full flex-col overflow-hidden text-xs">
     <div className="max-h-[42%] shrink-0 overflow-auto">
     <ToolRow>
-      <input type="search" className={fieldStyle + " w-28 flex-1"} placeholder={t.studioFilter}
+      <input type="search" className={fieldStyle + " w-28 min-w-24 flex-1"} placeholder={t.studioFilter}
         value={query} onChange={e => { setQuery(e.target.value); setPage(0); setSelected(first); setEnd(first); }}/>
       <Tool title={t.studioAddRow} disabled={excel && sheet.rows.length >= 10000} onClick={() => {
         update([...sheet.rows, Array(width).fill("")]);
@@ -154,6 +166,18 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
       <Tool title={t.studioCol} disabled={excel && width >= 100} onClick={() => update(sheet.rows.map(r => [...r, ...Array(width - r.length + 1).fill("")]))}>
         <Plus/>{t.studioCol}
       </Tool>
+      {excel && <select className={fieldStyle+" max-w-32"} aria-label={t.officeStructure} value="" onChange={e=>{
+        const action=e.target.value;
+        if (action==="row") restructure("row",point.row,1);
+        if (action==="col") restructure("col",point.col,1);
+        if (action==="remove") restructure("col",point.col,-1);
+      }}>
+        <option value="" disabled>{t.officeStructure}</option>
+        <option value="row" disabled={sheet.rows.length>=10000}>{t.officeInsertAbove}</option>
+        <option value="col" disabled={width>=100}>{t.officeInsertLeft}</option>
+        <option value="remove">{t.officeDeleteColumn}</option>
+      </select>}
+      {excel && visuals.tools}
       <Tool title={t.studioCopyRange} onClick={copy}><Copy/></Tool>
       <Tool title="XLSX" disabled={busy} onClick={() => download("xlsx")}>.xlsx</Tool>
       <Tool title="CSV" disabled={busy} onClick={() => download("csv")}>.csv</Tool>
@@ -164,10 +188,16 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
       <span className="px-2 font-mono text-[var(--accent)]">{address(point)}{multiple && "–" + address(edge)}</span>
       <select className={fieldStyle+" max-w-20"} value="" aria-label={t.officeFormula} onChange={e => {
         const col = colIndexToLetter(point.col);
-        write("=" + e.target.value + "(" + (point.row > 0 ? col+"1:"+col+point.row : "") + ")");
+        const fn=e.target.value;
+        const needsArgs=["IF","IFERROR","VLOOKUP","ROUND"].includes(fn);
+        const input=grid.current?.querySelector<HTMLInputElement>("input[data-cell]");
+        const value="="+fn+"("+(point.row && !needsArgs ? col+"1:"+col+point.row : "")+
+          (["COUNTIF","SUMIF","AVERAGEIF"].includes(fn) && point.row ? "," : "")+")";
+        write(value);
+        requestAnimationFrame(()=>{input?.focus(); input?.setSelectionRange(value.length-1,value.length-1);});
       }}>
         <option value="" disabled>ƒx</option>
-        {["SUM","AVERAGE","MIN","MAX","COUNT","MEDIAN","PRODUCT"].map(fn => <option key={fn}>{fn}</option>)}
+        {["SUM","AVERAGE","MIN","MAX","COUNT","COUNTA","MEDIAN","PRODUCT","IF","IFERROR","COUNTIF","SUMIF","AVERAGEIF","VLOOKUP","AND","OR","CONCATENATE","ROUND"].map(fn => <option key={fn}>{fn}</option>)}
       </select>
       <input className={fieldStyle + " flex-1 font-mono"} value={raw} placeholder="=SUM(B2:B10)"
         onChange={e => write(e.target.value)} onKeyDown={e => { if (e.key === "Enter") select(point); }}/>
@@ -190,6 +220,9 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
         e.clipboardData.setData("text/plain", serializeSheetToCsv(range.values, "\t"));
       }}
       onKeyDown={e => {
+        if (excel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r" && range.left!==range.right) {
+          e.preventDefault(); patch(fillRight(sheet,range.indices,range.left,range.right)); return;
+        }
         if (excel && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
           e.preventDefault();
           if (range.indices.size > 1) patch(changeRange(sheet,range.indices,range.left,range.right,"fill"));
@@ -259,9 +292,17 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
             const focus = row === point.row && col === point.col;
             const marked = range.indices.has(row) && col >= range.left && col <= range.right;
             const style = sheet.styles?.[address(cell)];
-            const display = formatCell(evaluateSpreadsheetCell(rows,row,col),style?.format,locale);
-            return <td key={col}
-              style={{ backgroundColor: style?.fill, color: style?.color ?? (style?.fill ? "#1e293b" : undefined),
+            const value=read(row,col);
+            const display = formatCell(value,style?.format,locale,style?.digits);
+            const rule=style?.rule;
+            const hit=rule && value.trim() && Number.isFinite(+value) && (rule.op==="gt" ? +value>rule.threshold :
+              rule.op==="lt" ? +value<rule.threshold : +value===rule.threshold);
+            const fill=hit ? rule.fill : style?.fill;
+            return <td key={col} data-row={row} data-col={col}
+              style={{ backgroundColor: fill, color: style?.color ?? (fill ? "#1e293b" : undefined),
+                fontFamily: style?.font, verticalAlign:style?.vertical,
+                fontSize: style?.size && style.size+"pt", textDecoration: style?.underline ? "underline":undefined,
+                border: style?.border ? "1px solid #64748b":undefined,
                 fontWeight: style?.bold ? 700 : 400, fontStyle: style?.italic ? "italic" : undefined,
                 textAlign: style?.align ?? (typeof rows[row]?.[col] === "number" ? "right" : "left"),
                 boxShadow: marked ? "inset 0 0 0 100vmax color-mix(in srgb, var(--accent) 12%, transparent)" : undefined }}
@@ -280,16 +321,18 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
                   input?.focus({preventScroll:true}); input?.select();
                 }
               }} data-address={address(cell)}
-              className={"max-w-56 border-r border-b border-[var(--border-subtle)] p-0 " + (marked ? "bg-[var(--accent-soft)] " : "") +
+              className={"relative max-w-56 border-r border-b border-[var(--border-subtle)] p-0 " + (marked ? "bg-[var(--accent-soft)] " : "") +
                 (focus ? "outline-2 -outline-offset-2 outline-[var(--accent)]" : "")}
               onClick={e => { if (e.detail === 0) select(cell,e.shiftKey); }}>
+              {visuals.objects.get(address(cell))}
               {focus ? <input data-cell={address(cell)} aria-label={address(cell)} className="w-full bg-transparent px-2 py-1.5 text-[inherit] outline-none" style={{textAlign:"inherit"}}
                 value={raw} onChange={e => write(e.target.value)}/> :
                 <div className={"min-h-7 select-none px-2 py-1.5 " + (style?.wrap ? "whitespace-pre-wrap break-words" : "truncate")} title={String(rows[row][col] ?? "")}>{display}</div>}
             </td>;
           })}
           <td><Tool title={t.studioRemoveRow} disabled={sheet.rows.length <= 1 || row >= sheet.rows.length} onClick={() => {
-            patch(removeSheetRow(sheet,row)); setSelected(first); setEnd(first);
+            if (excel) restructure("row",row,-1);
+            else { patch(removeSheetRow(sheet,row)); setSelected(first); setEnd(first); }
           }}><Trash2/></Tool></td>
         </tr>)}</tbody>
       </table>
@@ -301,11 +344,11 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
             onChange={e => setRenaming(e.target.value)} onKeyDown={e => {
               if (e.key==="Escape") { e.stopPropagation(); setRenaming(null); }
               if (e.key==="Enter" && validSheetName(renaming,sheets,active)) {
-                patch({...sheet,name:renaming.trim()}); setRenaming(null);
+                commit(changeSheetName(sheets,active,renaming.trim())); setRenaming(null);
               }
             }}/>
           <Tool title={t.officeApply} disabled={!validSheetName(renaming,sheets,active)}
-            onClick={() => { patch({...sheet,name:renaming.trim()}); setRenaming(null); }}>{t.officeApply}</Tool>
+            onClick={() => { commit(changeSheetName(sheets,active,renaming.trim())); setRenaming(null); }}>{t.officeApply}</Tool>
           <Tool title={t.studioClose} onClick={() => setRenaming(null)}>×</Tool>
         </> : <>
           <div className="flex max-w-[55%] overflow-auto">
@@ -318,7 +361,7 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
         <Tool title={t.studioAddSheet} disabled={sheets.length >= 20} onClick={() => addSheet(false)}><Plus/></Tool>
         <Tool title={t.studioDuplicate} disabled={sheets.length >= 20} onClick={() => addSheet(true)}><Copy/></Tool>
         <Tool title={t.studioRemoveSheet} disabled={sheets.length < 2} onClick={() => {
-          commit(sheets.filter((_,i) => i !== active)); changeSheet(Math.max(0, active-1));
+          commit(changeSheetName(sheets,active)); changeSheet(Math.max(0, active-1));
         }}><Trash2/></Tool>
       </>}
       {lastPage > 0 && <select className={fieldStyle} value={offset/limit} onChange={e => setPage(Number(e.target.value))}>
@@ -326,7 +369,7 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
       </select>}
       <span className="ml-auto text-[11px] text-[var(--text-secondary)]">{multiple ?
         "Σ " + range.sum.toLocaleString(locale) + " · " + t.studioAverage + " " + (range.count ? (range.sum/range.count).toLocaleString(locale) : "—") :
-        raw.startsWith("=") ? evaluateSpreadsheetCell(rows,point.row,point.col) : t.studioRangeHint}</span>
+        raw.startsWith("=") ? read(point.row,point.col) : t.studioRangeHint}</span>
     </ToolRow>
   </div>;
 }

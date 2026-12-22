@@ -264,6 +264,8 @@ export async function buildPptxBufferFromSlides(
 </Relationships>`
   );
 
+  // PowerPoint requires at least three entries in each DrawingML style list.
+  const themeFill='<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
   zip.file(
     "ppt/theme/theme1.xml",
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -277,8 +279,13 @@ export async function buildPptxBufferFromSlides(
       <a:accent5><a:srgbClr val="EC4899"/></a:accent5><a:accent6><a:srgbClr val="06B6D4"/></a:accent6>
       <a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
     </a:clrScheme>
-    <a:fontScheme name="PageWise"><a:majorFont><a:latin typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>
-    <a:fmtScheme name="PageWise"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>
+    <a:fontScheme name="PageWise"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
+    <a:fmtScheme name="PageWise">
+      <a:fillStyleLst>${themeFill.repeat(3)}</a:fillStyleLst>
+      <a:lnStyleLst>${[9525,19050,28575].map(w=>'<a:ln w="'+w+'">'+themeFill+'</a:ln>').join("")}</a:lnStyleLst>
+      <a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst>
+      <a:bgFillStyleLst>${themeFill.repeat(3)}</a:bgFillStyleLst>
+    </a:fmtScheme>
   </a:themeElements>
 </a:theme>`
   );

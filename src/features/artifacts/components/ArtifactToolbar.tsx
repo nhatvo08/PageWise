@@ -12,7 +12,6 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
-  Plus,
   RotateCcw,
   Save,
   Undo2,
@@ -48,7 +47,6 @@ export interface ArtifactToolbarProps {
   dirtyIds: Set<string>;
   onUndo?: () => void;
   onRedo?: () => void;
-  onNew?: () => void;
   onSelectArtifact: (id: string) => void;
   onChangeTab: (tab: "preview" | "edit" | "diff") => void;
   onSaveRevision: () => void;
@@ -78,7 +76,6 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
     savedRevisionOk,
     copied,
     canSaveRevision,
-    onNew,
     onSelectArtifact,
     onChangeTab,
     onSaveRevision,
@@ -101,12 +98,6 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
     >
       {/* Left: Kind badge + Artifact selector / title + version pill */}
       <div className="flex items-center gap-1.5 min-w-0 basis-full @min-[580px]:basis-32 grow">
-        {onNew && (
-          <button type="button" title={translations[locale].studioCreate} onClick={onNew}
-            className="cursor-pointer rounded-lg p-1.5 hover:bg-[var(--bg-secondary)]">
-            <Plus className="size-4" />
-          </button>
-        )}
         <span
           className="rounded-md px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase shrink-0"
           style={{

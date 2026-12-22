@@ -1,3 +1,4 @@
+import { graphicSchema, previewUrl } from "./office-graphic";
 import { z } from "zod";
 
 export const hex = z.string().regex(/^#[a-f\d]{6}$/i);
@@ -13,6 +14,7 @@ export const layerSchema = z.object({
   size: z.number().min(6).max(240).default(24), bold: z.boolean().default(false),
   align: z.enum(["left","center","right"]).default("left"), color: hex.default("#17223b"),
   locked: z.boolean().default(false),
+  graphic: graphicSchema.optional(), italic:z.boolean().optional(), underline:z.boolean().optional(),
   points: z.array(z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)])).max(4096).optional(),
   role: z.enum(["title","subtitle","body","bullets","accent"]).optional(),
 });
@@ -76,14 +78,15 @@ export function toSvg(scene: Scene, original = "") {
   const escape = (s: string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;");
   const layers = scene.layers.map(l => {
     const { x,y,w,h } = l;
-    const shape = l.type === "rect" || l.type === "note" || l.type === "text"
+    const shape = l.graphic ? '<image href="'+escape(previewUrl(l.graphic))+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none"/>' :
+      l.type === "rect" || l.type === "note" || l.type === "text"
       ? '<rect width="'+w+'" height="'+h+'" rx="'+l.radius+'"/>'
       : l.type === "ellipse" ? '<ellipse cx="'+w/2+'" cy="'+h/2+'" rx="'+w/2+'" ry="'+h/2+'"/>'
       : '<path d="'+layerPath(l)+'"/>';
     const tx = l.align === "center" ? w/2 : l.align === "right" ? w-4 : l.type === "note" ? 12 : 2;
     const anchor = l.align === "center" ? "middle" : l.align === "right" ? "end" : "start";
     const text = l.text ? wrapLayerText(l).map((line,i) =>
-      '<text x="'+tx+'" y="'+(l.size*(1+i*1.23)+(l.type==="note"?8:0))+'" text-anchor="'+anchor+'" font-family="'+l.font+
+      '<text font-style="'+(l.italic?"italic":"normal")+'" text-decoration="'+(l.underline?"underline":"none")+'" x="'+tx+'" y="'+(l.size*(1+i*1.23)+(l.type==="note"?8:0))+'" text-anchor="'+anchor+'" font-family="'+l.font+
       '" font-size="'+l.size+'" font-weight="'+(l.bold?700:400)+'" fill="'+l.color+'">'+escape(line)+'</text>').join("") : "";
     return '<g data-pw-layer="'+escape(JSON.stringify(l))+'" transform="translate('+x+' '+y+') rotate('+l.rotation+' '+w/2+' '+h/2+')" opacity="'+l.opacity+'">'+
       '<g stroke-linejoin="round" stroke-linecap="round" fill="'+l.fill+'" stroke="'+l.stroke+'" stroke-width="'+l.weight+'">'+shape+'</g>'+text+'</g>';

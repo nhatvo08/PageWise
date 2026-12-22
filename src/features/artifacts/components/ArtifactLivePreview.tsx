@@ -18,7 +18,7 @@ export function ArtifactLivePreview(props: ArtifactPreviewBodyProps) {
     const timer = setTimeout(() => setPreview(code), 400);
     return () => clearTimeout(timer);
   }, [code, split]);
-  if (artifact.isStreaming || !["react","html","svg","mermaid","latex","json","xml","yaml"].includes(artifact.kind)) {
+  if (artifact.isStreaming || !["react","html","svg","chart","mermaid","latex","json","xml","yaml"].includes(artifact.kind)) {
     return <ArtifactPreviewBody {...props}/>;
   }
   return <div className="@container flex h-full flex-col">

@@ -42,6 +42,28 @@ describe("Studio interactions", () => {
     act(() => button(name).click());
   }
 
+  it("groups by feature, keeps the selected file, and opens the launcher from plus",()=>{
+    const more = [...artifacts,{...artifacts[0],id:"second",artifactKey:"second",title:"Second chart"}];
+    function Workspace(){
+      const [active,setActive] = React.useState("chart");
+      return createElement(ArtifactStudioShell,{artifacts:more,activeArtifactId:active,locale:"en",
+        onClose:vi.fn(),onSelectArtifact:setActive,onCreate:async()=>{}});
+    }
+    act(()=>root.render(createElement(Workspace)));
+    const tabs=()=>host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    expect(tabs()).toHaveLength(4);
+    click("Area");
+    click("Create an artifact");
+    expect(host.querySelector('input[placeholder="Optional title"]')).toBeTruthy();
+    act(()=>tabs()[1].click());
+    expect(host.querySelector('[aria-selected="true"]')?.getAttribute("aria-label")).toBe("Flashcards");
+    act(()=>tabs()[0].click());
+    expect(host.querySelector('svg[aria-label="Chart"] polygon')).toBeTruthy();
+    click("Hide tab · Chart");
+    expect(tabs()).toHaveLength(3);
+    expect(host.querySelector('option[value="second"]')).toBeTruthy();
+  });
+
   it("keeps each draft when switching editors, undoes, redoes and saves the edited source", async () => {
     show("chart");
     click("Area");
