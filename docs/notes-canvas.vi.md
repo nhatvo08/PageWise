@@ -40,5 +40,5 @@ Khi xuất `.drawio`, cả lớp ẩn và đối tượng ẩn đều có trong 
 
 - `npm run check` chạy TypeScript, ESLint và Vitest.
 - `npm run build` tạo bản production. Chạy sau bước kiểm tra để tránh xung đột thư mục kiểu do Next.js tạo.
-- `node scripts/smoke-notes-canvas.mjs` khởi động máy chủ cục bộ trên cổng tạm và chạy Edge không giao diện với tài khoản kiểm thử trong thư mục tạm. Có thể chọn kênh Chromium khác qua biến `PW_BROWSER_CHANNEL`.
+- `node scripts/smoke-notes-canvas.mjs` khởi động máy chủ cục bộ trên cổng tạm và chạy Edge không giao diện với dữ liệu SQLite trong thư mục tạm. Có thể chọn kênh Chromium khác qua biến `PW_BROWSER_CHANNEL`.
 - `node --import tsx scripts/bench-notes-canvas.ts` đo trung vị 11 lần quét nhóm và lọc vùng nhìn. Phép đo chỉ bao gồm xử lý dữ liệu trong Node.js. Tốc độ khung hình còn phụ thuộc trình duyệt, độ phức tạp của hình và thiết bị.

@@ -13,7 +13,6 @@ export type SettingScope = "global" | "course" | "document";
 export type SettingValueType = "boolean" | "number" | "string" | "enum" | "json";
 
 export type SettingsCategoryId =
-  | "account"
   | "ai"
   | "chat"
   | "quick-ai"
@@ -75,12 +74,6 @@ export interface SettingsCategoryDescriptor {
 }
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategoryDescriptor[] = [
-  {
-    id: "account",
-    labelVi: "Tài khoản", labelEn: "Account",
-    descVi: "Hồ sơ, bảo mật và dữ liệu cá nhân", descEn: "Profile, security and personal data",
-    order: 5,
-  },
   {
     id: "ai",
     labelVi: "Mô hình AI",

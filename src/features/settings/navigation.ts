@@ -9,9 +9,8 @@ const aliases = new Map([
 export const tabFor = (section: string) => aliases.get(section) ?? section;
 export type Section = SettingsSectionDescriptor & { tab: string };
 
-export function getSettingsGroups(admin: boolean) {
+export function getSettingsGroups() {
   const sections = settingsSectionRegistry.list()
-    .filter(s => admin || s.id !== "admin-users")
     .map(s => ({ ...s, tab: tabFor(s.id) }))
     .sort((a, b) => a.order - b.order);
   return SETTINGS_CATEGORIES.map(group => ({

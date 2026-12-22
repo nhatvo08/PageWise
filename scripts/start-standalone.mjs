@@ -1,3 +1,4 @@
+import { ensureDependencies, resolveDataDir, syncPdfWorker } from "./local-runtime.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -27,6 +28,8 @@ const appUrl = `http://${displayHost}:${port}`;
 const WATCHED_DIRS = ["src", "public", "drizzle"];
 const WATCHED_FILES = [
   "scripts/run-next.mjs",
+  "scripts/local-runtime.mjs",
+  "package-lock.json",
   "scripts/verify-traces.mjs",
   "package.json",
   "next.config.ts",
@@ -34,21 +37,6 @@ const WATCHED_FILES = [
   "postcss.config.mjs",
 ];
 const IGNORED_FILES = new Set(["public/pdf.worker.min.mjs"]);
-
-function ensurePdfWorker() {
-  const workerSrc = path.join(
-    rootDir,
-    "node_modules",
-    "pdfjs-dist",
-    "build",
-    "pdf.worker.min.mjs"
-  );
-  const workerDest = path.join(rootDir, "public", "pdf.worker.min.mjs");
-  if (fs.existsSync(workerSrc) && !fs.existsSync(workerDest)) {
-    fs.mkdirSync(path.dirname(workerDest), { recursive: true });
-    fs.copyFileSync(workerSrc, workerDest);
-  }
-}
 
 function collectFiles(relDir, out) {
   const absDir = path.join(rootDir, relDir);
@@ -83,7 +71,7 @@ function computeSourceFingerprint() {
   files.sort();
 
   const hash = crypto.createHash("sha256");
-  hash.update(`node:${process.version}\n`);
+  hash.update(`node:${process.version}:${process.platform}:${process.arch}\n`);
 
   let maxMtimeMs = 0;
   for (const relPath of files) {
@@ -202,7 +190,7 @@ function openBrowser(url) {
 async function waitForReadyAndOpen() {
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 250));
-    if (await isPortListening(probeHost, port)) {
+    if (await isPageWiseResponding(probeHost, port)) {
       openBrowser(appUrl);
       return;
     }
@@ -210,11 +198,8 @@ async function waitForReadyAndOpen() {
 }
 
 async function main() {
-  if (!fs.existsSync(nextBin)) {
-    console.error(
-      "[pagewise] Next.js binary not found. Run `pnpm install` or `npm install` first."
-    );
-    process.exit(1);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535.");
   }
 
   // 1. Check if port is already occupied before doing any work
@@ -231,7 +216,8 @@ async function main() {
     process.exit(1);
   }
 
-  ensurePdfWorker();
+  ensureDependencies();
+  syncPdfWorker();
 
   // 2. Smart build check: rebuild ONLY when missing, forced, or source files changed
   const { fingerprint, maxMtimeMs } = computeSourceFingerprint();
@@ -278,10 +264,7 @@ async function main() {
     writeStamp(fingerprint);
   }
 
-  const dataDir = path.resolve(
-    rootDir,
-    process.env.PAGEWISE_DATA_DIR || "data"
-  );
+  const dataDir = resolveDataDir(rootDir, process.env.PAGEWISE_DATA_DIR);
 
   const env = {
     ...process.env,

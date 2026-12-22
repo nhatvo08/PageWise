@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Next 15 may miss glob exclusions on Windows. Never package a developer's
-// local accounts, SQLite files, uploads or encryption keys in build traces.
+// local SQLite files, uploads or encryption keys in build traces.
 export function verifyTraces() {
   const roots = [path.resolve("data")];
   if (process.env.PAGEWISE_DATA_DIR) roots.push(path.resolve(process.env.PAGEWISE_DATA_DIR));

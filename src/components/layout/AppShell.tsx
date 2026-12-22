@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookMarked, Menu, Search } from "lucide-react";
 import { getEffectiveKeybindings, matchesShortcut, usePreferences } from "@/features/settings";
-import { AccountMenu } from "@/features/auth";
 import { useApp } from "@/components/providers/AppProvider";
 import { cn } from "@/lib/utils";
 import { isFullBleedWorkspacePath } from "./nav-config";
@@ -80,7 +79,6 @@ function WorkspaceFrame({ pathname, children }: { pathname: string; children: Re
             >
               <Search className="h-3.5 w-3.5" />
             </button>
-            <AccountMenu variant="compact" />
             <button
               type="button"
               onClick={() => setMobileOpen(true)}

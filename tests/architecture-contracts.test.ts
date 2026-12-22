@@ -207,19 +207,12 @@ describe("architecture boundaries", () => {
   });
 
   it("prevents new API routes from skipping withApiHandler", () => {
-    const allowlist = new Set([
-      "src/app/api/documents/parts/route.ts",
-      "src/app/api/health/route.ts",
-    ]);
-
     const routes = collectFiles(path.join(ROOT, "src", "app", "api"), ["route.ts"]);
     const unexpected: string[] = [];
     for (const file of routes) {
       const rel = path.relative(ROOT, file).replace(/\\/g, "/");
-      // Auth routes operate on the accounts DB (not workspace DB) and wrap errors with formatErrorResponse.
-      if (rel.startsWith("src/app/api/auth/")) continue;
       const code = fs.readFileSync(file, "utf8");
-      if (!code.includes("withApiHandler") && !allowlist.has(rel)) {
+      if (!code.includes("withApiHandler")) {
         unexpected.push(rel);
       }
     }

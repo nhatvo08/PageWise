@@ -1,4 +1,3 @@
-import { workspaceScope } from "@/db/data-dir";
 import { ApiError } from "@/shared/api/route-handler";
 import { consumeChatEventStream } from "./stream-client";
 import type { ChatStreamEvent } from "./types";
@@ -50,25 +49,15 @@ interface RunManagerState {
 }
 
 declare global {
-  var __pwStandaloneRunManager: Map<string, RunManagerState> | undefined;
+  var __pwStandaloneRunManager: RunManagerState | undefined;
 }
 
 function getState(): RunManagerState {
-  const managers = (globalThis.__pwStandaloneRunManager ??= new Map<
-    string,
-    RunManagerState
-  >());
-  const key = workspaceScope.getStore()?.owner ?? "local";
-  let state = managers.get(key);
-  if (!state) {
-    state = {
-      runsById: new Map(),
-      runsBySessionId: new Map(),
-      turnLocks: new Map(),
-    };
-    managers.set(key, state);
-  }
-  return state;
+  return globalThis.__pwStandaloneRunManager ??= {
+    runsById: new Map(),
+    runsBySessionId: new Map(),
+    turnLocks: new Map(),
+  };
 }
 
 function maybeDeleteTurnLock(lock: ChatTurnLock): void {

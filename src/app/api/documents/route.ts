@@ -1,4 +1,3 @@
-import { uploadedDocument } from "@/features/library/server";
 import { NextResponse } from "next/server";
 import { dailyMinutes } from "@/lib/learning/study-plan";
 import { getCardCounts } from "@/features/flashcards/server";
@@ -145,7 +144,7 @@ export const POST = withApiHandler(async (req: Request) => {
     req,
     MAX_UPLOAD_BYTES + 2 * 1024 * 1024
   );
-  const file = await uploadedDocument(formData);
+  const file = formData.get("file");
   const folder = String(formData.get("folder") || "").trim();
   const tagsRaw = String(formData.get("tags") || "").trim();
   const tags = tagsRaw

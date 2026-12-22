@@ -1,3 +1,4 @@
+import { resolveDataDir, syncPdfWorker } from "./local-runtime.mjs";
 import { verifyTraces } from "./verify-traces.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,24 +11,12 @@ const rootDir = process.cwd();
 const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
 if (!fs.existsSync(nextBin)) {
   console.error(
-    "[pagewise] Next.js binary not found. Run `pnpm install` or `npm install` first."
+    "[pagewise] Next.js binary not found. Run `npm ci` first."
   );
   process.exit(1);
 }
 
-// Keep PDF.js worker synced in public/ if missing
-const workerSrc = path.join(
-  rootDir,
-  "node_modules",
-  "pdfjs-dist",
-  "build",
-  "pdf.worker.min.mjs"
-);
-const workerDest = path.join(rootDir, "public", "pdf.worker.min.mjs");
-if (fs.existsSync(workerSrc) && !fs.existsSync(workerDest)) {
-  fs.mkdirSync(path.dirname(workerDest), { recursive: true });
-  fs.copyFileSync(workerSrc, workerDest);
-}
+syncPdfWorker();
 
 const hostname = process.env.PAGEWISE_HOST || "127.0.0.1";
 const port = process.env.PORT || "3000";
@@ -35,6 +24,9 @@ const port = process.env.PORT || "3000";
 const env = {
   ...process.env,
 };
+if (mode !== "build") {
+  env.PAGEWISE_DATA_DIR = resolveDataDir(rootDir, env.PAGEWISE_DATA_DIR);
+}
 
 let nextArgs;
 switch (mode) {

@@ -15,12 +15,6 @@ import { ProviderList } from "./ProviderList";
 import { ScopeOverridesSection } from "./ScopeOverridesSection";
 import { SettingsJsonEditorSection } from "./SettingsJsonEditorSection";
 
-import {
-  AccountDangerSection,
-  AccountProfileSection,
-  AccountSecuritySection,
-  AdminUsersSection,
-} from "@/features/auth";
 import { CanvasPreferencesPanel } from "@/features/notes";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -28,15 +22,10 @@ import { ChatSettingsPanels } from "./ChatSettingsPanels";
 import { StudySettingsPanels } from "./StudySettingsPanels";
 
 export function SettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorkspace> }) {
-  const { t, locale, account } = useApp();
-  const isAdmin = account?.role === "admin";
+  const { t, locale } = useApp();
   return (
     <>
       {ws.activeTab === "canvas" && <CanvasPreferencesPanel />}
-      {ws.activeTab === "account-profile" && <AccountProfileSection />}
-      {ws.activeTab === "account-security" && <AccountSecuritySection />}
-      {ws.activeTab === "account-danger" && <AccountDangerSection />}
-      {ws.activeTab === "admin-users" && isAdmin && <AdminUsersSection />}
       {ws.activeTab === "ai" && (
         <>
           <div className="flex justify-end">

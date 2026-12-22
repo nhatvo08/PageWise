@@ -1,5 +1,3 @@
-import { workspaceScope } from "@/db/data-dir";
-import { runWorkspace } from "@/db/workspace";
 import { NextResponse } from "next/server";
 import { withApiHandler } from "@/shared/api/route-handler";
 import {
@@ -21,13 +19,7 @@ export const POST = withApiHandler(async (req: Request) => {
   try {
     result = prepareCompareTurn(parsed);
     bindStandaloneCompareTurn(lock, result.compareGroupId);
-    const owner = workspaceScope.getStore()?.owner;
-    const cleanup = () => cleanupPreparedCompareUserMessage(parsed.sessionId, result.userMessageId);
-    lock.onDispose = () => {
-      if (!owner || !workspaceScope.getStore()?.closed) return cleanup();
-      void runWorkspace(owner, "/api/chat/compare/prepare", true, async () => cleanup())
-        .catch(err => console.error("Compare cleanup failed", err));
-    };
+    lock.onDispose = () => cleanupPreparedCompareUserMessage(parsed.sessionId, result.userMessageId);
   } catch (err) {
     cancelStandaloneSessionTurn(lock);
     throw err;

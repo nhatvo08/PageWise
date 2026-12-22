@@ -10,7 +10,7 @@ import { providerModelsSchema } from "@/lib/ai/provider-models";
 function isValidHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    if (process.env.PAGEWISE_DATABASE_URL || process.env.PAGEWISE_PUBLIC === "1") {
+    if (process.env.PAGEWISE_PUBLIC === "1") {
       const allowed = new Set([
         "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com",
         "openrouter.ai", "api.deepseek.com", "api.groq.com", "api.x.ai",

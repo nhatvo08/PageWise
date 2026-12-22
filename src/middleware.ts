@@ -9,6 +9,7 @@ import {
 import { MAX_REQUEST_BODY_BYTES } from "@/lib/security/body-limits";
 
 const MAX_API_BODY_BYTES = MAX_REQUEST_BODY_BYTES;
+const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 
 function unauthorizedResponse(): NextResponse {
   return new NextResponse("Authentication required", {
@@ -24,11 +25,16 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isClipper = pathname === "/api/clipper" || pathname.startsWith("/api/clipper/");
   const clipperToken = process.env.PAGEWISE_CLIPPER_TOKEN || "";
+  const auth = getBasicAuthConfig();
+  const host = req.headers.get("host") || req.nextUrl.host;
+  const bindHost = process.env.PAGEWISE_HOST || "127.0.0.1";
+  if (auth.mode === "disabled" &&
+      (!LOCAL_HOST.test(host) || (bindHost !== "::1" && !LOCAL_HOST.test(bindHost)))) {
+    return new NextResponse("PageWise requires HTTP Basic Auth for network access.", { status: 403 });
+  }
 
-  // Basic Auth is optional locally and recommended when exposing PageWise to a
-  // LAN. Preflight requests never carry credentials and are harmless.
+  // Preflight requests never carry credentials.
   if (req.method !== "OPTIONS") {
-    const auth = getBasicAuthConfig();
     if (auth.mode === "misconfigured") {
       return new NextResponse("Authentication is misconfigured", {
         status: 503,
@@ -69,7 +75,7 @@ export function middleware(req: NextRequest) {
       method: req.method,
       headers: req.headers,
       pathname,
-      requestHost: req.headers.get("host") || req.nextUrl.host,
+      requestHost: host,
     });
     if (!guard.ok) {
       return NextResponse.json(
@@ -91,13 +97,7 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  const requestHeaders = new Headers(req.headers);
-  requestHeaders.set("x-pw-pathname", pathname);
-  return NextResponse.next({
-    request: {
-      headers: requestHeaders,
-    },
-  });
+  return NextResponse.next();
 }
 
 export const config = {

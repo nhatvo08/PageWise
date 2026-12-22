@@ -3,13 +3,13 @@
 import { useState } from "react";
 import {
   Activity, BookOpen, ChevronDown, Cpu, Database, GraduationCap, LayoutGrid, MessageSquare,
-  Palette, Sparkles, UserRound,
+  Palette, Sparkles,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { Group } from "../navigation";
 
 export const categoryIcons = {
-  ai: Cpu, account: UserRound, chat: MessageSquare, "quick-ai": Sparkles, knowledge: BookOpen,
+  ai: Cpu, chat: MessageSquare, "quick-ai": Sparkles, knowledge: BookOpen,
   appearance: Palette, learning: GraduationCap, data: Database, developer: Activity,
 };
 

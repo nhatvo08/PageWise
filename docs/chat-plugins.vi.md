@@ -8,7 +8,7 @@
 4. Bật công cụ không gian làm việc nếu muốn AI gọi công cụ tra cứu. Gõ `/study-quiz FSRS` trong Chat AI. Trong trình đọc, bật công cụ tác nhân nếu muốn AI có thể gọi tool.
 5. Thử `/study-tutor RAG` để kích hoạt trực tiếp kỹ năng gia sư. Mở dòng hoạt động để xem mô hình có gọi `plugin_study_glossary` hay không.
 
-Mỗi plugin thuộc về không gian làm việc của tài khoản hiện tại. Khi bạn sửa JSON và lưu, plugin tự tắt để bạn kiểm tra nội dung mới. Bật lại để sử dụng trong lượt chat tiếp theo. Thay đổi không hủy lượt đang chạy. Gỡ plugin sẽ xóa gói, giữ nguyên lịch sử chat và cấu hình MCP riêng.
+Mỗi plugin được lưu trong thư mục dữ liệu PageWise đang dùng. Khi bạn sửa JSON và lưu, plugin tự tắt để bạn kiểm tra nội dung mới. Bật lại để sử dụng trong lượt chat tiếp theo. Thay đổi không hủy lượt đang chạy. Gỡ plugin sẽ xóa gói, giữ nguyên lịch sử chat và cấu hình MCP riêng.
 
 ## Cấu trúc tệp
 
@@ -56,4 +56,4 @@ Chỉ bật gói từ nguồn bạn tin tưởng. Nội dung hướng dẫn, tha
 ## Kiểm tra khi phát triển
 
 - `npm test -- tests/chat-plugins.test.ts` kiểm tra manifest, vòng đời, phạm vi, lệnh và quyền khi AI gọi tool.
-- Sau `npm run build`, chạy `node scripts/smoke-chat-plugins.mjs` để kiểm tra giao diện bằng Edge headless với tài khoản và SQLite tạm. Có thể đặt biến `PW_BROWSER_CHANNEL` cho trình duyệt Chromium tương thích.
+- Sau `npm run build`, chạy `node scripts/smoke-chat-plugins.mjs` để kiểm tra giao diện bằng Edge headless với SQLite tạm. Có thể đặt biến `PW_BROWSER_CHANNEL` cho trình duyệt Chromium tương thích.

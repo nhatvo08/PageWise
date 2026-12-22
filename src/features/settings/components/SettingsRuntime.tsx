@@ -32,13 +32,12 @@ export function usePreferenceDefault<T>(initial: T) {
 }
 
 export function SettingsRuntime({ children }: { children: ReactNode }) {
-  const { account, theme, setTheme, setSystemTheme } = useApp();
+  const { theme, setTheme, setSystemTheme } = useApp();
   const [settings, setSettings] = useState(DEFAULT_APP_SETTINGS);
   const router = useRouter();
   const bindings = useMemo(() => getEffectiveKeybindings(settings.keybindingsMap), [settings.keybindingsMap]);
 
   useEffect(() => {
-    if (!account) return;
     let revision = 0;
     const refresh = (event?: Event) => {
       const request = ++revision;
@@ -57,7 +56,7 @@ export function SettingsRuntime({ children }: { children: ReactNode }) {
       revision++;
       window.removeEventListener(AI_SETTINGS_UPDATED_EVENT, refresh);
     };
-  }, [account]);
+  }, []);
 
   useEffect(() => {
     if (!settings.appAppearanceSettings.followSystemTheme) {
@@ -76,7 +75,6 @@ export function SettingsRuntime({ children }: { children: ReactNode }) {
   }, [settings.appAppearanceSettings, theme]);
 
   useEffect(() => {
-    if (!account) return;
     const handleKey = (event: KeyboardEvent) => {
       if (matchesShortcut(event, bindings.newNote)) router.push("/notes?new=1");
       else if (matchesShortcut(event, bindings.newChat)) router.push("/chat?new=1");
@@ -88,7 +86,7 @@ export function SettingsRuntime({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [account, bindings, router, setTheme, theme]);
+  }, [bindings, router, setTheme, theme]);
 
   return <Preferences.Provider value={settings}>{children}</Preferences.Provider>;
 }

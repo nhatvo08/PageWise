@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AccountMenu } from "@/features/auth";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -438,8 +437,6 @@ export function TopNav() {
             >
               <SettingsIcon className="h-3.5 w-3.5" />
             </Link>
-
-            <AccountMenu />
 
             {/* Mobile/Tablet Menu Trigger */}
             <button

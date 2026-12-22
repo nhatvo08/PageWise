@@ -1,9 +1,8 @@
 // Run against a fresh SQLite directory after npm run build.
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,10 +18,8 @@ const origin = "http://" + host + ":" + port;
 const dir = mkdtempSync(join(tmpdir(), "pagewise-smoke-"));
 const env = {
   ...process.env, PAGEWISE_DATA_DIR: dir,
-  PAGEWISE_REQUIRE_VERIFICATION: "0",
-  PAGEWISE_PUBLIC: "1", PAGEWISE_REGISTRATION: "invite",
-  PAGEWISE_DATABASE_URL: "", PAGEWISE_SECRET: randomUUID(),
-  PAGEWISE_APP_URL: "https://study.example.org",
+  PAGEWISE_BASIC_AUTH_USER: "", PAGEWISE_BASIC_AUTH_PASS: "",
+  PAGEWISE_SECRET: "", PAGEWISE_CLIPPER_TOKEN: "local-smoke",
 };
 const app = spawn(process.execPath, [
   "node_modules/next/dist/bin/next", "start", "-H", host, "-p", String(port),
@@ -34,35 +31,54 @@ try {
     await sleep(500);
   }
   assert.equal((await fetch(origin + "/api/health")).status, 200);
-  assert.equal((await fetch(origin + "/api/notes")).status, 401);
-  const email = "owner@example.org";
-  const password = randomUUID();
-  const register = inviteCode => fetch(origin + "/api/auth", {
-    method: "POST", headers: { origin, "content-type": "application/json" },
-    body: JSON.stringify({ action: "register", email, password, inviteCode }),
+  assert.ok(existsSync(join(dir, "pagewise.db")));
+  assert.ok(!existsSync(join(dir, "accounts.db")));
+  for (const route of ["/", "/library", "/settings", "/notes", "/chat", "/pdf.worker.min.mjs"]) {
+    const res = await fetch(origin + route, { redirect: "manual" });
+    assert.equal(res.status, 200, route);
+    assert.doesNotMatch(res.headers.get("set-cookie") || "", /pw_session/);
+    await res.body?.cancel();
+  }
+  for (const route of ["/login", "/register", "/api/auth", "/api/auth/account"]) {
+    assert.equal((await fetch(origin + route, { redirect: "manual" })).status, 404, route);
+  }
+  const headers = { origin, "content-type": "application/json" };
+  const note = JSON.stringify({ title: "Persistent note", content: "Local SQLite" });
+  const denied = await fetch(origin + "/api/notes", {
+    method: "POST", headers: { ...headers, origin: "https://example.org" }, body: note,
   });
-  assert.equal((await register()).status, 403);
-  const code = execFileSync(process.execPath, ["scripts/bootstrap-admin.mjs", email], { env, encoding: "utf8" })
-    .trim().split("\n").at(-1);
-  const registered = await register(code);
-  assert.equal(registered.status, 200);
-  const session = registered.headers.get("set-cookie");
-  assert.match(session, /Secure/i);
-  const headers = { cookie: session.split(";")[0] };
-  const admin = await fetch(origin + "/api/auth/admin/users?page=0", { headers });
-  assert.equal(admin.status, 200);
-  assert.equal((await admin.json()).users[0].role, "admin");
-  assert.equal((await fetch(origin + "/api/notes", { headers })).status, 200);
+  assert.equal(denied.status, 403);
+  const created = await fetch(origin + "/api/notes", { method: "POST", headers, body: note });
+  assert.equal(created.status, 201);
+  const { note: saved } = await created.json();
+  const notes = await fetch(origin + "/api/notes");
+  assert.match(notes.headers.get("cache-control"), /no-store/);
+  assert.ok((await notes.json()).notes.some(n => n.id === saved.id));
+  const clip = JSON.stringify({ mode: "note", selectedText: "Local clip" });
+  for (const token of ["", "local-smoke"]) {
+    const result = await fetch(origin + "/api/clipper", {
+      method: "POST", headers: { ...headers, "x-pagewise-clipper-token": token }, body: clip,
+    });
+    assert.equal(result.status, token ? 201 : 401);
+  }
+  const form = new FormData();
+  form.set("file", new File(["# Local reader\n\nPageWise smoke test."], "reader.md"));
+  const upload = await fetch(origin + "/api/documents", { method: "POST", headers: { origin }, body: form });
+  assert.equal(upload.status, 201);
+  const doc = await upload.json();
+  const reader = await fetch(origin + "/reader/" + doc.id, { redirect: "manual" });
+  assert.equal(reader.status, 200);
+  assert.match(await reader.text(), /Local reader/);
   const exported = await fetch(origin + "/api/chat/artifacts/export", {
     method: "POST",
-    headers: { ...headers, origin, "content-type": "application/json" },
+    headers,
     body: JSON.stringify({ format: "xlsx", title: "Smoke", content: "PageWise,42" }),
   });
   assert.equal(exported.status, 200);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await exported.arrayBuffer());
   assert.equal(workbook.worksheets[0].getCell("A1").value, "PageWise");
-  console.log("SQLite smoke passed: health, registration, access and XLSX export.");
+  console.log("SQLite smoke passed: direct access, local notes, clipper, upload, reader and XLSX export.");
 } finally {
   if (app.exitCode === null && !app.signalCode) {
     const exit = once(app, "exit");

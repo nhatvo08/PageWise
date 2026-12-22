@@ -18,10 +18,10 @@ import { SettingsSearchResults } from "./SettingsSearchResults";
 import { SettingsTreeSidebar } from "./SettingsTreeSidebar";
 
 export function SettingsWorkspace() {
-  const { t, locale, theme, account } = useApp();
+  const { t, locale, theme } = useApp();
   const isVi = locale === "vi";
   const label = isVi ? "labelVi" : "labelEn";
-  const groups = useMemo(() => getSettingsGroups(account?.role === "admin"), [account?.role]);
+  const groups = useMemo(getSettingsGroups, []);
   const sections = groups.flatMap(g => g.items);
   const param = useSearchParams().get("tab");
   const tab = sections.find(s => s.tab === param || s.id === param)?.tab ?? "overview";

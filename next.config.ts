@@ -5,9 +5,6 @@ import { MAX_REQUEST_BODY_LIMIT } from "./src/lib/security/body-limits";
 export default function nextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
   return {
-    env: {
-      NEXT_PUBLIC_PAGEWISE_CHUNKS: process.env.PAGEWISE_DATABASE_URL ? "1" : "0",
-    },
     poweredByHeader: false,
     // Isolate dev artifacts so running `dev` never wipes the production `.next` build
     distDir: isDev ? ".next-dev" : ".next",
@@ -18,7 +15,6 @@ export default function nextConfig(phase: string): NextConfig {
       // Let Node load ExcelJS so Webpack does not require unzipper's optional S3 client.
       "exceljs",
       "playwright-core",
-      "pg",
       "better-sqlite3",
       "sqlite-vec",
       "pdfjs-dist",

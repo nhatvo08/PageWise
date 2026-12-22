@@ -20,19 +20,7 @@ export interface ReaderTypography {
   fontFamily: ReaderFont;
 }
 
-export interface AppAccountSummary {
-  id: string;
-  email: string;
-  displayName?: string | null;
-  avatar?: string | null;
-  role?: "user" | "admin";
-  emailVerified?: boolean;
-}
-
 interface AppContextValue {
-  account?: AppAccountSummary;
-  accountEmail?: string;
-  setAccount: (account: AppAccountSummary | undefined) => void;
   theme: ThemeMode;
   setTheme: (theme: ThemeMode, persist?: boolean) => void;
   setSystemTheme: (theme: ThemeMode | null) => void;
@@ -51,17 +39,7 @@ const DEFAULT_TYPOGRAPHY: ReaderTypography = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({
-  children,
-  account: initialAccount,
-  accountEmail: initialEmail,
-}: {
-  children: React.ReactNode;
-  account?: AppAccountSummary;
-  accountEmail?: string;
-}) {
-  const [account, setAccount] = useState<AppAccountSummary | undefined>(initialAccount);
-  const accountEmail = account?.email ?? initialEmail;
+export function AppProvider({ children }: { children: React.ReactNode }) {
   const [manualTheme, setThemeState] = useState<ThemeMode>("dark");
   const [systemTheme, setSystemTheme] = useState<ThemeMode | null>(null);
   const theme = systemTheme ?? manualTheme;
@@ -70,46 +48,6 @@ export function AppProvider({
   }, [theme, manualTheme]);
   const [locale, setLocaleState] = useState<Locale>("vi");
   const [typography, setTypographyState] = useState<ReaderTypography>(DEFAULT_TYPOGRAPHY);
-  const currentAccountIdRef = useRef<string | undefined>(account?.id);
-  useEffect(() => {
-    currentAccountIdRef.current = account?.id;
-  }, [account?.id]);
-
-  useEffect(() => {
-    const onSessionMessage = (event: MessageEvent) => {
-      const payload = event.data as { accountId?: string | null } | null | undefined;
-      if (payload && typeof payload === "object" && "accountId" in payload) {
-        if ((payload.accountId ?? undefined) === currentAccountIdRef.current) {
-          return;
-        }
-        window.location.reload();
-        return;
-      }
-      // Verify whether the active session actually changed (different user or logged out)
-      // before forcing a full-page reload that would discard unsaved editor/chat state.
-      fetch("/api/auth/account", { cache: "no-store" })
-        .then(async (res) => {
-          if (!res.ok) {
-            if (currentAccountIdRef.current) window.location.reload();
-            return;
-          }
-          const data = (await res.json()) as { profile?: { id?: string } };
-          const nextId = data?.profile?.id;
-          if (nextId !== currentAccountIdRef.current) {
-            window.location.reload();
-          }
-        })
-        .catch(() => {
-          // Network blip: avoid wiping in-progress work
-        });
-    };
-    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pw_session") : null;
-    channel?.addEventListener("message", onSessionMessage);
-    return () => {
-      channel?.removeEventListener("message", onSessionMessage);
-      channel?.close();
-    };
-  }, []);
 
   const userChangedThemeRef = useRef(false);
   const userChangedLocaleRef = useRef(false);
@@ -153,7 +91,7 @@ export function AppProvider({
     }
 
     // Only hit server settings API if localStorage has no saved preference yet
-    if (accountEmail && (!hasSavedTheme || !hasSavedLocale)) {
+    if (!hasSavedTheme || !hasSavedLocale) {
       fetch("/api/settings/app")
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -194,7 +132,7 @@ export function AppProvider({
     return () => {
       cancelled = true;
     };
-  }, [accountEmail]);
+  }, []);
 
   const setTheme = useCallback((next: ThemeMode, persist = true) => {
     userChangedThemeRef.current = true;
@@ -206,14 +144,14 @@ export function AppProvider({
     } catch {
       // ignore
     }
-    if (accountEmail && persist) {
+    if (persist) {
       fetch("/api/settings/app", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ theme: next }),
       }).catch(() => {});
     }
-  }, [accountEmail]);
+  }, []);
 
   const setLocale = useCallback((next: Locale, persist = true) => {
     userChangedLocaleRef.current = true;
@@ -223,12 +161,12 @@ export function AppProvider({
     } catch {
       // ignore
     }
-    if (accountEmail && persist) fetch("/api/settings/app", {
+    if (persist) fetch("/api/settings/app", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ locale: next }),
     }).catch(() => {});
-  }, [accountEmail]);
+  }, []);
 
   const setTypography = useCallback((patch: Partial<ReaderTypography>) => {
     setTypographyState((prev) => {
@@ -251,9 +189,6 @@ export function AppProvider({
 
   const value = useMemo(
     () => ({
-      account,
-      accountEmail,
-      setAccount,
       theme,
       setTheme,
       setSystemTheme,
@@ -263,7 +198,7 @@ export function AppProvider({
       setTypography,
       t,
     }),
-    [account, accountEmail, theme, setTheme, locale, setLocale, typography, setTypography, t]
+    [theme, setTheme, locale, setLocale, typography, setTypography, t]
   );
 
   return (

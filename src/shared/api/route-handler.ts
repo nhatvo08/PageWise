@@ -1,4 +1,3 @@
-import { withAuthenticatedWorkspace } from "@/features/auth/server";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
@@ -52,8 +51,7 @@ export function withApiHandler<TArgs extends unknown[]>(
 ) {
   return async (...args: TArgs): Promise<Response> => {
     try {
-      const request = args[0] instanceof Request ? args[0] : undefined;
-      const response = await withAuthenticatedWorkspace(request, async () => handler(...args));
+      const response = await handler(...args);
       response.headers.set("Cache-Control", "private, no-store, no-transform");
       return response;
     } catch (err) {

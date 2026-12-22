@@ -33,7 +33,8 @@ jobs:
       - run: npm run check
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
+          PAGEWISE_DATA_DIR: ${{ runner.temp }}/pagewise-tests
       - run: npm run build
+        env:
+          PAGEWISE_DATA_DIR: ${{ runner.temp }}/pagewise-build
       - run: npm run smoke:local
-      - name: Test production server against disposable PostgreSQL
-        run: npm run smoke:cloud

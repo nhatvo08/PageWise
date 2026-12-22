@@ -28,14 +28,6 @@ import { DEFAULT_APP_SETTINGS } from "./types";
 let initialized = false;
 
 export const BUILTIN_SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
-  { id: "account-profile", category: "account", order: 1,
-    labelVi: "Hồ sơ tài khoản", labelEn: "Account profile", descVi: "Tên hiển thị, ảnh đại diện và email.", descEn: "Display name, avatar and email." },
-  { id: "account-security", category: "account", order: 2,
-    labelVi: "Bảo mật & phiên đăng nhập", labelEn: "Security & sessions", descVi: "Mật khẩu và thiết bị đã đăng nhập.", descEn: "Password and signed-in devices." },
-  { id: "account-danger", category: "account", order: 3,
-    labelVi: "Dữ liệu & xóa tài khoản", labelEn: "Data & deletion", descVi: "Quản lý dữ liệu cá nhân.", descEn: "Manage personal data." },
-  { id: "admin-users", category: "account", order: 4,
-    labelVi: "Quản trị người dùng", labelEn: "User management", descVi: "Quản lý tài khoản và phân quyền.", descEn: "Manage accounts and roles." },
   // AI & Models
   {
     id: "ai-providers",

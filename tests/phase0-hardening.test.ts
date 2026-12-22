@@ -1,4 +1,3 @@
-import "./helpers/legacy-route-context";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "fs";
 import os from "os";

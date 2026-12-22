@@ -1,6 +1,5 @@
-// Run after npm run build. Uses a disposable account, server and SQLite data root.
+// Run after npm run build. Uses a disposable server and SQLite data root.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -19,8 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), "pw-settings-e2e-"));
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", host, "-p", String(port)], {
   env: {
     ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
-    PAGEWISE_DATA_DIR: dir, PAGEWISE_DATABASE_URL: "", PAGEWISE_PUBLIC: "",
-    PAGEWISE_REGISTRATION: "open", PAGEWISE_EMAIL_FROM: "", SMTP_HOST: "", RESEND_API_KEY: "",
+    PAGEWISE_DATA_DIR: dir, PAGEWISE_BASIC_AUTH_USER: "", PAGEWISE_BASIC_AUTH_PASS: "",
   },
   stdio: "inherit", windowsHide: true,
 });
@@ -28,7 +26,7 @@ let browser, page;
 try {
   for (let i = 0; i < 100; i++) {
     assert.equal(server.exitCode, null);
-    if (await fetch(baseURL + "/login").then(r => r.ok).catch(() => false)) break;
+    if (await fetch(baseURL + "/api/health").then(r => r.ok).catch(() => false)) break;
     await sleep(200);
   }
   browser = await chromium.launch({ channel: process.env.PW_BROWSER_CHANNEL || "msedge", headless: true });
@@ -36,12 +34,6 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  const post = async (url, data) => {
-    const result = await page.request.post(url, { data, headers: { Origin: baseURL } });
-    assert.ok(result.ok(), url + " HTTP " + result.status() + " " + (await result.text()).slice(0,180));
-    return result.json();
-  };
-  await post("/api/auth", { action:"register", email:"e2e@example.test", password:randomUUID() });
   const main = page.locator("main").last();
   const waitSave = () => page.waitForResponse(r => r.url().endsWith("/api/settings/app") &&
     r.request().method() === "PUT" && r.ok());

@@ -15,38 +15,39 @@ PageWise is a local-first, AI-powered deep reading and active learning workspace
 - **Flexible Multi-Provider AI**: Configure OpenAI, Google Gemini, Anthropic, Ollama, or any OpenAI-compatible endpoint with encrypted API keys in `/settings`.
 - **Bilingual UI & Themes**: Vietnamese / English interface and Light / Dark / Sepia themes.
 
-## Getting Started (Single Unified Command)
+## Run locally
 
-PageWise runs as a single local Node.js server (Next.js production server + SQLite in `./data`) with cross-platform scripts that work identically on Windows, macOS, and Linux using `npm`.
+Install **Node.js 24 or newer** with npm. Clone the repository or extract its GitHub ZIP, open a terminal in the folder containing `package.json`, and run:
 
-Requires Node.js 24 or newer.
-
-### 1. First-time setup (or after switching OS / WSL → Windows)
-
-```bash
-npm ci
-```
-
-### 2. Run PageWise (recommended single command)
-
-```bash
+```sh
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (or pass `--open` to launch the browser automatically: `npm start -- --open`).
+Open [http://localhost:3000](http://localhost:3000) or use `npm start -- --open`. PageWise opens directly into your personal workspace. No registration, external database, environment file or AI key is required to read local documents and take notes. Configure a provider in Settings when you want AI features.
 
-How `start` works:
-- **First run or after code edits**: automatically builds the optimized production bundle once and starts immediately.
-- **Daily runs (no code changes)**: skips build completely and starts in ~2 seconds with full production speed (no dev compilation lag).
-- **Safe & durable**: detects if PageWise is already running on the port, keeps runtime data in `./data`, and isolates `dev` artifacts in `.next-dev` so running `dev` never wipes your production `.next` build.
+**Cách chạy nhanh** — Cài Node.js 24 trở lên, tải mã nguồn, mở terminal trong thư mục dự án rồi chạy `npm start`. Lần đầu cần Internet để cài các gói npm. Khi máy chủ sẵn sàng, mở [localhost:3000](http://localhost:3000). Sau khi cập nhật mã nguồn, dùng lại lệnh trên.
 
-### 3. Active UI development (hot reload)
+- On first launch, npm installs the locked packages (including build tools), then Next.js creates an optimized production build. This can take several minutes. Fonts and the PDF worker are served locally.
+- On later launches the runner reuses installed dependencies and the build. After `git pull`, run the same command. A changed lockfile, platform or Node ABI triggers a fresh `npm ci`. Source changes trigger a rebuild.
+- Stop the server with Ctrl+C before updating. For development, run `npm ci` then `npm run dev`. Development assets live in `.next-dev`, separate from production.
+- GitHub hosts the source. The Node.js server and SQLite run on your own computer. GitHub Pages cannot run the server.
 
-Only needed when actively editing code and wanting instant HMR:
+## Local data and upgrades
 
-```bash
-npm run dev   # Turbopack, isolated in .next-dev
+PageWise creates `data/pagewise.db` on first use. Stop PageWise and back up the **entire data directory** before upgrading or moving to another machine. Keep uploads, note assets, course audio and `.secret` together. If you set `PAGEWISE_SECRET`, reuse the same value. Keep all of this out of Git. Use a path outside the repository for custom data locations.
+
+Older local versions may have saved libraries in `data/workspaces/<id>/`. If exactly one library exists there and there is no root database, the launcher reuses it in place. Otherwise the default is `./data`. When multiple locations exist the terminal lists the older directories. To open one, stop the server, set `PAGEWISE_DATA_DIR` to its directory and restart. For example, replace `<id>` with the actual folder name.
+
+```powershell
+$env:PAGEWISE_DATA_DIR = "data/workspaces/<id>"
+npm start
 ```
+
+```sh
+PAGEWISE_DATA_DIR="data/workspaces/<id>" npm start
+```
+
+**Compatibility** — This release removes the account pages, `/api/auth/*`, PostgreSQL snapshots and the cloud-only `/api/documents/parts` endpoint. Local uploads still use `POST /api/documents` with a multipart file. Existing directories and `accounts.db` are left on disk. Nothing is merged or downloaded from PostgreSQL. If you used remote storage, export your data from the previous release before switching.
 
 ## Importing pages that use JavaScript
 
@@ -73,20 +74,13 @@ Run `npm run browser:install` once to install the matching Chromium headless she
 
 For web articles, the browser runs for up to 20 seconds after the initial download. It scrolls a few times and waits for the article to settle. PageWise only fetches public GET resources through its URL checks, with no saved sign-in session. Pages requiring a login, CAPTCHA, POST requests or interaction may remain unavailable. Paste text you have permission to use with the source URL in Library.
 
-## Accounts
-
-Sign in at /login. Sessions last 7 days or 30 days with Remember me. Manage your profile, password, Google account and devices in Settings. Local accounts live in data/accounts.db with private files in data/workspaces/<user-id>/.
-
 ## Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `PAGEWISE_DATABASE_URL` | unset | Optional PostgreSQL workspace snapshots. Use sslmode=verify-full for remote hosts. |
-| `PAGEWISE_REGISTRATION` | open | Initial mode (open, invite, closed). |
-| `PAGEWISE_CLIPPER_OWNER_ID` | unset | Account UUID for token-based extension requests |
 | `PAGEWISE_DATA_DIR` | `./data` | Directory for SQLite database (`pagewise.db`), `.secret`, and uploaded files |
 | `PAGEWISE_SECRET` | Auto-generated in `<dataDir>/.secret` | Optional fixed encryption secret (minimum 32 characters) for stored AI provider API keys |
-| `PAGEWISE_BASIC_AUTH_USER` | _(unset)_ | Optional HTTP Basic Auth username. Requires `PAGEWISE_BASIC_AUTH_PASS` and is recommended for LAN access |
+| `PAGEWISE_BASIC_AUTH_USER` | _(unset)_ | Optional HTTP Basic Auth username. Requires `PAGEWISE_BASIC_AUTH_PASS` and is required for LAN access |
 | `PAGEWISE_BASIC_AUTH_PASS` | _(unset)_ | Optional HTTP Basic Auth password |
 | `PAGEWISE_CLIPPER_ORIGINS` | _(empty)_ | Comma-separated CORS origins allowed to call `/api/clipper`, e.g. `chrome-extension://<extension-id>` |
 | `PAGEWISE_CLIPPER_TOKEN` | _(unset)_ | Optional shared token required in `X-PageWise-Clipper-Token` for `/api/clipper` |
@@ -94,9 +88,9 @@ Sign in at /login. Sessions last 7 days or 30 days with Remember me. Manage your
 | `PORT` | `3000` | HTTP port |
 | `TZ` | System timezone | IANA timezone for study-day boundaries and exports (e.g. `Asia/Ho_Chi_Minh`) |
 
-If you expose PageWise on your LAN, set `PAGEWISE_BASIC_AUTH_USER` and `PAGEWISE_BASIC_AUTH_PASS`. All API mutations also require JSON or multipart content types and same-origin browser requests.
+Keep the default loopback address for personal use. Anyone who can reach an unprotected instance can read and modify the entire library. For a trusted LAN, set `PAGEWISE_BASIC_AUTH_USER` and `PAGEWISE_BASIC_AUTH_PASS` before changing the bind address. Avoid exposing this local server to the public internet.
 
-For the bundled Web Clipper extension, configure `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (find the ID at `chrome://extensions`). For token access, set both `PAGEWISE_CLIPPER_OWNER_ID` and `PAGEWISE_CLIPPER_TOKEN` and enter the token in the extension popup.
+For the bundled Web Clipper extension, configure `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (find the ID at `chrome://extensions`). For token access, set `PAGEWISE_CLIPPER_TOKEN` and enter the token in the extension popup.
 
 ## Development Scripts
 
@@ -112,9 +106,7 @@ npm run lint         # ESLint check
 npm test             # Run Vitest suite
 npm run check        # Run typecheck + lint + tests
 npm run db:generate  # Generate Drizzle SQLite migrations into ./drizzle
-npm run smoke:local  # After build, check sign-up, access and XLSX export with temporary SQLite
-npm run smoke:cloud  # After build, exercise the production server with disposable PostgreSQL
-npm run db:cloud     # Apply PostgreSQL migrations to PAGEWISE_DATABASE_URL
+npm run smoke:local  # After build, check local access, notes, reader, clipper and XLSX export
 npm run db:studio    # Open Drizzle Studio
 ```
 

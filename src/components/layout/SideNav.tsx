@@ -11,7 +11,6 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { AccountMenu } from "@/features/auth";
 import { useApp } from "@/components/providers/AppProvider";
 import { cn } from "@/lib/utils";
 import {
@@ -285,11 +284,6 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
 
         {/* Theme Switcher */}
         <ThemeMenu variant="sidebar" collapsed={collapsed} />
-
-        {/* Account Profile Row */}
-        <div className="pt-1.5 mt-1 border-t border-border-subtle/70">
-          <AccountMenu variant="sidebar" collapsed={collapsed} />
-        </div>
       </div>
     </aside>
   );

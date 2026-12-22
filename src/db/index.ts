@@ -9,8 +9,7 @@ import fs from "fs";
 import path from "path";
 import * as schema from "./schema";
 import { tryLoadSqliteVec, type VecExtensionState } from "./vec";
-import { closeLocalAccounts } from "./accounts";
-import { workspaceScope, getDataDir } from "./data-dir";
+import { getDataDir } from "./data-dir";
 
 export { getDataDir };
 
@@ -60,7 +59,6 @@ export function resolveUploadFilePath(
     }
   }
 
-  if (workspaceScope.getStore()) return null;
   try {
     if (fs.statSync(trimmed).isFile()) {
       return trimmed;
@@ -217,21 +215,13 @@ function configurePragmas(sqlite: Database.Database): void {
   `);
 }
 
-const scopedDbs = new WeakMap<object, DbContainer>();
-
 function initDb(): DbContainer {
-  const ctx = workspaceScope.getStore();
   const dataDir = getDataDir();
-  const existing = ctx && scopedDbs.get(ctx);
-  if (existing) return existing;
-  if (
-    !ctx && globalForDb.__pagewiseDb &&
-    globalForDb.__pagewiseDb.dataDir === dataDir
-  ) {
+  if (globalForDb.__pagewiseDb?.dataDir === dataDir) {
     return globalForDb.__pagewiseDb;
   }
 
-  if (!ctx && globalForDb.__pagewiseDb) {
+  if (globalForDb.__pagewiseDb) {
     try {
       globalForDb.__pagewiseDb.sqlite.close();
     } catch {
@@ -258,15 +248,7 @@ function initDb(): DbContainer {
     sqlite.pragma("foreign_keys = ON");
 
     const container: DbContainer = { sqlite, db, dataDir, vecState };
-    if (ctx) {
-      scopedDbs.set(ctx, container);
-      ctx.close = () => {
-        scopedDbs.delete(ctx);
-        sqlite.close();
-      };
-    } else {
-      globalForDb.__pagewiseDb = container;
-    }
+    globalForDb.__pagewiseDb = container;
     return container;
   } catch (err) {
     sqlite.close();
@@ -287,7 +269,6 @@ export function getVecExtensionState(): VecExtensionState {
 }
 
 export function resetDbForTests() {
-  closeLocalAccounts();
   if (globalForDb.__pagewiseDb) {
     try {
       globalForDb.__pagewiseDb.sqlite.close();

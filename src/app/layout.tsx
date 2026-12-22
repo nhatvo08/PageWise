@@ -1,40 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
-import { accountIncludingPending, verificationRequired } from "@/features/auth/server";
-import { sanitizeNextPath } from "@/features/auth/server";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
 import { SettingsRuntime } from "@/features/settings";
 import { AppShell } from "@/components/layout/AppShell";
 import { QuickChatLauncher } from "@/features/standalone-chat";
-
-const PUBLIC_AUTH_PATHS = new Set([
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/reset-password",
-  "/verify-email",
-]);
-
-const inter = Inter({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const newsreader = Newsreader({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-mono",
-  display: "swap",
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -57,35 +29,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const headerList = await headers();
-  const pathname = headerList.get("x-pw-pathname") || "/";
-  const isAuthPage = PUBLIC_AUTH_PATHS.has(pathname);
-  const session = await accountIncludingPending();
-  const pending = session && !session.emailVerified && verificationRequired();
-  if (pending && !isAuthPage) redirect("/verify-email");
-  const account = pending ? undefined : session;
-
-  if (!account && !isAuthPage) {
-    const next = sanitizeNextPath(pathname, "/");
-    redirect(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
-  }
-
-  const accountSummary = account
-    ? {
-        id: account.id,
-        email: account.email,
-        displayName: account.displayName,
-        avatar: account.avatar,
-        role: account.role,
-        emailVerified: account.emailVerified,
-      }
-    : undefined;
-
   const themeInitScript = `(function(){try{var t=localStorage.getItem("pw_theme");if(t==="light"||t==="dark"||t==="sepia"){document.documentElement.setAttribute("data-theme",t);}var l=localStorage.getItem("pw_locale");if(l==="vi"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
 
   return (
@@ -93,16 +41,15 @@ export default async function RootLayout({
       lang="vi"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="font-sans antialiased min-h-screen">
-        <AppProvider account={accountSummary} accountEmail={account?.email}>
+        <AppProvider>
           <SettingsRuntime>
             <AppShell>{children}</AppShell>
-            {account && !isAuthPage && <QuickChatLauncher />}
+            <QuickChatLauncher />
           </SettingsRuntime>
         </AppProvider>
       </body>

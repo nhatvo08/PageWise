@@ -1,6 +1,5 @@
 // Run after npm run build. All requests target a disposable local workspace.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -19,8 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), "pw-plugins-e2e-"));
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", host, "-p", String(port)], {
   env: {
     ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
-    PAGEWISE_DATA_DIR: dir, PAGEWISE_DATABASE_URL: "", PAGEWISE_PUBLIC: "",
-    PAGEWISE_REGISTRATION: "open", PAGEWISE_EMAIL_FROM: "", SMTP_HOST: "", RESEND_API_KEY: "",
+    PAGEWISE_DATA_DIR: dir, PAGEWISE_BASIC_AUTH_USER: "", PAGEWISE_BASIC_AUTH_PASS: "",
   },
   stdio: "inherit", windowsHide: true,
 });
@@ -28,7 +26,7 @@ let browser;
 try {
   for (let i = 0; i < 100; i++) {
     assert.equal(server.exitCode, null);
-    if (await fetch(baseURL + "/login").then(r => r.ok).catch(() => false)) break;
+    if (await fetch(baseURL + "/api/health").then(r => r.ok).catch(() => false)) break;
     await sleep(200);
   }
   browser = await chromium.launch({ channel: process.env.PW_BROWSER_CHANNEL || "msedge", headless: true });
@@ -37,12 +35,6 @@ try {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   const api = "/api/chat/plugins";
-  assert.equal((await page.request.get(api)).status(), 401);
-  const signup = await page.request.post("/api/auth", {
-    data: { action: "register", email: "plugins@example.test", password: randomUUID() },
-    headers: { Origin: baseURL },
-  });
-  assert.ok(signup.ok(), await signup.text());
   await page.goto("/chat");
   const click = name => page.getByRole("button", { name }).first().click();
   const open = async () => {

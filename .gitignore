@@ -42,6 +42,11 @@ next-env.d.ts
 
 # pagewise local data (SQLite DB, secret, uploads)
 /data/
+.secret
+pagewise.db
+pagewise.db-*
+accounts.db
+accounts.db-*
 
 # Windows PowerShell analysis cache artifact
 /Microsoft/

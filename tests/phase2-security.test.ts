@@ -1,4 +1,3 @@
-import "./helpers/legacy-route-context";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import os from "os";
@@ -166,6 +165,12 @@ describe("Phase 2 security: request guard", () => {
     });
     const res = middleware(req);
     expect(res.status).toBe(415);
+  });
+
+  it("allows the local app directly and refuses unauthenticated network access", () => {
+    expect(middleware(new NextRequest("http://localhost:3000/notes")).status).toBe(200);
+    expect(middleware(new NextRequest("http://127.0.0.1:3000/api/notes")).status).toBe(200);
+    expect(middleware(new NextRequest("http://example.org/api/notes")).status).toBe(403);
   });
 
   it("enforces Basic Auth when configured", () => {

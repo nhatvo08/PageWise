@@ -75,6 +75,6 @@ See `modules/video.ts` for a complete example.
 4. Backend consumers use the public settings server barrel and `resolveSetting` with
    the relevant document or course id. Add scoped options only when the consumer
    implements that scope. Browser-only preferences such as Canvas use the existing
-   local store and do not travel in account profiles.
+   local store and do not travel in settings profiles.
 5. Run `npm run check`, `npm run build` and `node scripts/smoke-settings.mjs`.
-   The smoke test uses a disposable account and database. It defaults to Edge.
+   The smoke test uses a disposable SQLite database. It defaults to Edge.
