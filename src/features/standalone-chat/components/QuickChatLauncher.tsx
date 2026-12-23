@@ -36,8 +36,8 @@ export function QuickChatLauncher() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pathname, shortcut]);
 
-  // Never show floating launcher on /chat itself
-  if (pathname?.startsWith("/chat")) return null;
+  // Never show floating launcher on /chat or marketing /landing
+  if (pathname?.startsWith("/chat") || pathname?.startsWith("/landing")) return null;
   const hideButtonOnReader = pathname?.startsWith("/reader/");
 
   return (
