@@ -85,7 +85,7 @@ export function LibraryStatsBar({ stats }: { stats: LibraryStats }) {
           {stats.totalDocuments}
         </div>
         <p className="text-[11px] text-text-muted">
-          PDF · MD · DOCX · EPUB · WEB · PPTX
+          PDF · Office · EPUB · Web · CSV · PNG · MP3 · MP4 · Code · ZIP · …
         </p>
       </div>
     </section>

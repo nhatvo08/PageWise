@@ -7,6 +7,13 @@ import {
   type ResolvedSetting,
 } from "@/core";
 import "./registry";
+import {mergedSettingJson} from "./ai-routing-types";
+
+function resolveHubValue(key:string,layers:Parameters<typeof resolveLayeredValue<string>>[1]){
+  const resolved=resolveLayeredValue<string>(key,layers);
+  if(key!=="aiTaskRouting"&&key!=="promptTemplateOverrides")return resolved;
+  return {...resolved,value:mergedSettingJson(key,layers.global,layers.course,layers.document)};
+}
 import { featureSchemas, parseFeatureValues } from "./feature-values";
 import type { SettingOverrideScope } from "./hub-schemas";
 
@@ -212,7 +219,7 @@ export function resolveSetting(
     ? getScopeOverridesMap("document", context.documentId)
     : undefined;
 
-  return resolveLayeredValue<string>(key, {
+  return resolveHubValue(key, {
     defaultValue: fallback,
     global: globalStored[key],
     course: courseMap?.[key],
@@ -247,7 +254,7 @@ export function resolveAllSettings(context?: {
       def !== undefined
         ? stringifySettingValue(def.defaultValue)
         : (DEFAULT_APP_SETTINGS_RECORD[key] ?? "");
-    resolved[key] = resolveLayeredValue<string>(key, {
+    resolved[key] = resolveHubValue(key, {
       defaultValue: fallback,
       global: globalStored[key],
       course: courseMap?.[key],

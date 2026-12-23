@@ -11,6 +11,11 @@ export function ensureStudioPluginsRegistered(): void {
   if (registered) return;
   registered = true;
 
+  for(const kind of ["slide_deck","slide_overview","infographic","interactive_report","timeline","data_table"] as const){
+    const id="course."+kind;
+    if(!studioGeneratorRegistry.has(id))studioGeneratorRegistry.register({id,format:"custom",labelVi:kind,labelEn:kind,
+      generate:input=>generateStudioArtifact(String(input.courseId),{...input.payload as GenerateStudioArtifactInput,kind})});
+  }
   if (!studioGeneratorRegistry.has("course.artifact")) {
     studioGeneratorRegistry.register({
       id: "course.artifact",

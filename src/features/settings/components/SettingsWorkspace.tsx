@@ -24,7 +24,7 @@ export function SettingsWorkspace() {
   const groups = useMemo(getSettingsGroups, []);
   const sections = groups.flatMap(g => g.items);
   const param = useSearchParams().get("tab");
-  const tab = sections.find(s => s.tab === param || s.id === param)?.tab ?? "overview";
+  const tab = sections.find(s => s.tab === tabFor(param??"") || s.id === param)?.tab ?? "overview";
   const ws = useSettingsWorkspace(tab);
   const active = sections.find(s => s.tab === ws.activeTab);
   const [query, setQuery] = useState("");

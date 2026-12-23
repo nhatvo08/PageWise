@@ -2,7 +2,10 @@
 
 import React, { useCallback } from "react";
 import type { TutorMode } from "@/contracts";
-import { createCourseChatSessionApi } from "../api";
+import {followups} from "../course-commands";
+import {useApp} from "@/components/providers/AppProvider";
+import type {TurnOptions} from "./CourseChatComposer";
+import { getCourseChatSessionApi,createCourseChatSessionApi } from "../api";
 import type {
   CourseChatMessage, CourseChatSessionSummary, CourseDetail, CrossDocCitation,
 } from "../schemas";
@@ -36,11 +39,13 @@ export function useCourseSend({
   activeSessionIdRef, activeSessionId, course, mode, sessionLoadSeqRef, setActiveSessionId,
   setSessions, messages, setMessages, setStreaming, abortRef, scrollEndRef, refreshSessions,
 }: UseCourseSendArgs) {
+  const {t}=useApp();
   const sendMessage = useCallback(
-    async (promptText?: string) => {
+    async (promptText?: string,opts?:TurnOptions) => {
+      const scope=opts?.ids??selectedDocIds;
       const text = (promptText ?? input).trim();
       if (!text || streaming || sendingRef.current || !hasDocuments) return;
-      if (selectedDocIds.length === 0) {
+      if (scope.length === 0) {
         setErrorMsg(
           locale === "vi"
             ? "Hãy chọn ít nhất một tài liệu trong cột Nguồn trước khi hỏi AI."
@@ -90,7 +95,7 @@ export function useCourseSend({
         const assistantId = `a_${Date.now() + 1}`;
         const historyPayload = messages.slice(-10).map((m) => ({
           role: m.role,
-          content: m.content,
+          content: m.content.slice(0,6000),
         }));
 
         setMessages((prev) => [
@@ -105,7 +110,7 @@ export function useCourseSend({
 
         try {
           const res = await fetch(
-            `/api/courses/${encodeURIComponent(course.id)}/chat`,
+            `/api/courses/${encodeURIComponent(course.id)}/${opts?.deep?"deep-research":"chat"}`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -114,7 +119,7 @@ export function useCourseSend({
                 message: text,
                 sessionId,
                 history: historyPayload,
-                documentIds: selectedDocIds,
+                documentIds:scope,web:opts?.web,save:opts?.save,
                 mode,
                 locale,
               }),
@@ -151,12 +156,24 @@ export function useCourseSend({
             return;
           }
           const decoder = new TextDecoder();
-          let acc = "";
+          let acc = "",buffer="";
+          let next:string[]=[];
+          const steps=t("nbSteps").split("|");
 
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            acc += decoder.decode(value, { stream: true });
+            const delta=decoder.decode(value,{stream:true});
+            if(opts?.deep){
+              buffer+=delta;
+              const frames=buffer.split("\n\n");buffer=frames.pop()||"";
+              for(const frame of frames){
+                const event=JSON.parse(frame.slice(6));
+                if(event.error)throw Error(event.error);
+                if(event.step)acc=event.step+"/4 · "+steps[event.step-1]+"…";
+                if(event.content){acc=event.content;citations=event.citations;next=event.followups}
+              }
+            }else acc+=delta;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, content: acc } : m
@@ -175,6 +192,14 @@ export function useCourseSend({
             return;
           }
 
+          if(sessionId&&!opts?.deep){
+            const res=await getCourseChatSessionApi(course.id,sessionId).catch(()=>null);
+            const last=res?.session.messages.at(-1);
+            if(last?.role==="assistant"&&last.content===acc){citations=last.citations||citations;next=last.followups||[]}
+          }
+          if(!next.length)next=followups(acc,citations,locale);
+          setMessages(prev=>prev.map(m=>m.id===assistantId?{...m,citations,followups:next}:m));
+          if(opts?.deep&&opts.save)window.dispatchEvent(new Event("pw-studio"));
           void refreshSessions(false);
         } catch (err) {
           const aborted = (err as Error).name === "AbortError";
@@ -184,7 +209,7 @@ export function useCourseSend({
             );
           }
           setMessages((prev) =>
-            prev.filter((m) => m.id !== assistantId || Boolean(m.content.trim()))
+            prev.filter((m) => m.id !== assistantId || (!opts?.deep&&Boolean(m.content.trim())))
           );
         }
       } finally {
@@ -194,7 +219,7 @@ export function useCourseSend({
       }
     },
     [
-      abortRef, activeSessionId, activeSessionIdRef, course.id, hasDocuments, input, locale,
+      t,abortRef, activeSessionId, activeSessionIdRef, course.id, hasDocuments, input, locale,
       messages, mode, refreshSessions, scrollEndRef, selectedDocIds, sendingRef,
       sessionLoadSeqRef, setActiveSessionId, setErrorMsg, setInput, setMessages, setSessions,
       setStreaming, streaming,

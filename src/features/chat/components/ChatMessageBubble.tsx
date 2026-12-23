@@ -17,7 +17,7 @@ import { TaskPlanCard } from "./TaskPlanCard";
 import { WebSourcesBar } from "./WebSourcesBar";
 import { ChatActionCard } from "./ChatActionCard";
 import { ArtifactPreviewCard, detectArtifactsInMarkdown, type CanvasArtifact } from "./ArtifactPreviewCard";
-import { detectStudioArtifactsInMarkdown } from "@/features/artifacts";
+import { detectStudioArtifactsInMarkdown, studioChatText } from "@/features/artifacts";
 import { UserMessage } from "./UserMessage";
 import { AssistantActions } from "./AssistantActions";
 
@@ -247,7 +247,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
         {msg.content ? (
           <RichMarkdown
-            content={msg.content}
+            content={onOpenArtifact && canvasArtifacts.length ? studioChatText(msg.content) : msg.content}
             enableUnitLinks
             onNavigateUnit={navigateToCitation}
             enableRichBlocks

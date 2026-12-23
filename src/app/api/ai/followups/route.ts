@@ -1,11 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import {
   createLanguageModelFromConfig,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { formatTocOutline } from "@/lib/ai/retrieval";
 import { buildDocumentMasteryPromptContext } from "@/lib/ai/mastery-context";
@@ -31,8 +31,9 @@ export const POST = withApiHandler(async (req: Request) => {
   const body = await req.json();
   const parsed = followupsSchema.parse(body);
 
-  const providerCfg = getActiveFastProvider(parsed.providerId);
-  if (!providerCfg) {
+  const aiTask = resolveAiTaskRuntime("chatFollowups", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
+  if (!providerCfg || !aiTask.taskParams.enableFollowups) {
     return NextResponse.json({ suggestions: [] });
   }
 
@@ -63,7 +64,7 @@ export const POST = withApiHandler(async (req: Request) => {
 
     const { data } = await generateStructuredJson({
       model,
-      providerType: providerCfg.providerType,
+      providerConfig: providerCfg,
       schema: outSchema,
       expectedType: "object",
       temperature: 0.4,

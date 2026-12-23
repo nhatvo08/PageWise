@@ -4,6 +4,11 @@ import { MAX_REQUEST_BODY_LIMIT } from "./src/lib/security/body-limits";
 
 export default function nextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const parsedBuildCpus = Number.parseInt(process.env.PAGEWISE_BUILD_CPUS ?? "", 10);
+  const buildCpus =
+    Number.isInteger(parsedBuildCpus) && parsedBuildCpus >= 1
+      ? Math.min(parsedBuildCpus, 8)
+      : 4;
   return {
     poweredByHeader: false,
     // Isolate dev artifacts so running `dev` never wipes the production `.next` build
@@ -32,7 +37,7 @@ export default function nextConfig(phase: string): NextConfig {
         "@/features/artifacts",
         "@/features/flashcards",
       ],
-      cpus: process.env.PAGEWISE_BUILD_CPUS === "1" ? 1 : 4,
+      cpus: buildCpus,
       serverActions: {
         bodySizeLimit: MAX_REQUEST_BODY_LIMIT,
       },

@@ -125,6 +125,7 @@ const REVIEW_TOOL_PATTERNS = [
   /^code_execution$/i,
   /^code_interpreter$/i,
   /^create_artifact_file$/i,
+  /^write_artifact$/i,
 ];
 
 /**

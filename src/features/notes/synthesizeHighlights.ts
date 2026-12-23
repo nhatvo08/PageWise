@@ -1,26 +1,20 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { generateText } from "ai";
 import { getDb, schema } from "@/db";
-import { combineAbortSignals } from "@/lib/ai/abort";
-import { getEffectiveMaxTokens } from "@/lib/ai/provider-factory";
 import { formatTocOutline, truncateByBudget } from "@/lib/ai/retrieval";
 import { ApiError } from "@/shared/api/route-handler";
 import { type NoteAiInput } from "./schemas";
 import { buildSynthesizeHighlightsPrompt } from "./prompts";
-import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
-import type { LanguageModel } from "ai";
+import type { NoteAiGenerator } from "./note-ai-generator";
 
 interface SynthesizeHighlightsArgs {
   doc: typeof schema.documents.$inferSelect;
   parsed: NoteAiInput;
   db: ReturnType<typeof getDb>;
   profilePrompt: string;
-  model: LanguageModel;
-  providerCfg: ResolvedProviderConfig;
-  abortSignal: AbortSignal | undefined;
+  ai: NoteAiGenerator;
 }
 
-export async function synthesizeHighlights({ doc, parsed, db, profilePrompt, model, providerCfg, abortSignal }: SynthesizeHighlightsArgs) {
+export async function synthesizeHighlights({ doc, parsed, db, profilePrompt, ai }: SynthesizeHighlightsArgs) {
   const conditions = [eq(schema.highlights.documentId, doc.id)];
   if (parsed.unitIndex !== null && parsed.unitIndex !== undefined) {
     conditions.push(eq(schema.highlights.unitIndex, parsed.unitIndex));
@@ -83,13 +77,7 @@ export async function synthesizeHighlights({ doc, parsed, db, profilePrompt, mod
     highlightsBlock,
   });
 
-  const result = await generateText({
-    model,
-    prompt,
-    temperature: 0.3,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2600),
-    abortSignal: combineAbortSignals(abortSignal, 60_000),
-  });
+  const markdown = await ai.text(prompt, 2600);
 
   const defaultTitle =
     parsed.locale === "vi"
@@ -105,7 +93,7 @@ export async function synthesizeHighlights({ doc, parsed, db, profilePrompt, mod
     body: {
       action: "synthesize_highlights",
       title: defaultTitle,
-      markdown: result.text.trim(),
+      markdown,
       count: targets.length,
     },
   };

@@ -1,11 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { desc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax, isDuplicateCard } from "@/lib/learning/cloze";
 import {
-  createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  createLanguageModelFromConfig, } from "@/lib/ai/provider-factory";
 import { getChunksForUnit, getChunksForUnitRange, hybridRetrieve } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
@@ -14,7 +14,8 @@ import { generatedFlashcardsArraySchema, type AiGenerateFlashcardsInput } from "
 import { buildGenerateFlashcardsPrompt } from "./prompts";
 
 export async function generateAiFlashcards(parsed: AiGenerateFlashcardsInput) {
-  const providerCfg = getActiveChatProvider();
+  const aiTask = resolveAiTaskRuntime("flashcards", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -134,14 +135,14 @@ export async function generateAiFlashcards(parsed: AiGenerateFlashcardsInput) {
     getLearnerProfile(),
     parsed.locale
   );
-  const fastCfg = getActiveFastProvider();
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 
   const { data: generated } = await generateStructuredJson({
     model,
     repairModel,
-    providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     schema: generatedFlashcardsArraySchema,
     expectedType: "array",
     temperature: 0.35,

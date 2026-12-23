@@ -2,6 +2,7 @@ import { SETTINGS_CATEGORIES, settingsSectionRegistry, type SettingsSectionDescr
 import "./registry";
 
 const aliases = new Map([
+  ["prompt-templates", "ai-routing"],
   ["ai-providers", "ai"], ["appearance-general", "appearance"],
   ["learner-profile", "profile"], ["fsrs-study", "study"],
 ]);

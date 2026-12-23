@@ -1,6 +1,19 @@
 import type { viReader } from "../vi/reader";
 
 export const enReader = {
+  uvExtract: "Analyze image with AI",
+  uvSpeech: "Transcribe with AI",
+  uvEdit: "Notes or transcript",
+  uvSave: "Save and index",
+  uvAsk: "Ask AI about this content",
+  uvFit: "Fit",
+  uvCopy: "Copy",
+  uvDown: "Download original",
+  uvSearch: "Filter cell contents",
+  uvAll: "All columns",
+  uvProcess: "Processing…",
+  uvRotate: "Rotate",
+  uvFail: "Extraction failed. Retry or enter text.",
   pptxOriginal: "Original",
   pptxText: "Text",
   pptxLoading: "Loading slides…",

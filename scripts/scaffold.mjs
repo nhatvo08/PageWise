@@ -3,6 +3,7 @@
  * PageWise Scaffold CLI
  *
  * Usage:
+ *   npm run scaffold:ai-task -- <group> <task-id>
  *   npm run scaffold:feature -- <feature-name>
  *   npm run scaffold:tool -- <feature-name> <tool-name>
  */
@@ -116,7 +117,41 @@ export const ${moduleName} = section("feature-${arg1}", "knowledge", 55,
 `
   );
   fs.appendFileSync(path.join(modules, "index.ts"), `export { ${moduleName} } from "./${arg1}";\n`);
-  console.log(`[scaffold] Feature "${arg1}" ready. Remember to add i18n keys in vi/en if UI is added.`);
+  console.log(`[scaffold] Feature "${arg1}" ready. Add vi/en labels for UI. For AI, run npm run scaffold:ai-task -- <group> <task-id>.`);
+} else if (kind === "ai-task") {
+  assertSlug(arg1, "group");
+  if(!arg2 || !/^[a-z][A-Za-z0-9-]*$/.test(arg2))fail("Use a camelCase or kebab-case task ID.");
+  const dir=path.join(ROOT,"src/features/settings/ai-tasks");
+  const index=path.join(dir,"index.ts");
+  const catalog=fs.readFileSync(index,"utf8");
+  const groups=fs.readFileSync(path.join(dir,"groups.ts"),"utf8");
+  if(!new RegExp('["\']?id["\']?\\s*:\\s*["\']'+arg1+'["\']').test(groups))fail("Register this group in groups.ts first.");
+  const id=arg2;
+  const name="task"+toPascal(id);
+  const marker="const builtins = [";
+  if(!catalog.includes(marker))fail("Cannot locate built-in task list.");
+  for(const file of fs.readdirSync(dir).filter(f=>f.endsWith(".ts"))){
+    const source=fs.readFileSync(path.join(dir,file),"utf8");
+    if(source.includes('"'+id+'"')||source.includes('const '+name+' ='))fail("Task ID already used.");
+  }
+  writeIfMissing(path.join(dir,id+"-task.ts"),`import {defineAiTask} from "@/core";
+
+export const ${name} = defineAiTask({
+  id: "${id}", group: "${arg1}", version: 1, order: 100,
+  labelVi: "Tác vụ ${id}", labelEn: "${id}",
+  descVi: "Cấu hình ${id}", descEn: "Configure ${id}", keywords: "${id}",
+  defaultRole: "chat", kind: "text", scopes: ["global", "course", "document"],
+  capabilities: {supportsReasoning:true, supportsFallback:true},
+  recommendedDefaults: {temperature:0.3},
+  taskParams: [{
+    key: "length", type: "number", tier:"advanced", min:1, max:20, step:1, defaultValue:3,
+    labelVi:"Độ dài", labelEn:"Length", descVi:"Số đoạn văn", descEn:"Number of paragraphs",
+  }],
+});
+`);
+  const entry='import { '+name+' } from "./'+id+'-task";\nexport { '+name+' };\n';
+  fs.writeFileSync(index,entry+catalog.replace(marker,marker+name+", "), "utf8");
+  console.log("[scaffold] Use resolveAiTaskRuntime or runAiTaskWithFallback from @/features/settings/server.");
 } else if (kind === "tool") {
   assertSlug(arg1, "feature-name");
   assertSlug(arg2, "tool-name");
@@ -152,5 +187,5 @@ export const ${camel}ToolPlugin: ToolPlugin = {
     `[scaffold] Tool plugin "${arg1}.${arg2}" ready. Register it via aiToolRegistry.register(${camel}ToolPlugin) from a server module.`
   );
 } else {
-  fail('Unknown command. Use "scaffold:feature -- <name>" or "scaffold:tool -- <feature> <tool-name>".');
+  fail('Unknown command. Use "scaffold:ai-task -- <group> <task-id>", "scaffold:feature -- <name>" or "scaffold:tool -- <feature> <tool-name>".');
 }

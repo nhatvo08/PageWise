@@ -137,7 +137,7 @@ export const GET = withApiHandler(async () => {
   });
 });
 
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
 export const POST = withApiHandler(async (req: Request) => {
   const formData = await parseFormDataWithLimit(
@@ -158,8 +158,9 @@ export const POST = withApiHandler(async (req: Request) => {
     throw new ApiError(400, "No file uploaded");
   }
 
+  if (!file.size) throw new ApiError(400, "Empty file");
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new ApiError(413, "Uploaded file exceeds maximum size of 50MB");
+    throw new ApiError(413, "Uploaded file exceeds maximum size of 100MB");
   }
 
   const arrayBuffer = await file.arrayBuffer();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { CuratedModelItem } from "../catalog";
@@ -34,6 +34,7 @@ export function ModelCombobox({
   onChange,
 }: ModelComboboxProps) {
   const { t } = useApp();
+  const inputId = useId();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -78,9 +79,21 @@ export function ModelCombobox({
     filteredDiscovered.length > 0 || filteredCurated.length > 0;
 
   return (
-    <div ref={containerRef} className="relative space-y-1">
+    <div
+      ref={containerRef}
+      className="relative min-w-0 space-y-1"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
-        <label className="block text-xs font-medium">
+        <label htmlFor={inputId} className="block text-xs font-medium">
           {label}
           {required ? " *" : ""}
         </label>
@@ -109,6 +122,7 @@ export function ModelCombobox({
 
       <div className="relative">
         <input
+          id={inputId}
           required={required}
           disabled={disabled}
           value={value}
@@ -118,7 +132,7 @@ export function ModelCombobox({
             setOpen(true);
           }}
           placeholder={placeholder}
-          className="w-full rounded-lg border pl-3 pr-8 py-2 text-sm outline-none font-mono disabled:opacity-50"
+          className="w-full rounded-lg border pl-3 pr-8 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/30 font-mono disabled:opacity-50"
           style={{
             backgroundColor: "var(--bg-elevated)",
             borderColor: "var(--border-subtle)",
@@ -131,7 +145,8 @@ export function ModelCombobox({
             onClick={() => setOpen((o) => !o)}
             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded cursor-pointer"
             style={{ color: "var(--text-muted)" }}
-            aria-label="Toggle model suggestions"
+            aria-label={t("taskToggleModels")}
+            aria-expanded={open && hasSuggestions}
           >
             <ChevronDown className="h-4 w-4" />
           </button>
@@ -164,8 +179,8 @@ export function ModelCombobox({
                 <button
                   key={`api-${item.id}`}
                   type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
                     onChange(item.id);
                     setOpen(false);
                   }}
@@ -197,8 +212,8 @@ export function ModelCombobox({
                 <button
                   key={`cur-${item.id}`}
                   type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
                     onChange(item.id, { contextWindow: item.contextWindow });
                     setOpen(false);
                   }}

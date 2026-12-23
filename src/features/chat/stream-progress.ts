@@ -1,6 +1,7 @@
 import type { ChatActionCardPart, ChatMessageMeta } from "./types";
 
 export interface StreamProgress {
+  artifactFences: Map<string, string>;
   firstTokenAt: number | null;
   reasoningStartedAt: number | null;
   reasoningEndedAt: number | null;

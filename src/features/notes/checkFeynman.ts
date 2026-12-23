@@ -1,13 +1,10 @@
 import { eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
-import { getEffectiveMaxTokens } from "@/lib/ai/provider-factory";
 import { getChunksForUnit, hybridRetrieve, type RetrievedChunk } from "@/lib/ai/retrieval";
-import { generateStructuredJson } from "@/lib/ai/structured";
 import { feynmanSchema, type NoteAiInput } from "./schemas";
 import { buildFeynmanCheckPrompt } from "./prompts";
-import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
-import type { LanguageModel } from "ai";
+import type { NoteAiGenerator } from "./note-ai-generator";
 
 interface CheckFeynmanArgs {
   doc: typeof schema.documents.$inferSelect | null;
@@ -16,15 +13,11 @@ interface CheckFeynmanArgs {
   docDisplayTitle: string;
   profilePrompt: string;
   noteText: string;
-  model: LanguageModel;
-  repairModel: LanguageModel;
-  providerCfg: ResolvedProviderConfig;
-  abortSignal: AbortSignal | undefined;
+  ai: NoteAiGenerator;
 }
 
 export async function checkFeynman({
-  doc, parsed, db, docDisplayTitle, profilePrompt, noteText, model, repairModel, providerCfg,
-  abortSignal,
+  doc, parsed, db, docDisplayTitle, profilePrompt, noteText, ai,
 }: CheckFeynmanArgs) {
   let contextBlock = "";
   let firstUnitIndex: number | null = null;
@@ -102,16 +95,7 @@ export async function checkFeynman({
     noteText,
   });
 
-  const { data: parsedEval } = await generateStructuredJson({
-    model,
-    repairModel,
-    prompt,
-    schema: feynmanSchema,
-    expectedType: "object",
-    temperature: 0.3,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2048),
-    abortSignal,
-  });
+  const { data: parsedEval } = await ai.structured(prompt, feynmanSchema, 2048, "object");
 
   const finalScore = Math.round(parsedEval.score);
 

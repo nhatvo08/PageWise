@@ -1,7 +1,8 @@
 "use client";
-
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, MessageSquare, Sparkles } from "lucide-react";
+import {NotebookMobileTabs} from "./NotebookMobileTabs";
+import {useNotebookStage} from "./useNotebookStage";
+import {CourseDocumentStage} from "./CourseDocumentStage";
 import { useApp } from "@/components/providers/AppProvider";
 import {
   convertStudioItemToSourceApi, createCourseStudioNoteApi, deleteCourseStudioItemApi,
@@ -17,31 +18,16 @@ import { CourseExamPanel } from "./CourseExamPanel";
 import { CourseMasteryPanel } from "./CourseMasteryPanel";
 import { CourseSourcesPane } from "./CourseSourcesPane";
 import { type StudioViewMode } from "./CourseStudioPane";
-import type { SourceInspectionTarget } from "./SourceGuideViewer";
 import { createStudioPane } from "./createStudioPane";
-import { CourseHeader } from "./CourseHeader";
+import {StudioGenerateModal} from "./StudioGenerateModal";
+import {CourseHeader} from "./CourseHeader";
 import { CoursePanes } from "./CoursePanes";
 import { CourseOverlays } from "./CourseOverlays";
-
-export type MobilePane = "sources" | "chat" | "studio";
-
-function computeDaysLeft(dateStr: string | null): number | null {
-  if (!dateStr) return null;
-  const target = new Date(`${dateStr}T00:00:00`).getTime();
-  if (Number.isNaN(target)) return null;
-  const today = new Date();
-  const todayStart = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate()
-  ).getTime();
-  return Math.ceil((target - todayStart) / 86_400_000);
-}
-
+export type MobilePane = "stage" | "sources" | "chat" | "studio";
+function computeDaysLeft(date:string|null){return date?Math.ceil((Date.parse(date+"T00:00:00")-new Date().setHours(0,0,0,0))/86400000):null}
 interface CourseNotebookWorkspaceProps {
   initialCourse: CourseDetail;
 }
-
 export function CourseNotebookWorkspace({
   initialCourse,
 }: CourseNotebookWorkspaceProps) {
@@ -51,13 +37,10 @@ export function CourseNotebookWorkspace({
     initialCourse.documents.map((d) => d.id)
   );
   const [showAddSource, setShowAddSource] = useState(false);
-  const [inspectTarget, setInspectTarget] =
-    useState<SourceInspectionTarget | null>(null);
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
   const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
   const [isDesktop, setIsDesktop] = useState(true);
-
   // Studio items & view modes
   const [studioItems, setStudioItems] = useState<CourseStudioItem[]>([]);
   const [loadingStudio, setLoadingStudio] = useState(true);
@@ -67,13 +50,11 @@ export function CourseNotebookWorkspace({
   const [showAudioModal, setShowAudioModal] = useState(false);
   const [studioView, setStudioView] = useState<StudioViewMode>({ type: "home" });
   const [focusView, setFocusView] = useState<StudioViewMode | null>(null);
-
   // Cross-panel chat prompt trigger
   const [pendingPrompt, setPendingPrompt] = useState<{
     id: number;
     text: string;
   } | null>(null);
-
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const update = () => setIsDesktop(mq.matches);
@@ -81,7 +62,6 @@ export function CourseNotebookWorkspace({
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
-
   // Keyboard shortcuts: Ctrl/Cmd+[ toggle Sources, Ctrl/Cmd+] toggle Studio, Esc exit Focus
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -98,7 +78,6 @@ export function CourseNotebookWorkspace({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [focusView]);
-
   const refreshCourse = useCallback(async () => {
     try {
       const res = await getCourseDetailApi(course.id);
@@ -107,7 +86,8 @@ export function CourseNotebookWorkspace({
       // keep existing state on transient error
     }
   }, [course.id]);
-
+  const stage=useNotebookStage(course,refreshCourse,setSelectedDocIds,setMobilePane,setShowLeft,setShowRight);
+  const {open,switchTo}=stage;
   const refreshStudio = useCallback(async () => {
     try {
       const res = await listCourseStudioItemsApi(course.id);
@@ -118,34 +98,28 @@ export function CourseNotebookWorkspace({
       setLoadingStudio(false);
     }
   }, [course.id]);
-
   useEffect(() => {
     setLoadingStudio(true);
     void refreshStudio();
+    window.addEventListener("pw-studio",refreshStudio);return ()=>window.removeEventListener("pw-studio",refreshStudio);
   }, [refreshStudio]);
-
   const triggerChatPrompt = useCallback((text: string) => {
     setFocusView(null);
-    setMobilePane("chat");
+    switchTo("chat");setMobilePane("chat");
     setPendingPrompt({ id: Date.now(), text });
-  }, []);
-
+  }, [switchTo]);
   const handleInspectCitation = useCallback((citation: CrossDocCitation) => {
-    setShowLeft(true);
-    setMobilePane("sources");
-    setInspectTarget({
+    setFocusView(null);open({
       documentId: citation.documentId,
       unitIndex: citation.unitIndex,
       query: citation.snippet,
     });
-  }, []);
-
+  }, [open]);
   const handleToggleDoc = (docId: string) => {
     setSelectedDocIds((prev) =>
       prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
     );
   };
-
   const handleToggleAllDocs = () => {
     if (selectedDocIds.length === course.documents.length) {
       setSelectedDocIds([]);
@@ -153,7 +127,6 @@ export function CourseNotebookWorkspace({
       setSelectedDocIds(course.documents.map((d) => d.id));
     }
   };
-
   const handlePinToStudio = async (payload: {
     title: string;
     contentMarkdown: string;
@@ -164,8 +137,8 @@ export function CourseNotebookWorkspace({
       const res = await createCourseStudioNoteApi(course.id, {
         title: payload.title,
         contentMarkdown: payload.contentMarkdown,
-        sourceDocIds: selectedDocIds,
-        citations: payload.citations,
+        sourceDocIds: payload.citations.length?[...new Set(payload.citations.map(c=>c.documentId))]:selectedDocIds,
+        citations: payload.citations.slice(0,20),
         isPinned: true,
       });
       setStudioItems((prev) => [res.item, ...prev]);
@@ -177,7 +150,6 @@ export function CourseNotebookWorkspace({
       throw err;
     }
   };
-
   const handleCreateBlankNote = async () => {
     setStudioError(null);
     try {
@@ -196,7 +168,6 @@ export function CourseNotebookWorkspace({
       );
     }
   };
-
   const handleUpdateStudioItem = async (
     itemId: string,
     updates: { title?: string; contentMarkdown?: string; isPinned?: boolean }
@@ -214,7 +185,6 @@ export function CourseNotebookWorkspace({
       throw err;
     }
   };
-
   const handleDeleteStudioItem = async (itemId: string) => {
     setStudioError(null);
     try {
@@ -230,30 +200,16 @@ export function CourseNotebookWorkspace({
       throw err;
     }
   };
-
   const handleOverviewUpdated = (overview: CourseOverview) => {
     setCourse((prev) => ({ ...prev, overview }));
   };
-
-  const handleGenerateStudioArtifact = async (kind: StudioGeneratableKind) => {
-    if (generatingKind) return;
-    if (selectedDocIds.length === 0) {
-      setStudioError(
-        locale === "vi"
-          ? "Hãy chọn ít nhất 1 nguồn ở cột trái trước khi tạo học liệu."
-          : "Select at least 1 source on the left before generating."
-      );
-      return;
-    }
-    setGeneratingKind(kind);
+  const [generate,configure]=useState<StudioGeneratableKind|null>(null);
+  const handleGenerateStudioArtifact=async(kind:StudioGeneratableKind)=>configure(kind);
+  const runStudio=async(input:import("../schemas").GenerateStudioArtifactInput)=>{
+    setGeneratingKind(input.kind);
     setStudioError(null);
     try {
-      const res = await generateStudioArtifactApi(course.id, {
-        kind,
-        documentIds: selectedDocIds,
-        customInstructions: "",
-        locale,
-      });
+      const res = await generateStudioArtifactApi(course.id,input);
       setStudioItems((prev) => [res.item, ...prev]);
       setStudioView({ type: "item", itemId: res.item.id });
     } catch (err) {
@@ -264,7 +220,6 @@ export function CourseNotebookWorkspace({
       setGeneratingKind(null);
     }
   };
-
   const handleConvertStudioToSource = async (itemId: string) => {
     setStudioError(null);
     try {
@@ -283,7 +238,6 @@ export function CourseNotebookWorkspace({
       throw err;
     }
   };
-
   const handleExportStudioToNotes = async (itemId: string) => {
     setStudioError(null);
     try {
@@ -298,22 +252,20 @@ export function CourseNotebookWorkspace({
       throw err;
     }
   };
-
   const handleAskWeakSpot = (ws: CourseWeakSpotItem) => {
-    triggerChatPrompt(
+    setSelectedDocIds([ws.documentId]);triggerChatPrompt(
       locale === "vi"
         ? `Hãy giảng lại thật rõ ràng và trực quan phần "${ws.documentTitle} · ${ws.unitLabel}"${ws.missedTopics.length ? ` (đặc biệt các ý mình hay sai: ${ws.missedTopics.slice(0, 3).join(", ")})` : ""}, sau đó đặt 2 câu hỏi kiểm tra nhanh.`
         : `Re-explain "${ws.documentTitle} · ${ws.unitLabel}" clearly and intuitively${ws.missedTopics.length ? ` (especially: ${ws.missedTopics.slice(0, 3).join(", ")})` : ""}, then quiz me with 2 quick check questions.`
     );
   };
-
+  const [range,setRange]=useState<[number,number]>();
+  useEffect(()=>{if(focusView?.type!=="exam")setRange(undefined)},[focusView]);
   const handleDrillWeakSpotExam = (ws: CourseWeakSpotItem) => {
-    setSelectedDocIds([ws.documentId]);
+    setRange([ws.unitIndex,ws.unitIndex]);setSelectedDocIds([ws.documentId]);
     setFocusView({ type: "exam" });
   };
-
   const daysLeft = computeDaysLeft(course.examDate);
-
   const sourcesNode = (
     <CourseSourcesPane
       course={course}
@@ -321,12 +273,11 @@ export function CourseNotebookWorkspace({
       onToggleDoc={handleToggleDoc}
       onToggleAll={handleToggleAllDocs}
       onOpenAddModal={() => setShowAddSource(true)}
-      inspectTarget={inspectTarget}
-      onInspectSource={setInspectTarget}
+      inspectTarget={null} updated={stage.updated}
+      onInspectSource={open}
       onAskQuestion={triggerChatPrompt}
     />
   );
-
   const chatNode = (
     <CourseChatPanel
       course={course}
@@ -338,9 +289,8 @@ export function CourseNotebookWorkspace({
       onPinToStudio={handlePinToStudio}
     />
   );
-
   const renderExamPanel = () => (
-    <CourseExamPanel
+    <CourseExamPanel unitRange={range}
       courseId={course.id}
       selectedDocIds={selectedDocIds}
       hasDocuments={course.documents.length > 0}
@@ -352,15 +302,16 @@ export function CourseNotebookWorkspace({
       }}
     />
   );
-
   const renderMasteryPanel = () => (
     <CourseMasteryPanel
+      inspect={(a,b)=>{setFocusView(null);open({documentId:a.documentId,unitIndex:a.unitIndex,query:a.snippet},b?{documentId:b.documentId,unitIndex:b.unitIndex,query:b.snippet}:undefined)}}
+      ask={(q,ids)=>{setSelectedDocIds([...new Set(ids)]);triggerChatPrompt(q)}}
+      exam={(id,start,end)=>{setRange([start,end]);setSelectedDocIds([id]);setFocusView({type:"exam"})}}
       course={course}
       onAskWeakSpot={handleAskWeakSpot}
       onDrillWeakSpotExam={handleDrillWeakSpotExam}
     />
   );
-
   const { studioNode, renderStudioItemViewer } = createStudioPane({
     course, setFocusView, setStudioView, handleDeleteStudioItem, handleConvertStudioToSource,
     handleExportStudioToNotes, handleInspectCitation, triggerChatPrompt,
@@ -369,66 +320,20 @@ export function CourseNotebookWorkspace({
     handleGenerateStudioArtifact, setShowFlashcardsModal, setShowAudioModal, renderExamPanel,
     renderMasteryPanel,
   });
-
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      {/* Compact Notebook Header */}
+    <div {...stage.dragProps} className="relative flex flex-1 flex-col overflow-hidden">
+      {stage.dragging&&<div className="pointer-events-none absolute inset-2 z-50 grid place-items-center rounded-xl border-2 border-dashed bg-[var(--bg-elevated)] opacity-90">{t("nbDrop")}</div>}
+      {stage.status&&<button className="text-xs" onClick={()=>stage.report("")}>{stage.status}</button>}
+      {generate&&<StudioGenerateModal kind={generate} course={course} selected={selectedDocIds} close={()=>configure(null)} run={runStudio}/>}
       <CourseHeader {...{
-        course, daysLeft, locale, setShowLeft, showLeft, t, setShowRight, showRight,
+        course, daysLeft, locale, setShowLeft, showLeft, t, setShowRight:stage.active&&!stage.hidden?()=>switchTo(stage.side==="chat"?"studio":"chat"):setShowRight,showRight:stage.active&&!stage.hidden?stage.side==="studio":showRight,
       }} />
-
-      {/* Mobile Pane Switcher */}
-      {!isDesktop && (
-        <div
-          className="grid grid-cols-3 border-b p-1 text-xs"
-          style={{
-            backgroundColor: "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          {(
-            [
-              {
-                id: "sources" as const,
-                label: `${t("nbSources")} (${course.documents.length})`,
-                icon: BookOpen,
-              },
-              { id: "chat" as const, label: t("nbChat"), icon: MessageSquare },
-              {
-                id: "studio" as const,
-                label: `${t("nbStudio")} (${studioItems.length})`,
-                icon: Sparkles,
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = mobilePane === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMobilePane(tab.id)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg py-2 font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: active
-                    ? "var(--bg-elevated)"
-                    : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
+      {!isDesktop&&<NotebookMobileTabs {...{mobilePane,setMobilePane,count:studioItems.length,sources:course.documents.length,stage:!!stage.active&&!stage.hidden}}/>}
       {/* Main 3-Pane Workspace */}
       <CoursePanes {...{
+        stage,stageNode:<CourseDocumentStage stage={stage} course={course} pin={handlePinToStudio} ask={(s,id)=>{setSelectedDocIds([id]);triggerChatPrompt(s)}}/>,
         isDesktop, showLeft, sourcesNode, chatNode, showRight, studioNode, mobilePane,
       }} />
-
       {/* Focus Overlay Modal (for Exam, Mastery, or Expanded Studio Items) */}
       <CourseOverlays {...{
         focusView, setFocusView, t, renderExamPanel, renderMasteryPanel, studioItems,

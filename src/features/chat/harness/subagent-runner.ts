@@ -1,3 +1,4 @@
+import { auxiliaryModel } from "../task-model";
 import {
   generateText,
   stepCountIs,
@@ -27,7 +28,7 @@ export function filterSafeSubAgentTools(tools: ToolSet): ToolSet {
   for (const [name, def] of Object.entries(tools)) {
     if (name === "delegate_subagent" || name === "read_tool_output") continue;
     // Dynamic extensions and MCP connections need the parent turn's hooks and permission checks.
-    if (name.startsWith("custom_") || name.startsWith("mcp_") || name === "test_custom_tool_draft") continue;
+    if (!/^(?:read_|search_|get_|list_|inspect_|fetch_|web_search$|google_search$|url_context$|load_skill$)/.test(name)) continue;
     if (resolveToolRiskLevel(name) === "safe") {
       safe[name] = def;
     }
@@ -78,19 +79,22 @@ export function buildSubAgentTool(opts: BuildSubAgentToolOptions) {
 
         try {
           const res = await generateText({
-            model: opts.model,
+            maxRetries: 0,
+            model: auxiliaryModel("chatSubagent",opts.model),
             system,
             prompt: task,
             ...(hasSafeTools
               ? {
                   tools: safeTools,
                   stopWhen: stepCountIs(maxSteps),
+                  prepareStep: ({ stepNumber }) => stepNumber >= maxSteps - 1 ? { activeTools: [] } : undefined,
                 }
               : {}),
             maxOutputTokens: 2048,
             abortSignal: opts.abortSignal,
           });
           const synthesis = res.text.trim();
+          if (!synthesis) throw new Error(opts.locale === "vi" ? "Tác vụ phụ không trả về kết quả." : "Sub-agent returned no answer.");
           opts.onProgress?.({
             subagentId,
             role,

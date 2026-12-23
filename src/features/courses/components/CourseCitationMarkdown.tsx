@@ -1,5 +1,6 @@
 "use client";
 
+import { useApp } from "@/components/providers/AppProvider";
 import React, { useMemo } from "react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import type { CrossDocCitation } from "../schemas";
@@ -16,16 +17,11 @@ interface CourseCitationMarkdownProps {
  * markdown links) with PageWise [[unit:N|N]] tokens so RichMarkdown renders
  * them as clickable accent citation badges.
  */
-function injectCitationTokens(
-  markdown: string,
-  validIndices: Set<number>
-): string {
+function injectCitationTokens(markdown: string, validIndices: Set<number>): string {
   if (!markdown || validIndices.size === 0) return markdown;
 
   // Split by fenced code blocks, inline code spans, block math, and inline math
-  const segments = markdown.split(
-    /(```[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g
-  );
+  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
   return segments
     .map((seg, i) => {
       if (i % 2 === 1) return seg;
@@ -40,12 +36,9 @@ function injectCitationTokens(
     .join("");
 }
 
-export function CourseCitationMarkdown({
-  content,
-  citations = [],
-  onInspectCitation,
-  className,
-}: CourseCitationMarkdownProps) {
+export function CourseCitationMarkdown({ content, citations = [], onInspectCitation, className }: CourseCitationMarkdownProps) {
+  const { t } = useApp();
+  const [preview, show] = React.useState<{ hit: CrossDocCitation; left: number; top: number } | null>(null);
   const citationByIndex = useMemo(() => {
     const map = new Map<number, CrossDocCitation>();
     citations.forEach((c, idx) => {
@@ -55,23 +48,61 @@ export function CourseCitationMarkdown({
     return map;
   }, [citations]);
 
-  const transformed = useMemo(
-    () => injectCitationTokens(content, new Set(citationByIndex.keys())),
-    [content, citationByIndex]
-  );
+  const transformed = useMemo(() => injectCitationTokens(content, new Set(citationByIndex.keys())), [content, citationByIndex]);
 
+  const navigate = React.useCallback(
+    (index: number) => {
+      const hit = citationByIndex.get(index);
+      if (hit) {
+        show(null);
+        onInspectCitation?.(hit);
+      }
+    },
+    [citationByIndex, onInspectCitation],
+  );
   return (
-    <div className={className}>
-      <RichMarkdown
-        content={transformed}
-        enableRichBlocks
-        enableUnitLinks={citationByIndex.size > 0}
-        onNavigateUnit={(citeIndex) => {
-          const hit = citationByIndex.get(citeIndex);
-          if (hit) onInspectCitation?.(hit);
-        }}
-        bare
-      />
+    <div
+      className={className}
+      onMouseLeave={() => show(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") show(null);
+      }}
+      onMouseOver={(e) => {
+        const el = (e.target as Element).closest<HTMLElement>("[data-pw-unit]");
+        const hit = citationByIndex.get(Number(el?.dataset.pwUnit));
+        if (el && hit) {
+          if (preview?.hit === hit) return;
+          const r = el.getBoundingClientRect();
+          show({
+            hit,
+            left: Math.max(4, Math.min(r.left, innerWidth - 310)),
+            top: r.bottom > innerHeight - 220 ? r.top : r.bottom - 2,
+          });
+        } else if (!(e.target as Element).closest("[data-preview]")) show(null);
+      }}
+    >
+      {preview && (
+        <div
+          data-preview
+          className="fixed z-[99] w-[min(19rem,90vw)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs shadow-xl"
+          style={{ top: preview.top, left: preview.left, transform: preview.top > innerHeight - 240 ? "translateY(-100%)" : "" }}
+        >
+          <strong>
+            {preview.hit.documentTitle} · {preview.hit.unitLabel}
+          </strong>
+          <div className="my-2 line-clamp-5">{preview.hit.snippet}</div>
+          <button
+            className="text-[var(--accent)]"
+            onClick={() => {
+              show(null);
+              onInspectCitation?.(preview.hit);
+            }}
+          >
+            {t("nbJump")}
+          </button>
+        </div>
+      )}
+      <RichMarkdown content={transformed} enableRichBlocks enableUnitLinks={citationByIndex.size > 0} onNavigateUnit={navigate} bare />
     </div>
   );
 }

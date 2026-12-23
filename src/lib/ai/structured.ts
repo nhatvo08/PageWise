@@ -1,4 +1,5 @@
-import { generateText, Output, type LanguageModel } from "ai";
+import { APICallError, generateText, Output, RetryError, type LanguageModel } from "ai";
+import { InvalidAiOutputError } from "./provider-error";
 import type { z } from "zod";
 import {
   applyModelSystemPrefix,
@@ -32,6 +33,7 @@ export interface StructuredJsonOptions<T> {
   expectedType?: "object" | "array";
   temperature?: number;
   maxOutputTokens?: number;
+  maxRetries?: number;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -93,13 +95,14 @@ export async function generateStructuredJson<T>(
   const attemptSignal = (): AbortSignal => {
     const remaining = deadlineAt - Date.now();
     if (remaining <= 0) {
-      throw new Error("AI structured generation timed out");
+      throw new DOMException("AI structured generation timed out", "TimeoutError");
     }
     return combineSignals(opts.abortSignal, remaining);
   };
 
   const resolvedType = opts.providerConfig?.providerType ?? opts.providerType;
-  const shouldTryNative =
+  const strict=opts.providerConfig?.taskBinding?.strictSchema;
+  const shouldTryNative = strict ||
     expectedType === "object" &&
     (opts.preferNativeOutput ??
       (resolvedType
@@ -110,6 +113,7 @@ export async function generateStructuredJson<T>(
     try {
       const nativeRes = await generateText({
         model: opts.model,
+        maxRetries: opts.maxRetries ?? 0,
         system: effectiveSystem,
         prompt: opts.prompt,
         temperature,
@@ -129,18 +133,27 @@ export async function generateStructuredJson<T>(
         }
       }
     } catch (err) {
-      if (opts.abortSignal?.aborted) {
+      if (strict||opts.abortSignal?.aborted) {
         throw err;
       }
       if (Date.now() >= deadlineAt) {
-        throw new Error("AI structured generation timed out");
+        throw new DOMException("AI structured generation timed out", "TimeoutError");
       }
-      // Fall through to universal text + repair pipeline for broad model compatibility
+      // Only a format incompatibility or unusable output warrants a text
+      // fallback. Repeating the entire retry cycle cannot fix a gateway outage.
+      if (RetryError.isInstance(err)) throw err;
+      if (APICallError.isInstance(err) && err.statusCode !== 400 && err.statusCode !== 422) {
+        throw err;
+      }
+      if (err instanceof Error && ["AbortError", "TimeoutError", "AI_LoadAPIKeyError"].includes(err.name)) {
+        throw err;
+      }
     }
   }
 
   const firstRes = await generateText({
     model: opts.model,
+    maxRetries: opts.maxRetries ?? 0,
     system: effectiveSystem,
     prompt: opts.prompt,
     temperature,
@@ -194,8 +207,9 @@ export async function generateStructuredJson<T>(
       ? Math.min(scaledRepairTokens, opts.providerConfig.maxTokens)
       : scaledRepairTokens;
 
+  const repairModel=opts.repairModel??(opts.providerConfig?.taskBinding?.repairModel?.())??opts.model;
   const usingSameModelForRepair =
-    !opts.repairModel || opts.repairModel === opts.model;
+    repairModel === opts.model;
   const repairProviderOptions =
     opts.providerConfig && usingSameModelForRepair
       ? buildAiSdkProviderOptions(
@@ -215,7 +229,8 @@ export async function generateStructuredJson<T>(
   const repairRes =
     cleanedFirstOutput.length === 0
       ? await generateText({
-          model: opts.repairModel ?? opts.model,
+          model: repairModel,
+          maxRetries: opts.maxRetries ?? 0,
           system: effectiveSystem,
           prompt: `${opts.prompt}
 
@@ -227,7 +242,8 @@ Respond concisely and return ONLY valid raw JSON (${expectedShape}) with NO mark
           abortSignal: attemptSignal(),
         })
       : await generateText({
-          model: opts.repairModel ?? opts.model,
+          model: repairModel,
+          maxRetries: opts.maxRetries ?? 0,
           prompt: `The previous AI response failed JSON validation with this error:
 ${firstAttempt.error}
 ${firstRes.finishReason === "length" ? "Note: the previous output was truncated mid-JSON. Produce a complete, concise valid JSON response." : ""}
@@ -251,6 +267,6 @@ ${cleanedFirstOutput.slice(0, 8000)}`,
     return { data: secondAttempt.data, rawText: repairRes.text, repaired: true };
   }
 
-  throw new Error(`AI returned invalid structured output: ${secondAttempt.error}`);
+  throw new InvalidAiOutputError(`AI returned invalid structured output: ${secondAttempt.error}`);
 }
 

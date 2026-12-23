@@ -1,4 +1,5 @@
 export * from "./chat-hooks";
+export * from "./ai-tasks";
 
 /**
  * PageWise Core Plugin Sockets (client-safe barrel).
@@ -138,3 +139,42 @@ export {
   type HarnessLoopState,
   type HarnessMiddleware,
 } from "./agent-harness";
+
+export {
+  aiTaskGroupRegistry,
+  aiTaskRegistry,
+  defineAiTask,
+  listAiTaskGroupsSorted,
+  listAiTasksSorted,
+  listAiTasksByGroup,
+  searchAiTasks,
+  isMeaningfulOverrideValue,
+  countTaskOverrideFields,
+  countTaskOverridesByTier,
+  getTaskDefaultParams,
+  mergeTaskOverrideLayers,
+  BASIC_OVERRIDE_KEYS,
+  ADVANCED_OVERRIDE_KEYS,
+  EXPERT_OVERRIDE_KEYS,
+  type BuiltinAiTaskGroupId,
+  type AiTaskGroupId,
+  type BuiltinAiTaskId,
+  type AiTaskId,
+  type AiTaskCoreRole,
+  type AiTaskKind,
+  type AiTaskReasoningEffort,
+  type AiTaskCapabilityOverride,
+  type AiTaskOpenAiApiMode,
+  type AiTaskParamValue,
+  type AiTaskGroupDescriptor,
+  type AiTaskCapabilities,
+  type AiTaskRecommendedDefaults,
+  type AiTaskParamDescriptor,
+  type AiTaskPromptDescriptor,
+  type AiTaskDescriptor,
+  type AiTaskConfigOverride,
+  type AiTaskRoutingMap,
+  type AiTaskFieldSource,
+  type TaskSource,
+  type MergedTaskOverrideResult,
+} from "./ai-tasks";

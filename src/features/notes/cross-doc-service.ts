@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { desc, inArray } from "drizzle-orm";
 import { generateText } from "ai";
 import { getDb, schema } from "@/db";
@@ -6,8 +7,6 @@ import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import {
@@ -83,7 +82,8 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
     );
   }
 
-  const providerCfg = getActiveChatProvider();
+  const aiTask = resolveAiTaskRuntime("crossDocSynthesis", { locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -142,7 +142,7 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
     parsed.locale
   );
   const model = createLanguageModelFromConfig(providerCfg);
-  const fastCfg = getActiveFastProvider();
+  const fastCfg = aiTask.repairConfig;
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 
   if (parsed.action === "compare_synthesize") {
@@ -154,6 +154,7 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
     });
 
     const result = await generateText({
+      maxRetries: 0,
       model,
       prompt,
       temperature: 0.35,
@@ -188,6 +189,7 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
   const { data: generated } = await generateStructuredJson({
     model,
     repairModel,
+    providerConfig: providerCfg,
     prompt,
     schema: crossDocCardsSchema,
     expectedType: "array",

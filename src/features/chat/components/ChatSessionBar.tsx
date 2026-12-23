@@ -258,6 +258,7 @@ export function ChatSessionBar({
                 borderColor: "var(--border-subtle)",
               }}
             >
+              <option value="">{t("taskAuto")}</option>
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

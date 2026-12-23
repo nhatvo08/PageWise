@@ -1,0 +1,181 @@
+
+> pagewise@0.1.0 build
+> node scripts/run-next.mjs build
+
+   ▲ Next.js 15.5.31
+   - Experiments (use with caution):
+     · cpus: 3
+     · serverActions
+     · optimizePackageImports
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.2min
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/95) ...
+   Generating static pages (23/95) 
+   Generating static pages (47/95) 
+   Generating static pages (71/95) 
+ ✓ Generating static pages (95/95)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                              Size  First Load JS
+┌ ○ /                                                 11.9 kB         248 kB
+├ ○ /_not-found                                         320 B         106 kB
+├ ƒ /api/ai/chat                                       1.8 kB         210 kB
+├ ƒ /api/ai/chat/attachments                           1.8 kB         210 kB
+├ ƒ /api/ai/chat/attachments/[fileName]                1.8 kB         210 kB
+├ ƒ /api/ai/followups                                   320 B         106 kB
+├ ƒ /api/ai/quick                                       320 B         106 kB
+├ ƒ /api/ai/sessions                                   1.8 kB         210 kB
+├ ƒ /api/ai/vision                                      320 B         106 kB
+├ ƒ /api/bookmarks                                      320 B         106 kB
+├ ƒ /api/bookmarks/[id]                                 320 B         106 kB
+├ ƒ /api/chat/action-cards                             1.8 kB         210 kB
+├ ƒ /api/chat/artifacts/export                         1.8 kB         210 kB
+├ ƒ /api/chat/artifacts/inspect                        1.8 kB         210 kB
+├ ƒ /api/chat/artifacts/revisions                      1.8 kB         210 kB
+├ ƒ /api/chat/assistants                               1.8 kB         210 kB
+├ ƒ /api/chat/compare/prepare                          1.8 kB         210 kB
+├ ƒ /api/chat/data                                     1.8 kB         210 kB
+├ ƒ /api/chat/extensions                                320 B         106 kB
+├ ƒ /api/chat/extensions/approve                       1.8 kB         210 kB
+├ ƒ /api/chat/extensions/commands                       320 B         106 kB
+├ ƒ /api/chat/extensions/hooks                          320 B         106 kB
+├ ƒ /api/chat/extensions/plugins                        320 B         106 kB
+├ ƒ /api/chat/extensions/secrets                        320 B         106 kB
+├ ƒ /api/chat/extensions/skills                         320 B         106 kB
+├ ƒ /api/chat/extensions/sync                           320 B         106 kB
+├ ƒ /api/chat/extensions/tools                          320 B         106 kB
+├ ƒ /api/chat/extensions/tools/test                     320 B         106 kB
+├ ƒ /api/chat/generated-files/[fileName]               1.8 kB         210 kB
+├ ƒ /api/chat/mcp-servers                              1.8 kB         210 kB
+├ ƒ /api/chat/mcp-servers/test                         1.8 kB         210 kB
+├ ƒ /api/chat/note-actions                             1.8 kB         210 kB
+├ ƒ /api/chat/plugins                                  1.8 kB         210 kB
+├ ƒ /api/chat/projects                                 1.8 kB         210 kB
+├ ƒ /api/chat/runs/[runId]/resume                      1.8 kB         210 kB
+├ ƒ /api/chat/saved-note                               1.8 kB         210 kB
+├ ƒ /api/chat/sessions                                 1.8 kB         210 kB
+├ ƒ /api/chat/sessions/compact                         1.8 kB         210 kB
+├ ƒ /api/chat/skills                                   1.8 kB         210 kB
+├ ƒ /api/chat/skills/[id]/export                       1.8 kB         210 kB
+├ ƒ /api/chat/skills/import                            1.8 kB         210 kB
+├ ƒ /api/chat/stream                                   1.8 kB         210 kB
+├ ƒ /api/chat/workspace-actions                        1.8 kB         210 kB
+├ ƒ /api/chat/workspace-files                          1.8 kB         210 kB
+├ ƒ /api/chat/workspace-files/[id]                     1.8 kB         210 kB
+├ ƒ /api/chat/workspace-refs                           1.8 kB         210 kB
+├ ƒ /api/clipper                                        320 B         106 kB
+├ ƒ /api/courses                                       1.8 kB         210 kB
+├ ƒ /api/courses/[id]                                  1.8 kB         210 kB
+├ ƒ /api/courses/[id]/chat                             1.8 kB         210 kB
+├ ƒ /api/courses/[id]/deep-research                    1.8 kB         210 kB
+├ ƒ /api/courses/[id]/discover                         1.8 kB         210 kB
+├ ƒ /api/courses/[id]/documents                        1.8 kB         210 kB
+├ ƒ /api/courses/[id]/exam                             1.8 kB         210 kB
+├ ƒ /api/courses/[id]/exam/sessions                    1.8 kB         210 kB
+├ ƒ /api/courses/[id]/flashcards/generate              1.8 kB         210 kB
+├ ƒ /api/courses/[id]/knowledge-graph                  1.8 kB         210 kB
+├ ƒ /api/courses/[id]/overview                         1.8 kB         210 kB
+├ ƒ /api/courses/[id]/sessions                         1.8 kB         210 kB
+├ ƒ /api/courses/[id]/sessions/[sessionId]             1.8 kB         210 kB
+├ ƒ /api/courses/[id]/sources/[docId]/guide            1.8 kB         210 kB
+├ ƒ /api/courses/[id]/sources/attach                   1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio                           1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]                  1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]/audio            1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]/audio/ask        1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]/convert-source   1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]/export-note      1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/[itemId]/narrate          1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/audio                     1.8 kB         210 kB
+├ ƒ /api/courses/[id]/studio/generate                  1.8 kB         210 kB
+├ ƒ /api/courses/[id]/study-plan                       1.8 kB         210 kB
+├ ƒ /api/dashboard                                     1.8 kB         210 kB
+├ ƒ /api/documents                                      320 B         106 kB
+├ ƒ /api/documents/[id]                                 320 B         106 kB
+├ ƒ /api/documents/[id]/embeddings                      320 B         106 kB
+├ ƒ /api/documents/[id]/extract                         320 B         106 kB
+├ ƒ /api/documents/[id]/file                            320 B         106 kB
+├ ƒ /api/documents/[id]/media/[...path]                 320 B         106 kB
+├ ƒ /api/documents/[id]/ocr                             320 B         106 kB
+├ ƒ /api/documents/[id]/related                        1.8 kB         210 kB
+├ ƒ /api/documents/[id]/toc                             320 B         106 kB
+├ ƒ /api/documents/import-media                         320 B         106 kB
+├ ƒ /api/documents/import-url                           320 B         106 kB
+├ ƒ /api/documents/video-transcription                  320 B         106 kB
+├ ƒ /api/export                                         320 B         106 kB
+├ ƒ /api/flashcards                                     320 B         106 kB
+├ ƒ /api/flashcards/[id]                                320 B         106 kB
+├ ƒ /api/flashcards/assist                              320 B         106 kB
+├ ƒ /api/health                                         320 B         106 kB
+├ ƒ /api/highlights                                     320 B         106 kB
+├ ƒ /api/highlights/[id]                                320 B         106 kB
+├ ƒ /api/learning/mastery                               320 B         106 kB
+├ ƒ /api/notes                                          320 B         106 kB
+├ ƒ /api/notes/[id]                                     320 B         106 kB
+├ ƒ /api/notes/[id]/backlinks                           320 B         106 kB
+├ ƒ /api/notes/ai                                       320 B         106 kB
+├ ƒ /api/notes/assets                                   320 B         106 kB
+├ ƒ /api/notes/assets/[fileName]                        320 B         106 kB
+├ ƒ /api/notes/canvas-ai                                320 B         106 kB
+├ ƒ /api/notes/canvases                                 320 B         106 kB
+├ ƒ /api/notes/canvases/[id]                            320 B         106 kB
+├ ƒ /api/notes/cross-doc                                320 B         106 kB
+├ ƒ /api/notes/custom-shape-packs                       320 B         106 kB
+├ ƒ /api/notes/custom-shape-packs/[id]                  320 B         106 kB
+├ ƒ /api/notes/daily                                    320 B         106 kB
+├ ƒ /api/notes/drawio-stencils                          320 B         106 kB
+├ ƒ /api/notes/folders                                  320 B         106 kB
+├ ƒ /api/notes/folders/[id]                             320 B         106 kB
+├ ƒ /api/notes/graph                                    320 B         106 kB
+├ ƒ /api/notes/shape-packs                              320 B         106 kB
+├ ƒ /api/notes/shape-packs/[id]                         320 B         106 kB
+├ ƒ /api/notes/vault/export                             320 B         106 kB
+├ ƒ /api/notes/vault/import                             320 B         106 kB
+├ ƒ /api/notes/vault/sync                               320 B         106 kB
+├ ƒ /api/quizzes                                        320 B         106 kB
+├ ƒ /api/quizzes/grade                                  320 B         106 kB
+├ ƒ /api/reading-logs                                   320 B         106 kB
+├ ƒ /api/search                                         320 B         106 kB
+├ ƒ /api/settings/ai-tasks/resolved                     320 B         106 kB
+├ ƒ /api/settings/ai-tasks/test                         320 B         106 kB
+├ ƒ /api/settings/app                                   320 B         106 kB
+├ ƒ /api/settings/diagnostics/logs                      320 B         106 kB
+├ ƒ /api/settings/diagnostics/summary                   320 B         106 kB
+├ ƒ /api/settings/json                                  320 B         106 kB
+├ ƒ /api/settings/overrides                             320 B         106 kB
+├ ƒ /api/settings/profiles                              320 B         106 kB
+├ ƒ /api/settings/profiles/[id]                         320 B         106 kB
+├ ƒ /api/settings/providers                             320 B         106 kB
+├ ƒ /api/settings/providers/[id]                        320 B         106 kB
+├ ƒ /api/settings/providers/[id]/clone                  320 B         106 kB
+├ ƒ /api/settings/providers/models                      320 B         106 kB
+├ ƒ /api/settings/providers/test                        320 B         106 kB
+├ ƒ /api/settings/resolved                              320 B         106 kB
+├ ƒ /api/summaries                                      320 B         106 kB
+├ ƒ /chat                                               51 kB         665 kB
+├ ○ /courses                                          2.92 kB         479 kB
+├ ƒ /courses/[id]                                       908 B         477 kB
+├ ○ /flashcards                                       12.3 kB         394 kB
+├ ○ /flashcards/review                                7.06 kB         380 kB
+├ ○ /icon.svg                                             0 B            0 B
+├ ○ /library                                          7.32 kB         251 kB
+├ ○ /manifest.webmanifest                               320 B         106 kB
+├ ○ /notes                                            51.2 kB         446 kB
+├ ƒ /reader/[id]                                      61.5 kB         600 kB
+└ ○ /settings                                         5.01 kB         351 kB
++ First Load JS shared by all                          105 kB
+  ├ chunks/1255-926f55efc1c5539c.js                   46.3 kB
+  ├ chunks/4bd1b696-100b9d70ed4e49c1.js               54.2 kB
+  └ other shared chunks (total)                       4.99 kB
+
+
+ƒ Middleware                                          35.5 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+Removed local data references from Next.js traces

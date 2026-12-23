@@ -48,9 +48,10 @@ export async function buildChatMessages({
       : m.contextSnippet
       ? `[Passage: "${m.contextSnippet.slice(0, 260)}"]\n${m.content}`
       : m.content;
+    const visibleContent = isLatestTurn ? content : content.slice(0, 12_000);
     if (
       boundedHistory.length > 0 &&
-      usedChars + content.length > MAX_HISTORY_CHARS
+      usedChars + visibleContent.length > MAX_HISTORY_CHARS
     ) {
       break;
     }
@@ -91,7 +92,7 @@ export async function buildChatMessages({
         | { type: "text"; text: string }
         | { type: "image"; image: Buffer; mediaType: string }
         | { type: "file"; data: Buffer; mediaType: string }
-      > = [{ type: "text", text: content.slice(0, 12000) }];
+      > = [{ type: "text", text: visibleContent }];
       if (storedImage) {
         userParts.push({
           type: "image",
@@ -107,10 +108,10 @@ export async function buildChatMessages({
     } else {
       boundedHistory.unshift({
         role: m.role as "user" | "assistant",
-        content: content.slice(0, 12000),
+        content: visibleContent,
       });
     }
-    usedChars += content.length;
+    usedChars += visibleContent.length;
   }
 
   // Ensure valid alternating roles for strict providers (e.g. Anthropic):

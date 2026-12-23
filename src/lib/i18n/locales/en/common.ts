@@ -1,6 +1,13 @@
 import type { viCommon } from "../vi/common";
 
 export const enCommon = {
+  aiUnavailable: "The AI service is temporarily unavailable. Try again later or choose another provider in Settings.",
+  aiRateLimit: "AI usage limit reached. Wait and retry or check your quota.",
+  aiTimeout: "The AI request timed out. Retry or increase the timeout in Settings.",
+  aiCredentials: "AI authentication failed. Check the API key and model access in Settings.",
+  aiModelConfig: "The AI service rejected the request. Check the API URL, model and parameters in Settings.",
+  aiInvalidReply: "The AI response was empty or invalid. Retry or choose another model.",
+  aiCancelled: "The AI request was cancelled.",
   libraryNoMatches: "No matching documents",
   libraryClear: "Clear filters",
   libraryLoadError: "Could not load the library",

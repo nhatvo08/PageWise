@@ -1,9 +1,10 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { generateText } from "ai";
 import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
-import { createLanguageModelFromConfig, getActiveFastProvider } from "@/lib/ai/provider-factory";
+import { createLanguageModelFromConfig } from "@/lib/ai/provider-factory";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import {
   extractBestMatchingSnippet, formatTocOutline, getChunksForUnit, getChunksForUnitRange,
@@ -46,7 +47,7 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
       history: priorHistory,
       documentTitle: doc.title,
       locale: parsed.locale,
-      providerId: parsed.providerId,
+      documentId:doc.id,
     });
   }
 
@@ -101,7 +102,7 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
       expandNeighbors: rag.expandNeighbors,
       maxWithNeighbors: rag.retrievalLimit + 3,
       enableRerank: rag.enableRerank,
-      providerId: parsed.providerId,
+
     });
   }
 
@@ -230,8 +231,9 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
       : -1;
     const unsummarized = agedRows.slice(alreadyThroughIdx + 1);
 
-    if (lastAged && unsummarized.length >= 4 && !abortSignal?.aborted) {
-      const fastCfg = getActiveFastProvider(parsed.providerId);
+    const aiTask = resolveAiTaskRuntime("chatCompaction", { documentId: parsed.documentId, locale: parsed.locale });
+    const fastCfg = aiTask.config;
+    if (lastAged && unsummarized.length >= Number(aiTask.override.taskParams?.compactionThreshold??4) && !abortSignal?.aborted) {
       if (fastCfg) {
         try {
           const fastModel = createLanguageModelFromConfig(fastCfg);
@@ -240,6 +242,7 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
             .join("\n")
             .slice(0, 4500);
           const sumRes = await generateText({
+            maxRetries: 0,
             model: fastModel,
             temperature: 0.2,
             maxOutputTokens: 320,

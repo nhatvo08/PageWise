@@ -41,7 +41,7 @@ export interface HarnessLoopController {
 /**
  * Computes a sensible dynamic step budget:
  * - No tools -> 1 step
- * - With tools -> respects explicit `maxSteps` clamped to [2, 24], defaulting to 12.
+ * - With tools -> respects single-step calls, otherwise reserves a final answer step.
  */
 export function resolveDynamicStepBudget(
   hasTools: boolean,
@@ -49,7 +49,7 @@ export function resolveDynamicStepBudget(
 ): number {
   if (!hasTools) return 1;
   const base = requestedMaxSteps ?? 12;
-  return Math.max(1, Math.min(24, Math.floor(base)));
+  return Number.isFinite(base) ? Math.max(1, Math.min(24, Math.floor(base))) : 12;
 }
 
 export function createHarnessLoopController(
@@ -98,7 +98,7 @@ export function createHarnessLoopController(
     // so the user never receives an empty tool-only turn.
     if (
       opts.hasTools &&
-      (state.doomLoopTripped || (maxSteps >= 3 && stepNumber >= maxSteps - 1))
+      (state.doomLoopTripped || (maxSteps > 1 && stepNumber >= maxSteps - 1))
     ) {
       return { activeTools: [] };
     }

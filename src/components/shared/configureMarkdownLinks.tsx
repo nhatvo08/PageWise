@@ -35,6 +35,7 @@ export function configureMarkdownLinks({ RichMarkdown,
         return (
           <button
             type="button"
+            data-pw-unit={unitNum}
             onClick={(e) => {
               e.stopPropagation();
               if (!Number.isNaN(unitNum)) onNavigateUnit?.(unitNum);

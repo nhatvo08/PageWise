@@ -1,11 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { extractYouTubeVideoId } from "@/lib/adapters/youtube-url";
 import { formatTimestamp, type TranscriptCue } from "@/lib/adapters/subtitles";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import {
-  buildGenerationCallParams, createLanguageModelFromConfig, getActiveVisionProvider,
-  getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
+  buildGenerationCallParams, createLanguageModelFromConfig, getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
 } from "@/lib/ai/provider-factory";
 import { enCommon } from "@/lib/i18n/locales/en/common";
 import { viCommon } from "@/lib/i18n/locales/vi/common";
@@ -16,7 +16,8 @@ type Locale = "vi" | "en";
 const messages = (locale: Locale) => locale === "vi" ? viCommon : enCommon;
 
 function speechProvider() {
-  const config = getActiveVisionProvider();
+  const aiTask = resolveAiTaskRuntime("speechTranscription");
+  const config = aiTask.config;
   return config?.providerType === "google" && supportsVisionModel("google", config.model, config)
     ? config : null;
 }

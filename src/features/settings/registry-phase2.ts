@@ -2,30 +2,19 @@ import type {
   SettingDefinition,
   SettingsSectionDescriptor,
 } from "@/core";
-import { getDefaultExperimentalFlags } from "./ai-routing-types";
+import { AI_TASK_CATALOG,getDefaultExperimentalFlags } from "./ai-routing-types";
 
 export const PHASE2_SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
   {
     id: "ai-routing",
     category: "ai",
-    labelVi: "Định tuyến tác vụ & Fallback",
-    labelEn: "Task Routing & Fallback",
-    descVi: "Gán Provider/Model/Temperature/MaxTokens riêng cho 12 tác vụ AI và chuỗi dự phòng.",
-    descEn: "Override provider, model, temperature, and maxTokens for 12 AI tasks plus fallback chain.",
-    order: 11,
-    keywords: "routing task fallback chain retry timeout ocr rerank mindmap quiz flashcard",
-    minTier: "advanced",
-  },
-  {
-    id: "prompt-templates",
-    category: "ai",
-    labelVi: "Mẫu Prompt hệ thống",
-    labelEn: "Prompt Templates",
-    descVi: "Ghi đè prompt cho các bộ sinh nội dung với biến động {{level}}, {{style}}, {{language}}.",
-    descEn: "Override generator prompt templates with dynamic variables and reset to defaults.",
-    order: 12,
-    keywords: "prompt template override summary flashcard quiz mindmap audio coach note",
-    minTier: "advanced",
+    labelVi: "Cấu hình AI theo tác vụ",
+    labelEn: "AI Task Studio",
+    descVi: "Chọn mô hình, tinh chỉnh chỉ dẫn và kiểm tra từng tác vụ AI.",
+    descEn: "Choose models, customize prompts and test individual AI tasks.",
+    order:11,
+    keywords:"routing task prompt template fallback chain retry timeout "+AI_TASK_CATALOG.map(t=>[t.labelVi,t.labelEn,t.keywords].join(" ")).join(" "),
+    minTier:"basic",
   },
   {
     id: "diagnostics",
@@ -49,7 +38,7 @@ export const PHASE2_SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     labelEn: "Per-task AI routing matrix",
     descVi: "Gán provider, model, temperature và maxTokens riêng cho từng tác vụ AI.",
     descEn: "Override provider, model, temperature, and maxTokens per AI workload.",
-    tier: "advanced",
+    tier: "basic",
     valueType: "json",
     defaultValue: {},
     scopes: ["global", "course", "document"],
@@ -107,7 +96,7 @@ export const PHASE2_SETTING_DEFINITIONS: readonly SettingDefinition[] = [
   {
     id: "promptTemplateOverrides",
     category: "ai",
-    section: "prompt-templates",
+    section: "ai-routing",
     labelVi: "Ghi đè mẫu Prompt",
     labelEn: "Prompt template overrides",
     descVi: "Lưu các bản prompt tùy chỉnh cho Summary, Flashcard, Quiz, Mindmap, Studio Audio, Coach & Note AI.",
@@ -115,7 +104,7 @@ export const PHASE2_SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     tier: "advanced",
     valueType: "json",
     defaultValue: {},
-    scopes: ["global", "course"],
+    scopes: ["global", "course", "document"],
     keywords: "prompt template override generator",
   },
   {

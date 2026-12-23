@@ -21,6 +21,7 @@ export interface DocumentDetail {
   sections: RenderedSection[];
   tags: string[];
   folder: string;
+  mediaMeta?: Record<string, unknown>;
   ocrStatus?: DocumentOcrStatus;
   scannedPages?: number[];
   createdAt: number;

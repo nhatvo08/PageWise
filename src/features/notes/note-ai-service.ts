@@ -1,16 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
-import { generateText } from "ai";
+import { createNoteAiGenerator } from "./note-ai-generator";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
-import { combineAbortSignals } from "@/lib/ai/abort";
-import {
-  createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider,
-  getEffectiveMaxTokens,
-} from "@/lib/ai/provider-factory";
 import { getChunksForUnit, hybridRetrieve, truncateByBudget } from "@/lib/ai/retrieval";
-import { generateStructuredJson, repairMermaidWithAi, sanitizeMermaidDiagram } from "@/lib/ai/structured";
+import { sanitizeMermaidDiagram } from "@/lib/ai/structured";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import { ApiError } from "@/shared/api/route-handler";
 import { noteCardsSchema, type NoteAiInput } from "./schemas";
@@ -70,15 +65,7 @@ export async function runNoteAiAction(
     );
   }
 
-  const providerCfg = getActiveChatProvider();
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key hoặc Custom Base URL."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
+  const ai = createNoteAiGenerator(parsed, abortSignal);
 
   const db = getDb();
   const effectiveDocId = parsed.documentId || parsed.targetDocumentId || null;
@@ -103,9 +90,6 @@ export async function runNoteAiAction(
     );
   }
 
-  const fastCfg = getActiveFastProvider();
-  const model = createLanguageModelFromConfig(providerCfg);
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
   const profilePrompt = buildLearnerProfilePrompt(
     getLearnerProfile(),
     parsed.locale
@@ -131,30 +115,18 @@ export async function runNoteAiAction(
       selectedText: truncateByBudget(parsed.selectedText.trim(), 8_000),
       noteContext: truncateByBudget(noteText, 3_000),
     });
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.35,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 1600),
-      abortSignal: combineAbortSignals(abortSignal, 60_000),
-    });
+    const markdown = await ai.text(prompt, 1600, 0.35);
     return {
       status: 200,
       body: {
         action: parsed.action,
-        markdown: result.text.trim(),
+        markdown,
       },
     };
   }
 
   if (parsed.action === "repair_mermaid") {
-    const fixed = await repairMermaidWithAi(
-      repairModel,
-      parsed.mermaidCode,
-      parsed.errorMessage || "Syntax error",
-      parsed.title || docDisplayTitle,
-      abortSignal
-    );
+    const fixed = await ai.repairMermaid(parsed.title || docDisplayTitle);
     return {
       status: 200,
       body: { action: "repair_mermaid", mermaidCode: fixed },
@@ -201,16 +173,10 @@ export async function runNoteAiAction(
             profilePrompt,
           });
 
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2200),
-      abortSignal: combineAbortSignals(abortSignal, 60_000),
-    });
+    const diagram = await ai.text(prompt, 2200);
 
     const mermaidCode = sanitizeMermaidDiagram(
-      result.text,
+      diagram,
       parsed.title || docDisplayTitle
     );
     return {
@@ -220,7 +186,7 @@ export async function runNoteAiAction(
   }
 
   if (parsed.action === "synthesize_highlights" && doc) {
-    return await synthesizeHighlights({ doc, parsed, db, profilePrompt, model, providerCfg, abortSignal });
+    return await synthesizeHighlights({ doc, parsed, db, profilePrompt, ai });
   }
 
   if (parsed.action === "draft_from_unit" && doc) {
@@ -271,17 +237,11 @@ export async function runNoteAiAction(
       hlBlock,
     });
 
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2048),
-      abortSignal: combineAbortSignals(abortSignal, 60_000),
-    });
+    const markdown = await ai.text(prompt, 2048);
 
     return {
       status: 200,
-      body: { action: "draft_from_unit", markdown: result.text.trim() },
+      body: { action: "draft_from_unit", markdown },
     };
   }
 
@@ -294,24 +254,17 @@ export async function runNoteAiAction(
       noteText,
     });
 
-    const result = await generateText({
-      model,
-      prompt,
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2048),
-      abortSignal: combineAbortSignals(abortSignal, 60_000),
-    });
+    const markdown = await ai.text(prompt, 2048);
 
     return {
       status: 200,
-      body: { action: parsed.action, markdown: result.text.trim() },
+      body: { action: parsed.action, markdown },
     };
   }
 
   if (parsed.action === "feynman_check") {
     return await checkFeynman({
-      doc, parsed, db, docDisplayTitle, profilePrompt, noteText, model, repairModel,
-      providerCfg, abortSignal,
+      doc, parsed, db, docDisplayTitle, profilePrompt, noteText, ai,
     });
   }
 
@@ -332,16 +285,7 @@ export async function runNoteAiAction(
     noteText,
   });
 
-  const { data: generated } = await generateStructuredJson({
-    model,
-    repairModel,
-    prompt,
-    schema: noteCardsSchema,
-    expectedType: "array",
-    temperature: 0.3,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 1600),
-    abortSignal,
-  });
+  const { data: generated } = await ai.structured(prompt, noteCardsSchema, 1600, "array");
 
   const now = Date.now();
   const initialFsrs = createInitialFsrsState(new Date(now));

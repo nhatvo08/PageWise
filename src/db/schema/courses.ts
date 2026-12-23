@@ -15,6 +15,9 @@ export const courses = sqliteTable(
     description: text("description").default("").notNull(),
     color: text("color").default("#2563eb").notNull(),
     examDate: text("exam_date"), // Optional YYYY-MM-DD target exam date
+    notebookConfigJson: text("notebook_config_json"),
+    studyPlanJson: text("study_plan_json"),
+    knowledgeGraphJson: text("knowledge_graph_json"),
     overviewJson: text("overview_json"), // Cached AI Notebook Guide JSON
     overviewUpdatedAt: integer("overview_updated_at"),
     createdAt: integer("created_at").notNull(),
@@ -35,6 +38,8 @@ export const courseDocuments = sqliteTable(
       .references(() => documents.id, { onDelete: "cascade" }),
     sortOrder: integer("sort_order").default(0).notNull(),
     role: text("role").default("core").notNull(), // core | slides | paper | reference
+    groupName: text("group_name").default("").notNull(),
+    notes: text("notes").default("").notNull(),
     guideJson: text("guide_json"), // Cached AI Source Guide JSON
     guideUpdatedAt: integer("guide_updated_at"),
     addedAt: integer("added_at").notNull(),

@@ -1,3 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
+import {extraFormats} from "./formats";
+import {imageAdapter} from "./image";
+import {spreadsheetAdapter} from "./spreadsheet";
+import {localMediaAdapter} from "./local-media";
+import {codeAdapter} from "./code";
+import {genericFileAdapter} from "./generic-file";
+import {enrichMultimodalDocumentBackground} from "./multimodal-enrich";
 import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { chunkSections } from "./types";
 import fs from "fs";
@@ -10,7 +18,6 @@ import {
   documentFormatRegistry,
   type DocumentFormatDescriptor,
 } from "@/core";
-import { getActiveEmbeddingProvider } from "@/lib/ai/provider-factory";
 import { reindexDocumentEmbeddings } from "@/lib/ai/retrieval";
 import { pdfAdapter } from "./pdf";
 import { markdownAdapter } from "./markdown";
@@ -33,9 +40,11 @@ const ADAPTER_REGISTRY: Record<SupportedFileType, DocumentAdapter> = {
   epub: epubAdapter,
   html: htmlAdapter,
   pptx: pptxAdapter,
+  xlsx:spreadsheetAdapter,csv:spreadsheetAdapter,image:imageAdapter,audio:localMediaAdapter,video:localMediaAdapter,code:codeAdapter,file:genericFileAdapter,
 };
 
 const BUILTIN_FORMAT_DESCRIPTORS: readonly DocumentFormatDescriptor[] = [
+  ...extraFormats,
   {
     id: "pdf",
     extensions: ["pdf"],
@@ -134,10 +143,10 @@ for (const [type, adapter] of Object.entries(ADAPTER_REGISTRY) as Array<
   }
 }
 
-export function detectFileType(fileName: string): SupportedFileType | null {
+export function detectFileType(fileName: string): SupportedFileType {
   const hit = detectFormatByFileName(fileName);
-  if (!hit) return null;
-  return hit.id in ADAPTER_REGISTRY ? (hit.id as SupportedFileType) : null;
+  if (!hit) return "file";
+  return hit.id in ADAPTER_REGISTRY ? (hit.id as SupportedFileType) : "file";
 }
 
 export async function parseDocumentBuffer(
@@ -147,11 +156,8 @@ export async function parseDocumentBuffer(
   sourceUrl?: string
 ): Promise<ParsedDocument> {
   const resolvedType = fileType || detectFileType(fileName);
-  if (!resolvedType) {
-    throw new Error(
-      `Unsupported file format: ${fileName}. Supported: PDF, MD, TXT, DOCX, EPUB, HTML, PPTX.`
-    );
-  }
+
+  if(!buffer.length)throw new Error("Empty file");
   const adapter = ADAPTER_REGISTRY[resolvedType];
   return adapter.parse(buffer, fileName, sourceUrl);
 }
@@ -183,9 +189,7 @@ export async function ingestDocument(params: DocumentInput) {
   }
 
   const resolvedType = params.fileType || detectFileType(params.fileName);
-  if (!resolvedType) {
-    throw new Error(`Unsupported file type: ${params.fileName}`);
-  }
+
 
   const parsed = await parseDocumentBuffer(
     params.buffer,
@@ -194,7 +198,9 @@ export async function ingestDocument(params: DocumentInput) {
     params.sourceUrl
   );
 
-  return saveParsedDocument({ ...params, fileType: resolvedType }, parsed);
+  const result=await saveParsedDocument({ ...params, fileType: resolvedType }, parsed);
+  if(["image","audio","video"].includes(resolvedType))void enrichMultimodalDocumentBackground(result.id);
+  return result;
 }
 
 export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDocument) {
@@ -239,6 +245,7 @@ export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDo
           currentUnit: 1,
           readingProgress: 0,
           tocJson: JSON.stringify(parsed.toc),
+          mediaMetaJson:parsed.mediaMeta?JSON.stringify(parsed.mediaMeta):null,
           renderedJson:
             parsed.sections.length > 0
               ? JSON.stringify(
@@ -297,7 +304,7 @@ export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDo
   }
 
   // Optional background vector embeddings if user enabled an Embedding Provider
-  const embedProvider = getActiveEmbeddingProvider();
+  const embedProvider = resolveAiTaskRuntime("embedding",{documentId:docId}).config;
   if (rag.autoEmbedOnUpload && embedProvider && parsed.chunks.length > 0) {
     await reindexDocumentEmbeddings(docId, { missingOnly: true }).catch((err) => {
       console.warn(

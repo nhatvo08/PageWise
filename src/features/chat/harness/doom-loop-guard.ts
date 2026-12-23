@@ -6,8 +6,7 @@
  * 2. Consecutive tool errors across steps.
  *
  * Behavior:
- * - On the 2nd identical call (or 2nd identical failing call): returns a gentle
- *   `warn` recovery hint so the model can adjust arguments or synthesize an answer.
+ * - Allow one retry by default so a transient error can resolve.
  * - On the 3rd identical call or >= maxConsecutiveErrors: blocks execution and trips
  *   `doomLoopTripped` so the loop terminates cleanly instead of burning steps.
  */
@@ -98,7 +97,7 @@ export class DoomLoopGuard {
       };
     }
 
-    if (matchingErrors >= 2 || matchingInWindow.length >= this.maxIdenticalCalls - 1) {
+    if (this.tripped || matchingErrors >= 2 || matchingInWindow.length >= this.maxIdenticalCalls - 1) {
       this.tripped = true;
       return {
         action: "block",

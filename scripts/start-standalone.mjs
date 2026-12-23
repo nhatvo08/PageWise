@@ -1,4 +1,9 @@
-import { ensureDependencies, resolveDataDir, syncPdfWorker } from "./local-runtime.mjs";
+import {
+  computeBuildResources,
+  ensureDependencies,
+  resolveDataDir,
+  syncPdfWorker,
+} from "./local-runtime.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -12,18 +17,33 @@ const nextDir = path.join(rootDir, ".next");
 const buildIdPath = path.join(nextDir, "BUILD_ID");
 const stampPath = path.join(nextDir, ".pagewise-build-stamp.json");
 
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const args = new Set(rawArgs);
 const forceRebuild = args.has("--rebuild") || args.has("-r");
 const skipBuild = args.has("--no-build");
 const shouldOpen =
   args.has("--open") || args.has("-o") || process.env.PAGEWISE_OPEN === "1";
 
+function parseExplicitPort(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--port" || arg === "-p") {
+      return argv[i + 1] ?? "";
+    }
+    if (arg.startsWith("--port=")) {
+      return arg.slice("--port=".length);
+    }
+  }
+  return "";
+}
+
+const explicitPortArg = parseExplicitPort(rawArgs);
+const hasExplicitPort = Boolean(explicitPortArg || process.env.PORT?.trim());
+const requestedPort = Number(explicitPortArg || process.env.PORT || "3000");
 const hostname = process.env.PAGEWISE_HOST || "127.0.0.1";
-const port = Number(process.env.PORT || "3000");
 const probeHost = hostname === "0.0.0.0" ? "127.0.0.1" : hostname;
 const displayHost =
   hostname === "0.0.0.0" || hostname === "127.0.0.1" ? "localhost" : hostname;
-const appUrl = `http://${displayHost}:${port}`;
 
 const WATCHED_DIRS = ["src", "public", "drizzle"];
 const WATCHED_FILES = [
@@ -114,15 +134,28 @@ function writeStamp(fingerprint) {
 }
 
 function runBuild() {
+  const resources = computeBuildResources();
+  console.log(
+    `[pagewise] Build resources: ${resources.cpus} worker(s), heap limit ${resources.maxOldSpaceMb} MB (system RAM: ${resources.ramGb} GB)`
+  );
   const res = spawnSync(
     process.execPath,
     [path.join(rootDir, "scripts", "run-next.mjs"), "build"],
     {
       cwd: rootDir,
       stdio: "inherit",
+      env: {
+        ...process.env,
+        PAGEWISE_BUILD_CPUS: String(resources.cpus),
+        NODE_OPTIONS: resources.nodeOptions,
+      },
     }
   );
   if (res.status !== 0) {
+    console.error(
+      "[pagewise] Production build failed. Run `npm run doctor` to diagnose environment issues, or retry with `PAGEWISE_BUILD_CPUS=1 npm start -- --rebuild`.\n" +
+        "[pagewise] Build thất bại. Hãy chạy `npm run doctor` để kiểm tra lỗi môi trường, hoặc thử lại với `PAGEWISE_BUILD_CPUS=1 npm start -- --rebuild`."
+    );
     process.exit(res.status ?? 1);
   }
 }
@@ -174,6 +207,37 @@ function isPageWiseResponding(host, targetPort) {
   });
 }
 
+async function resolvePort(initialPort, allowFallback) {
+  if (!(await isPortListening(probeHost, initialPort))) {
+    return { port: initialPort, alreadyRunning: false };
+  }
+  if (await isPageWiseResponding(probeHost, initialPort)) {
+    return { port: initialPort, alreadyRunning: true };
+  }
+  if (!allowFallback) {
+    console.error(
+      `[pagewise] Port ${initialPort} is already in use by another process. Stop it or run with a different port (e.g. PORT=${initialPort + 1}).\n` +
+        `[pagewise] Cổng ${initialPort} đang được ứng dụng khác sử dụng. Hãy tắt ứng dụng đó hoặc chọn cổng khác (vd: PORT=${initialPort + 1}).`
+    );
+    process.exit(1);
+  }
+
+  for (let candidate = initialPort + 1; candidate <= Math.min(65535, initialPort + 20); candidate++) {
+    if (!(await isPortListening(probeHost, candidate))) {
+      console.log(
+        `[pagewise] Port ${initialPort} is in use by another app — automatically switching to port ${candidate}.\n` +
+          `[pagewise] Cổng ${initialPort} đang bận — tự động chuyển sang cổng ${candidate}.`
+      );
+      return { port: candidate, alreadyRunning: false };
+    }
+  }
+
+  console.error(
+    `[pagewise] Ports ${initialPort}-${initialPort + 20} are all busy. Free a port or specify PORT=<number>.`
+  );
+  process.exit(1);
+}
+
 function openBrowser(url) {
   if (process.platform === "win32") {
     spawn("cmd", ["/c", "start", "", url], {
@@ -187,10 +251,10 @@ function openBrowser(url) {
   }
 }
 
-async function waitForReadyAndOpen() {
+async function waitForReadyAndOpen(targetPort, appUrl) {
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 250));
-    if (await isPageWiseResponding(probeHost, port)) {
+    if (await isPageWiseResponding(probeHost, targetPort)) {
       openBrowser(appUrl);
       return;
     }
@@ -198,26 +262,22 @@ async function waitForReadyAndOpen() {
 }
 
 async function main() {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 65535) {
     throw new Error("PORT must be an integer between 1 and 65535.");
   }
 
   // 1. Check if port is already occupied before doing any work
-  if (await isPortListening(probeHost, port)) {
-    const isSelf = await isPageWiseResponding(probeHost, port);
-    if (isSelf) {
-      console.log(`[pagewise] Already running at ${appUrl}`);
-      if (shouldOpen) openBrowser(appUrl);
-      process.exit(0);
-    }
-    console.error(
-      `[pagewise] Port ${port} is already in use by another process. Stop it or run with a different port (e.g. PORT=${port + 1}).`
-    );
-    process.exit(1);
+  const { port, alreadyRunning } = await resolvePort(requestedPort, !hasExplicitPort);
+  const appUrl = `http://${displayHost}:${port}`;
+
+  if (alreadyRunning) {
+    console.log(`[pagewise] Already running at ${appUrl}`);
+    if (shouldOpen) openBrowser(appUrl);
+    process.exit(0);
   }
 
-  ensureDependencies();
-  syncPdfWorker();
+  ensureDependencies({ rootDir });
+  syncPdfWorker(rootDir);
 
   // 2. Smart build check: rebuild ONLY when missing, forced, or source files changed
   const { fingerprint, maxMtimeMs } = computeSourceFingerprint();
@@ -289,7 +349,7 @@ async function main() {
   );
 
   if (shouldOpen) {
-    void waitForReadyAndOpen();
+    void waitForReadyAndOpen(port, appUrl);
   }
 
   for (const signal of ["SIGINT", "SIGTERM"]) {
@@ -306,6 +366,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("[pagewise] Failed to start:", err);
+  console.error("[pagewise] Failed to start:", err instanceof Error ? err.message : err);
+  console.error("[pagewise] Run `npm run doctor` to inspect your environment.");
   process.exit(1);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import {studioLabel} from "../labels";
 import {
   BookMarked, FileSpreadsheet, FileText, Headphones, HelpCircle, Loader2, Network, Pin,
   StickyNote,
@@ -100,7 +101,7 @@ export function StudioHistory({ t, items, loadingItems, onChangeView, locale }: 
                   className="flex items-center gap-2 text-[10px]"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  <span className="uppercase">{item.kind.replace("_", " ")}</span>
+                  <span className="uppercase">{studioLabel(item.kind,t)}</span>
                   <span>·</span>
                   <span>
                     {new Date(item.updatedAt).toLocaleDateString(locale)}

@@ -44,9 +44,10 @@ export async function buildSessionMessages({
     const content = m.role === "assistant" && combinedTools.read_user_note
       ? noteHistoryText(m.content, m.partsJson)
       : m.content;
+    const visibleContent = isLatestTurn ? content : content.slice(0, 16_000);
     if (
       boundedHistory.length > 0 &&
-      usedChars + content.length > MAX_HISTORY_CHARS
+      usedChars + visibleContent.length > MAX_HISTORY_CHARS
     ) {
       break;
     }
@@ -88,7 +89,7 @@ export async function buildSessionMessages({
         | { type: "text"; text: string }
         | { type: "image"; image: Buffer; mediaType: string }
         | { type: "file"; data: Buffer; mediaType: string }
-      > = [{ type: "text", text: content.slice(0, 16_000) }];
+      > = [{ type: "text", text: visibleContent }];
       if (storedImage) {
         userParts.push({
           type: "image",
@@ -104,10 +105,10 @@ export async function buildSessionMessages({
     } else {
       boundedHistory.unshift({
         role: m.role as "user" | "assistant",
-        content: content.slice(0, 16_000),
+        content: visibleContent,
       });
     }
-    usedChars += content.length;
+    usedChars += visibleContent.length;
   }
 
   while (boundedHistory.length > 0 && boundedHistory[0].role === "assistant") {

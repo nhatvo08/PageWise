@@ -1,6 +1,6 @@
 import { type ToolSet } from "ai";
 import {
-  buildReadToolOutputTool, buildSubAgentTool, createHarnessLoopController, saveRunCheckpoint,
+  buildReadToolOutputTool, buildSubAgentTool, filterSafeSubAgentTools, createHarnessLoopController, saveRunCheckpoint,
   ToolOutputOffloadStore, wrapToolsWithHarness,
 } from "./harness";
 import { getToolLabel } from "./stream-event-helpers";
@@ -18,22 +18,31 @@ interface PrepareStreamHarnessArgs {
 }
 
 export function prepareStreamHarness({ args, initialBudget, timelineParts, pendingPostFinishEvents }: PrepareStreamHarnessArgs) {
-  const hasTools = Boolean(args.tools && Object.keys(args.tools).length > 0);
+  const entries = Object.entries(args.tools ?? {});
+  const denied = (name: string) => args.permissionPolicy?.deniedTools?.includes(name);
+  // Only local tools can be denied by the execution wrapper.
+  const available = Object.fromEntries(entries.filter(([name, tool]) => !denied(name) || tool.execute));
+  const hasTools = Object.keys(available).length > 0;
   const offloadStore = new ToolOutputOffloadStore();
   const harnessController = createHarnessLoopController({
     maxSteps: args.maxSteps,
     hasTools,
     locale: args.locale,
   });
+  const allowed = Object.fromEntries(entries.filter(([name]) => !denied(name)));
+  // A provider-only tool set must stay native-only on models that cannot mix
+  // native and custom tools. Never expose denied functions to a nested call.
+  const hasLocal = Object.values(allowed).some(tool => typeof tool.execute === "function");
+  const safeTools = filterSafeSubAgentTools(allowed);
   const mergedToolsWithOffload: ToolSet | undefined =
     hasTools && args.tools
       ? {
-          ...args.tools,
-          ...buildReadToolOutputTool(offloadStore, args.locale),
-          ...(args.enableSubAgent
+          ...available,
+          ...(hasLocal && !denied("read_tool_output") ? buildReadToolOutputTool(offloadStore, args.locale) : {}),
+          ...(hasLocal && args.enableSubAgent && !denied("delegate_subagent") && Object.keys(safeTools).length
             ? buildSubAgentTool({
                 model: args.model,
-                availableTools: args.tools,
+                availableTools: safeTools,
                 locale: args.locale,
                 abortSignal: args.abortSignal,
               })
@@ -50,81 +59,50 @@ export function prepareStreamHarness({ args, initialBudget, timelineParts, pendi
           middlewares: harnessController.middlewares,
           runHook: args.turn?.run,
           maxOutputChars: offloadStore.threshold,
-          onPermissionCheck:
-            args.pauseOnDangerousTools && args.sessionId
-              ? async ({ toolName, toolCallId, input, stepIndex, confirm }) => {
-                  const { decision, riskLevel } = evaluateToolPermission(
-                    toolName,
-                    args.permissionPolicy
-                  );
-                  if (decision === "deny") {
-                    return {
-                      allow: false,
-                      overrideOutput: {
-                        ok: false,
-                        error:
-                          args.locale === "vi"
-                            ? `Công cụ "${toolName}" đã bị tắt trong chính sách phiên này.`
-                            : `Tool "${toolName}" is denied by this session's policy.`,
-                      },
-                    };
-                  }
-                  if ((confirm && !args.permissionPolicy?.alwaysAllowTools?.includes(toolName)) ||
-                      (decision === "ask" && riskLevel === "dangerous")) {
-                    // Concurrent tool requests need distinct decision records.
-                    const effectiveRunId = harnessController.state.pendingApprovals.length
-                      ? createId("run")
-                      : args.runId || createId("run");
-                    const approval: PendingApprovalItem = {
-                      id: createId("apr"),
-                      toolCallId,
-                      toolName,
-                      label: confirm || getToolLabel(toolName, args.locale),
-                      riskLevel,
-                      args:
-                        input && typeof input === "object"
-                          ? (input as Record<string, unknown>)
-                          : undefined,
-                      stepIndex,
-                    };
-                    harnessController.state.pausedForApproval = true;
-                    harnessController.state.pendingApprovals.push(approval);
-                    try {
-                      saveRunCheckpoint({
-                        id: effectiveRunId,
-                        sessionId: args.sessionId!,
-                        surface: args.surface ?? "reader",
-                        assistantMessageId: args.assistantId,
-                        status: "paused_for_approval",
-                        stepIndex,
-                        pendingApproval: approval,
-                        contextBudget: initialBudget,
-                      });
-                    } catch {
-                      // Non-fatal in mock/unit environments without session row
-                    }
-                    timelineParts.push({
-                      type: "approval-prompt",
-                      id: approval.id,
-                      runId: effectiveRunId,
-                      approval,
-                      status: "pending",
-                      stepIndex,
-                    });
-                    pendingPostFinishEvents.push({
-                      type: "approval-required",
-                      runId: effectiveRunId,
-                      approval,
-                    });
-                    return { allow: false };
-                  }
-                  return { allow: true };
-                }
-              : undefined,
-          onOversizedOutput: ({ toolName, serialized }) => {
+          onPermissionCheck: async ({ toolName, toolCallId, input, stepIndex, confirm }) => {
+            const { decision, riskLevel } = evaluateToolPermission(toolName, args.permissionPolicy);
+            const deny = (error: string) => ({ allow: false, overrideOutput: { ok: false, error } });
+            if (decision === "deny") {
+              return deny(args.locale === "vi"
+                ? 'Công cụ "' + toolName + '" đã bị tắt trong chính sách phiên này.'
+                : 'Tool "' + toolName + '" is denied by this session policy.');
+            }
+            const needsConfirmation = confirm && !args.permissionPolicy?.alwaysAllowTools?.includes(toolName);
+            const dangerous = args.pauseOnDangerousTools && decision === "ask" && riskLevel === "dangerous";
+            if (!needsConfirmation && !dangerous) return { allow: true };
+            if (!args.sessionId || !args.pauseOnDangerousTools) {
+              return deny(confirm || (args.locale === "vi" ? "Cần phiên để phê duyệt." : "Approval requires an active session."));
+            }
+
+            const state = harnessController.state;
+            const runId = state.pendingApprovals.length ? createId("run") : args.runId || createId("run");
+            const approval: PendingApprovalItem = {
+              id: createId("apr"), toolCallId, toolName, stepIndex, riskLevel,
+              label: confirm || getToolLabel(toolName, args.locale),
+              args: input && typeof input === "object" ? input as Record<string, unknown> : undefined,
+            };
+            try {
+              saveRunCheckpoint({
+                id: runId, sessionId: args.sessionId, surface: args.surface ?? "reader",
+                assistantMessageId: args.assistantId, status: "paused_for_approval",
+                stepIndex, pendingApproval: approval, contextBudget: initialBudget,
+              });
+            } catch {
+              return deny(args.locale === "vi" ? "Không lưu được yêu cầu phê duyệt." : "Could not save the approval request.");
+            }
+            state.pausedForApproval = true;
+            state.pendingApprovals.push(approval);
+            timelineParts.push({
+              type: "approval-prompt", id: approval.id, runId, approval, status: "pending", stepIndex,
+            });
+            pendingPostFinishEvents.push({ type: "approval-required", runId, approval });
+            return { allow: false };
+          },
+          onOversizedOutput: ({ toolName, serialized, rawOutput }) => {
+            if (denied("read_tool_output")) return undefined;
             const offloaded = offloadStore.store(toolName, serialized);
             return {
-              ok: true,
+              ok: !(rawOutput && typeof rawOutput === "object" && "ok" in rawOutput && rawOutput.ok === false),
               offloaded: true,
               offloadedId: offloaded.offloadedId,
               totalChars: offloaded.totalChars,

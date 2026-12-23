@@ -37,14 +37,14 @@ export const STANDALONE_SLASH_COMMANDS: readonly StandaloneSlashCommand[] = [
   {
     id: "artifact",
     command: "/artifact",
-    labelVi: "Tạo Artifact tương tác (HTML/SVG)",
-    labelEn: "Build Interactive Artifact",
-    descVi: "Tạo ứng dụng nhỏ, dashboard hoặc minh họa HTML/SVG chạy trực tiếp ở khung phải",
-    descEn: "Generate a self-contained interactive HTML/SVG artifact in the right pane",
+    labelVi: "Tạo hoặc sửa Artifact",
+    labelEn: "Create or edit an artifact",
+    descVi: "Soạn tài liệu, slide, bảng tính, biểu đồ, thiết kế hoặc ứng dụng tương tác trong Studio",
+    descEn: "Build editable documents, slides, sheets, charts, designs or interactive apps in Studio",
     buildPrompt: (arg, locale) =>
       locale === "vi"
-        ? `Hãy tạo một Artifact tương tác hoàn chỉnh gói trong một khối \`\`\`html duy nhất (gồm CSS + JS inline, giao diện đẹp, hiện đại) cho: ${arg || "minh họa tương tác"}`
-        : `Create a complete, self-contained interactive artifact inside a single \`\`\`html code block (with clean inline CSS + JS) for: ${arg || "an interactive demo"}`,
+        ? "Hãy tạo hoặc cập nhật Artifact chỉnh sửa được trong Studio. Chọn định dạng phù hợp nhất cho yêu cầu sau. " + (arg || "Minh họa tương tác cho chủ đề hiện tại")
+        : "Create or update an editable Studio artifact. Choose the best format for this request. " + (arg || "Interactive illustration of the current topic"),
   },
   {
     id: "diagram",

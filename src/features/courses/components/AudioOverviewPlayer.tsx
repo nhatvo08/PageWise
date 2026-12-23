@@ -2,9 +2,11 @@
 
 import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, MapPin, Maximize2, MessageSquare, Trash2 } from "lucide-react";
+import {AudioToolbar} from "./AudioToolbar";
+import { MapPin, MessageSquare } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { AudioOverviewPayload, CourseStudioItem, CrossDocCitation } from "../schemas";
+import {HostDiscussion,HostReplies} from "./HostDiscussion";
 import { PlaybackControls } from "./PlaybackControls";
 
 interface AudioOverviewPlayerProps {
@@ -53,6 +55,7 @@ export function AudioOverviewPlayer({
   const speechTokenRef = useRef(0);
   const speedRef = useRef(speed);
 
+  const position=hasStudioAudio&&duration?Math.min(turns.length-1,Math.floor(currentTime/duration*turns.length)):activeTurnIdx;
   // Action states
   const [converting, setConverting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -182,70 +185,7 @@ export function AudioOverviewPlayer({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Header Toolbar */}
-      <div
-        className="flex items-center justify-between gap-2 border-b px-3 py-2"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            resetPlayback();
-            onBack();
-          }}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium cursor-pointer"
-          style={{ backgroundColor: "var(--bg-secondary)" }}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Studio</span>
-        </button>
-
-        <div className="flex items-center gap-1">
-          {hasStudioAudio && (
-            <a
-              href={`${audioUrl}?download=1`}
-              className="rounded-lg p-1.5 hover:opacity-80"
-              style={{ color: "var(--text-secondary)" }}
-              title="Download Audio"
-            >
-              <Download className="h-3.5 w-3.5" />
-            </a>
-          )}
-          {onExpandFocus && (
-            <button
-              type="button"
-              onClick={onExpandFocus}
-              className="rounded-lg p-1.5 cursor-pointer"
-              style={{ color: "var(--text-secondary)" }}
-              title={t("nbFocusView")}
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={async () => {
-              resetPlayback();
-              setActionError(null);
-              try {
-                await onDelete(item.id);
-              } catch (err) {
-                setActionError(
-                  err instanceof Error
-                    ? err.message
-                    : "Failed to delete audio overview"
-                );
-              }
-            }}
-            className="rounded-lg p-1.5 cursor-pointer"
-            style={{ color: "var(--danger)" }}
-            title={t("delete")}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
+      <AudioToolbar {...{resetPlayback,onBack,hasStudioAudio,audioUrl,onExpandFocus,onDelete,item,setActionError}}/>
       {/* Main Scrollable Content */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
         {actionError && (
@@ -267,7 +207,7 @@ export function AudioOverviewPlayer({
           setActionError, onConvertToSource, exporting, setExporting, onExportToNotes,
         }} />
 
-        {/* Interactive 2-Host Transcript */}
+        <HostDiscussion item={item} turn={position} pause={()=>{if(playing)handleTogglePlay()}} resume={()=>{if(!playing)handleTogglePlay()}}/>
         <div className="space-y-2">
           <div
             className="text-[11px] font-semibold uppercase tracking-wide"
@@ -278,7 +218,7 @@ export function AudioOverviewPlayer({
 
           <div className="space-y-2">
             {turns.map((turn, idx) => {
-              const isActive = !hasStudioAudio && playing && activeTurnIdx === idx;
+              const isActive = playing && position === idx;
               const speakerName = turn.speaker === "A" ? hosts.a : hosts.b;
               const citation = turn.citationIndex
                 ? citationByIndex.get(turn.citationIndex)
@@ -288,6 +228,7 @@ export function AudioOverviewPlayer({
                 <div
                   key={idx}
                   onClick={() => {
+                    if(hasStudioAudio&&audioRef.current)audioRef.current.currentTime=duration*idx/turns.length;
                     if (!hasStudioAudio) {
                       setActiveTurnIdx(idx);
                       if (playing) speakTurnAt(idx);
@@ -361,6 +302,7 @@ export function AudioOverviewPlayer({
                   </div>
 
                   <p className="leading-relaxed">{turn.text}</p>
+                  <HostReplies item={item} index={idx} inspect={onInspectCitation}/>
                 </div>
               );
             })}

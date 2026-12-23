@@ -1,122 +1,24 @@
 "use client";
 
+import {attachmentViewer} from "./AttachmentViewer";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import dynamic from "next/dynamic";
-import { Loader2 } from "lucide-react";
+import {PdfViewer,MarkdownViewer,YouTubeViewer,HtmlSectionViewer,PptxViewer} from "./DynamicRenderers";
+import type {DocumentViewerProps} from "./document-viewer-props";
+export type {DocumentViewerProps} from "./document-viewer-props";
 import { useApp } from "@/components/providers/AppProvider";
 import { loadReaderPreferences, saveReaderPreferences } from "@/shared/reader-prefs";
-import type { VisionCaptureRequest } from "@/features/vision";
+
 import { ReaderLeftDrawer, type LeftDrawerTab } from "./ReaderLeftDrawer";
 import { DocumentFindBar, type ActiveExactMatch, type FindMode } from "./DocumentFindBar";
-import type { HighlightAnchorRect } from "./HighlightPopover";
+
 import type { NavigationHistoryEntry } from "./useNavigationHistory";
 import { studyVideoId } from "@/lib/adapters/youtube-url";
-import type { TocItem } from "@/lib/adapters/types";
-import type { UnitOption } from "@/lib/learning/units";
-import type {
-  BookmarkItem, DocumentDetail, HighlightColor, HighlightItem, NavigationRequest,
-  QuickAiAction, TextSelectionInfo,
-} from "./types";
 import { useReaderKeyboard } from "./useReaderKeyboard";
 import { ReaderToolbar } from "./ReaderToolbar";
 import { SelectionController } from "./ReaderSelections";
 
-const ViewerLoading = () => (
-  <div className="flex h-64 items-center justify-center">
-    <Loader2
-      className="h-5 w-5 animate-spin"
-      style={{ color: "var(--accent)" }}
-    />
-  </div>
-);
-
-// Dynamic code-splitting: only load the exact renderer needed for the opened document format!
-const PdfViewer = dynamic(
-  () => import("./PdfViewer").then((m) => m.PdfViewer),
-  { ssr: false, loading: ViewerLoading }
-);
-const MarkdownViewer = dynamic(
-  () => import("./MarkdownViewer").then((m) => m.MarkdownViewer),
-  { ssr: false, loading: ViewerLoading }
-);
-const YouTubeViewer = dynamic(
-  () => import("./VideoStudyViewer").then(m => m.YouTubeViewer),
-  { ssr: false, loading: ViewerLoading }
-);
-const HtmlSectionViewer = dynamic(
-  () => import("./HtmlSectionViewer").then((m) => m.HtmlSectionViewer),
-  { ssr: false, loading: ViewerLoading }
-);
-const PptxViewer = dynamic(
-  () => import("./PptxViewer").then((m) => m.PptxViewer),
-  { ssr: false, loading: ViewerLoading }
-);
-
-export interface DocumentViewerProps {
-  document: DocumentDetail;
-  units: UnitOption[];
-  currentUnit: number;
-  highlights: HighlightItem[];
-  bookmarks: BookmarkItem[];
-  noteCounts?: Map<number, number>;
-  unitMasteryMap?: Map<
-    number,
-    { status: "weak" | "developing" | "strong" | "untested"; masteryScore: number | null }
-  >;
-  navigationRequest: NavigationRequest | null;
-  activeHighlightId?: string | null;
-  canGoBack: boolean;
-  canGoForward: boolean;
-  backTarget: NavigationHistoryEntry | null;
-  forwardTarget: NavigationHistoryEntry | null;
-  onGoBack: () => void;
-  onGoForward: () => void;
-  onUnitChange: (unitIndex: number) => void;
-  onTocChange?: (nextToc: TocItem[]) => void;
-  onNavigate: (
-    unitIndex: number,
-    snippet?: string,
-    opts?: {
-      highlightId?: string;
-      matchOccurrenceIndex?: number;
-      recordHistory?: boolean;
-    }
-  ) => void;
-  onCreateHighlight: (
-    selection: TextSelectionInfo,
-    color: HighlightColor,
-    openNote: boolean
-  ) => void;
-  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
-  onCreateBookmark: (payload: {
-    unitIndex: number;
-    unitLabel: string;
-    title: string;
-    note?: string;
-  }) => Promise<BookmarkItem | null>;
-  onUpdateBookmark: (
-    id: string,
-    patch: { title?: string; note?: string }
-  ) => Promise<BookmarkItem | null>;
-  onDeleteBookmark: (id: string) => Promise<void>;
-  onQuickAiAction: (selection: TextSelectionInfo, action: QuickAiAction) => void;
-  onRegisterPageCapture?: (fn: (() => Promise<string | null>) | null) => void;
-  onQuickNoteForUnit?: (unitIndex: number) => void;
-  onQuizUnit?: (unitIndex: number) => void;
-  onAnalyzeImage?: (capture: VisionCaptureRequest) => void;
-  onAskTutor?: (
-    prompt: string,
-    unitIndex: number,
-    overrideScope?: "unit" | "book"
-  ) => void;
-  onCreateFlashcardFromText?: (
-    front: string,
-    back: string,
-    unitIndex: number
-  ) => void;
-}
-
 export const DocumentViewer = React.memo(function DocumentViewer({
+  compactMode,
   document: doc,
   units,
   currentUnit,
@@ -150,6 +52,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
 }: DocumentViewerProps) {
   const { t, locale, typography, setTypography } = useApp();
   const videoId = studyVideoId(doc);
+  const Attachment=attachmentViewer(doc.fileType);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const contentPaneRef = useRef<HTMLDivElement | null>(null);
   const currentUnitRef = useRef<number>(currentUnit);
@@ -162,13 +65,13 @@ export const DocumentViewer = React.memo(function DocumentViewer({
 
   useEffect(() => {
     const prefs = loadReaderPreferences();
-    if (!userChangedDrawerOpenRef.current && prefs.drawerOpen) {
+    if (!compactMode && !userChangedDrawerOpenRef.current && prefs.drawerOpen) {
       setDrawerOpen(true);
     }
     if (!userChangedDrawerTabRef.current && prefs.drawerTab !== "toc") {
       setDrawerTab(prefs.drawerTab);
     }
-  }, []);
+  }, [compactMode]);
 
   const handleToggleDrawer = useCallback(() => {
     userChangedDrawerOpenRef.current = true;
@@ -277,20 +180,20 @@ export const DocumentViewer = React.memo(function DocumentViewer({
   return (
     <div
       ref={rootRef}
-      className={`relative flex h-full flex-col overflow-hidden ${videoId ? "@container/videoReader" : ""}`}
+      className={`relative flex h-full flex-col overflow-hidden ${videoId || compactMode ? "@container/videoReader" : ""}`}
       style={{
         backgroundColor: "var(--bg-primary)",
       }}
     >
       {/* Reader Sub-Header */}
-      <ReaderToolbar {...{
+      <div className={compactMode ? "shrink-0 text-xs [&>div]:!py-1" : "contents"}><ReaderToolbar {...{
         handleToggleDrawer, t, drawerOpen, canGoBack, onGoBack, formatUnitTooltip, backTarget,
         canGoForward, onGoForward, forwardTarget, setFindOpen, setFindFocusNonce, findOpen,
         units, currentUnit, onNavigate, noteCounts, highlightCounts, bookmarkedUnits,
         currentUnitOption, doc, locale, activeBookmark, bookmarkShortcutNonce,
         onCreateBookmark, onUpdateBookmark, onDeleteBookmark, setShowTypo, showTypo,
         typography, setTypography,
-      }} />
+      }} /></div>
 
       {/* Unified Ctrl+F Find Bar (Exact & Smart Hybrid) */}
       <DocumentFindBar
@@ -337,7 +240,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
           ref={contentPaneRef}
           className="flex-1 min-w-0 h-full overflow-hidden"
         >
-          {doc.fileType === "pdf" ? (
+          {Attachment?<Attachment key={doc.id} document={doc} {...{onNavigate,onAskTutor,navigationRequest,currentUnit}}/>:doc.fileType === "pdf" ? (
             <PdfViewer
               documentId={doc.id}
               totalUnits={doc.totalUnits}

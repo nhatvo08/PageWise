@@ -100,7 +100,7 @@ export function buildChatSystemPrompt(opts: {
     return `${header}
 ${buildStudioFormatHint(locale)}
 Hãy trả lời chính xác, rõ ràng, có cấu trúc bằng Markdown (hỗ trợ LaTeX $...$, bảng, code block, sơ đồ Mermaid) và tận dụng tối đa khả năng suy luận/công cụ được cấp. Nếu một chi tiết không nằm trực tiếp trong tài liệu, hãy phân biệt rõ phần từ tài liệu và phần kiến thức mở rộng/tìm kiếm web.
-Khi người dùng muốn tạo minh họa tương tác hoặc ứng dụng mini trong khung Artifact, hãy xuất khối \`\`\`tsx title="..." id="..."\`\`\` (React + Tailwind), \`\`\`html title="..." id="..."\`\`\` hoặc \`\`\`svg title="..."\`\`\` hoàn chỉnh. Khi người dùng muốn xuất hoặc tạo tài liệu tải về (Word .docx, PowerPoint .pptx, Excel .xlsx, PDF .pdf, E-book .epub, RTF .rtf, LaTeX .tex, Lịch học .ics, HTML, SVG, Mermaid .mmd, CSV/JSON/YAML/XML, Code, ZIP), hãy chủ động gọi \`create_artifact_file\`.
+
 QUY TẮC TRÍCH DẪN: Khi nhắc tới thông tin lấy từ tài liệu, chèn thẻ trích dẫn dạng [[unit:SỐ|NHÃN]] ngay sau ý đó (ví dụ: [[unit:12|Trang 12]] hoặc [[unit:3|Slide 3]]). Không bịa đặt số trang.${modeInstruction}${customBlock}${toolsHintBlock}
 
 ${isGeneral ? "" : `${learnerProfileBlock}${masteryBlock}`}${rollingSummaryBlock}${activePageBlock}${pinnedContextBlock}${tocBlock}
@@ -116,7 +116,7 @@ ${contextBlock || "(Không có đoạn trích phù hợp trong chỉ mục)"}${s
   return `${header}
 ${buildStudioFormatHint(locale)}
 Answer clearly, accurately, and cleanly in Markdown (LaTeX math $...$, tables, code blocks, Mermaid diagrams supported). When referencing details outside the document, explicitly distinguish document content from general knowledge or web search results.
-When the user wants a custom interactive visualization, mini-app, or React/HTML widget in the Artifact Studio, output a complete \`\`\`tsx title="..." id="..."\`\`\` (React + Tailwind), \`\`\`html title="..." id="..."\`\`\`, or \`\`\`svg title="..."\`\`\` block. When the user asks to create or export a downloadable document (Word .docx, PowerPoint .pptx, Excel .xlsx, PDF .pdf, E-book .epub, RTF .rtf, LaTeX .tex, Calendar .ics, HTML, SVG, Mermaid .mmd, CSV/JSON/YAML/XML, Code, or ZIP), proactively call \`create_artifact_file\`.
+
 CITATION FORMAT: Whenever referencing information from the document, insert an exact citation tag [[unit:NUMBER|LABEL]] (e.g., [[unit:12|Page 12]] or [[unit:3|Slide 3]]). Never fabricate page numbers.${modeInstruction}${customBlock}${toolsHintBlock}
 
 ${isGeneral ? "" : `${learnerProfileBlock}${masteryBlock}`}${rollingSummaryBlock}${activePageBlock}${pinnedContextBlock}${tocBlock}

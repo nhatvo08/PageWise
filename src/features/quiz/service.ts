@@ -1,11 +1,10 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { sql, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import {
   buildWholeDocumentContext,
   getChunksForUnit,
@@ -97,7 +96,8 @@ export function listQuizzes(documentId: string) {
 }
 
 export async function generateQuiz(parsed: GenerateQuizInput) {
-  const providerCfg = getActiveChatProvider();
+  const aiTask = resolveAiTaskRuntime("quiz", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -118,7 +118,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   const resolvedScope: "unit" | "range" | "book" | "notes" | "mistakes" =
     parsed.scope || (parsed.wholeBook ? "book" : "unit");
 
-  const fastCfg = getActiveFastProvider();
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 
@@ -266,7 +266,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     const whole = await buildWholeDocumentContext({
       documentId: doc.id,
       documentTitle: doc.title,
-      mapModel: fastModel,
+      mapModel: model,
       locale: parsed.locale,
     });
     contextText = whole.contextText;

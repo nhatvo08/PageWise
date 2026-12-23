@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { smokeAiTasks } from "./smoke-ai-tasks.mjs";
 import { chromium } from "playwright-core";
 
 const host = "127.0.0.1";
@@ -130,6 +131,7 @@ try {
   await main.getByLabel("Flashcards per batch", {exact:true}).waitFor();
   await page.goBack();
   await toggle.waitFor();
+  await smokeAiTasks(page,checkWidth,waitSave);
   assert.deepEqual(errors, []);
   assert.deepEqual(overflow, []);
   console.log("PASS manual retry, no browser errors or mobile overflow");

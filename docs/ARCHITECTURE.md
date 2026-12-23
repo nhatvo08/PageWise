@@ -8,6 +8,7 @@ Tài liệu này là **bản đồ nhanh cho AI agents và developers**: khi c�
 
 | Muốn thêm… | Socket trong `src/core/` | Quy tắc |
 | --- | --- | --- |
+| Tác vụ AI | `aiTaskRegistry`, `aiTaskGroupRegistry` | Khai báo bằng `defineAiTask`, sau đó dùng runtime từ `@/features/settings/server`. |
 | AI Agent Tool (đọc/ghi/study) | `aiToolRegistry` (`@/core`) | Đặt file `<name>-tool.ts` trong feature sở hữu, khai báo `scopes`, `order`, `build(ctx)`. |
 | Action Card / Human-in-the-loop Approval | `actionApprovalRegistry` (`@/core`) | Khai báo `kind` duy nhất + `execute(payload, ctx)`. |
 | Chat Surface / Engine Adapter mới | `chatEngineRegistry` (`@/core`) | Gắn surface (`reader`, `standalone`, `course`). |
@@ -78,3 +79,13 @@ See `modules/video.ts` for a complete example.
    local store and do not travel in settings profiles.
 5. Run `npm run check`, `npm run build` and `node scripts/smoke-settings.mjs`.
    The smoke test uses a disposable SQLite database. It defaults to Edge.
+
+## Đăng ký và thực thi tác vụ AI
+
+Chạy `npm run scaffold:ai-task -- study practiceHints` để tạo mô tả trong `src/features/settings/ai-tasks/` và nối vào danh mục. Chọn nhóm đã đăng ký trong `groups.ts`. Bổ sung nhãn tiếng Việt và tiếng Anh, vai trò, khả năng, mẫu prompt và các tham số mà tính năng sử dụng. Giao diện và bộ đọc cấu hình cùng dùng mô tả này.
+
+Trong service, dùng `resolveAiTaskRuntime("practiceHints", { documentId, locale })`. Nếu chưa có `config`, trả lỗi cấu hình phù hợp hoặc dùng luồng dự phòng cục bộ. Chuyển `config` cho `createLanguageModelFromConfig`, đặt `maxRetries: 0` ở AI SDK. Mỗi lần gọi mô hình sẽ tự áp dụng chỉ dẫn, giới hạn thời gian, thử lại, dự phòng và ghi nhật ký. Truyền `providerConfig` cho `generateStructuredJson` để sử dụng lựa chọn sửa JSON. Đọc `taskParams.length` để đưa độ dài ví dụ vào chỉ dẫn. Với SDK khác, dùng `runAiTaskWithFallback(taskId, context, async ({ config, signal, reportUsage }) => ...)` và chuyển tín hiệu hủy cho SDK. Chỉ đặt thao tác tạo nội dung trong hàm thử lại. Ghi dữ liệu sau khi đã có kết quả.
+
+Thứ tự ưu tiên tăng dần là vai trò, cấu hình toàn cục, môn học, tài liệu, rồi lựa chọn của phiên. Chỉ truyền `explicitProviderId` và `explicitModel` khi có lựa chọn thủ công. Để áp dụng cả môn học và tài liệu, truyền cả hai mã định danh. Mẫu cũ `promptTemplateOverrides` vẫn được đọc ở từng phạm vi. Trong cùng phạm vi, `aiTaskRouting` được ưu tiên.
+
+Chuỗi dự phòng riêng chạy trước chuỗi toàn cục. Khi luồng đã bắt đầu trả dữ liệu, hệ thống không phát lại nội dung. Dự phòng embedding chỉ dùng cùng tên mô hình để tránh trộn các không gian vector. Hãy lập chỉ mục lại sau khi đổi mô hình nhúng. Chỉ lưu bí mật trong trường khóa API được mã hóa của nhà cung cấp. Các tùy chỉnh yêu cầu trong Studio thuộc dữ liệu cấu hình có thể xuất.

@@ -1,4 +1,5 @@
 "use client";
+import {AI_TASK_CATALOG} from "../ai-routing-types";
 
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp, Loader2, Trash2 } from "lucide-react";
@@ -99,7 +100,7 @@ export function DiagnosticsLogsTable({
           }}
         >
           <option value="all">{isVi ? "Mọi tác vụ" : "All tasks"}</option>
-          {["readerChat", "standaloneChat", "quickAi", "summary", "flashcards", "quiz", "mindmap", "studioAudio", "noteAi", "ocr", "rerank", "queryRewrite"].map((t) => (
+          {AI_TASK_CATALOG.map(({id:t}) => (
             <option key={t} value={t}>{t}</option>
           ))}
         </select>

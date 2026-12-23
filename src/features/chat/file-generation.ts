@@ -149,7 +149,7 @@ export function saveGeneratedFileBuffer(opts: {
     mediaType: fmt.mediaType,
     size: opts.buffer.length,
     url: `/api/chat/generated-files/${storedFileName}?downloadName=${encodeURIComponent(cleanFileName)}`,
-    previewContent: opts.previewContent?.slice(0, 40_000),
+    previewContent: opts.previewContent && opts.previewContent.length <= 300_000 ? opts.previewContent : undefined,
     language: opts.language ?? fmt.language,
   };
 }

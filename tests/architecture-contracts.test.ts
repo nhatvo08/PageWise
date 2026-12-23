@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   actionApprovalRegistry,
   aiToolRegistry,
+  aiTaskRegistry,aiTaskGroupRegistry,
   buildScopedTools,
   createRegistry,
   detectFormatByFileName,
@@ -254,6 +255,8 @@ describe("architecture boundaries", () => {
     ensureStudioPluginsRegistered();
     ensureStudioPluginsRegistered();
     expect(studioGeneratorRegistry.has("course.artifact")).toBe(true);
+    for(const kind of ["slide_deck","data_table","slide_overview","infographic","timeline","interactive_report"])expect(studioGeneratorRegistry.has("course."+kind)).toBe(true);
+    for(const type of ["csv","xlsx","code","file","image","audio","video"])expect(documentAdapterRegistry.has("adapter."+type)).toBe(true);
 
     ensureRetrievalPluginsRegistered();
     ensureRetrievalPluginsRegistered();
@@ -266,5 +269,39 @@ describe("architecture boundaries", () => {
     expect(shapeCategoryRegistry.name).toBe("shape-categories");
     expect(shapeRegistry.name).toBe("shapes");
     expect(shapePackRegistry.name).toBe("shape-packs");
+  });
+});
+
+describe("AI Task Studio contracts",()=>{
+  it("registers bilingual descriptors, valid groups and typed parameters",()=>{
+    expect(aiTaskGroupRegistry.size()).toBeGreaterThanOrEqual(7);
+    expect(aiTaskRegistry.size()).toBeGreaterThanOrEqual(29);
+    for(const task of aiTaskRegistry.list()){
+      expect(aiTaskGroupRegistry.has(task.group),task.id).toBe(true);
+      expect(["chat","fast","vision","embedding"]).toContain(task.defaultRole);
+      expect(["text","stream","structured","vision","embedding"]).toContain(task.kind);
+      const params=task.taskParams??[];
+      for(const row of [task,aiTaskGroupRegistry.require(task.group),...params]){
+        for(const label of [row.labelVi,row.labelEn,row.descVi,row.descEn])expect(label.trim()).toBeTruthy();
+      }
+      expect(new Set(params.map(p=>p.key)).size).toBe(params.length);
+      for(const p of params){
+        if(p.type==="enum")expect(p.options?.map(o=>o.value)).toContain(p.defaultValue);
+        else expect(typeof p.defaultValue).toBe(p.type);
+        if(p.type==="number"){
+          expect(p.defaultValue).toBeGreaterThanOrEqual(p.min??-Infinity);
+          expect(p.defaultValue).toBeLessThanOrEqual(p.max??Infinity);
+        }
+      }
+    }
+  });
+
+  it("keeps active role lookups inside the AI task runtime",()=>{
+    const allowed=new Set(["src/lib/ai/provider-factory.ts","src/features/settings/routing-service.ts","src/features/settings/ai-task-runtime.ts","src/features/settings/test-connection.ts"]);
+    const offenders=collectFiles(path.join(ROOT,"src"),[".ts",".tsx",".js",".mjs"]).filter(file=>{
+      const relative=path.relative(ROOT,file).split(path.sep).join("/");
+      return !allowed.has(relative)&&/\bgetActive(?:Chat|Fast|Embedding|Vision)Provider\b/.test(fs.readFileSync(file,"utf8"));
+    });
+    expect(offenders).toEqual([]);
   });
 });

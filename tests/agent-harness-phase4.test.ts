@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MockLanguageModelV3 } from "ai/test";
 import {
   buildSubAgentTool,
   filterSafeSubAgentTools,
@@ -27,19 +28,14 @@ describe("Phase 4: Lightweight Sub-Agent Runner & Safe Tool Isolation", () => {
   it("emits running/error lifecycle progress cleanly when sub-agent runs", async () => {
     const events: Array<{ status: string; role: string }> = [];
     // Minimal mock model that triggers a clean error path to verify error containment
-    const mockModel = {
-      specificationVersion: "v2",
-      provider: "mock",
-      modelId: "mock-model",
-      defaultObjectGenerationMode: "json",
+    const mockModel = new MockLanguageModelV3({
       doGenerate: async () => {
         throw new Error("Mock sub-agent failure");
       },
-    };
+    });
 
     const subTool = buildSubAgentTool({
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      model: mockModel as any,
+      model: mockModel,
       availableTools: {},
       locale: "en",
       onProgress: (ev) => events.push({ status: ev.status, role: ev.role }),

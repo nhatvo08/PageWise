@@ -196,6 +196,7 @@ export function useReaderSend(
             documentId,
             sessionId,
             message: trimmed,
+            commandId: slashParsed?.cmd.id === "summarize" ? "summarize" : undefined,
             scope: effectiveScope,
             mode: tutorMode,
             currentUnit: useUnit,

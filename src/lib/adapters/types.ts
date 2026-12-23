@@ -5,7 +5,8 @@ export type SupportedFileType =
   | "docx"
   | "epub"
   | "html"
-  | "pptx";
+  | "pptx"
+  | "xlsx" | "csv" | "image" | "audio" | "video" | "code" | "file";
 
 export type TocSource =
   | "native"
@@ -53,6 +54,7 @@ export interface ParsedDocument {
   toc: TocItem[];
   sections: RenderedSection[];
   chunks: DocumentChunkInput[];
+  mediaMeta?: Record<string, unknown>;
   extractedMedia?: ExtractedMediaAsset[];
   ocrStatus?: "none" | "needed";
   scannedPages?: number[];

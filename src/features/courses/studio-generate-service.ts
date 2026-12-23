@@ -1,8 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
+import {generateRichArtifact} from "./studio-artifact-generators";
 import { z } from "zod";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import {
@@ -47,7 +47,8 @@ export async function generateStudioArtifact(
   courseId: string,
   parsed: GenerateStudioArtifactInput
 ): Promise<CourseStudioItem> {
-  const providerCfg = getActiveChatProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("studioGenerate", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -128,10 +129,10 @@ export async function generateStudioArtifact(
 
   // Stratified sampling across all selected documents
   const perDoc = Math.max(1, Math.min(3, Math.ceil(10 / targetDocs.length)));
-  for (const doc of targetDocs.slice(0, 8)) {
+  for (const doc of targetDocs) {
     const sampled = getStratifiedDocumentChunks(doc.id, perDoc);
     for (const c of sampled) {
-      registerExcerpt(doc.id, c.unitIndex, c.unitLabel, c.heading, c.content);
+      registerExcerpt(doc.id, c.unitIndex, c.unitLabel, c.heading, c.content.slice(0,Math.floor(18000/targetDocs.length)));
     }
   }
 
@@ -147,6 +148,9 @@ export async function generateStudioArtifact(
     )
     .join("\n");
 
+  if(parsed.kind!=="mindmap"&&parsed.kind!=="comparison"&&parsed.kind!=="faq"&&parsed.kind!=="briefing"&&parsed.kind!=="study_guide"){
+    return generateRichArtifact(courseId,parsed,targetDocIds,citations,truncateByBudget(numberedParts.join("\n\n"),22000),providerCfg);
+  }
   const prompt = buildStudioArtifactPrompt({
     kind: parsed.kind,
     courseTitle: course.title,
@@ -157,7 +161,7 @@ export async function generateStudioArtifact(
     locale: parsed.locale,
   });
 
-  const fastCfg = getActiveFastProvider(parsed.providerId);
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 

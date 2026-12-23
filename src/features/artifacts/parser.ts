@@ -36,7 +36,7 @@ export function parseFenceInfo(infoLine: string): ParsedFenceMeta {
   let m: RegExpExecArray | null;
   while ((m = META_ATTR_RE.exec(rest)) !== null) {
     const key = m[1].toLowerCase();
-    const val = (m[2] ?? m[3] ?? m[4] ?? "").trim();
+    const val = (m[2] ?? m[3] ?? m[4] ?? "").trim().replaceAll("&quot;", '"').replaceAll("&amp;", "&");
     if (!val) continue;
     if (key === "title" || key === "name") {
       title = val;
@@ -56,6 +56,9 @@ function normalizeArtifactKey(
   explicitId?: string
 ): string {
   if (explicitId) {
+    // Implicit keys and generated filenames contain punctuation and Unicode.
+    // Preserve them when an edit echoes the key as an explicit id.
+    if (explicitId.startsWith(kind + ":")) return explicitId.slice(0, 200);
     return explicitId
       .toLowerCase()
       .replace(/[^a-z0-9:_-]+/g, "-")
@@ -205,9 +208,29 @@ function classifyBlock(
 }
 
 export interface DetectStudioArtifactsOptions {
+  preserveDesignSource?: boolean;
   idPrefix?: string;
   allowUnclosed?: boolean;
   maxArtifacts?: number;
+}
+
+export function studioFence(item: { id: string; title: string; language: string; content: string }) {
+  const attr = (value: string) => value.replace(/[\r\n`]/g, " ").replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  let length = 3;
+  for (const run of item.content.matchAll(/`{3,}/g)) length = Math.max(length, run[0].length + 1);
+  const fence = "`".repeat(length);
+  return [fence + attr(item.language) + ' title="' + attr(item.title) + '" id="' + attr(item.id) + '" pw-studio', item.content, fence].join("\n");
+}
+
+const closedFences = () => /^ {0,3}(`{3,})([^\n`]*)\r?\n([\s\S]*?)^ {0,3}\1`*[ \t]*\r?$/gm;
+
+// Leave ordinary code examples alone. The source for a published artifact
+// remains in the original message for copying, exporting and opening Studio.
+export function studioChatText(content: string) {
+  if (!content.includes(" pw-studio")) return content;
+  return content.replace(closedFences(), (block, _marker, info: string, source: string) =>
+    info.trimEnd().endsWith(" pw-studio") && classifyBlock(parseFenceInfo(info), source.trim(), false)
+      ? "" : block).trimEnd();
 }
 
 /**
@@ -222,7 +245,7 @@ export function detectStudioArtifactsInMarkdown(
   const { idPrefix = "art", allowUnclosed = false, maxArtifacts = 12 } = options;
   const out: StudioArtifact[] = [];
   if (!content.includes("```")) return out;
-  const closedRe = /```([^\n`]*)\r?\n([\s\S]*?)```/g;
+  const closedRe = closedFences();
 
   let m: RegExpExecArray | null;
   let idx = 0;
@@ -230,13 +253,14 @@ export function detectStudioArtifactsInMarkdown(
 
   while ((m = closedRe.exec(content)) !== null) {
     lastIndex = closedRe.lastIndex;
-    const meta = parseFenceInfo(m[1] || "");
-    const code = m[2].trim();
+    const meta = parseFenceInfo(m[2] || "");
+    const code = m[3].trim();
     if (!code) continue;
 
     const classified = classifyBlock(meta, code, false);
     if (!classified) continue;
-    const design = meta.lang==="design" ? compileDesign(code) : undefined;
+    const rawDesign = meta.lang === "design" && options.preserveDesignSource;
+    const design = meta.lang==="design" && !rawDesign ? compileDesign(code) : undefined;
 
     out.push({
       id: `${idPrefix}-${idx++}`,
@@ -247,7 +271,7 @@ export function detectStudioArtifactsInMarkdown(
       ),
       title: classified.title,
       kind: design===null ? "code" : classified.kind,
-      codeLang: design===null ? "json" : classified.codeLang,
+      codeLang: rawDesign ? "design" : design===null ? "json" : classified.codeLang,
       code: design ?? code,
       source: "ai",
       isStreaming: false,
@@ -259,7 +283,7 @@ export function detectStudioArtifactsInMarkdown(
 
   if (allowUnclosed && out.length < maxArtifacts) {
     const tail = content.slice(lastIndex);
-    const openMatch = /```([^\n`]*)\r?\n([\s\S]+)$/.exec(tail);
+    const openMatch = /(?:^|\n) {0,3}`{3,}([^\n`]*)\r?\n([\s\S]+)$/.exec(tail);
     if (openMatch) {
       const meta = parseFenceInfo(openMatch[1] || "");
       const code = openMatch[2].trim();

@@ -1,8 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { generateText } from "ai";
 import {
   createLanguageModelFromConfig,
-  getActiveFastProvider,
-} from "../provider-factory";
+  } from "../provider-factory";
 import { extractJsonPayload } from "../structured";
 import type { RetrievedChunk } from "./types";
 
@@ -135,9 +135,11 @@ export async function rerankChunks(opts: {
   query: string;
   chunks: RetrievedChunk[];
   limit: number;
+  documentId?:string;
+  courseId?:string;
   providerId?: string;
 }): Promise<RetrievedChunk[]> {
-  const { query, chunks, limit, providerId } = opts;
+  const { query, chunks, limit } = opts;
   if (chunks.length === 0) return [];
   if (chunks.length <= limit) {
     return chunks.map((c) => ({
@@ -147,12 +149,13 @@ export async function rerankChunks(opts: {
     }));
   }
 
-  const fastCfg = getActiveFastProvider(providerId);
+  const aiTask = resolveAiTaskRuntime("rerank", { documentId: opts.documentId, courseId: opts.courseId });
+  const fastCfg = aiTask.config;
   if (!fastCfg) {
     return lexicalRerankFallback(query, chunks, limit);
   }
 
-  const candidates = chunks.slice(0, Math.min(12, chunks.length));
+  const candidates = chunks.slice(0, Math.min(Number(aiTask.taskParams.rerankTopK),chunks.length));
   const candidateMap = new Map(candidates.map((c) => [c.id, c]));
 
   try {
@@ -167,10 +170,10 @@ export async function rerankChunks(opts: {
       .join("\n\n");
 
     const res = await generateText({
+      maxRetries: 0,
       model,
       temperature: 0,
       maxOutputTokens: 120,
-      abortSignal: AbortSignal.timeout(4500),
       prompt: `You are a passage reranker. Given the user query and candidate passages, return ONLY a JSON array of the top ${limit} most relevant passage IDs ordered from most to least relevant (e.g. [42, 17, 9]). Do not explain.
 
 QUERY:

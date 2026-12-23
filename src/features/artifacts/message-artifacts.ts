@@ -43,7 +43,7 @@ function collectGeneratedFileArtifacts(
 
 // Stream updates replace the active message. Weak keys let discarded branches
 // and old stream snapshots be collected without retaining a copy of the chat.
-export function createMessageArtifactReader() {
+export function createMessageArtifactReader(preserveDesignSource = false) {
   const completed = new WeakMap<ArtifactMessageLike, StudioArtifact[]>();
   return (message: ArtifactMessageLike, streaming: boolean) => {
     if (!streaming) {
@@ -58,6 +58,7 @@ export function createMessageArtifactReader() {
         artifacts.push(...detectStudioArtifactsInMarkdown(reply.content, {
           idPrefix: reply.id + ":art",
           allowUnclosed: streaming,
+          preserveDesignSource,
         }));
       }
       artifacts.push(...collectGeneratedFileArtifacts(reply.parts));

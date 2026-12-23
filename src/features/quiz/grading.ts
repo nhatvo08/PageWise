@@ -1,7 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
-import { createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider } from "@/lib/ai/provider-factory";
+import { createLanguageModelFromConfig } from "@/lib/ai/provider-factory";
 import { getChunksForUnit } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
@@ -48,8 +49,9 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
   >();
 
   if (openQuestions.length > 0) {
-    const providerCfg = getActiveChatProvider();
-    const fastCfg = getActiveFastProvider();
+    const aiTask = resolveAiTaskRuntime("quizGrading", { documentId: quiz.documentId, locale: parsed.locale });
+    const providerCfg = aiTask.config;
+    const fastCfg = aiTask.repairConfig;
     if (providerCfg) {
       try {
         const model = createLanguageModelFromConfig(providerCfg);

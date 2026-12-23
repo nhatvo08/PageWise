@@ -94,7 +94,6 @@ export function LibraryImportPanel({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.md,.markdown,.mdx,.txt,.docx,.epub,.html,.htm,.pptx,.srt,.vtt"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files?.length) {

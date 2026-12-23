@@ -3,9 +3,10 @@ import type { PreparedTurn, buildExtensionRuntime } from "@/features/chat-extens
 import { configureWorkflow, workflowStream } from "./workflow-stream";
 import { hasReplyContent } from "./message-parts";
 import { extractDsmlToolCalls } from "./dsml";
-import { computeContextBudget } from "./harness";
+import { computeContextBudget, repairStudioCall } from "./harness";
 import { buildFinalParts } from "./stream-event-helpers";
 import { createId } from "@/lib/utils";
+import { getAiFailure } from "@/lib/ai/provider-error";
 import { type ChatSurface, type ToolPermissionPolicy } from "@/core";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import type {
@@ -16,6 +17,7 @@ import type { StreamProgress } from "./stream-progress";
 import { prepareStreamHarness } from "./prepareStreamHarness";
 import { finishChatStream } from "./finishChatStream";
 import { consumeChatStream } from "./consumeChatStream";
+import { appendStudioResults, plainTextBody } from "./stream-output";
 
 export interface StreamRunnerArgs {
   turn?: PreparedTurn;
@@ -147,6 +149,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   });
 
   const progress: StreamProgress = {
+    artifactFences: new Map(),
     firstTokenAt: null,
     reasoningStartedAt: null,
     reasoningEndedAt: null,
@@ -172,6 +175,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   const isPlainTextStream = args.streamFormat === "text";
 
   const result = streamText({
+    maxRetries: 0,
     model: args.model,
     system: args.system,
     messages: args.messages,
@@ -179,6 +183,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     ...(hasTools && harnessTools
       ? {
           tools: harnessTools,
+          repairToolCall: repairStudioCall,
           stopWhen: harnessController.buildStopConditions(),
           prepareStep: harnessController.prepareStep,
         }
@@ -202,6 +207,15 @@ export function runChatStream(args: StreamRunnerArgs): Response {
         // never triggers the text-only fallback, but defer timelineParts push
         // to fullStream in NDJSON mode so ordering & stepIndex stay exact.
         if (!chunk.preliminary) {
+          const out = chunk.output;
+          if (chunk.toolName === "write_artifact" && out && typeof out === "object" &&
+              "ok" in out && out.ok === true && "id" in out && typeof out.id === "string" &&
+              "__pwArtifact" in out && typeof out.__pwArtifact === "string") {
+            progress.artifactFences.set(out.id, out.__pwArtifact);
+          }
+          if (isPlainTextStream && out && typeof out === "object" && "__pwGeneratedFile" in out) {
+            timelineParts.push(out.__pwGeneratedFile as ChatMessagePart);
+          }
           collectCard(chunk.toolCallId, chunk.output, progress.currentStepIndex, isPlainTextStream);
         }
       } else if (c.type === "tool-error") {
@@ -234,7 +248,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
       progress.streamErrored = true;
       console.warn(
         "[PageWise Chat Stream Error]",
-        error instanceof Error ? error.message : error
+        getAiFailure(error, args.locale)?.message ?? (error instanceof Error ? error.message : error)
       );
     },
     onAbort: ({ steps }) => {
@@ -249,9 +263,13 @@ export function runChatStream(args: StreamRunnerArgs): Response {
           .join("")
           .trim();
       // Strip leaked DeepSeek DSML markup if the stream aborted mid-tool-tag.
-      const partial = rawPartial.includes("<｜DSML｜")
+      const cleaned = rawPartial.includes("<｜DSML｜")
         ? extractDsmlToolCalls(rawPartial).cleanedText.trim()
         : rawPartial;
+      // Do not expose an unfiltered draft on interrupted after_response turns.
+      const partial = filterResponse ? "" :
+        appendStudioResults(cleaned, progress, appendTimelineText, pendingPostFinishEvents);
+      progress.finalTextResolved = partial;
       const minChars = args.minAbortPersistChars ?? 16;
       if (partial.length >= minChars || actionCards.length || hasReplyContent("", timelineParts)) {
         const finalCitations = args.finalizeCitations(partial);
@@ -309,42 +327,8 @@ export function runChatStream(args: StreamRunnerArgs): Response {
       );
     }
     if (!response.body) return response;
-    const reader = response.body.getReader();
-    const guarded = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value && !filterResponse) controller.enqueue(value);
-          }
-        } catch (err) {
-          try {
-            controller.error(err);
-          } catch {
-            // already closed
-          }
-        } finally {
-          await Promise.race([
-            finishPromise,
-            new Promise<void>((resolve) => {
-              const timer = setTimeout(resolve, 3_000);
-              if (typeof timer.unref === "function") timer.unref();
-            }),
-          ]);
-          if (progress.streamErrored && !progress.assistantPersisted) cleanupFailedUser();
-          if (filterResponse && progress.finalTextResolved) controller.enqueue(new TextEncoder().encode(progress.finalTextResolved));
-          try {
-            controller.close();
-          } catch {
-            // already closed
-          }
-        }
-      },
-      cancel() {
-        void reader.cancel().catch(() => {});
-      },
-    });
+    const guarded = plainTextBody(response.body, finishPromise, progress,
+      pendingPostFinishEvents, Boolean(filterResponse), cleanupFailedUser);
     return new Response(guarded, {
       status: response.status,
       headers: response.headers,

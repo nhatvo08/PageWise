@@ -25,6 +25,10 @@ export async function apiFetch<T>(
   if (body instanceof FormData || typeof body === "string") {
     serializedBody = body;
   } else if (body !== undefined) {
+    if (body && typeof body === "object" && "locale" in body &&
+        (body.locale === "vi" || body.locale === "en") && !initHeaders.has("Accept-Language")) {
+      initHeaders.set("Accept-Language", body.locale);
+    }
     if (!initHeaders.has("Content-Type")) {
       initHeaders.set("Content-Type", "application/json");
     }

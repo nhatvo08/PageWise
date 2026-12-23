@@ -1,9 +1,9 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import {
-  buildGenerationCallParams, createLanguageModelFromConfig, getActiveVisionProvider,
-  getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
+  buildGenerationCallParams, createLanguageModelFromConfig, getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
 } from "@/lib/ai/provider-factory";
 import { enCommon } from "@/lib/i18n/locales/en/common";
 import { viCommon } from "@/lib/i18n/locales/vi/common";
@@ -21,7 +21,8 @@ const lesson = z.object({
 
 export async function analyzeVideo(source: URL, locale: "vi" | "en", signal?: AbortSignal) {
   const messages = locale === "vi" ? viCommon : enCommon;
-  const config = getActiveVisionProvider();
+  const aiTask = resolveAiTaskRuntime("videoAnalysis", { locale });
+  const config = aiTask.config;
   if (!config || config.providerType !== "google" || !supportsVisionModel("google", config.model, config)) {
     throw new ApiError(400, messages.videoNeedsGemini);
   }

@@ -1,8 +1,9 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { embedMany } from "ai";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, getSqlite, getVecExtensionState, schema } from "@/db";
 import { deleteVecChunksForDocument, upsertVecChunks } from "@/db/vec";
-import { createEmbeddingModelFromConfig, getActiveEmbeddingProvider } from "../provider-factory";
+import { createEmbeddingModelFromConfig } from "../provider-factory";
 import type { EmbeddingStats, RetrievedChunk } from "./types";
 import { searchChunksVectorAcrossDocs, getEmbeddingProviderOptions } from "./vector-search";
 export {
@@ -18,25 +19,6 @@ const activeReindexJobs = new Map<
   }
 >();
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = /\b(429|500|502|503|504|rate.?limit|timeout|ECONNRESET)\b/i.test(
-        msg
-      );
-      if (!isTransient || attempt === maxRetries) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
-    }
-  }
-  throw lastErr;
-}
 
 export async function searchChunksVector(
   documentId: string,
@@ -48,7 +30,7 @@ export async function searchChunksVector(
 
 export function getDocumentEmbeddingStats(documentId: string): EmbeddingStats {
   const sqlite = getSqlite();
-  const embedProvider = getActiveEmbeddingProvider();
+  const embedProvider = resolveAiTaskRuntime("embedding",{documentId:documentId}).config;
   const activeModel = embedProvider?.embeddingModel || "";
 
   const row = sqlite
@@ -107,7 +89,7 @@ async function runReindexDocumentEmbeddings(
   documentId: string,
   options?: { missingOnly?: boolean }
 ): Promise<EmbeddingStats & { newlyEmbedded: number }> {
-  const embedProvider = getActiveEmbeddingProvider();
+  const embedProvider = resolveAiTaskRuntime("embedding",{documentId:documentId}).config;
   if (!embedProvider) {
     throw new Error(
       "No active embedding provider configured. Enable 'Use for Embedding RAG' on a provider with an embedding model in Settings."
@@ -192,17 +174,15 @@ async function runReindexDocumentEmbeddings(
 
   for (let i = 0; i < targetChunks.length; i += batchSize) {
     const slice = targetChunks.slice(i, i + batchSize);
-    const { embeddings } = await withRetry(() =>
-      embedMany({
+    const { embeddings } = await embedMany({
+        maxRetries: 0,
         model,
         values: slice.map((c) => `${c.heading}\n${c.content}`.slice(0, 6000)),
         providerOptions: getEmbeddingProviderOptions(
           embedProvider,
           "RETRIEVAL_DOCUMENT"
         ),
-        abortSignal: AbortSignal.timeout(30_000),
-      })
-    );
+      });
 
     if (!Array.isArray(embeddings) || embeddings.length !== slice.length) {
       throw new Error(

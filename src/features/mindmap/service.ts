@@ -1,11 +1,10 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import {
   buildWholeDocumentContext,
   formatTocOutline,
@@ -51,7 +50,7 @@ export async function repairSummaryMermaid(parsed: RepairMermaidInput) {
     throw new ApiError(404, "Summary not found");
   }
 
-  const providerCfg = getActiveFastProvider() || getActiveChatProvider();
+  const providerCfg = resolveAiTaskRuntime("mindmap", { documentId: existing.documentId }).repairConfig;
   if (!providerCfg) {
     throw new ApiError(400, "No AI Provider configured.");
   }
@@ -117,7 +116,8 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
     if (cached) return { status: 200, summary: cached };
   }
 
-  const providerCfg = getActiveChatProvider();
+  const aiTask = resolveAiTaskRuntime("mindmap", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -125,7 +125,7 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
     );
   }
 
-  const fastCfg = getActiveFastProvider();
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 
@@ -146,7 +146,7 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
     const whole = await buildWholeDocumentContext({
       documentId: doc.id,
       documentTitle: doc.title,
-      mapModel: fastModel,
+      mapModel: model,
       locale: parsed.locale,
     });
     contextText = whole.contextText;
@@ -174,7 +174,7 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
   const { data: parsedOut } = await generateStructuredJson({
     model,
     repairModel: fastModel,
-    providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     prompt: buildSummaryMindmapPrompt({
       docTitle: doc.title,
       locale: parsed.locale,

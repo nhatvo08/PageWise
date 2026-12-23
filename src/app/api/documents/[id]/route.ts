@@ -12,6 +12,7 @@ import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 const patchDocSchema = z.object({
   title: z.string().min(1).max(300).optional(),
   author: z.string().max(200).optional(),
+  duration:z.number().positive().finite().max(31536000).optional(),
   currentUnit: z.number().int().min(1).optional(),
   readingProgress: z.number().min(0).max(100).optional(),
   folder: z.string().max(100).optional(),
@@ -57,6 +58,7 @@ export const GET = withApiHandler(async (
       author: doc.author,
       fileType: doc.fileType,
       fileName: doc.fileName,
+      mediaMeta: safeJsonParse(doc.mediaMetaJson, {}),
       fileSize: doc.fileSize,
       sourceUrl: doc.sourceUrl,
       totalUnits: doc.totalUnits,
@@ -93,6 +95,7 @@ export const PATCH = withApiHandler(
     const updateValues: Partial<typeof schema.documents.$inferInsert> = {
       lastOpenedAt: Date.now(),
     };
+    if(parsed.duration&&["audio","video"].includes(doc.fileType))updateValues.mediaMetaJson=JSON.stringify({...safeJsonParse(doc.mediaMetaJson,{}),duration:parsed.duration});
     if (parsed.title !== undefined) updateValues.title = parsed.title.trim();
     if (parsed.author !== undefined) updateValues.author = parsed.author.trim();
     if (parsed.currentUnit !== undefined) {

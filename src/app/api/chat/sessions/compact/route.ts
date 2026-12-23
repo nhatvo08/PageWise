@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { NextResponse } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -5,8 +6,7 @@ import { getDb, schema } from "@/db";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 import {
   createLanguageModelFromConfig,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import {
   compactConversationHistory,
   resolveActiveMessageChain,
@@ -48,7 +48,8 @@ export const POST = withApiHandler(async (req: Request) => {
     });
   }
 
-  const fastCfg = getActiveFastProvider(parsed.providerId ?? sessionRow.providerId ?? undefined);
+  const aiTask = resolveAiTaskRuntime("chatCompaction", { documentId: sessionRow.documentId??undefined, locale: parsed.locale });
+  const fastCfg = aiTask.config;
   const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : null;
 
   const modelMessages = activeChain.map((m) => ({

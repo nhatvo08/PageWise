@@ -268,6 +268,7 @@ export async function buildWholeDocumentContext(opts: {
       const endLabel = cluster.chunks[cluster.chunks.length - 1].unitLabel;
       const res = await generateText({
         model: opts.mapModel!,
+        maxRetries: 0,
         temperature: 0.2,
         maxOutputTokens: 700,
         abortSignal: AbortSignal.timeout(35_000),

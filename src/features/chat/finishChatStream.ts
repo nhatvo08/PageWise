@@ -1,5 +1,6 @@
 import { streamText, type ToolSet } from "ai";
 import { hasReplyContent } from "./message-parts";
+import { appendStudioResults } from "./stream-output";
 import { draftNoteFromReply } from "./note-fallback";
 import { isDuplicateActionCard, recoverDsmlFromText } from "./dsml-recovery";
 import { runBoundedAutoContinue, ToolOutputOffloadStore } from "./harness";
@@ -159,7 +160,7 @@ export async function finishChatStream({
 
   // If the loop stopped on a tool step without a final answer, give the
   // user a clear recovery path instead of persisting a blank bubble.
-  const hasOutput = actionCards.length > 0 || hasReplyContent("", timelineParts);
+  const hasOutput = actionCards.length > 0 || progress.artifactFences.size > 0 || hasReplyContent("", timelineParts);
   let incompleteFallback = false;
   let appendedNotice = "";
   const incompleteNotice =
@@ -230,7 +231,7 @@ export async function finishChatStream({
       incompleteFallback = true;
     }
   } else if (
-    event.finishReason === "length" &&
+    event.finishReason === "length" && progress.artifactFences.size === 0 &&
     actionCards.length === 0
   ) {
     const continued = await runBoundedAutoContinue({
@@ -297,6 +298,7 @@ export async function finishChatStream({
       timelineParts.push(progress.fallback);
     }
   }
+  finalText = appendStudioResults(finalText, progress, appendTimelineText, pendingPostFinishEvents);
   if (filterResponse && args.turn) {
     const response = await args.turn.run("after_response", finalText);
     finalText = response.blocked || String(response.value);

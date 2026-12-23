@@ -12,7 +12,17 @@ Mở **Artifacts** trong cuộc trò chuyện. Mỗi loại đang dùng có mộ
 - **Lưu** hoặc **Ctrl+S** tạo một phiên bản mới. Hãy lưu trước khi chuyển cuộc trò chuyện, rời trang hoặc tải lại trình duyệt. Bản nháp và tiến độ ôn thẻ không được tự động ghi vào cơ sở dữ liệu.
 - **Ctrl+Z** hoàn tác. **Ctrl+Shift+Z** hoặc **Ctrl+Y** làm lại. Trên macOS, dùng **⌘** thay cho **Ctrl**.
 - Mở **Diff** để so sánh. Khi phiên bản hiện tại không có thay đổi chưa lưu, chọn phiên bản cũ và bấm **Dùng làm bản nháp**. Kiểm tra kết quả và bấm **Lưu** nếu muốn tạo phiên bản mới.
-- Yêu cầu tinh chỉnh bằng AI sử dụng bản đang sửa. Studio rút gọn mã thiết kế và biểu đồ, rồi báo nếu vẫn vượt 14.000 ký tự. Các loại khác chỉ gửi phần đầu khi quá dài. Hãy kiểm tra **Diff** trước khi sử dụng kết quả.
+- Khi tinh chỉnh bằng AI, Studio gửi bản đang sửa nếu nguồn sau khi rút gọn không quá 14.000 ký tự. Với bản nháp dài hơn, hãy lưu trước. AI có thể đọc từng phần của phiên bản mới nhất đã lưu trong cuộc trò chuyện. Kiểm tra **Diff** trước khi dùng kết quả.
+
+## Tạo, sửa và xuất bằng chat
+
+Trong chat độc lập hoặc khung đọc, dùng `/artifact` để yêu cầu một bản có thể chỉnh sửa và `/export` để yêu cầu tệp tải về. Bạn cũng có thể viết yêu cầu bằng lời thường. Ví dụ, hãy thử lần lượt ba tin nhắn sau.
+
+1. `/artifact Tạo bảng tính Theo dõi giờ học. Thứ hai 2 giờ, thứ ba 3 giờ. Thêm dòng tổng bằng công thức và cố định hàng tiêu đề.`
+2. `Trong bảng Theo dõi giờ học, đổi thứ ba thành 4 giờ. Giữ nguyên công thức và định dạng.`
+3. `/export Xuất bản mới nhất của bảng Theo dõi giờ học thành gio-hoc.xlsx.`
+
+Với model hỗ trợ gọi công cụ, `read_artifact` liệt kê hoặc đọc nguồn theo từng đoạn. `write_artifact` tạo bản mới hoặc thay các đoạn khớp duy nhất, rồi kiểm tra cấu trúc trước khi hiển thị thẻ Studio. `create_artifact_file` có thể xuất trực tiếp theo mã artifact với định dạng tương ứng. Giới hạn nguồn cho thao tác ghi là 300.000 ký tự. Nếu model không có công cụ, AI có thể gửi khối mã để bạn mở và tải trong Studio.
 
 ## Những thao tác nên thử
 

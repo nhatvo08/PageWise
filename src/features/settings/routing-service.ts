@@ -1,89 +1,36 @@
 import {
-  getActiveChatProvider,
-  getActiveFastProvider,
-  getActiveVisionProvider,
   getProviderById,
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import {
-  AI_TASK_CATALOG,
   parseAiFallbackChain,
-  parseAiTaskRouting,
+  type AiTaskConfigOverride,
   type AiTaskId,
-  type AiTaskRoutingEntry,
 } from "./ai-routing-types";
-import {
-  getDefaultPromptTemplate,
-  parsePromptTemplateOverrides,
-  renderPromptTemplate,
-  type PromptTemplateTaskId,
-} from "./prompt-template-types";
+import { resolveAiTaskRuntime } from "./ai-task-runtime";
+import type { PromptTemplateTaskId } from "./prompt-template-types";
 import { resolveSetting } from "./hub-service";
 
 export interface TaskProviderResolution {
   config: ResolvedProviderConfig | null;
   source: "task-override" | "role-default";
-  override?: AiTaskRoutingEntry;
+  override?: AiTaskConfigOverride;
 }
 
 /**
  * Resolves the effective AI provider config for a specific PageWise task.
- * Precedence: layered `aiTaskRouting[task]` (doc > course > global) -> core role default.
+ * Precedence: deep-merged `aiTaskRouting[task]` (doc > course > global) -> core role default.
  */
 export function resolveTaskProviderConfig(
   task: AiTaskId,
   context?: { courseId?: string; documentId?: string }
 ): TaskProviderResolution {
-  const descriptor = AI_TASK_CATALOG.find((t) => t.id === task);
-  const defaultRole = descriptor?.defaultRole ?? "chat";
-
-  const routingSetting = resolveSetting("aiTaskRouting", context);
-  const routingMap = parseAiTaskRouting(routingSetting.value);
-  const override = routingMap[task];
-
-  const getRoleFallback = (): ResolvedProviderConfig | null => {
-    if (defaultRole === "fast") return getActiveFastProvider();
-    if (defaultRole === "vision") return getActiveVisionProvider();
-    return getActiveChatProvider();
+  const runtime = resolveAiTaskRuntime(task, context);
+  return {
+    config: runtime.config,
+    source: runtime.source === "role-default" ? "role-default" : "task-override",
+    override: Object.keys(runtime.override).length > 0 ? runtime.override : undefined,
   };
-
-  let base: ResolvedProviderConfig | null = null;
-  let source: "task-override" | "role-default" = "role-default";
-
-  if (override?.providerId) {
-    const specific = getProviderById(override.providerId);
-    if (specific && !specific.decryptError) {
-      base = specific;
-      source = "task-override";
-    }
-  }
-  if (!base) {
-    base = getRoleFallback();
-  }
-  if (!base) {
-    return { config: null, source, override };
-  }
-
-  const patched: ResolvedProviderConfig = {
-    ...base,
-    ...(override?.model ? { model: override.model } : {}),
-    ...(typeof override?.temperature === "number"
-      ? { temperature: override.temperature }
-      : {}),
-    ...(typeof override?.maxTokens === "number"
-      ? { maxTokens: override.maxTokens }
-      : {}),
-  };
-
-  if (
-    override?.model ||
-    typeof override?.temperature === "number" ||
-    typeof override?.maxTokens === "number"
-  ) {
-    source = "task-override";
-  }
-
-  return { config: patched, source, override };
 }
 
 /**
@@ -108,8 +55,8 @@ export function getFallbackProviderChain(
 
 /**
  * Resolves a generator prompt template across layers and interpolates dynamic variables.
- * Structured JSON output schemas are enforced separately by each generator so user edits
- * cannot break output parsing.
+ * Checks per-task `aiTaskRouting[taskId].promptTemplate` first, then legacy
+ * `promptTemplateOverrides[taskId]`, then built-in default template.
  */
 export function resolvePromptTemplateForTask(
   taskId: PromptTemplateTaskId,
@@ -117,13 +64,14 @@ export function resolvePromptTemplateForTask(
   locale: "vi" | "en",
   context?: { courseId?: string; documentId?: string }
 ): { prompt: string; isOverridden: boolean; source: string } {
-  const setting = resolveSetting("promptTemplateOverrides", context);
-  const overrides = parsePromptTemplateOverrides(setting.value);
-  const custom = overrides[taskId];
-  const template = custom || getDefaultPromptTemplate(taskId, locale);
+  const runtime = resolveAiTaskRuntime(taskId, {
+    courseId: context?.courseId,
+    documentId: context?.documentId,
+    locale,
+  });
   return {
-    prompt: renderPromptTemplate(template, variables),
-    isOverridden: Boolean(custom),
-    source: custom ? setting.source : "default",
+    prompt: runtime.promptTemplate.render(variables),
+    isOverridden: runtime.promptTemplate.isOverridden,
+    source: runtime.promptTemplate.source,
   };
 }

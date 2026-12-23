@@ -20,7 +20,19 @@ PageWise is a local-first, AI-powered deep reading and active learning workspace
 
 ## Run locally
 
-Install **Node.js 24 or newer** with npm. Clone the repository or extract its GitHub ZIP, open a terminal in the folder containing `package.json`, and run:
+### Option 1: One-step launcher (recommended for any machine)
+
+Clone the repository or extract its GitHub ZIP, then run the launcher for your OS:
+
+- **Windows**: Double-click `start.bat` (or run `.\start.bat` in PowerShell/CMD)
+- **macOS**: Double-click `start.command` (or run `./start.sh` in Terminal)
+- **Linux**: Run `./start.sh`
+
+If your machine does not have a compatible **Node.js 24 LTS** (or has an odd non-LTS release that lacks native `better-sqlite3` binaries), the launcher automatically downloads a local portable Node 24 LTS runtime into `.pagewise/runtime/node-v24/` (verified by SHA-256), installs dependencies, builds PageWise, and opens your browser automatically.
+
+### Option 2: Terminal (`npm start`)
+
+If you already have **Node.js 24 LTS** (or newer LTS) installed, open a terminal in the folder containing `package.json` and run:
 
 ```sh
 npm start
@@ -28,12 +40,28 @@ npm start
 
 Open [http://localhost:3000](http://localhost:3000) or use `npm start -- --open`. PageWise opens directly into your personal workspace. No registration, external database, environment file or AI key is required to read local documents and take notes. Configure a provider in Settings when you want AI features.
 
-**Cách chạy nhanh** — Cài Node.js 24 trở lên, tải mã nguồn, mở terminal trong thư mục dự án rồi chạy `npm start`. Lần đầu cần Internet để cài các gói npm. Khi máy chủ sẵn sàng, mở [localhost:3000](http://localhost:3000). Sau khi cập nhật mã nguồn, dùng lại lệnh trên.
+**Cách chạy nhanh** — Tải mã nguồn về máy rồi chạy trực tiếp `start.bat` (Windows) hoặc `./start.sh` / `start.command` (macOS/Linux). Nếu máy chưa cài Node.js 24 LTS (hoặc dùng bản Node không tương thích), script sẽ tự động tải Node 24 LTS portable cục bộ, cài đặt thư viện, build và tự mở trình duyệt. Lần đầu cần Internet; từ lần sau khởi động rất nhanh. Nếu gặp bất kỳ lỗi cài đặt nào, hãy chạy `npm run doctor` (hoặc `npm run doctor -- --fix`) để kiểm tra và khắc phục.
 
-- On first launch, npm installs the locked packages (including build tools), then Next.js creates an optimized production build. This can take several minutes. Fonts and the PDF worker are served locally.
-- On later launches the runner reuses installed dependencies and the build. After `git pull`, run the same command. A changed lockfile, platform or Node ABI triggers a fresh `npm ci`. Source changes trigger a rebuild.
+- On first launch, npm installs the locked packages (including build tools) with automatic retries, then Next.js creates an optimized production build with worker/memory limits automatically tuned to your machine's RAM and CPU. Fonts and the PDF worker are served locally.
+- On later launches the runner reuses installed dependencies and the build. After `git pull`, run the same command. A changed lockfile, platform, or Node ABI triggers a fresh `npm ci`. Source changes trigger a rebuild.
+- If port `3000` is occupied by another app (and `PORT` is not explicitly set), PageWise automatically picks the next free port (`3001`–`3020`) and prints the URL.
 - Stop the server with Ctrl+C before updating. For development, run `npm ci` then `npm run dev`. Development assets live in `.next-dev`, separate from production.
 - GitHub hosts the source. The Node.js server and SQLite run on your own computer. GitHub Pages cannot run the server.
+
+### Troubleshooting installation (`npm run doctor`)
+
+If installation fails on a new machine, run:
+
+```sh
+npm run doctor
+npm run doctor -- --fix
+```
+
+`doctor` checks Node.js LTS compatibility, npm, project path hygiene, locked dependencies, `better-sqlite3` native binary loading, `sqlite-vec`, PDF worker sync, data directory permissions, system RAM/build profile, and optional browser availability.
+
+- **Native addon / `better-sqlite3` / `node-gyp` error**: Usually caused by an odd Node.js version (e.g. v23/v25) without prebuilt binaries. Use `start.bat` / `./start.sh` (or set `PAGEWISE_USE_PORTABLE_NODE=1`) to run with portable Node 24 LTS.
+- **Out of memory during first build**: PageWise auto-tunes heap & workers, or you can force single-worker build with `PAGEWISE_BUILD_CPUS=1 npm start -- --rebuild`.
+- **Windows path / antivirus file lock**: Place the repo in a short path without special characters (e.g. `C:\pagewise`) and close other terminals/editors using `node_modules` before retrying.
 
 ## Local data and upgrades
 
@@ -108,6 +136,7 @@ npm run typecheck    # TypeScript check (tsc --noEmit)
 npm run lint         # ESLint check
 npm test             # Run Vitest suite
 npm run check        # Run typecheck + lint + tests
+npm run doctor       # Diagnose environment & native module health (--fix to auto-repair)
 npm run db:generate  # Generate Drizzle SQLite migrations into ./drizzle
 npm run smoke:local  # After build, check local access, notes, reader, clipper and XLSX export
 npm run db:studio    # Open Drizzle Studio

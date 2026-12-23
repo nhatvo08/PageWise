@@ -1,3 +1,4 @@
+import { auxiliaryModel } from "./task-model";
 import { generateText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { extractDsmlToolCalls } from "./dsml";
 import { repairToolArgsObject } from "./harness";
@@ -83,9 +84,10 @@ export async function recoverDsmlFromText(args: {
     output: unknown;
   }> = [];
   const readObservations: string[] = [];
-  let recoveredUnsupportedCount = 0;
+  let recoveredUnsupportedCount = Math.max(0, recovered.calls.length - 8);
 
-  for (const call of recovered.calls) {
+  for (const call of recovered.calls.slice(0, 8)) {
+    if (args.abortSignal?.aborted) break;
     if (!isSupportedDsmlTool(call.name)) {
       recoveredUnsupportedCount += 1;
       continue;
@@ -99,9 +101,11 @@ export async function recoverDsmlFromText(args: {
     }
 
     const startedAt = Date.now();
-    let validatedArgs: unknown = repairToolArgsObject(call.args);
+    let validatedArgs: unknown = call.args;
     if (typeof toolDef?.inputSchema?.safeParse === "function") {
-      const check = toolDef.inputSchema.safeParse(validatedArgs);
+      // A numeric-looking title, id or JSON source may be a valid string.
+      const original = toolDef.inputSchema.safeParse(call.args);
+      const check = original.success ? original : toolDef.inputSchema.safeParse(repairToolArgsObject(call.args));
       if (!check.success) {
         const issueMsg =
           check.error?.issues?.[0]?.message ||
@@ -197,7 +201,8 @@ export async function recoverDsmlFromText(args: {
           ? `Các công cụ bạn yêu cầu đã được thực thi với kết quả sau:\n\n${readObservations.join("\n\n")}\n\nHãy hoàn tất câu trả lời trực tiếp cho người dùng bằng Markdown rõ ràng. KHÔNG xuất thẻ DSML.`
           : `Your requested tools finished with the following results:\n\n${readObservations.join("\n\n")}\n\nNow write the complete final response for the user in clean Markdown. Do NOT emit DSML tags.`;
       const cont = await generateText({
-        model: args.model,
+        maxRetries: 0,
+        model: auxiliaryModel("chatSubagent",args.model),
         system: args.system,
         messages: [
           ...args.messages,

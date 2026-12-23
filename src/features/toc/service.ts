@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import fs from "fs";
 import type { LanguageModel } from "ai";
 import { asc, eq } from "drizzle-orm";
@@ -20,8 +21,6 @@ import type {
 } from "@/lib/adapters/types";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
@@ -335,6 +334,7 @@ export async function redetectDocumentToc(params: {
 
   // Layer 2: On-Demand AI Section Detection
   let model = params.modelOverride;
+  let maxDepth=4;
   let repairModel: LanguageModel | undefined = params.modelOverride;
   let chatCfg: ResolvedProviderConfig | undefined;
   let chatProviderType:
@@ -345,7 +345,9 @@ export async function redetectDocumentToc(params: {
     | undefined;
 
   if (!model) {
-    const resolvedChatCfg = getActiveChatProvider();
+    const aiTask = resolveAiTaskRuntime("tocExtraction", { documentId: params.documentId, locale: params.locale });
+    const resolvedChatCfg = aiTask.config;
+    maxDepth=Number(aiTask.taskParams.tocMaxDepth);
     if (!resolvedChatCfg) {
       throw new ApiError(
         400,
@@ -358,7 +360,7 @@ export async function redetectDocumentToc(params: {
     chatCfg = resolvedChatCfg;
     chatProviderType = chatCfg.providerType;
     model = createLanguageModelFromConfig(chatCfg);
-    const fastCfg = getActiveFastProvider(chatCfg.id);
+    const fastCfg = aiTask.repairConfig;
     repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
   }
 
@@ -400,7 +402,7 @@ export async function redetectDocumentToc(params: {
     id: `ai-toc-${idx + 1}`,
     title: cleanHeadingTitle(item.title),
     unitIndex: Math.min(totalUnits, Math.max(1, item.unitIndex)),
-    level: Math.min(4, Math.max(1, item.level)),
+    level: Math.min(maxDepth, Math.max(1, item.level)),
     source: "ai",
     ...(fileType !== "pdf" && fileType !== "pptx"
       ? { anchor: cleanHeadingTitle(item.title).slice(0, 100) }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageSquarePlus, Send, Sparkles, Square, Trash2 } from "lucide-react";
+import { MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
 import {
@@ -12,6 +12,7 @@ import type {
   CourseChatMessage, CourseChatSessionSummary, CourseDetail, CourseOverview, CrossDocCitation,
 } from "../schemas";
 import { useCourseSend } from "./useCourseSend";
+import {CourseChatComposer} from "./CourseChatComposer";
 import { CourseConversation } from "./CourseConversation";
 
 interface CourseChatPanelProps {
@@ -182,7 +183,7 @@ export function CourseChatPanel({
     ) {
       consumedPromptIdRef.current = pendingPrompt.id;
       onPendingPromptConsumed?.();
-      void sendMessage(pendingPrompt.text);
+      setInput(pendingPrompt.text);
     }
   }, [
     pendingPrompt,
@@ -320,67 +321,7 @@ export function CourseChatPanel({
         scrollEndRef,
       }} />
 
-      {/* Grounded Composer */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendMessage();
-        }}
-        className="border-t p-3 space-y-1.5"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-2">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={!hasDocuments}
-            placeholder={
-              hasDocuments
-                ? locale === "vi"
-                  ? `Hỏi dựa trên ${selectedDocIds.length} nguồn đang chọn...`
-                  : `Ask across ${selectedDocIds.length} selected sources...`
-                : locale === "vi"
-                  ? "Hãy thêm ít nhất 1 nguồn tài liệu ở cột trái..."
-                  : "Add at least 1 source on the left to start..."
-            }
-            className="flex-1 rounded-xl border px-3.5 py-2.5 text-xs outline-none disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          {streaming ? (
-            <button
-              type="button"
-              onClick={() => abortRef.current?.abort()}
-              className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2.5 text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: "var(--danger)",
-                color: "#ffffff",
-              }}
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              <span>{locale === "vi" ? "Dừng" : "Stop"}</span>
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim() || !hasDocuments}
-              className="inline-flex items-center gap-1 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-40"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>{locale === "vi" ? "Gửi" : "Send"}</span>
-            </button>
-          )}
-        </div>
-      </form>
+      <CourseChatComposer {...{course,input,setInput,sendMessage,streaming}} stop={()=>abortRef.current?.abort()}/>
     </div>
   );
 }

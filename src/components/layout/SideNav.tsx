@@ -85,7 +85,38 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
     return () => window.removeEventListener("pw:toggle-sidebar", handleToggleCollapse);
   });
 
-  const navItems = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS, SETTINGS_NAV_ITEM];
+  const navItems = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS];
+  const renderNavLink = (item: typeof SETTINGS_NAV_ITEM) => {
+    const active = isNavItemActive(pathname, item);
+    const Icon = item.icon;
+    const label = t(item.labelKey);
+    return (
+      <Link
+        key={item.id}
+        href={item.href}
+        aria-label={label}
+        aria-current={active ? "page" : undefined}
+        title={collapsed ? label : undefined}
+        className={cn(
+          "flex items-center rounded-lg text-[13.5px] font-medium transition-colors duration-150",
+          collapsed
+            ? "h-9 w-full justify-center px-0"
+            : "h-9 gap-2.5 px-2.5",
+          active
+            ? "bg-nav-active text-text-primary"
+            : "text-text-secondary hover:bg-bg-hover/65 hover:text-text-primary"
+        )}
+      >
+        <Icon
+          className={cn(
+            "h-4 w-4 shrink-0",
+            active ? "text-text-primary" : "text-text-muted"
+          )}
+        />
+        {!collapsed && <span className="truncate">{label}</span>}
+      </Link>
+    );
+  };
   const isHome = pathname === "/";
 
   return (
@@ -141,39 +172,12 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
 
       {/* Main Navigation Rail */}
       <nav className="flex-1 overflow-y-auto px-2 py-1.5 space-y-0.5">
-        {navItems.map((item) => {
-          const active = isNavItemActive(pathname, item);
-          const Icon = item.icon;
-          const label = t(item.labelKey);
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              title={collapsed ? label : undefined}
-              className={cn(
-                "flex items-center rounded-lg text-[13.5px] font-medium transition-colors duration-150",
-                collapsed
-                  ? "h-9 w-full justify-center px-0"
-                  : "h-9 gap-2.5 px-2.5",
-                active
-                  ? "bg-nav-active text-text-primary"
-                  : "text-text-secondary hover:bg-bg-hover/65 hover:text-text-primary"
-              )}
-            >
-              <Icon
-                className={cn(
-                  "h-4 w-4 shrink-0",
-                  active ? "text-text-primary" : "text-text-muted"
-                )}
-              />
-              {!collapsed && <span className="truncate">{label}</span>}
-            </Link>
-          );
-        })}
+        {navItems.map(renderNavLink)}
       </nav>
 
-      {/* Bottom Utility Cluster (River-style) */}
+      <div className="shrink-0 px-2 py-2">{renderNavLink(SETTINGS_NAV_ITEM)}</div>
+
+      {/* Bottom Utility Cluster */}
       <div className="shrink-0 px-2 pb-2.5 pt-2 space-y-0.5 border-t border-border-subtle/70">
         {/* Search / Command Palette */}
         <button

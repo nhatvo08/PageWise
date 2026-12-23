@@ -1,8 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { generateText } from "ai";
 import {
   createLanguageModelFromConfig,
-  getActiveFastProvider,
-} from "../provider-factory";
+  } from "../provider-factory";
 import { searchChunksFts, searchChunksFtsAcrossDocs } from "./fts";
 import { searchChunksVector, searchChunksVectorAcrossDocs } from "./vector";
 import {
@@ -30,13 +30,16 @@ export async function rewriteQueryWithHistory(opts: {
   history: Array<{ role: "user" | "assistant"; content: string }>;
   documentTitle: string;
   locale: "vi" | "en";
+  documentId?:string;
+  courseId?:string;
   providerId?: string;
 }): Promise<string> {
-  const { message, history, documentTitle, providerId } = opts;
+  const { message, history, documentTitle } = opts;
   if (history.length < 2) return message;
   if (!looksLikeFollowUp(message)) return message;
 
-  const fastCfg = getActiveFastProvider(providerId);
+  const aiTask = resolveAiTaskRuntime("queryRewrite", { documentId: opts.documentId, courseId: opts.courseId, locale: opts.locale });
+  const fastCfg = aiTask.config;
   if (!fastCfg) return message;
 
   try {
@@ -50,10 +53,11 @@ export async function rewriteQueryWithHistory(opts: {
       .join("\n");
 
     const res = await generateText({
+      maxRetries: 0,
       model,
       temperature: 0.1,
       maxOutputTokens: 120,
-      abortSignal: AbortSignal.timeout(15_000),
+
       prompt: `Rewrite the latest user message into a concise standalone search query (keywords & key concepts) for retrieving relevant passages from "${documentTitle}".
 Preserve the original language (and key technical terms). Return ONLY the rewritten query text, nothing else.
 
@@ -160,6 +164,7 @@ export async function hybridRetrieve(
     allowFallback?: boolean;
     enableRerank?: boolean;
     tuning?: RrfTuningOptions;
+    courseId?:string;
     providerId?: string;
   }
 ): Promise<RetrievedChunk[]> {
@@ -186,7 +191,7 @@ export async function hybridRetrieve(
       query,
       chunks: ranked,
       limit,
-      providerId: options.providerId,
+      courseId: options.courseId, documentId,
     });
   } else {
     ranked = ranked.slice(0, limit).map((c) => ({
@@ -218,6 +223,7 @@ export async function hybridRetrieveAcrossDocs(
   options?: {
     enableRerank?: boolean;
     tuning?: RrfTuningOptions;
+    courseId?:string;
     providerId?: string;
     maxPerDocument?: number;
   }
@@ -230,7 +236,7 @@ export async function hybridRetrieveAcrossDocs(
   const vectorResults = await searchChunksVectorAcrossDocs(
     uniqueIds,
     query,
-    poolSize
+    poolSize,options?.courseId
   );
   const fused = fuseWithRrf(ftsResults, vectorResults, poolSize, options?.tuning);
 
@@ -278,7 +284,7 @@ export async function hybridRetrieveAcrossDocs(
       query,
       chunks: candidateList,
       limit,
-      providerId: options.providerId,
+      courseId: options.courseId,
     });
   }
 

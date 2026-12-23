@@ -1,10 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import {
   applyModelSystemPrefix, buildGenerationCallParams, createLanguageModelFromConfig,
-  getActiveChatProvider, getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
+  getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
 } from "@/lib/ai/provider-factory";
 import { wrapModelForChat } from "@/lib/ai/native-tools";
 import { combineAbortSignals } from "@/lib/ai/abort";
@@ -189,8 +190,8 @@ export async function streamStandaloneChatReply(
     defaults.chatDefaultProviderId ||
     undefined;
 
-  const provider = getActiveChatProvider(requestedProviderId);
-  const providerCfg = provider && turn.parsed?.model ? { ...provider, model: turn.parsed.model } : provider;
+  const aiTask = resolveAiTaskRuntime("standaloneChat", { locale: parsed.locale, explicitProviderId: requestedProviderId, explicitModel: turn.parsed?.model });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -260,7 +261,7 @@ export async function streamStandaloneChatReply(
     reasoningEffort: runtimeOpts.reasoningEffort,
     thinkingBudget: runtimeOpts.thinkingBudget,
     includeThoughts:
-      caps.supportsReasoning && runtimeOpts.reasoningEffort !== "none",
+      aiTask.includeThoughts??(caps.supportsReasoning && runtimeOpts.reasoningEffort !== "none"),
   });
 
   const hasTools = Object.keys(combinedTools).length > 0;
@@ -364,7 +365,7 @@ export async function streamStandaloneChatReply(
       // Long notes are read in chunks (16k chars each). A note-writing turn may
       // need search + many reads + propose, so reserve enough tool steps for the
       // whole read-before-write workflow.
-      maxSteps: hasTools ? 24 : 1,
+      maxSteps: hasTools ? Number(aiTask.taskParams.maxSteps) : 1,
       abortSignal: combinedSignal,
       streamFormat: "events",
       assistantId,

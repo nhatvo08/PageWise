@@ -80,6 +80,7 @@ export default async function ReaderPage({
     author: row.author || "",
     fileType: row.fileType as SupportedFileType,
     fileName: row.fileName,
+    mediaMeta: safeJsonParse(row.mediaMetaJson, {}),
     fileSize: row.fileSize,
     sourceUrl: row.sourceUrl,
     totalUnits: row.totalUnits,

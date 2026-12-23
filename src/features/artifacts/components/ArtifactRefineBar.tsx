@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Send, Sparkles } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
 import type { ArtifactKind, VersionedStudioArtifact } from "../schemas";
+import { studioFence } from "../parser";
 import { visualSource } from "../visual-source";
 
 interface ArtifactRefineBarProps {
@@ -78,13 +79,17 @@ export function buildArtifactRefinePrompt(opts: {
   const visual = visualSource(artifact.kind,latestCode);
   const language = visual?.language ?? (["docx", "pptx", "xlsx", "whiteboard", "flashcards", "latex"].includes(artifact.kind)
     ? artifact.kind : artifact.kind === "markdown" ? "markdown" : artifact.codeLang);
-  const rule = !visual ? "" : locale==="vi"
-    ? "Trả về đúng một khối "+language+" hoàn chỉnh. Giữ dữ liệu, đơn vị, nguồn và lớp bị khóa trừ khi có yêu cầu thay đổi."
-    : "Return exactly one complete "+language+" fence. Preserve data, units, sources and locked layers unless explicitly asked to change them.";
-  const snippet =
-    visual ? visual.source : latestCode.length > 14_000
-      ? `${latestCode.slice(0, 14_000)}\n... (truncated)`
-      : latestCode;
+  const source = visual?.source ?? latestCode;
+  const rule = locale === "vi"
+    ? "Ưu tiên write_artifact với edits. Giữ dữ liệu, đơn vị, nguồn và lớp bị khóa trừ khi có yêu cầu thay đổi."
+    : "Prefer write_artifact with edits. Preserve data, units, sources and locked layers unless explicitly asked to change them.";
+  if (source.length > 14_000) {
+    return (locale === "vi"
+      ? "Hãy đọc bản đầy đủ bằng read_artifact rồi sửa bằng write_artifact với edits. Nếu thiếu bản gốc, hãy báo cho tôi. "
+      : "Use read_artifact for the full source, then write_artifact with edits. Report if the source is unavailable. ") +
+      'id="' + artifact.artifactKey + '" ... (truncated)\n' + instruction;
+  }
+  const snippet = studioFence({ id: artifact.artifactKey, title: artifact.title, language, content: source });
 
   if (locale === "vi") {
     return `Hãy chỉnh sửa Artifact "${artifact.title}" (id="${artifact.artifactKey}", loại: ${artifact.kind}) theo yêu cầu sau:
@@ -92,9 +97,7 @@ ${instruction}
 ${rule}
 
 Dưới đây là nội dung phiên bản mới nhất hiện tại (bao gồm các chỉnh sửa của tôi):
-\`\`\`${language} title="${artifact.title}" id="${artifact.artifactKey}"
 ${snippet}
-\`\`\`
 
 Hãy trả về phiên bản hoàn chỉnh mới, giữ nguyên \`title\` và \`id\` để gom phiên bản tự động.`;
   }
@@ -104,9 +107,7 @@ ${instruction}
 ${rule}
 
 Here is the latest version (including my edits):
-\`\`\`${language} title="${artifact.title}" id="${artifact.artifactKey}"
 ${snippet}
-\`\`\`
 
 Return the complete updated version while keeping the same \`title\` and \`id\` so versions group cleanly.`;
 }
@@ -121,7 +122,8 @@ export const ArtifactRefineBar = React.memo(function ArtifactRefineBar({
   const isVi = locale === "vi";
   const [instruction, setInstruction] = useState("");
   const t = translations[locale];
-  const tooLarge = React.useMemo(()=>(visualSource(artifact.kind,draftCode)?.source.length ?? 0)>14000,[artifact.kind,draftCode]);
+  const tooLarge = React.useMemo(() => (isDirty || !["markdown", "user_revision", "generated_file"].includes(artifact.metadata?.origin ?? "")) &&
+    (visualSource(artifact.kind, draftCode)?.source.length ?? draftCode.length) > 14_000, [artifact, draftCode, isDirty]);
   const suggestions: Partial<Record<ArtifactKind, [string, string]>> = {
     chart: [t.studioChart, t.studioChartTip],
     whiteboard: [t.studioArrange, t.studioBoardTip],

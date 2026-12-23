@@ -1,3 +1,4 @@
+import { auxiliaryModel } from "./task-model";
 import { generateText } from "ai";
 import { HookConfirmation, isCard, runWorkflow } from "@/features/chat-extensions/server";
 import { saveRunCheckpoint } from "./harness";
@@ -9,7 +10,8 @@ export function configureWorkflow(args: StreamRunnerArgs) {
   if (!args.extensions) return;
   const { engine } = args.extensions;
   engine.prompt = async prompt => (await generateText({
-    model: args.model, prompt, abortSignal: args.abortSignal, maxOutputTokens: args.maxOutputTokens,
+    maxRetries: 0,
+    model: auxiliaryModel("chatSubagent",args.model), prompt, abortSignal: args.abortSignal, maxOutputTokens: args.maxOutputTokens,
   })).text;
   engine.tools = engine.tools?.filter(t => {
     const name = t.kind === "mcp" ? t.config.tool : "custom_" + t.slug;

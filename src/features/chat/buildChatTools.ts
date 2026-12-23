@@ -11,7 +11,7 @@ import { buildDocumentReadTools } from "./document-tools";
 import { buildStudyAgentTools } from "./study-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 import { buildWorkspaceFileTools } from "./workspace-file-tools";
-import { buildFileGenerationTools } from "./file-generation-tools";
+import { registeredArtifactTools, type ArtifactToolContext } from "./artifact-tools";
 import { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
 import { buildAgentResearchTools } from "./agent-research-tools";
 import { buildChatPluginRuntime } from "./plugins/runtime";
@@ -22,6 +22,7 @@ import type { ParsedImageDataUrl } from "@/lib/ai/vision-utils";
 import type { VideoTask } from "./video-lesson";
 
 interface BuildChatToolsArgs {
+  existingRows: ArtifactToolContext["existingRows"];
   sessionRow: typeof schema.chatSessions.$inferSelect;
   parsed: ChatRequestInput;
   doc: typeof schema.documents.$inferSelect;
@@ -41,6 +42,7 @@ interface BuildChatToolsArgs {
 }
 
 export async function buildChatTools({
+  existingRows,
   sessionRow, parsed, doc, allUniqueCitations, providerCfg, lessonOnly, turn, parsedImage,
   learnerProfileBlock, masteryBlock, rollingSummaryBlock, tocBlock, contextBlock,
   selectionBlock, userNotesBlock, task,
@@ -157,7 +159,7 @@ export async function buildChatTools({
   const combinedTools = {
     ...nativeToolsResult.tools,
     ...(canAttachFileGenTools
-      ? buildFileGenerationTools({ locale: parsed.locale })
+      ? await registeredArtifactTools({ locale: parsed.locale, sessionId: parsed.sessionId, existingRows })
       : {}),
     ...(allowAgenticDocTools
       ? {

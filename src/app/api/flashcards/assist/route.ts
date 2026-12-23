@@ -1,10 +1,9 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import {
   buildLearnerProfilePrompt,
@@ -68,11 +67,8 @@ export const POST = withApiHandler(async (req: Request) => {
     );
   }
 
-  const useFastPrimary =
-    parsed.action === "hint" || parsed.action === "distill_mistake";
-  const providerCfg = useFastPrimary
-    ? getActiveFastProvider()
-    : getActiveChatProvider();
+  const aiTask = resolveAiTaskRuntime("flashcardAssist", { locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -82,7 +78,7 @@ export const POST = withApiHandler(async (req: Request) => {
     );
   }
 
-  const fastCfg = getActiveFastProvider(providerCfg.id);
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
   const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
@@ -99,7 +95,7 @@ export const POST = withApiHandler(async (req: Request) => {
     const { data } = await generateStructuredJson({
       model,
       repairModel,
-      providerType: providerCfg.providerType,
+      providerConfig: providerCfg,
       schema: hintSchema,
       expectedType: "object",
       temperature: 0.4,
@@ -128,7 +124,7 @@ ${fullAnswer}`,
     const { data } = await generateStructuredJson({
       model,
       repairModel,
-      providerType: providerCfg.providerType,
+      providerConfig: providerCfg,
       schema: rewriteCardSchema,
       expectedType: "object",
       temperature: 0.35,
@@ -164,7 +160,7 @@ ${fullAnswer}`,
     const { data } = await generateStructuredJson({
       model,
       repairModel,
-      providerType: providerCfg.providerType,
+      providerConfig: providerCfg,
       schema: rewriteCardSchema,
       expectedType: "object",
       temperature: 0.3,
@@ -201,7 +197,7 @@ ${parsed.back}`,
   const { data } = await generateStructuredJson({
     model,
     repairModel,
-    providerType: providerCfg.providerType,
+    providerConfig: providerCfg,
     schema: recallGradeSchema,
     expectedType: "object",
     temperature: 0.15,

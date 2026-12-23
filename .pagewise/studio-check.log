@@ -1,0 +1,29 @@
+
+> pagewise@0.1.0 check
+> npm run typecheck && npm run lint && npm test
+
+
+> pagewise@0.1.0 typecheck
+> tsc --noEmit
+
+
+> pagewise@0.1.0 lint
+> eslint
+
+
+> pagewise@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 D:/antigravity/projects/pagewise
+
+
+ Test Files  134 passed (134)
+      Tests  819 passed | 2 skipped (821)
+   Start at  15:23:41
+   Duration  316.68s (import 83%, tests 15%, transform 3%)
+
+     Import  1162 modules were evaluated 4879 times · 484.57s total, 83% of tracked time
+             ~145.15s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+

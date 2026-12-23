@@ -63,7 +63,7 @@ const updateAppSettingsSchema = z.object({
   chatDisabledSlashCommands: z.string().max(4000).optional(),
   chatAppearance: z.string().max(4000).optional(),
   quickAiSettings: z.string().max(4000).optional(),
-  aiTaskRouting: z.string().max(16000).optional(),
+  aiTaskRouting: z.string().max(128_000).optional(),
   aiFallbackChain: z.string().max(4000).optional(),
   aiMaxRetries: z.coerce.number().int().min(0).max(5).optional(),
   aiRequestTimeoutSec: z.coerce.number().int().min(10).max(300).optional(),

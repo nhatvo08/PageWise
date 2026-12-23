@@ -1,15 +1,16 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import { generateText } from "ai";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
-import { createLanguageModelFromConfig, getActiveFastProvider } from "@/lib/ai/provider-factory";
+import { createLanguageModelFromConfig } from "@/lib/ai/provider-factory";
 import { resolveModelCapabilities } from "@/lib/ai/model-capabilities";
 import { buildNativeProviderTools } from "@/lib/ai/native-tools";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
-  buildAgentResearchTools, buildExternalMcpTools, buildFileGenerationTools,
+  buildAgentResearchTools, buildExternalMcpTools, registeredArtifactTools,
   buildChatPluginRuntime, buildWorkspaceFileTools, buildWorkspaceManifestPrompt,
   buildWorkspaceSandboxTool, listWorkspaceFilesForContext,
 } from "@/features/chat/server";
@@ -65,8 +66,9 @@ export async function resolveSessionSettings({
       : -1;
     const unsummarized = agedRows.slice(alreadyThroughIdx + 1);
 
-    if (lastAged && unsummarized.length >= 4) {
-      const fastCfg = getActiveFastProvider(providerCfg.id);
+    const aiTask = resolveAiTaskRuntime("chatCompaction", { locale: parsed.locale });
+    const fastCfg = aiTask.config;
+    if (lastAged && unsummarized.length >= Number(aiTask.override.taskParams?.compactionThreshold??4)) {
       if (fastCfg) {
         try {
           const fastModel = createLanguageModelFromConfig(fastCfg);
@@ -75,6 +77,7 @@ export async function resolveSessionSettings({
             .join("\n")
             .slice(0, 4500);
           const sumRes = await generateText({
+            maxRetries: 0,
             model: fastModel,
             temperature: 0.2,
             maxOutputTokens: 320,
@@ -232,7 +235,7 @@ export async function resolveSessionSettings({
   const combinedTools = {
     ...nativeToolsResult.tools,
     ...(canAttachFileGenTools
-      ? buildFileGenerationTools({ locale: parsed.locale })
+      ? await registeredArtifactTools({ locale: parsed.locale, sessionId: parsed.sessionId, existingRows })
       : {}),
     ...(allowWorkspaceTools
       ? {

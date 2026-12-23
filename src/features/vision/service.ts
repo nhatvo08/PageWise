@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { generateText } from "ai";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
@@ -5,7 +6,6 @@ import {
   applyModelSystemPrefix,
   buildGenerationCallParams,
   createLanguageModelFromConfig,
-  getActiveVisionProvider,
   getEffectiveMaxTokens,
   getEffectiveTimeoutMs,
   supportsVisionModel,
@@ -37,7 +37,8 @@ export async function runVisionAnalysis(
 }> {
   const image = parseAndValidateImageDataUrl(parsed.imageDataUrl, parsed.locale);
 
-  const providerCfg = getActiveVisionProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("visionQa", { documentId: parsed.documentId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -108,6 +109,7 @@ export async function runVisionAnalysis(
     temperature: parsed.action === "extract_table_latex" ? 0.1 : 0.3,
   });
   const res = await generateText({
+    maxRetries: 0,
     model,
     system: applyModelSystemPrefix(undefined, providerCfg),
     abortSignal: combineAbortSignals(

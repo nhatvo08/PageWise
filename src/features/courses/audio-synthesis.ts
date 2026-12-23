@@ -221,3 +221,12 @@ export async function synthesizeHybridTts(opts: {
     };
   }
 }
+
+export async function synthesizeNarration(text:string){
+ const candidate=findTtsCandidate(null);
+ if(!candidate)return null;
+ const turns:AudioDialogueTurn[]=[{speaker:"A",text,style:""}];
+ return candidate.providerType==="google"?
+ synthesizeGeminiMultiSpeakerTts({apiKey:candidate.apiKey,hosts:{a:"Alex",b:"Maya"},turns}):
+ synthesizeOpenAiDialogueTts({apiKey:candidate.apiKey,baseUrl:candidate.baseUrl,turns});
+}

@@ -66,7 +66,7 @@ export function setCourseDocumentsApi(
   documents: Array<{
     documentId: string;
     role: CourseDocRole;
-    sortOrder?: number;
+    groupName?: string; notes?: string; sortOrder?: number;
   }>
 ) {
   return apiFetch<{ course: CourseDetail }>(

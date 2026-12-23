@@ -67,6 +67,7 @@ export {
   saveGeneratedFileBuffer,
 } from "./file-generation";
 export { buildFileGenerationTools } from "./file-generation-tools";
+export { buildArtifactTools, registeredArtifactTools } from "./artifact-tools";
 export { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
 export { buildAgentResearchTools } from "./agent-research-tools";
 export {

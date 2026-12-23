@@ -13,7 +13,7 @@ import {
 export default function MobileFlashcardReviewPage() {
   const { locale } = useApp();
   const { cards, setCards, loading, loadCards, dailyStats, loadError,
-    moreNew, moreReview, nextReviewAt } = useCardQueue();
+    moreNew, moreReview, nextReviewAt } = useCardQueue(typeof window==="undefined"?undefined:new URLSearchParams(window.location.search).get("documentId")||undefined);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleUnburyAll = useCallback(async () => {

@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { generateText } from "ai";
 import { and, asc, eq } from "drizzle-orm";
@@ -8,8 +9,6 @@ import {
   applyModelSystemPrefix,
   buildGenerationCallParams,
   createLanguageModelFromConfig,
-  getActiveEmbeddingProvider,
-  getActiveVisionProvider,
   getEffectiveMaxTokens,
   getEffectiveTimeoutMs,
   supportsVisionModel,
@@ -201,7 +200,8 @@ export async function ocrPdfPageWithVision(
 ): Promise<OcrPersistResult & { providerName: string; model: string }> {
   const image = parseAndValidateImageDataUrl(parsed.imageDataUrl, parsed.locale);
 
-  const providerCfg = getActiveVisionProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("ocr", { documentId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -249,7 +249,7 @@ export async function ocrPdfPageWithVision(
 Rules:
 - Preserve exact headings, bullet lists, paragraphs, and reading order (handle multi-column layouts column-by-column).
 - Represent tables as Markdown tables.
-- Represent mathematical/chemical formulas using LaTeX ($...$ or $$...$$).
+- ${aiTask.taskParams.ocrPreserveLatex?"Represent mathematical/chemical formulas using LaTeX ($...$ or $$...$$).":"Transcribe formulas as plain text without LaTeX."}
 - Preserve the original language of the page verbatim. Do NOT translate, summarize, or add commentary.
 - If a page contains only a figure/diagram with minimal text, transcribe any labels/captions concisely.`;
 
@@ -258,6 +258,7 @@ Rules:
     temperature: 0.05,
   });
   const res = await generateText({
+    maxRetries: 0,
     model,
     system: applyModelSystemPrefix(undefined, providerCfg),
     ...ocrCallParams,
@@ -287,7 +288,7 @@ Rules:
   });
 
   // Trigger background embedding update for the newly OCR'd chunks if an embedding provider is active
-  if (persisted.chunksCreated > 0 && getActiveEmbeddingProvider()) {
+  if (persisted.chunksCreated > 0 && resolveAiTaskRuntime("embedding", { documentId }).config) {
     await reindexDocumentEmbeddings(doc.id, { missingOnly: true }).catch((err) => {
       console.warn(
         "[PageWise OCR Re-embed]",

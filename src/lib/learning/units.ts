@@ -15,6 +15,12 @@ export function formatUnitPrefix(
   unitIndex: number,
   locale: Locale = "vi"
 ): string {
+  const labels: Partial<Record<SupportedFileType, string[]>> = {
+    xlsx:["Sheet","Sheet"], csv:["Sheet","Sheet"], image:["Ảnh","Image"], audio:["Đoạn","Segment"],
+    video:["Đoạn","Segment"], code:["Phần","Cell"], file:["Tệp","File"]
+  };
+  const pair = labels[fileType];
+  if(pair) return pair[locale==="vi"?0:1]+" "+unitIndex;
   if (fileType === "pdf") {
     return locale === "vi" ? `Trang ${unitIndex}` : `Page ${unitIndex}`;
   }

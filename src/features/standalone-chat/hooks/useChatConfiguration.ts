@@ -41,6 +41,7 @@ export function useChatConfiguration({
     setAssistants(asstList);
 
     const defaultPrimary =
+      provList.find((p) => p.id === parsedSettings.aiTaskRouting.standaloneChat?.providerId)?.id ||
       provList.find((p) => p.id === parsedSettings.chatDefaultProviderId)?.id ||
       provList.find((p) => p.isDefaultChat)?.id ||
       provList[0]?.id ||

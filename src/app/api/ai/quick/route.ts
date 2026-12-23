@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { NextResponse } from "next/server";
 import { streamText } from "ai";
 import { eq } from "drizzle-orm";
@@ -11,8 +12,7 @@ import {
 } from "@/features/settings/server";
 import {
   createLanguageModelFromConfig,
-  getActiveFastProvider,
-} from "@/lib/ai/provider-factory";
+  } from "@/lib/ai/provider-factory";
 import {
   applyModelSystemPrefix,
   buildGenerationCallParams,
@@ -106,7 +106,8 @@ export const POST = withApiHandler(async (req: Request) => {
   const body = await req.json();
   const parsed = quickAiSchema.parse(body);
 
-  const providerCfg = getActiveFastProvider();
+  const aiTask = resolveAiTaskRuntime("quickAi", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -164,7 +165,7 @@ export const POST = withApiHandler(async (req: Request) => {
     const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
     const { data } = await generateStructuredJson({
       model,
-      providerType: providerCfg.providerType,
+      providerConfig: providerCfg,
       schema: cardsOutSchema,
       expectedType: "object",
       temperature: 0.3,
@@ -245,6 +246,7 @@ ${profilePrompt}`;
       temperature: Math.min(0.4, providerCfg.temperature),
     });
     const result = streamText({
+      maxRetries: 0,
       model,
       system: applyModelSystemPrefix(systemPrompt, providerCfg),
       messages,
@@ -318,6 +320,7 @@ ${surroundingChunks || "(none)"}`;
     temperature: Math.min(0.3, providerCfg.temperature),
   });
   const result = streamText({
+    maxRetries: 0,
     model,
     system: applyModelSystemPrefix(systemPrompt, providerCfg),
     prompt: userPrompt,

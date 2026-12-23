@@ -1,9 +1,10 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { embed } from "ai";
 import { inArray } from "drizzle-orm";
 import { getDb, getSqlite, getVecExtensionState, schema } from "@/db";
 import { queryVecChunks } from "@/db/vec";
 import {
-  createEmbeddingModelFromConfig, getActiveEmbeddingProvider, type ResolvedProviderConfig,
+  createEmbeddingModelFromConfig, type ResolvedProviderConfig,
 } from "../provider-factory";
 import type { RetrievedChunk } from "./types";
 
@@ -187,10 +188,10 @@ export function searchChunksByVectorBuffer(
 export async function searchChunksVectorAcrossDocs(
   documentIds: string[],
   query: string,
-  limit = 12
+  limit = 12,courseId?:string
 ): Promise<RetrievedChunk[]> {
   if (documentIds.length === 0) return [];
-  const embedCfg = getActiveEmbeddingProvider();
+  const embedCfg = resolveAiTaskRuntime("embedding",{courseId,documentId:documentIds.length===1?documentIds[0]:undefined}).config;
   if (!embedCfg) return [];
 
   try {
@@ -218,10 +219,10 @@ export async function searchChunksVectorAcrossDocs(
     if (!countRow || countRow.cnt === 0) return [];
 
     const { embedding } = await embed({
+      maxRetries: 0,
       model: embedModel,
       value: query.slice(0, 4000),
       providerOptions: getEmbeddingProviderOptions(embedCfg, "RETRIEVAL_QUERY"),
-      abortSignal: AbortSignal.timeout(15_000),
     });
 
     const queryVec = new Float32Array(embedding);

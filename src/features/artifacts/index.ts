@@ -30,6 +30,7 @@ export {
 export {
   buildVersionedStudioArtifacts,
   detectStudioArtifactsInMarkdown,
+  studioChatText,
   parseCsvRows,
   parseFenceInfo,
   revisionToStudioArtifact,

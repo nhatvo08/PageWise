@@ -10,7 +10,7 @@ import {
   type ChatActionCardPart, type ChatAttachmentItem, type ChatCodeExecutionPart,
   type ChatGeneratedFilePart, type ChatSourcesPart,
 } from "@/features/chat";
-import { detectStudioArtifactsInMarkdown } from "@/features/artifacts";
+import { detectStudioArtifactsInMarkdown, studioChatText } from "@/features/artifacts";
 import {
   DEFAULT_CHAT_APPEARANCE, getChatFontCssFamily, getChatWidthClass,
   type ChatAppearanceSettings, type ChatMessageDensity,
@@ -274,7 +274,7 @@ const MessageRow = React.memo(function MessageRow({
               lineHeight: appearance.lineHeight,
             }}
           >
-            <RichMarkdown content={msg.content} />
+            <RichMarkdown content={studioArtifacts.length ? studioChatText(msg.content) : msg.content} />
           </div>
         ) : streaming && isLast ? (
           <div

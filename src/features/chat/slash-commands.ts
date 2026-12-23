@@ -168,6 +168,18 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         : `Use Workspace File tools and run_workspace_js to analyze the uploaded files${arg ? ` — focusing on: ${arg}` : ""}.`,
   },
   {
+    id: "artifact",
+    command: "/artifact",
+    labelVi: "Tạo hoặc sửa Artifact",
+    labelEn: "Create or edit an artifact",
+    descVi: "Soạn tài liệu, slide, bảng tính, biểu đồ, thiết kế hoặc ứng dụng tương tác trong Studio",
+    descEn: "Build editable documents, slides, sheets, charts, designs or interactive apps in Studio",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? "Hãy tạo hoặc cập nhật Artifact chỉnh sửa được trong Studio. Chọn định dạng phù hợp nhất cho yêu cầu sau. " + (arg || "Minh họa tương tác cho chủ đề hiện tại")
+        : "Create or update an editable Studio artifact. Choose the best format for this request. " + (arg || "Interactive illustration of the current topic"),
+  },
+  {
     id: "export",
     command: "/export",
     labelVi: "Xuất tệp tải về (DOCX/XLSX/ZIP)",

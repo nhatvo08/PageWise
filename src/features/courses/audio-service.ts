@@ -1,10 +1,10 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { getCourseAudioDir } from "@/db";
 import {
-  createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider,
-  getEffectiveMaxTokens,
+  createLanguageModelFromConfig, getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import { getChunksForUnit, getStratifiedDocumentChunks, truncateByBudget } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
@@ -45,7 +45,8 @@ export async function generateCourseAudioOverview(
   courseId: string,
   parsed: GenerateCourseAudioInput
 ): Promise<CourseStudioItem> {
-  const providerCfg = getActiveChatProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("studioAudio", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -139,7 +140,7 @@ export async function generateCourseAudioOverview(
     .map((w) => `- ${w.documentTitle} · ${w.unitLabel}`)
     .join("\n");
 
-  const fastCfg = getActiveFastProvider(parsed.providerId);
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 

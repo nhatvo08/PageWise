@@ -1,8 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { resolveSetting, parseKnowledgeWorkspaceSettings } from "@/features/settings/server";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
-  createLanguageModelFromConfig, getActiveChatProvider, getActiveFastProvider,
-  getEffectiveMaxTokens,
+  createLanguageModelFromConfig, getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import { getChunksForUnit, getStratifiedDocumentChunks, truncateByBudget } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
@@ -18,7 +18,8 @@ export async function generateCourseExam(
   courseId: string,
   parsed: CourseExamRequestInput
 ): Promise<CourseExamResult> {
-  const providerCfg = getActiveChatProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("quiz", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -55,7 +56,7 @@ export async function generateCourseExam(
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
   const contextParts: string[] = [];
 
-  if (parsed.focusWeakSpots && course.mastery.weakSpots.length > 0) {
+  if (!parsed.unitRange && parsed.focusWeakSpots && course.mastery.weakSpots.length > 0) {
     for (const ws of course.mastery.weakSpots
       .filter((w) => targetDocIds.includes(w.documentId))
       .slice(0, 5)) {
@@ -71,7 +72,9 @@ export async function generateCourseExam(
   const perDocSample = Math.max(1, Math.ceil(8 / targetDocIds.length));
   for (const docId of targetDocIds) {
     const title = docTitleMap.get(docId) || "Document";
-    const sampled = getStratifiedDocumentChunks(docId, perDocSample);
+    const [start,end]=parsed.unitRange||[1,1];
+    const sampleSize=Math.min(8,Math.max(1,end-start+1));
+    const sampled=parsed.unitRange?Array.from({length:sampleSize},(_,i)=>getChunksForUnit(docId,start+Math.floor(i*(end-start)/Math.max(1,sampleSize-1))).slice(0,2)).flat():getStratifiedDocumentChunks(docId,perDocSample);
     for (const c of sampled) {
       contextParts.push(
         `[docId=${docId} | "${title}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
@@ -88,7 +91,7 @@ export async function generateCourseExam(
     getLearnerProfile(),
     parsed.locale
   );
-  const fastCfg = getActiveFastProvider(parsed.providerId);
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 

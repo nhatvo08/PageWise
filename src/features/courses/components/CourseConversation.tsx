@@ -1,5 +1,6 @@
 "use client";
 
+import {FlashcardDialog} from "./FlashcardDialog";
 import React from "react";
 import { AlertCircle, BookmarkPlus, Check, Copy, Loader2, MapPin } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -28,8 +29,10 @@ export function CourseConversation({
   errorMsg, loadingSessions, messages, course, selectedDocIds, onOverviewUpdated, sendMessage,
   onInspectCitation, pinnedIds, handlePinMessage, t, setCopiedId, copiedId, scrollEndRef,
 }: CourseConversationProps) {
+  const [card,edit]=React.useState<{msg:CourseChatMessage;q:string}|null>(null);
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {card&&<FlashcardDialog courseId={course.id} docId={card.msg.citations?.[0]?.documentId||selectedDocIds[0]} unit={card.msg.citations?.[0]?.unitIndex||1} front={card.q} back={card.msg.content} close={()=>edit(null)} saved={()=>window.dispatchEvent(new Event("pw-indexed"))}/>}
       {errorMsg && (
         <div
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs"
@@ -122,7 +125,9 @@ export function CourseConversation({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2 text-[11px]">
+                  <div className="flex flex-wrap gap-1">{msg.followups?.map(q=><button key={q} className="rounded-lg bg-[var(--accent-soft)] p-2 text-left text-xs text-[var(--accent)]" onClick={()=>sendMessage(q)}>{q}</button>)}</div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <button className="rounded-lg border border-[var(--border-subtle)] px-2 py-1" onClick={()=>edit({msg,q:messages[msgIdx-1]?.content||""})}>{t("nbSaveCard")}</button>
                     <button
                       type="button"
                       disabled={pinnedIds.has(msg.id)}

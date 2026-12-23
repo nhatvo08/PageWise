@@ -3,170 +3,339 @@
  * Fallback Chain, Diagnostics & Experimental Feature Flags.
  */
 
-export type AiTaskId =
-  | "readerChat"
-  | "standaloneChat"
-  | "quickAi"
-  | "summary"
-  | "flashcards"
-  | "quiz"
-  | "mindmap"
-  | "studioAudio"
-  | "noteAi"
-  | "ocr"
-  | "rerank"
-  | "queryRewrite";
+import {
+  aiTaskRegistry,
+  listAiTasksSorted,
+  mergeTaskOverrideLayers,
+  type AiTaskCapabilityOverride,
+  type AiTaskConfigOverride,
+  type AiTaskCoreRole,
+  type AiTaskDescriptor,
+  type AiTaskId,
+  type AiTaskOpenAiApiMode,
+  type AiTaskParamValue,
+  type AiTaskReasoningEffort,
+  type AiTaskRoutingMap,
+} from "@/core";
+import {
+  AI_PARAM_LIMITS,
+  sanitizeCustomBody,
+  sanitizeCustomHeaders,
+  sanitizeCustomQueryParams,
+} from "@/lib/ai/provider-options-schema";
+import { ensureBuiltinAiTasksRegistered } from "./ai-tasks";
 
-export type AiCoreRole = "chat" | "fast" | "vision";
+ensureBuiltinAiTasksRegistered();
 
-export interface AiTaskDescriptor {
-  readonly id: AiTaskId;
-  readonly labelVi: string;
-  readonly labelEn: string;
-  readonly descVi: string;
-  readonly descEn: string;
-  readonly defaultRole: AiCoreRole;
+export type {
+  AiTaskCapabilityOverride,
+  AiTaskConfigOverride,
+  AiTaskCoreRole,
+  AiTaskDescriptor,
+  AiTaskId,
+  AiTaskOpenAiApiMode,
+  AiTaskParamValue,
+  AiTaskReasoningEffort,
+  AiTaskRoutingMap,
+};
+
+/** @deprecated Alias kept for backward compatibility. Prefer `AiTaskCoreRole`. */
+export type AiCoreRole = AiTaskCoreRole;
+
+/** @deprecated Alias kept for backward compatibility. Prefer `AiTaskConfigOverride`. */
+export type AiTaskRoutingEntry = AiTaskConfigOverride;
+
+/**
+ * Live catalog view backed by `aiTaskRegistry`.
+ * Automatically reflects both built-in tasks and any dynamically registered plugins.
+ */
+export const AI_TASK_CATALOG: readonly AiTaskDescriptor[] = new Proxy(
+  [] as AiTaskDescriptor[],
+  {
+    get(_target, prop, receiver) {
+      const list = listAiTasksSorted();
+      if (prop === "length") return list.length;
+      if (prop === Symbol.iterator) return list[Symbol.iterator].bind(list);
+      const value = Reflect.get(list, prop, list);
+      if (typeof value === "function") return value.bind(list);
+      return value ?? Reflect.get(_target, prop, receiver);
+    },
+    has(_target, prop) {
+      return prop in listAiTasksSorted();
+    },
+    ownKeys() {
+      return Reflect.ownKeys(listAiTasksSorted());
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      return Object.getOwnPropertyDescriptor(listAiTasksSorted(), prop);
+    },
+  }
+);
+
+const VALID_REASONING_EFFORTS = new Set<AiTaskReasoningEffort>([
+  "auto",
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+]);
+
+const VALID_CAPABILITY_OVERRIDES = new Set<AiTaskCapabilityOverride>([
+  "auto",
+  "enabled",
+  "disabled",
+]);
+
+const VALID_OPENAI_API_MODES = new Set<AiTaskOpenAiApiMode>([
+  "auto",
+  "chat",
+  "responses",
+]);
+
+function clampNumber(
+  raw: unknown,
+  min: number,
+  max: number,
+  options?: { integer?: boolean; roundDecimals?: number }
+): number | undefined {
+  if (raw === null || raw === undefined || raw === "") return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return undefined;
+  const clamped = Math.min(max, Math.max(min, num));
+  if (options?.integer) return Math.round(clamped);
+  if (options?.roundDecimals !== undefined) {
+    const factor = 10 ** options.roundDecimals;
+    return Math.round(clamped * factor) / factor;
+  }
+  return clamped;
 }
 
-export const AI_TASK_CATALOG: readonly AiTaskDescriptor[] = [
-  {
-    id: "readerChat",
-    labelVi: "Chat trong trình đọc",
-    labelEn: "Reader Chat",
-    descVi: "Hỏi đáp trực tiếp trên tài liệu PDF/MD/EPUB/PPTX.",
-    descEn: "Grounded Q&A inside the document reader.",
-    defaultRole: "chat",
-  },
-  {
-    id: "standaloneChat",
-    labelVi: "AI Chat Studio (/chat)",
-    labelEn: "Standalone Chat (/chat)",
-    descVi: "Phiên hội thoại độc lập, Artifacts và Workspace Tools.",
-    descEn: "Standalone conversations, Artifacts, and Workspace Tools.",
-    defaultRole: "chat",
-  },
-  {
-    id: "quickAi",
-    labelVi: "AI Bôi đen (Quick AI)",
-    labelEn: "Selection Quick AI",
-    descVi: "Giải thích, dịch, tóm tắt nhanh khi chọn văn bản.",
-    descEn: "Fast explain, translate, and summarize popovers.",
-    defaultRole: "fast",
-  },
-  {
-    id: "summary",
-    labelVi: "Tóm tắt tài liệu",
-    labelEn: "Document Summary",
-    descVi: "Tạo bản tóm tắt theo chương/toàn tài liệu.",
-    descEn: "Chapter and full-document summaries.",
-    defaultRole: "chat",
-  },
-  {
-    id: "flashcards",
-    labelVi: "Tạo Flashcards",
-    labelEn: "Flashcard Generation",
-    descVi: "Sinh thẻ ghi nhớ FSRS, Cloze và gợi ý ôn tập.",
-    descEn: "Generate FSRS flashcards, Cloze cards, and review hints.",
-    defaultRole: "chat",
-  },
-  {
-    id: "quiz",
-    labelVi: "Tạo Quiz & Đề thi",
-    labelEn: "Quiz & Exam Generation",
-    descVi: "Sinh câu hỏi trắc nghiệm, tự luận và chấm điểm.",
-    descEn: "Generate practice quizzes, mock exams, and grading.",
-    defaultRole: "chat",
-  },
-  {
-    id: "mindmap",
-    labelVi: "Sơ đồ tư duy (Mindmap)",
-    labelEn: "Mindmap Generation",
-    descVi: "Sinh cấu trúc sơ đồ tư duy và Mermaid diagram.",
-    descEn: "Generate concept mindmaps and Mermaid diagrams.",
-    defaultRole: "chat",
-  },
-  {
-    id: "studioAudio",
-    labelVi: "Course Studio & Audio",
-    labelEn: "Course Studio & Audio",
-    descVi: "Sinh tài liệu tổng hợp và kịch bản Audio Overview.",
-    descEn: "Generate studio study guides and Audio Overview scripts.",
-    defaultRole: "chat",
-  },
-  {
-    id: "noteAi",
-    labelVi: "Trợ lý Ghi chú (Note AI)",
-    labelEn: "Note AI Assistant",
-    descVi: "Viết lại, mở rộng, tổng hợp liên tài liệu và Canvas AI.",
-    descEn: "Rewrite, expand, cross-doc synthesis, and Canvas AI.",
-    defaultRole: "chat",
-  },
-  {
-    id: "ocr",
-    labelVi: "OCR & Vision",
-    labelEn: "OCR & Vision",
-    descVi: "Đọc ảnh, trích xuất bảng/LaTeX và quét PDF scan.",
-    descEn: "Image Q&A, table/LaTeX extraction, and scanned PDF OCR.",
-    defaultRole: "vision",
-  },
-  {
-    id: "rerank",
-    labelVi: "Xếp hạng lại RAG (Rerank)",
-    labelEn: "RAG Reranking",
-    descVi: "Sắp xếp lại các đoạn trích dẫn FTS/Vector theo độ liên quan.",
-    descEn: "Listwise reranking of hybrid FTS/Vector retrieval candidates.",
-    defaultRole: "fast",
-  },
-  {
-    id: "queryRewrite",
-    labelVi: "Viết lại truy vấn RAG",
-    labelEn: "RAG Query Rewrite",
-    descVi: "Chuyển câu hỏi tiếp nối thành truy vấn tìm kiếm độc lập.",
-    descEn: "Rewrite follow-up messages into standalone search queries.",
-    defaultRole: "fast",
-  },
-];
+function sanitizeTaskParams(
+  raw: unknown,
+  descriptor: AiTaskDescriptor
+): Record<string, AiTaskParamValue> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const specs = descriptor.taskParams;
+  if (!specs || specs.length === 0) return undefined;
+  const specMap = new Map(specs.map((s) => [s.key, s]));
+  const out: Record<string, AiTaskParamValue> = {};
 
-export interface AiTaskRoutingEntry {
-  providerId?: string;
-  model?: string;
-  temperature?: number | null;
-  maxTokens?: number | null;
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const spec = specMap.get(key);
+    if (!spec || val === undefined || val === null) continue;
+    if (spec.type === "boolean") {
+      if (typeof val === "boolean") out[key] = val;
+      else if (val === "true" || val === "false") out[key] = val === "true";
+    } else if (spec.type === "number") {
+      const n = Number(val);
+      if (!Number.isFinite(n)) continue;
+      const min = spec.min ?? -1e9;
+      const max = spec.max ?? 1e9;
+      out[key] = Math.min(max, Math.max(min, n));
+    } else if (spec.type === "enum") {
+      const str = String(val);
+      if (spec.options?.some((o) => o.value === str)) out[key] = str;
+    } else if (spec.type === "string") {
+      const str = String(val).trim().slice(0, 500);
+      if (str) out[key] = str;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export type AiTaskRoutingMap = Partial<Record<AiTaskId, AiTaskRoutingEntry>>;
+export function sanitizeTaskOverrideEntry(
+  raw: unknown,
+  descriptor: AiTaskDescriptor
+): AiTaskConfigOverride | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const entry: AiTaskConfigOverride = {};
 
-const VALID_TASK_IDS = new Set<string>(AI_TASK_CATALOG.map((t) => t.id));
+  if (typeof rec.providerId === "string" && rec.providerId.trim()) {
+    entry.providerId = rec.providerId.trim().slice(0, 120);
+  }
+  if (typeof rec.model === "string" && rec.model.trim()) {
+    entry.model = rec.model.trim().slice(0, 200);
+  }
+  if (typeof rec.presetId === "string" && rec.presetId.trim()) {
+    entry.presetId = rec.presetId.trim().slice(0, 64);
+  }
+
+  // Sampling
+  const temp = clampNumber(rec.temperature, 0, 2, { roundDecimals: 2 });
+  if (temp !== undefined) entry.temperature = temp;
+
+  if (rec.maxTokens !== null && rec.maxTokens !== undefined && rec.maxTokens !== "") {
+    const tokens = Number(rec.maxTokens);
+    if (Number.isFinite(tokens) && tokens >= AI_PARAM_LIMITS.MIN_MAX_TOKENS) {
+      entry.maxTokens = Math.min(AI_PARAM_LIMITS.MAX_MAX_TOKENS, Math.round(tokens));
+    }
+  }
+
+  const topP = clampNumber(rec.topP, 0, 1, { roundDecimals: 3 });
+  if (topP !== undefined) entry.topP = topP;
+
+  const topK = clampNumber(rec.topK, 0, 1000, { integer: true });
+  if (topK !== undefined) entry.topK = topK;
+
+  const freqPen = clampNumber(rec.frequencyPenalty, -2, 2, { roundDecimals: 2 });
+  if (freqPen !== undefined) entry.frequencyPenalty = freqPen;
+
+  const presPen = clampNumber(rec.presencePenalty, -2, 2, { roundDecimals: 2 });
+  if (presPen !== undefined) entry.presencePenalty = presPen;
+
+  const seed = clampNumber(rec.seed, 0, 2147483647, { integer: true });
+  if (seed !== undefined) entry.seed = seed;
+
+  if (Array.isArray(rec.stopSequences)) {
+    const cleanStops = Array.from(
+      new Set(
+        rec.stopSequences
+          .filter((s): s is string => typeof s === "string")
+          .map((s) => s.trim().slice(0, 200))
+          .filter(Boolean)
+      )
+    ).slice(0, 8);
+    if (cleanStops.length > 0) entry.stopSequences = cleanStops;
+  }
+
+  // Reasoning
+  if (
+    typeof rec.reasoningEffort === "string" &&
+    VALID_REASONING_EFFORTS.has(rec.reasoningEffort as AiTaskReasoningEffort)
+  ) {
+    entry.reasoningEffort = rec.reasoningEffort as AiTaskReasoningEffort;
+  }
+  const thinkingBudget = clampNumber(
+    rec.thinkingBudget,
+    AI_PARAM_LIMITS.MIN_THINKING_BUDGET,
+    AI_PARAM_LIMITS.MAX_THINKING_BUDGET,
+    { integer: true }
+  );
+  if (thinkingBudget !== undefined) entry.thinkingBudget = thinkingBudget;
+
+  if (typeof rec.includeThoughts === "boolean") {
+    entry.includeThoughts = rec.includeThoughts;
+  }
+
+  // Reliability & Fallback & Repair
+  const timeoutMs = clampNumber(rec.timeoutMs, 5_000, 300_000, { integer: true });
+  if (timeoutMs !== undefined) entry.timeoutMs = timeoutMs;
+
+  const maxRetries = clampNumber(rec.maxRetries, 0, 5, { integer: true });
+  if (maxRetries !== undefined) entry.maxRetries = maxRetries;
+
+  if (Array.isArray(rec.fallbackChain)) {
+    const seen = new Set<string>();
+    const chain: string[] = [];
+    for (const item of rec.fallbackChain) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim().slice(0, 120);
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      chain.push(trimmed);
+      if (chain.length >= 10) break;
+    }
+    if (chain.length > 0) entry.fallbackChain = chain;
+  }
+
+  if (typeof rec.repairProviderId === "string" && rec.repairProviderId.trim()) {
+    entry.repairProviderId = rec.repairProviderId.trim().slice(0, 120);
+  }
+  if (typeof rec.repairModel === "string" && rec.repairModel.trim()) {
+    entry.repairModel = rec.repairModel.trim().slice(0, 200);
+  }
+
+  // Prompt & Feature params
+  if (typeof rec.systemPromptPrefix === "string" && rec.systemPromptPrefix.trim()) {
+    entry.systemPromptPrefix = rec.systemPromptPrefix.trim().slice(0, 2000);
+  }
+  if (typeof rec.promptTemplate === "string" && rec.promptTemplate.trim()) {
+    entry.promptTemplate = rec.promptTemplate.trim().slice(0, 6000);
+  }
+  const taskParams = sanitizeTaskParams(rec.taskParams, descriptor);
+  if (taskParams) entry.taskParams = taskParams;
+
+  // Expert — Capabilities, Protocol & Raw Request Overrides
+  if (
+    typeof rec.supportsVisionOverride === "string" &&
+    VALID_CAPABILITY_OVERRIDES.has(rec.supportsVisionOverride as AiTaskCapabilityOverride) &&
+    rec.supportsVisionOverride !== "auto"
+  ) {
+    entry.supportsVisionOverride = rec.supportsVisionOverride as AiTaskCapabilityOverride;
+  }
+  if (
+    typeof rec.supportsStructuredOutputOverride === "string" &&
+    VALID_CAPABILITY_OVERRIDES.has(
+      rec.supportsStructuredOutputOverride as AiTaskCapabilityOverride
+    ) &&
+    rec.supportsStructuredOutputOverride !== "auto"
+  ) {
+    entry.supportsStructuredOutputOverride =
+      rec.supportsStructuredOutputOverride as AiTaskCapabilityOverride;
+  }
+  if (
+    typeof rec.isReasoningModelOverride === "string" &&
+    VALID_CAPABILITY_OVERRIDES.has(rec.isReasoningModelOverride as AiTaskCapabilityOverride) &&
+    rec.isReasoningModelOverride !== "auto"
+  ) {
+    entry.isReasoningModelOverride = rec.isReasoningModelOverride as AiTaskCapabilityOverride;
+  }
+
+  const contextWindow = clampNumber(
+    rec.contextWindow,
+    AI_PARAM_LIMITS.MIN_CONTEXT_WINDOW,
+    AI_PARAM_LIMITS.MAX_CONTEXT_WINDOW,
+    { integer: true }
+  );
+  if (contextWindow !== undefined) entry.contextWindow = contextWindow;
+
+  if (
+    typeof rec.openaiApiMode === "string" &&
+    VALID_OPENAI_API_MODES.has(rec.openaiApiMode as AiTaskOpenAiApiMode) &&
+    rec.openaiApiMode !== "auto"
+  ) {
+    entry.openaiApiMode = rec.openaiApiMode as AiTaskOpenAiApiMode;
+  }
+
+  if (rec.customHeaders && typeof rec.customHeaders === "object") {
+    const cleanHeaders = sanitizeCustomHeaders(rec.customHeaders as Record<string, string>);
+    if (Object.keys(cleanHeaders).length > 0) entry.customHeaders = cleanHeaders;
+  }
+  if (rec.customBody && typeof rec.customBody === "object") {
+    const cleanBody = sanitizeCustomBody(rec.customBody as Record<string, unknown>);
+    if (Object.keys(cleanBody).length > 0) entry.customBody = cleanBody;
+  }
+  if (rec.customQueryParams && typeof rec.customQueryParams === "object") {
+    const cleanQuery = sanitizeCustomQueryParams(
+      rec.customQueryParams as Record<string, string>
+    );
+    if (Object.keys(cleanQuery).length > 0) entry.customQueryParams = cleanQuery;
+  }
+
+  return Object.keys(entry).length > 0 ? entry : null;
+}
+
+export function parseTaskOverride(
+  descriptor: AiTaskDescriptor,
+  raw: unknown
+): AiTaskConfigOverride {
+  return sanitizeTaskOverrideEntry(raw, descriptor) ?? {};
+}
 
 export function parseAiTaskRouting(raw: string | undefined): AiTaskRoutingMap {
+  ensureBuiltinAiTasksRegistered();
   if (!raw || !raw.trim()) return {};
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: AiTaskRoutingMap = {};
     for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!VALID_TASK_IDS.has(key) || !val || typeof val !== "object") continue;
-      const rec = val as Record<string, unknown>;
-      const entry: AiTaskRoutingEntry = {};
-      if (typeof rec.providerId === "string" && rec.providerId.trim()) {
-        entry.providerId = rec.providerId.trim().slice(0, 120);
-      }
-      if (typeof rec.model === "string" && rec.model.trim()) {
-        entry.model = rec.model.trim().slice(0, 200);
-      }
-      if (rec.temperature !== null && rec.temperature !== undefined && rec.temperature !== "") {
-        const temp = Number(rec.temperature);
-        if (Number.isFinite(temp)) {
-          entry.temperature = Math.min(2, Math.max(0, Math.round(temp * 100) / 100));
-        }
-      }
-      if (rec.maxTokens !== null && rec.maxTokens !== undefined && rec.maxTokens !== "") {
-        const tokens = Number(rec.maxTokens);
-        if (Number.isFinite(tokens) && tokens >= 128) {
-          entry.maxTokens = Math.min(131072, Math.round(tokens));
-        }
-      }
-      if (Object.keys(entry).length > 0) {
+      const descriptor = aiTaskRegistry.get(key);
+      if (!descriptor) continue;
+      const entry = sanitizeTaskOverrideEntry(val, descriptor);
+      if (entry) {
         out[key as AiTaskId] = entry;
       }
     }
@@ -176,139 +345,64 @@ export function parseAiTaskRouting(raw: string | undefined): AiTaskRoutingMap {
   }
 }
 
-export function parseAiFallbackChain(raw: string | undefined): string[] {
-  if (!raw || !raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const item of parsed) {
-      if (typeof item !== "string") continue;
-      const trimmed = item.trim().slice(0, 120);
-      if (!trimmed || seen.has(trimmed)) continue;
-      seen.add(trimmed);
-      out.push(trimmed);
-      if (out.length >= 10) break;
-    }
-    return out;
-  } catch {
-    return [];
+export function mergedSettingJson(
+  key: "aiTaskRouting" | "promptTemplateOverrides",
+  globalRaw?: string,
+  courseRaw?: string,
+  documentRaw?: string
+): string {
+  ensureBuiltinAiTasksRegistered();
+  if (key === "promptTemplateOverrides") {
+    const parseLayer = (raw?: string): Record<string, string> => {
+      if (!raw || !raw.trim()) return {};
+      try {
+        const obj = JSON.parse(raw);
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+          if (aiTaskRegistry.get(k)?.promptTemplate && typeof v === "string" && v.trim()) {
+            out[k] = v.trim().slice(0, 6000);
+          }
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    };
+    return JSON.stringify({
+      ...parseLayer(globalRaw),
+      ...parseLayer(courseRaw),
+      ...parseLayer(documentRaw),
+    });
   }
-}
 
-export interface ExperimentalFlagDescriptor {
-  readonly id: string;
-  readonly labelVi: string;
-  readonly labelEn: string;
-  readonly descVi: string;
-  readonly descEn: string;
-  readonly defaultValue: boolean;
-}
-
-export const EXPERIMENTAL_FLAG_CATALOG: readonly ExperimentalFlagDescriptor[] = [
-  {
-    id: "hybridRerankBeta",
-    labelVi: "Hybrid Rerank nâng cao (Beta)",
-    labelEn: "Enhanced Hybrid Rerank (Beta)",
-    descVi: "Áp dụng xếp hạng chéo ưu tiên nguồn đa dạng khi tìm kiếm liên tài liệu.",
-    descEn: "Apply diversity-aware cross-ranking on cross-document queries.",
-    defaultValue: false,
-  },
-  {
-    id: "multiDocSynthesis",
-    labelVi: "Tổng hợp đa tài liệu nâng cao",
-    labelEn: "Advanced Multi-Doc Synthesis",
-    descVi: "Cho phép gộp ngữ cảnh lớn hơn khi phân tích nhiều tài liệu cùng lúc.",
-    descEn: "Allow expanded context budgeting across multiple sources.",
-    defaultValue: true,
-  },
-  {
-    id: "strictJsonRepair",
-    labelVi: "Sửa JSON tự động chặt chẽ",
-    labelEn: "Strict JSON Repair Pipeline",
-    descVi: "Tự động thử khôi phục JSON lỗi cú pháp trước khi fallback báo lỗi.",
-    descEn: "Attempt structured JSON syntax repair before failing requests.",
-    defaultValue: true,
-  },
-  {
-    id: "promptCaching",
-    labelVi: "Gợi ý Prompt Caching",
-    labelEn: "Prompt Caching Hints",
-    descVi: "Gửi gợi ý cache system prompt cho các provider hỗ trợ (Anthropic/Gemini).",
-    descEn: "Attach system prompt cache hints on supported providers.",
-    defaultValue: false,
-  },
-];
-
-export type ExperimentalFlagsMap = Record<string, boolean>;
-
-export function getDefaultExperimentalFlags(): ExperimentalFlagsMap {
-  const out: ExperimentalFlagsMap = {};
-  for (const flag of EXPERIMENTAL_FLAG_CATALOG) {
-    out[flag.id] = flag.defaultValue;
+  const g = parseAiTaskRouting(globalRaw);
+  const c = parseAiTaskRouting(courseRaw);
+  const d = parseAiTaskRouting(documentRaw);
+  const ids = new Set<string>([
+    ...Object.keys(g),
+    ...Object.keys(c),
+    ...Object.keys(d),
+  ]);
+  const out: AiTaskRoutingMap = {};
+  for (const id of ids) {
+    const { merged, hasAnyOverride } = mergeTaskOverrideLayers({
+      global: g[id],
+      course: c[id],
+      document: d[id],
+    });
+    if (hasAnyOverride) out[id] = merged;
   }
-  return out;
+  return JSON.stringify(out);
 }
 
-export function parseExperimentalFlags(raw: string | undefined): ExperimentalFlagsMap {
-  const defaults = getDefaultExperimentalFlags();
-  if (!raw || !raw.trim()) return defaults;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return defaults;
-    const out: ExperimentalFlagsMap = { ...defaults };
-    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof val === "boolean") out[key] = val;
-    }
-    return out;
-  } catch {
-    return defaults;
-  }
-}
-
-/** Rough per-1M-token USD pricing table for diagnostics estimation. */
-const MODEL_PRICING_PER_1M: ReadonlyArray<{
-  match: RegExp;
-  input: number;
-  output: number;
-}> = [
-  { match: /gpt-4o-mini|gpt-5-mini|gpt-4\.1-mini/i, input: 0.15, output: 0.6 },
-  { match: /gpt-4o|gpt-4\.1|gpt-5(?!-mini)/i, input: 2.5, output: 10.0 },
-  { match: /o1-mini|o3-mini|o4-mini/i, input: 1.1, output: 4.4 },
-  { match: /gemini-.*flash/i, input: 0.15, output: 0.6 },
-  { match: /gemini-.*pro/i, input: 1.25, output: 5.0 },
-  { match: /claude-.*haiku/i, input: 0.8, output: 4.0 },
-  { match: /claude-.*sonnet/i, input: 3.0, output: 15.0 },
-  { match: /claude-.*opus/i, input: 15.0, output: 75.0 },
-  { match: /deepseek/i, input: 0.27, output: 1.1 },
-];
-
-export function estimateRequestCostUsd(
-  model: string,
-  inputTokens: number,
-  outputTokens: number
-): number | null {
-  if (!model || (inputTokens <= 0 && outputTokens <= 0)) return 0;
-  const matched = MODEL_PRICING_PER_1M.find((p) => p.match.test(model));
-  if (!matched) return null;
-  const cost =
-    (Math.max(0, inputTokens) / 1_000_000) * matched.input +
-    (Math.max(0, outputTokens) / 1_000_000) * matched.output;
-  return Number(cost.toFixed(6));
-}
-
-export function redactSecretsInText(input: string, maxLength = 2000): string {
-  if (!input) return "";
-  const redacted = input
-    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "sk-***REDACTED***")
-    .replace(/\bAIza[A-Za-z0-9_-]{20,}\b/g, "AIza***REDACTED***")
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._-]{12,}/gi, "$1***REDACTED***")
-    .replace(
-      /((?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?)[^\s"',&]{8,}/gi,
-      "$1***REDACTED***"
-    );
-  return redacted.length > maxLength
-    ? `${redacted.slice(0, maxLength)}…`
-    : redacted;
-}
+export {
+  EXPERIMENTAL_FLAG_CATALOG,
+  estimateRequestCostUsd,
+  getDefaultExperimentalFlags,
+  parseAiFallbackChain,
+  parseExperimentalFlags,
+  redactSecretsInText,
+  type ExperimentalFlagDescriptor,
+  type ExperimentalFlagsMap,
+} from "./ai-routing-utils";

@@ -1,4 +1,5 @@
 import { generateText, type LanguageModel } from "ai";
+import { InvalidAiOutputError } from "./provider-error";
 import { combineSignals, stripReasoningAndOuterFence } from "./json-repair";
 
 function cleanMermaidLabelText(inner: string): string {
@@ -78,10 +79,12 @@ export async function repairMermaidWithAi(
   brokenCode: string,
   errorMessage: string,
   fallbackTitle: string,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  maxRetries?: number
 ): Promise<string> {
   const res = await generateText({
     model,
+    maxRetries: maxRetries ?? 0,
     temperature: 0.1,
     maxOutputTokens: 1200,
     abortSignal: combineSignals(abortSignal, 45_000),
@@ -99,5 +102,6 @@ BROKEN MERMAID:
 ${brokenCode.slice(0, 4000)}`,
   });
 
+  if (!res.text.trim()) throw new InvalidAiOutputError("Empty Mermaid response");
   return sanitizeMermaidDiagram(res.text, fallbackTitle);
 }

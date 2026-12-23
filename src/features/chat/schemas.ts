@@ -128,6 +128,7 @@ export const chatRequestSchema = z.object({
   documentId: z.string().min(1),
   sessionId: z.string().min(1),
   message: z.string().min(1).max(32000),
+  commandId: z.literal("summarize").optional(),
   scope: z.enum(["selection", "unit", "book"]).optional().default("book"),
   mode: z
     .enum(["general", "standard", "socratic", "intuitive", "exam"])

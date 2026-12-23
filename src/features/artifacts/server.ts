@@ -1,4 +1,7 @@
 export { buildStudioFormatHint } from "./prompts";
+export { studioLanguages, validateStudioSource, studioSourceError } from "./authoring";
+export { createMessageArtifactReader } from "./message-artifacts";
+export { buildVersionedStudioArtifacts, detectStudioArtifactsInMarkdown, studioFence } from "./parser";
 export {
   ARTIFACT_KINDS,
   createArtifactRevisionSchema,
@@ -29,3 +32,8 @@ export {
   parsePptxBufferToDeck,
   parseZipBufferToPreview,
 } from "./office-codec";
+
+export {makeLayer,toSvg,sceneSchema} from "./scene";
+export type {SlideDeckData,SpreadsheetWorkbookData} from "./structured-types";
+
+export {parseSlideDeckFromCode} from "./structured-types";

@@ -59,6 +59,7 @@ export interface CourseListItem {
 }
 
 export interface CourseDocumentItem {
+  groupName?:string;notes?:string;chunkCount?:number;embedded?:number;ocrStatus?:string;sourceUrl?:string|null;
   id: string;
   title: string;
   author: string;
@@ -86,6 +87,7 @@ export interface CourseWeakSpotItem {
 }
 
 export interface CourseDetail {
+  notebookConfig?:import("./schemas").NotebookConfig;
   id: string;
   title: string;
   description: string;

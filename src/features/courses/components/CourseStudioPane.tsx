@@ -3,7 +3,7 @@
 import React from "react";
 import {
   BookMarked, ClipboardCheck, FileSpreadsheet, FileText, Headphones, HelpCircle, Layers,
-  Loader2, Maximize2, Network, Plus, Sparkles, Target,
+  PanelsTopLeft,ChartNoAxesCombined,Milestone,MonitorPlay,NotebookText,Loader2, Maximize2, Network, Plus, Sparkles, Target,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { CourseDetail, CourseStudioItem, CourseStudioItemKind, CrossDocCitation } from "../schemas";
@@ -34,7 +34,7 @@ interface CourseStudioPaneProps {
   ) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
   onInspectCitation: (citation: CrossDocCitation) => void;
-  onGenerateStudioKind?: (kind: Exclude<CourseStudioItemKind, "note" | "audio">) => void;
+  onGenerateStudioKind?: (kind: Exclude<CourseStudioItemKind, "note" | "audio" | "knowledge_graph" | "study_plan">) => void;
   onOpenFlashcardsModal?: () => void;
   onOpenAudioModal?: () => void;
   renderCustomItemViewer?: (item: CourseStudioItem) => React.ReactNode;
@@ -189,46 +189,16 @@ export function CourseStudioPane({
     loading?: boolean;
     onClick: () => void;
   }> = [
-    {
-      id: "study_guide",
-      label: t("nbToolStudyGuide"),
-      icon: <BookMarked className="h-3.5 w-3.5" />,
-      disabled: !hasDocs || !onGenerateStudioKind || Boolean(generatingKind),
-      loading: generatingKind === "study_guide",
-      onClick: () => onGenerateStudioKind?.("study_guide"),
-    },
-    {
-      id: "briefing",
-      label: t("nbToolBriefing"),
-      icon: <FileText className="h-3.5 w-3.5" />,
-      disabled: !hasDocs || !onGenerateStudioKind || Boolean(generatingKind),
-      loading: generatingKind === "briefing",
-      onClick: () => onGenerateStudioKind?.("briefing"),
-    },
-    {
-      id: "faq",
-      label: t("nbToolFaq"),
-      icon: <HelpCircle className="h-3.5 w-3.5" />,
-      disabled: !hasDocs || !onGenerateStudioKind || Boolean(generatingKind),
-      loading: generatingKind === "faq",
-      onClick: () => onGenerateStudioKind?.("faq"),
-    },
-    {
-      id: "comparison",
-      label: t("nbToolComparison"),
-      icon: <FileSpreadsheet className="h-3.5 w-3.5" />,
-      disabled: !hasDocs || !onGenerateStudioKind || Boolean(generatingKind),
-      loading: generatingKind === "comparison",
-      onClick: () => onGenerateStudioKind?.("comparison"),
-    },
-    {
-      id: "mindmap",
-      label: t("nbToolMindmap"),
-      icon: <Network className="h-3.5 w-3.5" />,
-      disabled: !hasDocs || !onGenerateStudioKind || Boolean(generatingKind),
-      loading: generatingKind === "mindmap",
-      onClick: () => onGenerateStudioKind?.("mindmap"),
-    },
+    ...(["study_guide","briefing","faq","comparison","mindmap"] as const).map((id,i)=>({
+      id,label:[t("nbToolStudyGuide"),t("nbToolBriefing"),t("nbToolFaq"),t("nbToolComparison"),t("nbToolMindmap")][i],
+      icon:React.createElement([BookMarked,FileText,HelpCircle,FileSpreadsheet,Network][i],{size:14}),
+      disabled:!hasDocs||!onGenerateStudioKind||Boolean(generatingKind),
+      loading:generatingKind===id,onClick:()=>onGenerateStudioKind?.(id)
+    })),
+    ...(["slide_deck","data_table","infographic","timeline","interactive_report","slide_overview"] as const).map((id,i)=>({
+      id,label:t("nbRichKinds").split("|")[i],icon:React.createElement([PanelsTopLeft,FileSpreadsheet,ChartNoAxesCombined,Milestone,NotebookText,MonitorPlay][i],{size:15}),disabled:!hasDocs||Boolean(generatingKind),
+      loading:generatingKind===id,onClick:()=>onGenerateStudioKind?.(id)
+    })),
     {
       id: "audio",
       label: t("nbToolAudio"),
@@ -333,7 +303,9 @@ export function CourseStudioPane({
             {t("nbStudioToolsTitle")}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {generatorButtons.map((btn) => (
+            {generatorButtons.map((btn,i) => (
+              <React.Fragment key={btn.id}>
+              {[0,5,10,12].includes(i)&&<h4 className="col-span-2 pt-1 text-xs font-semibold text-[var(--text-secondary)]">{t("nbStudioGroups").split("|")[[0,5,10,12].indexOf(i)]}</h4>}
               <button
                 key={btn.id}
                 type="button"
@@ -353,7 +325,7 @@ export function CourseStudioPane({
                   )}
                 </span>
                 <span className="truncate">{btn.label}</span>
-              </button>
+              </button></React.Fragment>
             ))}
           </div>
         </div>

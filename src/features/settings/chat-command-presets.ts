@@ -27,10 +27,10 @@ export const BUILTIN_SLASH_COMMAND_META: readonly BuiltInSlashCommandMeta[] = [
   {
     id: "artifact",
     command: "/artifact",
-    labelVi: "Tạo Artifact tương tác (HTML/SVG)",
-    labelEn: "Build Interactive Artifact",
-    descVi: "Tạo ứng dụng nhỏ, dashboard hoặc minh họa HTML/SVG chạy trực tiếp ở khung phải",
-    descEn: "Generate a self-contained interactive HTML/SVG artifact in the right pane",
+    labelVi: "Tạo hoặc sửa Artifact",
+    labelEn: "Create or edit an artifact",
+    descVi: "Soạn tài liệu, slide, bảng tính, biểu đồ, thiết kế hoặc ứng dụng tương tác trong Studio",
+    descEn: "Build editable documents, slides, sheets, charts, designs or interactive apps in Studio",
   },
   {
     id: "diagram",

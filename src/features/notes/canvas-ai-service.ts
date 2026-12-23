@@ -1,3 +1,4 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
@@ -5,8 +6,6 @@ import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import {
@@ -133,11 +132,7 @@ export async function runCanvasAiAction(
   const profile = getLearnerProfile();
   const profilePrompt = buildLearnerProfilePrompt(profile, parsed.locale);
 
-  const fastProvider = getActiveFastProvider();
-  const provider =
-    parsed.action === "synthesize" || parsed.action === "generate_diagram"
-      ? getActiveChatProvider()
-      : fastProvider;
+  const {config:provider,repairConfig:fastProvider}=resolveAiTaskRuntime("canvasAi", { documentId: directDocIds.length===1?directDocIds[0]: undefined, locale: parsed.locale });
   if (!provider) {
     throw new ApiError(
       400,

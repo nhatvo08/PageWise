@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { getAiFailure } from "@/lib/ai/provider-error";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -13,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-export function formatErrorResponse(err: unknown): NextResponse {
+export function formatErrorResponse(err: unknown, locale: "vi" | "en" = "en"): NextResponse {
   if (err instanceof ApiError) {
     return NextResponse.json(
       err.code ? { error: err.message, code: err.code } : { error: err.message },
@@ -37,6 +38,11 @@ export function formatErrorResponse(err: unknown): NextResponse {
     );
   }
 
+  const ai = getAiFailure(err, locale);
+  if (ai) {
+    return NextResponse.json({ error: ai.message }, { status: ai.status });
+  }
+
   // Never leak filesystem paths, SQLite errors, or upstream provider details to
   // clients. Log the real error server-side and return a generic message.
   console.error("[PageWise API] Unhandled error:", err);
@@ -55,7 +61,10 @@ export function withApiHandler<TArgs extends unknown[]>(
       response.headers.set("Cache-Control", "private, no-store, no-transform");
       return response;
     } catch (err) {
-      return formatErrorResponse(err);
+      const language = args[0] instanceof Request ? args[0].headers.get("accept-language") : null;
+      const response = formatErrorResponse(err, /^vi\b/i.test(language ?? "") ? "vi" : "en");
+      response.headers.set("Cache-Control", "private, no-store, no-transform");
+      return response;
     }
   };
 }

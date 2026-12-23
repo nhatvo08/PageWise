@@ -1,9 +1,8 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { z } from "zod";
 import { createFlashcard } from "@/features/flashcards/server";
 import {
   createLanguageModelFromConfig,
-  getActiveChatProvider,
-  getActiveFastProvider,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import {
@@ -43,7 +42,8 @@ export async function previewCourseFlashcards(
     locale: "vi" | "en";
   }
 ): Promise<CourseFlashcardDraft[]> {
-  const providerCfg = getActiveChatProvider(opts.providerId);
+  const aiTask = resolveAiTaskRuntime("flashcards", { courseId, locale: opts.locale, explicitProviderId: opts.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -96,7 +96,7 @@ export async function previewCourseFlashcards(
     }
   }
 
-  const fastCfg = getActiveFastProvider(opts.providerId);
+  const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 

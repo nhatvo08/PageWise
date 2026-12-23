@@ -1,5 +1,6 @@
 import { streamText } from "ai";
 import { translations } from "@/lib/i18n/translations";
+import { getAiFailure } from "@/lib/ai/provider-error";
 import { DsmlTextStreamFilter } from "./dsml";
 import { getToolLabel } from "./stream-event-helpers";
 import { createId } from "@/lib/utils";
@@ -135,6 +136,7 @@ export async function consumeChatStream({
           textFilter.flush(emitFilteredText);
           streamSawToolSinceLastText = true;
           const id = String(part.toolCallId || createId("tc"));
+          if (toolPartsMap.has(id)) break;
           const toolName = String(part.toolName || "tool");
           const label = getToolLabel(toolName, args.locale);
           const toolArgs =
@@ -146,7 +148,10 @@ export async function consumeChatStream({
             id,
             toolName,
             label,
-            args: toolArgs,
+            args: toolName === "write_artifact" || toolName === "create_artifact_file"
+              ? Object.fromEntries(Object.entries(toolArgs ?? {}).filter(([key]) =>
+                  ["id", "title", "fileName", "format", "artifactId", "language"].includes(key)))
+              : toolArgs,
             status: "running",
             stepIndex: progress.currentStepIndex,
           };
@@ -161,7 +166,7 @@ export async function consumeChatStream({
             id,
             toolName,
             label,
-            args: toolArgs,
+            args: entry.args,
             stepIndex: progress.currentStepIndex,
           });
           break;
@@ -194,10 +199,11 @@ export async function consumeChatStream({
           break;
         }
         case "error": {
-          const errMsg =
-            part.error instanceof Error
+          progress.streamErrored = true;
+          const errMsg = getAiFailure(part.error, args.locale)?.message ??
+            (part.error instanceof Error
               ? part.error.message
-              : String(part.error || "Stream error");
+              : String(part.error || "Stream error"));
           emit({ type: "error", message: errMsg });
           break;
         }
@@ -212,7 +218,7 @@ export async function consumeChatStream({
     // Never emit `done` before onFinish has persisted the final assistant
     // message (and completed any DSML recovery continuation); the client
     // immediately re-reads the session on completion.
-    await Promise.race([
+    if (!progress.streamErrored) await Promise.race([
       finishPromise,
       new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 25_000);
@@ -295,7 +301,8 @@ export async function consumeChatStream({
     } else if ((err as Error)?.name !== "AbortError") {
       emit({
         type: "error",
-        message: err instanceof Error ? err.message : "Stream interrupted",
+        message: getAiFailure(err, args.locale)?.message ??
+          (err instanceof Error ? err.message : "Stream interrupted"),
       });
     }
   } finally {

@@ -1,8 +1,10 @@
+import { auxiliaryModel } from "../task-model";
 import {
   generateText,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
+  type ToolCallRepairFunction,
 } from "ai";
 import type { RecoveredToolCall } from "@/core";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
@@ -127,8 +129,33 @@ export function repairToolArgsObject(
   return repaired;
 }
 
+// Retry only lossless serialization mismatches. The SDK revalidates against
+// the original tool schema and executes through the same permission gate.
+export const repairStudioCall: ToolCallRepairFunction<ToolSet> = async ({ toolCall, tools }) => {
+  const name = toolCall.toolName;
+  if (!["write_artifact", "read_artifact", "create_artifact_file"].includes(name) || !tools[name]) return null;
+  try {
+    const args = JSON.parse(toolCall.input);
+    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+    if (args.content && typeof args.content === "object") args.content = JSON.stringify(args.content);
+    for (const key of ["edits", "slides", "sheets", "events", "chapters", "zipEntries"]) {
+      if (typeof args[key] === "string" && args[key].trim().startsWith("[")) args[key] = JSON.parse(args[key]);
+    }
+    for (const key of ["offset", "limit"]) {
+      if (typeof args[key] === "string" && /^\d{1,8}$/.test(args[key])) args[key] = Number(args[key]);
+    }
+    const input = JSON.stringify(args);
+    return input === toolCall.input ? null : { ...toolCall, input };
+  } catch {
+    return null;
+  }
+};
+
 const HIGH_PRIORITY_TOOL_PREFIXES = [
   "read_tool_output",
+  "read_artifact",
+  "write_artifact",
+  "create_artifact_file",
   "read_document_",
   "search_document_",
   "get_document_",
@@ -140,7 +167,6 @@ const HIGH_PRIORITY_TOOL_PREFIXES = [
   "list_workspace_files",
   "web_search",
   "fetch_web_url",
-  "create_artifact_file",
   "update_task_plan",
 ];
 
@@ -215,7 +241,8 @@ export async function runBoundedAutoContinue(args: {
 
   try {
     const res = await generateText({
-      model: args.model,
+      maxRetries: 0,
+      model: auxiliaryModel("chatSubagent",args.model),
       system: args.system,
       messages: [
         ...args.messages,

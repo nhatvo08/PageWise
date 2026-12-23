@@ -32,7 +32,15 @@ export const createCourseSchema = z.object({
   documentIds: z.array(z.string().min(1)).max(50).optional().default([]),
 });
 
+export const notebookConfigSchema=z.object({
+ persona:z.enum(["tutor","critic","exam","executive","custom"]).default("tutor"),
+ customInstructions:z.string().max(4000).default(""),
+ responseLength:z.enum(["short","balanced","deep"]).default("balanced"),
+ strictGrounding:z.boolean().default(true)
+});
+export type NotebookConfig=z.infer<typeof notebookConfigSchema>;
 export const updateCourseSchema = z.object({
+  notebookConfig:notebookConfigSchema.optional(),
   title: z.string().trim().min(1).max(160).optional(),
   description: z.string().max(1200).optional(),
   color: z
@@ -52,6 +60,8 @@ export const setCourseDocumentsSchema = z.object({
       z.object({
         documentId: z.string().min(1),
         role: courseDocRoleSchema.optional().default("core"),
+        groupName:z.string().trim().max(120).optional(),
+        notes:z.string().max(4000).optional(),
         sortOrder: z.number().int().min(0).optional(),
       })
     )
@@ -87,7 +97,8 @@ export const courseStudioKindSchema = z.enum([
   "faq",
   "comparison",
   "mindmap",
-  "audio",
+  "audio","knowledge_graph","study_plan",
+  "slide_deck","data_table","infographic","timeline","interactive_report","slide_overview",
 ]);
 export type CourseStudioItemKind = z.infer<typeof courseStudioKindSchema>;
 
@@ -168,6 +179,7 @@ export const createCourseStudioNoteSchema = z.object({
 });
 
 export const updateCourseStudioItemSchema = z.object({
+  artifactCode:z.string().max(3000000).optional(),
   title: z.string().trim().min(1).max(200).optional(),
   contentMarkdown: z.string().max(200_000).optional(),
   isPinned: z.boolean().optional(),
@@ -179,11 +191,13 @@ export const studioGeneratableKindSchema = z.enum([
   "faq",
   "comparison",
   "mindmap",
+  "slide_deck","data_table","infographic","timeline","interactive_report","slide_overview",
 ]);
 export type StudioGeneratableKind = z.infer<typeof studioGeneratableKindSchema>;
 
 export const generateStudioArtifactSchema = z.object({
   kind: studioGeneratableKindSchema,
+  count:z.number().int().min(1).max(30).optional(),
   documentIds: z.array(z.string().min(1)).max(50).optional(),
   customInstructions: z.string().max(1000).optional().default(""),
   providerId: z.string().optional(),
@@ -257,6 +271,7 @@ export interface AudioOverviewPayload {
 }
 
 export const courseExamRequestSchema = z.object({
+  unitRange:z.tuple([z.number().int().positive(),z.number().int().positive()]).optional(),
   count: z.number().int().min(3).max(15).optional().default(6),
   quizType: z.enum(["mcq", "open", "mixed"]).optional().default("mixed"),
   bloomLevel: z

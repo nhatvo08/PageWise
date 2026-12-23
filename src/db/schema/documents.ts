@@ -20,6 +20,7 @@ export const documents = sqliteTable("documents", {
   currentUnit: integer("current_unit").default(1).notNull(),
   readingProgress: real("reading_progress").default(0).notNull(),
   tocJson: text("toc_json").default("[]").notNull(),
+  mediaMetaJson: text("media_meta_json"),
   renderedJson: text("rendered_json"), // Pre-parsed structured content for md/txt/docx/html/pptx/epub
   tagsJson: text("tags_json").default("[]").notNull(),
   folder: text("folder").default("").notNull(),

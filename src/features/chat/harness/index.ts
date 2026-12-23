@@ -31,6 +31,7 @@ export {
 export {
   extractXmlAndFencedToolCalls,
   repairToolArgsObject,
+  repairStudioCall,
   shapeToolsForModel,
   runBoundedAutoContinue,
 } from "./model-recovery";

@@ -14,12 +14,10 @@ export interface ExtractedToolCalls {
 
 function decodeXmlEntities(value: string): string {
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
-      String.fromCodePoint(parseInt(hex, 16))
-    )
-    .replace(/&#(\d+);/g, (_, dec: string) =>
-      String.fromCodePoint(parseInt(dec, 10))
-    )
+    .replace(/&#(x[\da-f]+|\d+);/gi, (entity, code: string) => {
+      const n = /^x/i.test(code) ? parseInt(code.slice(1), 16) : Number(code);
+      return n <= 0x10ffff ? String.fromCodePoint(n) : entity;
+    })
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
@@ -84,25 +82,12 @@ export function extractDsmlToolCalls(text: string): ExtractedToolCalls {
 
   let cleanedText = text;
   if (hadMarkup) {
-    cleanedText = cleanedText
-      .replace(
-        /<｜DSML｜\s*(?:tool_)?calls\s*>[\s\S]*?<\/｜DSML｜\s*(?:tool_)?calls\s*>/g,
-        ""
-      )
-      .replace(
-        /<｜DSML｜\s*invoke\b[\s\S]*?<\/｜DSML｜\s*invoke\s*>/g,
-        ""
-      )
-      .replace(
-        /<｜DSML｜\s*parameter\b[\s\S]*?<\/｜DSML｜\s*parameter\s*>/g,
-        ""
-      )
-      .replace(/<\/?｜DSML｜[^>]*>/g, "")
-      .replace(/<｜DSML｜/g, "")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    const filter = new DsmlTextStreamFilter();
+    const parts: string[] = [];
+    filter.push(text, value => parts.push(value));
+    filter.flush(value => parts.push(value));
+    cleanedText = parts.join("").replace(/\n{3,}/g, "\n\n").trim();
   }
-
   return { calls, cleanedText, hadMarkup };
 }
 

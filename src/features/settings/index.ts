@@ -205,6 +205,7 @@ export { FsrsAdvancedSettingsSection } from "./components/FsrsAdvancedSettingsSe
 export { KnowledgeWorkspaceSettingsSection } from "./components/KnowledgeWorkspaceSettingsSection";
 export { GlobalAppearanceControls } from "./components/GlobalAppearanceControls";
 export { KeybindingsSection } from "./components/KeybindingsSection";
+export * from "./ai-tasks";
 export { ScopeOverridesSection } from "./components/ScopeOverridesSection";
 export { AiTaskRoutingSection } from "./components/AiTaskRoutingSection";
 export { PromptTemplatesSection } from "./components/PromptTemplatesSection";

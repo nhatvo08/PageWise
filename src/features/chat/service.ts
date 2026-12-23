@@ -1,10 +1,11 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import {
   applyModelSystemPrefix, buildGenerationCallParams, createLanguageModelFromConfig,
-  getActiveChatProvider, getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
+  getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
 } from "@/lib/ai/provider-factory";
 import { AI_PARAM_LIMITS } from "@/lib/ai/provider-options";
 import { wrapModelForChat } from "@/lib/ai/native-tools";
@@ -37,8 +38,13 @@ export async function streamChatReply(
   }
   const turn = await prepareTurn({ surface: "reader" }, parsed.message);
   parsed = { ...parsed, message: turn.message, providerId: turn.parsed?.providerId || parsed.providerId };
-  const provider = getActiveChatProvider(parsed.providerId);
-  const providerCfg = provider && turn.parsed?.model ? { ...provider, model: turn.parsed.model } : provider;
+  const summary = parsed.commandId === "summarize" || /^\/summarize\b/i.test(parsed.message.trim());
+  const coach = parsed.mode === "socratic" || parsed.studioContext?.activeTab === "coach";
+  const aiTask = resolveAiTaskRuntime(summary ? "summary" : coach ? "studyCoach" : "readerChat", {
+    documentId: parsed.documentId, locale: parsed.locale,
+    explicitProviderId: parsed.providerId, explicitModel: turn.parsed?.model,
+  });
+  const providerCfg=aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -105,6 +111,7 @@ export async function streamChatReply(
     allowAgenticDocTools, caps, workspaceFiles, runtimeOpts, combinedTools, priorityTools,
     extensions, systemPrompt, nativeToolsResult,
   } = await buildChatTools({
+    existingRows,
     sessionRow, parsed, doc, allUniqueCitations, providerCfg, lessonOnly, turn, parsedImage,
     learnerProfileBlock, masteryBlock, rollingSummaryBlock, tocBlock, contextBlock,
     selectionBlock, userNotesBlock, task,
@@ -128,7 +135,7 @@ export async function streamChatReply(
         : undefined,
     reasoningEffort: runtimeOpts.reasoningEffort,
     thinkingBudget: runtimeOpts.thinkingBudget,
-    includeThoughts: runtimeOpts.reasoningEffort !== "none",
+    includeThoughts: aiTask.includeThoughts??(runtimeOpts.reasoningEffort !== "none"),
   });
   const effectiveMaxTokens =
     runtimeOpts.maxTokens &&
@@ -292,7 +299,7 @@ export async function streamChatReply(
       callParams: callParams as Record<string, unknown>,
       maxOutputTokens: effectiveMaxTokens,
       tools: shapedToolsResult.tools,
-      maxSteps: 20,
+      maxSteps: Number(aiTask.taskParams.maxSteps),
       abortSignal: effectiveSignal,
       streamFormat: parsed.streamFormat ?? "text",
       assistantId,

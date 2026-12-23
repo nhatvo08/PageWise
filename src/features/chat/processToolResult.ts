@@ -29,6 +29,9 @@ export function processToolResult({
   sourcesByUrl, emittedSourceUrls, searchQueries, progress,
 }: ProcessToolResultArgs) {
   const id = String(part.toolCallId || createId("tc"));
+  if (part.preliminary) return;
+  const previous = toolPartsMap.get(id);
+  if (previous && previous.part.status !== "running") return;
   const toolName = String(part.toolName || "tool");
   let existing = toolPartsMap.get(id);
   const durationMs = existing

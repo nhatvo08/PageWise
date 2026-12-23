@@ -275,6 +275,7 @@ export async function compactConversationHistory(args: {
           ? `Cập nhật bản nén ngữ cảnh hội thoại có cấu trúc (<= 220 từ, giữ nguyên ngôn ngữ hội thoại) gồm 3 mục ngắn:\n1. Mục tiêu hiện tại\n2. Dữ kiện, quyết định & kết quả đã xác nhận\n3. Việc còn dở hoặc câu hỏi mở\n\nBẢN NÉN TRƯỚC ĐÓ:\n${compactedSummary || "(trống)"}\n\nCÁC LƯỢT MỚI CẦN GỘP:\n${transcript}`
           : `Update the structured conversation compaction memory (<= 220 words, same language) with 3 crisp sections:\n1. Active Goal\n2. Confirmed Facts, Decisions & Results\n3. Open Questions / Remaining Work\n\nPREVIOUS SUMMARY:\n${compactedSummary || "(none)"}\n\nNEW EXCHANGES TO FOLD IN:\n${transcript}`;
       const res = await generateText({
+        maxRetries: 0,
         model: args.fastModel,
         temperature: 0.2,
         maxOutputTokens: 380,

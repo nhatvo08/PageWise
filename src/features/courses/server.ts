@@ -113,3 +113,15 @@ export {
   synthesizeHybridTts,
   resolveCourseAudioFile,
 } from "./audio-service";
+export {discoveryInput,runDiscovery,discoverSources} from "./discovery-service";
+export {research, researchStream, researchSchema} from "./deep-research-service";
+
+export {askHostSchema,askHosts,narrateSlide} from "./audio-interactive-service";
+
+export {readStudyPlan,generateStudyPlan,updateStep} from "./study-plan-service";
+export {readGraph,generateGraph} from "./knowledge-graph-service";
+export {graphInput,planInput,planPatch} from "./mastery-models";
+
+export {mentionedIds,parseCourseCommand,followups} from "./course-commands";
+
+export {citationAnchor} from "./citation-anchor";

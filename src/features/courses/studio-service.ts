@@ -168,6 +168,11 @@ export function updateCourseStudioItem(
   const updates: Partial<typeof schema.courseStudioItems.$inferInsert> = {
     updatedAt: Date.now(),
   };
+  if(parsed.artifactCode!==undefined){
+    const item=getCourseStudioItem(courseId,itemId);
+    if(!["slide_deck","slide_overview","data_table","infographic","interactive_report"].includes(item.kind))throw new ApiError(400,"Invalid artifact");
+    updates.payloadJson=JSON.stringify({...item.payload,code:parsed.artifactCode});
+  }
   if (parsed.title !== undefined) updates.title = parsed.title.trim();
   if (parsed.contentMarkdown !== undefined) {
     updates.contentMarkdown = parsed.contentMarkdown;

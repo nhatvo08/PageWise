@@ -2,7 +2,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { LanguageModel, EmbeddingModel } from "ai";
+import type { LanguageModelV4, EmbeddingModelV4 } from "@ai-sdk/provider";
 import { eq, desc } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { decryptSecret } from "@/lib/crypto";
@@ -25,6 +25,7 @@ import {
   type AiProviderOptions,
 } from "./provider-options";
 import { createProviderRequestFetch } from "./provider-request-fetch";
+import { AiCredentialsError } from "./provider-error";
 import {
   createOpenAiResponsesCompatFetch,
   getCaseInsensitiveHeader,
@@ -67,6 +68,7 @@ export interface ResolvedProviderConfig {
   options: AiProviderOptions;
   models?: ProviderModelEntry[];
   decryptError?: boolean;
+  taskBinding?: import("./task-model-binding").TaskModelBinding;
 }
 
 export { normalizeProviderBaseUrl };
@@ -173,11 +175,18 @@ export function getEffectiveMaxTokens(
   return Math.min(requested, cfg.maxTokens);
 }
 
-export function createLanguageModelFromConfig(
-  cfg: ResolvedProviderConfig
-): LanguageModel {
+export function createLanguageModelFromConfig(cfg: ResolvedProviderConfig): import("ai").LanguageModel {
+  return createSdkLanguageModel(cfg);
+}
+
+export function createSdkLanguageModel(cfg: ResolvedProviderConfig): LanguageModelV4 {
+  const model = buildLanguageModel(cfg);
+  return cfg.taskBinding?.language(model) ?? model;
+}
+
+function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
   if (cfg.decryptError) {
-    throw new Error(
+    throw new AiCredentialsError(
       `API key for provider "${cfg.name}" could not be decrypted. Please re-enter it in Settings.`
     );
   }
@@ -263,6 +272,7 @@ export function createLanguageModelFromConfig(
       }
       const compat = createOpenAICompatible({
         name: getOpenAICompatibleProviderKey(cfg.providerKey || name),
+        supportsStructuredOutputs: supportsNativeStructuredOutput(providerType, cfg),
         baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
         headers: headersOption,
@@ -275,7 +285,12 @@ export function createLanguageModelFromConfig(
 
 export function createEmbeddingModelFromConfig(
   cfg: ResolvedProviderConfig
-): EmbeddingModel | null {
+): EmbeddingModelV4 | null {
+  const model = buildEmbeddingModel(cfg);
+  return model && cfg.taskBinding ? cfg.taskBinding.embedding(model) : model;
+}
+
+function buildEmbeddingModel(cfg: ResolvedProviderConfig): EmbeddingModelV4 | null {
   if (!cfg.embeddingModel || cfg.decryptError) return null;
   const { providerType, apiKey, embeddingModel, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
@@ -387,11 +402,11 @@ function findProviderRow(providerIdOrKey: string) {
 }
 
 export function getProviderById(
-  providerId: string
+  providerId: string, role: ProviderModelRole = "chat"
 ): ResolvedProviderConfig | null {
   if (!providerId) return null;
   const row = findProviderRow(providerId);
-  return row ? rowToConfig(row) : null;
+  return row ? rowToConfig(row, role) : null;
 }
 
 export function getActiveChatProvider(

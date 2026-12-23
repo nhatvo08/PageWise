@@ -10,7 +10,7 @@ import { AppearanceSection } from "./AppearanceSection";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import { GlobalAppearanceControls } from "./GlobalAppearanceControls";
 import { KeybindingsSection } from "./KeybindingsSection";
-import { PromptTemplatesSection } from "./PromptTemplatesSection";
+import {useSearchParams} from "next/navigation";
 import { ProviderList } from "./ProviderList";
 import { ScopeOverridesSection } from "./ScopeOverridesSection";
 import { SettingsJsonEditorSection } from "./SettingsJsonEditorSection";
@@ -22,6 +22,7 @@ import { ChatSettingsPanels } from "./ChatSettingsPanels";
 import { StudySettingsPanels } from "./StudySettingsPanels";
 
 export function SettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorkspace> }) {
+  const legacyPrompt=useSearchParams().get("tab")==="prompt-templates"||ws.activeTab==="prompt-templates";
   const { t, locale } = useApp();
   return (
     <>
@@ -123,25 +124,15 @@ export function SettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorksp
         <ScopeOverridesSection locale={locale} />
       )}
 
-      {ws.activeTab === "ai-routing" && (
-        <AiTaskRoutingSection
+      {(ws.activeTab === "ai-routing"||legacyPrompt) && (
+        <AiTaskRoutingSection key={String(legacyPrompt)} focusPrompt={legacyPrompt}
+          onAddProvider={ws.openCreateDrawer}
           locale={locale}
           providers={ws.providers}
           appSettings={ws.appSettings}
           saveStatus={ws.saveStatus.chatDefaults}
           onUpdate={(patch, options) =>
             ws.updateAppField("chatDefaults", patch, options)
-          }
-        />
-      )}
-
-      {ws.activeTab === "prompt-templates" && (
-        <PromptTemplatesSection
-          locale={locale}
-          appSettings={ws.appSettings}
-          saveStatus={ws.saveStatus.profile}
-          onUpdate={(patch, options) =>
-            ws.updateAppField("profile", patch, options)
           }
         />
       )}

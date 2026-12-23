@@ -2,6 +2,8 @@
 
 import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
 
+import {CourseStudyPlanPanel} from "./CourseStudyPlanPanel";
+import {CourseKnowledgeGraphPanel} from "./CourseKnowledgeGraphPanel";
 import React from "react";
 import Link from "next/link";
 import {
@@ -18,21 +20,32 @@ import type { CourseDetail, CourseWeakSpotItem } from "../schemas";
 
 interface CourseMasteryPanelProps {
   course: CourseDetail;
+  inspect?:React.ComponentProps<typeof CourseKnowledgeGraphPanel>["open"];
+  ask?:React.ComponentProps<typeof CourseKnowledgeGraphPanel>["ask"];
+  exam?:React.ComponentProps<typeof CourseStudyPlanPanel>["exam"];
   onAskWeakSpot?: (weakSpot: CourseWeakSpotItem) => void;
   onDrillWeakSpotExam?: (weakSpot: CourseWeakSpotItem) => void;
 }
 
 export function CourseMasteryPanel({
-  course,
+  course,inspect,ask,exam,
   onAskWeakSpot,
   onDrillWeakSpotExam,
 }: CourseMasteryPanelProps) {
   const { locale, t } = useApp();
   const { mastery } = course;
+  const [tab,select]=React.useState(0);
+  function open(id:string,n:number){
+    const d=course.documents.find(doc=>doc.id===id);
+    if(d)inspect?.({documentId:id,documentTitle:d.title,unitIndex:n,unitLabel:"#"+n,heading:"",snippet:""});
+  }
+  const tabs=inspect&&<nav className="mb-3 flex flex-wrap gap-2">{[t("nbRadar2"),t("nbPlan2"),t("nbGraph2")].map((label,i)=><button key={i} className={"rounded-lg px-3 py-2 text-sm "+(i===tab?"bg-[var(--accent)] text-white":"bg-[var(--bg-secondary)]")} onClick={()=>select(i)}>{label}</button>)}</nav>;
+  if(tab===1&&exam)return <>{tabs}<CourseStudyPlanPanel {...{course,open,exam}}/></>;
+  if(tab===2&&inspect&&ask)return <>{tabs}<CourseKnowledgeGraphPanel course={course} open={inspect} ask={ask}/></>;
 
   return (
     <div className="space-y-4">
-      {/* KPI Grid */}
+      {tabs}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div
           className="rounded-2xl border p-4 space-y-1"
@@ -204,7 +217,7 @@ export function CourseMasteryPanel({
                     </button>
                   )}
                   <Link
-                    href={`/reader/${ws.documentId}?unit=${ws.unitIndex}&tab=coach`}
+                    onClick={e=>{if(inspect){e.preventDefault();open(ws.documentId,ws.unitIndex)}}} href={`/reader/${ws.documentId}?unit=${ws.unitIndex}&tab=coach`}
                     className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold shrink-0"
                     style={{
                       backgroundColor: "var(--accent-soft)",
@@ -248,7 +261,7 @@ export function CourseMasteryPanel({
               }}
             >
               <Link
-                href={`/reader/${doc.id}`}
+                onClick={e=>{if(inspect){e.preventDefault();open(doc.id,doc.currentUnit)}}} href={`/reader/${doc.id}`}
                 className="font-semibold hover:underline truncate flex-1 min-w-[160px]"
                 style={{ color: "var(--accent)" }}
               >

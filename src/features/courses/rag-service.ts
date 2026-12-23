@@ -1,11 +1,14 @@
+import { resolveAiTaskRuntime } from "@/features/settings/server";
+import {citationAnchor} from "./citation-anchor";
+import {notebookInstructions,followups} from "./course-commands";
 import { parseRagSettings, resolveSetting } from "@/features/settings/server";
 import { streamText, type ModelMessage } from "ai";
-import { eq, inArray, ne } from "drizzle-orm";
-import { getDb, getSqlite, schema } from "@/db";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
   applyModelSystemPrefix, buildGenerationCallParams, createLanguageModelFromConfig,
-  getActiveChatProvider, getEffectiveMaxTokens, getEffectiveTimeoutMs,
+  getEffectiveMaxTokens, getEffectiveTimeoutMs,
 } from "@/lib/ai/provider-factory";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import {
@@ -16,7 +19,7 @@ import { ApiError } from "@/shared/api/route-handler";
 import { buildCourseChatSystemPrompt } from "./prompts";
 import { saveCourseChatMessage } from "./chat-session-service";
 import {
-  type CourseChatRequestInput, type CrossDocCitation, type RelatedConceptHit,
+  type CourseChatRequestInput, type CrossDocCitation,
 } from "./schemas";
 import { getCourseDetail } from "./service";
 export { generateCourseExam } from "./exam-generation";
@@ -47,7 +50,8 @@ export async function streamCourseChatReply(
   parsed: CourseChatRequestInput,
   abortSignal?: AbortSignal
 ): Promise<Response> {
-  const providerCfg = getActiveChatProvider(parsed.providerId);
+  const aiTask = resolveAiTaskRuntime("courseChat", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
       400,
@@ -91,7 +95,7 @@ export async function streamCourseChatReply(
       history: parsed.history,
       documentTitle: course.title,
       locale: parsed.locale,
-      providerId: parsed.providerId,
+      courseId,
     });
   }
 
@@ -99,7 +103,7 @@ export async function streamCourseChatReply(
     enableRerank: rag.enableRerank,
     tuning: rag,
     maxPerDocument: rag.maxPerDocument,
-    providerId: parsed.providerId,
+    courseId,
   });
 
   // Deduplicate citations by (documentId, unitIndex) and assign 1-based inline numbers [1], [2], ...
@@ -107,7 +111,8 @@ export async function streamCourseChatReply(
   const numberedExcerpts: string[] = [];
   for (const chunk of retrieved) {
     const docId = chunk.documentId || targetDocIds[0];
-    const key = `${docId}:${chunk.unitIndex}`;
+    const point=citationAnchor(chunk.content,searchQuery);
+    const key = `${docId}:${chunk.unitIndex}:${point}`;
     let citation = citationMap.get(key);
     if (!citation) {
       citation = {
@@ -118,7 +123,7 @@ export async function streamCourseChatReply(
         unitLabel: chunk.unitLabel,
         heading: chunk.heading || "",
         snippet:
-          chunk.anchorSnippet ||
+          point||chunk.anchorSnippet ||
           extractBestMatchingSnippet(chunk.content, searchQuery, 140),
       };
       citationMap.set(key, citation);
@@ -145,7 +150,7 @@ export async function streamCourseChatReply(
     .map((d) => `- "${d.title}" (${d.role}, ${d.totalUnits} units)`)
     .join("\n");
 
-  const systemPrompt = buildCourseChatSystemPrompt({
+  const basePrompt = buildCourseChatSystemPrompt({
     courseTitle: course.title,
     locale: parsed.locale,
     mode: parsed.mode,
@@ -154,6 +159,7 @@ export async function streamCourseChatReply(
     numberedContextBlock,
   });
 
+  const systemPrompt=(course.notebookConfig?.strictGrounding===false?basePrompt.replace("Ground every factual claim strictly in the numbered excerpts above.","Distinguish background knowledge from cited evidence."):basePrompt)+"\n"+notebookInstructions(course.notebookConfig);
   let savedUserMessageId: string | null = null;
   if (parsed.sessionId) {
     savedUserMessageId = saveCourseChatMessage({
@@ -184,6 +190,7 @@ export async function streamCourseChatReply(
         sessionId: parsed.sessionId,
         role: "assistant",
         content: text,
+        followups:followups(text,citations,parsed.locale),
         citations,
       });
     } catch {
@@ -197,6 +204,7 @@ export async function streamCourseChatReply(
     ? combineAbortSignals(abortSignal, getEffectiveTimeoutMs(providerCfg, 90_000))
     : abortSignal;
   const result = streamText({
+    maxRetries: 0,
     model,
     system: applyModelSystemPrefix(systemPrompt, providerCfg),
     messages,
@@ -244,113 +252,4 @@ export async function streamCourseChatReply(
   return response;
 }
 
-/**
- * Discovers related passages, notes, and flashcards in OTHER documents across the user's library,
- * prioritizing sibling documents that belong to the same Course(s).
- */
-export async function findRelatedConceptsAcrossDocs(opts: {
-  documentId: string;
-  query: string;
-  limit?: number;
-}): Promise<RelatedConceptHit[]> {
-  const { documentId, query, limit = 6 } = opts;
-  if (!query.trim()) return [];
-
-  const db = getDb();
-  const sqlite = getSqlite();
-
-  // 1. Identify peer documents in the same course(s)
-  const myCourses = db
-    .select({ courseId: schema.courseDocuments.courseId })
-    .from(schema.courseDocuments)
-    .where(eq(schema.courseDocuments.documentId, documentId))
-    .all()
-    .map((r) => r.courseId);
-
-  const sameCourseDocSet = new Set<string>();
-  if (myCourses.length > 0) {
-    const peerRows = db
-      .select({ documentId: schema.courseDocuments.documentId })
-      .from(schema.courseDocuments)
-      .where(inArray(schema.courseDocuments.courseId, myCourses))
-      .all();
-    for (const r of peerRows) {
-      if (r.documentId !== documentId) sameCourseDocSet.add(r.documentId);
-    }
-  }
-
-  // 2. Gather all other documents in library
-  const otherDocs = db
-    .select({ id: schema.documents.id, title: schema.documents.title })
-    .from(schema.documents)
-    .where(ne(schema.documents.id, documentId))
-    .all();
-  if (otherDocs.length === 0) return [];
-
-  const titleMap = new Map(otherDocs.map((d) => [d.id, d.title]));
-  const otherIds = otherDocs.map((d) => d.id);
-
-  const chunks = await hybridRetrieveAcrossDocs(otherIds, query, limit * 2, {
-    enableRerank: false,
-    maxPerDocument: 2,
-  });
-  if (chunks.length === 0) return [];
-
-  // Boost peer documents from the same course slightly
-  const scored = chunks
-    .map((c) => {
-      const docId = c.documentId || "";
-      const inSameCourse = sameCourseDocSet.has(docId);
-      const boosted = c.score + (inSameCourse ? 0.15 : 0);
-      return { chunk: c, docId, inSameCourse, boosted };
-    })
-    .filter((x) => x.docId && titleMap.has(x.docId))
-    .sort((a, b) => b.boosted - a.boosted)
-    .slice(0, limit);
-
-  const hitDocIds = Array.from(new Set(scored.map((s) => s.docId)));
-  const noteCountMap = new Map<string, number>();
-  const cardCountMap = new Map<string, number>();
-
-  if (hitDocIds.length > 0) {
-    const ph = hitDocIds.map(() => "?").join(", ");
-    const nRows = sqlite
-      .prepare(
-        `SELECT document_id AS docId, COALESCE(unit_index, 0) AS unitIdx, COUNT(*) AS cnt
-         FROM notes
-         WHERE document_id IN (${ph})
-         GROUP BY document_id, COALESCE(unit_index, 0)`
-      )
-      .all(...hitDocIds) as Array<{ docId: string; unitIdx: number; cnt: number }>;
-    for (const r of nRows) {
-      noteCountMap.set(`${r.docId}:${r.unitIdx}`, r.cnt);
-    }
-
-    const cRows = sqlite
-      .prepare(
-        `SELECT document_id AS docId, unit_index AS unitIdx, COUNT(*) AS cnt
-         FROM flashcards
-         WHERE document_id IN (${ph})
-         GROUP BY document_id, unit_index`
-      )
-      .all(...hitDocIds) as Array<{ docId: string; unitIdx: number; cnt: number }>;
-    for (const r of cRows) {
-      cardCountMap.set(`${r.docId}:${r.unitIdx}`, r.cnt);
-    }
-  }
-
-  return scored.map(({ chunk, docId, inSameCourse }) => ({
-    documentId: docId,
-    documentTitle: titleMap.get(docId) || "Document",
-    inSameCourse,
-    unitIndex: chunk.unitIndex,
-    unitLabel: chunk.unitLabel,
-    heading: chunk.heading,
-    snippet:
-      chunk.anchorSnippet ||
-      extractBestMatchingSnippet(chunk.content, query, 140),
-    score: Number(chunk.score.toFixed(4)),
-    notesCount: noteCountMap.get(`${docId}:${chunk.unitIndex}`) || 0,
-    flashcardsCount: cardCountMap.get(`${docId}:${chunk.unitIndex}`) || 0,
-  }));
-}
+export {findRelatedConceptsAcrossDocs} from "./related-concepts";

@@ -10,6 +10,7 @@ import { buildDocumentReadTools } from "./document-tools";
 import { extractDsmlToolCalls } from "./dsml";
 import { extractXmlAndFencedToolCalls } from "./harness";
 import { buildNoteTools } from "./note-tools";
+import { buildArtifactTools, type ArtifactToolContext } from "./artifact-tools";
 import { buildStudyAgentTools } from "./study-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 
@@ -22,6 +23,14 @@ let registered = false;
 export function ensureChatPluginsRegistered(): void {
   if (registered) return;
   registered = true;
+  if (!aiToolRegistry.has("chat.artifacts")) {
+    aiToolRegistry.register({
+      id: "chat.artifacts", scopes: ["reader", "standalone"], order: 35,
+      description: "Read, edit, validate and export Studio artifacts.",
+      isEnabled: ctx => Array.isArray(ctx.existingRows) && typeof ctx.sessionId === "string",
+      build: ctx => buildArtifactTools(ctx as unknown as ArtifactToolContext),
+    });
+  }
   if (!aiToolRegistry.has("chat-extensions.meta-tools")) {
     aiToolRegistry.register({
       id: "chat-extensions.meta-tools", scopes: ["reader", "standalone"], order: 45,

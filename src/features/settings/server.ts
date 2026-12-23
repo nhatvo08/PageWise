@@ -1,5 +1,6 @@
 export * from "./schemas";
 export { saveAppSettings } from "./app-service";
+export { parseAppSettingsRecord } from "./types";
 export { parseFsrsAdvancedSettings, parseRagSettings, parseKnowledgeWorkspaceSettings } from "./domain-settings-types";
 export * from "./hub-schemas";
 export {
@@ -54,6 +55,22 @@ export {
   type TaskProviderResolution,
 } from "./routing-service";
 export {
+  createAiTaskStreamTelemetry,
+  resolveAiTaskRuntime,
+  runAiTaskWithFallback,
+  type AiTaskAttempt,
+  type AiTaskContext,
+  type AiTaskRuntimeContext,
+  type ResolvedAiTaskPrompt,
+  type ResolvedAiTaskRuntime,
+} from "./ai-task-runtime";
+export {
+  inspectAiTask,
+  taskRequestSchema,
+  taskTestSchema,
+  testAiTaskConfig,
+} from "./ai-task-inspector";
+export {
   clearAllAiRequestLogs,
   getDiagnosticsSummary,
   listAiRequestLogs,
@@ -64,3 +81,6 @@ export {
   type DiagnosticsSummaryDTO,
   type RecordAiRequestLogInput,
 } from "./diagnostics-service";
+export * from "./ai-task-runtime";
+export * from "./ai-task-execution";
+export * from "./ai-task-inspector";

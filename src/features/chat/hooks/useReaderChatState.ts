@@ -200,10 +200,8 @@ export function useReaderChatState(args: UseChatSessionArgs) {
           ) {
             return prev;
           }
-          const def =
-            data.providers.find((p: ChatProviderOption) => p.isDefaultChat) ||
-            data.providers[0];
-          return def?.id || "";
+          // Empty means use the current task's provider, including document overrides.
+          return "";
         });
       })
       .catch(() => {});
