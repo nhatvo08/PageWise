@@ -51,7 +51,6 @@ export const viExtensions = {
   bundle: "Đóng gói các mục đã chọn",
   download: "Tải JSON",
   upload: "Nhập tệp .pagewise.json",
-  invalidFile: "Không thể nhập tệp. Hãy chọn tệp plugin .pagewise.json hợp lệ (phiên bản 2).",
   syncIn: "Đồng bộ từ thư mục",
   syncOut: "Xuất ra thư mục",
   confirmSync: "Ghi đè tệp trùng tên trong thư mục đã chọn?",

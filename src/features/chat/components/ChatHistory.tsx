@@ -23,7 +23,7 @@ interface Props {
 
 function readMarks(key: string) {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const ids: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
     if (Array.isArray(ids)) return new Set(ids.filter((id): id is string => typeof id === "string"));
   } catch { /* Storage may be unavailable. Keep navigation usable. */ }
   return new Set<string>();
@@ -37,14 +37,16 @@ function SessionHistory({
   sessionId, messages, locale, scrollRef, stickToBottomRef, onScroll, contentClassName, children,
 }: Props) {
   const storageKey = `pw_chat_marks_v1:${sessionId}`;
-  const [ids, setIds] = useState(() => readMarks(storageKey));
+  const [ids, setIds] = useState(() => new Set<string>());
   useEffect(() => {
+    if (!sessionId) return;
+    setIds(readMarks(storageKey));
     function sync(event: StorageEvent) {
       if (event.key === storageKey || event.key === null) setIds(readMarks(storageKey));
     }
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [storageKey]);
+  }, [sessionId, storageKey]);
 
   const marks = useMemo(() => ({
     ids,
@@ -53,8 +55,8 @@ function SessionHistory({
       if (!next.delete(id)) next.add(id);
       setIds(next);
       try {
-        if (next.size) localStorage.setItem(storageKey, JSON.stringify([...next]));
-        else localStorage.removeItem(storageKey);
+        if (next.size) window.localStorage.setItem(storageKey, JSON.stringify([...next]));
+        else window.localStorage.removeItem(storageKey);
       } catch { /* Keep marks in memory when storage is disabled. */ }
     },
   }), [ids, storageKey]);

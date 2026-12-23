@@ -57,7 +57,7 @@ export function ExtensionStudio({ locale, children }: { locale: Locale; children
       const spec = pluginManifestV2.parse(JSON.parse(await file.text()));
       const existing = data.plugins.find(p => p.id === spec.id);
       setDraft({ id: existing?.id, spec });
-    } catch { setError(t.invalidFile); }
+    } catch (err) { setError(t.invalid + " · " + String(err).slice(0,220)); }
   };
   const toggle = (entry: Entry) => {
     if (!entry.enabled && (entry.tier !== "safe" || tab === "plugins" || tab === "hooks")) {

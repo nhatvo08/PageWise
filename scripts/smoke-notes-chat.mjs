@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { smokeChatHistory } from "./smoke-chat-history.mjs";
-import { smokeChatLayout } from "./smoke-chat-layout.mjs";
 
 async function checkChatDialogs(page) {
   const open = page.getByRole("button", { name: /Tùy chỉnh Chat AI|AI Chat Preferences/ }).first();
@@ -156,7 +155,6 @@ export async function smokeNotesChat(origin, headers) {
     await page.goto(origin + "/chat?new=1");
     // Wait for provider loading to switch from the initial composer to the new-chat view.
     await page.locator("header").getByText("gpt-4o-mini", { exact: true }).first().waitFor();
-    await smokeChatLayout(page);
     const composer = page.locator("textarea:visible").last();
     const question = "Thử gửi lại khi mất kết nối";
     await composer.fill(question);

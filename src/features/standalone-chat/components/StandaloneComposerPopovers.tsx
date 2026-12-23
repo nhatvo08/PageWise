@@ -11,7 +11,6 @@ import {
 import type { ChatAttachmentItem } from "@/features/chat";
 import type { Locale } from "@/lib/i18n/translations";
 import type { WorkspaceRefItem } from "../types";
-import { ComposerPopover } from "./ComposerPopover";
 
 export interface SlashCommandEntry {
   id: string;
@@ -33,7 +32,13 @@ export function StandaloneSlashPopover({
 }) {
   if (matches.length === 0) return null;
   return (
-    <ComposerPopover className="w-full p-1.5 space-y-0.5" maxHeight={240}>
+    <div
+      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-60 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
       {matches.map((cmd) => (
         <button
           key={cmd.id}
@@ -60,7 +65,7 @@ export function StandaloneSlashPopover({
           </div>
         </button>
       ))}
-    </ComposerPopover>
+    </div>
   );
 }
 
@@ -79,7 +84,13 @@ export function StandaloneMentionPopover({
 }) {
   if (!open) return null;
   return (
-    <ComposerPopover className="w-full p-1.5 space-y-1" maxHeight={256}>
+    <div
+      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-64 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-1"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
       <div
         className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold"
         style={{ color: "var(--text-muted)" }}
@@ -92,7 +103,6 @@ export function StandaloneMentionPopover({
         <button
           type="button"
           onClick={onClose}
-          aria-label={locale === "vi" ? "Đóng danh sách" : "Close suggestions"}
           className="cursor-pointer rounded-lg p-0.5 hover:bg-[var(--bg-secondary)]"
         >
           <X className="h-3.5 w-3.5" />
@@ -143,7 +153,7 @@ export function StandaloneMentionPopover({
           </button>
         ))
       )}
-    </ComposerPopover>
+    </div>
   );
 }
 

@@ -5,7 +5,7 @@ import { Bookmark } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import type { ChatMessageItem } from "../schemas";
 
-const VISIBLE_PROMPTS = 7;
+const VISIBLE_PROMPTS = 9;
 
 interface Props {
   prompts: ChatMessageItem[];
@@ -25,6 +25,16 @@ export const PromptRail = memo(function PromptRail({
   const [active, setActive] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const bottomTarget = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    // Touch screens have no hover exit, and tapping outside needn't move focus.
+    function dismiss(event: PointerEvent) {
+      if (!rail.current?.parentElement?.contains(event.target as Node)) setExpanded(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [expanded]);
 
   useEffect(() => {
     const view = scrollRef.current;
@@ -72,7 +82,7 @@ export const PromptRail = memo(function PromptRail({
       }
     };
     revealActive();
-    // Opening the prompt list changes only its width. Preserve the user's scroll position.
+    // Keep the same row under the pointer when the panel opens.
     let height = strip.clientHeight;
     const resize = new ResizeObserver(() => {
       if (strip.clientHeight === height) return;
@@ -102,28 +112,38 @@ export const PromptRail = memo(function PromptRail({
   }
 
   return (
-    <nav aria-label={t.chatPromptNavigation} className="pointer-events-none absolute inset-0 z-10 flex items-center">
-      <div ref={rail}
-        className={`pointer-events-auto relative ml-1 snap-y snap-mandatory overflow-x-hidden overflow-y-auto overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [--prompt-step:1.75rem] pointer-coarse:[--prompt-step:2rem] motion-safe:transition-shadow ${
+    <nav
+      aria-label={t.chatPromptNavigation}
+      className={`absolute left-1 top-1/2 z-10 flex max-h-[calc(100%-1rem)] -translate-y-1/2 flex-col rounded-2xl py-4 [--prompt-step:2.125rem] pointer-coarse:[--prompt-step:2.75rem] motion-safe:transition-[background-color,box-shadow] ${
+        expanded
+          ? "w-[min(17rem,calc(100%-1rem))] bg-bg-elevated pr-1 shadow-xl ring-1 ring-border-subtle"
+          : "w-7"
+      }`}
+      onPointerEnter={event => {
+        if (event.pointerType !== "touch") setExpanded(true);
+      }}
+      onPointerLeave={event => {
+        if (event.pointerType !== "touch" && !event.currentTarget.querySelector(":focus-visible")) {
+          setExpanded(false);
+        }
+      }}
+      onFocus={event => {
+        if (event.target.matches(":focus-visible")) setExpanded(true);
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) {
+          setExpanded(false);
+        }
+      }}
+    >
+      <div
+        ref={rail}
+        className={`relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain ${
           expanded
-            ? "w-[min(17rem,calc(100%-1rem))] rounded-xl bg-[var(--bg-elevated)] shadow-lg ring-1 ring-[var(--border-subtle)]"
-            : "w-6 pointer-coarse:w-7"
+            ? "[scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]"
+            : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         }`}
-        style={{
-          maxHeight: `min(100% - 1rem, ${VISIBLE_PROMPTS} * var(--prompt-step))`,
-        }}
-        onPointerEnter={event => {
-          if (event.pointerType !== "touch") setExpanded(true);
-        }}
-        onPointerLeave={() => setExpanded(false)}
-        onFocus={event => {
-          if (event.target.matches(":focus-visible")) setExpanded(true);
-        }}
-        onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(":hover")) {
-            setExpanded(false);
-          }
-        }}
+        style={{ maxHeight: `calc(${VISIBLE_PROMPTS} * var(--prompt-step))` }}
         onKeyDown={event => {
           if (event.key === "Escape") {
             event.stopPropagation();
@@ -147,26 +167,34 @@ export const PromptRail = memo(function PromptRail({
           return (
             <button key={id} type="button" data-prompt-id={id} aria-current={selected ? "location" : undefined}
               aria-label={saved ? `${t.chatPromptMarked} · ${label}` : label}
-              title={expanded && text.length > 32 ? text : undefined}
+              title={expanded ? text : undefined}
               tabIndex={selected ? 0 : -1}
-              className={`group flex h-[var(--prompt-step)] w-full snap-start cursor-pointer items-center rounded-lg text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] ${
+              className={`group flex h-[var(--prompt-step)] w-full cursor-pointer items-center rounded-lg text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
                 expanded && selected
-                  ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  ? "bg-accent-soft font-medium text-accent"
+                  : "text-text-secondary hover:bg-bg-hover hover:text-text-primary"
               }`}
-              onClick={() => jump(index)}>
-              <span className={`flex shrink-0 justify-center ${expanded ? "w-8" : "w-full"}`}>
+              onClick={event => {
+                // A tap on a collapsed tick previews the list before navigating.
+                if (!expanded && event.detail > 0) {
+                  setExpanded(true);
+                  return;
+                }
+                jump(index);
+                if (event.detail > 0) setExpanded(false);
+              }}>
+              <span className="flex w-7 shrink-0 justify-center">
                 {saved ? (
-                  <Bookmark className="size-3 text-[var(--accent)]" fill={selected ? "currentColor" : "none"} />
+                  <Bookmark className="size-3 text-accent" fill={selected ? "currentColor" : "none"} />
                 ) : (
-                  <span className={`rounded-full motion-safe:transition-[width,background-color] group-hover:bg-[var(--accent)] ${
-                    selected ? "h-0.5 w-3.5 bg-[var(--accent)]" : "h-px w-2 bg-[var(--text-muted)] group-hover:w-3"
+                  <span className={`h-0.5 rounded-full motion-safe:transition-[width,background-color] group-hover:bg-accent ${
+                    selected ? "w-3.5 bg-accent" : "w-2 bg-text-muted/60 group-hover:w-3"
                   }`} />
                 )}
               </span>
               {expanded && (
-                <span className="truncate pr-3 tabular-nums motion-safe:transition-[opacity,translate] motion-safe:duration-150 starting:-translate-x-1 starting:opacity-0">
-                  {label}
+                <span className="truncate pl-1 pr-3 motion-safe:transition-[opacity,translate] motion-safe:duration-150 starting:-translate-x-1 starting:opacity-0">
+                  {text}
                 </span>
               )}
             </button>

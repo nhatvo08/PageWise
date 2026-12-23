@@ -17,7 +17,7 @@ export async function smokeChatHistory(page, origin, sessionId) {
     },
   ]).flat();
   const detail = "**/api/chat/sessions?sessionId=" + sessionId;
-  let turns = 7;
+  let turns = 9;
   await page.route(detail, async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), messages: messages.slice(0, turns * 2) } });
@@ -28,21 +28,26 @@ export async function smokeChatHistory(page, origin, sessionId) {
   const ticks = nav.getByRole("button");
   const row = page.locator('[data-chat-prompt="u12"]');
   const strip = nav.locator(":scope > div").first();
-  await ticks.nth(6).waitFor();
+  await ticks.nth(8).waitFor();
   const height = await strip.evaluate(el => el.clientHeight);
   assert.equal(height, await strip.evaluate(el => el.scrollHeight));
-  turns = 8;
+  turns = 10;
   await page.reload();
-  await ticks.nth(7).and(page.locator("[aria-current]")).waitFor();
+  await ticks.nth(9).and(page.locator("[aria-current]")).waitFor();
   assert.equal(await strip.evaluate(el => el.clientHeight), height);
-  assert.equal(await strip.evaluate(el => el.scrollHeight), height * 8 / 7);
-  await page.waitForFunction(() => document.querySelector('[data-prompt-id="u7"]')?.parentElement.scrollTop > 0);
-  const promptTop = () => page.locator('[data-chat-prompt="u7"]').evaluate(el => el.getBoundingClientRect().top);
+  assert.equal(await strip.evaluate(el => el.scrollHeight), height * 10 / 9);
+  await page.waitForFunction(() => document.querySelector('[data-prompt-id="u9"]')?.parentElement.scrollTop > 0);
+  const promptTop = () => page.locator('[data-chat-prompt="u9"]').evaluate(el => el.getBoundingClientRect().top);
   const before = await promptTop();
   const collapsedWidth = await strip.evaluate(el => el.clientWidth);
+  const tickPosition = () => ticks.last().locator("span").first().boundingBox();
+  const collapsedTick = await tickPosition();
+  assert.equal(await strip.evaluate(el => getComputedStyle(el).scrollbarWidth), "none");
   await strip.hover();
-  await nav.getByText("2 · Câu hỏi 2", { exact: true }).waitFor();
-  await nav.getByText("8 · Câu hỏi 8", { exact: true }).waitFor();
+  await nav.getByText("Câu hỏi 2", { exact: true }).waitFor();
+  await nav.getByText("Câu hỏi 10", { exact: true }).waitFor();
+  assert.deepEqual(await tickPosition(), collapsedTick);
+  assert.equal(await strip.evaluate(el => getComputedStyle(el).scrollbarWidth), "thin");
   await strip.hover({ position: { x: 140, y: height / 2 } });
   assert.ok(await strip.evaluate(el => el.clientWidth) > collapsedWidth);
   assert.equal(await strip.evaluate(el => el.clientHeight), height);
@@ -50,11 +55,12 @@ export async function smokeChatHistory(page, origin, sessionId) {
   await page.waitForFunction(() => document.querySelector('[data-prompt-id="u0"]')?.parentElement.scrollTop === 0);
   assert.equal(await promptTop(), before);
   await page.mouse.move(0, 0);
-  await nav.getByText("1 · Câu hỏi 1", { exact: true }).waitFor({ state: "hidden" });
+  await nav.getByText("Câu hỏi 1", { exact: true }).waitFor({ state: "hidden" });
   await page.waitForFunction(width => document.querySelector('[data-prompt-id="u0"]')?.parentElement.clientWidth === width, collapsedWidth);
   await strip.hover();
-  await nav.getByText("1 · Câu hỏi 1", { exact: true }).click();
+  await nav.getByText("Câu hỏi 1", { exact: true }).click();
   await ticks.first().and(page.locator("[aria-current]")).waitFor();
+  assert.equal(await strip.evaluate(el => el.clientWidth), collapsedWidth);
   await page.mouse.move(0, 0);
   turns = 36;
   await page.reload();
@@ -67,7 +73,7 @@ export async function smokeChatHistory(page, origin, sessionId) {
   await ticks.nth(1).press("Enter");
   await nav.getByRole("button", { name: /^2 ·/ }).and(page.locator('[aria-current]')).waitFor();
   await ticks.nth(12).hover();
-  await nav.getByText("13 · Câu hỏi 13").waitFor();
+  await nav.getByText("Câu hỏi 13", { exact: true }).waitFor();
   await ticks.nth(12).click();
   assert.ok(await row.evaluate(el => {
     const rect = el.getBoundingClientRect();

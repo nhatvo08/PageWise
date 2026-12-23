@@ -11,7 +11,6 @@ import {
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { StandaloneRuntimeOptions } from "../types";
 import { ComposerToolsPopover } from "./ComposerToolsPopover";
-import { ComposerPopover } from "./ComposerPopover";
 
 interface ComposerControlsProps {
   plusMenuRef: React.RefObject<HTMLDivElement | null>;
@@ -58,10 +57,9 @@ export function ComposerControls({
   return (
     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
       {/* "+" Add / Context Popover */}
-      <div ref={plusMenuRef}>
+      <div ref={plusMenuRef} className="relative">
         <button
           type="button"
-          aria-expanded={plusOpen}
           onClick={() => {
             setPlusOpen((v) => !v);
             setToolsOpen(false);
@@ -86,7 +84,13 @@ export function ComposerControls({
         </button>
 
         {plusOpen && (
-          <ComposerPopover className="w-64 p-1.5 space-y-0.5">
+          <div
+            className="absolute bottom-full left-0 mb-2 z-40 w-64 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -243,15 +247,14 @@ export function ComposerControls({
                 {workspaceToolsActive ? "ON" : "OFF"}
               </span>
             </button>
-          </ComposerPopover>
+          </div>
         )}
       </div>
 
       {/* "Công cụ" Popover Trigger */}
-      <div ref={toolsMenuRef}>
+      <div ref={toolsMenuRef} className="relative">
         <button
           type="button"
-          aria-expanded={toolsOpen}
           onClick={() => {
             setToolsOpen((v) => !v);
             setToolsOpenAdvanced(false);
