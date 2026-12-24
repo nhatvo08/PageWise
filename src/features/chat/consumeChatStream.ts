@@ -234,8 +234,8 @@ export async function consumeChatStream({
         type: "error",
         message:
           args.locale === "vi"
-            ? "Yêu cầu AI đã quá thời gian chờ. Hãy thử lại hoặc tăng timeout của provider trong Cài đặt."
-            : "The AI request timed out. Retry or raise the provider timeout in Settings.",
+            ? "Yêu cầu AI đã quá thời gian chờ. Hãy thử lại, tăng hoặc tắt giới hạn thời gian chờ trong Cài đặt."
+            : "The AI request timed out. Retry, increase, or disable the timeout in Settings.",
       });
     }
     // Publish any post-finish recovered DSML tool traces, continuation text,
@@ -259,6 +259,11 @@ export async function consumeChatStream({
       const finalCitations = args.finalizeCitations(
         progress.finalTextResolved || progress.streamedText
       );
+      if (args.retrievedChunks) {
+        progress.latestMeta = {
+          ...progress.latestMeta, citedChunks: finalCitations, retrievedChunks: args.retrievedChunks,
+        };
+      }
       if (finalCitations.length > 0 || args.initialCitations.length > 0) {
         emit({ type: "citations", citations: finalCitations });
       }
@@ -295,8 +300,8 @@ export async function consumeChatStream({
         type: "error",
         message:
           args.locale === "vi"
-            ? "Yêu cầu AI đã quá thời gian chờ. Hãy thử lại hoặc tăng timeout của provider."
-            : "The AI request timed out. Retry or increase the provider timeout.",
+            ? "Yêu cầu AI đã quá thời gian chờ. Hãy thử lại, tăng hoặc tắt giới hạn thời gian chờ trong Cài đặt."
+            : "The AI request timed out. Retry, increase, or disable the timeout in Settings.",
       });
     } else if ((err as Error)?.name !== "AbortError") {
       emit({

@@ -1,6 +1,6 @@
 export const viQuiz = {
   quizPartialResult: "AI tạo được {actual}/{requested} câu hợp lệ. Bạn có thể làm các câu này hoặc mở rộng phạm vi rồi tạo lại.",
-  quizGenerationTimeout: "AI chưa tạo xong bài kiểm tra trong thời gian chờ. Hãy giảm số câu hỏi hoặc tăng thời gian chờ trong cài đặt AI rồi thử lại.",
+  quizGenerationTimeout: "AI chưa tạo xong bài kiểm tra trong thời gian chờ. Hãy giảm số câu hỏi, hoặc tăng/tắt thời gian chờ trong cài đặt AI rồi thử lại.",
   quizGenerationInvalid: "AI trả về bài kiểm tra không đúng định dạng. Hãy thử lại với ít câu hỏi hơn hoặc chọn mô hình khác.",
   quizWaiting: "câu chờ chấm",
   quizNoScore: "Chưa có điểm",

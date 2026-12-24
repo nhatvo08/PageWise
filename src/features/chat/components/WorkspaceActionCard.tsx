@@ -277,7 +277,7 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
         )}
 
         {data.kind === "create_quiz" && (
-          <div className="max-h-40 overflow-y-auto space-y-1 rounded-lg p-2" style={{ backgroundColor: "var(--bg-secondary)" }}>
+          <div className="max-h-40 overflow-y-auto pw-chat-scroll-subtle space-y-1 rounded-lg p-2" style={{ backgroundColor: "var(--bg-secondary)" }}>
             {data.questions.slice(0, 6).map((q, idx) => (
               <div key={q.id || idx} className="truncate">
                 <span className="font-semibold">{idx + 1}.</span> {q.question}
@@ -294,7 +294,7 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
 
         {data.kind === "create_summary" && (
           <div
-            className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg p-2 text-[11px]"
+            className="max-h-40 overflow-y-auto pw-chat-scroll-subtle whitespace-pre-wrap rounded-lg p-2 text-[11px]"
             style={{ backgroundColor: "var(--bg-secondary)" }}
           >
             {(data.summaryMarkdown || data.mermaidCode || "").slice(0, 600)}
@@ -364,7 +364,7 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
 
         {data.kind === "create_course_studio_item" && (
           <div
-            className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg p-2 text-[11px]"
+            className="max-h-40 overflow-y-auto pw-chat-scroll-subtle whitespace-pre-wrap rounded-lg p-2 text-[11px]"
             style={{ backgroundColor: "var(--bg-secondary)" }}
           >
             {data.contentMarkdown.slice(0, 600)}

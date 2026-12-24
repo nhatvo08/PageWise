@@ -1,5 +1,7 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
+import { CrossDocComparePopover } from "@/features/workspace";
 import { usePreferences } from "@/features/settings";
 import {
   Sparkles,
@@ -26,6 +28,7 @@ const COLORS: { key: HighlightColor; swatch: string }[] = [
 ];
 
 interface SelectionPopoverProps {
+  documentId: string;
   selection: TextSelectionInfo | null;
   visibleActions?: Partial<Record<QuickAiPopoverAction, boolean>>;
   onHighlight: (color: HighlightColor, openNote: boolean) => void;
@@ -33,6 +36,7 @@ interface SelectionPopoverProps {
 }
 
 export function SelectionPopover({
+  documentId,
   selection,
   visibleActions,
   onHighlight,
@@ -40,21 +44,53 @@ export function SelectionPopover({
 }: SelectionPopoverProps) {
   const { t } = useApp();
   const { readerDefaultHighlightColor } = usePreferences().knowledgeWorkspaceSettings;
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [compareAbove, setCompareAbove] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = toolbar.current;
+    if (!el || !selection) return;
+    const current = window.getSelection();
+    const range = current?.rangeCount ? current.getRangeAt(0).cloneRange() : null;
+    function position() {
+      if (!el || !selection) return;
+      const bounds = range?.getBoundingClientRect();
+      const rect = bounds?.height ? bounds : selection.rect;
+      const { innerWidth: width, innerHeight: height } = window;
+      const bottom = rect.top + rect.height;
+      el.style.visibility = bottom < 0 || rect.top > height ? "hidden" : "visible";
+      const gap = 8;
+      const h = el.offsetHeight;
+      const half = el.offsetWidth / 2;
+      const above = rect.top - h - gap;
+      const below = bottom + gap;
+      const top = above >= gap || (below + h > height - gap && rect.top > height - bottom)
+        ? above : below;
+      const y = Math.max(gap, Math.min(top, height - h - gap));
+      el.style.top = y + "px";
+      el.style.left = Math.max(half + gap, Math.min(rect.left + rect.width / 2, width - half - gap)) + "px";
+      setCompareAbove(y > height - y - h);
+    }
+    position();
+    const resize = new ResizeObserver(position);
+    resize.observe(el);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [selection]);
+
   if (!selection) return null;
 
   const show = (action: QuickAiPopoverAction) =>
     visibleActions?.[action] !== false;
 
-  const viewportW = typeof window !== "undefined" ? window.innerWidth : 1024;
-  const halfWidth = Math.min(240, Math.max(120, viewportW / 2 - 12));
-  const top = Math.max(60, selection.rect.top - 52);
-  const left = Math.min(
-    Math.max(halfWidth + 12, selection.rect.left + selection.rect.width / 2),
-    Math.max(halfWidth + 12, viewportW - halfWidth - 12)
-  );
-
   return (
     <div
+      ref={toolbar}
       data-selection-popover="true"
       onMouseDown={(e) => {
         e.preventDefault();
@@ -62,12 +98,12 @@ export function SelectionPopover({
       }}
       className="fixed z-50 -translate-x-1/2 flex flex-wrap items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg backdrop-blur-md"
       style={{
-        top: `${top}px`,
-        left: `${left}px`,
+        width: "min(480px, calc(100vw - 24px))",
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-strong)",
       }}
     >
+      <CrossDocComparePopover key={selection.text} documentId={documentId} text={selection.text} unit={selection.unitIndex} above={compareAbove} />
       {/* 5 highlight colors */}
       <div className="flex items-center gap-1 pr-1.5 border-r" style={{ borderColor: "var(--border-subtle)" }}>
         {COLORS.map((c) => (

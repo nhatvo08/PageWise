@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Locale } from "@/lib/i18n/translations";
 import type { ChatMessageItem } from "../schemas";
 import { PromptRail } from "./PromptRail";
@@ -63,11 +63,47 @@ function SessionHistory({
 
   const prompts = useMemo(() => messages.filter(m => m.role === "user"), [messages]);
   const showRail = prompts.length > 1;
+  // The composer, keyboard, images and code blocks can resize independently
+  // of message text. Follow those changes only while the user is at the end.
+  useLayoutEffect(() => {
+    const view = scrollRef.current;
+    if (!view) return;
+    stickToBottomRef.current = true;
+    const sync = () => {
+      if (!view.clientHeight) return;
+      if (stickToBottomRef.current) view.scrollTop = view.scrollHeight;
+      onScroll();
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(view);
+    if (view.firstElementChild) observer.observe(view.firstElementChild, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [scrollRef, stickToBottomRef, onScroll]);
+
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (el) {
+      el.dataset.scrolling = "true";
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = window.setTimeout(() => {
+        delete el.dataset.scrolling;
+        scrollTimerRef.current = null;
+      }, 800);
+    }
+    onScroll();
+  }, [onScroll, scrollRef]);
 
   return (
     <PromptMarks.Provider value={sessionId ? marks : null}>
       <div className="relative min-h-0 flex-1">
-        <div ref={scrollRef} onScroll={onScroll} className={`h-full overflow-y-auto ${showRail ? "pl-4" : ""}`}>
+        <div ref={scrollRef} data-chat-history="" onScroll={handleScroll} className={`h-full overflow-y-auto pw-chat-scroll ${showRail ? "pl-4" : ""}`}>
           <div className={contentClassName ?? (messages.length ? "min-h-full" : "h-full")}>
             {children}
           </div>

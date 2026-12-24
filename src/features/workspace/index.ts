@@ -1,3 +1,4 @@
+export { CrossDocComparePopover } from "./components/CrossDocComparePopover";
 export {
   WorkspaceProvider,
   useWorkspace,

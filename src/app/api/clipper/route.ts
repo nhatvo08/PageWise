@@ -10,10 +10,8 @@ import {
 import { createNote } from "@/features/notes/server";
 import { ApiError, formatErrorResponse } from "@/shared/api/route-handler";
 import { isHttpUrl } from "@/lib/security/url-guard";
-import {
-  buildClipperCorsHeaders,
-  verifyClipperToken,
-} from "@/lib/security/request-guard";
+import { authorizeClip, getClipperSettings } from "@/features/settings/server";
+import { buildClipperCorsHeaders } from "@/lib/security/request-guard";
 
 const clipperSchema = z.object({
   mode: z.enum(["article", "note"]).optional().default("article"),
@@ -31,24 +29,16 @@ const clipperSchema = z.object({
   tags: z.array(z.string().max(60)).max(20).optional().default([]),
 });
 
-function buildCorsHeaders(req: Request): Record<string, string> {
-  return buildClipperCorsHeaders(req.headers.get("origin"));
-}
-
-export async function OPTIONS(req: Request) {
-  return new NextResponse(null, { status: 204, headers: buildCorsHeaders(req) });
-}
+export const OPTIONS = withApiHandler(async (req: Request) => {
+  const headers = buildClipperCorsHeaders(req.headers.get("origin"), getClipperSettings().origins);
+  return new NextResponse(null, { status: 204, headers });
+});
 
 export const POST = withApiHandler(async (req: Request) => {
-  const corsHeaders = buildCorsHeaders(req);
+  const settings = getClipperSettings();
+  const corsHeaders = buildClipperCorsHeaders(req.headers.get("origin"), settings.origins);
   try {
-    const clipperToken = process.env.PAGEWISE_CLIPPER_TOKEN || "";
-    if (
-      clipperToken &&
-      !verifyClipperToken(req.headers.get("x-pagewise-clipper-token"), clipperToken)
-    ) {
-      throw new ApiError(401, "Invalid or missing clipper token");
-    }
+    authorizeClip(req, settings);
     const body = await req.json();
     const parsed = clipperSchema.parse(body);
 

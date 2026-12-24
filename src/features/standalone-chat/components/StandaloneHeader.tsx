@@ -199,7 +199,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
 
           {assistantMenuOpen && (
             <div
-              className="absolute right-2 @lg:right-0 top-full mt-1.5 w-64 max-w-[95cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-2xl border p-1.5 shadow-xl z-40"
+              className="absolute right-2 @lg:right-0 top-full mt-1.5 w-64 max-w-[95cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl z-40"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 borderColor: "var(--border-subtle)",
@@ -211,7 +211,7 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
               >
                 {locale === "vi" ? "Chế độ Trợ lý" : "Assistant Persona"}
               </div>
-              <div className="max-h-64 overflow-y-auto space-y-0.5">
+              <div className="max-h-64 overflow-y-auto pw-chat-scroll-subtle space-y-0.5">
                 {assistants.map((a) => {
                   const isSelected = a.id === selectedAssistantId;
                   return (

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { AIChatPanel, type WorkspaceUiAction } from "@/features/chat";
+import dynamic from "next/dynamic";
+import type { WorkspaceUiAction } from "@/features/chat";
 import type { StudioTab } from "@/contracts";
 import {
   STUDIO_TABS,
@@ -16,6 +17,8 @@ import {
 } from "./tab-registry";
 import { useWorkspace } from "./workspace-store";
 import { studyVideoId } from "@/lib/adapters/youtube-url";
+
+const AIChatPanel = dynamic(() => import("@/features/chat").then(m => m.AIChatPanel));
 
 export function StudioPane() {
   const { t, locale } = useApp();
@@ -312,7 +315,7 @@ export function StudioPane() {
           </div>
         )}
         {(activeTab === "notes" || visitedTabs.has("notes")) && (
-          <div className={activeTab === "notes" ? "h-full" : "hidden"}>
+          <div data-quick-note-unit={quickCaptureUnit} className={activeTab === "notes" ? "h-full" : "hidden"}>
             <LazyNotesPanel
               documentId={doc.id}
               documentTitle={doc.title}

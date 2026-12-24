@@ -60,6 +60,24 @@ export const AI_PARAM_LIMITS = {
   MAX_CONTEXT_WINDOW: 2_000_000,
 } as const;
 
+export const AI_TIMEOUT_UNLIMITED = 0;
+export const AI_TIMEOUT_MIN_MS = 5_000;
+export const AI_TIMEOUT_MAX_MS = 3_600_000;
+export const AI_GLOBAL_TIMEOUT_MIN_SEC = 10;
+export const AI_GLOBAL_TIMEOUT_MAX_SEC = 3_600;
+
+const providerTimeoutMsSchema = z
+  .number()
+  .int()
+  .refine(
+    (v) =>
+      v === AI_TIMEOUT_UNLIMITED ||
+      (v >= AI_TIMEOUT_MIN_MS && v <= AI_TIMEOUT_MAX_MS),
+    {
+      message: `Timeout must be ${AI_TIMEOUT_UNLIMITED} (unlimited) or between ${AI_TIMEOUT_MIN_MS} and ${AI_TIMEOUT_MAX_MS} ms`,
+    }
+  );
+
 export const aiProviderOptionsSchema = z.object({
   topP: z.number().min(0).max(1).nullable().optional().default(null),
   topK: z.number().int().min(0).max(1000).nullable().optional().default(null),
@@ -107,6 +125,7 @@ export const aiProviderOptionsSchema = z.object({
     .enum(["auto", "enabled", "disabled"])
     .optional()
     .default("auto"),
+  jsonRepair: z.enum(["standard", "strict"]).optional(),
   contextWindow: z
     .number()
     .int()
@@ -115,14 +134,7 @@ export const aiProviderOptionsSchema = z.object({
     .nullable()
     .optional()
     .default(null),
-  timeoutMs: z
-    .number()
-    .int()
-    .min(5_000)
-    .max(300_000)
-    .nullable()
-    .optional()
-    .default(null),
+  timeoutMs: providerTimeoutMsSchema.nullable().optional().default(null),
   customHeaders: z
     .record(z.string(), z.string())
     .optional()
@@ -172,6 +184,7 @@ export const aiProviderOptionsPatchSchema = z.object({
     .enum(["auto", "enabled", "disabled"])
     .optional(),
   isReasoningModelOverride: z.enum(["auto", "enabled", "disabled"]).optional(),
+  jsonRepair: z.enum(["standard", "strict"]).optional(),
   contextWindow: z
     .number()
     .int()
@@ -179,7 +192,7 @@ export const aiProviderOptionsPatchSchema = z.object({
     .max(2_000_000)
     .nullable()
     .optional(),
-  timeoutMs: z.number().int().min(5_000).max(300_000).nullable().optional(),
+  timeoutMs: providerTimeoutMsSchema.nullable().optional(),
   customHeaders: z.record(z.string(), z.string()).optional(),
   customBody: z.record(z.string(), z.unknown()).optional(),
   customQueryParams: z.record(z.string(), z.string()).optional(),
@@ -369,4 +382,3 @@ export function serializeProviderOptions(
 ): string {
   return JSON.stringify(normalizeProviderOptions(options));
 }
-

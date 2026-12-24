@@ -74,6 +74,16 @@ async function initPopup() {
     if (!tab || !tab.id) return;
     currentPageUrl = tab.url || "";
     titleEl.value = tab.title || "";
+    const host = new URL(currentPageUrl).hostname;
+    const hint = document.getElementById("sourceHint");
+    if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) {
+      hint.textContent = "YouTube lecture · Clip Article with an empty selection to import the transcript.";
+      tagsEl.value = "youtube";
+    } else if (/(^|\.)arxiv\.org$/.test(host)) {
+      hint.textContent = "arXiv paper · Clip Article from the abstract page or save a selection to your notes.";
+      tagsEl.value = "arxiv, research";
+    }
+    hint.hidden = !hint.textContent;
 
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -94,18 +104,29 @@ async function initPopup() {
   }
 }
 
-clipBtn.addEventListener("click", async () => {
-  const baseUrl = (serverUrlEl.value || DEFAULT_SERVER).trim().replace(/\/+$/, "");
-  try {
-    await chrome.storage.local.set({
-      pwServerUrl: baseUrl,
-      pwLastFolder: folderEl.value.trim(),
-      pwClipperToken: clipperTokenEl.value.trim(),
-    });
-  } catch {
-    // ignore
+async function saveSettings() {
+  const server = new URL((serverUrlEl.value || DEFAULT_SERVER).trim());
+  if (!["https:", "http:"].includes(server.protocol) || server.username || server.password ||
+      server.pathname !== "/" || server.search || server.hash) throw new Error("Enter a server origin only");
+  if (!["localhost", "127.0.0.1"].includes(server.hostname) || server.protocol === "https:") {
+    const granted = await chrome.permissions.request({ origins: [server.protocol + "//" + server.hostname + "/*"] });
+    if (!granted) throw new Error("PageWise server permission required");
   }
+  await chrome.storage.local.set({
+    pwServerUrl: server.origin, pwLastFolder: folderEl.value.trim(), pwClipperToken: clipperTokenEl.value.trim(),
+  });
+  return server.origin;
+}
 
+document.getElementById("saveSettings").addEventListener("click", async () => {
+  try { await saveSettings(); showStatus(true, "Settings saved"); }
+  catch (error) { showStatus(false, error.message); }
+});
+
+clipBtn.addEventListener("click", async () => {
+  let baseUrl;
+  try { baseUrl = await saveSettings(); }
+  catch (error) { showStatus(false, error.message); return; }
   clipBtn.disabled = true;
   statusBox.className = "status hidden";
 
@@ -132,7 +153,7 @@ clipBtn.addEventListener("click", async () => {
     const token = clipperTokenEl.value.trim();
     if (token) headers["X-PageWise-Clipper-Token"] = token;
     const res = await fetch(`${baseUrl}/api/clipper`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers,
       body: JSON.stringify(payload),
     });

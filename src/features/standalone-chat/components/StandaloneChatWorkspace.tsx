@@ -2,9 +2,10 @@
 
 import { translations, extensionTranslations } from "@/lib/i18n/translations";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
-import { useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
+import { useChatScroll, useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
@@ -34,15 +35,17 @@ export function StandaloneChatWorkspace({
   startNew = false,
 }: StandaloneChatWorkspaceProps) {
   const { locale, theme, t } = useApp();
-  const chat = useStandaloneChat({ locale, initialSessionId, startNew });
+  // The same workspace can receive several new-chat links without remounting.
+  const params = useSearchParams();
+  const chat = useStandaloneChat({ locale, initialSessionId, startNew: params.get("new") === "1" });
   const architectOpened = useRef(false);
   useEffect(() => {
-    if (architect && !architectOpened.current) {
+    if (startNew && architect && !architectOpened.current) {
       architectOpened.current = true;
       chat.setInput(extensionTranslations[locale].architectDraft + architect + ". ");
       chat.handleUpdateRuntimeOptions({ workspaceTools: true });
     }
-  }, [architect, chat, locale]);
+  }, [startNew, architect, chat, locale]);
   const workspaceFiles = useWorkspaceFiles({
     sessionId: chat.activeSessionId || null,
     projectId: chat.activeSession?.projectId || null,
@@ -63,7 +66,6 @@ export function StandaloneChatWorkspace({
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
   // Keep dialog visibility local so toggling settings doesn't render the conversation.
   const settingsRef = useRef<((tab: ChatSettingsTabId) => void) | null>(null);
   const openSettings = useCallback((tab: ChatSettingsTabId) => settingsRef.current?.(tab), []);
@@ -76,49 +78,7 @@ export function StandaloneChatWorkspace({
   const [editingAssistant, setEditingAssistant] =
     useState<ChatAssistantItem | null>(null);
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const stickToBottomRef = useRef(true);
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distanceFromBottom < 90;
-    setShowScrollBottom(distanceFromBottom > 180);
-  }, []);
-
-  const scrollToBottomSmooth = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    stickToBottomRef.current = true;
-    setShowScrollBottom(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, []);
-
-  const scrollIfNearBottom = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el || !stickToBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, []);
-
-  const lastMessage = chat.messages[chat.messages.length - 1];
-  const lastContentLength = lastMessage?.content.length ?? 0;
-  useEffect(() => {
-    if (stickToBottomRef.current && scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: chat.streaming ? "auto" : "smooth",
-      });
-    }
-  }, [chat.messages.length, lastContentLength, chat.streaming]);
-
-  useEffect(() => {
-    stickToBottomRef.current = true;
-    setShowScrollBottom(false);
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [chat.activeSessionId]);
+  const { scrollRef, stickToBottomRef, handleScroll, scrollIfNearBottom, showScrollBottom, scrollToBottom } = useChatScroll();
 
   const artifactStudio = useArtifactStudio({
     sessionId: chat.activeSessionId || null,
@@ -190,7 +150,7 @@ export function StandaloneChatWorkspace({
       stickToBottomRef.current = true;
       void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
     },
-    [chat, locale, scrollIfNearBottom]
+    [chat, locale, scrollIfNearBottom, stickToBottomRef]
   );
 
   const handleRefineArtifact = useCallback(
@@ -204,13 +164,13 @@ export function StandaloneChatWorkspace({
       stickToBottomRef.current = true;
       void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
     },
-    [chat, locale, scrollIfNearBottom]
+    [chat, locale, scrollIfNearBottom, stickToBottomRef]
   );
 
   const handleSend = useCallback(() => {
     stickToBottomRef.current = true;
     void chat.sendMessage(chat.input, { onChunk: scrollIfNearBottom });
-  }, [chat, scrollIfNearBottom]);
+  }, [chat, scrollIfNearBottom, stickToBottomRef]);
 
   const { sidebarNode } = createSidebar({
     chat, locale, setArtifactsOpen, setMobileSidebarOpen, setEditingProject,
@@ -255,7 +215,7 @@ export function StandaloneChatWorkspace({
       chat, allArtifacts, artifactsOpen, locale, setMobileSidebarOpen, setSidebarOpen,
       providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
       retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
-      showScrollBottom, scrollToBottomSmooth,
+      showScrollBottom, scrollToBottom,
     }} />
   );
 

@@ -125,12 +125,11 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
       c.content.slice(0, 180),
   }));
 
-  const rawContextBlock = contextChunks
-    .map(
+  const rawParts = contextChunks.map(
       (c) =>
         `--- [${c.unitLabel}] (unitIndex=${c.unitIndex}${c.heading ? `, heading="${c.heading}"` : ""}) ---\n${c.content}`
-    )
-    .join("\n\n");
+    );
+  const rawContextBlock = rawParts.join("\n\n");
   const ragCharBudget = providerCfg.options?.contextWindow
     ? Math.max(
         6000,
@@ -279,6 +278,17 @@ ${transcript}`,
       : `\n\nEARLIER CONVERSATION MEMORY IN THIS SESSION:\n${rollingSummary}`
     : "";
 
+  // A retrieved unit cut from the model context cannot be cited.
+  if (task !== "timeline") {
+    let offset = 0;
+    const visible = new Set<number>();
+    for (const [index, part] of rawParts.entries()) {
+      if (offset + part.indexOf("\n") + 1 >= contextBlock.length) break;
+      visible.add(contextChunks[index].unitIndex);
+      offset += part.length + 2;
+    }
+    for (const unit of chunkByUnit.keys()) if (!visible.has(unit)) chunkByUnit.delete(unit);
+  }
   return {
     allUniqueCitations, lessonOnly, learnerProfileBlock, masteryBlock, rollingSummaryBlock,
     tocBlock, contextBlock, selectionBlock, userNotesBlock, task, chunkByUnit,

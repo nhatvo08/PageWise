@@ -62,7 +62,7 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
         // Ground open-ended grading in the actual source unit excerpt
         const sourceExcerptByUnit = new Map<number, string>();
         for (const q of openQuestions) {
-          if (!sourceExcerptByUnit.has(q.unitIndex)) {
+          if (q.sourceVerified !== false && !sourceExcerptByUnit.has(q.unitIndex)) {
             const excerpt = getChunksForUnit(quiz.documentId, q.unitIndex)
               .slice(0, 2)
               .map((c) => c.content)
@@ -77,7 +77,7 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
           question: q.question,
           referenceAnswer: q.correctAnswer,
           explanation: q.explanation,
-          sourceExcerpt: sourceExcerptByUnit.get(q.unitIndex) || "",
+          sourceExcerpt: q.sourceVerified === false ? "" : sourceExcerptByUnit.get(q.unitIndex) || "",
           userAnswer: answers[q.id] || "",
         }));
         const profilePrompt = buildLearnerProfilePrompt(

@@ -180,7 +180,7 @@ function SettingsDialog({
             </div>
           </div>
 
-          <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto px-2.5 pb-2.5 md:flex-1">
+          <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto pw-chat-scroll-subtle px-2.5 pb-2.5 md:flex-1">
             {filteredTabs.map((tab) => {
               const active = tab.id === activeTab;
               return (
@@ -294,7 +294,7 @@ function SettingsDialog({
           </div>
 
           {/* Scrollable Body */}
-          <div key={activeTab} aria-busy={pending} className="flex-1 overflow-y-auto px-5 py-4 min-h-0">
+          <div key={activeTab} aria-busy={pending} className="flex-1 overflow-y-auto pw-chat-scroll-subtle px-5 py-4 min-h-0">
             {activeTab === "general" && (
               <ChatSettingsGeneralTab
                 appSettings={appSettings}

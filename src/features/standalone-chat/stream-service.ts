@@ -237,7 +237,12 @@ export async function streamStandaloneChatReply(
   // parameters) before committing the user message to the conversation tree.
   const baseModel = createLanguageModelFromConfig(providerCfg);
   const model = wrapModelForChat(baseModel, caps);
-  const timeoutMs = getEffectiveTimeoutMs(providerCfg, 300_000);
+  const timeoutMs =
+    aiTask.timeoutMs === 0
+      ? 0
+      : aiTask.fieldSources.timeoutMs !== "global"
+        ? aiTask.timeoutMs
+        : getEffectiveTimeoutMs(providerCfg, Math.max(aiTask.timeoutMs, 300_000));
   // Detached AbortController: client disconnect / page reload will NOT abort the LLM stream.
   // Only explicit stopStandaloneSessionRuns() or timeout aborts it.
   const runAbortController =

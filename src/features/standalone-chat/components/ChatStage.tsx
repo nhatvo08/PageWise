@@ -38,14 +38,14 @@ interface ChatStageProps {
   handleOpenArtifact: (art: CanvasArtifact) => void;
   artifactStudio: ReturnType<typeof useArtifactStudio>;
   showScrollBottom: boolean;
-  scrollToBottomSmooth: () => void;
+  scrollToBottom: () => void;
 }
 
 export function ChatStage({
   chat, allArtifacts, artifactsOpen, locale, setMobileSidebarOpen, setSidebarOpen,
   providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
   retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
-  showScrollBottom, scrollToBottomSmooth,
+  showScrollBottom, scrollToBottom,
 }: ChatStageProps) {
   return (
     <div
@@ -119,7 +119,7 @@ export function ChatStage({
 
       {/* Main Stage: Centered Hero on New Chat OR Scrollable Message Stream */}
       {isEmptyHero ? (
-        <div data-composer-viewport className="flex-1 overflow-y-auto min-h-0 flex flex-col items-center justify-center-safe px-4 pb-12 pt-4">
+        <div data-composer-viewport className="flex-1 overflow-y-auto pw-chat-scroll min-h-0 flex flex-col items-center justify-center-safe px-4 pb-12 pt-4">
           <div
             className={`w-full shrink-0 ${getChatWidthClass(chat.appSettings.chatAppearance.contentWidth)} space-y-6`}
           >
@@ -343,7 +343,7 @@ export function ChatStage({
             <div className="pointer-events-none relative h-0">
               <button
                 type="button"
-                onClick={scrollToBottomSmooth}
+                onClick={scrollToBottom}
                 className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full border shadow-md cursor-pointer transition-transform hover:scale-105"
                 style={{
                   backgroundColor: "var(--bg-elevated)",

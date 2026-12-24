@@ -1,4 +1,5 @@
 export const viExtensions = {
+  playbooks: "Thư viện mẫu (Playbooks)",
   safe: "An toàn", network: "Mạng", local_shell: "Lệnh máy cục bộ", previous: "Xem bản trước",
   pass: "Kiểm thử đạt", fail: "Kiểm thử lỗi", rejected: "Đã từ chối", disabled: "Đã tắt", saved: "Đã duyệt",
   execute: "Duyệt và chạy", approve: "Duyệt và kích hoạt", saveOff: "Lưu dạng tắt", reject: "Từ chối",

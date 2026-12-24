@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { ChatHistory } from "@/features/chat";
+import { ChatHistory, useChatScroll } from "@/features/chat";
 import { getChatAccentCssVars, ProviderDrawer } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
@@ -82,30 +82,7 @@ export function QuickChatDrawerBody({
     providerDrawer.open,
     settingsOpen,
   ]);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const stickToBottomRef = useRef(true);
-  const lastMessage = chat.messages[chat.messages.length - 1];
-  const lastContentLength = lastMessage?.content.length ?? 0;
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distance < 90;
-  }, []);
-
-  useEffect(() => {
-    if (stickToBottomRef.current && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [chat.messages.length, lastContentLength, chat.streaming]);
-
-  useEffect(() => {
-    stickToBottomRef.current = true;
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [chat.activeSessionId]);
+  const { scrollRef, stickToBottomRef, handleScroll } = useChatScroll();
 
   const fullStudioHref = chat.activeSessionId
     ? `/chat?session=${encodeURIComponent(chat.activeSessionId)}`

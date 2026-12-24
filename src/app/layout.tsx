@@ -12,6 +12,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fbfcfd" },
     { media: "(prefers-color-scheme: dark)", color: "#0b0d11" },
@@ -19,6 +20,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  applicationName: "PageWise",
+  icons: { apple: "/pagewise-192.png" },
   title: "PageWise — AI Book Learning Workspace",
   description:
     "Self-hosted deep book reading and AI study workspace supporting PDF, Markdown, Word, EPUB, HTML, and PowerPoint.",
@@ -43,6 +46,8 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        {/* LAN users authenticate the manifest request with the same Basic Auth as the page. */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="font-sans antialiased min-h-screen">

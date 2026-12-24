@@ -38,16 +38,17 @@ export function QuickChatLauncher() {
 
   // Never show floating launcher on /chat or marketing /landing
   if (pathname?.startsWith("/chat") || pathname?.startsWith("/landing")) return null;
-  const hideButtonOnReader = pathname?.startsWith("/reader/");
+  const hideButton = pathname?.startsWith("/reader/") || pathname === "/flashcards/review";
+  const bottom = pathname === "/notes" ? "bottom-9" : "bottom-4";
 
   return (
     <>
-      {showQuickChat && !open && !hideButtonOnReader && (
+      {showQuickChat && !open && !hideButton && (
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label={caption}
-          className={`fixed bottom-4 ${quickChatSide === "left" ? "left-4" : "right-4"} z-40 inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg ring-1 ring-black/5 transition-all duration-150 hover:scale-105 hover:bg-accent-hover cursor-pointer`}
+          className={`fixed ${bottom} ${quickChatSide === "left" ? "left-4" : "right-4"} z-40 inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg ring-1 ring-black/5 transition-all duration-150 hover:scale-105 hover:bg-accent-hover cursor-pointer`}
           title={caption}
         >
           <MessageSquareText className="h-4.5 w-4.5" />

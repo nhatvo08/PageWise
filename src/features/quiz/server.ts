@@ -1,3 +1,4 @@
+export { verifyQuizSource, quizContext } from "./grounding";
 export {
   generateQuizSchema,
   quizResponseSchema,

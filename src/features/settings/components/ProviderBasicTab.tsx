@@ -1,5 +1,6 @@
 "use client";
 
+import { applyLocalAiPreset, isLocalAi } from "../local-ai-presets";
 import { useState } from "react";
 import { ExternalLink, Eye, EyeOff } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -61,6 +62,14 @@ export function ProviderBasicTab({
 
   return (
     <div className="space-y-5">
+      {isLocalAi(form) && <div className="space-y-2 rounded-lg border border-border-subtle p-3">
+        <button type="button" className="text-sm font-semibold text-accent"
+          onClick={() => onChange(applyLocalAiPreset(form))}>{t("localAiApply")}</button>
+        <p className="text-xs text-text-muted">{t("localAiHint")}</p>
+        {form.options.jsonRepair === "strict" && <p role="status" className="text-xs">
+          {form.options.contextWindow} tokens · {form.options.timeoutMs === 0 ? "∞" : `${Number(form.options.timeoutMs) / 1000}s`} · JSON ✓
+        </p>}
+      </div>}
       {mode === "third-party" && (
         <div className="space-y-2">
           <div

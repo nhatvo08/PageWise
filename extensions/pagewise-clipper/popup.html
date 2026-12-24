@@ -12,14 +12,18 @@
         <span class="badge">PW</span>
         <h1>PageWise Clipper</h1>
       </div>
-      <input id="serverUrl" type="url" placeholder="http://localhost:3000" title="PageWise Server URL" />
     </header>
-
-    <label class="field">
-      <span>Clipper Token (optional)</span>
-      <input id="clipperToken" type="password" placeholder="Only needed if PAGEWISE_CLIPPER_TOKEN is set" />
-    </label>
-
+    <details>
+      <summary>PageWise settings</summary>
+      <label class="field"><span>PageWise URL</span>
+        <input id="serverUrl" type="url" placeholder="http://localhost:3000" />
+      </label>
+      <label class="field"><span>Clipper Token</span>
+        <input id="clipperToken" type="password" placeholder="From Settings → Diagnostics" />
+      </label>
+      <button type="button" id="saveSettings" class="tab">Save settings</button>
+    </details>
+    <p id="sourceHint" hidden></p>
     <div class="tabs">
       <button id="modeArticle" class="tab active" type="button">Clip Article</button>
       <button id="modeNote" class="tab" type="button">Clip to Vault Note</button>

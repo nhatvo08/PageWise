@@ -143,6 +143,7 @@ export default async function ReaderPage({
 
   return (
     <SplitPaneWorkspace
+      key={doc.id}
       readerPreferences={parseKnowledgeWorkspaceSettings(resolveSetting("knowledgeWorkspaceSettings", { documentId: id }).value)}
       initialDocument={doc}
       initialHighlights={initialHighlights}

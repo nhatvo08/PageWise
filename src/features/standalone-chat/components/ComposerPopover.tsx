@@ -35,7 +35,7 @@ export function ComposerPopover({ className, children }: { className: string; ch
   }, []);
   return (
     <div ref={ref}
-      className={`absolute left-0 z-40 max-w-full overflow-y-auto overscroll-contain rounded-2xl border shadow-xl ${className}`}
+      className={`absolute left-0 z-40 max-w-full overflow-y-auto pw-chat-scroll-subtle overscroll-contain rounded-2xl border shadow-xl ${className}`}
       style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
     >
       {children}

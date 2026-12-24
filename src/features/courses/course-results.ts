@@ -152,6 +152,7 @@ export interface CourseStudioItem {
 }
 
 export interface CourseExamQuestion {
+  sourceVerified?: boolean;
   id: string;
   type: "mcq" | "open";
   question: string;

@@ -1,3 +1,4 @@
+import { generateQuiz, generateQuizSchema } from "@/features/quiz/server";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import os from "os";
@@ -59,6 +60,19 @@ describe("Phase 3 course exam normalization", () => {
   afterEach(() => {
     resetDbForTests();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("checks a model's original unit and document before single-unit normalization", async () => {
+    const doc = await ingestDocument({ buffer: Buffer.from("# Lesson\n\nTrusted source text."), fileName: "lesson.md" });
+    examState.reply = JSON.stringify({
+      title: "Sources",
+      questions: [1, 42, 1].map((unitIndex, i) => ({
+        type: "open", question: "Explain source " + i, correctAnswer: "Text",
+        documentId: i === 2 ? "unrelated" : doc.id, unitIndex,
+      })),
+    });
+    const quiz = await generateQuiz(generateQuizSchema.parse({ documentId: doc.id, scope: "unit", count: 3 }));
+    expect(quiz.questions.map(q => q.sourceVerified)).toEqual([true, false, false]);
   });
 
   it("uses the shared quiz normalizer for course exams instead of trusting raw LLM MCQ fields", async () => {
@@ -133,6 +147,7 @@ describe("Phase 3 course exam normalization", () => {
     expect(exam.questions[1].correctAnswer).toBe("Beta");
     expect(exam.questions[1].options).toContain("Beta");
     expect(exam.questions[1].sourceDocumentId).toBe(doc.id);
+    expect(exam.questions[1].sourceVerified).toBe(true);
 
     // Requesting only open questions converts any valid MCQ to open too.
     const openExam = await generateCourseExam(course.id, {

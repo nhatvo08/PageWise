@@ -228,7 +228,7 @@ export const StandaloneSidebar = React.memo(function StandaloneSidebar({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-4">
+      <div className="flex-1 overflow-y-auto pw-chat-scroll px-2 pb-3 space-y-4">
         {sidebarScope === "standalone" && (
           <div className="space-y-1">
             <div className="flex items-center justify-between px-2.5">

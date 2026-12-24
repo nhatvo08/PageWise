@@ -1,3 +1,5 @@
+export { buildDailyGuidedSession } from "./daily-session-service";
+export { dailyMinutesSchema } from "./schemas";
 export {
   cardLimitsSchema,
   dashboardKpisSchema,

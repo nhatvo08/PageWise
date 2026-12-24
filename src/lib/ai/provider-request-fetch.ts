@@ -4,6 +4,10 @@ import {
   sanitizeCustomQueryParams,
   type AiProviderOptions,
 } from "./provider-options";
+import {
+  createLongTimeoutFetch,
+  needsLongTimeoutFetch,
+} from "./long-timeout-fetch";
 
 export type CompatFetchProtocol =
   | "openai-compatible"
@@ -182,6 +186,7 @@ async function readClonedTextSafely(response: Response): Promise<string> {
 
 export interface ProviderRequestFetchContext {
   providerType?: CompatFetchProtocol;
+  timeoutMs?: number | null;
 }
 
 /**
@@ -192,17 +197,24 @@ export interface ProviderRequestFetchContext {
  *   `403 client_not_allowed` gateway rejections.
  * - Retries once with `/v1/...` when a bare-origin OpenAI endpoint returns 404.
  * - Strips explicitly rejected optional sampling/token params on 400.
+ * - Bypasses Node's 300s default fetch headersTimeout/bodyTimeout when
+ *   `timeoutMs === 0` (unlimited) or `timeoutMs > 300_000`.
  */
 export function createProviderRequestFetch(
   options?: Pick<
     AiProviderOptions,
-    "customBody" | "customQueryParams" | "customHeaders"
+    "customBody" | "customQueryParams" | "customHeaders" | "timeoutMs"
   >,
   context?: ProviderRequestFetchContext
 ): typeof fetch {
   const bodyOverrides = sanitizeCustomBody(options?.customBody);
   const queryParams = sanitizeCustomQueryParams(options?.customQueryParams);
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
+  const effectiveTimeoutMs =
+    context?.timeoutMs !== undefined ? context.timeoutMs : options?.timeoutMs;
+  const baseFetch: typeof fetch = needsLongTimeoutFetch(effectiveTimeoutMs)
+    ? createLongTimeoutFetch(effectiveTimeoutMs ?? 0)
+    : (input, init) => globalThis.fetch(input, init);
   const explicitUserAgent = findCaseInsensitiveHeader(
     customHeaders,
     "user-agent"
@@ -226,7 +238,7 @@ export function createProviderRequestFetch(
       overrideUserAgent?: string
     ) => {
       if (!init && !overrideUserAgent) {
-        return globalThis.fetch(targetInput);
+        return baseFetch(targetInput);
       }
       const headers = new Headers(init?.headers);
       if (overrideUserAgent) {
@@ -238,7 +250,7 @@ export function createProviderRequestFetch(
           headers.set("originator", "codex_cli_rs");
         }
       }
-      return globalThis.fetch(targetInput, {
+      return baseFetch(targetInput, {
         ...init,
         headers,
         ...(targetBody !== undefined ? { body: targetBody } : {}),

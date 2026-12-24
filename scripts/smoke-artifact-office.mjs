@@ -146,6 +146,9 @@ try {
   await click("Increase indent");
   await click("Page break");
   await word.locator("[data-page-break]").waitFor();
+  await page.locator('[data-page-sheet="2"]').waitFor();
+  assert.equal(await page.locator("[data-page-sheet]").count(),2);
+  assert.equal(await page.locator('[data-page-sheet="2"] footer span').last().textContent(),"2");
   assert.match(decodeURIComponent(await code()),/Annual review/);
   assert.match(await code(),/line-height: 2/);
   assert.match(await code(),/margin-left: 18pt/);

@@ -3,6 +3,7 @@
 import { AlertCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useDashboard } from "../hooks/useDashboard";
+import { DailySessionCard } from "./DailySessionCard";
 import { DashboardHeader } from "./DashboardHeader";
 import { GetStartedCard } from "./GetStartedCard";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
@@ -104,6 +105,7 @@ export function DashboardWorkspace() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
         {/* Left Column: Primary Workspace Cards */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
+          <DailySessionCard summary={data} />
           <GetStartedCard
             kpis={data.kpis}
             hasNotes={data.recentNotes.length > 0}

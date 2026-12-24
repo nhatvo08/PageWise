@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "PageWise Web Clipper",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "1-click clip web articles, YouTube lectures, and highlights directly into your local PageWise study workspace.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus"
+  ],
   "host_permissions": [
     "http://localhost:*/*",
     "http://127.0.0.1:*/*"
@@ -11,5 +16,12 @@
   "action": {
     "default_popup": "popup.html",
     "default_title": "Clip to PageWise"
-  }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }

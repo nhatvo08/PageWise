@@ -340,7 +340,7 @@ export function NoteProposalCard({
             />
           ) : (
             body && (
-              <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[var(--bg-secondary)] p-2 leading-relaxed">
+              <div className="max-h-64 overflow-y-auto pw-chat-scroll-subtle whitespace-pre-wrap rounded-lg bg-[var(--bg-secondary)] p-2 leading-relaxed">
                 {body}
               </div>
             )

@@ -1,7 +1,7 @@
 export const viCommon = {
   aiUnavailable: "Dịch vụ AI tạm thời không khả dụng. Hãy thử lại sau hoặc chọn nhà cung cấp khác trong Cài đặt.",
   aiRateLimit: "Đã đạt giới hạn sử dụng AI. Hãy chờ rồi thử lại hoặc kiểm tra hạn mức.",
-  aiTimeout: "Yêu cầu AI đã hết thời gian chờ. Hãy thử lại hoặc tăng thời gian chờ trong Cài đặt.",
+  aiTimeout: "Yêu cầu AI đã hết thời gian chờ. Hãy thử lại, tăng hoặc tắt giới hạn thời gian chờ trong Cài đặt.",
   aiCredentials: "Không thể xác thực với dịch vụ AI. Hãy kiểm tra khóa API và quyền truy cập mô hình trong Cài đặt.",
   aiModelConfig: "Dịch vụ AI từ chối yêu cầu. Hãy kiểm tra địa chỉ API, mô hình và các tham số trong Cài đặt.",
   aiInvalidReply: "Phản hồi AI trống hoặc không đúng định dạng. Hãy thử lại hoặc chọn mô hình khác.",
@@ -35,7 +35,7 @@ export const viCommon = {
   navQuickCreate: "Tạo nhanh",
   navQuickUpload: "Tải tài liệu lên",
   navQuickUploadDesc: "PDF, Markdown, Word, EPUB, PPTX hoặc URL",
-  navQuickNewNote: "Mở không gian ghi chú",
+  navQuickNewNote: "Tạo ghi chú mới",
   navQuickNewNoteDesc: "Ghi chú Markdown, liên kết tri thức & canvas",
   navQuickNewChat: "Mở AI Chat mới",
   navQuickNewChatDesc: "Trò chuyện trực tiếp cùng trợ lý AI",
@@ -90,6 +90,9 @@ export const viCommon = {
   coursesPageSubtitle:
     "Gom nhiều giáo trình, slide và bài báo vào 1 môn học để hỏi đáp AI xuyên tài liệu, tạo đề thi tổng hợp và theo dõi độ thành thạo toàn môn.",
   createCourseBtn: "Tạo môn học mới",
+  coursesNoMatches: "Không tìm thấy môn học phù hợp",
+  coursesTryAnotherQuery: "Thử từ khóa khác hoặc xóa tìm kiếm để xem tất cả môn học.",
+  coursesClearSearch: "Xóa tìm kiếm",
   coursesEmptyTitle: "Chưa có môn học nào",
   coursesEmptyDesc:
     "Hãy tạo môn học đầu tiên và thêm các tài liệu liên quan (PDF, PPTX, Markdown...) để học tổng hợp với Cross-Document AI.",

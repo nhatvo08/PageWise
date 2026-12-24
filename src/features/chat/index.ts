@@ -1,3 +1,4 @@
+export { useChatScroll } from "./hooks/useChatScroll";
 export {
   chatRequestSchema,
   chatRuntimeOptionsSchema,

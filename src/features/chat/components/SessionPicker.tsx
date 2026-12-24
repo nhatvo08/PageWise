@@ -47,7 +47,7 @@ export function SessionPicker({
           autoFocus
         />
       </div>
-      <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
+      <div className="max-h-56 overflow-y-auto pw-chat-scroll-subtle p-1 space-y-0.5">
         {filteredSessions.length === 0 ? (
           <div
             className="px-2.5 py-3 text-center text-[11px]"

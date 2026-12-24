@@ -100,7 +100,7 @@ export function AssistantModal({
       <form
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-2xl border p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto pw-chat-scroll-subtle"
         style={{
           backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-strong)",

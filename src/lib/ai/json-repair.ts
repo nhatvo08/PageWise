@@ -1,7 +1,10 @@
 export function combineSignals(
   userSignal: AbortSignal | undefined,
   timeoutMs: number
-): AbortSignal {
+): AbortSignal | undefined {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return userSignal;
+  }
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   if (!userSignal) return timeoutSignal;
   if (typeof AbortSignal.any === "function") {

@@ -1,3 +1,4 @@
+import { verifyQuizSource, quizContext } from "./grounding";
 import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { sql, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
@@ -122,6 +123,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   const model = createLanguageModelFromConfig(providerCfg);
   const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
 
+  const sourceUnits = new Set<number>();
   let contextText = "";
   let mistakesBrief = "";
   let videoRange: string | undefined;
@@ -141,21 +143,15 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
       .orderBy(desc(schema.highlights.updatedAt))
       .all();
 
-    const parts: string[] = [];
-    for (const n of noteRows) {
-      const uIdx = n.unitIndex || 1;
-      const uLbl =
-        n.unitLabel ||
-        (parsed.locale === "vi" ? "Ghi chú bài học" : "Lesson Note");
-      parts.push(
-        `[Note: ${n.title || "Untitled"} | ${uLbl} | unitIndex=${uIdx}]\n${n.content}`
-      );
-    }
-    for (const h of highlightRows) {
-      parts.push(
-        `[Highlight | ${h.unitLabel || `Mục ${h.unitIndex}`} | unitIndex=${h.unitIndex}]\n"${h.selectedText}"${h.note ? `\nNote: ${h.note}` : ""}`
-      );
-    }
+    const parts = [
+      ...noteRows.map(n => ({
+        unitIndex: n.unitIndex ?? 0, unitLabel: "Note: " + n.title + " | " + n.unitLabel, content: n.content,
+      })),
+      ...highlightRows.map(h => ({
+        unitIndex: h.unitIndex, unitLabel: "Highlight | " + h.unitLabel,
+        content: h.selectedText + (h.note ? "\nNote: " + h.note : ""),
+      })),
+    ];
 
     if (parts.length === 0) {
       throw new ApiError(
@@ -165,7 +161,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
           : "You don't have any notes or highlights in this document yet to generate a quiz."
       );
     }
-    contextText = parts.join("\n\n").slice(0, 14000);
+    contextText = quizContext(parts, 14000, sourceUnits);
   } else if (resolvedScope === "mistakes") {
     const docQuizzes = db
       .select()
@@ -198,7 +194,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
       if (mistakeLines.length >= 12) break;
       if (r.isCorrect && r.score >= 0.8) continue;
       const qObj = qs.find((x) => x.id === r.questionId);
-      if (!qObj || seenQ.has(qObj.question)) continue;
+      if (!qObj || qObj.sourceVerified === false || seenQ.has(qObj.question)) continue;
       seenQ.add(qObj.question);
       weakUnits.add(qObj.unitIndex || 1);
       mistakeLines.push(
@@ -258,10 +254,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     const weakChunks = Array.from(weakUnits)
       .slice(0, 5)
       .flatMap((u) => getChunksForUnit(doc.id, u).slice(0, 2));
-    contextText = weakChunks
-      .map((c) => `[${c.unitLabel} | unitIndex=${c.unitIndex}]\n${c.content}`)
-      .join("\n\n")
-      .slice(0, 12000);
+    contextText = quizContext(weakChunks, 12000, sourceUnits);
   } else if (resolvedScope === "book") {
     const whole = await buildWholeDocumentContext({
       documentId: doc.id,
@@ -270,6 +263,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
       locale: parsed.locale,
     });
     contextText = whole.contextText;
+    for (const unit of whole.sourceUnits) sourceUnits.add(unit);
   } else {
     const startU = parsed.startUnit;
     const endU =
@@ -284,10 +278,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
         mistakesBrief = [weak.missedTopics.join("\n"), weak.feynmanVerdict].filter(Boolean).join("\n").slice(0, 1500);
       }
     }
-    contextText = chunks
-      .map((c) => `[${c.unitLabel} | unitIndex=${c.unitIndex}]\n${c.content}`)
-      .join("\n\n")
-      .slice(0, 14000);
+    contextText = quizContext(chunks, 14000, sourceUnits);
   }
 
   if (!contextText.trim()) {
@@ -342,16 +333,17 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
   // requested count and, when possible, the requested question type.
   let normalizedQuestions: QuizQuestion[] = parsedQuiz.questions
     .slice(0, parsed.count)
-    .map((q, idx) =>
-      normalizeQuizQuestion(
+    .map((q, idx) => ({
+      sourceVerified: verifyQuizSource(q, doc.id, sourceUnits),
+      ...normalizeQuizQuestion(
         resolvedScope === "unit" ? { ...q, unitIndex: parsed.startUnit, unitLabel: videoRange } : q,
         idx,
         parsed.startUnit,
         parsed.bloomLevel,
         parsed.locale,
         true
-      )
-    );
+      ),
+    }));
   if (parsed.quizType === "open") {
     normalizedQuestions = normalizedQuestions.map((q) => ({
       ...q,

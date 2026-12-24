@@ -143,7 +143,7 @@ export function ComposerMenus({
                 ? "Ask anything... (Ctrl+Enter to send, / commands, @ attach Docs)"
                 : "Ask anything... (type / for commands, @ to attach Docs)"
         }
-        className="w-full resize-none bg-transparent px-1.5 py-1 text-[14.5px] leading-relaxed outline-none! overflow-y-auto"
+        className="w-full resize-none bg-transparent px-1.5 py-1 text-[14.5px] leading-relaxed outline-none! overflow-y-auto pw-chat-scroll-subtle"
         style={{ color: "var(--text-primary)" }}
       />
 

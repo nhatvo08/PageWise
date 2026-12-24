@@ -26,16 +26,7 @@ export function prepareChatPersistence({
 
   const finalizeCitations = (text: string): ChatCitation[] => {
     const citedUnits = extractCitedUnitsFromText(text, doc.totalUnits);
-    const verifiedCitations =
-      citedUnits.size > 0
-        ? allUniqueCitations.filter((c) => citedUnits.has(c.unitIndex))
-        : allUniqueCitations.slice(0, 5);
-    const baseCitations =
-      verifiedCitations.length > 0
-        ? verifiedCitations
-        : allUniqueCitations.slice(0, 5);
-
-    return baseCitations.map((c) => {
+    return allUniqueCitations.filter(c => citedUnits.has(c.unitIndex) && chunkByUnit.has(c.unitIndex)).map((c) => {
       const sourceChunk = chunkByUnit.get(c.unitIndex);
       if (!sourceChunk) return c;
       const refined = extractBestMatchingSnippet(
@@ -85,7 +76,9 @@ export function prepareChatPersistence({
           content: payload.text,
           citationsJson: JSON.stringify(payload.citations),
           partsJson: JSON.stringify(payload.parts),
-          metaJson: JSON.stringify(payload.meta),
+          metaJson: JSON.stringify({
+            ...payload.meta, citedChunks: payload.citations, retrievedChunks: allUniqueCitations,
+          }),
           parentMessageId: assistantParentId,
           branchIndex: assistantBranchIndex,
           isActiveBranch: 1,

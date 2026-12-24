@@ -1,6 +1,10 @@
 import type { viReader } from "../vi/reader";
 
 export const enReader = {
+  compareDocs: "Compare other documents",
+  compareNone: "No related passages found.",
+  compareWait: "Searching for related passages…",
+  compareError: "Could not load matches.",
   uvExtract: "Analyze image with AI",
   uvSpeech: "Transcribe with AI",
   uvEdit: "Notes or transcript",

@@ -7,6 +7,7 @@ import type { HighlightItem } from "@/contracts";
 import { useVaultState, type VaultTab } from "../../hooks/useVaultState";
 import type { ObsidianEditorHandle } from "../editor/ObsidianEditor";
 import { type VaultSidebarMode } from "./VaultRibbon";
+import { VaultSidePanel } from "./VaultSidePanel";
 import { VaultFileTree } from "./VaultFileTree";
 import { VaultSearchPanel } from "./VaultSearchPanel";
 import { VaultTagTree } from "./VaultTagTree";
@@ -17,6 +18,8 @@ import type { NoteItem } from "@/contracts";
 import { VAULT_LAYOUT_KEY, VaultGraphView } from "./VaultViews";
 
 interface VaultPanelsProps {
+  compact: boolean;
+  closeDrawer: () => void;
   sidebarOpen: boolean;
   vault: ReturnType<typeof useVaultState>;
   sidebarMode: VaultSidebarMode;
@@ -46,7 +49,7 @@ interface VaultPanelsProps {
 }
 
 export function VaultPanels({
-  sidebarOpen, vault, sidebarMode, urlDocFilter, runSafe, setPendingHeading, selectedTag,
+  compact, closeDrawer, sidebarOpen, vault, sidebarMode, urlDocFilter, runSafe, setPendingHeading, selectedTag,
   setSelectedTag, inspectedNote, handleInsertHighlight, setFocusedPane, splitTab,
   renderTabContent, activeTab, focusedPane, t, inspectorOpen, outline, openWikiLinkAndScroll,
   handleOpenDocument, handleNavigateUnit, handleLinkUnlinkedMention, splitNote,
@@ -55,105 +58,95 @@ export function VaultPanels({
   return (
     <PanelGroup
       direction="horizontal"
-      autoSaveId={VAULT_LAYOUT_KEY}
+      autoSaveId={compact ? undefined : VAULT_LAYOUT_KEY}
       className="h-full"
     >
       {/* Left Sidebar Panel */}
       {sidebarOpen && (
-        <>
-          <Panel
-            id="vault-left"
-            order={1}
-            defaultSize={21}
-            minSize={15}
-            maxSize={38}
-            className="h-full overflow-hidden"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          >
-            {vault.loading ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin" />
-              </div>
-            ) : sidebarMode === "files" ? (
-              <VaultFileTree
-                folders={vault.folders}
-                notes={vault.notes}
-                canvases={vault.canvases}
-                documents={vault.documents}
-                activeTabKey={vault.activeTabKey}
-                initialScopeFilter={urlDocFilter}
-                onOpenNote={(n) => vault.openNoteTab(n)}
-                onOpenCanvas={(c) => vault.openCanvasTab(c)}
-                onCreateNote={(fId, dId) =>
-                  void runSafe(
-                    () =>
-                      vault.handleCreateNote({
-                        folderId: fId ?? null,
-                        documentId: dId ?? null,
-                      }),
-                    "Không thể tạo ghi chú",
-                    "Failed to create note"
-                  )
-                }
-                onCreateFolder={async (name, pId) => {
-                  await vault.handleCreateFolder(name, pId ?? null);
-                }}
-                onRenameFolder={vault.handleRenameFolder}
-                onMoveFolder={vault.handleMoveFolder}
-                onDeleteFolder={vault.handleDeleteFolder}
-                onMoveNoteToFolder={vault.handleMoveNoteToFolder}
-                onMoveCanvasToFolder={vault.handleMoveCanvasToFolder}
-                onRenameCanvas={vault.handleRenameCanvas}
-                onDeleteNote={vault.handleDeleteNote}
-                onDeleteCanvas={(id) =>
-                  void runSafe(
-                    () => vault.handleDeleteCanvas(id),
-                    "Không thể xóa Canvas",
-                    "Failed to delete canvas"
-                  )
-                }
-                onCreateCanvas={(fId) =>
-                  void runSafe(
-                    () => vault.handleCreateCanvas(undefined, fId ?? null),
-                    "Không thể tạo Canvas",
-                    "Failed to create canvas"
-                  )
-                }
-              />
-            ) : sidebarMode === "search" ? (
-              <VaultSearchPanel
-                notes={vault.notes}
-                folders={vault.folders}
-                excludeNoteId={vault.pendingDeletedNoteId}
-                onCanvasCreated={vault.registerAndOpenCanvas}
-                onOpenNote={(n, line) => {
-                  vault.openNoteTab(n);
-                  if (line) setPendingHeading({ noteId: n.id, line });
-                }}
-              />
-            ) : sidebarMode === "tags" ? (
-              <VaultTagTree
-                notes={vault.notes}
-                selectedTag={selectedTag}
-                onSelectTag={setSelectedTag}
-                onOpenNote={(n) => vault.openNoteTab(n)}
-              />
-            ) : (
-              <VaultHighlightsDrawer
-                highlights={vault.highlights}
-                documents={vault.documents}
-                hasActiveNote={Boolean(inspectedNote)}
-                onInsertHighlight={(hl) => void handleInsertHighlight(hl)}
-              />
-            )}
-          </Panel>
-          <PanelResizeHandle className="w-1 bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors cursor-col-resize" />
-        </>
+        <VaultSidePanel side="left" compact={compact} closeDrawer={closeDrawer}>
+          {vault.loading ? (
+            <div className="flex h-full items-center justify-center">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : sidebarMode === "files" ? (
+            <VaultFileTree
+              folders={vault.folders}
+              notes={vault.notes}
+              canvases={vault.canvases}
+              documents={vault.documents}
+              activeTabKey={vault.activeTabKey}
+              initialScopeFilter={urlDocFilter}
+              onOpenNote={(n) => { vault.openNoteTab(n); closeDrawer(); }}
+              onOpenCanvas={(c) => { vault.openCanvasTab(c); closeDrawer(); }}
+              onCreateNote={(fId, dId) =>
+                void runSafe(
+                  () =>
+                    vault.handleCreateNote({
+                      folderId: fId ?? null,
+                      documentId: dId ?? null,
+                    }),
+                  "Không thể tạo ghi chú",
+                  "Failed to create note"
+                )
+              }
+              onCreateFolder={async (name, pId) => {
+                await vault.handleCreateFolder(name, pId ?? null);
+              }}
+              onRenameFolder={vault.handleRenameFolder}
+              onMoveFolder={vault.handleMoveFolder}
+              onDeleteFolder={vault.handleDeleteFolder}
+              onMoveNoteToFolder={vault.handleMoveNoteToFolder}
+              onMoveCanvasToFolder={vault.handleMoveCanvasToFolder}
+              onRenameCanvas={vault.handleRenameCanvas}
+              onDeleteNote={vault.handleDeleteNote}
+              onDeleteCanvas={(id) =>
+                void runSafe(
+                  () => vault.handleDeleteCanvas(id),
+                  "Không thể xóa Canvas",
+                  "Failed to delete canvas"
+                )
+              }
+              onCreateCanvas={(fId) =>
+                void runSafe(
+                  () => vault.handleCreateCanvas(undefined, fId ?? null),
+                  "Không thể tạo Canvas",
+                  "Failed to create canvas"
+                )
+              }
+            />
+          ) : sidebarMode === "search" ? (
+            <VaultSearchPanel
+              notes={vault.notes}
+              folders={vault.folders}
+              excludeNoteId={vault.pendingDeletedNoteId}
+              onCanvasCreated={vault.registerAndOpenCanvas}
+              onOpenNote={(n, line) => {
+                vault.openNoteTab(n);
+                closeDrawer();
+                if (line) setPendingHeading({ noteId: n.id, line });
+              }}
+            />
+          ) : sidebarMode === "tags" ? (
+            <VaultTagTree
+              notes={vault.notes}
+              selectedTag={selectedTag}
+              onSelectTag={setSelectedTag}
+              onOpenNote={(n) => { vault.openNoteTab(n); closeDrawer(); }}
+            />
+          ) : (
+            <VaultHighlightsDrawer
+              highlights={vault.highlights}
+              documents={vault.documents}
+              hasActiveNote={Boolean(inspectedNote)}
+              onInsertHighlight={(hl) => void handleInsertHighlight(hl)}
+            />
+          )}
+        </VaultSidePanel>
       )}
 
       {/* Center Multi-Tab + Split Pane Area */}
       <Panel id="vault-center" order={2} minSize={32} className="h-full overflow-hidden">
-        <div className="flex h-full flex-col">
+        <div className="flex h-full flex-col" inert={compact && (sidebarOpen || inspectorOpen)}>
           <VaultTabBar
             tabs={vault.tabs}
             activeTabKey={vault.activeTabKey}
@@ -250,57 +243,47 @@ export function VaultPanels({
 
       {/* Right Inspector Panel */}
       {inspectorOpen && (
-        <>
-          <PanelResizeHandle className="w-1 bg-[var(--border-subtle)] hover:bg-[var(--accent)] transition-colors cursor-col-resize" />
-          <Panel
-            id="vault-right"
-            order={3}
-            defaultSize={22}
-            minSize={15}
-            maxSize={36}
-            className="h-full overflow-hidden"
-            style={{ backgroundColor: "var(--bg-secondary)" }}
-          >
-            <VaultRightInspector
-              activeNote={inspectedNote}
-              liveContent={outline && inspectedNote?.id === outline.id ? outline.content : undefined}
-              refreshSignal={vault.graphVersion}
-              onOpenNoteById={(id) => {
-                const found = vault.noteById.get(id);
-                if (found) vault.openNoteTab(found);
-              }}
-              onOpenWikiLink={(target, heading) =>
-                void openWikiLinkAndScroll(target, heading)
-              }
-              onOpenDocument={handleOpenDocument}
-              onNavigateUnit={handleNavigateUnit}
-              onLinkUnlinkedMention={handleLinkUnlinkedMention}
-              onJumpToHeadingLine={(line, slug) => {
-                const targetRef =
-                  focusedPane === "split" && splitNote
-                    ? splitEditorRef.current
-                    : primaryEditorRef.current;
-                targetRef?.scrollToLine(line, slug);
-              }}
-              renderLocalGraph={(noteId) => (
-                <VaultGraphView
-                  centerNoteId={noteId}
-                  compact
-                  refreshSignal={vault.graphVersion}
-                  onOpenNoteById={(id) => {
-                    const found = vault.noteById.get(id);
-                    if (found) vault.openNoteTab(found);
-                  }}
-                  onOpenGhostNote={(title) =>
-                    void vault.handleOpenOrCreateWikiLink(title)
-                  }
-                  onOpenDocument={handleOpenDocument}
-                  onClickTag={handleClickTag}
-                />
-              )}
-            />
-          </Panel>
-        </>
+        <VaultSidePanel side="right" compact={compact} closeDrawer={closeDrawer}>
+          <VaultRightInspector
+            activeNote={inspectedNote}
+            liveContent={outline && inspectedNote?.id === outline.id ? outline.content : undefined}
+            refreshSignal={vault.graphVersion}
+            onOpenNoteById={(id) => {
+              const found = vault.noteById.get(id);
+              if (found) vault.openNoteTab(found);
+            }}
+            onOpenWikiLink={(target, heading) =>
+              void openWikiLinkAndScroll(target, heading)
+            }
+            onOpenDocument={handleOpenDocument}
+            onNavigateUnit={handleNavigateUnit}
+            onLinkUnlinkedMention={handleLinkUnlinkedMention}
+            onJumpToHeadingLine={(line, slug) => {
+              const targetRef =
+                focusedPane === "split" && splitNote
+                  ? splitEditorRef.current
+                  : primaryEditorRef.current;
+              closeDrawer();
+              targetRef?.scrollToLine(line, slug);
+            }}
+            renderLocalGraph={(noteId) => (
+              <VaultGraphView
+                centerNoteId={noteId}
+                compact
+                refreshSignal={vault.graphVersion}
+                onOpenNoteById={(id) => {
+                  const found = vault.noteById.get(id);
+                  if (found) vault.openNoteTab(found);
+                }}
+                onOpenGhostNote={(title) =>
+                  void vault.handleOpenOrCreateWikiLink(title)
+                }
+                onOpenDocument={handleOpenDocument}
+                onClickTag={handleClickTag}
+              />
+            )}
+          />
+        </VaultSidePanel>
       )}
     </PanelGroup>
   );

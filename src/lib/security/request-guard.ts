@@ -114,11 +114,12 @@ function decodeBasicAuth(header: string | null | undefined): string | null {
 }
 
 export function buildClipperCorsHeaders(
-  origin: string | null | undefined
+  origin: string | null | undefined,
+  configured?: string[]
 ): Record<string, string> {
   const cleanOrigin = (origin || "").trim();
   if (!cleanOrigin) return {};
-  const allowlist = new Set(
+  const allowlist = new Set(configured ??
     (process.env.PAGEWISE_CLIPPER_ORIGINS || "")
       .split(",")
       .map((value) => value.trim())

@@ -223,7 +223,7 @@ export function resolveAiTaskRuntime(
   }
   fieldSources.providerId = providerSource;
 
-  const effectiveConfig = base
+  let effectiveConfig = base
     ? patchEffectiveProviderConfig({
         base,
         descriptor,
@@ -278,15 +278,43 @@ export function resolveAiTaskRuntime(
     (descriptor.recommendedDefaults?.timeoutSec
       ? descriptor.recommendedDefaults.timeoutSec * 1000
       : undefined);
+  const globalTimeoutMs = globalSettings.aiRequestTimeoutSec * 1000;
   const timeoutMs =
     typeof merged.timeoutMs === "number"
       ? merged.timeoutMs
-      : effectiveConfig?.options.timeoutMs ??
-        (recTimeoutMs
-          ? Math.max(globalSettings.aiRequestTimeoutSec * 1000, recTimeoutMs)
-          : globalSettings.aiRequestTimeoutSec * 1000);
-  if (!fieldSources.timeoutMs) {
-    fieldSources.timeoutMs = effectiveConfig?.options.timeoutMs ? "provider" : "global";
+      : typeof effectiveConfig?.options.timeoutMs === "number"
+        ? effectiveConfig.options.timeoutMs
+        : globalTimeoutMs === 0
+          ? 0
+          : recTimeoutMs
+            ? Math.max(globalTimeoutMs, recTimeoutMs)
+            : globalTimeoutMs;
+  if (!fieldSources.timeoutMs || fieldSources.timeoutMs === "default") {
+    fieldSources.timeoutMs =
+      typeof effectiveConfig?.options.timeoutMs === "number"
+        ? "provider"
+        : "global";
+  }
+
+  // Propagate unlimited (0) or extended (>300s) timeout onto effective provider
+  // configs so createLanguageModelFromConfig activates the long-timeout HTTP
+  // transport and direct callers of getEffectiveTimeoutMs inherit it.
+  if (timeoutMs === 0 || timeoutMs > 300_000) {
+    if (effectiveConfig && effectiveConfig.options.timeoutMs !== timeoutMs) {
+      effectiveConfig = {
+        ...effectiveConfig,
+        options: { ...effectiveConfig.options, timeoutMs },
+      };
+    }
+    for (let i = 0; i < fallbackProviders.length; i++) {
+      const fb = fallbackProviders[i];
+      if (fb.options.timeoutMs == null) {
+        fallbackProviders[i] = {
+          ...fb,
+          options: { ...fb.options, timeoutMs },
+        };
+      }
+    }
   }
 
   const defaultParams = getTaskDefaultParams(descriptor);

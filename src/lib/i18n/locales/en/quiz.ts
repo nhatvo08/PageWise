@@ -2,7 +2,7 @@ import type { viQuiz } from "../vi/quiz";
 
 export const enQuiz = {
   quizPartialResult: "The AI generated {actual} of {requested} valid questions. You can answer these or try a wider scope.",
-  quizGenerationTimeout: "Quiz generation timed out. Try fewer questions or increase the timeout in AI settings and retry.",
+  quizGenerationTimeout: "Quiz generation timed out. Try fewer questions, or increase/disable the timeout in AI settings and retry.",
   quizGenerationInvalid: "The AI returned an invalid quiz format. Try fewer questions or choose a different model.",
   quizWaiting: "pending",
   quizNoScore: "Not graded yet",

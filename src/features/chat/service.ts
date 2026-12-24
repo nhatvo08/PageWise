@@ -149,9 +149,15 @@ export async function streamChatReply(
   const runAbortController =
     opts?.turnLock?.abortController ??
     (opts?.backgroundRun ? new AbortController() : undefined);
+  const chatTimeoutMs =
+    aiTask.timeoutMs === 0
+      ? 0
+      : aiTask.fieldSources.timeoutMs !== "global"
+        ? aiTask.timeoutMs
+        : getEffectiveTimeoutMs(providerCfg, Math.max(aiTask.timeoutMs, 240_000));
   const effectiveSignal = combineAbortSignals(
     opts?.backgroundRun ? runAbortController?.signal : abortSignal,
-    getEffectiveTimeoutMs(providerCfg, 240_000)
+    chatTimeoutMs
   );
 
   // Defer inserting the user message until right before streaming starts
@@ -317,6 +323,7 @@ export async function streamChatReply(
       userMessageId: insertedUserMsgId ?? undefined,
       resolvedSessionTitle,
       initialCitations: allUniqueCitations.slice(0, 5),
+      retrievedChunks: allUniqueCitations,
       initialWarnings: nativeToolsResult.warnings,
       compactHeaderCitations: buildCompactHeaderCitations(allUniqueCitations),
       locale: parsed.locale,

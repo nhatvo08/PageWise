@@ -5,6 +5,7 @@ import { apiFetch } from "@/shared/api/http-client";
 import { extensionTranslations, type Locale } from "@/lib/i18n/translations";
 import { changeExtension, endpoint } from "../api";
 import { collection, pluginManifestV2, type Collection, type ExtensionSecretDTO, type Spec } from "../schemas";
+import { playbooks } from "../presets/playbooks";
 import { starterGallery, pretty, csv, type Entry, type StudioData, type Text } from "../studio";
 import { BuildWithAiButton } from "./BuildWithAiButton";
 import { newSpec, ScopePicker, SpecEditor } from "./SpecEditor";
@@ -131,6 +132,20 @@ export function ExtensionStudio({ locale, children }: { locale: Locale; children
           </div>
         </article>)}
         {tab === "plugins" && <>
+          <strong>{t.playbooks}</strong>
+          <div className={styles.grid}>{playbooks(locale).map(spec => {
+            const installed = data.plugins.some(r => r.id === spec.id);
+            return <article key={spec.id}>
+              <strong>{spec.name}</strong><p>{spec.description}</p>
+              <details><summary>{t.review}</summary>
+                {spec.commands.map(c => <p key={c.slug}><b>/{c.slug}</b> · {c.description}</p>)}
+              </details>
+              <button data-playbook={spec.id} disabled={installed || busy}
+                onClick={() => act("/plugins", { spec, enabled: true })}>
+                {installed ? t.installed : t.install}
+              </button>
+            </article>;
+          })}</div>
           <strong>{t.gallery}</strong>
           <div className={styles.grid}>{starterGallery(locale).map(spec => {
             const installed = data.plugins.some(r => r.id === spec.id);

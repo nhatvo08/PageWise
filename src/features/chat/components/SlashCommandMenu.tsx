@@ -63,7 +63,7 @@ export const SlashCommandMenu = React.memo(function SlashCommandMenu({
         </button>
       </div>
       <div
-        className="max-h-52 overflow-y-auto divide-y"
+        className="max-h-52 overflow-y-auto pw-chat-scroll-subtle divide-y"
         style={{ borderColor: "var(--border-subtle)" }}
       >
         {matches.map((c, idx) => {

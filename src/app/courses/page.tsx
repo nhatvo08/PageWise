@@ -14,6 +14,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { QuickCreateIntent } from "@/components/layout/QuickCreateIntent";
 import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
 import {
   Button,
@@ -77,12 +78,6 @@ export default function CoursesPage() {
 
   useEffect(() => {
     void loadCourses();
-    if (
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("new") === "1"
-    ) {
-      setShowForm(true);
-    }
   }, [loadCourses]);
 
   const openCreateForm = () => {
@@ -167,6 +162,7 @@ export default function CoursesPage() {
 
   return (
     <>
+      <QuickCreateIntent action="new" onCreate={openCreateForm} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 sm:px-8 space-y-6">
         <PageHeader
           icon={FolderKanban}
@@ -225,6 +221,13 @@ export default function CoursesPage() {
           <div className="py-16 flex justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-text-muted" />
           </div>
+        ) : courses.length > 0 && filtered.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title={t("coursesNoMatches")}
+            description={t("coursesTryAnotherQuery")}
+            action={<Button onClick={() => setQuery("")}>{t("coursesClearSearch")}</Button>}
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={FolderKanban}

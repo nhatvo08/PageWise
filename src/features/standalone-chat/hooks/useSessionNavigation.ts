@@ -123,24 +123,6 @@ export function useSessionNavigation(
     ]
   );
 
-  const didRestoreRef = useRef(false);
-  useEffect(() => {
-    if (didRestoreRef.current) return;
-    didRestoreRef.current = true;
-    if (startNew) {
-      if (syncLocation && typeof window !== "undefined") {
-        persistActiveSessionLocation(null, true);
-        window.history.replaceState(window.history.state, "", "/chat");
-      }
-      return;
-    }
-    const restoredId = initialSessionId || readStoredActiveSessionId();
-    if (restoredId) {
-      void selectSession(restoredId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSessionId, startNew]);
-
   const startNewChat = useCallback(
     (opts?: { projectId?: string | null; assistantId?: string }) => {
       resetView();
@@ -181,6 +163,22 @@ export function useSessionNavigation(
       setWorkspaceRefs, syncLocation, syncedMetaSessionIdRef,
     ]
   );
+
+  const didRestoreRef = useRef(false);
+  useEffect(() => {
+    if (startNew) {
+      didRestoreRef.current = true;
+      if (syncLocation && new URLSearchParams(location.search).get("new") === "1") {
+        startNewChat();
+        history.replaceState(null, "", "/chat");
+      }
+      return;
+    }
+    if (didRestoreRef.current) return;
+    didRestoreRef.current = true;
+    const restoredId = initialSessionId || readStoredActiveSessionId();
+    if (restoredId) void selectSession(restoredId);
+  }, [initialSessionId, selectSession, startNew, startNewChat, syncLocation]);
 
   const createSession = useCallback(
     async (overrideRuntime?: StandaloneRuntimeOptions): Promise<string> => {

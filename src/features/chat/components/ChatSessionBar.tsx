@@ -358,7 +358,7 @@ export function ChatSessionBar({
       )}
 
       {/* Tutor Modes */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1 overflow-x-auto pw-chat-scroll-subtle pb-0.5">
         {tutorModes.map((m) => {
           const Icon = m.icon;
           const active = tutorMode === m.key;

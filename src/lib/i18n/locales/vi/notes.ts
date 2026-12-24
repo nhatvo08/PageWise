@@ -102,6 +102,8 @@ export const viNotes = {
   openInReader: "Mở bài học",
   // Obsidian Vault
   vaultTitle: "PageWise Vault",
+  vaultSidebarLabel: "Duyệt ghi chú",
+  vaultInspectorLabel: "Chi tiết ghi chú",
   vaultFiles: "Thư mục & Ghi chú",
   vaultSearch: "Tìm kiếm toàn văn",
   vaultTags: "Cây Tag",

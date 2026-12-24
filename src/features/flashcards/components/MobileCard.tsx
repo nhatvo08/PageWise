@@ -4,11 +4,12 @@ import React from "react";
 import Link from "next/link";
 import { AlertTriangle, BookOpen, CheckCircle2, Lightbulb, Loader2, Sparkles } from "lucide-react";
 import { QueueNotice } from "./QueueNotice";
-import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
+import dynamic from "next/dynamic";
 import { formatClozeBack, formatClozeFront, hasClozeSyntax } from "@/lib/learning/cloze";
 import type { LeechRewriteDraft } from "../hooks/useFlashcardReview";
 import type { FlashcardDailyStatsClient, FlashcardItem } from "../types";
-import { ImageOcclusionView } from "./ImageOcclusionView";
+const NoteMarkdown = dynamic(() => import("@/components/studio/NoteMarkdown").then(m => m.NoteMarkdown));
+const ImageOcclusionView = dynamic(() => import("./ImageOcclusionView").then(m => m.ImageOcclusionView));
 
 interface MobileCardProps {
   card: FlashcardItem | null;

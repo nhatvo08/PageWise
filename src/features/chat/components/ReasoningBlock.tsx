@@ -85,7 +85,7 @@ export const ReasoningBlock = React.memo(function ReasoningBlock({
 
       {expanded && text && (
         <div
-          className="ml-1.5 mt-1.5 border-l-2 pl-3.5 py-0.5 max-h-72 overflow-y-auto text-[12.5px] leading-relaxed chat-prose"
+          className="ml-1.5 mt-1.5 border-l-2 pl-3.5 py-0.5 max-h-72 overflow-y-auto pw-chat-scroll-subtle text-[12.5px] leading-relaxed chat-prose"
           style={{
             borderColor: "var(--border-strong)",
             color: "var(--text-secondary)",

@@ -337,7 +337,7 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
                   </button>
                 )}
               </div>
-              <div className="max-h-28 overflow-y-auto space-y-1">
+              <div className="max-h-28 overflow-y-auto pw-chat-scroll-subtle space-y-1">
                 {pinnedContexts.map((pin) => (
                   <div
                     key={pin.id}

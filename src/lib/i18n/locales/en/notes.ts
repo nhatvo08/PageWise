@@ -104,6 +104,8 @@ export const enNotes = {
   openInReader: "Open lesson",
   // Obsidian Vault
   vaultTitle: "PageWise Vault",
+  vaultSidebarLabel: "Note browser",
+  vaultInspectorLabel: "Note details",
   vaultFiles: "Files & Folders",
   vaultSearch: "Full-Text Search",
   vaultTags: "Tag Tree",

@@ -110,7 +110,8 @@ export async function streamCourseChatReply(
   const citationMap = new Map<string, CrossDocCitation>();
   const numberedExcerpts: string[] = [];
   for (const chunk of retrieved) {
-    const docId = chunk.documentId || targetDocIds[0];
+    const docId = chunk.documentId || (targetDocIds.length === 1 ? targetDocIds[0] : "");
+    if (!targetDocIds.includes(docId) || chunk.unitIndex < 1) continue;
     const point=citationAnchor(chunk.content,searchQuery);
     const key = `${docId}:${chunk.unitIndex}:${point}`;
     let citation = citationMap.get(key);
@@ -133,13 +134,14 @@ export async function streamCourseChatReply(
       `--- [${citation.index}] Doc: "${title}" | ${chunk.unitLabel}${chunk.heading ? ` | ${chunk.heading}` : ""} ---\n${chunk.content}`
     );
   }
-  const citations = Array.from(citationMap.values());
+  const candidates = Array.from(citationMap.values());
 
   const numberedContextBlock = truncateByBudget(
     numberedExcerpts.join("\n\n"),
     16_000
   );
 
+  const citations = candidates.filter(c => numberedContextBlock.includes("--- [" + c.index + "] Doc:"));
   const profileBlock = buildLearnerProfilePrompt(
     getLearnerProfile(),
     parsed.locale

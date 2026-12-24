@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { clipperKey } from "./clipper-service";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import {
   resolveLayeredValue,
@@ -117,7 +118,7 @@ export function getRawGlobalSettingsMap(): Record<string, string> {
   const rows = db.select().from(schema.appSettings).all();
   const map: Record<string, string> = { ...DEFAULT_APP_SETTINGS_RECORD };
   for (const row of rows) {
-    map[row.key] = row.value;
+    if (row.key !== clipperKey) map[row.key] = row.value;
   }
   return map;
 }
@@ -127,7 +128,7 @@ export function getStoredGlobalOverridesMap(): Record<string, string> {
   const rows = db.select().from(schema.appSettings).all();
   const map: Record<string, string> = {};
   for (const row of rows) {
-    map[row.key] = row.value;
+    if (row.key !== clipperKey) map[row.key] = row.value;
   }
   return map;
 }
@@ -149,7 +150,7 @@ export function getScopeOverridesMap(
     .all();
   const map: Record<string, string> = {};
   for (const row of rows) {
-    map[row.key] = row.value;
+    if (row.key !== clipperKey) map[row.key] = row.value;
   }
   return map;
 }
@@ -267,10 +268,11 @@ export function resolveAllSettings(context?: {
 export function resetGlobalSettingsKeys(keys?: string[]): number {
   const db = getDb();
   if (!keys || keys.length === 0) {
-    return db.delete(schema.appSettings).run().changes;
+    return db.delete(schema.appSettings).where(ne(schema.appSettings.key, clipperKey)).run().changes;
   }
   let changed = 0;
   for (const key of keys) {
+    if (key === clipperKey) continue;
     changed += db
       .delete(schema.appSettings)
       .where(eq(schema.appSettings.key, key))
@@ -308,7 +310,7 @@ export function applySettingsJson(
 
   db.transaction((tx) => {
     if (mode === "replace") {
-      tx.delete(schema.appSettings).run();
+      tx.delete(schema.appSettings).where(ne(schema.appSettings.key, clipperKey)).run();
     }
     for (const [key, strVal] of entriesToWrite) {
       tx.insert(schema.appSettings)

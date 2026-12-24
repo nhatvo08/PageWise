@@ -97,3 +97,23 @@ export type DashboardWeakSpot = z.infer<typeof dashboardWeakSpotSchema>;
 export type DashboardCourseItem = z.infer<typeof dashboardCourseItemSchema>;
 export type RecentNoteItem = z.infer<typeof recentNoteItemSchema>;
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
+
+export const dailyMinutesSchema = z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(30)]);
+export type DailyMinutes = z.infer<typeof dailyMinutesSchema>;
+export interface DailyStep {
+  id: string;
+  kind: "cards" | "quiz" | "read" | "notes" | "exam" | "library";
+  title: string;
+  reason: string;
+  estimatedMinutes: number;
+  href: string;
+  documentId?: string;
+  unitIndex?: number;
+  offlineCapable: boolean;
+}
+export interface DailySession {
+  minutes: DailyMinutes;
+  goalMet: boolean;
+  todaySeconds: number;
+  steps: DailyStep[];
+}

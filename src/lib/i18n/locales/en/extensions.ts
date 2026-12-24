@@ -1,6 +1,7 @@
 import type { viExtensions } from "../vi/extensions";
 
 export const enExtensions: typeof viExtensions = {
+  playbooks: "Playbooks",
   safe: "Safe", network: "Network", local_shell: "Local shell", previous: "Previous version",
   pass: "Test passed", fail: "Test failed", rejected: "Rejected", disabled: "Disabled", saved: "Approved",
   execute: "Approve and run", approve: "Approve and activate", saveOff: "Save disabled", reject: "Reject",

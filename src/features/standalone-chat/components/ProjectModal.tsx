@@ -318,7 +318,7 @@ export function ProjectModal({
               </div>
               {refResults.length > 0 && (
                 <div
-                  className="mt-1 max-h-36 overflow-y-auto rounded-lg border divide-y text-xs"
+                  className="mt-1 max-h-36 overflow-y-auto pw-chat-scroll-subtle rounded-lg border divide-y text-xs"
                   style={{
                     backgroundColor: "var(--bg-primary)",
                     borderColor: "var(--border-subtle)",

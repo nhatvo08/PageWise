@@ -116,12 +116,12 @@ export function MobileReviewDeck({
 
   return (
     <div
-      className="min-h-[100dvh] flex flex-col"
+      className="min-h-[100dvh] min-w-0 flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       style={{ backgroundColor: "var(--bg-primary)" }}
     >
       {/* Compact Sticky Mobile Header */}
       <header
-        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b px-3 py-2.5"
+        className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]"
         style={{
           backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-subtle)",
@@ -237,6 +237,7 @@ export function MobileReviewDeck({
                 </button>
                 <button
                   type="button"
+                  data-testid="flip-card"
                   onClick={onFlip}
                   className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold cursor-pointer"
                   style={{
@@ -282,8 +283,9 @@ export function MobileReviewDeck({
                     key={btn.key}
                     type="button"
                     disabled={submittingRating}
+                    data-rating={btn.key}
                     onClick={() => onRate(btn.key)}
-                    className="flex flex-col items-center justify-center rounded-2xl py-3 px-1 text-center cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
+                    className="touch-manipulation min-h-12 flex flex-col items-center justify-center rounded-2xl py-3 px-1 text-center cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
                     style={{
                       backgroundColor: btn.bg,
                       color: btn.color,

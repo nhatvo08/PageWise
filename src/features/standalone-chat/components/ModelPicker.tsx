@@ -25,7 +25,7 @@ export function ModelPicker({
 }: ModelPickerProps) {
   return (
     <div
-      className="absolute left-2 @sm:left-0 top-full mt-1.5 w-72 sm:w-80 max-w-[100cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-2xl border p-1.5 shadow-xl z-40"
+      className="absolute left-2 @sm:left-0 top-full mt-1.5 w-72 sm:w-80 max-w-[100cqw] max-h-[calc(100dvh-7.5rem)] overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl z-40"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",
@@ -38,7 +38,7 @@ export function ModelPicker({
         {locale === "vi" ? "Chọn Model AI" : "Select AI Model"}
       </div>
 
-      <div className="max-h-56 overflow-y-auto space-y-0.5">
+      <div className="max-h-56 overflow-y-auto pw-chat-scroll-subtle space-y-0.5">
         {providers.length === 0 ? (
           <div
             className="px-2.5 py-3 text-xs text-center"
@@ -143,7 +143,7 @@ export function ModelPicker({
               >
                 {locale === "vi" ? "Model B để đối chiếu:" : "Model B:"}
               </div>
-              <div className="space-y-0.5 max-h-28 overflow-y-auto">
+              <div className="space-y-0.5 max-h-28 overflow-y-auto pw-chat-scroll-subtle">
                 {providers
                   .filter((p) => p.id !== selectedProviderId)
                   .map((p) => {

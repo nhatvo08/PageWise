@@ -306,7 +306,7 @@ export function ComposerInput({
             }
           }}
           placeholder={t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")}
-          className="flex-1 resize-none overflow-y-auto rounded-xl border px-3 py-2 text-sm outline-none"
+          className="flex-1 resize-none overflow-y-auto pw-chat-scroll-subtle rounded-xl border px-3 py-2 text-sm outline-none"
           style={{
             backgroundColor: "var(--bg-primary)",
             borderColor: "var(--border-subtle)",

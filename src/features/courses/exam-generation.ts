@@ -55,6 +55,13 @@ export async function generateCourseExam(
 
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
   const contextParts: string[] = [];
+  const sources: { docId: string; unit: number; start: number }[] = [];
+  let offset = 0;
+  function append(docId: string, unit: number, text: string) {
+    sources.push({ docId, unit, start: offset + text.indexOf("\n") + 1 });
+    contextParts.push(text);
+    offset += text.length + 2;
+  }
 
   if (!parsed.unitRange && parsed.focusWeakSpots && course.mastery.weakSpots.length > 0) {
     for (const ws of course.mastery.weakSpots
@@ -62,7 +69,7 @@ export async function generateCourseExam(
       .slice(0, 5)) {
       const chunks = getChunksForUnit(ws.documentId, ws.unitIndex).slice(0, 2);
       for (const c of chunks) {
-        contextParts.push(
+        append(ws.documentId, c.unitIndex,
           `[WEAK SPOT | docId=${ws.documentId} | "${ws.documentTitle}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
         );
       }
@@ -76,7 +83,7 @@ export async function generateCourseExam(
     const sampleSize=Math.min(8,Math.max(1,end-start+1));
     const sampled=parsed.unitRange?Array.from({length:sampleSize},(_,i)=>getChunksForUnit(docId,start+Math.floor(i*(end-start)/Math.max(1,sampleSize-1))).slice(0,2)).flat():getStratifiedDocumentChunks(docId,perDocSample);
     for (const c of sampled) {
-      contextParts.push(
+      append(docId, c.unitIndex,
         `[docId=${docId} | "${title}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
       );
     }
@@ -124,7 +131,7 @@ ${contextBlock}`,
       // Never assign invented citations to an arbitrary document. Unverified items
       // can be self-checked but must not enter a document's mastery history.
       const resolvedDocId = validDocSet.has(q.sourceDocumentId) &&
-        contextBlock.includes("docId=" + q.sourceDocumentId + ' | "' + docTitleMap.get(q.sourceDocumentId) + '" | unitIndex=' + q.unitIndex + ' |')
+        sources.some(s => s.docId === q.sourceDocumentId && s.unit === q.unitIndex && s.start < contextBlock.length)
         ? q.sourceDocumentId : "";
       const normalized = normalizeQuizQuestion(
         {
@@ -153,6 +160,7 @@ ${contextBlock}`,
         explanation: normalized.explanation || "",
         bloomLevel: normalized.bloomLevel ?? parsed.bloomLevel,
         sourceDocumentId: resolvedDocId,
+        sourceVerified: !!resolvedDocId,
         sourceDocumentTitle: docTitleMap.get(resolvedDocId) || "Document",
         unitIndex: normalized.unitIndex,
         unitLabel: normalized.unitLabel,

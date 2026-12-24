@@ -77,7 +77,9 @@ export function QuizQuestionCard({
             />
           </div>
         </div>
-        <button
+        {q.sourceVerified === false ? (
+          <span className="text-xs text-amber-600">{t("examUnverified")}</span>
+        ) : <button
           type="button"
           onClick={() => onNavigate(q.unitIndex)}
           className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0 cursor-pointer"
@@ -88,7 +90,7 @@ export function QuizQuestionCard({
         >
           <MapPin className="h-2.5 w-2.5" />
           <span>{q.unitLabel}</span>
-        </button>
+        </button>}
       </div>
 
       {q.hint && !showingResults && (

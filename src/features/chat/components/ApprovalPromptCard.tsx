@@ -132,7 +132,7 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
 
       {part.approval.args && Object.keys(part.approval.args).length > 0 && (
         <pre
-          className="max-h-24 overflow-auto rounded p-1.5 text-[10px] font-mono whitespace-pre-wrap break-words"
+          className="max-h-24 overflow-auto pw-chat-scroll-subtle rounded p-1.5 text-[10px] font-mono whitespace-pre-wrap break-words"
           style={{
             backgroundColor: "var(--bg-secondary)",
             color: "var(--text-secondary)",

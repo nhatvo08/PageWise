@@ -240,6 +240,8 @@ export type WorkspaceUiAction =
     };
 
 export interface ChatMessageMeta {
+  citedChunks?: ChatCitation[];
+  retrievedChunks?: ChatCitation[];
   model?: string;
   providerId?: string;
   providerName?: string;

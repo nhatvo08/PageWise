@@ -48,7 +48,7 @@ export function WorkspaceFileList({
   const isVi = locale === "vi";
   return (
     <div
-      className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border p-1.5 space-y-1 text-[11px]"
+      className="mt-1.5 max-h-48 overflow-y-auto pw-chat-scroll-subtle rounded-xl border p-1.5 space-y-1 text-[11px]"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",

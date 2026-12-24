@@ -146,7 +146,7 @@ export function computeDocumentMastery(
       graceDays: tuning.quizDecayGraceDays, ratePerDay: tuning.quizDecayRatePerDay, floor: tuning.quizDecayFloor,
     });
     const q = qs.find((x) => x.id === r.questionId);
-    if (!q || !q.unitIndex) continue;
+    if (!q || q.sourceVerified === false || !q.unitIndex) continue;
     const item = ensureUnit(q.unitIndex, q.unitLabel);
     if (fallback) item.fallbackQuizAt = Math.min(item.fallbackQuizAt ?? createdAt, createdAt);
     const rawScore = r.score ?? (r.isCorrect ? 1 : 0);

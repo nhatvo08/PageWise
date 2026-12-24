@@ -319,6 +319,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
 
       {/* Isolated Selection Popover Controller scoped strictly to document content */}
       <SelectionController
+        documentId={doc.id}
         containerRef={contentPaneRef}
         currentUnitRef={currentUnitRef}
         fileType={doc.fileType}

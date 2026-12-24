@@ -98,6 +98,6 @@ describe("Phase 5 final hardening", () => {
     const controller = new AbortController();
     controller.abort();
     const combined = combineAbortSignals(controller.signal, 60_000);
-    expect(combined.aborted).toBe(true);
+    expect(combined?.aborted).toBe(true);
   });
 });

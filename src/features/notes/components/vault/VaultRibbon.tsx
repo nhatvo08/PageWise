@@ -73,7 +73,7 @@ export function VaultRibbon({
 
   return (
     <aside
-      className="flex w-11 shrink-0 flex-col items-center justify-between border-r py-2"
+      className="flex w-11 shrink-0 flex-col items-center justify-between overflow-y-auto border-r py-2"
       style={{
         backgroundColor: "var(--bg-secondary)",
         borderColor: "var(--border-subtle)",
@@ -134,7 +134,8 @@ export function VaultRibbon({
             backgroundColor: sidebarOpen ? "var(--bg-hover)" : "transparent",
             color: "var(--text-secondary)",
           }}
-          title="Toggle Left Sidebar"
+          title={t("vaultSidebarLabel")}
+          aria-expanded={sidebarOpen}
         >
           <PanelLeft className="h-4 w-4" />
         </button>
@@ -146,7 +147,8 @@ export function VaultRibbon({
             backgroundColor: inspectorOpen ? "var(--bg-hover)" : "transparent",
             color: "var(--text-secondary)",
           }}
-          title="Toggle Right Inspector"
+          title={t("vaultInspectorLabel")}
+          aria-expanded={inspectorOpen}
         >
           <PanelRight className="h-4 w-4" />
         </button>

@@ -20,12 +20,17 @@ export interface RagEvalSummary {
   totalCases: number;
   recallAt5: number;
   mrr: number;
+  anchorExistsRate: number;
+  groundedAnchorHitRate: number;
+  /** Backward-compatible alias for groundedAnchorHitRate. */
   citationAnchorHitRate: number;
   perCase: Array<{
     id: string;
     topUnits: number[];
     hitRecall5: boolean;
     reciprocalRank: number;
+    anchorExists: boolean;
+    groundedAnchorHit: boolean;
     anchorHit: boolean;
   }>;
 }
@@ -44,6 +49,8 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
       totalCases: 0,
       recallAt5: 0,
       mrr: 0,
+      anchorExistsRate: 0,
+      groundedAnchorHitRate: 0,
       citationAnchorHitRate: 0,
       perCase: [],
     };
@@ -52,6 +59,7 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
   let recallHits = 0;
   let mrrSum = 0;
   let anchorHits = 0;
+  let anchorCount = 0;
   const perCase: RagEvalSummary["perCase"] = [];
 
   for (const item of cases) {
@@ -70,7 +78,9 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
     const reciprocalRank = hitRecall5 ? 1 / (firstRankIdx + 1) : 0;
 
     let anchorHit = false;
-    const targetChunk = hitRecall5 ? top5[firstRankIdx] : top5[0];
+    let anchorExists = false;
+    // Evaluate the actual first suggestion, without selecting a result using the answer key.
+    const targetChunk = top5[0];
     if (targetChunk) {
       const snippet =
         targetChunk.anchorSnippet ||
@@ -83,11 +93,13 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
         ? normSnippet.includes(normalizeForMatch(item.expectedSubstring)) ||
           normContent.includes(normalizeForMatch(item.expectedSubstring))
         : true;
-      anchorHit = verbatimInChunk && matchesExpectedSub;
+      anchorExists = verbatimInChunk;
+      anchorHit = anchorExists && expectedSet.has(targetChunk.unitIndex) && matchesExpectedSub;
     }
 
     if (hitRecall5) recallHits += 1;
     mrrSum += reciprocalRank;
+    if (anchorExists) anchorCount += 1;
     if (anchorHit) anchorHits += 1;
 
     perCase.push({
@@ -95,7 +107,7 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
       topUnits,
       hitRecall5,
       reciprocalRank,
-      anchorHit,
+      anchorExists, groundedAnchorHit: anchorHit, anchorHit,
     });
   }
 
@@ -103,6 +115,8 @@ export function evaluateRagCases(cases: RagEvalCase[]): RagEvalSummary {
     totalCases: cases.length,
     recallAt5: Number((recallHits / cases.length).toFixed(4)),
     mrr: Number((mrrSum / cases.length).toFixed(4)),
+    anchorExistsRate: Number((anchorCount / cases.length).toFixed(4)),
+    groundedAnchorHitRate: Number((anchorHits / cases.length).toFixed(4)),
     citationAnchorHitRate: Number((anchorHits / cases.length).toFixed(4)),
     perCase,
   };

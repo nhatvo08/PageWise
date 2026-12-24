@@ -1,4 +1,8 @@
 export const viReader = {
+  compareDocs: "Đối chiếu tài liệu khác",
+  compareNone: "Không tìm thấy đoạn liên quan.",
+  compareWait: "Đang tìm đoạn liên quan…",
+  compareError: "Không thể tải kết quả.",
   uvExtract: "Phân tích ảnh bằng AI",
   uvSpeech: "Chép lời bằng AI",
   uvEdit: "Ghi chú hoặc bản chép lời",

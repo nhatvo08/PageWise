@@ -333,7 +333,9 @@ export function parseAppSettingsRecord(
     aiRequestTimeoutSec:
       raw.aiRequestTimeoutSec !== undefined &&
       Number.isFinite(Number(raw.aiRequestTimeoutSec))
-        ? Math.max(10, Math.min(300, Math.trunc(Number(raw.aiRequestTimeoutSec))))
+        ? Math.trunc(Number(raw.aiRequestTimeoutSec)) <= 0
+          ? 0
+          : Math.max(10, Math.min(3600, Math.trunc(Number(raw.aiRequestTimeoutSec))))
         : 60,
     promptTemplateOverrides: parsePromptTemplateOverrides(
       raw.promptTemplateOverrides

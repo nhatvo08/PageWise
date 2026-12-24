@@ -51,7 +51,7 @@ export function AiTaskMasterList({
   }, [selected, filter, filtered.length]);
   const customCount = tasks.filter((task) => routing[task.id]).length;
   return (
-    <aside className="min-w-0 border-b border-border-subtle @min-[660px]:border-r @min-[660px]:border-b-0">
+    <aside className="min-w-0 overflow-clip border-b border-border-subtle @min-[660px]:border-r @min-[660px]:border-b-0">
       <div className="@min-[660px]:sticky @min-[660px]:top-5">
         <div className="space-y-2.5 p-3">
           <div className="flex items-center justify-between gap-2">
@@ -104,13 +104,13 @@ export function AiTaskMasterList({
             </select>
           )}
         </div>
-        <div ref={list} className="hidden max-h-[clamp(280px,calc(100dvh-13rem),580px)] overflow-y-auto overscroll-contain px-2 pb-2 @min-[660px]:block">
+        <div ref={list} className="relative hidden max-h-[clamp(280px,calc(100dvh-13rem),580px)] overflow-y-auto overflow-x-hidden overscroll-contain px-2 pb-2 @min-[660px]:block">
           {groups.map((g) => {
             const rows = filtered.filter((task) => task.group === g.id);
             const Icon = icons[g.icon] ?? Layers;
             return rows.length ? (
               <section key={g.id} className="mb-2">
-                <h4 className="sticky top-0 flex items-center gap-2 bg-bg-elevated px-2 py-2 text-[11px] font-semibold text-text-secondary">
+                <h4 className="sticky top-0 z-10 flex items-center gap-2 bg-bg-elevated px-2 py-2 text-[11px] font-semibold text-text-secondary">
                   <Icon size={14} />{g[label]}
                   <span className="ml-auto tabular-nums">{rows.length}</span>
                 </h4>

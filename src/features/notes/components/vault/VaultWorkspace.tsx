@@ -18,6 +18,7 @@ import { QuickSwitcherModal } from "./QuickSwitcherModal";
 import { VaultImportExportModal } from "./VaultImportExportModal";
 import { useVaultUrl } from "./useVaultUrl";
 import { createTabRenderer } from "./createTabRenderer";
+import { useVaultPanels } from "./useVaultPanels";
 import { VaultPanels } from "./VaultPanels";
 
 export function VaultWorkspace() {
@@ -28,8 +29,8 @@ export function VaultWorkspace() {
   const vault = useVaultState(locale, () => setVaultError(t("noteDeleteFailed")));
 
   const [sidebarMode, setSidebarMode] = usePreferenceDefault<VaultSidebarMode>(usePreferences().vaultSidebar);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = usePreferenceDefault(usePreferences().vaultInspector);
+  const { compact, sidebarOpen, setSidebarOpen, inspectorOpen, toggleInspector, closeDrawer } =
+    useVaultPanels(vault.activeTabKey);
   const [selectedTag, setSelectedTag] = useState("");
   const switcherRef = useRef<React.Dispatch<React.SetStateAction<boolean>> | null>(null);
   const openQuickSwitcher = useCallback(() => switcherRef.current?.(true), []);
@@ -80,7 +81,7 @@ export function VaultWorkspace() {
 
   const primaryEditorRef = useRef<ObsidianEditorHandle | null>(null);
   const splitEditorRef = useRef<ObsidianEditorHandle | null>(null);
-  const initializedFromUrlRef = useRef(false);
+  const initializedFromUrlRef = useRef<string | null>(null);
   const [pendingHeading, setPendingHeading] = useState<{
     noteId: string;
     heading?: string;
@@ -177,7 +178,7 @@ export function VaultWorkspace() {
     setSelectedTag(tag);
     setSidebarMode("tags");
     setSidebarOpen(true);
-  }, [setSidebarMode]);
+  }, [setSidebarMode, setSidebarOpen]);
 
   const handleInsertHighlight = useCallback(
     async (hl: HighlightItem) => {
@@ -305,8 +306,8 @@ export function VaultWorkspace() {
         inspectorOpen={inspectorOpen}
         synthesisActive={activeTab?.kind === "synthesis"}
         onSelectSidebar={handleSelectSidebar}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+        onToggleInspector={toggleInspector}
         onOpenDailyNote={() =>
           void runSafe(
             () => vault.handleOpenDailyNote(),
@@ -327,9 +328,9 @@ export function VaultWorkspace() {
         onOpenImportExport={() => setImportExportOpen(true)}
       />
 
-      <div className="flex-1 min-w-0 h-full">
+      <div className="relative flex-1 min-w-0 h-full">
         <VaultPanels {...{
-          sidebarOpen, vault, sidebarMode, urlDocFilter, runSafe, setPendingHeading,
+          compact, closeDrawer, sidebarOpen, vault, sidebarMode, urlDocFilter, runSafe, setPendingHeading,
           selectedTag, setSelectedTag, inspectedNote, handleInsertHighlight, setFocusedPane,
           splitTab, renderTabContent, activeTab, focusedPane, t, inspectorOpen, outline,
           openWikiLinkAndScroll, handleOpenDocument, handleNavigateUnit,

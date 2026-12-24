@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { BloomLevel } from "@/contracts";
 
 export interface QuizQuestion {
+  sourceVerified?: boolean;
   id: string;
   type: "mcq" | "open";
   question: string;
@@ -47,6 +48,7 @@ export const quizResponseSchema = z.object({
         bloomLevel: z
           .enum(["understand", "apply", "case_study", "adaptive_mix"])
           .optional(),
+        documentId: z.string().optional(),
         unitIndex: z.number().int().optional(),
         unitLabel: z.string().optional(),
       })

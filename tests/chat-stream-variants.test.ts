@@ -152,6 +152,25 @@ describe("Chat streaming persistence and response variants", () => {
     expect(assistant?.content).toBe("First step. Second step.");
   });
 
+  it.each(["[[unit:1|Chart]]", "[[unit:999|Missing]]", "No citation"])(
+    "separates retrieved units from citations for %s", async reply => {
+      aiState.streamedParts = [reply];
+      aiState.replyText = reply;
+      const response = await streamChatReply({
+        documentId: docId, sessionId: docSessionId, message: "Explain the chart.",
+        scope: "unit", mode: "standard", currentUnit: 1, includeNotes: false,
+        regenerate: false, locale: "en",
+      });
+      await response.text();
+      const row = getDb().select().from(schema.chatMessages)
+        .where(eq(schema.chatMessages.sessionId, docSessionId)).all().find(m => m.role === "assistant")!;
+      const meta = JSON.parse(row.metaJson);
+      expect(meta.retrievedChunks).toContainEqual(expect.objectContaining({ unitIndex: 1 }));
+      expect(meta.citedChunks).toHaveLength(reply.includes("unit:1|") ? 1 : 0);
+      expect(JSON.parse(row.citationsJson)).toEqual(meta.citedChunks);
+    }
+  );
+
   it("rolls back an empty first answer, including its auto-title", async () => {
     const session = createStandaloneSession({ locale: "en" });
     aiState.replyText = "";

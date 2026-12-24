@@ -137,7 +137,7 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
         >
           {part.code && (
             <pre
-              className="m-0 overflow-x-auto px-4 py-3 text-[12.5px] font-mono leading-relaxed"
+              className="m-0 overflow-x-auto pw-chat-scroll-subtle px-4 py-3 text-[12.5px] font-mono leading-relaxed"
               style={{
                 backgroundColor: "var(--bg-primary)",
                 color: "var(--text-primary)",
@@ -163,7 +163,7 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
                 {locale === "vi" ? "Kết quả đầu ra" : "Output"}
               </div>
               <pre
-                className="m-0 overflow-x-auto whitespace-pre-wrap text-[12.5px] font-mono leading-relaxed"
+                className="m-0 overflow-x-auto pw-chat-scroll-subtle whitespace-pre-wrap text-[12.5px] font-mono leading-relaxed"
                 style={{ color: "var(--text-primary)" }}
               >
                 {part.stdout}
@@ -186,7 +186,7 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
                 </span>
               </div>
               <pre
-                className="m-0 overflow-x-auto whitespace-pre-wrap text-[12px] font-mono leading-relaxed"
+                className="m-0 overflow-x-auto pw-chat-scroll-subtle whitespace-pre-wrap text-[12px] font-mono leading-relaxed"
                 style={{ color: "var(--danger)" }}
               >
                 {part.stderr}

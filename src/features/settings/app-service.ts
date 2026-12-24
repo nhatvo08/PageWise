@@ -66,7 +66,13 @@ const updateAppSettingsSchema = z.object({
   aiTaskRouting: z.string().max(128_000).optional(),
   aiFallbackChain: z.string().max(4000).optional(),
   aiMaxRetries: z.coerce.number().int().min(0).max(5).optional(),
-  aiRequestTimeoutSec: z.coerce.number().int().min(10).max(300).optional(),
+  aiRequestTimeoutSec: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 0 || (v >= 10 && v <= 3600), {
+      message: "Timeout must be 0 (unlimited) or between 10 and 3600 seconds",
+    })
+    .optional(),
   promptTemplateOverrides: z.string().max(48_000).optional(),
   diagDebugPayloadLogging: z
     .union([z.boolean(), z.enum(["true", "false"])])

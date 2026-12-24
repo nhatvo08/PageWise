@@ -268,6 +268,15 @@ export function getVecExtensionState(): VecExtensionState {
   return initDb().vecState;
 }
 
+export function closeDbConnection() {
+  const sqlite = globalForDb.__pagewiseDb?.sqlite;
+  if (!sqlite) return;
+  const [checkpoint] = sqlite.pragma("wal_checkpoint(TRUNCATE)") as { busy: number }[];
+  if (checkpoint.busy) throw new Error("Database is busy");
+  sqlite.close();
+  globalForDb.__pagewiseDb = undefined;
+}
+
 export function resetDbForTests() {
   if (globalForDb.__pagewiseDb) {
     try {

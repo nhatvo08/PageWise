@@ -193,7 +193,7 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
   }
 
   // 4. Flashcard counts & limits
-  const counts = getCardCounts();
+  const counts = getCardCounts(nowMs);
   const {
     totalCnt: totalFlashcards,
     dueCnt: dueFlashcards,

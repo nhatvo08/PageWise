@@ -1,6 +1,7 @@
 "use client";
 
 import { translations } from "@/lib/i18n/translations";
+import { useChatScroll } from "../hooks/useChatScroll";
 import React, { useEffect, useRef, useCallback, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { BookmarkItem, HighlightItem, NoteItem } from "@/contracts";
@@ -87,11 +88,9 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   onHighlightSaved,
 }: AIChatPanelProps) {
   const { t, locale, theme } = useApp();
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { scrollRef, stickToBottomRef, showScrollBottom, handleScroll, scrollIfNearBottom, scrollToBottom } = useChatScroll();
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const stickToBottomRef = useRef(true);
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const [pinnedArtifactColumn, setPinnedArtifactColumn] = useState(false);
   const [canPinColumn, setCanPinColumn] = useState(false);
@@ -177,58 +176,6 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   const showPinnedArtifact = !videoStudy && artifactDrawerOpen && pinnedArtifactColumn && canPinColumn;
   const inlineOpen = artifactDrawerOpen && !showPinnedArtifact;
 
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const isNear = distanceFromBottom < 80;
-    stickToBottomRef.current = isNear;
-    setShowScrollBottom(!isNear && el.scrollHeight > el.clientHeight + 140);
-  }, []);
-
-  const scrollIfNearBottom = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el || !stickToBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    stickToBottomRef.current = true;
-    setShowScrollBottom(false);
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
-    });
-  }, []);
-
-  const lastMessage = chat.messages[chat.messages.length - 1];
-  const lastContentLength = lastMessage?.content.length ?? 0;
-  const lastPartsSignature = lastMessage?.parts
-    ? `${lastMessage.parts.length}:${lastMessage.parts.reduce(
-        (sum, p) =>
-          sum +
-          (p.type === "reasoning" || p.type === "text" ? p.text.length : 1),
-        0
-      )}`
-    : "";
-
-  useEffect(() => {
-    stickToBottomRef.current = true;
-    setShowScrollBottom(false);
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [chat.activeSessionId]);
-
-  useEffect(() => {
-    if (!inlineOpen && stickToBottomRef.current && scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: chat.streaming ? "auto" : "smooth",
-      });
-    }
-  }, [chat.messages.length, lastContentLength, lastPartsSignature, chat.streaming, inlineOpen]);
-
   const { handleRegenerateMessage, handleSwitchBranch, sendMessage } = chat;
 
   const handleRegenerateClick = useEventCallback((messageId?: string, overrideProviderId?: string) => {
@@ -254,7 +201,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
       stickToBottomRef.current = true;
       void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
     },
-    [locale, scrollIfNearBottom, sendMessage]
+    [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
   );
 
   const handleRefineArtifact = useCallback(
@@ -268,7 +215,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
       stickToBottomRef.current = true;
       void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
     },
-    [locale, scrollIfNearBottom, sendMessage]
+    [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
   );
 
   const handleSaveArtifactToNote = useCallback(

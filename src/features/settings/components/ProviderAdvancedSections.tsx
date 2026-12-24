@@ -172,6 +172,7 @@ export function ProviderCapabilitiesSection({
 
 export function ProviderNetworkingSection({
   timeoutSec,
+  isUnlimitedTimeout,
   headerRows,
   patchOptions,
   addHeaderEntry,
@@ -179,6 +180,7 @@ export function ProviderNetworkingSection({
   removeHeaderEntry,
 }: {
   timeoutSec: number | "";
+  isUnlimitedTimeout: boolean;
   headerRows: ProviderHeaderRow[];
   patchOptions: (patch: Partial<AiProviderOptions>) => void;
   addHeaderEntry: () => void;
@@ -204,31 +206,67 @@ export function ProviderNetworkingSection({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-medium mb-1">
-            {t("advTimeoutLabel")}
-          </label>
-          <input
-            type="number"
-            min={5}
-            max={300}
-            value={timeoutSec}
-            placeholder="Auto (45-90s)"
-            onChange={(e) => {
-              const raw = e.target.value.trim();
-              patchOptions({
-                timeoutMs:
-                  raw === ""
-                    ? null
-                    : Math.max(5, Math.min(300, parseInt(raw, 10) || 60)) *
-                      1000,
-              });
-            }}
-            className="w-full rounded-lg border px-3 py-1.5 text-xs font-mono outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="block text-xs font-medium">
+              {t("advTimeoutLabel")}
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer select-none" style={{ color: "var(--text-secondary)" }}>
+              <input
+                type="checkbox"
+                checked={isUnlimitedTimeout}
+                onChange={(e) =>
+                  patchOptions({
+                    timeoutMs: e.target.checked ? 0 : null,
+                  })
+                }
+                className="accent-accent cursor-pointer"
+              />
+              <span>{t("timeoutUnlimited")}</span>
+            </label>
+          </div>
+          {isUnlimitedTimeout ? (
+            <div
+              className="w-full rounded-lg border px-3 py-1.5 text-xs font-mono"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              ∞ {t("timeoutUnlimited")}
+            </div>
+          ) : (
+            <input
+              type="number"
+              min={5}
+              max={3600}
+              value={timeoutSec}
+              placeholder={t("timeoutAutoPlaceholder")}
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                if (raw === "") {
+                  patchOptions({ timeoutMs: null });
+                  return;
+                }
+                const parsed = parseInt(raw, 10);
+                if (!Number.isFinite(parsed)) return;
+                patchOptions({
+                  timeoutMs:
+                    parsed <= 0 ? 0 : Math.min(3600, parsed) * 1000,
+                });
+              }}
+              onBlur={() => {
+                if (typeof timeoutSec === "number" && timeoutSec > 0 && timeoutSec < 5) {
+                  patchOptions({ timeoutMs: 5_000 });
+                }
+              }}
+              className="w-full rounded-lg border px-3 py-1.5 text-xs font-mono outline-none"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+              }}
+            />
+          )}
           <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
             {t("advTimeoutHint")}
           </p>

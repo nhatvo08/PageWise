@@ -44,6 +44,7 @@ export interface StreamRunnerArgs {
   currentUnit?: number;
   resolvedSessionTitle: string;
   initialCitations: ChatCitation[];
+  retrievedChunks?: ChatCitation[];
   initialWarnings: string[];
   compactHeaderCitations: string;
   locale: "vi" | "en";

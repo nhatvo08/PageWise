@@ -48,7 +48,7 @@ export function submitExamSession(courseId: string, id: string, answers: Record<
       .where(eq(schema.courseDocuments.courseId, courseId)).all();
     for (const doc of docs) {
       const questions = exam.questions.filter(q =>
-        q.type === "mcq" && q.sourceDocumentId === doc.id &&
+        q.sourceVerified !== false && q.type === "mcq" && q.sourceDocumentId === doc.id &&
         q.unitIndex >= 1 && q.unitIndex <= doc.units
       );
       if (!questions.length) continue;

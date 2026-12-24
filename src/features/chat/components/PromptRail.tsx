@@ -140,7 +140,7 @@ export const PromptRail = memo(function PromptRail({
         ref={rail}
         className={`relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain ${
           expanded
-            ? "[scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]"
+            ? "pw-chat-scroll-subtle"
             : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         }`}
         style={{ maxHeight: `calc(${VISIBLE_PROMPTS} * var(--prompt-step))` }}

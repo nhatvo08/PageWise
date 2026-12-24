@@ -43,6 +43,7 @@ next-env.d.ts
 # pagewise local data (SQLite DB, secret, uploads)
 /data/
 /.pagewise/runtime/
+/.pagewise/*.log
 .secret
 pagewise.db
 pagewise.db-*

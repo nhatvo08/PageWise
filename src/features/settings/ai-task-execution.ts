@@ -72,15 +72,20 @@ export async function executeTask<T>(
     const config = { ...provider, taskBinding: undefined };
     for (let retry = 0; retry <= runtime.maxRetries; retry++) {
       const controller = new AbortController();
-      const timer = setTimeout(
-        () => controller.abort(new DOMException("AI timeout", "TimeoutError")),
-        runtime.timeoutMs,
-      );
+      const timer =
+        runtime.timeoutMs > 0
+          ? setTimeout(
+              () => controller.abort(new DOMException("AI timeout", "TimeoutError")),
+              runtime.timeoutMs,
+            )
+          : null;
       const telemetry = createAiTaskStreamTelemetry(runtime, {
         config,
         fallback: index > 0,
         signal,
-        cleanup: () => clearTimeout(timer),
+        cleanup: () => {
+          if (timer) clearTimeout(timer);
+        },
       });
       const combined = AbortSignal.any([controller.signal, ...(signal ? [signal] : [])]);
       let usage: Usage | undefined;
@@ -114,8 +119,10 @@ export async function executeTask<T>(
         if (signal?.aborted || !getAiFailure(last)?.temporary) throw last;
       } finally {
         combined.removeEventListener("abort", rejectAbort);
-        if (!opened) clearTimeout(timer);
-        else timer.unref?.();
+        if (timer) {
+          if (!opened) clearTimeout(timer);
+          else timer.unref?.();
+        }
       }
     }
   }

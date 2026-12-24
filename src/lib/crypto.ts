@@ -7,8 +7,7 @@ const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
 const MIN_SECRET_LENGTH = 32;
 
-let cachedKey: Buffer | null = null;
-let cachedKeyFingerprint: string | null = null;
+const cache = globalThis as typeof globalThis & { pagewiseKey?: { key: Buffer; fingerprint: string } };
 
 function getEncryptionKey(): Buffer {
   const dataDir = getDataDir();
@@ -19,8 +18,8 @@ function getEncryptionKey(): Buffer {
     );
   }
   const fingerprint = `${dataDir}::${envSecret}`;
-  if (cachedKey && cachedKeyFingerprint === fingerprint) {
-    return cachedKey;
+  if (cache.pagewiseKey?.fingerprint === fingerprint) {
+    return cache.pagewiseKey.key;
   }
 
   let secret = envSecret;
@@ -59,9 +58,9 @@ function getEncryptionKey(): Buffer {
     }
   }
 
-  cachedKey = crypto.createHash("sha256").update(secret).digest();
-  cachedKeyFingerprint = fingerprint;
-  return cachedKey;
+  const key = crypto.createHash("sha256").update(secret).digest();
+  cache.pagewiseKey = { key, fingerprint };
+  return key;
 }
 
 export function encryptSecret(plaintext: string): string {
@@ -100,7 +99,8 @@ export function maskApiKey(key: string): string {
   return `${key.slice(0, 4)}••••${key.slice(-4)}`;
 }
 
-export function resetCryptoCacheForTests(): void {
-  cachedKey = null;
-  cachedKeyFingerprint = null;
+export function clearEncryptionKeyCache() {
+  delete cache.pagewiseKey;
 }
+
+export const resetCryptoCacheForTests = clearEncryptionKeyCache;

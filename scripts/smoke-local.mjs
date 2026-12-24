@@ -1,38 +1,9 @@
 // Run against a fresh SQLite directory after npm run build.
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { once } from "node:events";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { withSmokeServer } from "./smoke-server.mjs";
 
-const host = "127.0.0.1";
-const socket = createServer().listen(0, host);
-await once(socket, "listening");
-const { port } = socket.address();
-await new Promise(resolve => socket.close(resolve));
-const origin = "http://" + host + ":" + port;
-const dir = mkdtempSync(join(tmpdir(), "pagewise-smoke-"));
-const env = {
-  ...process.env, PAGEWISE_DATA_DIR: dir,
-  PAGEWISE_BASIC_AUTH_USER: "", PAGEWISE_BASIC_AUTH_PASS: "",
-  PAGEWISE_SECRET: "", PAGEWISE_CLIPPER_TOKEN: "local-smoke",
-};
-const app = spawn(process.execPath, [
-  "node_modules/next/dist/bin/next", "start", "-H", host, "-p", String(port),
-], { env, stdio: "inherit", windowsHide: true });
-try {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    assert.equal(app.exitCode, null);
-    if (await fetch(origin + "/api/health").then(r => r.ok).catch(() => false)) break;
-    await sleep(500);
-  }
-  assert.equal((await fetch(origin + "/api/health")).status, 200);
-  assert.ok(existsSync(join(dir, "pagewise.db")));
-  assert.ok(!existsSync(join(dir, "accounts.db")));
+await withSmokeServer(async origin => {
   for (const route of ["/", "/library", "/settings", "/notes", "/chat", "/pdf.worker.min.mjs"]) {
     const res = await fetch(origin + route, { redirect: "manual" });
     assert.equal(res.status, 200, route);
@@ -83,11 +54,4 @@ try {
     const { smokeNotesChat } = await import("./smoke-notes-chat.mjs");
     await smokeNotesChat(origin, headers);
   }
-} finally {
-  if (app.exitCode === null && !app.signalCode) {
-    const exit = once(app, "exit");
-    app.kill();
-    await exit;
-  }
-  rmSync(dir, { recursive: true, force: true });
-}
+});

@@ -9,10 +9,8 @@ import {
 } from "react-resizable-panels";
 import { GripVertical } from "lucide-react";
 import { DocumentViewer } from "@/components/viewer/DocumentViewer";
-import { HighlightPopover } from "@/components/viewer/HighlightPopover";
-import { SelectionQuickCard } from "@/components/viewer/SelectionQuickCard";
-import { VisionQuickCard, type VisionCaptureRequest } from "@/features/vision";
-import { ImageOcclusionEditorModal } from "@/features/flashcards";
+import dynamic from "next/dynamic";
+import type { VisionCaptureRequest } from "@/features/vision";
 import {
   WorkspaceProvider,
   WorkspaceHeader,
@@ -30,6 +28,11 @@ import type {
   NoteItem,
   StudioTab,
 } from "@/contracts";
+
+const HighlightPopover = dynamic(() => import("@/components/viewer/HighlightPopover").then(m => m.HighlightPopover));
+const SelectionQuickCard = dynamic(() => import("@/components/viewer/SelectionQuickCard").then(m => m.SelectionQuickCard));
+const VisionQuickCard = dynamic(() => import("@/features/vision").then(m => m.VisionQuickCard));
+const ImageOcclusionEditorModal = dynamic(() => import("@/features/flashcards").then(m => m.ImageOcclusionEditorModal));
 
 interface SplitPaneWorkspaceProps {
   readerPreferences: KnowledgeWorkspaceSettings;
@@ -172,6 +175,10 @@ function SplitPaneWorkspaceInner() {
     />
   );
 
+  const [studioVisited, setStudioVisited] = useState(false);
+  useEffect(() => {
+    if (mobilePane === "studio") setStudioVisited(true);
+  }, [mobilePane]);
   const studioNode = <StudioPane />;
 
   const readerPanel = (
@@ -245,13 +252,13 @@ function SplitPaneWorkspaceInner() {
             {readerNode}
           </div>
           <div className={mobilePane === "studio" ? "w-full h-full" : "hidden"}>
-            {studioNode}
+            {(studioVisited || mobilePane === "studio") && studioNode}
           </div>
         </div>
       )}
 
       {/* Inline Interactive Highlight Popover (5 colors, quick note, AI, delete) */}
-      <HighlightPopover
+      {inspectedHighlight && <HighlightPopover
         highlight={inspectedHighlight?.item ?? null}
         anchorRect={inspectedHighlight?.rect ?? null}
         onClose={closeInspectedHighlight}
@@ -260,7 +267,7 @@ function SplitPaneWorkspaceInner() {
         onOpenInStudio={handleSelectHighlight}
         onAskAi={handleAskAiFromHighlight}
         onCreateFlashcard={handleCreateFlashcardFromHighlight}
-      />
+      />}
 
       {/* Floating Inline AI Quick Cards on text selection (draggable, resizable, pinnable) */}
       {quickCards.map((card, idx) => (
@@ -282,7 +289,7 @@ function SplitPaneWorkspaceInner() {
       ))}
 
       {/* Multimodal AI Vision Quick Card (PDF Region Snip & PPTX Slide Images) */}
-      <VisionQuickCard
+      {visionCapture && <VisionQuickCard
         documentId={doc.id}
         capture={visionCapture}
         onClose={closeVisionCapture}
@@ -294,10 +301,10 @@ function SplitPaneWorkspaceInner() {
           setOcclusionCapture(cap);
         }}
         onFlashcardSaved={bumpFlashcardsRefresh}
-      />
+      />}
 
       {/* Image Occlusion Card Editor triggered directly from PDF Snip / PPTX Slide */}
-      <ImageOcclusionEditorModal
+      {occlusionCapture && <ImageOcclusionEditorModal
         open={Boolean(occlusionCapture)}
         documentId={doc.id}
         unitIndex={occlusionCapture?.unitIndex ?? currentUnit}
@@ -306,7 +313,7 @@ function SplitPaneWorkspaceInner() {
         initialTitle={doc.title}
         onClose={() => setOcclusionCapture(null)}
         onCreated={() => bumpFlashcardsRefresh()}
-      />
+      />}
     </div>
   );
 }

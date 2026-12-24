@@ -4,7 +4,6 @@ import {
   evaluateApiMutation,
   getBasicAuthConfig,
   verifyBasicAuth,
-  verifyClipperToken,
 } from "@/lib/security/request-guard";
 import { MAX_REQUEST_BODY_BYTES } from "@/lib/security/body-limits";
 
@@ -24,7 +23,6 @@ function unauthorizedResponse(): NextResponse {
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isClipper = pathname === "/api/clipper" || pathname.startsWith("/api/clipper/");
-  const clipperToken = process.env.PAGEWISE_CLIPPER_TOKEN || "";
   const auth = getBasicAuthConfig();
   const host = req.headers.get("host") || req.nextUrl.host;
   const bindHost = process.env.PAGEWISE_HOST || "127.0.0.1";
@@ -42,12 +40,11 @@ export function middleware(req: NextRequest) {
       });
     }
     if (auth.mode === "enabled") {
-      const clipperAllowedByToken =
-        isClipper &&
-        Boolean(clipperToken) &&
-        verifyClipperToken(req.headers.get("x-pagewise-clipper-token"), clipperToken);
+      // Only this POST route can validate the encrypted token in Node.
+      const checkInRoute = pathname === "/api/clipper" && req.method === "POST" &&
+        !!req.headers.get("x-pagewise-clipper-token");
       if (
-        !clipperAllowedByToken &&
+        !checkInRoute &&
         !verifyBasicAuth(req.headers.get("authorization"), auth.user, auth.pass)
       ) {
         return unauthorizedResponse();
@@ -84,17 +81,6 @@ export function middleware(req: NextRequest) {
       );
     }
 
-    if (
-      isClipper &&
-      req.method !== "OPTIONS" &&
-      clipperToken &&
-      !verifyClipperToken(req.headers.get("x-pagewise-clipper-token"), clipperToken)
-    ) {
-      return NextResponse.json(
-        { error: "Invalid or missing clipper token" },
-        { status: 401, headers: clipperCorsHeaders }
-      );
-    }
   }
 
   return NextResponse.next();

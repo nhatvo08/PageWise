@@ -1,6 +1,7 @@
 "use client";
 
 import { usePreferences, usePreferenceDefault } from "@/features/settings";
+import { QuickCreateIntent } from "@/components/layout/QuickCreateIntent";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Search, BookOpen, CirclePlay, Loader2, Plus, X, AlertCircle } from "lucide-react";
@@ -81,17 +82,6 @@ export default function LibraryPage() {
 
   useEffect(() => {
     void fetchLibrary();
-    if (
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("upload") === "1"
-    ) {
-      setImportOpen(true);
-      const video = new URLSearchParams(window.location.search).get("video");
-      if (video && /^[\w-]{11}$/.test(video)) {
-        setVideoMode(true);
-        setVideoUrl("https://www.youtube.com/watch?v=" + video);
-      }
-    }
     return () => requestRef.current?.abort();
   }, [fetchLibrary]);
 
@@ -120,6 +110,7 @@ export default function LibraryPage() {
     );
     setErrorMsg(errors.join(" · ") || null);
     setFailedFiles(failed);
+    if (failed.length) setImportOpen(true);
     setUploading(false);
     await fetchLibrary();
   };
@@ -244,6 +235,11 @@ export default function LibraryPage() {
 
   return (
     <>
+      <QuickCreateIntent action="upload" onCreate={(video) => {
+        const isVideo = !!video && /^[\w-]{11}$/.test(video);
+        chooseSource(isVideo);
+        if (isVideo) setVideoUrl("https://www.youtube.com/watch?v=" + video);
+      }} />
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 pt-6 pb-20 sm:px-8 sm:pt-8">
         <PageHeader
           icon={BookOpen}

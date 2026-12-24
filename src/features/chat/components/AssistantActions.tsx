@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { translations } from "@/lib/i18n/translations";
 import {
   MapPin, Check, Copy, RefreshCw, Layers, ArrowUpRight, X, ChevronLeft, ChevronRight,
   ChevronDown,
@@ -101,7 +102,12 @@ export function AssistantActions({
                   </span>
                 )}
 
-                {msg.citations?.slice(0, 5).map((c, cIdx) => {
+                {(msg.meta?.retrievedChunks ?? msg.citations)?.slice().sort((a, b) =>
+                  Number(!!msg.meta?.citedChunks?.some(c => c.unitIndex === b.unitIndex)) -
+                  Number(!!msg.meta?.citedChunks?.some(c => c.unitIndex === a.unitIndex))
+                ).slice(0, 5).map((hit, cIdx) => {
+                  const cited = msg.meta?.citedChunks?.find(c => c.unitIndex === hit.unitIndex);
+                  const c = cited ?? hit;
                   const isPreviewing =
                     previewCitation?.unitIndex === c.unitIndex;
                   return (
@@ -126,7 +132,7 @@ export function AssistantActions({
                       title={c.snippet}
                     >
                       <MapPin className="h-2.5 w-2.5" />
-                      <span>{c.unitLabel}</span>
+                      <span>{cited ? translations[locale].chunkCited : translations[locale].chunkRelated} · {c.unitLabel}</span>
                     </button>
                   );
                 })}

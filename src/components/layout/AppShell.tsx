@@ -34,6 +34,15 @@ function WorkspaceFrame({ pathname, children }: { pathname: string; children: Re
   }, [pathname]);
 
   useEffect(() => {
+    if (!mobileOpen) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setMobileOpen(false); };
+    closeOnDesktop();
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, [mobileOpen]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (matchesShortcut(e, bindings.toggleSidebar)) {
         e.preventDefault();
@@ -41,6 +50,7 @@ function WorkspaceFrame({ pathname, children }: { pathname: string; children: Re
         else setMobileOpen(prev => !prev);
       } else if (matchesShortcut(e, bindings.openCommandPalette)) {
         e.preventDefault();
+        setMobileOpen(false);
         setPaletteOpen((prev) => !prev);
       }
     };
@@ -53,7 +63,7 @@ function WorkspaceFrame({ pathname, children }: { pathname: string; children: Re
       <div
         className={cn(
           "flex flex-col lg:flex-row bg-bg-primary text-text-primary",
-          fullBleed ? "h-screen overflow-hidden" : "min-h-screen"
+          fullBleed ? "h-dvh overflow-hidden" : "min-h-screen"
         )}
       >
         {/* Desktop Collapsible Left Sidebar */}

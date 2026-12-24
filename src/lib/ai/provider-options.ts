@@ -1,5 +1,10 @@
 import {
+  AI_GLOBAL_TIMEOUT_MAX_SEC,
+  AI_GLOBAL_TIMEOUT_MIN_SEC,
   AI_PARAM_LIMITS,
+  AI_TIMEOUT_MAX_MS,
+  AI_TIMEOUT_MIN_MS,
+  AI_TIMEOUT_UNLIMITED,
   DEFAULT_PROVIDER_OPTIONS,
   normalizeProviderOptions,
   parseProviderOptionsJson,
@@ -20,7 +25,12 @@ import {
 } from "./provider-options-schema";
 
 export {
+  AI_GLOBAL_TIMEOUT_MAX_SEC,
+  AI_GLOBAL_TIMEOUT_MIN_SEC,
   AI_PARAM_LIMITS,
+  AI_TIMEOUT_MAX_MS,
+  AI_TIMEOUT_MIN_MS,
+  AI_TIMEOUT_UNLIMITED,
   DEFAULT_PROVIDER_OPTIONS,
   normalizeProviderOptions,
   parseProviderOptionsJson,
@@ -422,16 +432,25 @@ export function applyModelSystemPrefix(
   return `${prefix}\n\n${systemPrompt}`;
 }
 
+export function isUnlimitedTimeout(
+  timeoutMs: number | null | undefined
+): boolean {
+  return timeoutMs === 0;
+}
+
 export function getEffectiveTimeoutMs(
   cfg: Pick<ProviderRuntimeOptionSource, "options"> | null | undefined,
   fallbackMs: number
 ): number {
   const configured = cfg?.options?.timeoutMs;
+  if (configured === 0) {
+    return 0;
+  }
   if (
     typeof configured === "number" &&
     Number.isFinite(configured) &&
-    configured >= 5_000 &&
-    configured <= 300_000
+    configured >= AI_TIMEOUT_MIN_MS &&
+    configured <= AI_TIMEOUT_MAX_MS
   ) {
     return configured;
   }

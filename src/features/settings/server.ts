@@ -1,3 +1,5 @@
+export * from "./clipper-service";
+export * from "./backup-service";
 export * from "./schemas";
 export { saveAppSettings } from "./app-service";
 export { parseAppSettingsRecord } from "./types";

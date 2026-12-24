@@ -140,7 +140,11 @@ export function ProviderAdvancedTab({
     ]);
   };
 
-  const timeoutSec = opts.timeoutMs ? Math.round(opts.timeoutMs / 1000) : "";
+  const isUnlimitedTimeout = opts.timeoutMs === 0;
+  const timeoutSec =
+    typeof opts.timeoutMs === "number" && opts.timeoutMs > 0
+      ? Math.round(opts.timeoutMs / 1000)
+      : "";
 
   return (
     <div className="space-y-6">
@@ -332,6 +336,7 @@ export function ProviderAdvancedTab({
       {/* 4. Advanced Networking */}
       <ProviderNetworkingSection
         timeoutSec={timeoutSec}
+        isUnlimitedTimeout={isUnlimitedTimeout}
         headerRows={headerRows}
         patchOptions={patchOptions}
         addHeaderEntry={addHeaderEntry}

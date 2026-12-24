@@ -152,7 +152,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
 
     map.table = ({ children }) => (
       <div
-        className="my-4 w-full overflow-x-auto rounded-2xl border"
+        className="pw-table-scroll my-4 w-full overflow-x-auto rounded-2xl border"
         style={{
           borderColor: "var(--border-subtle)",
           backgroundColor: "var(--bg-primary)",

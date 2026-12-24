@@ -1,3 +1,4 @@
+export { applyLocalAiPreset, isLocalAi } from "./local-ai-presets";
 export {
   AI_SETTINGS_UPDATED_EVENT,
   EMPTY_PROVIDER_FORM,

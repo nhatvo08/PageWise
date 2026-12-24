@@ -199,7 +199,7 @@ function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
-  const requestFetch = createProviderRequestFetch(options, { providerType });
+  const requestFetch = createProviderRequestFetch(options, { providerType, timeoutMs: options?.timeoutMs });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
   const openAiApiMode = resolveOpenAiApiMode({
@@ -300,7 +300,7 @@ function buildEmbeddingModel(cfg: ResolvedProviderConfig): EmbeddingModelV4 | nu
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
-  const requestFetch = createProviderRequestFetch(options, { providerType });
+  const requestFetch = createProviderRequestFetch(options, { providerType, timeoutMs: options?.timeoutMs });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 

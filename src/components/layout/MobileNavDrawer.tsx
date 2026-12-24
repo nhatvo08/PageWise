@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { BookMarked, Languages, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -26,19 +26,18 @@ export function MobileNavDrawer({
 }: MobileNavDrawerProps) {
   const { theme, setTheme, locale, setLocale, t } = useApp();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", onKeyDown);
+    dialog.showModal();
     return () => {
+      dialog.close();
       document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -46,15 +45,16 @@ export function MobileNavDrawer({
   const settingsActive = isNavItemActive(pathname, SETTINGS_NAV_ITEM);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end lg:hidden"
+    <dialog
+      ref={dialogRef}
+      onCancel={onClose}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none justify-end border-0 p-0 text-text-primary backdrop:bg-transparent open:flex"
       style={{
         backgroundColor: "rgba(0, 0, 0, 0.4)",
       }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      role="dialog"
       aria-modal="true"
       aria-label={t("navMenuOpen")}
     >
@@ -308,6 +308,6 @@ export function MobileNavDrawer({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

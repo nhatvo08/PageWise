@@ -299,7 +299,7 @@ export const courseExamGeneratedSchema = z.object({
           .optional()
           .default("apply"),
         sourceDocumentId: z.string().optional().default(""),
-        unitIndex: z.number().int().min(1).optional().default(1),
+        unitIndex: z.number().int().optional().default(0),
         unitLabel: z.string().optional().default(""),
       })
     )

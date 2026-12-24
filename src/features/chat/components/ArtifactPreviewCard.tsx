@@ -67,7 +67,7 @@ export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
     if (tab === "code") {
       return (
         <pre
-          className={`overflow-auto p-3 text-[11.5px] font-mono ${tall ? "max-h-[75vh]" : "max-h-64"}`}
+          className={`overflow-auto pw-chat-scroll-subtle p-3 text-[11.5px] font-mono ${tall ? "max-h-[75vh]" : "max-h-64"}`}
           style={{ backgroundColor: "var(--bg-primary)", color: "var(--text-primary)" }}
         >
           <code>{artifact.code}</code>
@@ -87,7 +87,7 @@ export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
     if (artifact.language === "csv" && csvRows.length > 0) {
       const [header, ...body] = csvRows;
       return (
-        <div className={`overflow-auto ${tall ? "max-h-[75vh]" : "max-h-64"}`}>
+        <div className={`overflow-auto pw-chat-scroll-subtle ${tall ? "max-h-[75vh]" : "max-h-64"}`}>
           <table className="w-full border-collapse text-[11px]">
             <thead>
               <tr style={{ backgroundColor: "var(--bg-secondary)" }}>
@@ -123,7 +123,7 @@ export const ArtifactPreviewCard = React.memo(function ArtifactPreviewCard({
     }
     return (
       <pre
-        className={`overflow-auto p-3 text-[11.5px] font-mono ${tall ? "max-h-[75vh]" : "max-h-64"}`}
+        className={`overflow-auto pw-chat-scroll-subtle p-3 text-[11.5px] font-mono ${tall ? "max-h-[75vh]" : "max-h-64"}`}
         style={{ backgroundColor: "var(--bg-primary)", color: "var(--text-primary)" }}
       >
         <code>{prettyJson}</code>

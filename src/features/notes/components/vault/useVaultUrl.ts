@@ -6,7 +6,7 @@ import { useVaultState } from "../../hooks/useVaultState";
 
 interface UseVaultUrlArgs {
   vault: ReturnType<typeof useVaultState>;
-  initializedFromUrlRef: React.RefObject<boolean>;
+  initializedFromUrlRef: React.RefObject<string | null>;
   searchParams: ReturnType<typeof useSearchParams>;
   runSafe: <T>(fn: () => Promise<T>, fallbackVi: string, fallbackEn: string) => Promise<T | null>;
   router: ReturnType<typeof useRouter>;
@@ -19,8 +19,11 @@ export function useVaultUrl({
   setPendingHeading,
 }: UseVaultUrlArgs) {
   useEffect(() => {
-    if (vault.loading || vault.loadFailed || initializedFromUrlRef.current) return;
-    initializedFromUrlRef.current = true;
+    if (vault.loading || vault.loadFailed) return;
+    const query = searchParams.toString();
+    if (initializedFromUrlRef.current === query) return;
+    const firstLoad = initializedFromUrlRef.current === null;
+    initializedFromUrlRef.current = query;
 
     const noteId = searchParams.get("noteId");
     const docId = searchParams.get("documentId");
@@ -69,7 +72,7 @@ export function useVaultUrl({
       vault.openGraphTab();
       return;
     }
-    if (vault.notes.length > 0 && vault.tabs.length === 0) {
+    if (firstLoad && vault.notes.length > 0 && vault.tabs.length === 0) {
       vault.openNoteTab(vault.notes[0]);
     }
   }, [

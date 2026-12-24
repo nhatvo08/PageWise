@@ -39,7 +39,7 @@ export function VaultTreeHeader({
                 : null
             )
           }
-          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="rounded-md p-2.5 md:p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{ color: "var(--text-secondary)" }}
           title={t("vaultNewStandaloneNote")}
         >
@@ -51,7 +51,7 @@ export function VaultTreeHeader({
             setCreatingFolderParent(null);
             setNewFolderName("");
           }}
-          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="rounded-md p-2.5 md:p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{ color: "var(--text-secondary)" }}
           title={t("vaultNewFolder")}
         >
@@ -60,7 +60,7 @@ export function VaultTreeHeader({
         <button
           type="button"
           onClick={() => onCreateCanvas(null)}
-          className="rounded-md p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="rounded-md p-2.5 md:p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
           style={{ color: "var(--text-secondary)" }}
           title={t("vaultNewCanvas")}
         >

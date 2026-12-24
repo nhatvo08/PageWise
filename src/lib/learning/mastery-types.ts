@@ -4,6 +4,7 @@ import { type EmbeddingStats } from "@/lib/ai/retrieval";
 export type MasteryStatus = "weak" | "developing" | "strong" | "untested";
 
 export interface QuizQuestionLite {
+  sourceVerified?: boolean;
   id: string;
   question: string;
   unitIndex?: number;

@@ -104,7 +104,7 @@ export const MarkdownDiffView = React.memo(function MarkdownDiffView({
           </span>
         </span>
       </div>
-      <div className="max-h-64 overflow-y-auto py-1">
+      <div className="max-h-64 overflow-y-auto pw-chat-scroll-subtle py-1">
         {lines.map((line, idx) => (
           <div
             key={idx}

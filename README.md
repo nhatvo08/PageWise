@@ -109,7 +109,11 @@ Sau khi khởi động xong, mở trình duyệt tại [http://localhost:3000](h
 
 ## 3. Hướng dẫn sử dụng toàn diện
 
+Trên Dashboard, chọn **Học tiếp hôm nay** và thời lượng 5, 10, 20 hoặc 30 phút. Mỗi bước có liên kết riêng. Khi đọc, bôi đen một cụm từ rồi chọn **Đối chiếu tài liệu khác** để tới đoạn liên quan. Dùng nút Quay lại của trình duyệt để trở về mục ban đầu.
+
 ### 3.1. Cấu hình nhà cung cấp AI (`/settings`)
+
+Với Ollama hoặc LM Studio chạy trên máy, chọn **Áp dụng cấu hình tối ưu cho Local AI** trong biểu mẫu nhà cung cấp rồi lưu. Hãy chọn model đã cài trên máy. PageWise không tải model thay bạn.
 
 Bạn có thể đọc tài liệu và ghi chú ngay mà không cần AI. Khi muốn dùng Chat AI, tạo Flashcard, Quiz, Tóm tắt, Artifact Studio hoặc chép lời YouTube:
 
@@ -183,6 +187,8 @@ Vào **Khóa học (`/courses`)** để tạo một khóa học mới (ví dụ:
 
 ### 3.5. AI Chat, Artifact Studio & Plugin AI (`/chat`)
 
+Mở **Tùy chỉnh Chat AI → Extension Studio → Plugin & thư viện → Thư viện mẫu**. Xem trước rồi cài Playbook. Gõ `/critique`, `/exam-drill`, `/exec-brief` hoặc `/atomic-notes` theo bộ đã cài.
+
 Mở **Chat AI (`/chat`)** để trò chuyện độc lập với AI, làm việc với **Artifact Studio** và dùng các tiện ích mở rộng:
 
 - **Artifact Studio**:
@@ -214,7 +220,8 @@ Lưu nhanh bài viết web, bài báo arXiv, bài giảng YouTube hoặc đoạn
 1. Mở `chrome://extensions` (Chrome/Brave) hoặc `edge://extensions` (Edge).
 2. Bật **Developer mode** (Chế độ dành cho nhà phát triển).
 3. Chọn **Load unpacked** (Tải tiện ích đã giải nén) và trỏ vào thư mục `extensions/pagewise-clipper` trong dự án.
-4. Sao chép **Extension ID** vừa hiển thị và cấu hình biến môi trường `PAGEWISE_CLIPPER_ORIGINS=chrome-extension://<extension-id>` (và tùy chọn `PAGEWISE_CLIPPER_TOKEN` để tăng bảo mật) trước khi khởi động lại PageWise.
+4. Trong `/settings?tab=diagnostics`, tạo token trong mục **Web Clipper**. Nếu giới hạn origin, thêm `chrome-extension://<extension-id>`. Khi chưa lưu cấu hình riêng, PageWise dùng `PAGEWISE_CLIPPER_TOKEN` và `PAGEWISE_CLIPPER_ORIGINS`.
+5. Lưu URL máy chủ và token trong popup tiện ích. Bôi đen văn bản trên trang web, bấm chuột phải và chọn lưu vào PageWise.
 
 ---
 
@@ -307,13 +314,19 @@ Nếu bạn tự phát triển thêm chức năng cho PageWise và muốn cập 
 
 ## 5. Sao lưu & Di chuyển dữ liệu sang máy khác
 
+Trong **Cài đặt → Chẩn đoán**, tải ZIP khi máy chủ đang chạy. ZIP chứa bản chụp SQLite và tệp trong `uploads/`, `note-assets/`, `course-audio/`. Giới hạn 10.000 mục, 256 MiB khi giải nén và dưới 64 MiB khi nén. Nếu vượt giới hạn hoặc cần giữ thư mục bổ sung, dùng cách sao chép toàn bộ bên dưới.
+
+Mặc định ZIP bỏ qua `.secret`. Khi chuyển máy, giữ khóa riêng hoặc chọn kèm khóa và cất ZIP ở nơi bảo mật. Nếu dùng `PAGEWISE_SECRET`, cần đặt lại cùng giá trị trên máy đích. Không chia sẻ ZIP chứa khóa.
+
+Để khôi phục, ngừng chỉnh sửa trên các thiết bị, chọn ZIP đáng tin cậy, kiểm tra ngày, số tệp và trạng thái khóa rồi xác nhận. Dữ liệu bị thay thế được giữ tại `data/.restore-safety-…/`. ZIP không chứa khóa sẽ giữ khóa hiện tại. Nếu mất khóa gốc, cần nhập lại thông tin đăng nhập đã mã hóa.
+
 Toàn bộ dữ liệu cá nhân của PageWise nằm trong thư mục `data/` (hoặc thư mục do `PAGEWISE_DATA_DIR` chỉ định), bao gồm:
 
 - `pagewise.db` (cơ sở dữ liệu SQLite chứa tài liệu, ghi chú, flashcards, chat, khóa học, cài đặt)
 - `.secret` (khóa dùng để giải mã API key đã lưu — **bắt buộc phải sao lưu cùng `pagewise.db`**)
 - Các thư mục tệp tải lên, ảnh ghi chú, âm thanh khóa học và plugin đã cài.
 
-**Để chuyển sang máy tính mới:**
+**Sao chép toàn bộ sang máy mới**
 1. Dừng PageWise trên máy cũ và nén toàn bộ thư mục `data/`.
 2. Cài PageWise trên máy mới (bằng `git clone` hoặc ZIP).
 3. Giải nén thư mục `data/` vào thư mục dự án trên máy mới (nếu bạn tự đặt `PAGEWISE_SECRET` trước đó, hãy dùng lại đúng giá trị đó).
@@ -334,6 +347,8 @@ Toàn bộ dữ liệu cá nhân của PageWise nằm trong thư mục `data/` (
 ---
 
 ## 6. Biến môi trường & Truy cập mạng LAN
+
+Trên điện thoại hoặc máy tính bảng, mở PageWise rồi chọn **Thêm vào màn hình chính** nếu trình duyệt hỗ trợ. Lối tắt mở trang ôn thẻ. Máy chủ PageWise phải đang chạy. Ưu tiên HTTPS khi dùng LAN để bảo vệ thông tin đăng nhập và hỗ trợ cài ứng dụng web.
 
 | Biến môi trường | Mặc định | Mô tả |
 | :--- | :--- | :--- |
@@ -397,6 +412,8 @@ npm run browser:install # Cài đặt Chromium headless shell cho nhập web JS 
 npm run db:generate    # Tạo file Drizzle SQLite migration vào ./drizzle
 npm run db:studio      # Mở Drizzle Studio để xem cơ sở dữ liệu
 npm run smoke:local    # Kiểm tra nhanh các luồng cục bộ sau khi build
+npm run test:e2e       # Kiểm tra giao diện với Playwright trên dữ liệu tạm
+npm run test:clipper   # Kiểm tra tiện ích MV3 bằng hồ sơ trình duyệt tạm
 ```
 
 ### Tài liệu chuyên sâu trong kho mã nguồn

@@ -20,7 +20,7 @@ export function ActionDrafts({
   return (
     <>
       {data.kind === "create_flashcards" && (
-        <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+        <div className="space-y-1.5 max-h-64 overflow-y-auto pw-chat-scroll-subtle pr-1">
           {draftCards.map((c, idx) => (
             <div
               key={idx}

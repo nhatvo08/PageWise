@@ -1,6 +1,22 @@
 import type { viDashboard } from "../vi/dashboard";
 
 export const enDashboard = {
+  dailyHeading: "Continue studying today",
+  dailyStart: "Start study session",
+  dailyDone: "Daily goal reached. Extra practice is optional.",
+  dailyCards: "Review due cards",
+  dailyReady: "cards ready within today’s limits",
+  dailyExam: "Prepare for exam",
+  dailyQuiz: "Practice a weak spot",
+  dailyRead: "Continue reading",
+  dailyNotes: "Explain it in your own words",
+  dailyRecall: "Recall the main idea without looking at the text.",
+  dailyLibrary: "Choose your first document",
+  dailyImport: "Add a document for section-specific recommendations.",
+  dailyWeak: "Mastery",
+  dailySection: "Section",
+  dailyMinute: "min",
+  dailyNoAi: "No AI needed",
   dashGreetingMorning: "Good morning",
   dashGreetingAfternoon: "Good afternoon",
   dashGreetingEvening: "Good evening",

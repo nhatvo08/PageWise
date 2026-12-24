@@ -20,6 +20,7 @@ export function isEditableElement(target: EventTarget | null): boolean {
 
 // Isolated selection listener so setting selection NEVER re-renders the heavy document viewer
 export function SelectionController({
+  documentId,
   containerRef,
   currentUnitRef,
   fileType,
@@ -28,6 +29,7 @@ export function SelectionController({
   onCreateHighlight,
   onQuickAiAction,
 }: {
+  documentId: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
   currentUnitRef: React.RefObject<number>;
   fileType: DocumentDetail["fileType"];
@@ -116,9 +118,14 @@ export function SelectionController({
       setSelection((prev) => (prev ? null : prev));
     };
 
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelection(null);
+    };
+    window.addEventListener("keydown", dismiss);
     container.addEventListener("mouseup", handleMouseUp);
     window.addEventListener("mousedown", handleMouseDown);
     return () => {
+      window.removeEventListener("keydown", dismiss);
       container.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("mousedown", handleMouseDown);
     };
@@ -133,6 +140,7 @@ export function SelectionController({
 
   return (
     <SelectionPopover
+      documentId={documentId}
       selection={selection}
       visibleActions={quickAiSettings.visibleActions}
       onHighlight={(color, openNote) => {

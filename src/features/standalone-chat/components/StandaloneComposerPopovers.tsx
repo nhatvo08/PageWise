@@ -33,7 +33,7 @@ export function StandaloneSlashPopover({
   if (matches.length === 0) return null;
   return (
     <div
-      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-60 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-60 overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl space-y-0.5"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",
@@ -85,7 +85,7 @@ export function StandaloneMentionPopover({
   if (!open) return null;
   return (
     <div
-      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-64 overflow-y-auto rounded-2xl border p-1.5 shadow-xl space-y-1"
+      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-64 overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl space-y-1"
       style={{
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-subtle)",

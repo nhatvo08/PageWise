@@ -7,7 +7,8 @@ export { sceneForSlide, slideFromScene, relayoutSlide, applySlideTheme } from ".
 export { defaultChart, graphicBox, wordFigure, fromRange, chartRows, previewUrl, type Box, type Graphic } from "./office-graphic";
 export { editSheetStructure } from "./sheet-structure";
 export { arrangeLayers, moveLayers } from "./layer-arrange";
-export { pageSetup, wordArticle } from "./word-source";
+export { pageSetup, pageSize, resolvedMargins, wordArticle, wordHtml } from "./word-source";
+export { computeWordPagination, pageAtPosition, wordPageMetrics } from "./word-pagination";
 export { formatCell, fillRight, changeSheetName, changeRange, removeSheetRow, shiftFormula, validSheetName } from "./sheet-tools";
 export { formatJsonSource } from "./json-format";
 export { addCalendarEvent, updateCalendarEvent, calendarLabel } from "./calendar";

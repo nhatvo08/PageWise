@@ -344,6 +344,7 @@ export function DocumentFindBar({
         {/* Search Input */}
         <input
           ref={inputRef}
+          data-testid="document-find"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

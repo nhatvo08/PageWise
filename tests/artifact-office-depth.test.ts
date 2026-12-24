@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import {
-  arrangeLayers, changeSheetName, editSheetStructure, fillRight, makeLayer, moveLayers, pageSetup,
-  sheetRange, spreadsheetReader, wordArticle, type SpreadsheetSheetData,
+  arrangeLayers, changeSheetName, computeWordPagination, editSheetStructure, fillRight, makeLayer, moveLayers,
+  pageAtPosition, pageSetup, sheetRange, spreadsheetReader, wordArticle, wordPageMetrics, type SpreadsheetSheetData,
 } from "@/features/artifacts";
 import { buildExportedArtifactBinary, inspectFileBufferToArtifact } from "@/features/artifacts/server";
 
@@ -85,6 +85,32 @@ describe("Word layout",()=>{
     expect(code).toContain('colspan="2"');
     expect(code).toContain("line-height: 2");
     expect(pageSetup(code)).toEqual(page);
+  });
+
+  it("paginates manual page breaks and overflowing blocks into separate pages",()=>{
+    const metrics=wordPageMetrics(794,210,297,20,20);
+    // Manual page break creates page 2 and positions the break height across the page gap
+    const manual=computeWordPagination([
+      {pos:0,nodeSize:10,isPageBreak:false,height:40,marginTop:0,marginBottom:10},
+      {pos:10,nodeSize:1,isPageBreak:true,height:0,marginTop:0,marginBottom:0},
+      {pos:11,nodeSize:10,isPageBreak:false,height:40,marginTop:0,marginBottom:10},
+    ],metrics);
+    expect(manual.pageCount).toBe(2);
+    expect(manual.breaks).toHaveLength(1);
+    expect(manual.breaks[0].height).toBe(metrics.pageHeight+metrics.gap-50);
+    expect(pageAtPosition(manual,2)).toBe(1);
+    expect(pageAtPosition(manual,14)).toBe(2);
+
+    // Natural overflow pushes the overflowing block onto page 2 with a spacer
+    const bodyHeight=metrics.pageHeight-2*metrics.margin;
+    const overflow=computeWordPagination([
+      {pos:0,nodeSize:10,isPageBreak:false,height:bodyHeight-20,marginTop:0,marginBottom:10},
+      {pos:10,nodeSize:10,isPageBreak:false,height:60,marginTop:0,marginBottom:10},
+    ],metrics);
+    expect(overflow.pageCount).toBe(2);
+    expect(overflow.spacers).toHaveLength(1);
+    expect(overflow.spacers[0]).toEqual({pos:10,height:metrics.pageHeight+metrics.gap-(bodyHeight-10)});
+    expect(pageAtPosition(overflow,12)).toBe(2);
   });
 });
 

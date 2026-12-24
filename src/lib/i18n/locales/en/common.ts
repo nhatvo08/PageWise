@@ -3,7 +3,7 @@ import type { viCommon } from "../vi/common";
 export const enCommon = {
   aiUnavailable: "The AI service is temporarily unavailable. Try again later or choose another provider in Settings.",
   aiRateLimit: "AI usage limit reached. Wait and retry or check your quota.",
-  aiTimeout: "The AI request timed out. Retry or increase the timeout in Settings.",
+  aiTimeout: "The AI request timed out. Retry, increase, or disable the timeout in Settings.",
   aiCredentials: "AI authentication failed. Check the API key and model access in Settings.",
   aiModelConfig: "The AI service rejected the request. Check the API URL, model and parameters in Settings.",
   aiInvalidReply: "The AI response was empty or invalid. Retry or choose another model.",
@@ -37,7 +37,7 @@ export const enCommon = {
   navQuickCreate: "Quick create",
   navQuickUpload: "Upload document",
   navQuickUploadDesc: "PDF, Markdown, Word, EPUB, PPTX, or URL",
-  navQuickNewNote: "Open note vault",
+  navQuickNewNote: "Create a new note",
   navQuickNewNoteDesc: "Markdown notes, knowledge links & canvas",
   navQuickNewChat: "New AI chat",
   navQuickNewChatDesc: "Start a conversation with AI assistant",
@@ -92,6 +92,9 @@ export const enCommon = {
   coursesPageSubtitle:
     "Group textbooks, lecture slides, and papers into a course workspace for multi-document AI chat, synthesis exams, and course-wide mastery.",
   createCourseBtn: "New Course",
+  coursesNoMatches: "No matching courses",
+  coursesTryAnotherQuery: "Try another keyword or clear the search to see all courses.",
+  coursesClearSearch: "Clear search",
   coursesEmptyTitle: "No courses yet",
   coursesEmptyDesc:
     "Create your first course and add related readings (PDF, PPTX, Markdown...) to study across documents with AI.",

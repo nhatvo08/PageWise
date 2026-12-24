@@ -194,7 +194,7 @@ export async function buildWholeDocumentContext(opts: {
   documentTitle: string;
   mapModel?: LanguageModel;
   locale: "vi" | "en";
-}): Promise<{ contextText: string; usedMapReduce: boolean; chunkCount: number }> {
+}): Promise<{ contextText: string; usedMapReduce: boolean; chunkCount: number; sourceUnits: number[] }> {
   const db = getDb();
   const docRow = db
     .select({ tocJson: schema.documents.tocJson })
@@ -210,7 +210,7 @@ export async function buildWholeDocumentContext(opts: {
     .all();
 
   if (all.length === 0) {
-    return { contextText: "", usedMapReduce: false, chunkCount: 0 };
+    return { contextText: "", usedMapReduce: false, chunkCount: 0, sourceUnits: [] };
   }
 
   const totalChars = all.reduce((sum, c) => sum + c.content.length, 0);
@@ -234,6 +234,18 @@ export async function buildWholeDocumentContext(opts: {
       .slice(0, maxTotal);
   };
 
+  function visibleUnits(rows: typeof all, limit: number) {
+    let offset = 0;
+    const units = new Set<number>();
+    for (const c of rows) {
+      offset += ("[" + c.unitLabel + " | unitIndex=" + c.unitIndex + (c.heading ? " | " + c.heading : "") + "]\n").length;
+      if (offset >= limit) break;
+      units.add(c.unitIndex);
+      offset += c.content.length + 2;
+    }
+    return [...units];
+  }
+
   if (totalChars <= 16500 || !opts.mapModel || all.length <= 14) {
     const sampled = sampleHierarchical(Math.min(all.length, 24));
     const joined = sampled
@@ -244,6 +256,7 @@ export async function buildWholeDocumentContext(opts: {
       .join("\n\n");
     return {
       contextText: truncateByBudget(joined, 16500),
+      sourceUnits: visibleUnits(sampled, truncateByBudget(joined, 16500).length),
       usedMapReduce: false,
       chunkCount: sampled.length,
     };
@@ -277,17 +290,22 @@ export async function buildWholeDocumentContext(opts: {
 EXCERPTS:
 ${excerpt}`,
       });
-      return `=== PART ${idx + 1}: ${cluster.label} (${startLabel} → ${endLabel}) ===\n${res.text.trim()}`;
+      return { units: visibleUnits(sampled, excerpt.length), text: `=== PART ${idx + 1}: ${cluster.label} (${startLabel} → ${endLabel}) ===\n${res.text.trim()}` };
     })
   );
 
-  const succeeded = settled
-    .filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled")
-    .map((r) => r.value);
-
+  const succeeded = settled.flatMap(r => r.status === "fulfilled" ? [r.value] : []);
   if (succeeded.length > 0) {
+    const contextText = truncateByBudget(succeeded.map(s => s.text).join("\n\n"), 16500);
+    let remaining = contextText.length;
+    const sourceUnits = succeeded.flatMap(part => {
+      const visible = part.text.slice(0, Math.max(0, remaining));
+      remaining -= part.text.length + 2;
+      return [...visible.matchAll(/\[\[unit:(\d+)\|[^\]]+\]\]/g)]
+        .map(m => Number(m[1])).filter(unit => part.units.includes(unit));
+    });
     return {
-      contextText: truncateByBudget(succeeded.join("\n\n"), 16500),
+      contextText, sourceUnits,
       usedMapReduce: true,
       chunkCount: all.length,
     };
@@ -302,6 +320,7 @@ ${excerpt}`,
     .join("\n\n");
   return {
     contextText: truncateByBudget(fallback, 16500),
+    sourceUnits: visibleUnits(sampled, truncateByBudget(fallback, 16500).length),
     usedMapReduce: false,
     chunkCount: sampled.length,
   };

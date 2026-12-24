@@ -1,5 +1,7 @@
 "use client";
 
+import { ClipperSection } from "./ClipperSection";
+import { DataBackupSection } from "./DataBackupSection";
 import React, { useCallback, useEffect, useState } from "react";
 import { Activity, Database, Flag, RefreshCw, ShieldAlert } from "lucide-react";
 import { EXPERIMENTAL_FLAG_CATALOG } from "../ai-routing-types";
@@ -99,6 +101,8 @@ export function DiagnosticsSection({
 
   return (
     <div className="space-y-5">
+      <DataBackupSection />
+      <ClipperSection />
       {/* KPI Cards */}
       <section
         className="rounded-xl border p-5 space-y-4"

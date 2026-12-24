@@ -176,7 +176,7 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
           Esc
         </button>
       </div>
-      <div className="max-h-48 overflow-y-auto divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+      <div className="max-h-48 overflow-y-auto pw-chat-scroll-subtle divide-y" style={{ borderColor: "var(--border-subtle)" }}>
         {items.map((item, idx) => {
           const isActive = idx === activeIndex % items.length;
           return (

@@ -164,13 +164,54 @@ export function AiTaskAdvancedTab(props: Editor & { focusPrompt?: boolean; varia
         </section>
       )}
       <div className={grid}>
-        <NumberField
-          label={t("taskTimeout")}
-          min={5}
-          max={300}
-          value={value.timeoutMs != null ? value.timeoutMs / 1000 : undefined}
-          onChange={(n) => update({ timeoutMs: n == null ? undefined : n * 1000 })}
-        />
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium">{t("taskTimeout")}</span>
+            <label className="inline-flex items-center gap-1.5 text-xs text-text-secondary cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={value.timeoutMs === 0}
+                onChange={(e) =>
+                  update({ timeoutMs: e.target.checked ? 0 : undefined })
+                }
+                className="accent-accent cursor-pointer"
+              />
+              <span>{t("timeoutUnlimited")}</span>
+            </label>
+          </div>
+          {value.timeoutMs === 0 ? (
+            <div className="w-full rounded-lg border border-border-subtle bg-bg-elevated px-2.5 py-1.5 text-xs text-text-secondary">
+              ∞ {t("timeoutUnlimited")}
+            </div>
+          ) : (
+            <input
+              className="w-full rounded-lg border border-border-subtle bg-bg-elevated px-2.5 py-1.5 text-xs"
+              type="number"
+              min={5}
+              max={3600}
+              step={1}
+              value={value.timeoutMs != null ? Math.round(value.timeoutMs / 1000) : ""}
+              placeholder={t("taskInherit")}
+              onChange={(e) => {
+                if (e.target.value === "") {
+                  update({ timeoutMs: undefined });
+                  return;
+                }
+                const n = e.target.valueAsNumber;
+                if (Number.isFinite(n)) {
+                  update({
+                    timeoutMs: n <= 0 ? 0 : Math.min(3600, Math.round(n)) * 1000,
+                  });
+                }
+              }}
+              onBlur={() => {
+                if (value.timeoutMs == null || value.timeoutMs === 0) return;
+                const bounded = Math.max(5_000, Math.min(3_600_000, Math.round(value.timeoutMs)));
+                if (bounded !== value.timeoutMs) update({ timeoutMs: bounded });
+              }}
+            />
+          )}
+        </div>
         <NumberField
           label={t("taskRetry")}
           max={5}

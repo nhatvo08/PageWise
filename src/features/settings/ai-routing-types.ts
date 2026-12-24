@@ -220,8 +220,12 @@ export function sanitizeTaskOverrideEntry(
   }
 
   // Reliability & Fallback & Repair
-  const timeoutMs = clampNumber(rec.timeoutMs, 5_000, 300_000, { integer: true });
-  if (timeoutMs !== undefined) entry.timeoutMs = timeoutMs;
+  if (rec.timeoutMs === 0 || rec.timeoutMs === "0") {
+    entry.timeoutMs = 0;
+  } else {
+    const timeoutMs = clampNumber(rec.timeoutMs, 5_000, 3_600_000, { integer: true });
+    if (timeoutMs !== undefined) entry.timeoutMs = timeoutMs;
+  }
 
   const maxRetries = clampNumber(rec.maxRetries, 0, 5, { integer: true });
   if (maxRetries !== undefined) entry.maxRetries = maxRetries;

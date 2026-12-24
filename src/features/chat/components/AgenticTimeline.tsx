@@ -261,7 +261,7 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
               return (
                 <div
                   key={item.key}
-                  className="max-h-64 overflow-y-auto text-[12px] leading-relaxed chat-prose"
+                  className="max-h-64 overflow-y-auto pw-chat-scroll-subtle text-[12px] leading-relaxed chat-prose"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   <RichMarkdown
@@ -438,7 +438,7 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
                           {locale === "vi" ? "Tham số" : "Arguments"}
                         </div>
                         <pre
-                          className="max-h-32 overflow-auto rounded p-1.5 whitespace-pre-wrap break-words"
+                          className="max-h-32 overflow-auto pw-chat-scroll-subtle rounded p-1.5 whitespace-pre-wrap break-words"
                           style={{
                             backgroundColor: "var(--bg-secondary)",
                             color: "var(--text-primary)",
@@ -457,7 +457,7 @@ export const AgenticTimeline = React.memo(function AgenticTimeline({
                           {locale === "vi" ? "Kết quả" : "Output"}
                         </div>
                         <pre
-                          className="max-h-36 overflow-auto rounded p-1.5 whitespace-pre-wrap break-words"
+                          className="max-h-36 overflow-auto pw-chat-scroll-subtle rounded p-1.5 whitespace-pre-wrap break-words"
                           style={{
                             backgroundColor: "var(--bg-secondary)",
                             color: "var(--text-secondary)",
