@@ -16,6 +16,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm run lint && npm test",
+    "eval": "tsx evals/cli.ts",
+    "eval:quick": "tsx evals/cli.ts --tier=quick",
+    "eval:standard": "tsx evals/cli.ts --tier=standard",
+    "eval:deep": "tsx evals/cli.ts --tier=deep",
+    "eval:compare": "tsx evals/cli.ts compare",
+    "eval:baseline:update": "tsx evals/cli.ts update-baseline",
     "doctor": "node scripts/doctor.mjs",
     "browser:install": "playwright-core install chromium --only-shell",
     "smoke:local": "node scripts/smoke-local.mjs",
@@ -100,6 +106,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "@types/better-sqlite3": "^9.6.0",

@@ -183,7 +183,8 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
         <button
           type="button"
           onClick={onOpenPalette}
-          aria-label={t("navSearchTrigger")}
+          aria-label={collapsed ? t("navSearchTrigger") : undefined}
+          aria-keyshortcuts="Control+K"
           title={`${t("navSearchTrigger")} (${paletteShortcut})`}
           className={cn(
             "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
@@ -268,8 +269,8 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
         <button
           type="button"
           onClick={() => setLocale(locale === "vi" ? "en" : "vi")}
-          aria-label={t("navSwitchLanguage")}
-          title={t("languageLabel")}
+          aria-label={collapsed ? t("navSwitchLanguage") : undefined}
+          title={t("navSwitchLanguage")}
           className={cn(
             "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
             collapsed ? "justify-center" : "justify-between px-2.5"
@@ -281,8 +282,12 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
           </span>
           {!collapsed && (
             <span className="text-[11px] font-mono text-text-muted">
+              {" "}
               {locale.toUpperCase()}
             </span>
+          )}
+          {!collapsed && (
+            <span className="sr-only"> — {t("navSwitchLanguage")}</span>
           )}
         </button>
 

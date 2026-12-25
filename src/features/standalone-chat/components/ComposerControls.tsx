@@ -317,6 +317,7 @@ export function ComposerControls({
               onChangeRuntimeOptions({ reasoningEffort: "none" })
             }
             className="ml-0.5 rounded-full p-0.5 cursor-pointer hover:opacity-70"
+            aria-label={locale === "vi" ? "Tắt suy luận" : "Disable thinking"}
             title={locale === "vi" ? "Tắt suy luận" : "Disable thinking"}
           >
             <X className="h-2.5 w-2.5" />
@@ -338,6 +339,8 @@ export function ComposerControls({
             type="button"
             onClick={() => onChangeRuntimeOptions({ webSearch: false })}
             className="ml-0.5 rounded-full p-0.5 cursor-pointer hover:opacity-70"
+            aria-label={locale === "vi" ? "Tắt tìm kiếm web" : "Disable web search"}
+            title={locale === "vi" ? "Tắt tìm kiếm web" : "Disable web search"}
           >
             <X className="h-2.5 w-2.5" />
           </button>
@@ -358,6 +361,8 @@ export function ComposerControls({
             type="button"
             onClick={() => onChangeRuntimeOptions({ urlContext: false })}
             className="ml-0.5 rounded-full p-0.5 cursor-pointer hover:opacity-70"
+            aria-label={locale === "vi" ? "Tắt đọc URL" : "Disable URL context"}
+            title={locale === "vi" ? "Tắt đọc URL" : "Disable URL context"}
           >
             <X className="h-2.5 w-2.5" />
           </button>
@@ -380,6 +385,8 @@ export function ComposerControls({
               onChangeRuntimeOptions({ codeExecution: false })
             }
             className="ml-0.5 rounded-full p-0.5 cursor-pointer hover:opacity-70"
+            aria-label={locale === "vi" ? "Tắt chạy mã" : "Disable code execution"}
+            title={locale === "vi" ? "Tắt chạy mã" : "Disable code execution"}
           >
             <X className="h-2.5 w-2.5" />
           </button>
@@ -402,6 +409,8 @@ export function ComposerControls({
               onChangeRuntimeOptions({ workspaceTools: false })
             }
             className="ml-0.5 rounded-full p-0.5 cursor-pointer hover:opacity-70"
+            aria-label={locale === "vi" ? "Tắt công cụ thư viện" : "Disable workspace tools"}
+            title={locale === "vi" ? "Tắt công cụ thư viện" : "Disable workspace tools"}
           >
             <X className="h-2.5 w-2.5" />
           </button>

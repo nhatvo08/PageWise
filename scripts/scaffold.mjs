@@ -117,7 +117,44 @@ export const ${moduleName} = section("feature-${arg1}", "knowledge", 55,
 `
   );
   fs.appendFileSync(path.join(modules, "index.ts"), `export { ${moduleName} } from "./${arg1}";\n`);
-  console.log(`[scaffold] Feature "${arg1}" ready. Add vi/en labels for UI. For AI, run npm run scaffold:ai-task -- <group> <task-id>.`);
+
+  writeIfMissing(
+    path.join(ROOT, "evals", "suites", `${arg1}.eval.ts`),
+    `import { clampScore, type EvalSuite } from "../core";
+
+export const ${camel}EvalSuite: EvalSuite = {
+  id: "feature-${arg1}",
+  name: "${display} Feature Eval",
+  pillar: "functional",
+  minTier: "quick",
+  description: "TODO: verify key quality gates and metrics for ${arg1}.",
+
+  async run() {
+    const start = performance.now();
+    return {
+      suiteId: this.id,
+      name: this.name,
+      pillar: this.pillar,
+      minTier: this.minTier,
+      status: "pass",
+      durationMs: Math.round(performance.now() - start),
+      score: clampScore(100),
+      metrics: [],
+      gates: [
+        {
+          id: "feature.${arg1}.smoke",
+          label: "${display} eval check implemented",
+          passed: true,
+          severity: "soft",
+          details: "Replace this stub with real domain assertions.",
+        },
+      ],
+    };
+  },
+};
+`
+  );
+  console.log(`[scaffold] Feature "${arg1}" ready. Add vi/en labels for UI, register evals/suites/${arg1}.eval.ts in evals/suites/index.ts, and for AI run npm run scaffold:ai-task -- <group> <task-id>.`);
 } else if (kind === "ai-task") {
   assertSlug(arg1, "group");
   if(!arg2 || !/^[a-z][A-Za-z0-9-]*$/.test(arg2))fail("Use a camelCase or kebab-case task ID.");

@@ -70,20 +70,38 @@ src/
    - Reuse `RichMarkdown` (`src/components/shared/RichMarkdown.tsx`) instead of configuring a new `ReactMarkdown` instance.
    - Verify that runtime assets (like `drizzle/` migrations) are available when running `npm start`.
 
-## 4. Mandatory Verification Before Finishing a Task
+## 4. Mandatory Verification & Unified Eval Before Finishing a Task
 
-Always run:
+PageWise uses a unified 5-pillar evaluation system (`evals/`, see [docs/EVAL_SYSTEM.md](docs/EVAL_SYSTEM.md)) to measure Engineering, Functional/E2E, AI/RAG/Artifact Quality, Performance, and UI/UX & Accessibility with hard gates and baseline delta comparison.
 
-```bash
-npm run check
-```
-
-(`npm run check` runs `tsc --noEmit`, `eslint`, and `vitest run`).
-
-When modifying routes, dynamic imports, Next.js config, DB initialization, or large refactors, also run:
+- **After every code change** (fast feedback, ~30-60s):
 
 ```bash
-npm run build
+npm run eval:quick
 ```
+
+(`eval:quick` runs `tsc --noEmit`, `eslint` + boundary checks, `vitest run`, bilingual offline RAG/JSON-repair/Mermaid/Office-QA evals, and runtime micro-benchmarks against `evals/baseline.json`. You can still run `npm run check` for pure type/lint/unit checks.)
+
+- **When modifying routes, UI components, dynamic imports, Next.js config, DB schema/migrations, or adding a new feature**:
+
+```bash
+npm run eval:standard
+```
+
+(`eval:standard` runs everything in `quick` plus `npm run build`, `smoke:local`, `test:e2e`, bundle/cold-start/TTFB checks, `test:ui` regressions, and automated `axe-core` WCAG 2A/2AA audits.)
+
+- **When modifying AI prompts, retrieval, structured outputs, or before a release** (requires `EVAL_LLM_*` env vars; skips Live LLM cleanly if unset):
+
+```bash
+npm run eval:deep
+```
+
+- **Promoting a new baseline** (only intentionally after verified improvements):
+
+```bash
+npm run eval:baseline:update -- --tier=standard
+```
+
+- **New features**: `npm run scaffold:feature -- <name>` generates an eval stub in `evals/suites/<name>.eval.ts` — fill in meaningful gates/metrics and register it in `evals/suites/index.ts`.
 
 For DB or service logic tests, always isolate state using `PAGEWISE_DATA_DIR` pointing to a temp directory and call `resetDbForTests()` in `beforeEach` / `afterEach` (never touch `./data/pagewise.db`).

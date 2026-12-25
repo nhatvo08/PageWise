@@ -1,0 +1,22 @@
+import type { EvalSuite } from "../core";
+import { aiLiveLlmSuite } from "./ai-live-llm";
+import { aiQualityOfflineSuite } from "./ai-quality";
+import { engineeringSuite } from "./engineering";
+import { functionalSuite } from "./functional";
+import { performanceMicroSuite, performanceRuntimeSuite } from "./performance";
+import { uxA11ySuite } from "./ux-a11y";
+
+/**
+ * Central registry of all PageWise evaluation suites.
+ * Execution order matters: `functionalSuite` builds `.next` before `performanceRuntimeSuite` and `uxA11ySuite`.
+ * Register new feature eval suites here so they automatically join the unified scorecard.
+ */
+export const EVAL_SUITES: EvalSuite[] = [
+  engineeringSuite,
+  aiQualityOfflineSuite,
+  performanceMicroSuite,
+  functionalSuite,
+  performanceRuntimeSuite,
+  uxA11ySuite,
+  aiLiveLlmSuite,
+];

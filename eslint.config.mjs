@@ -45,6 +45,7 @@ const eslintConfig = [
       "public/pdf.worker.min.mjs",
       "public/**/*.min.mjs",
       "extensions/**",
+      ".eval-results/**",
     ],
   },
   {

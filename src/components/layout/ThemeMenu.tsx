@@ -28,7 +28,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
     labelKey: "navThemeLight",
     icon: Sun,
     bgSwatch: "#fbfcfd",
-    accentSwatch: "#2563eb",
+    accentSwatch: "#1d4ed8",
     borderSwatch: "#cbd3e1",
   },
   {
@@ -86,7 +86,11 @@ export function ThemeMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`${t("navThemeTitle")}: ${t(current.labelKey)}`}
+        aria-label={
+          isSidebar && !collapsed
+            ? undefined
+            : `${t("navThemeTitle")}: ${t(current.labelKey)}`
+        }
         title={`${t("navThemeTitle")}: ${t(current.labelKey)}`}
         className={
           isSidebar
@@ -115,7 +119,9 @@ export function ThemeMenu({
               {!collapsed && <span className="truncate">{t("navThemeTitle")}</span>}
             </span>
             {!collapsed && (
-              <span className="text-[11px] text-text-muted">{t(current.labelKey)}</span>
+              <span className="text-[11px] text-text-muted">
+                {t(current.labelKey)}
+              </span>
             )}
           </>
         ) : (

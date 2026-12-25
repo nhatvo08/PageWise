@@ -94,12 +94,12 @@ export async function smokeAiTasks(page, checkWidth, waitSave) {
     await article.getByRole("heading", { name: "Tạo Quiz & Đề thi thử" }).waitFor();
     assert.equal(await checkWidth("ai-routing-vi"), 0);
     await snapshot("vi");
-    await rail.getByRole("button", { name: /Giao diện:/ }).click();
+    await rail.getByRole("button", { name: /Giao diện/ }).click();
     await Promise.all([waitSave(), rail.getByRole("menuitemradio", { name: "Tối" }).click()]);
     await page.waitForSelector('html[data-theme="dark"]');
     await snapshot("vi-dark");
     await Promise.all([waitSave(), rail.getByRole("button", { name: /Chuyển sang Tiếng Anh/ }).click()]);
-    await rail.getByRole("button", { name: /Appearance:/ }).click();
+    await rail.getByRole("button", { name: /Appearance/ }).click();
     await Promise.all([waitSave(), rail.getByRole("menuitemradio", { name: "Light" }).click()]);
     const model = article.getByLabel("Model", { exact: true });
     await Promise.all([waitSave(), model.fill("custom-test-model")]);

@@ -55,6 +55,7 @@ export function VaultHighlightsDrawer({
         </div>
 
         <select
+          aria-label={t("vaultHighlights")}
           value={docId}
           onChange={(e) => setDocId(e.target.value)}
           className="w-full min-w-0 truncate rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"

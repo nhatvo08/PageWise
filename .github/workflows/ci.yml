@@ -30,14 +30,18 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run browser:install
+      - name: Run Unified Eval (Standard Tier)
+        run: npm run eval:standard -- --verbose
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
-          PAGEWISE_DATA_DIR: ${{ runner.temp }}/pagewise-tests
-      - run: npm run build
-        env:
-          PAGEWISE_DATA_DIR: ${{ runner.temp }}/pagewise-build
-      - run: npm run smoke:local
+      - name: Upload Eval Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pagewise-eval-reports
+          path: .eval-results/
+          retention-days: 14
 
   install-matrix:
     runs-on: ${{ matrix.os }}

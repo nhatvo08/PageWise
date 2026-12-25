@@ -238,6 +238,7 @@ export function VaultFileTree({
         style={{ borderColor: "var(--border-subtle)" }}
       >
         <select
+          aria-label={locale === "vi" ? "Lọc phạm vi ghi chú" : "Filter notes scope"}
           value={scopeFilter}
           onChange={(e) => setScopeFilter(e.target.value)}
           className="w-full min-w-0 truncate rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"

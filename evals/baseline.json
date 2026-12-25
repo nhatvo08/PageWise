@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-25T17:07:25.354Z",
+  "gitCommit": "839dc57",
+  "gitBranch": "main",
+  "tierCoverage": [
+    "standard"
+  ],
+  "overallScore": 100,
+  "pillarScores": {
+    "engineering": 100,
+    "functional": 100,
+    "ai_quality": 100,
+    "performance": 100,
+    "ux_a11y": 100
+  },
+  "metrics": {
+    "eng.vitest.passed": {
+      "pillar": "engineering",
+      "label": "Vitest Passed Tests",
+      "value": 883,
+      "unit": "tests",
+      "direction": "higher"
+    },
+    "eng.vitest.pass_rate": {
+      "pillar": "engineering",
+      "label": "Vitest Pass Rate",
+      "value": 100,
+      "unit": "%",
+      "direction": "higher"
+    },
+    "eng.lint.errors": {
+      "pillar": "engineering",
+      "label": "ESLint Errors",
+      "value": 0,
+      "unit": "errors",
+      "direction": "lower"
+    },
+    "eng.lint.warnings": {
+      "pillar": "engineering",
+      "label": "ESLint Warnings",
+      "value": 0,
+      "unit": "warnings",
+      "direction": "lower"
+    },
+    "eng.arch.oversized_files": {
+      "pillar": "engineering",
+      "label": "Oversized Source Files (>450 LOC)",
+      "value": 0,
+      "unit": "files",
+      "direction": "lower"
+    },
+    "eng.vitest.duration_ms": {
+      "pillar": "engineering",
+      "label": "Vitest Duration",
+      "value": 140086,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "func.suites.pass_rate": {
+      "pillar": "functional",
+      "label": "Functional & E2E Pass Rate",
+      "value": 100,
+      "unit": "%",
+      "direction": "higher"
+    },
+    "func.e2e.duration_ms": {
+      "pillar": "functional",
+      "label": "E2E Smoke Duration",
+      "value": 25688,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "ai.rag.recall_at_5": {
+      "pillar": "ai_quality",
+      "label": "RAG Recall@5 (Bilingual)",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.rag.mrr": {
+      "pillar": "ai_quality",
+      "label": "RAG MRR (Bilingual)",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.rag.grounded_anchor_rate": {
+      "pillar": "ai_quality",
+      "label": "RAG Grounded Citation Anchor Rate",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.rag.negative_abstention_rate": {
+      "pillar": "ai_quality",
+      "label": "RAG Negative Abstention Rate",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.json_repair.pass_rate": {
+      "pillar": "ai_quality",
+      "label": "Structured JSON Repair Pass Rate",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.office_qa.pass_rate": {
+      "pillar": "ai_quality",
+      "label": "Office QA Audit Pass Rate",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "perf.canvas.group_scan_ms": {
+      "pillar": "performance",
+      "label": "Canvas 2k Group Scan (median)",
+      "value": 0.46,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "perf.canvas.pan_culling_ms": {
+      "pillar": "performance",
+      "label": "Canvas 120-Frame Pan Culling (median)",
+      "value": 5.95,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "perf.rag.query_p95_ms": {
+      "pillar": "performance",
+      "label": "RAG Query Latency (p95)",
+      "value": 0.62,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "perf.fsrs.batch_500_ms": {
+      "pillar": "performance",
+      "label": "FSRS 500-Review Batch (median)",
+      "value": 3.93,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "perf.bundle.static_js_kb": {
+      "pillar": "performance",
+      "label": "Next.js Static JS Footprint",
+      "value": 14721.7,
+      "unit": "KB",
+      "direction": "lower"
+    },
+    "perf.bundle.static_css_kb": {
+      "pillar": "performance",
+      "label": "Next.js Static CSS Footprint",
+      "value": 179.4,
+      "unit": "KB",
+      "direction": "lower"
+    },
+    "perf.server.cold_start_ms": {
+      "pillar": "performance",
+      "label": "Production Server Cold Start",
+      "value": 1936,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "perf.api.ttfb_p95_ms": {
+      "pillar": "performance",
+      "label": "Local API TTFB (p95)",
+      "value": 10.88,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "ux.runtime.page_errors": {
+      "pillar": "ux_a11y",
+      "label": "Uncaught Page Errors",
+      "value": 0,
+      "unit": "errors",
+      "direction": "lower"
+    },
+    "ux.runtime.console_errors": {
+      "pillar": "ux_a11y",
+      "label": "Browser Console Errors",
+      "value": 0,
+      "unit": "errors",
+      "direction": "lower"
+    },
+    "ux.layout.overflow_routes": {
+      "pillar": "ux_a11y",
+      "label": "Horizontal Overflow Checks Failed",
+      "value": 0,
+      "unit": "routes",
+      "direction": "lower"
+    },
+    "ux.a11y.critical_serious_violations": {
+      "pillar": "ux_a11y",
+      "label": "WCAG Critical/Serious Violations",
+      "value": 0,
+      "unit": "rules",
+      "direction": "lower"
+    },
+    "ux.a11y.moderate_minor_violations": {
+      "pillar": "ux_a11y",
+      "label": "WCAG Moderate/Minor Violations",
+      "value": 0,
+      "unit": "rules",
+      "direction": "lower"
+    },
+    "func.build.duration_ms": {
+      "pillar": "functional",
+      "label": "Production Build Duration",
+      "value": 154977,
+      "unit": "ms",
+      "direction": "lower"
+    }
+  }
+}
