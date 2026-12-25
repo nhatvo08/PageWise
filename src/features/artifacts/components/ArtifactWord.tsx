@@ -7,8 +7,6 @@ import { TextStyleKit } from "@tiptap/extension-text-style";
 import { Highlight } from "@tiptap/extension-highlight";
 import { TextAlign } from "@tiptap/extension-text-align";
 import { TableKit } from "@tiptap/extension-table";
-import DOMPurify from "dompurify";
-import { Download, FileText, Globe, ListTree, Printer, Search } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { WordGraphic, baselineMarks, CellShade } from "./WordGraphic";
 import { PageBreak, ParagraphLayout } from "./WordLayout";
@@ -24,26 +22,9 @@ import { printWordDocument } from "./WordPrint";
 import { pageAtPosition, wordPageMetrics, type WordPaginationPlan } from "../word-pagination";
 import { pageSetup, pageSize, resolvedMargins, wordArticle, wordHtml, type PageSetup } from "../word-source";
 import { exportArtifactBinaryApi } from "../api";
-import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
 import { ArtifactWordRibbon, type WordPaperTheme, type WordViewMode, type WordZoomMode } from "./ArtifactWordRibbon";
+import { cleanWordHtml as clean, WordSearchBar, WordStatusBar, WordZoneBar } from "./WordToolBars";
 import styles from "./word.module.css";
-
-function clean(html: string) {
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: [
-      "figure", "figcaption", "img", "sup", "sub", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6",
-      "ul", "ol", "li", "strong", "em", "b", "i", "u", "s", "del", "a", "blockquote", "code", "pre",
-      "span", "mark", "br", "hr", "table", "tbody", "thead", "tfoot", "tr", "td", "th", "col", "colgroup",
-    ],
-    ALLOWED_ATTR: [
-      "data-office", "data-word-math", "data-latex", "data-word-callout", "data-word-toc",
-      "data-word-footnote", "data-note", "data-word-image", "data-align", "data-width", "data-border",
-      "data-type", "data-checked", "href", "src", "alt", "class", "style", "start",
-      "colspan", "rowspan", "colwidth", "data-color", "data-page-break",
-    ],
-    ALLOW_DATA_ATTR: false,
-  }).replace(/style="[^"]*(?:url\s*\(|@import)[^"]*"/gi, "");
-}
 
 interface Props {
   code: string;
@@ -261,10 +242,6 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
   }
 
   const themeAttr = paperTheme === "light" ? undefined : paperTheme;
-  const zoneKeys =
-    editingZone === "header"
-      ? ([["header", t.officeLeft], ["headerCenter", t.officeCenter], ["headerRight", t.officeRight]] as const)
-      : ([["footer", t.officeLeft], ["footerCenter", t.officeCenter], ["footerRight", t.officeRight]] as const);
 
   return (
     <div
@@ -315,54 +292,27 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
       />
 
       {search && (
-        <ToolRow>
-          <input
-            autoFocus
-            type="search"
-            className={fieldStyle + " w-24 flex-1"}
-            placeholder={t.studioSearch}
-            value={find}
-            onChange={e => {
-              setFind(e.target.value);
-              setMatches(undefined);
-            }}
-            onKeyDown={e => {
-              if (e.key === "Enter") locate("next");
-            }}
-          />
-          <input
-            className={fieldStyle + " w-24 flex-1"}
-            placeholder={t.officeReplace}
-            value={replace}
-            onChange={e => setReplace(e.target.value)}
-          />
-          <Tool title={t.officeMatchCase} aria-pressed={matchCase} onClick={() => { setMatchCase(!matchCase); setMatches(undefined); }}>
-            Aa
-          </Tool>
-          <span aria-live="polite">{matches}</span>
-          <Tool title={t.studioNextItem} onClick={() => locate("next")}>{t.studioNextItem}</Tool>
-          <Tool title={t.officeReplaceOne} onClick={() => locate("one")}>{t.officeReplaceOne}</Tool>
-          <Tool title={t.officeReplaceAll} onClick={() => locate("all")}>{t.officeReplaceAll}</Tool>
-        </ToolRow>
+        <WordSearchBar
+          locale={locale}
+          find={find}
+          replace={replace}
+          matchCase={matchCase}
+          matches={matches}
+          onFindChange={v => { setFind(v); setMatches(undefined); }}
+          onReplaceChange={setReplace}
+          onToggleMatchCase={() => { setMatchCase(!matchCase); setMatches(undefined); }}
+          onLocate={locate}
+        />
       )}
 
       {editingZone && (
-        <ToolRow>
-          <span className="font-semibold text-[var(--accent)]">
-            {editingZone === "header" ? t.officeHeader : t.officeFooter}:
-          </span>
-          {zoneKeys.map(([key, placeholder], idx) => (
-            <input
-              key={key}
-              autoFocus={idx === 0}
-              placeholder={placeholder}
-              className={fieldStyle + " flex-1"}
-              value={(page[key] as string | undefined) ?? ""}
-              onChange={e => updatePage({ [key]: e.target.value || (idx === 0 ? "" : undefined) })}
-            />
-          ))}
-          <Tool title={t.studioClose} onClick={() => setEditingZone(null)}>{t.studioClose}</Tool>
-        </ToolRow>
+        <WordZoneBar
+          locale={locale}
+          zone={editingZone}
+          page={page}
+          onUpdatePage={updatePage}
+          onClose={() => setEditingZone(null)}
+        />
       )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -490,44 +440,30 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
         )}
       </div>
 
-      <ToolRow>
-        <Tool title={t.studioSearch} aria-pressed={search} onClick={() => setSearch(!search)}><Search /></Tool>
-        <Tool title={t.studioOutline} aria-pressed={showOutline} onClick={() => setShowOutline(v => !v)}><ListTree /></Tool>
-        <select
-          aria-label={t.studioOutline}
-          className={fieldStyle + " max-w-32"}
-          value=""
-          onChange={e => editor.chain().focus().setTextSelection(+e.target.value).scrollIntoView().run()}
-        >
-          <option value="" disabled>{t.studioOutline}</option>
-          {headings.map(h => <option key={h.pos} value={h.pos}>{h.name}</option>)}
-        </select>
-        <span className="text-[11px] text-[var(--text-secondary)]">
-          {viewMode === "print" ? `${t.studioPage} ${currentPage}/${plan.pageCount} · ` : ""}
-          {words} {t.studioWords} · {Math.max(1, Math.ceil(words / 220))} {t.studioMinutes.toLowerCase()}
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          <Tool title={t.officePrintLayout} aria-pressed={viewMode === "print"} onClick={() => setViewMode("print")}><FileText /></Tool>
-          <Tool title={t.officeWebLayout} aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}><Globe /></Tool>
-          <select
-            aria-label={t.studioZoom}
-            value={zoomMode === "custom" ? String(customZoom) : zoomMode}
-            onChange={e => {
-              const val = e.target.value;
-              if (val === "fit-width" || val === "fit-page") setZoomMode(val);
-              else { setZoomMode("custom"); setCustomZoom(+val); }
-            }}
-            className={fieldStyle}
-          >
-            <option value="fit-width">{t.officeFitWidth}</option>
-            <option value="fit-page">{t.officeFitPage}</option>
-            {[60, 75, 90, 100, 125, 150, 200].map(z => <option key={z} value={String(z)}>{z}%</option>)}
-          </select>
-          <Tool title={t.officePrint} onClick={() => printWordDocument(clean(editor.getHTML()), page)}><Printer />PDF</Tool>
-          <Tool title="DOCX" disabled={busy} onClick={download}><Download />DOCX</Tool>
-        </div>
-        {failed && <span role="alert">{t.studioDownloadError}</span>}
-      </ToolRow>
+      <WordStatusBar
+        locale={locale}
+        search={search}
+        showOutline={showOutline}
+        headings={headings}
+        viewMode={viewMode}
+        currentPage={currentPage}
+        pageCount={plan.pageCount}
+        words={words}
+        zoomMode={zoomMode}
+        customZoom={customZoom}
+        busy={busy}
+        failed={failed}
+        onToggleSearch={() => setSearch(!search)}
+        onToggleOutline={() => setShowOutline(v => !v)}
+        onSelectHeading={pos => editor.chain().focus().setTextSelection(pos).scrollIntoView().run()}
+        onViewModeChange={setViewMode}
+        onZoomChange={(mode, custom) => {
+          setZoomMode(mode);
+          if (custom !== undefined) setCustomZoom(custom);
+        }}
+        onPrint={() => printWordDocument(clean(editor.getHTML()), page)}
+        onDownload={download}
+      />
     </div>
   );
 }

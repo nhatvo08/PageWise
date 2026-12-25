@@ -109,7 +109,7 @@ describe("Word layout",()=>{
     ],metrics);
     expect(overflow.pageCount).toBe(2);
     expect(overflow.spacers).toHaveLength(1);
-    expect(overflow.spacers[0]).toEqual({pos:10,height:metrics.pageHeight+metrics.gap-(bodyHeight-10)});
+    expect(overflow.spacers[0]).toEqual({pos:10,height:metrics.pageHeight+metrics.gap-(bodyHeight-10),kind:"block"});
     expect(pageAtPosition(overflow,12)).toBe(2);
   });
 });

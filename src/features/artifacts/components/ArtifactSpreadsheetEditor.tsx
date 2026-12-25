@@ -1,23 +1,28 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Combine, Copy, Eraser, Plus, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { visibleSpreadsheetRows } from "../spreadsheet-rows";
-import { exportArtifactBinaryApi } from "../api";
 import { colIndexToLetter, spreadsheetReader } from "../formula";
 import { parseWorkbookFromCode, serializeSheetToCsv, type SpreadsheetSheetData } from "../structured-types";
 import { pasteSheetCells, spreadsheetValue, sheetRange, type SheetPoint } from "../sheet-range";
 import { buildMergeMaps, toggleMergeRange } from "../sheet-merges";
 import { editSheetStructure } from "../sheet-structure";
-import { changeRange, changeSheetName, fillRight, formatCell, removeSheetRow, validSheetName, type CellStyle } from "../sheet-tools";
+import { changeRange, fillRight, removeSheetRow } from "../sheet-tools";
 import { useSheetGraphics } from "./SheetGraphics";
 import { ArtifactSheetRibbon } from "./ArtifactSheetRibbon";
 import { extractFormulaRefs, SheetFormulaBar } from "./SheetFormulaBar";
-import { SheetFindModal, SheetValidationModal } from "./SheetFindModal";
-import { Tool, fieldStyle } from "./ArtifactControls";
-import { OfficeStatusBar } from "./office-ui/OfficeShell";
-import { OfficeContextMenu, type OfficeContextMenuItem } from "./office-ui/OfficeContextMenu";
+import {
+  SheetGridCell,
+  SheetGridHeader,
+  SheetRowHeader,
+  computeSheetColMax,
+  computeSheetRangeStats,
+  handleSheetGridKeyDown,
+} from "./SheetGridCell";
+import { SheetBottomBar, SheetOverlays, exportSpreadsheetFile } from "./SheetBottomBar";
+import { Tool } from "./ArtifactControls";
 import { useOfficeHistory } from "./office-ui/useOfficeHistory";
 
 interface Props {
@@ -32,15 +37,6 @@ interface Props {
 const first = { row: 0, col: 0 };
 const address = ({ row, col }: SheetPoint) => colIndexToLetter(col) + (row + 1);
 const PAGE_LIMIT = 400;
-
-function borderCss(style?: CellStyle): React.CSSProperties {
-  if (!style) return {};
-  if (style.borderStyle === "bottom") return { borderBottom: "1px solid #475569" };
-  if (style.borderStyle === "thick-bottom") return { borderBottom: "2px solid #1e293b" };
-  if (style.borderStyle === "top-bottom") return { borderTop: "1px solid #475569", borderBottom: "1px solid #475569" };
-  if (style.border || style.borderStyle === "all") return { border: "1px solid #64748b" };
-  return {};
-}
 
 export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, locale, onChangeCode }: Props) {
   const t = translations[locale];
@@ -91,29 +87,11 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
   const raw = String(rows[point.row]?.[point.col] ?? "");
   const formulaRefs = useMemo(() => (formulaFocused || raw.startsWith("=")) ? extractFormulaRefs(raw) : [], [formulaFocused, raw]);
 
-  const colMax = useMemo(() => {
-    const maxMap = new Map<number, number>();
-    for (let r = 0; r < rows.length; r++) {
-      for (let c = 0; c < width; c++) {
-        const n = Number(read(r, c));
-        if (Number.isFinite(n) && n > (maxMap.get(c) ?? 0)) maxMap.set(c, n);
-      }
-    }
-    return maxMap;
-  }, [rows, width, read]);
-
-  const rangeStats = useMemo(() => {
-    const nums: number[] = [];
-    for (const r of range.indices) {
-      for (let c = range.left; c <= range.right; c++) {
-        const v = read(r, c);
-        if (v.trim() && Number.isFinite(Number(v))) nums.push(Number(v));
-      }
-    }
-    if (!nums.length) return null;
-    const sum = nums.reduce((a, b) => a + b, 0);
-    return { count: nums.length, sum, avg: sum / nums.length, min: Math.min(...nums), max: Math.max(...nums) };
-  }, [range.indices, range.left, range.right, read]);
+  const colMax = useMemo(() => computeSheetColMax(rows.length, width, read), [rows.length, width, read]);
+  const rangeStats = useMemo(
+    () => computeSheetRangeStats(range.indices, range.left, range.right, read),
+    [range.indices, range.left, range.right, read],
+  );
 
   function commit(next: SpreadsheetSheetData[], recordHistory = true) {
     setError("");
@@ -201,35 +179,14 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
 
   async function download(format: "xlsx" | "csv") {
     setBusy(true); setError("");
-    try {
-      const blob = await exportArtifactBinaryApi({
-        format, title: title.slice(0, 180),
-        content: JSON.stringify({ sheets: format === "csv" ? [sheets[active]] : sheets }),
-      });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = (title.replace(/\.[^.]+$/, "") || "spreadsheet") + "." + format;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    } catch { setError(t.studioDownloadError); }
+    try { await exportSpreadsheetFile(format, title.slice(0, 180), sheets, active); }
+    catch { setError(t.studioDownloadError); }
     finally { setBusy(false); }
   }
 
   const isRangeMerged = (sheet.merges ?? []).includes(`${colIndexToLetter(range.left)}${topRow + 1}:${colIndexToLetter(range.right)}${bottomRow + 1}`);
   const freezeRowCount = sheet.freezeRow ?? (sheet.freeze ? 1 : 0);
   const freezeColCount = sheet.freezeCol ?? 0;
-
-  const contextItems: OfficeContextMenuItem[] = [
-    { id: "copy", label: vi ? "Sao chép" : "Copy", shortcut: "Ctrl+C", icon: <Copy />, onSelect: copy },
-    { id: "clear", label: vi ? "Xóa định dạng" : "Clear formatting", icon: <Eraser />, onSelect: () => patch(changeRange(sheet, range.indices, range.left, range.right, "clear")) },
-    { id: "d1", divider: true },
-    { id: "ins-row", label: t.officeInsertAbove, icon: <Plus />, onSelect: () => restructure("row", point.row, 1) },
-    { id: "del-row", label: t.studioRemoveRow, icon: <Trash2 />, danger: true, disabled: sheet.rows.length <= 1, onSelect: () => restructure("row", point.row, -1) },
-    { id: "ins-col", label: t.officeInsertLeft, icon: <Plus />, onSelect: () => restructure("col", point.col, 1) },
-    { id: "del-col", label: t.officeDeleteColumn, icon: <Trash2 />, danger: true, onSelect: () => restructure("col", point.col, -1) },
-    { id: "d2", divider: true },
-    { id: "merge", label: isRangeMerged ? (vi ? "Bỏ gộp ô" : "Unmerge cells") : (vi ? "Gộp & Căn giữa" : "Merge & Center"), icon: <Combine />, onSelect: () => patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) }) },
-  ];
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-xs">
@@ -318,54 +275,32 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
           e.preventDefault();
           e.clipboardData.setData("text/plain", serializeSheetToCsv(range.values, "\t"));
         }}
-        onKeyDown={e => {
-          const mod = e.ctrlKey || e.metaKey;
-          if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) handleRedo(); else handleUndo(); return; }
-          if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); handleRedo(); return; }
-          if (mod && e.key.toLowerCase() === "h") { e.preventDefault(); setFindOpen(true); return; }
-          if (mod && e.key === "`") { e.preventDefault(); setShowFormulas(v => !v); return; }
-          if (excel && mod && e.key.toLowerCase() === "r" && range.left !== range.right) {
-            e.preventDefault(); patch(fillRight(sheet, range.indices, range.left, range.right)); return;
-          }
-          if (excel && mod && e.key.toLowerCase() === "d") {
-            e.preventDefault();
-            if (range.indices.size > 1) patch(changeRange(sheet, range.indices, range.left, range.right, "fill"));
-            return;
-          }
-          if (e.nativeEvent.isComposing || e.altKey || mod) return;
-          const current = e.shiftKey && e.key.startsWith("Arrow") ? edge : point;
-          let pos = order.indexOf(current.row);
-          let col = current.col;
-          const input = e.target as HTMLInputElement;
-          if (!input.dataset.cell) return;
-          switch (e.key) {
-            case "Escape": setEnd(point); return;
-            case "ArrowUp": pos--; break;
-            case "ArrowDown": pos++; break;
-            case "Enter": pos += e.shiftKey ? -1 : 1; break;
-            case "ArrowRight":
-              if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionEnd !== raw.length) return;
-              col++; break;
-            case "ArrowLeft":
-              if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionStart !== 0) return;
-              col--; break;
-            case "Tab":
-              col += e.shiftKey ? -1 : 1;
-              if (col === width) { pos++; col = 0; }
-              if (col < 0) { pos--; col = width - 1; }
-              break;
-            case "Delete":
-              if (!multiple) return;
-              e.preventDefault();
-              update(rows.map((r, i) => range.indices.has(i) ? r.map((v, c) => c >= range.left && c <= range.right ? "" : v) : r));
-              return;
-            default: return;
-          }
-          if (pos < 0 || pos >= order.length || col < 0 || col >= width) return;
-          e.preventDefault();
-          setPage(Math.floor(pos / PAGE_LIMIT));
-          select({ row: order[pos], col }, e.shiftKey && e.key.startsWith("Arrow"));
-        }}
+        onKeyDown={e =>
+          handleSheetGridKeyDown(e, {
+            excel,
+            width,
+            pageLimit: PAGE_LIMIT,
+            point,
+            edge,
+            order,
+            raw,
+            multiple,
+            rangeIndices: range.indices,
+            rangeLeft: range.left,
+            rangeRight: range.right,
+            onUndo: handleUndo,
+            onRedo: handleRedo,
+            onOpenFind: () => setFindOpen(true),
+            onToggleFormulas: () => setShowFormulas(v => !v),
+            onFillRight: () => patch(fillRight(sheet, range.indices, range.left, range.right)),
+            onFillDown: () => patch(changeRange(sheet, range.indices, range.left, range.right, "fill")),
+            onClearSelection: () =>
+              update(rows.map((r, i) => (range.indices.has(i) ? r.map((v, c) => (c >= range.left && c <= range.right ? "" : v)) : r))),
+            onSetEnd: setEnd,
+            onSetPage: setPage,
+            onSelect: select,
+          })
+        }
       >
         <div style={{ zoom: zoom / 100 }}>
           <table
@@ -377,45 +312,21 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
               {Array.from({ length: width }, (_, i) => <col key={i} style={{ width: colWidth(i) }} />)}
               <col style={{ width: 34 }} />
             </colgroup>
-            <thead className="sticky top-0 z-20 bg-[var(--bg-secondary)]">
-              <tr>
-                <th className="border-r border-b border-[var(--border-subtle)] px-2 text-center text-[10px] text-[var(--text-muted)]">#</th>
-                {Array.from({ length: width }, (_, col) => (
-                  <th
-                    key={col}
-                    className={`relative border-r border-b border-[var(--border-subtle)] ${col >= range.left && col <= range.right ? "bg-[#217346]/12 text-[#217346]" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="flex w-full cursor-pointer items-center justify-center gap-1 py-1.5 text-[11px] font-semibold"
-                      onClick={() => {
-                        setPage(0);
-                        setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
-                      }}
-                    >
-                      {colIndexToLetter(col)}
-                      {sort?.col === col && (sort.dir === "asc" ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
-                    </button>
-                    {excel && (
-                      <span
-                        className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize touch-none hover:bg-[#217346]"
-                        title={t.officeResize}
-                        onDoubleClick={() => fitCol(col)}
-                        onPointerDown={e => {
-                          const handle = e.currentTarget;
-                          const start = e.clientX, size = colWidth(col);
-                          handle.setPointerCapture(e.pointerId);
-                          handle.onpointermove = ev => { handle.style.transform = `translateX(${ev.clientX - start}px)`; };
-                          handle.onlostpointercapture = () => { handle.style.transform = ""; handle.onpointermove = null; };
-                          handle.onpointerup = ev => { if (ev.clientX !== start) resizeCol(col, size + ev.clientX - start); };
-                        }}
-                      />
-                    )}
-                  </th>
-                ))}
-                <th className="border-b border-[var(--border-subtle)]" />
-              </tr>
-            </thead>
+            <SheetGridHeader
+              width={width}
+              locale={locale}
+              excel={excel}
+              rangeLeft={range.left}
+              rangeRight={range.right}
+              sort={sort}
+              colWidth={colWidth}
+              onToggleSort={col => {
+                setPage(0);
+                setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
+              }}
+              onFitCol={fitCol}
+              onResizeCol={resizeCol}
+            />
             <tbody>
               {order.slice(offset, offset + PAGE_LIMIT).map(row => (
                 <tr
@@ -423,84 +334,60 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
                   style={{ height: rowHeight(row) }}
                   className={row < freezeRowCount ? "sticky z-10 bg-[var(--bg-primary)]" : ""}
                 >
-                  <th
-                    className={`sticky left-0 z-10 border-r border-b border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-1 text-center text-[10px] font-normal ${
-                      range.indices.has(row) ? "bg-[#217346]/12 font-semibold text-[#217346]" : "text-[var(--text-muted)]"
-                    }`}
-                  >
-                    {row + 1}
-                    {excel && (
-                      <span
-                        className="absolute inset-x-0 bottom-0 h-1 cursor-row-resize hover:bg-[#217346]"
-                        onPointerDown={e => {
-                          const startY = e.clientY, startH = rowHeight(row);
-                          const move = (ev: PointerEvent) => resizeRow(row, startH + ev.clientY - startY);
-                          const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-                          window.addEventListener("pointermove", move);
-                          window.addEventListener("pointerup", up);
-                        }}
-                      />
-                    )}
-                  </th>
+                  <SheetRowHeader
+                    row={row}
+                    active={range.indices.has(row)}
+                    excel={excel}
+                    height={rowHeight(row)}
+                    onResizeRow={resizeRow}
+                  />
                   {Array.from({ length: width }, (_, col) => {
                     const keyRC = `${row}:${col}`;
                     if (mergeMaps.covered.has(keyRC)) return null;
                     const span = mergeMaps.masters.get(keyRC);
                     const cell = { row, col };
                     const cellAddr = address(cell);
-                    const focus = row === point.row && col === point.col;
-                    const marked = range.indices.has(row) && col >= range.left && col <= range.right;
-                    const isBottomRight = row === bottomRow && col === range.right;
                     const style = sheet.styles?.[cellAddr];
-                    const validation = sheet.validations?.[cellAddr];
-                    const value = showFormulas ? String(rows[row]?.[col] ?? "") : read(row, col);
-                    const display = showFormulas ? value : formatCell(value, style?.format, locale, style?.digits);
-                    const rule = style?.rule;
-                    const hit = rule && value.trim() && Number.isFinite(+value) &&
-                      (rule.op === "gt" ? +value > rule.threshold : rule.op === "lt" ? +value < rule.threshold : +value === rule.threshold);
-                    const fill = hit ? rule.fill : style?.fill;
+                    const evaluated = read(row, col);
                     const refHit = formulaRefs.find(r => row >= r.top && row <= r.bottom && col >= r.left && col <= r.right);
-                    const numVal = Number(read(row, col));
+                    const numVal = Number(evaluated);
                     const barPct = style?.dataBar && Number.isFinite(numVal) && numVal > 0 && (colMax.get(col) ?? 0) > 0
                       ? Math.min(100, Math.round((numVal / colMax.get(col)!) * 100))
                       : 0;
 
                     return (
-                      <td
+                      <SheetGridCell
                         key={col}
-                        colSpan={span?.colSpan}
-                        rowSpan={span?.rowSpan}
-                        data-row={row}
-                        data-col={col}
-                        data-address={cellAddr}
-                        style={{
-                          backgroundColor: fill,
-                          color: style?.color ?? (fill ? "#1e293b" : undefined),
-                          fontFamily: style?.font,
-                          verticalAlign: style?.vertical,
-                          fontSize: style?.size ? `${style.size}pt` : undefined,
-                          textDecoration: style?.underline ? "underline" : undefined,
-                          fontWeight: style?.bold ? 700 : 400,
-                          fontStyle: style?.italic ? "italic" : undefined,
-                          textAlign: style?.align ?? (typeof rows[row]?.[col] === "number" ? "right" : "left"),
-                          ...borderCss(style),
-                          boxShadow: refHit
-                            ? `inset 0 0 0 2px ${refHit.color}`
-                            : marked
-                            ? "inset 0 0 0 100vmax rgba(33, 115, 70, 0.11)"
-                            : undefined,
-                        }}
-                        onMouseDown={e => {
+                        row={row}
+                        col={col}
+                        cellAddr={cellAddr}
+                        span={span}
+                        focus={row === point.row && col === point.col}
+                        marked={range.indices.has(row) && col >= range.left && col <= range.right}
+                        isBottomRight={row === bottomRow && col === range.right}
+                        style={style}
+                        validation={sheet.validations?.[cellAddr]}
+                        rawCell={rows[row]?.[col]}
+                        rawFocused={raw}
+                        evaluated={evaluated}
+                        showFormulas={showFormulas}
+                        showGridlines={showGridlines}
+                        frozen={col < freezeColCount}
+                        excel={excel}
+                        vi={vi}
+                        locale={locale}
+                        refColor={refHit?.color}
+                        barPct={barPct}
+                        graphic={visuals.objects.get(cellAddr)}
+                        onMouseDown={(e, c) => {
                           if (e.button || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
                           e.preventDefault();
-                          drag.current = e.shiftKey ? point : cell;
-                          if (!e.shiftKey) setSelected(cell);
-                          setEnd(cell);
+                          drag.current = e.shiftKey ? point : c;
+                          if (!e.shiftKey) setSelected(c);
+                          setEnd(c);
                         }}
-                        onMouseEnter={e => {
-                          if (e.buttons !== 1) return;
-                          if (drag.current) setEnd(cell);
-                          if (fillDrag.current) setEnd(cell);
+                        onMouseEnter={(e, c) => {
+                          if (e.buttons === 1 && (drag.current || fillDrag.current)) setEnd(c);
                         }}
                         onMouseUp={() => {
                           if (fillDrag.current) {
@@ -515,54 +402,10 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
                             input?.select();
                           }
                         }}
-                        className={`relative max-w-60 p-0 ${showGridlines ? "border-r border-b border-[var(--border-subtle)]" : ""} ${
-                          col < freezeColCount ? "sticky left-[42px] z-10 bg-[var(--bg-primary)]" : ""
-                        } ${focus ? "outline-2 -outline-offset-2 outline-[#217346]" : ""}`}
-                        onClick={e => { if (e.detail === 0) select(cell, e.shiftKey); }}
-                      >
-                        {barPct > 0 && (
-                          <div
-                            className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-xs opacity-25"
-                            style={{ width: `${barPct}%`, backgroundColor: style?.dataBar }}
-                          />
-                        )}
-                        {visuals.objects.get(cellAddr)}
-                        {focus && validation ? (
-                          <select
-                            data-cell={cellAddr}
-                            aria-label={cellAddr}
-                            className="w-full bg-[var(--bg-primary)] px-1.5 py-1 text-[inherit] outline-none"
-                            value={raw}
-                            onChange={e => writeCell(row, col, e.target.value)}
-                          >
-                            <option value="">—</option>
-                            {validation.values.map(v => <option key={v} value={v}>{v}</option>)}
-                          </select>
-                        ) : focus ? (
-                          <input
-                            data-cell={cellAddr}
-                            aria-label={cellAddr}
-                            className="relative z-10 w-full bg-transparent px-2 py-1 text-[inherit] outline-none"
-                            style={{ textAlign: "inherit" }}
-                            value={raw}
-                            onChange={e => writeCell(row, col, e.target.value)}
-                          />
-                        ) : (
-                          <div
-                            className={`relative z-10 min-h-6 select-none px-2 py-1 ${style?.wrap ? "whitespace-pre-wrap break-words" : "truncate"}`}
-                            title={String(rows[row]?.[col] ?? "")}
-                          >
-                            {display}
-                          </div>
-                        )}
-                        {excel && isBottomRight && (
-                          <span
-                            title={vi ? "Kéo để điền tự động" : "Drag to auto-fill"}
-                            onMouseDown={e => { e.stopPropagation(); e.preventDefault(); fillDrag.current = cell; }}
-                            className="absolute -right-1 -bottom-1 z-20 size-2.5 cursor-crosshair border border-white bg-[#217346]"
-                          />
-                        )}
-                      </td>
+                        onClick={(e, c) => { if (e.detail === 0) select(c, e.shiftKey); }}
+                        onWrite={writeCell}
+                        onStartFillDrag={c => { fillDrag.current = c; }}
+                      />
                     );
                   })}
                   <td className="border-b border-[var(--border-subtle)] text-center">
@@ -584,128 +427,51 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
         </div>
       </div>
 
-      {/* Sheet Tabs Bar */}
-      <div className="flex shrink-0 items-center gap-1 border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1 text-xs">
-        {excel && (
-          <>
-            {renaming !== null ? (
-              <>
-                <input
-                  autoFocus
-                  aria-label={t.officeRename}
-                  className={fieldStyle + " max-w-32"}
-                  value={renaming}
-                  onChange={e => setRenaming(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); }
-                    if (e.key === "Enter" && validSheetName(renaming, sheets, active)) {
-                      commit(changeSheetName(sheets, active, renaming.trim()));
-                      setRenaming(null);
-                    }
-                  }}
-                />
-                <Tool title={t.officeApply} disabled={!validSheetName(renaming, sheets, active)} onClick={() => { commit(changeSheetName(sheets, active, renaming.trim())); setRenaming(null); }}>
-                  {t.officeApply}
-                </Tool>
-                <Tool title={t.studioClose} onClick={() => setRenaming(null)}>×</Tool>
-              </>
-            ) : (
-              <div className="flex max-w-[65%] overflow-auto">
-                {sheets.map((s, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-pressed={active === i}
-                    className="shrink-0 cursor-pointer border-b-2 border-transparent px-3 py-1 text-xs aria-pressed:border-[#217346] aria-pressed:bg-[var(--bg-primary)] aria-pressed:font-semibold aria-pressed:text-[#217346]"
-                    onClick={() => changeSheet(i)}
-                    onDoubleClick={() => setRenaming(s.name)}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            <Tool title={t.studioAddSheet} disabled={sheets.length >= 20} onClick={() => addSheet(false)}><Plus /></Tool>
-            <Tool title={t.studioDuplicate} disabled={sheets.length >= 20} onClick={() => addSheet(true)}><Copy /></Tool>
-            <Tool title={t.studioRemoveSheet} disabled={sheets.length < 2} onClick={() => { commit(changeSheetName(sheets, active)); changeSheet(Math.max(0, active - 1)); }}><Trash2 /></Tool>
-          </>
-        )}
-        {lastPage > 0 && (
-          <select className={fieldStyle + " ml-auto"} value={offset / PAGE_LIMIT} onChange={e => setPage(Number(e.target.value))}>
-            {Array.from({ length: lastPage + 1 }, (_, i) => (
-              <option key={i} value={i}>{i * PAGE_LIMIT + 1}–{Math.min(order.length, (i + 1) * PAGE_LIMIT)}</option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* MS Excel Status Bar */}
-      <OfficeStatusBar
-        brand="excel"
-        left={
-          <span className="font-medium text-[var(--text-secondary)]">
-            {vi ? "Sẵn sàng" : "Ready"} · {sheet.rows.length} × {width}
-          </span>
-        }
-        right={
-          rangeStats && multiple ? (
-            <div className="flex items-center gap-3 font-mono text-[11px]">
-              <span>SUM: <strong>{rangeStats.sum.toLocaleString(locale)}</strong></span>
-              <span>AVG: <strong>{rangeStats.avg.toLocaleString(locale, { maximumFractionDigits: 2 })}</strong></span>
-              <span>COUNT: <strong>{rangeStats.count}</strong></span>
-              <span>MIN: {rangeStats.min.toLocaleString(locale)}</span>
-              <span>MAX: {rangeStats.max.toLocaleString(locale)}</span>
-            </div>
-          ) : raw.startsWith("=") ? (
-            <span className="font-mono text-[11px]">= {read(point.row, point.col)}</span>
-          ) : null
-        }
+      <SheetBottomBar
+        locale={locale}
+        excel={excel}
+        sheets={sheets}
+        active={active}
+        sheet={sheet}
+        width={width}
+        renaming={renaming}
+        lastPage={lastPage}
+        offset={offset}
+        pageLimit={PAGE_LIMIT}
+        orderLength={order.length}
+        rangeStats={rangeStats}
+        multiple={multiple}
+        raw={raw}
+        evaluated={read(point.row, point.col)}
         zoom={zoom}
-        minZoom={60}
-        maxZoom={150}
+        onSetRenaming={setRenaming}
+        onCommit={commit}
+        onChangeSheet={changeSheet}
+        onAddSheet={addSheet}
+        onSetPage={setPage}
         onZoomChange={setZoom}
       />
 
-      <OfficeContextMenu open={ctxMenu.open} x={ctxMenu.x} y={ctxMenu.y} items={contextItems} onClose={() => setCtxMenu(c => ({ ...c, open: false }))} />
-
-      <SheetFindModal
-        open={findOpen}
+      <SheetOverlays
         locale={locale}
-        onClose={() => setFindOpen(false)}
-        onReplaceAll={(find, replace, matchCase) => {
-          let replaced = 0;
-          const needle = matchCase ? find : find.toLowerCase();
-          const nextRows = sheet.rows.map(r =>
-            r.map(v => {
-              const s = String(v ?? "");
-              const hay = matchCase ? s : s.toLowerCase();
-              if (!hay.includes(needle)) return v;
-              replaced++;
-              const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "g" : "gi");
-              return spreadsheetValue(s.replace(re, replace));
-            })
-          );
-          if (replaced > 0) update(nextRows);
-          return replaced;
-        }}
-      />
-
-      <SheetValidationModal
-        open={valOpen}
-        locale={locale}
-        initialValues={sheet.validations?.[address(point)]?.values}
-        onClose={() => setValOpen(false)}
-        onApply={values => {
-          const nextVals = { ...sheet.validations };
-          for (const r of range.indices) {
-            for (let c = range.left; c <= range.right; c++) {
-              const key = colIndexToLetter(c) + (r + 1);
-              if (values) nextVals[key] = { type: "list", values };
-              else delete nextVals[key];
-            }
-          }
-          patch({ ...sheet, validations: Object.keys(nextVals).length ? nextVals : undefined });
-        }}
+        sheet={sheet}
+        point={point}
+        rangeIndices={range.indices}
+        rangeLeft={range.left}
+        rangeRight={range.right}
+        isRangeMerged={isRangeMerged}
+        ctxMenu={ctxMenu}
+        findOpen={findOpen}
+        valOpen={valOpen}
+        onCloseCtx={() => setCtxMenu(c => ({ ...c, open: false }))}
+        onCloseFind={() => setFindOpen(false)}
+        onCloseVal={() => setValOpen(false)}
+        onCopy={copy}
+        onClearFormatting={() => patch(changeRange(sheet, range.indices, range.left, range.right, "clear"))}
+        onRestructure={restructure}
+        onToggleMerge={() => patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) })}
+        onUpdateRows={update}
+        onPatchSheet={patch}
       />
     </div>
   );
