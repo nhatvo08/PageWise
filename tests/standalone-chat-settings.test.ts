@@ -186,6 +186,7 @@ describe("Standalone Chat Settings Hub (Antigravity-style)", () => {
       "read_course_studio_item",
       "read_document_excerpt",
       "read_document_summaries",
+      "search_course_studio_items",
       "search_flashcards",
       "search_library_documents",
       "search_other_document_exact",

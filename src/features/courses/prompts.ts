@@ -8,6 +8,7 @@ export function buildCourseChatSystemPrompt(opts: {
   masteryBlock?: string;
   rollingSummaryBlock?: string;
   docCatalog: string;
+  studioCatalogBlock?: string;
   numberedContextBlock: string;
   toolsHintBlock?: string;
   deepResearch?: boolean;
@@ -21,6 +22,7 @@ export function buildCourseChatSystemPrompt(opts: {
     masteryBlock = "",
     rollingSummaryBlock = "",
     docCatalog,
+    studioCatalogBlock = "",
     numberedContextBlock,
     toolsHintBlock = "",
     deepResearch = false,
@@ -60,7 +62,7 @@ Respond in ${lang}. ${modeInstruction}
 ${profileBlock}${masteryBlock}${rollingSummaryBlock}
 
 SELECTED SOURCES IN NOTEBOOK SCOPE:
-${docCatalog}
+${docCatalog}${studioCatalogBlock ? `\n\n${studioCatalogBlock}` : ""}
 
 INITIAL NUMBERED RETRIEVED EXCERPTS:
 ${numberedContextBlock}

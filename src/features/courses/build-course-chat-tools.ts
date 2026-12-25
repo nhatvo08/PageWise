@@ -151,6 +151,7 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
         "read_course_source_units",
         "compare_sources_on_topic",
         "list_course_sources_and_outlines",
+        "list_and_read_course_studio",
         "inspect_course_mastery_and_weakspots",
         "propose_course_studio_artifact",
         "propose_course_flashcards",
@@ -165,14 +166,14 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
         ? `\n\nCÔNG CỤ AGENT KHÓA HỌC CHỦ ĐỘNG:
 - Nếu các đoạn trích ban đầu chưa đủ sâu, thiếu chi tiết định lượng/công thức/định nghĩa gốc hoặc cần đối chiếu nhiều tài liệu, BẮT BUỘC gọi công cụ trước khi trả lời: list_course_sources_and_outlines, search_course_semantic, search_course_exact, read_course_source_units, compare_sources_on_topic.
 - Mọi đoạn văn đọc thêm từ công cụ đều được cấp số [n] ổn định — hãy trích dẫn [n] ngay sau khẳng định tương ứng.
-- Tra cứu tiến độ học tập & lỗ hổng với inspect_course_mastery_and_weakspots; đọc lại ghi chú/tài liệu Studio đã tạo bằng list_and_read_course_studio.
+- Tra cứu tiến độ học tập & lỗ hổng với inspect_course_mastery_and_weakspots; tìm kiếm, liệt kê và đọc đầy đủ tài liệu trong Studio Học liệu (ghi chú, study guide, briefing, FAQ, slide deck, bảng dữ liệu, mindmap, timeline, podcast audio, báo cáo...) bằng list_and_read_course_studio (hỗ trợ query, kind và offset cho tài liệu dài).
 - Điều hướng UI mượt mà khi người dùng yêu cầu xem tài liệu hoặc mở bảng Studio bằng open_course_source_passage và open_course_studio_panel.
 - Khi được yêu cầu tạo Study Guide, Briefing, FAQ, Bảng so sánh, Mindmap, Flashcards hoặc cập nhật kế hoạch học, gọi propose_course_studio_artifact / propose_course_flashcards / propose_update_course_study_plan để hiển thị thẻ duyệt 1 chạm (chỉ báo đang chờ duyệt, không nói đã lưu xong).
 - Với câu hỏi tổng hợp nhiều nguồn (≥ 3 tài liệu) hoặc Deep Research, có thể dùng update_task_plan và delegate_subagent để phân tích song song các nguồn rồi tổng hợp.`
         : `\n\nACTIVE COURSE AGENT TOOLS:
 - If the initial excerpts are insufficient, miss exact formulas/definitions, or require cross-source comparison, ALWAYS call tools before answering: list_course_sources_and_outlines, search_course_semantic, search_course_exact, read_course_source_units, compare_sources_on_topic.
 - Every passage read by tools receives a stable [n] citation index — cite [n] inline right after the claim it supports.
-- Check learner progress & weak spots via inspect_course_mastery_and_weakspots; inspect existing Studio items via list_and_read_course_studio.
+- Check learner progress & weak spots via inspect_course_mastery_and_weakspots; search, list, and read full content of any Course Studio item (notes, study guides, briefings, FAQs, slide decks, data tables, mindmaps, timelines, audio transcripts, reports) via list_and_read_course_studio (supports query, kind, and offset for long items).
 - Navigate UI when asked to view a source passage or Studio view via open_course_source_passage and open_course_studio_panel.
 - To create a Study Guide, Briefing, FAQ, Comparison, Mindmap, Flashcards, or update the Study Plan, call propose_course_studio_artifact / propose_course_flashcards / propose_update_course_study_plan to show a 1-click approval card (say awaiting approval, never claim it is already saved).
 - For complex multi-source synthesis or Deep Research, use update_task_plan and delegate_subagent to analyze sources in parallel.`

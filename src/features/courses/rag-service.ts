@@ -30,6 +30,7 @@ import {
 } from "@/lib/ai/retrieval";
 import { parseAndValidateImageDataUrl } from "@/lib/ai/vision-utils";
 import { createId, safeJsonParse } from "@/lib/utils";
+import { buildCourseStudioCatalogBlock } from "@/lib/learning/course-studio-reader";
 import { ApiError } from "@/shared/api/route-handler";
 import { buildCourseChatTools } from "./build-course-chat-tools";
 import { prepareCourseChatTurn } from "./course-chat-history";
@@ -255,6 +256,8 @@ export async function streamCourseChatReply(
     )
     .join("\n");
 
+  const studioCatalogBlock = buildCourseStudioCatalogBlock(courseId, parsed.locale);
+
   const strictGrounding = course.notebookConfig?.strictGrounding !== false;
   const systemPrompt =
     buildCourseChatSystemPrompt({
@@ -265,6 +268,7 @@ export async function streamCourseChatReply(
       masteryBlock,
       rollingSummaryBlock: prepared.rollingSummaryBlock,
       docCatalog,
+      studioCatalogBlock,
       numberedContextBlock,
       toolsHintBlock: toolBundle.toolsHintBlock,
       deepResearch: Boolean(parsed.deepResearch),

@@ -152,6 +152,7 @@ Core principles:
       readTools.push(
         "list_courses",
         "inspect_course_details",
+        "search_course_studio_items",
         "read_course_studio_item"
       );
     }
