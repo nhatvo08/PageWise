@@ -1,24 +1,22 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
-import {generateRichArtifact} from "./studio-artifact-generators";
 import { z } from "zod";
+import { resolveAiTaskRuntime } from "@/features/settings/server";
+import { sanitizeMermaidDiagram } from "@/lib/ai/mermaid-repair";
 import {
+  buildGenerationCallParams,
   createLanguageModelFromConfig,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
-import {
-  getChunksForUnit,
-  getStratifiedDocumentChunks,
-  truncateByBudget,
-} from "@/lib/ai/retrieval";
+import { hybridRetrieveAcrossDocs, truncateByBudget } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { ApiError } from "@/shared/api/route-handler";
+import { buildCourseGenerationContext } from "./course-context-builder";
 import { buildStudioArtifactPrompt } from "./prompts";
 import type {
   CourseStudioItem,
-  CrossDocCitation,
   GenerateStudioArtifactInput,
 } from "./schemas";
 import { getCourseDetail } from "./service";
+import { generateRichArtifact } from "./studio-artifact-generators";
 import { insertCourseStudioItem } from "./studio-service";
 
 const markdownArtifactResultSchema = z.object({
@@ -32,22 +30,31 @@ const mindmapArtifactResultSchema = z.object({
   summaryMarkdown: z.string().optional().default(""),
 });
 
-function sanitizeMermaid(raw: string): string {
+const outlinePlanSchema = z.object({
+  sections: z.array(z.string().min(2).max(160)).min(2).max(8),
+  missingQueries: z.array(z.string().min(2).max(220)).max(3).optional().default([]),
+});
+
+function sanitizeMermaid(raw: string, fallbackTitle: string): string {
   const stripped = raw
     .replace(/^```(?:mermaid)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  if (/^(?:flowchart|graph)\s+(?:LR|TD|TB|RL|BT)/i.test(stripped)) {
-    return stripped;
-  }
-  return `flowchart LR\n${stripped}`;
+  const prefixed = /^(?:flowchart|graph)\s+(?:LR|TD|TB|RL|BT)/i.test(stripped)
+    ? stripped
+    : `flowchart LR\n${stripped}`;
+  return sanitizeMermaidDiagram(prefixed, fallbackTitle);
 }
 
 export async function generateStudioArtifact(
   courseId: string,
   parsed: GenerateStudioArtifactInput
 ): Promise<CourseStudioItem> {
-  const aiTask = resolveAiTaskRuntime("studioGenerate", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
+  const aiTask = resolveAiTaskRuntime("studioGenerate", {
+    courseId,
+    locale: parsed.locale,
+    explicitProviderId: parsed.providerId,
+  });
   const providerCfg = aiTask.config;
   if (!providerCfg) {
     throw new ApiError(
@@ -74,96 +81,118 @@ export async function generateStudioArtifact(
     );
   }
 
-  const targetDocs = course.documents.filter((d) =>
-    targetDocIds.includes(d.id)
-  );
-  const docTitleMap = new Map(targetDocs.map((d) => [d.id, d.title]));
-
-  const citations: CrossDocCitation[] = [];
-  const citationKeyMap = new Map<string, number>();
-  const numberedParts: string[] = [];
-
-  const registerExcerpt = (
-    docId: string,
-    unitIndex: number,
-    unitLabel: string,
-    heading: string,
-    content: string
-  ) => {
-    const key = `${docId}:${unitIndex}`;
-    let idx = citationKeyMap.get(key);
-    if (!idx) {
-      idx = citations.length + 1;
-      citationKeyMap.set(key, idx);
-      citations.push({
-        index: idx,
-        documentId: docId,
-        documentTitle: docTitleMap.get(docId) || "Document",
-        unitIndex,
-        unitLabel,
-        heading,
-        snippet: content.replace(/\s+/g, " ").trim().slice(0, 140),
-      });
-    }
-    const title = docTitleMap.get(docId) || "Document";
-    numberedParts.push(
-      `--- [${idx}] Doc: "${title}" | ${unitLabel}${heading ? ` | ${heading}` : ""} ---\n${content}`
-    );
-  };
-
-  // Sample weak spots first (up to 3) so study materials reinforce gaps
-  for (const ws of course.mastery.weakSpots
-    .filter((w) => targetDocIds.includes(w.documentId))
-    .slice(0, 3)) {
-    const chunks = getChunksForUnit(ws.documentId, ws.unitIndex).slice(0, 1);
-    for (const c of chunks) {
-      registerExcerpt(
-        ws.documentId,
-        c.unitIndex,
-        c.unitLabel,
-        c.heading,
-        c.content
-      );
-    }
-  }
-
-  // Stratified sampling across all selected documents
-  const perDoc = Math.max(1, Math.min(3, Math.ceil(10 / targetDocs.length)));
-  for (const doc of targetDocs) {
-    const sampled = getStratifiedDocumentChunks(doc.id, perDoc);
-    for (const c of sampled) {
-      registerExcerpt(doc.id, c.unitIndex, c.unitLabel, c.heading, c.content.slice(0,Math.floor(18000/targetDocs.length)));
-    }
-  }
-
-  const docCatalog = targetDocs
-    .map((d) => `- "${d.title}" (${d.role}, ${d.totalUnits} units)`)
-    .join("\n");
-  const weakSpotsSummary = course.mastery.weakSpots
-    .filter((w) => targetDocIds.includes(w.documentId))
-    .slice(0, 4)
-    .map(
-      (w) =>
-        `- ${w.documentTitle} · ${w.unitLabel}${w.missedTopics.length ? ` (${w.missedTopics.slice(0, 2).join(", ")})` : ""}`
-    )
-    .join("\n");
-
-  if(parsed.kind!=="mindmap"&&parsed.kind!=="comparison"&&parsed.kind!=="faq"&&parsed.kind!=="briefing"&&parsed.kind!=="study_guide"){
-    return generateRichArtifact(courseId,parsed,targetDocIds,citations,truncateByBudget(numberedParts.join("\n\n"),22000),providerCfg);
-  }
-  const prompt = buildStudioArtifactPrompt({
-    kind: parsed.kind,
-    courseTitle: course.title,
-    docCatalog,
-    numberedContext: truncateByBudget(numberedParts.join("\n\n"), 16_000),
-    weakSpotsSummary,
-    customInstructions: parsed.customInstructions,
-    locale: parsed.locale,
+  const ctx = await buildCourseGenerationContext({
+    course,
+    targetDocIds,
+    providerCfg,
+    focusQuery: parsed.customInstructions,
+    includeWeakSpots: true,
   });
+
+  if (
+    parsed.kind !== "mindmap" &&
+    parsed.kind !== "comparison" &&
+    parsed.kind !== "faq" &&
+    parsed.kind !== "briefing" &&
+    parsed.kind !== "study_guide"
+  ) {
+    return generateRichArtifact(
+      courseId,
+      course.color,
+      parsed,
+      targetDocIds,
+      ctx,
+      providerCfg
+    );
+  }
 
   const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  const plannerModel = repairModel;
+
+  // Pass 1: Outline & Gap-Fill retrieval (best-effort; never blocks generation)
+  let outlineGuidance = "";
+  let enrichedContext = ctx.numberedContext;
+  try {
+    const planRes = await generateStructuredJson({
+      model: plannerModel,
+      providerType: (fastCfg ?? providerCfg).providerType,
+      providerConfig: fastCfg ?? providerCfg,
+      schema: outlinePlanSchema,
+      expectedType: "object",
+      temperature: 0.2,
+      maxOutputTokens: 700,
+      prompt: [
+        `Plan a high-craft ${parsed.kind} in ${parsed.locale} for course "${course.title}".`,
+        parsed.customInstructions ? `Learner focus: ${parsed.customInstructions}` : "",
+        ctx.tocSummary ? `COURSE TOC:\n${ctx.tocSummary}` : "",
+        ctx.weakSpotsSummary ? `WEAK SPOTS:\n${ctx.weakSpotsSummary}` : "",
+        `Return JSON {"sections":["Section 1",...],"missingQueries":["optional follow-up search query if an important topic is missing from current excerpts"]}.`,
+        `EXCERPTS PREVIEW:\n${ctx.numberedContext.slice(0, 6000)}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    });
+    if (planRes.data.sections.length > 0) {
+      outlineGuidance = `\nPLANNED COVERAGE OUTLINE:\n${planRes.data.sections
+        .map((s, i) => `${i + 1}. ${s}`)
+        .join("\n")}`;
+    }
+    const extraParts: string[] = [];
+    for (const q of (planRes.data.missingQueries ?? []).slice(0, 2)) {
+      const hits = await hybridRetrieveAcrossDocs(targetDocIds, q, 4, {
+        enableRerank: false,
+        maxPerDocument: 2,
+        courseId,
+      }).catch(() => []);
+      for (const h of hits) {
+        const docId = h.documentId || (targetDocIds.length === 1 ? targetDocIds[0] : "");
+        const cite = ctx.registry.register({
+          documentId: docId,
+          unitIndex: h.unitIndex,
+          unitLabel: h.unitLabel,
+          heading: h.heading,
+          content: h.content,
+          query: q,
+        });
+        if (cite) extraParts.push(ctx.registry.formatPassage(cite, h.content, 1800));
+      }
+    }
+    if (extraParts.length > 0) {
+      enrichedContext = truncateByBudget(
+        `${ctx.numberedContext}\n\n${extraParts.join("\n\n")}`,
+        46_000
+      );
+    }
+  } catch {
+    // Planner is an enhancement pass; fall back gracefully to direct synthesis
+  }
+
+  const combinedInstructions = [
+    parsed.customInstructions,
+    ctx.tocSummary ? `Course TOC overview:\n${ctx.tocSummary}` : "",
+    outlineGuidance,
+    ctx.notebookBlock,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const prompt = buildStudioArtifactPrompt({
+    kind: parsed.kind,
+    courseTitle: course.title,
+    docCatalog: ctx.docCatalog,
+    numberedContext: enrichedContext,
+    weakSpotsSummary: ctx.weakSpotsSummary,
+    customInstructions: combinedInstructions,
+    locale: parsed.locale,
+  });
+
+  const callParams = providerCfg.model
+    ? buildGenerationCallParams(providerCfg, {
+        temperature: parsed.kind === "mindmap" ? 0.25 : 0.35,
+      })
+    : {};
 
   if (parsed.kind === "mindmap") {
     const { data } = await generateStructuredJson({
@@ -173,11 +202,11 @@ export async function generateStudioArtifact(
       providerConfig: providerCfg,
       schema: mindmapArtifactResultSchema,
       expectedType: "object",
-      temperature: 0.3,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2200),
+      temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.25,
+      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 3600),
       prompt,
     });
-    const mermaidCode = sanitizeMermaid(data.mermaidCode);
+    const mermaidCode = sanitizeMermaid(data.mermaidCode, data.title || course.title);
     return insertCourseStudioItem({
       courseId,
       kind: "mindmap",
@@ -185,7 +214,7 @@ export async function generateStudioArtifact(
       contentMarkdown: data.summaryMarkdown.trim(),
       payload: { mermaidCode },
       sourceDocIds: targetDocIds,
-      citations,
+      citations: ctx.registry.list(),
     });
   }
 
@@ -196,10 +225,12 @@ export async function generateStudioArtifact(
     providerConfig: providerCfg,
     schema: markdownArtifactResultSchema,
     expectedType: "object",
-    temperature: 0.35,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 3200),
+    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.35,
+    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 6400),
     prompt,
   });
+
+  const finalCitations = ctx.registry.finalizeForText(data.contentMarkdown);
 
   return insertCourseStudioItem({
     courseId,
@@ -207,6 +238,6 @@ export async function generateStudioArtifact(
     title: data.title.trim(),
     contentMarkdown: data.contentMarkdown.trim(),
     sourceDocIds: targetDocIds,
-    citations,
+    citations: finalCitations.length > 0 ? finalCitations : ctx.registry.list(),
   });
 }

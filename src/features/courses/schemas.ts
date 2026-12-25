@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatRuntimeOptionsSchema } from "@/features/chat";
 export {
   type CrossDocCitation, type CourseOverview, type CourseSourceGuide,
   type CourseSourcePassagePreview, type CourseListItem, type CourseDocumentItem,
@@ -68,17 +69,26 @@ export const setCourseDocumentsSchema = z.object({
     .max(50),
 });
 
+const courseChatAttachmentSchema = z.object({
+  id: z.string().min(1).max(160),
+  name: z.string().min(1).max(260),
+  mediaType: z.string().min(1).max(120),
+  size: z.number().int().min(0).max(50_000_000),
+  url: z.string().min(1).max(500),
+  kind: z.enum(["image", "pdf", "audio", "document"]),
+});
+
 export const courseChatRequestSchema = z.object({
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().min(1).max(8000),
   sessionId: z.string().min(1).max(80).optional(),
   history: z
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().max(6000),
+        content: z.string().max(12000),
       })
     )
-    .max(20)
+    .max(30)
     .optional()
     .default([]),
   documentIds: z.array(z.string().min(1)).max(50).optional(),
@@ -88,6 +98,17 @@ export const courseChatRequestSchema = z.object({
     .default("standard"),
   providerId: z.string().optional(),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
+  streamFormat: z.enum(["text", "events"]).optional().default("text"),
+  runtimeOptions: chatRuntimeOptionsSchema.optional(),
+  deepResearch: z.boolean().optional().default(false),
+  web: z.boolean().optional().default(false),
+  save: z.boolean().optional().default(false),
+  imageDataUrl: z.string().max(14_000_000).nullable().optional(),
+  attachments: z.array(courseChatAttachmentSchema).max(6).optional().default([]),
+  regenerate: z.boolean().optional().default(false),
+  editMessageId: z.string().min(1).max(80).optional(),
+  parentMessageId: z.string().min(1).max(80).nullable().optional(),
+  backgroundRun: z.boolean().optional().default(true),
 });
 
 export const courseStudioKindSchema = z.enum([
@@ -109,12 +130,20 @@ export const createCourseChatSessionSchema = z.object({
     .optional()
     .default("standard"),
   selectedDocIds: z.array(z.string().min(1)).max(50).nullable().optional(),
+  providerId: z.string().nullable().optional(),
+  settings: chatRuntimeOptionsSchema.optional(),
 });
 
 export const updateCourseChatSessionSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   mode: z.enum(["general", "standard", "socratic", "intuitive", "exam"]).optional(),
   selectedDocIds: z.array(z.string().min(1)).max(50).nullable().optional(),
+  providerId: z.string().nullable().optional(),
+  settings: chatRuntimeOptionsSchema.optional(),
+});
+
+export const switchCourseBranchSchema = z.object({
+  messageId: z.string().min(1).max(120),
 });
 
 export const courseOverviewRequestSchema = z.object({

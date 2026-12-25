@@ -23,16 +23,21 @@ export function CourseStudyPlanPanel({
   const base = "/api/courses/" + course.id + "/study-plan";
   useEffect(() => {
     let live = true;
-    apiFetch<{ plan: StudyPlan | null }>(base)
-      .then((res) => {
-        if (live) {
-          set(res.plan);
-          weight(res.plan?.weights || {});
-        }
-      })
-      .catch((e) => report(String(e)));
+    const load = () => {
+      apiFetch<{ plan: StudyPlan | null }>(base)
+        .then((res) => {
+          if (live) {
+            set(res.plan);
+            weight(res.plan?.weights || {});
+          }
+        })
+        .catch((e) => report(String(e)));
+    };
+    load();
+    window.addEventListener("pw-indexed", load);
     return () => {
       live = false;
+      window.removeEventListener("pw-indexed", load);
     };
   }, [base]);
   async function change(id?: string, status?: string) {

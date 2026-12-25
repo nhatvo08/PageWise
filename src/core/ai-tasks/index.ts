@@ -27,6 +27,7 @@ export type BuiltinAiTaskId =
   | "readerChat"
   | "standaloneChat"
   | "courseChat"
+  | "courseDeepResearch"
   | "chatFollowups"
   | "chatCompaction"
   | "chatSubagent"

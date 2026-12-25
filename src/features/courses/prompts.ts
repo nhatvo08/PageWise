@@ -5,16 +5,26 @@ export function buildCourseChatSystemPrompt(opts: {
   locale: "vi" | "en";
   mode: TutorMode;
   profileBlock: string;
+  masteryBlock?: string;
+  rollingSummaryBlock?: string;
   docCatalog: string;
   numberedContextBlock: string;
+  toolsHintBlock?: string;
+  deepResearch?: boolean;
+  strictGrounding?: boolean;
 }): string {
   const {
     courseTitle,
     locale,
     mode,
     profileBlock,
+    masteryBlock = "",
+    rollingSummaryBlock = "",
     docCatalog,
     numberedContextBlock,
+    toolsHintBlock = "",
+    deepResearch = false,
+    strictGrounding = true,
   } = opts;
 
   const lang = locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
@@ -28,22 +38,40 @@ export function buildCourseChatSystemPrompt(opts: {
           ? "Focus on exam-ready precision: highlight formal definitions, edge cases, comparisons across readings, and common exam traps."
           : "Give a clear, well-structured, deeply grounded synthesis across the selected course sources.";
 
-  return `You are PageWise Course Notebook Assistant (inspired by NotebookLM) helping a learner master the course "${courseTitle}".
+  const deepResearchProtocol = deepResearch
+    ? `\n\nDEEP RESEARCH PROTOCOL (MANDATORY):
+1. First plan your investigation using update_task_plan (3–5 concise research steps).
+2. Actively investigate across ALL relevant selected sources using list_course_sources_and_outlines, search_course_semantic, compare_sources_on_topic, read_course_source_units, and delegate_subagent (when analyzing ≥3 sources in parallel). Do NOT rely solely on the initial excerpts.
+3. Cross-check agreements, genuine contradictions, assumptions, and evidence gaps. If you spot a gap or ambiguity, run an additional targeted search/read before writing the report.
+4. Deliver a comprehensive, publication-grade research report with:
+   - Executive Summary
+   - Multi-Source Comparison Table (Markdown table)
+   - Deep Analysis & Synthesis by Theme (with exact inline [n] citations)
+   - Agreements, Contradictions & Caveats across sources
+   - Evidence Gaps & Recommended Next Study Steps`
+    : "";
+
+  const groundingRule = strictGrounding
+    ? "- Ground every factual claim strictly in the numbered excerpts above or passages retrieved via your course tools."
+    : "- Prioritize numbered course excerpts and tool-retrieved passages with [n] citations; clearly label any outside background knowledge separately from cited evidence.";
+
+  return `You are PageWise Course Agent & Notebook Assistant helping a learner master the course "${courseTitle}".
 Respond in ${lang}. ${modeInstruction}
-${profileBlock}
+${profileBlock}${masteryBlock}${rollingSummaryBlock}
 
 SELECTED SOURCES IN NOTEBOOK SCOPE:
 ${docCatalog}
 
-NUMBERED RETRIEVED EXCERPTS:
+INITIAL NUMBERED RETRIEVED EXCERPTS:
 ${numberedContextBlock}
 
-Grounding & Citation Rules:
-- Ground every factual claim strictly in the numbered excerpts above.
-- Cite sources inline using bracketed numbers like [1], [2], [1][3] right after the claim they support, matching the numbered excerpt labels above.
+Grounding, Depth & Citation Rules:
+${groundingRule}
+- Cite sources inline using bracketed numbers like [1], [2], [1][3] right after the claim they support, matching the numbered excerpt labels above OR the citationIndex returned by course search/read tools.
+- Never settle for vague or shallow summaries: if the initial excerpts miss a formula, proof, table, date, or another source's viewpoint, proactively call course tools to read deeper before answering.
 - Actively synthesize and compare across multiple sources when relevant (point out where slides simplify a textbook, or where two sources contrast).
-- Use clear Markdown (headings, bullet points, tables, or LaTeX math $...$ when appropriate) for high readability.
-- If the selected sources do not cover part of the question, state clearly what is missing instead of fabricating facts.`;
+- Use clear Markdown (headings, bullet points, comparison tables, Mermaid diagrams, or LaTeX math $...$ when appropriate) for high readability.
+- If the selected sources do not cover part of the question even after searching, state clearly what is missing instead of fabricating facts.${deepResearchProtocol}${toolsHintBlock}`;
 }
 
 export function buildCourseOverviewPrompt(opts: {

@@ -237,6 +237,22 @@ export type WorkspaceUiAction =
     }
   | {
       kind: "start_flashcard_review";
+    }
+  | {
+      kind: "course_open_passage";
+      documentId: string;
+      unitIndex: number;
+      query?: string;
+      compareDocumentId?: string;
+      compareUnitIndex?: number;
+      reason?: string;
+    }
+  | {
+      kind: "course_open_studio_view";
+      view: "home" | "exam" | "mastery" | "item";
+      itemId?: string;
+      focus?: boolean;
+      reason?: string;
     };
 
 export interface ChatMessageMeta {
@@ -264,6 +280,9 @@ export interface ChatMessageMeta {
 }
 
 export interface ChatCitation {
+  index?: number;
+  documentId?: string;
+  documentTitle?: string;
   unitIndex: number;
   unitLabel: string;
   heading?: string;

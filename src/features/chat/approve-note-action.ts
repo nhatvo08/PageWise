@@ -214,12 +214,22 @@ export function approveNoteAction({
   edits,
 }: z.input<typeof approveNoteActionSchema>) {
   const db = getDb();
-  const { chatSessions, chatMessages } = schema;
+  const { chatSessions, chatMessages, courseChatMessages } = schema;
   return getSqlite().transaction(() => {
-    const row = db.select({
+    const chatRow = db.select({
       parts: chatMessages.partsJson, role: chatMessages.role, documentId: chatSessions.documentId,
     }).from(chatMessages).innerJoin(chatSessions, eq(chatMessages.sessionId, chatSessions.id))
       .where(eq(chatMessages.id, messageId)).get();
+    const courseRow = !chatRow
+      ? db.select({
+          parts: courseChatMessages.partsJson, role: courseChatMessages.role,
+        }).from(courseChatMessages).where(eq(courseChatMessages.id, messageId)).get()
+      : undefined;
+    const row = chatRow
+      ? { parts: chatRow.parts, role: chatRow.role, documentId: chatRow.documentId, isCourse: false }
+      : courseRow
+        ? { parts: courseRow.parts, role: courseRow.role, documentId: null, isCourse: true }
+        : null;
     if (!row || row.role !== "assistant") throw new ApiError(404, "Chat message not found");
     const parts = safeJsonParse<ChatMessagePart[]>(row.parts, []);
     const card = parts.find((part) => part.type === "action-card" && part.id === cardId);
@@ -235,8 +245,13 @@ export function approveNoteAction({
     card.data = effectiveAction;
     card.savedTarget = target;
     card.status = "saved";
-    db.update(chatMessages).set({ partsJson: JSON.stringify(parts) })
-      .where(eq(chatMessages.id, messageId)).run();
+    if (row.isCourse) {
+      db.update(courseChatMessages).set({ partsJson: JSON.stringify(parts) })
+        .where(eq(courseChatMessages.id, messageId)).run();
+    } else {
+      db.update(chatMessages).set({ partsJson: JSON.stringify(parts) })
+        .where(eq(chatMessages.id, messageId)).run();
+    }
     return target;
   }).immediate();
 }
@@ -250,13 +265,25 @@ export function dismissActionCard({
   cardId,
 }: z.infer<typeof dismissActionCardSchema>) {
   const db = getDb();
-  const { chatMessages } = schema;
+  const { chatMessages, courseChatMessages } = schema;
   return getSqlite().transaction(() => {
-    const row = db
+    const chatRow = db
       .select({ parts: chatMessages.partsJson, role: chatMessages.role })
       .from(chatMessages)
       .where(eq(chatMessages.id, messageId))
       .get();
+    const courseRow = !chatRow
+      ? db
+          .select({ parts: courseChatMessages.partsJson, role: courseChatMessages.role })
+          .from(courseChatMessages)
+          .where(eq(courseChatMessages.id, messageId))
+          .get()
+      : undefined;
+    const row = chatRow
+      ? { ...chatRow, isCourse: false }
+      : courseRow
+        ? { ...courseRow, isCourse: true }
+        : null;
     if (!row || row.role !== "assistant") {
       throw new ApiError(404, "Chat message not found");
     }
@@ -272,10 +299,17 @@ export function dismissActionCard({
     }
     if (card.status === "dismissed") return { status: "dismissed" as const };
     card.status = "dismissed";
-    db.update(chatMessages)
-      .set({ partsJson: JSON.stringify(parts) })
-      .where(eq(chatMessages.id, messageId))
-      .run();
+    if (row.isCourse) {
+      db.update(courseChatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(courseChatMessages.id, messageId))
+        .run();
+    } else {
+      db.update(chatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(chatMessages.id, messageId))
+        .run();
+    }
     return { status: "dismissed" as const };
   }).immediate();
 }
@@ -294,13 +328,25 @@ export function markActionCardSaved({
     return dismissActionCard({ messageId, cardId });
   }
   const db = getDb();
-  const { chatMessages } = schema;
+  const { chatMessages, courseChatMessages } = schema;
   return getSqlite().transaction(() => {
-    const row = db
+    const chatRow = db
       .select({ parts: chatMessages.partsJson, role: chatMessages.role })
       .from(chatMessages)
       .where(eq(chatMessages.id, messageId))
       .get();
+    const courseRow = !chatRow
+      ? db
+          .select({ parts: courseChatMessages.partsJson, role: courseChatMessages.role })
+          .from(courseChatMessages)
+          .where(eq(courseChatMessages.id, messageId))
+          .get()
+      : undefined;
+    const row = chatRow
+      ? { ...chatRow, isCourse: false }
+      : courseRow
+        ? { ...courseRow, isCourse: true }
+        : null;
     if (!row || row.role !== "assistant") {
       throw new ApiError(404, "Chat message not found");
     }
@@ -317,10 +363,17 @@ export function markActionCardSaved({
     }
     if (card.status === "saved") return { status: "saved" as const };
     card.status = "saved";
-    db.update(chatMessages)
-      .set({ partsJson: JSON.stringify(parts) })
-      .where(eq(chatMessages.id, messageId))
-      .run();
+    if (row.isCourse) {
+      db.update(courseChatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(courseChatMessages.id, messageId))
+        .run();
+    } else {
+      db.update(chatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(chatMessages.id, messageId))
+        .run();
+    }
     return { status: "saved" as const };
   }).immediate();
 }
@@ -331,7 +384,7 @@ export function recordSavedNote({
   noteId,
 }: z.infer<typeof recordSavedNoteSchema>) {
   const db = getDb();
-  const { chatMessages, notes } = schema;
+  const { chatMessages, courseChatMessages, notes } = schema;
   const note = db
     .select({ id: notes.id })
     .from(notes)
@@ -339,7 +392,7 @@ export function recordSavedNote({
     .get();
   if (!note) throw new ApiError(404, "Note not found");
   return getSqlite().transaction(() => {
-    const row = db
+    const chatRow = db
       .select({
         metaJson: chatMessages.metaJson,
         role: chatMessages.role,
@@ -347,16 +400,38 @@ export function recordSavedNote({
       .from(chatMessages)
       .where(eq(chatMessages.id, messageId))
       .get();
+    const courseRow = !chatRow
+      ? db
+          .select({
+            metaJson: courseChatMessages.metaJson,
+            role: courseChatMessages.role,
+          })
+          .from(courseChatMessages)
+          .where(eq(courseChatMessages.id, messageId))
+          .get()
+      : undefined;
+    const row = chatRow
+      ? { ...chatRow, isCourse: false }
+      : courseRow
+        ? { ...courseRow, isCourse: true }
+        : null;
     if (!row || row.role !== "assistant") {
       throw new ApiError(404, "Chat message not found");
     }
     const meta = safeJsonParse<Record<string, unknown>>(row.metaJson, {});
     if (meta.savedNoteId === noteId) return { noteId };
     meta.savedNoteId = noteId;
-    db.update(chatMessages)
-      .set({ metaJson: JSON.stringify(meta) })
-      .where(eq(chatMessages.id, messageId))
-      .run();
+    if (row.isCourse) {
+      db.update(courseChatMessages)
+        .set({ metaJson: JSON.stringify(meta) })
+        .where(eq(courseChatMessages.id, messageId))
+        .run();
+    } else {
+      db.update(chatMessages)
+        .set({ metaJson: JSON.stringify(meta) })
+        .where(eq(chatMessages.id, messageId))
+        .run();
+    }
     return { noteId };
   }).immediate();
 }

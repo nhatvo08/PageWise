@@ -17,6 +17,8 @@ export const enDashboard = {
   dailySection: "Section",
   dailyMinute: "min",
   dailyNoAi: "No AI needed",
+  dailyStepsCount: "steps",
+  dailyNextUp: "Up next",
   dashGreetingMorning: "Good morning",
   dashGreetingAfternoon: "Good afternoon",
   dashGreetingEvening: "Good evening",

@@ -2,16 +2,13 @@ import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { z } from "zod";
 import { createFlashcard } from "@/features/flashcards/server";
 import {
+  buildGenerationCallParams,
   createLanguageModelFromConfig,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
-import {
-  getChunksForUnit,
-  getStratifiedDocumentChunks,
-  truncateByBudget,
-} from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { ApiError } from "@/shared/api/route-handler";
+import { buildCourseGenerationContext } from "./course-context-builder";
 import { buildCourseFlashcardsPrompt } from "./prompts";
 import type { CourseFlashcardDraft } from "./schemas";
 import { getCourseDetail } from "./service";
@@ -70,35 +67,19 @@ export async function previewCourseFlashcards(
   }
 
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
-  const parts: string[] = [];
-
-  if (opts.focusWeakSpots && course.mastery.weakSpots.length > 0) {
-    for (const ws of course.mastery.weakSpots
-      .filter((w) => targetDocIds.includes(w.documentId))
-      .slice(0, 4)) {
-      const chunks = getChunksForUnit(ws.documentId, ws.unitIndex).slice(0, 1);
-      for (const c of chunks) {
-        parts.push(
-          `[WEAK SPOT | docId=${ws.documentId} | "${ws.documentTitle}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
-        );
-      }
-    }
-  }
-
-  const perDoc = Math.max(1, Math.ceil(8 / targetDocIds.length));
-  for (const docId of targetDocIds.slice(0, 8)) {
-    const title = docTitleMap.get(docId) || "Document";
-    const sampled = getStratifiedDocumentChunks(docId, perDoc);
-    for (const c of sampled) {
-      parts.push(
-        `[docId=${docId} | "${title}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
-      );
-    }
-  }
+  const ctx = await buildCourseGenerationContext({
+    course,
+    targetDocIds,
+    providerCfg,
+    includeWeakSpots: opts.focusWeakSpots,
+  });
 
   const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  const callParams = providerCfg.model
+    ? buildGenerationCallParams(providerCfg, { temperature: 0.3 })
+    : {};
 
   const { data } = await generateStructuredJson({
     model,
@@ -107,21 +88,36 @@ export async function previewCourseFlashcards(
     providerConfig: providerCfg,
     schema: generatedCardsSchema,
     expectedType: "object",
-    temperature: 0.35,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2200),
+    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.3,
+    maxOutputTokens: getEffectiveMaxTokens(providerCfg, Math.min(6000, 1800 + opts.count * 220)),
     prompt: buildCourseFlashcardsPrompt({
       courseTitle: course.title,
       count: opts.count,
       cardStyle: opts.cardStyle,
-      contextBlock: truncateByBudget(parts.join("\n\n"), 14_000),
+      contextBlock: [
+        ctx.notebookBlock,
+        `SOURCE CATALOG:\n${ctx.docCatalog}`,
+        ctx.numberedContext,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
       locale: opts.locale,
     }),
   });
 
   const validDocSet = new Set(targetDocIds);
   const fallbackDocId = targetDocIds[0];
+  const seenFronts = new Set<string>();
 
-  return data.cards.slice(0, opts.count).map((c) => {
+  return data.cards
+    .filter((c) => {
+      const key = c.front.trim().toLowerCase().slice(0, 80);
+      if (seenFronts.has(key)) return false;
+      seenFronts.add(key);
+      return true;
+    })
+    .slice(0, opts.count)
+    .map((c) => {
     const resolvedDocId = validDocSet.has(c.sourceDocumentId)
       ? c.sourceDocumentId
       : fallbackDocId;

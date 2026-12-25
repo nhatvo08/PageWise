@@ -4,14 +4,16 @@ import path from "path";
 import { z } from "zod";
 import { getCourseAudioDir } from "@/db";
 import {
-  createLanguageModelFromConfig, getEffectiveMaxTokens,
+  buildGenerationCallParams,
+  createLanguageModelFromConfig,
+  getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
-import { getChunksForUnit, getStratifiedDocumentChunks, truncateByBudget } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { ApiError } from "@/shared/api/route-handler";
+import { buildCourseGenerationContext } from "./course-context-builder";
 import { buildCourseAudioScriptPrompt } from "./prompts";
 import type {
-  AudioDialogueTurn, AudioOverviewPayload, CourseStudioItem, CrossDocCitation,
+  AudioDialogueTurn, AudioOverviewPayload, CourseStudioItem,
   GenerateCourseAudioInput,
 } from "./schemas";
 import { getCourseDetail } from "./service";
@@ -72,77 +74,22 @@ export async function generateCourseAudioOverview(
     );
   }
 
-  const targetDocs = course.documents.filter((d) =>
-    targetDocIds.includes(d.id)
-  );
-  const docTitleMap = new Map(targetDocs.map((d) => [d.id, d.title]));
-  const citations: CrossDocCitation[] = [];
-  const citationKeyMap = new Map<string, number>();
-  const numberedParts: string[] = [];
-
-  const registerExcerpt = (
-    docId: string,
-    unitIndex: number,
-    unitLabel: string,
-    heading: string,
-    content: string
-  ) => {
-    const key = `${docId}:${unitIndex}`;
-    let idx = citationKeyMap.get(key);
-    if (!idx) {
-      idx = citations.length + 1;
-      citationKeyMap.set(key, idx);
-      citations.push({
-        index: idx,
-        documentId: docId,
-        documentTitle: docTitleMap.get(docId) || "Document",
-        unitIndex,
-        unitLabel,
-        heading,
-        snippet: content.replace(/\s+/g, " ").trim().slice(0, 140),
-      });
-    }
-    const title = docTitleMap.get(docId) || "Document";
-    numberedParts.push(
-      `--- [${idx}] Doc: "${title}" | ${unitLabel}${heading ? ` | ${heading}` : ""} ---\n${content}`
-    );
-  };
-
-  for (const ws of course.mastery.weakSpots
-    .filter((w) => targetDocIds.includes(w.documentId))
-    .slice(0, 3)) {
-    const chunks = getChunksForUnit(ws.documentId, ws.unitIndex).slice(0, 1);
-    for (const c of chunks) {
-      registerExcerpt(
-        ws.documentId,
-        c.unitIndex,
-        c.unitLabel,
-        c.heading,
-        c.content
-      );
-    }
-  }
-
-  const perDoc = Math.max(1, Math.min(3, Math.ceil(9 / targetDocs.length)));
-  for (const doc of targetDocs.slice(0, 8)) {
-    const sampled = getStratifiedDocumentChunks(doc.id, perDoc);
-    for (const c of sampled) {
-      registerExcerpt(doc.id, c.unitIndex, c.unitLabel, c.heading, c.content);
-    }
-  }
-
-  const docCatalog = targetDocs
-    .map((d) => `- "${d.title}" (${d.role}, ${d.totalUnits} units)`)
-    .join("\n");
-  const weakSpotsSummary = course.mastery.weakSpots
-    .filter((w) => targetDocIds.includes(w.documentId))
-    .slice(0, 4)
-    .map((w) => `- ${w.documentTitle} · ${w.unitLabel}`)
-    .join("\n");
+  const ctx = await buildCourseGenerationContext({
+    course,
+    targetDocIds,
+    providerCfg,
+    focusQuery: parsed.focusPrompt,
+    includeWeakSpots: true,
+    maxBudgetChars: 24_000,
+  });
+  const citations = ctx.citations;
 
   const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  const callParams = providerCfg.model
+    ? buildGenerationCallParams(providerCfg, { temperature: 0.5 })
+    : {};
 
   const { data } = await generateStructuredJson({
     model,
@@ -151,15 +98,18 @@ export async function generateCourseAudioOverview(
     providerConfig: providerCfg,
     schema: generatedAudioScriptSchema,
     expectedType: "object",
-    temperature: 0.5,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2800),
+    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.5,
+    maxOutputTokens: getEffectiveMaxTokens(
+      providerCfg,
+      parsed.length === "deep" ? 5600 : parsed.length === "medium" ? 4200 : 3200
+    ),
     prompt: buildCourseAudioScriptPrompt({
       courseTitle: course.title,
       length: parsed.length,
-      focusPrompt: parsed.focusPrompt,
-      docCatalog,
-      numberedContext: truncateByBudget(numberedParts.join("\n\n"), 14_000),
-      weakSpotsSummary,
+      focusPrompt: [parsed.focusPrompt, ctx.notebookBlock].filter(Boolean).join("\n"),
+      docCatalog: ctx.docCatalog,
+      numberedContext: ctx.numberedContext,
+      weakSpotsSummary: ctx.weakSpotsSummary,
       locale: parsed.locale,
     }),
   });

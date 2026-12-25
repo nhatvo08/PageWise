@@ -2,12 +2,14 @@ import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { resolveSetting, parseKnowledgeWorkspaceSettings } from "@/features/settings/server";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
-  createLanguageModelFromConfig, getEffectiveMaxTokens,
+  buildGenerationCallParams,
+  createLanguageModelFromConfig,
+  getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
-import { getChunksForUnit, getStratifiedDocumentChunks, truncateByBudget } from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { normalizeQuizQuestion } from "@/features/quiz/server";
 import { ApiError } from "@/shared/api/route-handler";
+import { buildCourseGenerationContext } from "./course-context-builder";
 import {
   courseExamGeneratedSchema, type CourseExamQuestion, type CourseExamRequestInput,
   type CourseExamResult,
@@ -54,42 +56,15 @@ export async function generateCourseExam(
   }
 
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
-  const contextParts: string[] = [];
-  const sources: { docId: string; unit: number; start: number }[] = [];
-  let offset = 0;
-  function append(docId: string, unit: number, text: string) {
-    sources.push({ docId, unit, start: offset + text.indexOf("\n") + 1 });
-    contextParts.push(text);
-    offset += text.length + 2;
-  }
+  const ctx = await buildCourseGenerationContext({
+    course,
+    targetDocIds,
+    providerCfg,
+    includeWeakSpots: !parsed.unitRange && parsed.focusWeakSpots,
+    unitRange: parsed.unitRange,
+  });
 
-  if (!parsed.unitRange && parsed.focusWeakSpots && course.mastery.weakSpots.length > 0) {
-    for (const ws of course.mastery.weakSpots
-      .filter((w) => targetDocIds.includes(w.documentId))
-      .slice(0, 5)) {
-      const chunks = getChunksForUnit(ws.documentId, ws.unitIndex).slice(0, 2);
-      for (const c of chunks) {
-        append(ws.documentId, c.unitIndex,
-          `[WEAK SPOT | docId=${ws.documentId} | "${ws.documentTitle}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
-        );
-      }
-    }
-  }
-
-  const perDocSample = Math.max(1, Math.ceil(8 / targetDocIds.length));
-  for (const docId of targetDocIds) {
-    const title = docTitleMap.get(docId) || "Document";
-    const [start,end]=parsed.unitRange||[1,1];
-    const sampleSize=Math.min(8,Math.max(1,end-start+1));
-    const sampled=parsed.unitRange?Array.from({length:sampleSize},(_,i)=>getChunksForUnit(docId,start+Math.floor(i*(end-start)/Math.max(1,sampleSize-1))).slice(0,2)).flat():getStratifiedDocumentChunks(docId,perDocSample);
-    for (const c of sampled) {
-      append(docId, c.unitIndex,
-        `[docId=${docId} | "${title}" | unitIndex=${c.unitIndex} | ${c.unitLabel}]\n${c.content}`
-      );
-    }
-  }
-
-  const contextBlock = truncateByBudget(contextParts.join("\n\n"), 14_000);
+  const contextBlock = ctx.numberedContext;
   const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
   const { courseExamStrictGrading, courseExamDefaultMinutes } = parseKnowledgeWorkspaceSettings(
     resolveSetting("knowledgeWorkspaceSettings", { courseId }).value
@@ -101,6 +76,9 @@ export async function generateCourseExam(
   const fastCfg = aiTask.repairConfig;
   const model = createLanguageModelFromConfig(providerCfg);
   const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  const callParams = providerCfg.model
+    ? buildGenerationCallParams(providerCfg, { temperature: 0.3 })
+    : {};
 
   const { data } = await generateStructuredJson({
     model,
@@ -109,17 +87,25 @@ export async function generateCourseExam(
     providerConfig: providerCfg,
     schema: courseExamGeneratedSchema,
     expectedType: "object",
-    temperature: 0.35,
-    maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2600),
-    prompt: `Create a comprehensive cross-document practice exam in ${lang} for the course "${course.title}".
-Generate exactly ${parsed.count} questions (type: ${parsed.quizType}, Bloom level: ${parsed.bloomLevel}).
-Cover multiple source documents when available and test synthesis, comparison, and application.
+    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.3,
+    maxOutputTokens: getEffectiveMaxTokens(providerCfg, Math.min(8192, 2600 + parsed.count * 320)),
+    prompt: `Create a comprehensive, high-craft cross-document practice exam in ${lang} for the course "${course.title}".
+Generate exactly ${parsed.count} non-overlapping questions (type: ${parsed.quizType}, Bloom level: ${parsed.bloomLevel}).
+Cover multiple source documents when available and test synthesis, comparison, edge cases, and application.
 Design this exam to take approximately ${courseExamDefaultMinutes} minutes in total.
-${courseExamStrictGrading ? "For every open question, include a strict self-grading rubric in the explanation with mandatory points and specific errors that lose credit." : ""}
+Quality rules:
+- For MCQ, all 4 options must be plausible and mutually distinct; only one is unambiguously supported by the source context.
+- Every question MUST reference an exact docId from the catalog below and a real unitIndex covered in the context.
+${courseExamStrictGrading ? "- For every open question, include a strict self-grading rubric in the explanation with mandatory points and specific errors that lose credit." : ""}
+${ctx.notebookBlock}
 ${profilePrompt}
 Return ONLY valid JSON matching:
-{"title": "...", "questions": [{"type": "mcq" | "open", "question": "...", "options": ["...", "...", "...", "..."], "correctAnswer": "...", "explanation": "...", "bloomLevel": "understand" | "apply" | "case_study" | "adaptive_mix", "sourceDocumentId": "<exact docId from brackets>", "unitIndex": 1, "unitLabel": "Trang 1"}]}
+{"title": "...", "questions": [{"type": "mcq" | "open", "question": "...", "options": ["...", "...", "...", "..."], "correctAnswer": "...", "explanation": "...", "bloomLevel": "understand" | "apply" | "case_study" | "adaptive_mix", "sourceDocumentId": "<exact docId from catalog>", "unitIndex": 1, "unitLabel": "Trang 1"}]}
 
+SOURCE CATALOG:
+${ctx.docCatalog}
+
+${ctx.tocSummary ? `COURSE TOC:\n${ctx.tocSummary}\n` : ""}
 COURSE CONTEXT:
 ${contextBlock}`,
   });
@@ -131,7 +117,7 @@ ${contextBlock}`,
       // Never assign invented citations to an arbitrary document. Unverified items
       // can be self-checked but must not enter a document's mastery history.
       const resolvedDocId = validDocSet.has(q.sourceDocumentId) &&
-        sources.some(s => s.docId === q.sourceDocumentId && s.unit === q.unitIndex && s.start < contextBlock.length)
+        ctx.rawSources.some((s) => s.docId === q.sourceDocumentId && s.unit === q.unitIndex)
         ? q.sourceDocumentId : "";
       const normalized = normalizeQuizQuestion(
         {

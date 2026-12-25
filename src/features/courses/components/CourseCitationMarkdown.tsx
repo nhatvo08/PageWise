@@ -25,7 +25,7 @@ function injectCitationTokens(markdown: string, validIndices: Set<number>): stri
   return segments
     .map((seg, i) => {
       if (i % 2 === 1) return seg;
-      return seg.replace(/\[(\d{1,2})\](?!\(|:)/g, (match, numStr) => {
+      return seg.replace(/\[(\d{1,3})\](?!\(|:)/g, (match, numStr) => {
         const n = Number(numStr);
         if (validIndices.has(n)) {
           return `[[unit:${n}|${n}]]`;

@@ -1,19 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
 import {
-  createCourseChatSessionApi, deleteCourseChatSessionApi, getCourseChatSessionApi,
-  listCourseChatSessionsApi, updateCourseChatSessionApi,
+  DEFAULT_CHAT_RUNTIME_OPTIONS,
+  type ChatProviderOption,
+  type ChatRuntimeOptions,
+  type WorkspaceUiAction,
+} from "@/features/chat";
+import {
+  createCourseChatSessionApi,
+  deleteCourseChatSessionApi,
+  getCourseChatSessionApi,
+  listCourseChatActiveRunsApi,
+  listCourseChatSessionsApi,
+  switchCourseChatBranchApi,
+  updateCourseChatSessionApi,
 } from "../api";
 import type {
-  CourseChatMessage, CourseChatSessionSummary, CourseDetail, CourseOverview, CrossDocCitation,
+  CourseChatMessage,
+  CourseChatSessionSummary,
+  CourseDetail,
+  CourseOverview,
+  CrossDocCitation,
 } from "../schemas";
-import { useCourseSend } from "./useCourseSend";
-import {CourseChatComposer} from "./CourseChatComposer";
+import { CourseChatComposer } from "./CourseChatComposer";
+import { CourseChatHeader } from "./CourseChatHeader";
 import { CourseConversation } from "./CourseConversation";
+import { useCourseSend } from "./useCourseSend";
 
 interface CourseChatPanelProps {
   course: CourseDetail;
@@ -28,6 +43,8 @@ interface CourseChatPanelProps {
     contentMarkdown: string;
     citations: CrossDocCitation[];
   }) => Promise<void>;
+  onCourseUiAction?: (action: WorkspaceUiAction) => void;
+  onCourseStudioSaved?: (itemId?: string) => void;
 }
 
 export function CourseChatPanel({
@@ -39,18 +56,27 @@ export function CourseChatPanel({
   onOverviewUpdated,
   onInspectCitation,
   onPinToStudio,
+  onCourseUiAction,
+  onCourseStudioSaved,
 }: CourseChatPanelProps) {
-  const { locale, t } = useApp();
+  const { locale } = useApp();
   const [sessions, setSessions] = useState<CourseChatSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [reconnecting, setReconnecting] = useState(false);
   const [messages, setMessages] = useState<CourseChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<TutorMode>("standard");
+  const [providers, setProviders] = useState<ChatProviderOption[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState("");
+  const [runtimeOptions, setRuntimeOptions] = useState<ChatRuntimeOptions>(() => ({
+    ...DEFAULT_CHAT_RUNTIME_OPTIONS,
+  }));
   const [streaming, setStreaming] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
+
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const sendingRef = useRef(false);
@@ -59,6 +85,22 @@ export function CourseChatPanel({
 
   const hasDocuments = course.documents.length > 0;
 
+  // Load configured AI providers for model selector popover
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/settings/providers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.providers)) {
+          setProviders(data.providers as ChatProviderOption[]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(
     () => () => {
       abortRef.current?.abort();
@@ -66,9 +108,98 @@ export function CourseChatPanel({
     []
   );
 
+  const prevActiveRef = useRef(active);
   useEffect(() => {
-    if (!active) abortRef.current?.abort();
+    const wasActive = prevActiveRef.current;
+    prevActiveRef.current = active;
+    if (!active) {
+      abortRef.current?.abort();
+    } else if (!wasActive && activeSessionIdRef.current && !sendingRef.current) {
+      const seq = sessionLoadSeqRef.current;
+      void reconnectActiveRunRef.current(activeSessionIdRef.current, seq);
+    }
   }, [active]);
+
+  const { sendMessage, stopGeneration, consumeResponseIntoMessage } = useCourseSend({
+    input,
+    streaming,
+    sendingRef,
+    hasDocuments,
+    selectedDocIds,
+    setErrorMsg,
+    locale,
+    setInput,
+    activeSessionIdRef,
+    activeSessionId,
+    course,
+    mode,
+    selectedProviderId,
+    runtimeOptions,
+    sessionLoadSeqRef,
+    setActiveSessionId,
+    setSessions,
+    messages,
+    setMessages,
+    setStreaming,
+    abortRef,
+    scrollEndRef,
+    refreshSessions: async (selectFirst = false) => {
+      await refreshSessionsRef.current(selectFirst);
+    },
+    onCourseUiAction,
+  });
+
+  const reconnectActiveRun = useCallback(
+    async (sessionId: string, seq: number) => {
+      try {
+        const { runs } = await listCourseChatActiveRunsApi(course.id, sessionId);
+        if (seq !== sessionLoadSeqRef.current || runs.length === 0) return;
+        const activeRun = runs[0];
+        setReconnecting(true);
+        setStreaming(true);
+        const controller = new AbortController();
+        abortRef.current = controller;
+
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === activeRun.assistantId)) return prev;
+          return [
+            ...prev,
+            {
+              id: activeRun.assistantId,
+              role: "assistant",
+              content: "",
+              citations: [],
+              parts: [],
+            },
+          ];
+        });
+
+        const res = await fetch(
+          `/api/courses/${encodeURIComponent(course.id)}/sessions/${encodeURIComponent(sessionId)}/runs?runId=${encodeURIComponent(activeRun.runId)}`,
+          { method: "POST", signal: controller.signal }
+        );
+        if (res.ok && seq === sessionLoadSeqRef.current) {
+          await consumeResponseIntoMessage(
+            res,
+            activeRun.assistantId,
+            sessionId,
+            controller,
+            false
+          );
+        }
+      } catch {
+        // non-fatal on reconnect
+      } finally {
+        setReconnecting(false);
+        setStreaming(false);
+        abortRef.current = null;
+      }
+    },
+    [consumeResponseIntoMessage, course.id]
+  );
+
+  const reconnectActiveRunRef = useRef(reconnectActiveRun);
+  reconnectActiveRunRef.current = reconnectActiveRun;
 
   const loadSessionDetail = useCallback(
     async (sessionId: string) => {
@@ -79,7 +210,13 @@ export function CourseChatPanel({
         activeSessionIdRef.current = res.session.id;
         setActiveSessionId(res.session.id);
         setMode(res.session.mode);
+        setSelectedProviderId(res.session.providerId ?? "");
+        setRuntimeOptions({
+          ...DEFAULT_CHAT_RUNTIME_OPTIONS,
+          ...(res.session.settings ?? {}),
+        });
         setMessages(res.session.messages);
+        void reconnectActiveRun(res.session.id, seq);
       } catch (err) {
         if (seq !== sessionLoadSeqRef.current) return;
         setErrorMsg(
@@ -87,7 +224,7 @@ export function CourseChatPanel({
         );
       }
     },
-    [course.id]
+    [course.id, reconnectActiveRun]
   );
 
   const refreshSessions = useCallback(
@@ -111,14 +248,17 @@ export function CourseChatPanel({
     [course.id, loadSessionDetail]
   );
 
+  const refreshSessionsRef = useRef(refreshSessions);
+  refreshSessionsRef.current = refreshSessions;
+
   useEffect(() => {
     sessionLoadSeqRef.current += 1;
     activeSessionIdRef.current = null;
     setLoadingSessions(true);
     setMessages([]);
     setActiveSessionId(null);
-    void refreshSessions(true);
-  }, [refreshSessions]);
+    void refreshSessionsRef.current(true);
+  }, [course.id]);
 
   const handleNewChat = async () => {
     if (streaming || sendingRef.current) return;
@@ -128,6 +268,8 @@ export function CourseChatPanel({
         title: locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat",
         mode,
         selectedDocIds,
+        providerId: selectedProviderId || null,
+        settings: runtimeOptions,
       });
       sessionLoadSeqRef.current += 1;
       activeSessionIdRef.current = res.session.id;
@@ -165,13 +307,6 @@ export function CourseChatPanel({
     }
   };
 
-  const { sendMessage } = useCourseSend({
-    input, streaming, sendingRef, hasDocuments, selectedDocIds, setErrorMsg, locale, setInput,
-    activeSessionIdRef, activeSessionId, course, mode, sessionLoadSeqRef, setActiveSessionId,
-    setSessions, messages, setMessages, setStreaming, abortRef, scrollEndRef, refreshSessions,
-  });
-
-  // Allow external panels (Sources / Mastery / Mindmap / Audio) to trigger a Chat prompt
   const consumedPromptIdRef = useRef<number>(0);
   useEffect(() => {
     if (
@@ -185,13 +320,7 @@ export function CourseChatPanel({
       onPendingPromptConsumed?.();
       setInput(pendingPrompt.text);
     }
-  }, [
-    pendingPrompt,
-    loadingSessions,
-    streaming,
-    onPendingPromptConsumed,
-    sendMessage,
-  ]);
+  }, [pendingPrompt, loadingSessions, streaming, onPendingPromptConsumed]);
 
   const handleModeChange = (nextMode: TutorMode) => {
     setMode(nextMode);
@@ -202,15 +331,47 @@ export function CourseChatPanel({
     }
   };
 
+  const handleChangeProvider = (providerId: string) => {
+    setSelectedProviderId(providerId);
+    if (activeSessionId) {
+      void updateCourseChatSessionApi(course.id, activeSessionId, {
+        providerId: providerId || null,
+      }).catch(() => {});
+    }
+  };
+
+  const handleChangeRuntime = (patch: Partial<ChatRuntimeOptions>) => {
+    setRuntimeOptions((prev) => {
+      const next = { ...prev, ...patch };
+      if (activeSessionId) {
+        void updateCourseChatSessionApi(course.id, activeSessionId, {
+          settings: next,
+        }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleSwitchBranch = async (targetMessageId: string) => {
+    if (!activeSessionId || streaming) return;
+    try {
+      const res = await switchCourseChatBranchApi(
+        course.id,
+        activeSessionId,
+        targetMessageId
+      );
+      setMessages(res.session.messages);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to switch branch");
+    }
+  };
+
   const handlePinMessage = async (msg: CourseChatMessage, msgIdx: number) => {
     const prevUser =
       msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
         ? messages[msgIdx - 1].content
         : "";
-    const fallbackTitle = prevUser
-      ? prevUser.slice(0, 72)
-      : `${course.title} Note`;
-
+    const fallbackTitle = prevUser ? prevUser.slice(0, 72) : `${course.title} Note`;
     try {
       await onPinToStudio({
         title: fallbackTitle,
@@ -225,103 +386,81 @@ export function CourseChatPanel({
     }
   };
 
+  const latestContextBudget = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const b = messages[i].meta?.contextBudget;
+      if (b) return b;
+    }
+    return undefined;
+  }, [messages]);
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Top Session & Mode Bar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2.5 text-xs"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Sparkles
-            className="h-3.5 w-3.5 shrink-0"
-            style={{ color: "var(--accent)" }}
-          />
-          {sessions.length > 0 ? (
-            <select
-              value={activeSessionId || ""}
-              disabled={streaming}
-              onChange={(e) => {
-                if (e.target.value) void loadSessionDetail(e.target.value);
-              }}
-              aria-label={t("nbChatSessions")}
-              className="max-w-[180px] sm:max-w-[220px] truncate rounded-lg border px-2 py-1 text-xs font-semibold outline-none"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} ({s.messageCount})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="font-bold">{t("nbChat")}</span>
-          )}
+      <CourseChatHeader
+        course={course}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        mode={mode}
+        streaming={streaming}
+        providers={providers}
+        selectedProviderId={selectedProviderId}
+        runtimeOptions={runtimeOptions}
+        contextBudget={latestContextBudget}
+        onSelectSession={(sid) => void loadSessionDetail(sid)}
+        onNewChat={() => void handleNewChat()}
+        onDeleteSession={() => void handleDeleteSession()}
+        onModeChange={handleModeChange}
+        onChangeProvider={handleChangeProvider}
+        onChangeRuntime={handleChangeRuntime}
+      />
 
-          <button
-            type="button"
-            disabled={streaming}
-            onClick={() => void handleNewChat()}
-            title={t("nbNewChat")}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:opacity-80 disabled:opacity-40"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{t("nbNewChat")}</span>
-          </button>
+      <CourseConversation
+        errorMsg={errorMsg}
+        loadingSessions={loadingSessions}
+        reconnecting={reconnecting}
+        streaming={streaming}
+        autoApproveSafeWrites={Boolean(runtimeOptions.autoApproveSafeWrites)}
+        messages={messages}
+        course={course}
+        selectedDocIds={selectedDocIds}
+        onOverviewUpdated={onOverviewUpdated}
+        sendMessage={sendMessage}
+        onInspectCitation={onInspectCitation}
+        pinnedIds={pinnedIds}
+        handlePinMessage={handlePinMessage}
+        setCopiedId={setCopiedId}
+        copiedId={copiedId}
+        scrollEndRef={scrollEndRef}
+        onRegenerate={() =>
+          void sendMessage(undefined, {
+            deep: false,
+            web: Boolean(runtimeOptions.webSearch),
+            save: false,
+            regenerate: true,
+          })
+        }
+        onEditMessage={(messageId, newContent) =>
+          void sendMessage(newContent, {
+            deep: false,
+            web: Boolean(runtimeOptions.webSearch),
+            save: false,
+            editMessageId: messageId,
+          })
+        }
+        onSwitchBranch={(id) => void handleSwitchBranch(id)}
+        onCourseStudioSaved={onCourseStudioSaved}
+      />
 
-          {activeSessionId && (
-            <button
-              type="button"
-              disabled={streaming}
-              onClick={() => void handleDeleteSession()}
-              title={t("delete")}
-              className="rounded-lg p-1 cursor-pointer opacity-60 hover:opacity-100 disabled:opacity-30"
-              style={{ color: "var(--danger)" }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-0.5 rounded-lg p-0.5" style={{ backgroundColor: "var(--bg-elevated)" }}>
-          {(["standard", "socratic", "intuitive", "exam"] as TutorMode[]).map(
-            (m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => handleModeChange(m)}
-                className="rounded-md px-2 py-1 text-[11px] font-medium capitalize cursor-pointer"
-                style={{
-                  backgroundColor:
-                    mode === m ? "var(--accent-soft)" : "transparent",
-                  color: mode === m ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                {m}
-              </button>
-            )
-          )}
-        </div>
-      </div>
-
-      {/* Messages Area */}
-      <CourseConversation {...{
-        errorMsg, loadingSessions, messages, course, selectedDocIds, onOverviewUpdated,
-        sendMessage, onInspectCitation, pinnedIds, handlePinMessage, t, setCopiedId, copiedId,
-        scrollEndRef,
-      }} />
-
-      <CourseChatComposer {...{course,input,setInput,sendMessage,streaming}} stop={()=>abortRef.current?.abort()}/>
+      <CourseChatComposer
+        course={course}
+        input={input}
+        setInput={setInput}
+        sendMessage={sendMessage}
+        streaming={streaming}
+        stop={stopGeneration}
+        runtimeOptions={runtimeOptions}
+        onChangeRuntime={handleChangeRuntime}
+      />
     </div>
   );
 }

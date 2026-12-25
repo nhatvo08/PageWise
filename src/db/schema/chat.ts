@@ -183,9 +183,7 @@ export const chatRunCheckpoints = sqliteTable(
   "chat_run_checkpoints",
   {
     id: text("id").primaryKey(),
-    sessionId: text("session_id")
-      .notNull()
-      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").notNull(),
     surface: text("surface").default("reader").notNull(), // reader | standalone | course
     assistantMessageId: text("assistant_message_id").notNull(),
     status: text("status").default("running").notNull(), // running | paused_for_approval | completed | failed | aborted

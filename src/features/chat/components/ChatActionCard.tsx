@@ -28,6 +28,7 @@ interface ChatActionCardProps {
   onHighlightSaved?: () => void;
   onNavigate?: (unitIndex: number, snippet?: string) => void;
   onOpenNote?: (noteId: string) => void;
+  onCourseStudioSaved?: (itemId?: string) => void;
 }
 
 export const ChatActionCard = React.memo(function ChatActionCard({
@@ -42,6 +43,7 @@ export const ChatActionCard = React.memo(function ChatActionCard({
   onHighlightSaved,
   onNavigate,
   onOpenNote,
+  onCourseStudioSaved,
 }: ChatActionCardProps) {
   const [status, setStatus] = useState<"pending" | "saving" | "saved" | "dismissed" | "error">(
     part.status === "saved"
@@ -168,6 +170,7 @@ export const ChatActionCard = React.memo(function ChatActionCard({
         autoApproveSafeWrites={autoApproveSafeWrites}
         onFlashcardsSaved={onFlashcardsSaved}
         onHighlightSaved={onHighlightSaved}
+        onCourseStudioSaved={onCourseStudioSaved}
       />
     );
   }

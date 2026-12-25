@@ -1,14 +1,44 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React, { useCallback, useRef } from "react";
 import type { TutorMode } from "@/contracts";
-import {followups} from "../course-commands";
-import {useApp} from "@/components/providers/AppProvider";
-import type {TurnOptions} from "./CourseChatComposer";
-import { getCourseChatSessionApi,createCourseChatSessionApi } from "../api";
+import {
+  applyStreamEvent,
+  buildAccumulatorParts,
+  consumeChatEventStream,
+  createStreamAccumulator,
+  type ChatCitation,
+  type ChatRuntimeOptions,
+  type WorkspaceUiAction,
+} from "@/features/chat";
+import {
+  createCourseChatSessionApi,
+  getCourseChatSessionApi,
+  stopCourseChatRunsApi,
+} from "../api";
+import { followups } from "../course-commands";
 import type {
-  CourseChatMessage, CourseChatSessionSummary, CourseDetail, CrossDocCitation,
+  CourseChatMessage,
+  CourseChatSessionSummary,
+  CourseDetail,
+  CrossDocCitation,
 } from "../schemas";
+import type { TurnOptions } from "./CourseChatComposer";
+
+function toCrossDocCitations(list: ChatCitation[], course: CourseDetail): CrossDocCitation[] {
+  const titleMap = new Map(course.documents.map((d) => [d.id, d.title]));
+  return list
+    .filter((c) => Boolean(c.documentId))
+    .map((c, idx) => ({
+      index: c.index ?? idx + 1,
+      documentId: c.documentId!,
+      documentTitle: c.documentTitle || titleMap.get(c.documentId!) || "Document",
+      unitIndex: c.unitIndex,
+      unitLabel: c.unitLabel,
+      heading: c.heading || "",
+      snippet: c.snippet,
+    }));
+}
 
 interface UseCourseSendArgs {
   input: string;
@@ -23,6 +53,8 @@ interface UseCourseSendArgs {
   activeSessionId: string | null;
   course: CourseDetail;
   mode: TutorMode;
+  selectedProviderId: string;
+  runtimeOptions: ChatRuntimeOptions;
   sessionLoadSeqRef: React.RefObject<number>;
   setActiveSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   setSessions: React.Dispatch<React.SetStateAction<CourseChatSessionSummary[]>>;
@@ -32,18 +64,158 @@ interface UseCourseSendArgs {
   abortRef: React.RefObject<AbortController | null>;
   scrollEndRef: React.RefObject<HTMLDivElement | null>;
   refreshSessions: (selectFirst?: boolean) => Promise<void>;
+  onCourseUiAction?: (action: WorkspaceUiAction) => void;
 }
 
 export function useCourseSend({
-  input, streaming, sendingRef, hasDocuments, selectedDocIds, setErrorMsg, locale, setInput,
-  activeSessionIdRef, activeSessionId, course, mode, sessionLoadSeqRef, setActiveSessionId,
-  setSessions, messages, setMessages, setStreaming, abortRef, scrollEndRef, refreshSessions,
+  input,
+  streaming,
+  sendingRef,
+  hasDocuments,
+  selectedDocIds,
+  setErrorMsg,
+  locale,
+  setInput,
+  activeSessionIdRef,
+  activeSessionId,
+  course,
+  mode,
+  selectedProviderId,
+  runtimeOptions,
+  sessionLoadSeqRef,
+  setActiveSessionId,
+  setSessions,
+  messages,
+  setMessages,
+  setStreaming,
+  abortRef,
+  scrollEndRef,
+  refreshSessions,
+  onCourseUiAction,
 }: UseCourseSendArgs) {
-  const {t}=useApp();
+  const courseRef = useRef(course);
+  courseRef.current = course;
+  const onCourseUiActionRef = useRef(onCourseUiAction);
+  onCourseUiActionRef.current = onCourseUiAction;
+  const refreshSessionsRef = useRef(refreshSessions);
+  refreshSessionsRef.current = refreshSessions;
+
+  const consumeResponseIntoMessage = useCallback(
+    async (
+      res: Response,
+      tempAssistantId: string,
+      sessionId: string,
+      controller: AbortController,
+      shouldRefreshStudio: boolean
+    ) => {
+      let headerCitations: CrossDocCitation[] = [];
+      const rawHeader = res.headers.get("X-Pagewise-Citations");
+      if (rawHeader) {
+        try {
+          headerCitations = JSON.parse(decodeURIComponent(rawHeader));
+        } catch {
+          headerCitations = [];
+        }
+      }
+
+      const acc = createStreamAccumulator(
+        tempAssistantId,
+        headerCitations.map((c) => ({ ...c }))
+      );
+
+      const syncUi = () => {
+        const currentCitations =
+          acc.citations.length > 0
+            ? toCrossDocCitations(acc.citations, courseRef.current)
+            : headerCitations;
+        const parts = buildAccumulatorParts(acc);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempAssistantId || m.id === acc.messageId
+              ? {
+                  ...m,
+                  id: acc.messageId || m.id,
+                  content: acc.content,
+                  citations: currentCitations,
+                  parts,
+                  meta: acc.meta,
+                }
+              : m
+          )
+        );
+        scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
+      };
+
+      await consumeChatEventStream(
+        res,
+        (ev) => {
+          applyStreamEvent(acc, ev, {
+            onUiAction: (action) => onCourseUiActionRef.current?.(action),
+          });
+          syncUi();
+        },
+        controller.signal
+      );
+
+      if (acc.error) {
+        setErrorMsg(acc.error);
+      }
+
+      const finalCitations =
+        acc.citations.length > 0
+          ? toCrossDocCitations(acc.citations, courseRef.current)
+          : headerCitations;
+
+      if (!acc.content.trim() && acc.timelineParts.length === 0) {
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== tempAssistantId && m.id !== acc.messageId)
+        );
+        if (!acc.error) {
+          setErrorMsg(
+            locale === "vi"
+              ? "AI không trả về nội dung (kiểm tra API key, quota hoặc model)."
+              : "AI returned an empty response (check API key, quota, or model)."
+          );
+        }
+        return;
+      }
+
+      // Sync persisted session detail (brings real IDs, siblingIds, and followups)
+      const detail = await getCourseChatSessionApi(course.id, sessionId).catch(() => null);
+      if (detail?.session) {
+        setMessages(detail.session.messages);
+      } else {
+        const nextFollowups = followups(acc.content, finalCitations, locale);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempAssistantId || m.id === acc.messageId
+              ? {
+                  ...m,
+                  id: acc.messageId || m.id,
+                  citations: finalCitations,
+                  followups: nextFollowups,
+                }
+              : m
+          )
+        );
+      }
+
+      if (shouldRefreshStudio) {
+        window.dispatchEvent(new Event("pw-studio"));
+      }
+      void refreshSessionsRef.current(false);
+    },
+    [course.id, locale, scrollEndRef, setErrorMsg, setMessages]
+  );
+
   const sendMessage = useCallback(
-    async (promptText?: string,opts?:TurnOptions) => {
-      const scope=opts?.ids??selectedDocIds;
-      const text = (promptText ?? input).trim();
+    async (
+      promptText?: string,
+      opts?: TurnOptions & { regenerate?: boolean; editMessageId?: string }
+    ) => {
+      const scope = opts?.ids ?? selectedDocIds;
+      const isRegen = Boolean(opts?.regenerate);
+      const text = isRegen ? "regenerate" : (promptText ?? input).trim();
       if (!text || streaming || sendingRef.current || !hasDocuments) return;
       if (scope.length === 0) {
         setErrorMsg(
@@ -55,7 +227,7 @@ export function useCourseSend({
       }
 
       sendingRef.current = true;
-      setInput("");
+      if (!isRegen) setInput("");
       setErrorMsg(null);
 
       try {
@@ -66,6 +238,8 @@ export function useCourseSend({
               title: locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat",
               mode,
               selectedDocIds,
+              providerId: selectedProviderId || null,
+              settings: runtimeOptions,
             });
             sessionId = created.session.id;
             sessionLoadSeqRef.current += 1;
@@ -78,39 +252,67 @@ export function useCourseSend({
             );
           } catch (err) {
             setErrorMsg(
-              err instanceof Error
-                ? err.message
-                : "Failed to start chat session"
+              err instanceof Error ? err.message : "Failed to start chat session"
             );
             return;
           }
         }
 
-        const userMsg: CourseChatMessage = {
-          id: `u_${Date.now()}`,
-          role: "user",
-          content: text,
-          mode,
-        };
         const assistantId = `a_${Date.now() + 1}`;
-        const historyPayload = messages.slice(-10).map((m) => ({
+        const historyPayload = messages.slice(-14).map((m) => ({
           role: m.role,
-          content: m.content.slice(0,6000),
+          content: m.content.slice(0, 8000),
         }));
 
-        setMessages((prev) => [
-          ...prev,
-          userMsg,
-          { id: assistantId, role: "assistant", content: "", citations: [] },
-        ]);
-        setStreaming(true);
+        if (isRegen) {
+          setMessages((prev) => {
+            const trimmed =
+              prev.length > 0 && prev[prev.length - 1].role === "assistant"
+                ? prev.slice(0, -1)
+                : prev;
+            return [
+              ...trimmed,
+              { id: assistantId, role: "assistant", content: "", citations: [], parts: [] },
+            ];
+          });
+        } else if (opts?.editMessageId) {
+          const editIdx = messages.findIndex((m) => m.id === opts.editMessageId);
+          const base = editIdx >= 0 ? messages.slice(0, editIdx) : messages;
+          const userMsg: CourseChatMessage = {
+            id: `u_${Date.now()}`,
+            role: "user",
+            content: text,
+            imageDataUrl: opts?.imageDataUrl ?? null,
+            mode,
+          };
+          setMessages([
+            ...base,
+            userMsg,
+            { id: assistantId, role: "assistant", content: "", citations: [], parts: [] },
+          ]);
+        } else {
+          const userMsg: CourseChatMessage = {
+            id: `u_${Date.now()}`,
+            role: "user",
+            content: text,
+            imageDataUrl: opts?.imageDataUrl ?? null,
+            mode,
+          };
+          setMessages((prev) => [
+            ...prev,
+            userMsg,
+            { id: assistantId, role: "assistant", content: "", citations: [], parts: [] },
+          ]);
+        }
 
+        setStreaming(true);
         const controller = new AbortController();
         abortRef.current = controller;
 
         try {
+          const endpoint = opts?.deep ? "deep-research" : "chat";
           const res = await fetch(
-            `/api/courses/${encodeURIComponent(course.id)}/${opts?.deep?"deep-research":"chat"}`,
+            `/api/courses/${encodeURIComponent(course.id)}/${endpoint}`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -119,88 +321,35 @@ export function useCourseSend({
                 message: text,
                 sessionId,
                 history: historyPayload,
-                documentIds:scope,web:opts?.web,save:opts?.save,
+                documentIds: scope,
                 mode,
                 locale,
+                providerId: selectedProviderId || undefined,
+                streamFormat: "events",
+                runtimeOptions,
+                deepResearch: Boolean(opts?.deep),
+                web: Boolean(opts?.web || runtimeOptions.webSearch),
+                save: Boolean(opts?.save),
+                imageDataUrl: opts?.imageDataUrl ?? undefined,
+                regenerate: isRegen,
+                editMessageId: opts?.editMessageId,
+                backgroundRun: true,
               }),
             }
           );
 
           if (!res.ok) {
             const data = await res.json().catch(() => ({}));
-            throw new Error(data.error || "Cross-document chat failed");
+            throw new Error(data.error || "Course AI request failed");
           }
 
-          let citations: CrossDocCitation[] = [];
-          const rawHeader = res.headers.get("X-Pagewise-Citations");
-          if (rawHeader) {
-            try {
-              citations = JSON.parse(decodeURIComponent(rawHeader));
-            } catch {
-              citations = [];
-            }
-          }
-
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, citations } : m))
+          await consumeResponseIntoMessage(
+            res,
+            assistantId,
+            sessionId,
+            controller,
+            Boolean(opts?.deep && opts?.save)
           );
-
-          const reader = res.body?.getReader();
-          if (!reader) {
-            setMessages((prev) => prev.filter((m) => m.id !== assistantId));
-            setErrorMsg(
-              locale === "vi"
-                ? "AI không trả về nội dung (kiểm tra API key, quota hoặc model)."
-                : "AI returned an empty response (check API key, quota, or model)."
-            );
-            return;
-          }
-          const decoder = new TextDecoder();
-          let acc = "",buffer="";
-          let next:string[]=[];
-          const steps=t("nbSteps").split("|");
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const delta=decoder.decode(value,{stream:true});
-            if(opts?.deep){
-              buffer+=delta;
-              const frames=buffer.split("\n\n");buffer=frames.pop()||"";
-              for(const frame of frames){
-                const event=JSON.parse(frame.slice(6));
-                if(event.error)throw Error(event.error);
-                if(event.step)acc=event.step+"/4 · "+steps[event.step-1]+"…";
-                if(event.content){acc=event.content;citations=event.citations;next=event.followups}
-              }
-            }else acc+=delta;
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId ? { ...m, content: acc } : m
-              )
-            );
-            scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
-          }
-
-          if (!acc.trim()) {
-            setMessages((prev) => prev.filter((m) => m.id !== assistantId));
-            setErrorMsg(
-              locale === "vi"
-                ? "AI không trả về nội dung (kiểm tra API key, quota hoặc model)."
-                : "AI returned an empty response (check API key, quota, or model)."
-            );
-            return;
-          }
-
-          if(sessionId&&!opts?.deep){
-            const res=await getCourseChatSessionApi(course.id,sessionId).catch(()=>null);
-            const last=res?.session.messages.at(-1);
-            if(last?.role==="assistant"&&last.content===acc){citations=last.citations||citations;next=last.followups||[]}
-          }
-          if(!next.length)next=followups(acc,citations,locale);
-          setMessages(prev=>prev.map(m=>m.id===assistantId?{...m,citations,followups:next}:m));
-          if(opts?.deep&&opts.save)window.dispatchEvent(new Event("pw-studio"));
-          void refreshSessions(false);
         } catch (err) {
           const aborted = (err as Error).name === "AbortError";
           if (!aborted) {
@@ -209,7 +358,9 @@ export function useCourseSend({
             );
           }
           setMessages((prev) =>
-            prev.filter((m) => m.id !== assistantId || (!opts?.deep&&Boolean(m.content.trim())))
+            prev.filter(
+              (m) => m.id !== assistantId || Boolean(m.content.trim())
+            )
           );
         }
       } finally {
@@ -219,12 +370,38 @@ export function useCourseSend({
       }
     },
     [
-      t,abortRef, activeSessionId, activeSessionIdRef, course.id, hasDocuments, input, locale,
-      messages, mode, refreshSessions, scrollEndRef, selectedDocIds, sendingRef,
-      sessionLoadSeqRef, setActiveSessionId, setErrorMsg, setInput, setMessages, setSessions,
-      setStreaming, streaming,
+      abortRef,
+      activeSessionId,
+      activeSessionIdRef,
+      consumeResponseIntoMessage,
+      course.id,
+      hasDocuments,
+      input,
+      locale,
+      messages,
+      mode,
+      runtimeOptions,
+      selectedDocIds,
+      selectedProviderId,
+      sendingRef,
+      sessionLoadSeqRef,
+      setActiveSessionId,
+      setErrorMsg,
+      setInput,
+      setMessages,
+      setSessions,
+      setStreaming,
+      streaming,
     ]
   );
 
-  return { sendMessage };
+  const stopGeneration = useCallback(() => {
+    abortRef.current?.abort();
+    const sid = activeSessionIdRef.current ?? activeSessionId;
+    if (sid) {
+      void stopCourseChatRunsApi(course.id, sid).catch(() => {});
+    }
+  }, [abortRef, activeSessionId, activeSessionIdRef, course.id]);
+
+  return { sendMessage, stopGeneration, consumeResponseIntoMessage };
 }

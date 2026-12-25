@@ -16,12 +16,16 @@ const WORKSPACE_KINDS = new Set<WorkspaceProposalAction["kind"]>([
   "update_document_metadata",
   "update_learner_profile",
   "create_course_studio_item",
+  "create_course_flashcards",
+  "update_course_study_plan_step",
 ]);
 
 export const SAFE_CREATE_WORKSPACE_KINDS = new Set<WorkspaceProposalAction["kind"]>([
   "create_quiz",
   "create_summary",
   "create_course_studio_item",
+  "create_course_flashcards",
+  "update_course_study_plan_step",
 ]);
 
 export function isWorkspaceProposalData(
@@ -100,6 +104,22 @@ export function getHeaderInfo(
         title: isVi
           ? `Đề xuất lưu vào Khóa học (${data.courseTitle}): ${data.title}`
           : `Proposed Course Studio Item (${data.courseTitle}): ${data.title}`,
+        isDestructive: false,
+      };
+    case "create_course_flashcards":
+      return {
+        icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+        title: isVi
+          ? `Đề xuất ${data.cards.length} Thẻ ghi nhớ cho "${data.courseTitle}"`
+          : `Proposed ${data.cards.length} Flashcards for "${data.courseTitle}"`,
+        isDestructive: false,
+      };
+    case "update_course_study_plan_step":
+      return {
+        icon: <GraduationCap className="h-3.5 w-3.5 shrink-0" />,
+        title: isVi
+          ? `Đề xuất cập nhật kế hoạch học (${data.courseTitle})`
+          : `Proposed Study Plan Update (${data.courseTitle})`,
         isDestructive: false,
       };
   }

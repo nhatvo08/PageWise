@@ -19,6 +19,8 @@ const WORKSPACE_PROPOSAL_KINDS = new Set<WorkspaceProposalAction["kind"]>([
   "update_document_metadata",
   "update_learner_profile",
   "create_course_studio_item",
+  "create_course_flashcards",
+  "update_course_study_plan_step",
 ]);
 
 export function isWorkspaceProposal(
@@ -329,9 +331,9 @@ function applyWorkspaceProposal(
           kind: action.itemKind,
           title: action.title.trim().slice(0, 200),
           contentMarkdown: action.contentMarkdown,
-          payloadJson: "{}",
-          sourceDocIdsJson: "[]",
-          citationsJson: "[]",
+          payloadJson: JSON.stringify(action.payload ?? {}),
+          sourceDocIdsJson: JSON.stringify(action.sourceDocIds ?? []),
+          citationsJson: JSON.stringify(action.citations ?? []),
           isPinned: 0,
           createdAt: now,
           updatedAt: now,
@@ -350,6 +352,90 @@ function applyWorkspaceProposal(
             : "Saved to Course Studio",
       };
     }
+
+    case "create_course_flashcards": {
+      const course = db
+        .select({ id: schema.courses.id })
+        .from(schema.courses)
+        .where(eq(schema.courses.id, action.courseId))
+        .get();
+      if (!course) throw new ApiError(404, "Course not found");
+      const courseDocs = db
+        .select({ documentId: schema.courseDocuments.documentId })
+        .from(schema.courseDocuments)
+        .where(eq(schema.courseDocuments.courseId, course.id))
+        .all();
+      const validDocIds = new Set(courseDocs.map((d) => d.documentId));
+      const fallbackDocId = courseDocs[0]?.documentId;
+      let created = 0;
+      for (const c of action.cards.slice(0, 30)) {
+        const docId = validDocIds.has(c.documentId) ? c.documentId : fallbackDocId;
+        if (!docId || !c.front.trim() || !c.back.trim()) continue;
+        db.insert(schema.flashcards)
+          .values({
+            id: createId("fc"),
+            documentId: docId,
+            front: c.front.trim().slice(0, 1200),
+            back: c.back.trim().slice(0, 2000),
+            cardType: c.cardType === "cloze" ? "cloze" : "qa",
+            unitIndex: Math.max(1, c.unitIndex || 1),
+            unitLabel: (c.unitLabel || `Unit ${Math.max(1, c.unitIndex || 1)}`).slice(0, 80),
+            dueAt: now,
+            createdAt: now,
+          })
+          .run();
+        created += 1;
+      }
+      return {
+        kind: action.kind,
+        targetId: course.id,
+        label:
+          locale === "vi"
+            ? `Đã lưu ${created} thẻ ghi nhớ vào khóa học`
+            : `Saved ${created} flashcards to course`,
+      };
+    }
+
+    case "update_course_study_plan_step": {
+      const course = db
+        .select({
+          id: schema.courses.id,
+          studyPlanJson: schema.courses.studyPlanJson,
+        })
+        .from(schema.courses)
+        .where(eq(schema.courses.id, action.courseId))
+        .get();
+      if (!course || !course.studyPlanJson) {
+        throw new ApiError(
+          404,
+          locale === "vi"
+            ? "Chưa có kế hoạch học tập cho khóa học này."
+            : "No study plan found for this course."
+        );
+      }
+      const plan = safeJsonParse<{
+        steps?: Array<{ id: string; status: string }>;
+      }>(course.studyPlanJson, {});
+      const step = plan.steps?.find((s) => s.id === action.stepId);
+      if (!step) {
+        throw new ApiError(404, "Study plan step not found");
+      }
+      const normalizedStatus =
+        (action.status as string) === "doing" ? "in_progress" : action.status;
+      step.status = normalizedStatus;
+      db.update(schema.courses)
+        .set({ studyPlanJson: JSON.stringify(plan), updatedAt: now })
+        .where(eq(schema.courses.id, course.id))
+        .run();
+      return {
+        kind: action.kind,
+        targetId: action.stepId,
+        label:
+          locale === "vi"
+            ? "Đã cập nhật tiến độ kế hoạch học"
+            : "Updated study plan progress",
+      };
+    }
   }
 }
 
@@ -359,10 +445,10 @@ export function approveWorkspaceAction({
   locale = "vi",
 }: z.input<typeof approveWorkspaceActionSchema>): WorkspaceActionResult {
   const db = getDb();
-  const { chatMessages, chatSessions } = schema;
+  const { chatMessages, chatSessions, courseChatMessages } = schema;
   return getSqlite()
     .transaction(() => {
-      const row = db
+      const chatRow = db
         .select({
           parts: chatMessages.partsJson,
           role: chatMessages.role,
@@ -372,6 +458,23 @@ export function approveWorkspaceAction({
         .innerJoin(chatSessions, eq(chatMessages.sessionId, chatSessions.id))
         .where(eq(chatMessages.id, messageId))
         .get();
+
+      const courseRow = !chatRow
+        ? db
+            .select({
+              parts: courseChatMessages.partsJson,
+              role: courseChatMessages.role,
+            })
+            .from(courseChatMessages)
+            .where(eq(courseChatMessages.id, messageId))
+            .get()
+        : undefined;
+
+      const row = chatRow
+        ? { parts: chatRow.parts, role: chatRow.role, documentId: chatRow.documentId, isCourse: false }
+        : courseRow
+          ? { parts: courseRow.parts, role: courseRow.role, documentId: null, isCourse: true }
+          : null;
 
       if (!row || row.role !== "assistant") {
         throw new ApiError(404, "Chat message not found");
@@ -398,10 +501,17 @@ export function approveWorkspaceAction({
 
       const result = applyWorkspaceProposal(card.data, row.documentId, locale);
       card.status = "saved";
-      db.update(chatMessages)
-        .set({ partsJson: JSON.stringify(parts) })
-        .where(eq(chatMessages.id, messageId))
-        .run();
+      if (row.isCourse) {
+        db.update(courseChatMessages)
+          .set({ partsJson: JSON.stringify(parts) })
+          .where(eq(courseChatMessages.id, messageId))
+          .run();
+      } else {
+        db.update(chatMessages)
+          .set({ partsJson: JSON.stringify(parts) })
+          .where(eq(chatMessages.id, messageId))
+          .run();
+      }
       return result;
     })
     .immediate();

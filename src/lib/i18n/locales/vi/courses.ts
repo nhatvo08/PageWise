@@ -135,4 +135,10 @@ export const viCourses = {
   nbAudioTranscript: "Kịch bản đối thoại",
   nbAudioBrowserVoice: "Giọng đọc trình duyệt",
   nbAudioStudioVoice: "Giọng AI Studio",
+  nbControlsTitle: "Cài đặt Mô hình, Công cụ & Phong cách Notebook",
+  nbControlsShort: "Cài đặt AI",
+  nbAttachImage: "Đính kèm ảnh (Vision)",
+  nbToolsToggle: "Agent Tools",
+  nbCodeToggle: "Code",
+  nbReconnecting: "Đang kết nối lại phiên đang chạy nền...",
 } as const;

@@ -20,7 +20,7 @@ export async function research(courseId: string, input: Input, progress: (step: 
   const docs = course.documents.filter((d) => !input.documentIds || input.documentIds.includes(d.id));
   const ids = docs.map((d) => d.id);
   if (!ids.length) throw new ApiError(400, "No selected sources");
-  const aiTask = resolveAiTaskRuntime("studioGenerate", { courseId, locale: input.locale, explicitProviderId: input.providerId });
+  const aiTask = resolveAiTaskRuntime("courseDeepResearch", { courseId, locale: input.locale, explicitProviderId: input.providerId });
   const cfg = aiTask.config;
   if (!cfg) throw new ApiError(400, "AI provider required");
   const model = createLanguageModelFromConfig(cfg);

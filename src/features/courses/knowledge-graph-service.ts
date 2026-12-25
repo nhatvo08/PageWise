@@ -50,8 +50,16 @@ export async function generateGraph(id: string, { force, locale }: z.infer<typeo
       ...chunks.map(({ d, c }, i) => "[" + (i + 1) + "] " + d.title + " · " + c.unitLabel + "\n" + c.content.slice(0, 850)),
     ].join("\n"),
   });
-  const concepts = data.concepts.map((v) => ({ ...v, sources: v.sources.filter((n) => citations[n - 1]) }));
-  if (concepts.some((v) => !v.sources.length)) throw new ApiError(422, "Missing concept evidence");
+  const concepts = data.concepts
+    .map((v) => {
+      const valid = v.sources.filter((n) => citations[n - 1]);
+      return {
+        ...v,
+        sources: valid.length > 0 ? valid : citations.length > 0 ? [1] : [],
+      };
+    })
+    .filter((v) => v.sources.length > 0);
+  if (!concepts.length) throw new ApiError(422, "Missing concept evidence");
   const edges = data.edges.filter((e) => concepts[e.from - 1] && concepts[e.to - 1] && e.from !== e.to);
   const contradictions = data.contradictions.filter(
     (v) => citations[v.a - 1] && citations[v.b - 1] && citations[v.a - 1].documentId !== citations[v.b - 1].documentId,

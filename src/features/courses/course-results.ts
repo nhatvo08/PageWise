@@ -1,5 +1,11 @@
 import type { CardLimits } from "@/contracts/card-limits";
 import type { BloomLevel, TutorMode } from "@/contracts";
+import type {
+  ChatAttachmentItem,
+  ChatMessageMeta,
+  ChatMessagePart,
+  ChatRuntimeOptions,
+} from "@/features/chat";
 import type { CourseDocRole, CourseStudioItemKind } from "./schemas";
 
 export interface CrossDocCitation {
@@ -114,6 +120,13 @@ export interface CourseChatMessage {
   content: string;
   citations?: CrossDocCitation[];
   followups?: string[];
+  parts?: ChatMessagePart[];
+  meta?: ChatMessageMeta;
+  attachments?: ChatAttachmentItem[];
+  imageDataUrl?: string | null;
+  parentMessageId?: string | null;
+  branchIndex?: number;
+  siblingIds?: string[];
   mode?: TutorMode;
   createdAt?: number;
 }
@@ -124,6 +137,8 @@ export interface CourseChatSessionSummary {
   title: string;
   mode: TutorMode;
   selectedDocIds: string[] | null;
+  providerId?: string | null;
+  settings?: ChatRuntimeOptions;
   messageCount: number;
   createdAt: number;
   updatedAt: number;

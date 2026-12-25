@@ -77,6 +77,40 @@ export type WorkspaceProposalAction =
       itemKind: "note" | "study_guide" | "briefing" | "faq" | "comparison" | "mindmap";
       title: string;
       contentMarkdown: string;
+      sourceDocIds?: string[];
+      citations?: Array<{
+        index?: number;
+        documentId: string;
+        documentTitle: string;
+        unitIndex: number;
+        unitLabel: string;
+        heading: string;
+        snippet: string;
+      }>;
+      payload?: Record<string, unknown>;
+    }
+  | {
+      kind: "create_course_flashcards";
+      courseId: string;
+      courseTitle: string;
+      cards: Array<{
+        front: string;
+        back: string;
+        cardType?: "qa" | "cloze";
+        documentId: string;
+        documentTitle?: string;
+        unitIndex: number;
+        unitLabel?: string;
+      }>;
+    }
+  | {
+      kind: "update_course_study_plan_step";
+      courseId: string;
+      courseTitle: string;
+      stepId: string;
+      stepGoal?: string;
+      status: "todo" | "in_progress" | "done";
+      reason?: string;
     };
 
 export type ChatActionCardData =

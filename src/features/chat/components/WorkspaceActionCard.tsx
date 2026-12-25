@@ -15,6 +15,7 @@ interface WorkspaceActionCardProps {
   autoApproveSafeWrites?: boolean;
   onFlashcardsSaved?: () => void;
   onHighlightSaved?: () => void;
+  onCourseStudioSaved?: (itemId?: string) => void;
 }
 
 export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
@@ -26,6 +27,7 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
   autoApproveSafeWrites = false,
   onFlashcardsSaved,
   onHighlightSaved,
+  onCourseStudioSaved,
 }: WorkspaceActionCardProps) {
   const [status, setStatus] = useState<
     "pending" | "saving" | "saved" | "dismissed" | "error"
@@ -67,13 +69,24 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
         };
         throw new Error(errData.error || `HTTP ${res.status}`);
       }
-      if (data.kind === "update_flashcard" || data.kind === "delete_flashcard") {
+      const result = (await res.json().catch(() => ({}))) as { targetId?: string };
+      if (
+        data.kind === "update_flashcard" ||
+        data.kind === "delete_flashcard" ||
+        data.kind === "create_course_flashcards"
+      ) {
         onFlashcardsSaved?.();
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("pw-indexed"));
       } else if (
         data.kind === "update_highlight" ||
         data.kind === "delete_highlight"
       ) {
         onHighlightSaved?.();
+      } else if (data.kind === "create_course_studio_item") {
+        onCourseStudioSaved?.(result.targetId);
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("pw-studio"));
+      } else if (data.kind === "update_course_study_plan_step") {
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("pw-indexed"));
       }
       setStatus("saved");
     } catch (err) {
@@ -84,6 +97,7 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
     data.kind,
     locale,
     messageId,
+    onCourseStudioSaved,
     onFlashcardsSaved,
     onHighlightSaved,
     part.id,
@@ -368,6 +382,43 @@ export const WorkspaceActionCard = React.memo(function WorkspaceActionCard({
             style={{ backgroundColor: "var(--bg-secondary)" }}
           >
             {data.contentMarkdown.slice(0, 600)}
+          </div>
+        )}
+
+        {data.kind === "create_course_flashcards" && (
+          <div
+            className="max-h-40 overflow-y-auto pw-chat-scroll-subtle space-y-1.5 rounded-lg p-2"
+            style={{ backgroundColor: "var(--bg-secondary)" }}
+          >
+            {data.cards.slice(0, 6).map((c, idx) => (
+              <div key={idx} className="space-y-0.5">
+                <div className="font-medium" style={{ color: "var(--text-primary)" }}>
+                  {idx + 1}. {c.front}
+                </div>
+                <div className="text-[11px] opacity-85 line-clamp-2">{c.back}</div>
+              </div>
+            ))}
+            {data.cards.length > 6 && (
+              <div className="text-[10.5px] opacity-75">
+                +{data.cards.length - 6}{" "}
+                {locale === "vi" ? "thẻ khác" : "more cards"}
+              </div>
+            )}
+          </div>
+        )}
+
+        {data.kind === "update_course_study_plan_step" && (
+          <div className="space-y-0.5">
+            {data.stepGoal && (
+              <div className="font-medium" style={{ color: "var(--text-primary)" }}>
+                {data.stepGoal}
+              </div>
+            )}
+            <div>
+              {locale === "vi" ? "Trạng thái mới" : "New status"}:{" "}
+              <strong className="uppercase">{data.status}</strong>
+              {data.reason ? ` · ${data.reason}` : ""}
+            </div>
           </div>
         )}
       </div>

@@ -9,6 +9,7 @@ export {
   examSubmissionSchema,
   createCourseChatSessionSchema,
   updateCourseChatSessionSchema,
+  switchCourseBranchSchema,
   courseOverviewRequestSchema,
   courseSourceGuideRequestSchema,
   attachCourseSourceSchema,
@@ -82,8 +83,15 @@ export {
   createCourseChatSession,
   updateCourseChatSession,
   deleteCourseChatSession,
+  switchCourseActiveBranch,
   saveCourseChatMessage,
 } from "./chat-session-service";
+export { CourseCitationRegistry } from "./course-citation-registry";
+export { buildCourseAgentTools } from "./course-agent-tools";
+export {
+  buildCourseGenerationContext,
+  repairCrossDocCitationIndex,
+} from "./course-context-builder";
 export {
   computeDocsSignature,
   attachDocumentToCourse,

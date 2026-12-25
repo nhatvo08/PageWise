@@ -4,6 +4,7 @@ import {NotebookMobileTabs} from "./NotebookMobileTabs";
 import {useNotebookStage} from "./useNotebookStage";
 import {CourseDocumentStage} from "./CourseDocumentStage";
 import { useApp } from "@/components/providers/AppProvider";
+import type { WorkspaceUiAction } from "@/features/chat";
 import {
   convertStudioItemToSourceApi, createCourseStudioNoteApi, deleteCourseStudioItemApi,
   exportStudioItemToVaultNotesApi, generateStudioArtifactApi, getCourseDetailApi,
@@ -278,6 +279,52 @@ export function CourseNotebookWorkspace({
       onAskQuestion={triggerChatPrompt}
     />
   );
+  const handleCourseUiAction = useCallback(
+    (action: WorkspaceUiAction) => {
+      if (action.kind === "course_open_passage") {
+        setFocusView(null);
+        open(
+          {
+            documentId: action.documentId,
+            unitIndex: action.unitIndex,
+            query: action.query,
+          },
+          action.compareDocumentId
+            ? {
+                documentId: action.compareDocumentId,
+                unitIndex: action.compareUnitIndex ?? 1,
+                query: action.query,
+              }
+            : undefined
+        );
+      } else if (action.kind === "course_open_studio_view") {
+        const nextView: StudioViewMode =
+          action.view === "item" && action.itemId
+            ? { type: "item", itemId: action.itemId }
+            : action.view === "exam"
+              ? { type: "exam" }
+              : action.view === "mastery"
+                ? { type: "mastery" }
+                : { type: "home" };
+        setShowRight(true);
+        setStudioView(nextView);
+        if (action.focus && nextView.type !== "home") {
+          setFocusView(nextView);
+        }
+      }
+    },
+    [open]
+  );
+  const handleCourseStudioSaved = useCallback(
+    (itemId?: string) => {
+      void refreshStudio();
+      setShowRight(true);
+      if (itemId) {
+        setStudioView({ type: "item", itemId });
+      }
+    },
+    [refreshStudio]
+  );
   const chatNode = (
     <CourseChatPanel
       course={course}
@@ -287,6 +334,8 @@ export function CourseNotebookWorkspace({
       onOverviewUpdated={handleOverviewUpdated}
       onInspectCitation={handleInspectCitation}
       onPinToStudio={handlePinToStudio}
+      onCourseUiAction={handleCourseUiAction}
+      onCourseStudioSaved={handleCourseStudioSaved}
     />
   );
   const renderExamPanel = () => (

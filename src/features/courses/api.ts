@@ -189,6 +189,45 @@ export function deleteCourseChatSessionApi(
   );
 }
 
+export function switchCourseChatBranchApi(
+  courseId: string,
+  sessionId: string,
+  messageId: string
+) {
+  return apiFetch<{ session: CourseChatSessionDetail }>(
+    `/api/courses/${encodeURIComponent(courseId)}/sessions/${encodeURIComponent(sessionId)}/branch`,
+    {
+      method: "POST",
+      body: { messageId },
+    }
+  );
+}
+
+export function listCourseChatActiveRunsApi(courseId: string, sessionId: string) {
+  return apiFetch<{
+    runs: Array<{
+      runId: string;
+      sessionId: string;
+      assistantId: string;
+      userMessageId?: string;
+      model?: string;
+      providerName?: string;
+      status: string;
+    }>;
+  }>(
+    `/api/courses/${encodeURIComponent(courseId)}/sessions/${encodeURIComponent(sessionId)}/runs`
+  );
+}
+
+export function stopCourseChatRunsApi(courseId: string, sessionId: string) {
+  return apiFetch<{ ok: boolean; stoppedCount: number }>(
+    `/api/courses/${encodeURIComponent(courseId)}/sessions/${encodeURIComponent(sessionId)}/runs`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
 export function listCourseStudioItemsApi(courseId: string) {
   return apiFetch<{ items: CourseStudioItem[] }>(
     `/api/courses/${encodeURIComponent(courseId)}/studio`

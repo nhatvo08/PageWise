@@ -137,4 +137,10 @@ export const enCourses = {
   nbAudioTranscript: "Interactive transcript",
   nbAudioBrowserVoice: "Browser Voice",
   nbAudioStudioVoice: "AI Studio Voice",
+  nbControlsTitle: "Model, Tools & Notebook Style Settings",
+  nbControlsShort: "AI Controls",
+  nbAttachImage: "Attach image (Vision)",
+  nbToolsToggle: "Agent Tools",
+  nbCodeToggle: "Code",
+  nbReconnecting: "Reconnecting to active background run...",
 } as const satisfies Record<keyof typeof viCourses, string>;

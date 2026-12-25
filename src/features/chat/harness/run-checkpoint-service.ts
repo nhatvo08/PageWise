@@ -161,14 +161,22 @@ export function listPendingApprovalsForSession(
  */
 export function addSessionAlwaysAllowTool(
   sessionId: string,
-  toolName: string
+  toolName: string,
+  surface: ChatSurface = "reader"
 ): ToolPermissionPolicy {
   const db = getDb();
-  const sessionRow = db
-    .select({ settingsJson: schema.chatSessions.settingsJson })
-    .from(schema.chatSessions)
-    .where(eq(schema.chatSessions.id, sessionId))
-    .get();
+  const isCourse = surface === "course";
+  const sessionRow = isCourse
+    ? db
+        .select({ settingsJson: schema.courseChatSessions.settingsJson })
+        .from(schema.courseChatSessions)
+        .where(eq(schema.courseChatSessions.id, sessionId))
+        .get()
+    : db
+        .select({ settingsJson: schema.chatSessions.settingsJson })
+        .from(schema.chatSessions)
+        .where(eq(schema.chatSessions.id, sessionId))
+        .get();
 
   const current = safeJsonParse<ChatRuntimeOptions>(
     sessionRow?.settingsJson,
@@ -187,13 +195,23 @@ export function addSessionAlwaysAllowTool(
   };
 
   if (sessionRow) {
-    db.update(schema.chatSessions)
-      .set({
-        settingsJson: JSON.stringify(updated),
-        updatedAt: Date.now(),
-      })
-      .where(eq(schema.chatSessions.id, sessionId))
-      .run();
+    if (isCourse) {
+      db.update(schema.courseChatSessions)
+        .set({
+          settingsJson: JSON.stringify(updated),
+          updatedAt: Date.now(),
+        })
+        .where(eq(schema.courseChatSessions.id, sessionId))
+        .run();
+    } else {
+      db.update(schema.chatSessions)
+        .set({
+          settingsJson: JSON.stringify(updated),
+          updatedAt: Date.now(),
+        })
+        .where(eq(schema.chatSessions.id, sessionId))
+        .run();
+    }
   }
 
   return {
@@ -225,13 +243,30 @@ function applyDecision(args: ApprovalDecision): {
 
   if (args.approvalId && checkpoint.pendingApproval?.id !== args.approvalId) return null;
   const db = getDb();
-  const message = db.select({ partsJson: schema.chatMessages.partsJson })
-    .from(schema.chatMessages)
-    .where(and(
-      eq(schema.chatMessages.sessionId, checkpoint.sessionId),
-      eq(schema.chatMessages.id, checkpoint.assistantMessageId),
-      eq(schema.chatMessages.role, "assistant")
-    )).get();
+  const isCourse = checkpoint.surface === "course";
+  const message = isCourse
+    ? db
+        .select({ partsJson: schema.courseChatMessages.partsJson })
+        .from(schema.courseChatMessages)
+        .where(
+          and(
+            eq(schema.courseChatMessages.sessionId, checkpoint.sessionId),
+            eq(schema.courseChatMessages.id, checkpoint.assistantMessageId),
+            eq(schema.courseChatMessages.role, "assistant")
+          )
+        )
+        .get()
+    : db
+        .select({ partsJson: schema.chatMessages.partsJson })
+        .from(schema.chatMessages)
+        .where(
+          and(
+            eq(schema.chatMessages.sessionId, checkpoint.sessionId),
+            eq(schema.chatMessages.id, checkpoint.assistantMessageId),
+            eq(schema.chatMessages.role, "assistant")
+          )
+        )
+        .get();
   if (message) {
     const parts = safeJsonParse<ChatMessagePart[]>(message.partsJson, []);
     const prompt = parts.find((part) =>
@@ -240,9 +275,17 @@ function applyDecision(args: ApprovalDecision): {
     );
     if (prompt?.type !== "approval-prompt" || prompt.status !== "pending") return null;
     prompt.status = args.decision === "reject" ? "rejected" : "approved";
-    db.update(schema.chatMessages)
-      .set({ partsJson: JSON.stringify(parts) })
-      .where(eq(schema.chatMessages.id, checkpoint.assistantMessageId)).run();
+    if (isCourse) {
+      db.update(schema.courseChatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(schema.courseChatMessages.id, checkpoint.assistantMessageId))
+        .run();
+    } else {
+      db.update(schema.chatMessages)
+        .set({ partsJson: JSON.stringify(parts) })
+        .where(eq(schema.chatMessages.id, checkpoint.assistantMessageId))
+        .run();
+    }
   } else if (args.approvalId) {
     // A card submitted by the UI must still belong to a saved assistant message.
     return null;
@@ -252,7 +295,8 @@ function applyDecision(args: ApprovalDecision): {
   if (args.decision === "approve_always" && checkpoint.pendingApproval?.toolName) {
     policy = addSessionAlwaysAllowTool(
       checkpoint.sessionId,
-      checkpoint.pendingApproval.toolName
+      checkpoint.pendingApproval.toolName,
+      checkpoint.surface
     );
   }
 

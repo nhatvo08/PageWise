@@ -15,6 +15,8 @@ export const viDashboard = {
   dailySection: "Mục",
   dailyMinute: "phút",
   dailyNoAi: "Không cần AI",
+  dailyStepsCount: "bước",
+  dailyNextUp: "Bước tiếp theo",
   dashGreetingMorning: "Chào buổi sáng",
   dashGreetingAfternoon: "Chào buổi chiều",
   dashGreetingEvening: "Chào buổi tối",
