@@ -17,23 +17,42 @@ export async function writeSpreadsheet(sheets: Sheet[]) {
   book.calcProperties.fullCalcOnLoad = true;
   for (const sheet of sheets) {
     const ws = book.addWorksheet(sheet.name);
-    if (sheet.freeze) ws.views = [{ state: "frozen", ySplit: 1, xSplit: 0 }];
+    const ySplit = sheet.freezeRow ?? (sheet.freeze ? 1 : 0);
+    const xSplit = sheet.freezeCol ?? 0;
+    if (ySplit > 0 || xSplit > 0) ws.views = [{ state: "frozen", ySplit, xSplit }];
     sheet.rows.forEach((row,r) => {
       row.forEach((v,c) => {
         const cell = ws.getCell(r+1,c+1);
         cell.value = typeof v === "string" && v.startsWith("=") && v.length > 1
           ? { formula: v.slice(1).replace(/\bAVG\(/gi,"AVERAGE(") } : v;
       });
+      if (sheet.rowHeights?.[r]) ws.getRow(r + 1).height = sheet.rowHeights[r] * 0.75;
     });
+    for (const m of sheet.merges ?? []) {
+      try { ws.mergeCells(m); } catch { /* ignore overlapping merge */ }
+    }
+    for (const [key, v] of Object.entries(sheet.validations ?? {})) {
+      if (v.type === "list" && v.values.length) {
+        ws.getCell(key).dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: [`"${v.values.map(item => item.replace(/"/g, '""')).join(",")}"`],
+        };
+      }
+    }
     ws.columns?.forEach((col,i) => { col.width = (sheet.widths?.[i] ?? 112) / 7; });
     for (const [key,s] of Object.entries(sheet.styles ?? {})) {
       const ref = parseCellRef(key);
       if (!ref || ref.row >= 10000 || ref.col >= 100) continue;
       const cell = ws.getCell(key);
       cell.font = { name:s.font, bold: s.bold, italic: s.italic, underline:s.underline, size:s.size, ...(s.color && { color: { argb: rgb(s.color) } }) };
-      if (s.border) {
-        const edge = {style:"thin" as const,color:{argb:"FF64748B"}};
-        cell.border={top:edge,bottom:edge,left:edge,right:edge};
+      if (s.border || s.borderStyle) {
+        const thin = { style: "thin" as const, color: { argb: "FF64748B" } };
+        const thick = { style: "medium" as const, color: { argb: "FF334155" } };
+        if (s.borderStyle === "bottom") cell.border = { bottom: thin };
+        else if (s.borderStyle === "thick-bottom") cell.border = { bottom: thick };
+        else if (s.borderStyle === "top-bottom") cell.border = { top: thin, bottom: thin };
+        else cell.border = { top: thin, bottom: thin, left: thin, right: thin };
       }
       if (s.rule) {
         const operator = ({gt:"greaterThan",lt:"lessThan",eq:"equal"} as const)[s.rule.op];
@@ -113,7 +132,17 @@ export async function readSpreadsheet(buffer: Buffer): Promise<Sheet[]> {
         styles[group.ref]={...styles[group.ref],rule:{op,threshold,fill}};
       }
     }
-    return { name: ws.name, rows, widths, styles, freeze: ws.views?.some(v => v.state === "frozen" && !!v.ySplit) };
+    const frozenView = ws.views?.find(v => v.state === "frozen") as { ySplit?: number; xSplit?: number } | undefined;
+    const merges = Array.isArray((ws as unknown as { model?: { merges?: string[] } }).model?.merges)
+      ? (ws as unknown as { model?: { merges?: string[] } }).model!.merges!.filter(m => /^[A-Z]{1,3}[1-9]\d{0,4}:[A-Z]{1,3}[1-9]\d{0,4}$/.test(m))
+      : undefined;
+    return {
+      name: ws.name, rows, widths, styles,
+      freeze: Boolean(frozenView?.ySplit),
+      ...(frozenView?.ySplit && { freezeRow: frozenView.ySplit }),
+      ...(frozenView?.xSplit && { freezeCol: frozenView.xSplit }),
+      ...(merges?.length && { merges }),
+    };
   });
   return readSheetGraphics(buffer,sheets);
 }

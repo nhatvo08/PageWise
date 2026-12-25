@@ -1,7 +1,7 @@
 import { boxSchema, type Box } from "./office-graphic";
 import { sceneSchema, type Scene } from "./scene";
 import { z } from "zod";
-import { sheetOptions, type CellStyle } from "./sheet-tools";
+import { sheetOptions, type CellStyle, type CellValidation } from "./sheet-tools";
 import { parseCsvRows } from "./parser";
 
 export type SpreadsheetCellValue = string | number | boolean | null;
@@ -11,7 +11,12 @@ export interface SpreadsheetSheetData {
   rows: SpreadsheetCellValue[][];
   styles?: Record<string, CellStyle>;
   widths?: Record<string, number>;
+  rowHeights?: Record<string, number>;
   freeze?: boolean;
+  freezeRow?: number;
+  freezeCol?: number;
+  merges?: string[];
+  validations?: Record<string, CellValidation>;
   graphics?: Box[];
 }
 
@@ -19,10 +24,23 @@ export interface SpreadsheetWorkbookData {
   sheets: SpreadsheetSheetData[];
 }
 
-export type SlideThemeId = "corporate" | "academic" | "light" | "dark";
-export type SlideLayoutId = "title" | "content" | "two_column";
+export type SlideThemeId = "corporate" | "academic" | "light" | "dark" | "modern_teal" | "executive_gold";
+export type SlideLayoutId =
+  | "title"
+  | "section_header"
+  | "content"
+  | "two_column"
+  | "comparison"
+  | "big_stat"
+  | "picture_caption"
+  | "blank";
 
-export type Transition = "fade" | "push" | "wipe";
+export type Transition = "fade" | "push" | "wipe" | "zoom";
+export type SlideAnimationEffect = "appear" | "fade" | "fly_in" | "zoom";
+export interface SlideAnimationStep {
+  layerIndex: number;
+  effect: SlideAnimationEffect;
+}
 export interface SlideItemData {
   transition?: Transition;
   hidden?: boolean;
@@ -32,6 +50,7 @@ export interface SlideItemData {
   body?: string;
   notes?: string;
   layout?: SlideLayoutId;
+  animations?: SlideAnimationStep[];
   scene?: Scene;
 }
 
@@ -121,15 +140,26 @@ export function parseSlideDeckFromCode(code: string): SlideDeckData {
       const theme: SlideThemeId =
         parsed.theme === "academic" ||
         parsed.theme === "light" ||
-        parsed.theme === "dark"
+        parsed.theme === "dark" ||
+        parsed.theme === "modern_teal" ||
+        parsed.theme === "executive_gold"
           ? parsed.theme
           : "corporate";
+      const validLayouts: SlideLayoutId[] = [
+        "title", "section_header", "content", "two_column",
+        "comparison", "big_stat", "picture_caption", "blank",
+      ];
       return {
         theme,
         slides: parsed.slides.map((s, i) => ({
-          transition: s?.transition==="fade" || s?.transition==="push" || s?.transition==="wipe" ? s.transition : undefined,
-          hidden: s?.hidden===true || undefined,
+          transition: s?.transition === "fade" || s?.transition === "push" || s?.transition === "wipe" || s?.transition === "zoom" ? s.transition : undefined,
+          hidden: s?.hidden === true || undefined,
           scene: sceneSchema.safeParse(s?.scene).data,
+          animations: Array.isArray(s?.animations)
+            ? s.animations
+                .filter(a => typeof a?.layerIndex === "number" && ["appear", "fade", "fly_in", "zoom"].includes(String(a?.effect)))
+                .map(a => ({ layerIndex: Math.max(0, Math.trunc(a.layerIndex)), effect: a.effect as SlideAnimationEffect }))
+            : undefined,
           title: String(s?.title ?? `Slide ${i + 1}`),
           subtitle: s?.subtitle ? String(s.subtitle) : undefined,
           bullets: Array.isArray(s?.bullets)
@@ -137,10 +167,9 @@ export function parseSlideDeckFromCode(code: string): SlideDeckData {
             : undefined,
           body: s?.body ? String(s.body) : undefined,
           notes: s?.notes ? String(s.notes) : undefined,
-          layout:
-            s?.layout === "title" || s?.layout === "two_column"
-              ? s.layout
-              : "content",
+          layout: validLayouts.includes(s?.layout as SlideLayoutId)
+            ? (s?.layout as SlideLayoutId)
+            : "content",
         })),
       };
     }

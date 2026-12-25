@@ -252,6 +252,57 @@
   pointer-events: auto;
   cursor: pointer;
 }
+.sheetChromeOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.sheetZoneMask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--pw-paper-bg);
+  color: var(--pw-paper-muted);
+  font: 9.5pt/1.3 Inter, Arial, sans-serif;
+  white-space: pre-wrap;
+  box-sizing: border-box;
+  display: flex;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.sheetHeaderMask {
+  align-items: flex-end;
+  padding-bottom: 8px;
+}
+.sheetFooterMask {
+  align-items: flex-start;
+  padding-top: 8px;
+}
+.sheetZoneInner {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.sheetHeaderMask .sheetZoneInner {
+  border-bottom: 1px solid var(--pw-paper-border);
+  padding-bottom: 4px;
+}
+.sheetFooterMask .sheetZoneInner {
+  border-top: 1px solid var(--pw-paper-border);
+  padding-top: 4px;
+}
+.sheetGapMask {
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  background: var(--bg-secondary);
+  pointer-events: none;
+  box-shadow:
+    inset 0 6px 8px -6px rgba(0, 0, 0, 0.22),
+    inset 0 -3px 5px -4px rgba(0, 0, 0, 0.14);
+}
 .sheet header.sheetZone {
   align-items: end;
   padding-bottom: 6px;
@@ -439,6 +490,8 @@
 .paper [data-word-image-frame] img {
   width: 100%;
   height: auto;
+  max-height: var(--pw-body-max-h, none);
+  object-fit: contain;
   display: block;
   border-radius: 4px;
 }

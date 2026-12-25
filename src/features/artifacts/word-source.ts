@@ -50,6 +50,15 @@ export const MARGIN_PRESETS: Record<"normal" | "narrow" | "moderate" | "wide", P
 
 export type PageNumberFormat = "page" | "page-of-total";
 
+export interface WordComment {
+  id: string;
+  author: string;
+  quote?: string;
+  text: string;
+  resolved?: boolean;
+  createdAt: number;
+}
+
 export type PageSetup = {
   paper: PaperSize;
   landscape: boolean;
@@ -69,6 +78,7 @@ export type PageSetup = {
   differentFirstPage?: boolean;
   columns?: 1 | 2 | 3;
   watermark?: string;
+  comments?: WordComment[];
 };
 
 export function clampMargin(value: unknown, fallback: number): number {

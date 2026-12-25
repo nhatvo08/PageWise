@@ -1,5 +1,8 @@
 export { buildStudioFormatHint } from "./prompts";
 export { studioLanguages, validateStudioSource, studioSourceError } from "./authoring";
+export { inspectOfficeArtifact, type OfficeInspectionResult } from "./office-inspect";
+export { auditOfficeArtifact, type OfficeQaReport, type OfficeQaIssue } from "./office-qa";
+export { applyOfficeOps, officeOpSchema, type OfficeOp } from "./ai-office-ops";
 export { createMessageArtifactReader } from "./message-artifacts";
 export { buildVersionedStudioArtifacts, detectStudioArtifactsInMarkdown, studioFence } from "./parser";
 export {

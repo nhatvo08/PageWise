@@ -402,7 +402,12 @@ export async function buildExportedArtifactBinary(
   if (req.format === "pptx") {
     const deck = parseSlideDeckFromCode(req.content);
     if (deck.slides.length > 60) throw new ApiError(422, "PPTX export supports up to 60 slides.");
-    const buffer = await renderSlides(await buildPptxBufferFromSlides(deck.slides, deck.theme), deck);
+    const baseTheme = deck.theme === "modern_teal" ? "corporate" : deck.theme === "executive_gold" ? "dark" : deck.theme;
+    const baseSlides = deck.slides.map(s => ({
+      ...s,
+      layout: (s.layout === "title" || s.layout === "two_column" ? s.layout : "content") as "title" | "content" | "two_column",
+    }));
+    const buffer = await renderSlides(await buildPptxBufferFromSlides(baseSlides, baseTheme), deck);
     return {
       buffer,
       mediaType:

@@ -123,6 +123,46 @@ describe("Word comprehensive display & Markdown conversion", () => {
     expect(pageAtPosition(plan, 22)).toBe(2);
   });
 
+  it("splits tall code blocks and tables cleanly across page boundaries without overflowing into page gaps", () => {
+    const metrics = wordPageMetrics(794, 210, 297, { top: 20, bottom: 20, left: 25, right: 25 }, 20);
+    const bodyHeight = metrics.pageHeight - metrics.marginTop - metrics.marginBottom;
+    const lineHeight = 20;
+    const totalLines = Math.ceil((bodyHeight * 1.4) / lineHeight);
+    const children = Array.from({ length: totalLines }, (_, idx) => ({
+      pos: 10 + idx * 10,
+      offsetTop: 12 + idx * lineHeight,
+      height: lineHeight,
+      kind: "inline" as const,
+    }));
+
+    const plan = computeWordPagination(
+      [
+        {
+          pos: 0,
+          nodeSize: totalLines * 10 + 20,
+          isPageBreak: false,
+          height: 24 + totalLines * lineHeight,
+          marginTop: 0,
+          marginBottom: 12,
+          children,
+        },
+        {
+          pos: totalLines * 10 + 20,
+          nodeSize: 15,
+          isPageBreak: false,
+          height: 24,
+          marginTop: 12,
+          marginBottom: 8,
+        },
+      ],
+      metrics,
+    );
+
+    expect(plan.pageCount).toBe(2);
+    expect(plan.spacers.some(s => s.kind === "inline" && s.height >= metrics.marginTop + metrics.marginBottom + metrics.gap)).toBe(true);
+    expect(pageAtPosition(plan, totalLines * 10 + 25)).toBe(2);
+  });
+
   it("round-trips 4-side margins, 3-zone header/footer, page-of-total, columns, differentFirstPage, footnotes, and paragraph spacing via DOCX", async () => {
     const page = {
       ...pageSetup(""),

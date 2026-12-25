@@ -16,6 +16,7 @@ import { WordPagination, refreshWordPagination } from "./WordPagination";
 import { WordCallout, WordFootnote, WordMathBlock, WordMathInline, WordToc, collectFootnotes } from "./WordRichNodes";
 import { WordCodeHighlight, WordImage, WordTaskItem, WordTaskList } from "./WordMediaNodes";
 import { WordOutlineSidebar, type WordHeadingItem } from "./WordOutlineSidebar";
+import { WordCommentsSidebar } from "./WordCommentsSidebar";
 import { WordRuler } from "./WordRuler";
 import { WordBubbleMenu } from "./WordBubbleMenu";
 import { WordPageSheets } from "./WordPageSheets";
@@ -69,6 +70,7 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
   const [zoomMode, setZoomMode] = useState<WordZoomMode>("custom");
   const [customZoom, setCustomZoom] = useState(100);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [showComments, setShowComments] = useState(false);
   const [editingZone, setEditingZone] = useState<"header" | "footer" | null>(null);
 
   const metrics = useMemo(
@@ -306,6 +308,10 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
         onZoomModeChange={setZoomMode}
         linkOpen={linkOpen}
         onToggleLink={setLinkOpen}
+        showComments={showComments}
+        onToggleComments={() => setShowComments(v => !v)}
+        commentCount={(page.comments ?? []).filter(c => !c.resolved).length}
+        onToggleFind={() => setSearch(v => !v)}
       />
 
       {search && (
@@ -435,6 +441,7 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
                       paddingBottom: metrics.marginBottom + "px",
                       paddingLeft: metrics.marginLeft + "px",
                       paddingRight: metrics.marginRight + "px",
+                      ["--pw-body-max-h" as string]: Math.max(120, metrics.pageHeight - metrics.marginTop - metrics.marginBottom - 24) + "px",
                     }
                   : { padding: "24px 32px" }
               }
@@ -459,6 +466,28 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
             </div>
           </div>
         </div>
+
+        {showComments && (
+          <WordCommentsSidebar
+            comments={page.comments ?? []}
+            locale={locale}
+            selectedQuote={editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, " ").slice(0, 120)}
+            onAdd={(text, quote) => {
+              const next = [
+                ...(page.comments ?? []),
+                { id: "c" + Date.now().toString(36), author: locale === "vi" ? "Người dùng" : "User", text, quote, createdAt: Date.now() },
+              ];
+              updatePage({ comments: next });
+            }}
+            onToggleResolve={id =>
+              updatePage({
+                comments: (page.comments ?? []).map(c => (c.id === id ? { ...c, resolved: !c.resolved } : c)),
+              })
+            }
+            onDelete={id => updatePage({ comments: (page.comments ?? []).filter(c => c.id !== id) })}
+            onClose={() => setShowComments(false)}
+          />
+        )}
       </div>
 
       <ToolRow>

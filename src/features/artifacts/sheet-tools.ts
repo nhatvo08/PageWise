@@ -3,10 +3,12 @@ import { colIndexToLetter, letterToColIndex, parseCellRef } from "./formula";
 import type { SpreadsheetSheetData as Sheet, SpreadsheetCellValue } from "./structured-types";
 
 const color = z.string().regex(/^#[\da-f]{6}$/i);
-const styleSchema = z.object({
+export const styleSchema = z.object({
   font:z.enum(["Arial","Calibri","Georgia","Verdana","Times New Roman","Courier New"]).optional(),
   vertical:z.enum(["top","middle","bottom"]).optional(), digits:z.number().int().min(0).max(6).optional(),
   underline: z.boolean().optional(), border: z.boolean().optional(),
+  borderStyle: z.enum(["all", "outer", "bottom", "top-bottom", "thick-bottom"]).optional(),
+  dataBar: color.optional(),
   size: z.number().min(6).max(72).optional(),
   rule: z.object({op:z.enum(["gt","lt","eq"]), threshold:z.number().finite(), fill:color}).optional(),
   bold: z.boolean().optional(), italic: z.boolean().optional(), wrap: z.boolean().optional(),
@@ -15,10 +17,20 @@ const styleSchema = z.object({
   format: z.enum(["general","number","percent","currency","vnd","date"]).optional(),
 });
 export type CellStyle = z.infer<typeof styleSchema>;
+export const cellValidationSchema = z.object({
+  type: z.literal("list"),
+  values: z.array(z.string().min(1).max(120)).min(1).max(100),
+});
+export type CellValidation = z.infer<typeof cellValidationSchema>;
 export const sheetOptions = z.object({
   styles: z.record(z.string().regex(/^[A-Z]{1,3}[1-9]\d{0,4}$/), styleSchema).optional().catch(undefined),
   widths: z.record(z.string().regex(/^\d{1,3}$/),z.number().min(48).max(600)).optional().catch(undefined),
+  rowHeights: z.record(z.string().regex(/^\d{1,5}$/), z.number().min(20).max(300)).optional().catch(undefined),
   freeze: z.boolean().optional().catch(undefined),
+  freezeRow: z.number().int().min(0).max(20).optional().catch(undefined),
+  freezeCol: z.number().int().min(0).max(10).optional().catch(undefined),
+  merges: z.array(z.string().regex(/^[A-Z]{1,3}[1-9]\d{0,4}:[A-Z]{1,3}[1-9]\d{0,4}$/)).max(200).optional().catch(undefined),
+  validations: z.record(z.string().regex(/^[A-Z]{1,3}[1-9]\d{0,4}$/), cellValidationSchema).optional().catch(undefined),
 });
 
 export function formatCell(value: string, format: CellStyle["format"], locale: string,digits?:number) {

@@ -13,19 +13,28 @@ const workbook = z.object({
     rows: z.array(z.array(cell).max(100)).min(1).max(10_000),
     styles: sheetOptions.shape.styles.removeCatch(),
     widths: sheetOptions.shape.widths.removeCatch(),
+    rowHeights: sheetOptions.shape.rowHeights.removeCatch(),
     freeze: z.boolean().optional(),
+    freezeRow: sheetOptions.shape.freezeRow.removeCatch(),
+    freezeCol: sheetOptions.shape.freezeCol.removeCatch(),
+    merges: sheetOptions.shape.merges.removeCatch(),
+    validations: sheetOptions.shape.validations.removeCatch(),
     graphics: z.array(boxSchema).max(40).optional(),
   }).strict()).min(1).max(20),
 }).refine(({ sheets }) => sheets.every((s, i) => validSheetName(s.name, sheets, i)),
   "Use valid, unique Excel sheet names.");
 
 const deck = z.object({
-  theme: z.enum(["corporate", "academic", "light", "dark"]).optional(),
+  theme: z.enum(["corporate", "academic", "light", "dark", "modern_teal", "executive_gold"]).optional(),
   slides: z.array(z.object({
     title: z.string().min(1), subtitle: z.string().optional(), body: z.string().optional(),
     bullets: z.array(z.string()).optional(), notes: z.string().optional(),
-    layout: z.enum(["title", "content", "two_column"]).optional(),
-    transition: z.enum(["fade", "push", "wipe"]).optional(), hidden: z.boolean().optional(),
+    layout: z.enum(["title", "section_header", "content", "two_column", "comparison", "big_stat", "picture_caption", "blank"]).optional(),
+    transition: z.enum(["fade", "push", "wipe", "zoom"]).optional(), hidden: z.boolean().optional(),
+    animations: z.array(z.object({
+      layerIndex: z.number().int().min(0),
+      effect: z.enum(["appear", "fade", "fly_in", "zoom"]),
+    })).max(40).optional(),
     scene: sceneSchema.optional(),
   }).strict()).min(1).max(60),
 });

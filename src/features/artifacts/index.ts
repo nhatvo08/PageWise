@@ -15,6 +15,9 @@ export { addCalendarEvent, updateCalendarEvent, calendarLabel } from "./calendar
 export { pasteSheetCells, sheetRange } from "./sheet-range";
 export { initialHistory, changeDraft, stepDraft } from "./draft-history";
 export { buildArtifactSeed, type ArtifactSeed, type TemplateKind } from "./templates";
+export { inspectOfficeArtifact, type OfficeInspectionResult } from "./office-inspect";
+export { auditOfficeArtifact, type OfficeQaReport, type OfficeQaIssue } from "./office-qa";
+export { applyOfficeOps, officeOpSchema, type OfficeOp } from "./ai-office-ops";
 export { resolveArtifactKind, artifactExtension, parseArtifactData, boardSchema, chartSchema, flashcardsSchema } from "./formats";
 export {
   ARTIFACT_KINDS,

@@ -10,6 +10,15 @@ export interface WordPageMetrics {
   gap: number;
 }
 
+export type WordSpacerKind = "block" | "inline" | "table-row";
+
+export interface WordChildMeasure {
+  pos: number;
+  offsetTop: number;
+  height: number;
+  kind?: WordSpacerKind;
+}
+
 export interface WordBlockMeasure {
   pos: number;
   nodeSize: number;
@@ -18,11 +27,18 @@ export interface WordBlockMeasure {
   marginTop: number;
   marginBottom: number;
   keepWithNext?: boolean;
+  children?: WordChildMeasure[];
+}
+
+export interface WordPaginationSpacer {
+  pos: number;
+  height: number;
+  kind?: WordSpacerKind;
 }
 
 export interface WordPaginationPlan {
   pageCount: number;
-  spacers: { pos: number; height: number }[];
+  spacers: WordPaginationSpacer[];
   breaks: { pos: number; nodeSize: number; height: number }[];
   blockPages: { from: number; to: number; page: number }[];
 }
@@ -68,7 +84,7 @@ export function computeWordPagination(
   const marginBottom = metrics.marginBottom ?? metrics.margin;
   const stride = pageHeight + gap;
   const bodyHeight = Math.max(40, pageHeight - marginTop - marginBottom);
-  const spacers: { pos: number; height: number }[] = [];
+  const spacers: WordPaginationSpacer[] = [];
   const breaks: { pos: number; nodeSize: number; height: number }[] = [];
   const blockPages: { from: number; to: number; page: number }[] = [];
 
@@ -98,7 +114,7 @@ export function computeWordPagination(
 
     const atPageTop = y <= pageBodyStart + 0.5;
     const gapBefore = atPageTop ? block.marginTop : Math.max(prevMarginBottom, block.marginTop);
-    const blockTop = y + gapBefore;
+    let blockTop = y + gapBefore;
     const blockBottom = blockTop + block.height;
 
     // Prevent orphaned headings: if keepWithNext is set and the next block won't fit on this page,
@@ -115,27 +131,59 @@ export function computeWordPagination(
       }
     }
 
-    if ((blockBottom > pageBodyEnd + 1 || forceNextPage) && !atPageTop) {
+    const children = block.children;
+    const canSplitInside = Boolean(children && children.length > 1 && blockBottom > pageBodyEnd + 1);
+    // If a splittable block's first child won't even fit on the current page (or the whole block fits on a fresh page),
+    // push the entire block to the next page first for cleaner layout.
+    const firstChildFitsHere =
+      canSplitInside && blockTop + children![0].offsetTop + children![0].height <= pageBodyEnd + 1;
+    const shouldPushWholeBlock =
+      !atPageTop &&
+      (forceNextPage || (blockBottom > pageBodyEnd + 1 && (block.height <= bodyHeight || !firstChildFitsHere)));
+
+    if (shouldPushWholeBlock) {
       const nextPage = pageIndex + 1;
       const nextBodyStart = nextPage * stride;
       const spacerHeight = Math.max(0, Math.round(nextBodyStart - (y + prevMarginBottom) - block.marginTop));
-      spacers.push({ pos: block.pos, height: spacerHeight });
+      spacers.push({ pos: block.pos, height: spacerHeight, kind: "block" });
       pageIndex = nextPage;
-      blockPages.push({ from: block.pos, to: block.pos + block.nodeSize, page: pageIndex + 1 });
-      const placedBottom = nextBodyStart + block.height;
-      while (placedBottom > pageIndex * stride + bodyHeight + 1) {
-        pageIndex++;
-      }
-      y = placedBottom;
-      prevMarginBottom = block.marginBottom;
-    } else {
-      blockPages.push({ from: block.pos, to: block.pos + block.nodeSize, page: pageIndex + 1 });
-      while (blockBottom > pageIndex * stride + bodyHeight + 1) {
-        pageIndex++;
-      }
-      y = blockBottom;
-      prevMarginBottom = block.marginBottom;
+      blockTop = nextBodyStart;
     }
+
+    const startPage = pageIndex + 1;
+    let extraOffset = 0;
+
+    if (children && children.length > 1 && blockTop + block.height > pageIndex * stride + bodyHeight + 1) {
+      for (let cIdx = 0; cIdx < children.length; cIdx++) {
+        const child = children[cIdx];
+        const childTop = blockTop + child.offsetTop + extraOffset;
+        const childBottom = childTop + child.height;
+        const currentPageStart = pageIndex * stride;
+        const currentPageEnd = currentPageStart + bodyHeight;
+
+        if (childBottom > currentPageEnd && childTop > currentPageStart + 0.5) {
+          pageIndex++;
+          const nextBodyStart = pageIndex * stride;
+          const spacerHeight = Math.max(0, Math.round(nextBodyStart - childTop));
+          if (spacerHeight > 0) {
+            spacers.push({ pos: child.pos, height: spacerHeight, kind: child.kind ?? "block" });
+            extraOffset += spacerHeight;
+          }
+        }
+        const settledBottom = blockTop + child.offsetTop + extraOffset + child.height;
+        while (settledBottom > pageIndex * stride + bodyHeight + 1) {
+          pageIndex++;
+        }
+      }
+    }
+
+    blockPages.push({ from: block.pos, to: block.pos + block.nodeSize, page: startPage });
+    const placedBottom = blockTop + block.height + extraOffset;
+    while (placedBottom > pageIndex * stride + bodyHeight + 1) {
+      pageIndex++;
+    }
+    y = Math.max(placedBottom, pageIndex * stride);
+    prevMarginBottom = block.marginBottom;
   }
 
   return { pageCount: Math.max(1, pageIndex + 1), spacers, breaks, blockPages };

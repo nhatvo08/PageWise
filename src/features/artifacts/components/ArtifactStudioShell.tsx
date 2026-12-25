@@ -21,6 +21,7 @@ import {
 } from "./ArtifactPreviewBody";
 import { ArtifactLivePreview } from "./ArtifactLivePreview";
 import { ArtifactRefineBar } from "./ArtifactRefineBar";
+import { OfficeQaBanner } from "./OfficeQaBanner";
 import { ArtifactToolbar } from "./ArtifactToolbar";
 
 export type ArtifactStudioMode = "split" | "drawer" | "pinned" | "inline";
@@ -383,6 +384,23 @@ export const ArtifactStudioShell = React.memo(function ArtifactStudioShell({
           />
         )}
       </div>
+
+      <OfficeQaBanner
+        artifact={active}
+        draftCode={draftCode}
+        previousVersion={siblingVersions.find(v => v.version === active.version - 1)}
+        locale={locale}
+        onOpenDiff={() => setTab("diff")}
+        onRevertPrevious={() => {
+          const prev = siblingVersions.find(v => v.version === active.version - 1);
+          if (prev) setDraftCode(prev.code);
+        }}
+        onAskAiFixQa={
+          onRefineArtifact
+            ? prompt => onRefineArtifact(active, prompt, draftCode)
+            : undefined
+        }
+      />
 
       {consoleOpen && (
         <ArtifactConsoleDrawer

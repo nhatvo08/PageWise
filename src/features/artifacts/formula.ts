@@ -1,4 +1,6 @@
 import type { SpreadsheetCellValue, SpreadsheetSheetData } from "./structured-types";
+import { evaluateExtendedFunction, EXCEL_FUNCTIONS, type ExcelFunctionMeta } from "./formula-functions";
+export { EXCEL_FUNCTIONS, type ExcelFunctionMeta };
 
 export function colIndexToLetter(index: number): string {
   let n = index + 1;
@@ -68,6 +70,8 @@ function binary(op: string, a: Value, b: Value): Value {
 }
 
 function calculate(fn: string, args: Expr[]): Value {
+  const extended = evaluateExtendedFunction(fn, args);
+  if (extended !== undefined) return extended;
   const arg = (i: number) => args[i] ? scalar(args[i]()) : fail();
   const range = (i: number) => {
     const v = args[i]?.();

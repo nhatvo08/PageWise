@@ -39,23 +39,34 @@ function getQuickChips(
   if (kind === "xlsx" || kind === "csv") {
     return isVi
       ? [
-          { label: "Thêm công thức", prompt: "Thêm dòng tổng kết với công thức =SUM và =AVERAGE" },
-          { label: "Chuẩn hóa", prompt: "Chuẩn hóa dữ liệu và thêm cột phân tích hữu ích" },
+          { label: "Thêm công thức", prompt: "Thêm dòng tổng kết và phân tích bằng công thức Excel chuẩn (=SUM, =AVERAGE, =SUMIFS, =IFERROR) và định dạng tiền tệ/phần trăm" },
+          { label: "Biểu đồ & Định dạng", prompt: "Định dạng bảng chuyên nghiệp (tiêu đề đậm, viền, freeze header, data bar) và thêm biểu đồ trực quan gắn với vùng dữ liệu" },
         ]
       : [
-          { label: "Add formulas", prompt: "Add summary rows using =SUM and =AVERAGE formulas" },
-          { label: "Clean data", prompt: "Clean up data formatting and add an analysis column" },
+          { label: "Add formulas", prompt: "Add summary and analysis rows using Excel formulas (=SUM, =AVERAGE, =SUMIFS, =IFERROR) and apply number formatting" },
+          { label: "Format & Chart", prompt: "Style the table professionally (bold headers, borders, freeze pane, data bars) and add a live-range chart" },
         ];
   }
   if (kind === "pptx") {
     return isVi
       ? [
-          { label: "Cô đọng hơn", prompt: "Làm nội dung mỗi slide súc tích, dễ thuyết trình hơn" },
-          { label: "Thêm speaker notes", prompt: "Bổ sung ghi chú diễn giả chi tiết cho từng slide" },
+          { label: "Thiết kế lại đẹp hơn", prompt: "Tối ưu bố cục slide, tránh tràn/chồng lấp chữ, dùng các layout đa dạng (title, big_stat, comparison, two_column) và thêm transitions" },
+          { label: "Thêm speaker notes", prompt: "Bổ sung ghi chú diễn giả chi tiết cho từng slide để trình chiếu ở Presenter View" },
         ]
       : [
-          { label: "More concise", prompt: "Make each slide punchier and easier to present" },
-          { label: "Add notes", prompt: "Add detailed speaker notes to every slide" },
+          { label: "Redesign slides", prompt: "Improve slide visual hierarchy with varied layouts (title, big_stat, comparison, two_column), fix any overflow/contrast issues, and add transitions" },
+          { label: "Add notes", prompt: "Add detailed speaker notes to every slide for Presenter View" },
+        ];
+  }
+  if (kind === "docx") {
+    return isVi
+      ? [
+          { label: "Chuẩn hóa báo cáo", prompt: "Chuẩn hóa cấu trúc Heading 1-3 rõ ràng, thêm Mục lục [TOC], bảng tổng hợp và Header/Footer chuyên nghiệp" },
+          { label: "Mở rộng chi tiết", prompt: "Mở rộng các mục quan trọng với số liệu, bảng so sánh và khung ghi chú nổi bật" },
+        ]
+      : [
+          { label: "Format report", prompt: "Standardize Heading 1-3 hierarchy, insert a Table of Contents [TOC], summary table, and professional Header/Footer" },
+          { label: "Expand detail", prompt: "Expand key sections with structured tables, concrete examples, and callout boxes" },
         ];
   }
   return isVi
@@ -80,9 +91,14 @@ export function buildArtifactRefinePrompt(opts: {
   const language = visual?.language ?? (["docx", "pptx", "xlsx", "whiteboard", "flashcards", "latex"].includes(artifact.kind)
     ? artifact.kind : artifact.kind === "markdown" ? "markdown" : artifact.codeLang);
   const source = visual?.source ?? latestCode;
-  const rule = locale === "vi"
-    ? "Ưu tiên write_artifact với edits. Giữ dữ liệu, đơn vị, nguồn và lớp bị khóa trừ khi có yêu cầu thay đổi."
-    : "Prefer write_artifact with edits. Preserve data, units, sources and locked layers unless explicitly asked to change them.";
+  const isOffice = artifact.kind === "docx" || artifact.kind === "xlsx" || artifact.kind === "pptx";
+  const rule = isOffice
+    ? (locale === "vi"
+      ? "Ưu tiên write_artifact với officeOps (thao tác có cấu trúc theo ô/vùng/slide/layer/mục heading) và kiểm tra qaReport trước khi trả lời. Giữ nguyên dữ liệu và lớp bị khóa ngoài yêu cầu."
+      : "Prefer write_artifact with officeOps (structured cell/range/slide/layer/heading ops) and fix any qaReport issues before answering. Preserve unrelated data and locked layers.")
+    : (locale === "vi"
+      ? "Ưu tiên write_artifact với edits. Giữ dữ liệu, đơn vị, nguồn và lớp bị khóa trừ khi có yêu cầu thay đổi."
+      : "Prefer write_artifact with edits. Preserve data, units, sources and locked layers unless explicitly asked to change them.");
   if (source.length > 14_000) {
     return (locale === "vi"
       ? "Hãy đọc bản đầy đủ bằng read_artifact rồi sửa bằng write_artifact với edits. Nếu thiếu bản gốc, hãy báo cho tôi. "
