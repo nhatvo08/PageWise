@@ -1,5 +1,6 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
+import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 import { kinds, type ExtensionAction, type TestReport } from "./actions";
 import { executeTool, type EngineContext } from "./engines/workflow-engine";
 import { getPreferences, identity, listItems, resolveExtensions, saveItem, securityTier } from "./service";
@@ -14,7 +15,7 @@ import { render } from "./engines/template";
 import type { PluginSurface } from "./legacy";
 
 type Context = Scope & { surface: PluginSurface };
-const draftInput = z.object({ draft: z.record(z.string(), z.unknown()), sampleArgs: z.record(z.string(),z.unknown()).optional() });
+const draftInput = z.object({ draft: openAiSafeRecord(z.unknown()), sampleArgs: openAiSafeRecord(z.unknown()).optional() });
 export async function testDraft(raw: unknown, sampleArgs: unknown, ctx: EngineContext = {}): Promise<TestReport> {
   const start = Date.now();
   const logs: string[] = [];

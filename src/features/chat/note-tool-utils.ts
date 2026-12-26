@@ -4,6 +4,7 @@ import {
   decodeNoteHtmlEntities,
   sanitizeNoteProperties,
 } from "@/features/notes/server";
+import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 import type { NoteAction } from "./note-actions";
 
 export const MAX_NOTE_CHARS = 200_000;
@@ -21,7 +22,7 @@ export const listInput = z
 export const propertiesInput = z
   .union([
     z.array(z.unknown()).max(200),
-    z.record(z.string(), z.unknown()),
+    openAiSafeRecord(z.unknown()),
     z.string().max(40_000),
     z.null(),
   ])

@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { openAiSafeJsonValue } from "@/lib/ai/json-schema-compat";
 import { field, type InputSchema } from "../schemas";
 
 function validator(f: z.infer<typeof field>, depth: number): z.ZodType {
   if (depth > 10) throw new Error("Schema too deep");
   let schema: z.ZodType;
   switch (f.type) {
-    case "array": schema = z.array(f.items ? validator(field.parse(f.items), depth + 1) : z.json()); break;
+    case "array": schema = z.array(f.items ? validator(field.parse(f.items), depth + 1) : openAiSafeJsonValue); break;
     case "boolean": schema = z.boolean(); break;
     case "null": schema = z.null(); break;
     case "object": schema = objectSchema(f, depth + 1); break;

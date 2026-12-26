@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { sanitizeExternalJsonSchema } from "@/lib/ai/json-schema-compat";
 import { safeJsonParse } from "@/lib/utils";
 import { resolveSafeExternalUrl } from "@/lib/security/url-guard";
 import {
@@ -347,7 +348,9 @@ export async function buildExternalMcpTools(): Promise<ToolSet> {
           );
           assembled[safeToolKey] = tool({
             description: `[MCP: ${row.name}] ${t.description || t.name}`.slice(0, 500),
-            inputSchema: jsonSchema<Record<string, unknown>>(t.inputSchema),
+            inputSchema: jsonSchema<Record<string, unknown>>(
+              sanitizeExternalJsonSchema(t.inputSchema)
+            ),
             execute: async (inputArgs) => {
               try {
                 const rawResult = await runMcpMethod(

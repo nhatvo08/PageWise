@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 import { boxSchema } from "./office-graphic";
 import { layerSchema } from "./scene";
 import { styleSchema } from "./sheet-tools";
@@ -10,7 +11,11 @@ export const sheetOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("set_cells"),
     sheet: sheetRefSchema,
-    cells: z.record(z.string().regex(/^[A-Za-z]{1,3}[1-9]\d{0,4}$/), cellValueSchema),
+    cells: openAiSafeRecord(
+      cellValueSchema,
+      /^[A-Za-z]{1,3}[1-9]\d{0,4}$/,
+      "Invalid cell reference (expected A1 notation, e.g. A1, B12)"
+    ),
   }),
   z.object({
     op: z.literal("set_range"),

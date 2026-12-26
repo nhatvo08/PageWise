@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BloomLevel } from "@/contracts";
+import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 
 export interface QuizQuestion {
   sourceVerified?: boolean;
@@ -41,7 +42,7 @@ export const quizResponseSchema = z.object({
         type: z.enum(["mcq", "open"]),
         question: z.string().min(4),
         options: z.array(z.string()).optional(),
-        optionExplanations: z.record(z.string(), z.string()).optional(),
+        optionExplanations: openAiSafeRecord(z.string()).optional(),
         correctAnswer: z.string().min(1),
         explanation: z.string().optional().default(""),
         hint: z.string().optional().default(""),
