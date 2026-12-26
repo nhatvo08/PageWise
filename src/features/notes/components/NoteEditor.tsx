@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/providers/AppProvider";
 import type { UnitOption } from "@/lib/learning/units";
@@ -176,6 +176,12 @@ export function NoteEditor({
     setCopied, onAskTutor, currentUnit, setShowMoreMenu, lastSaved, onCreateFlashcardFromNote,
     noteId, effectiveDocId, router, aiError, aiFlashcardMsg, aiResult, undoReplaceBackup,
   });
+  const visitedNoteIds = useMemo(() => (noteId ? [noteId] : []), [noteId]);
+  const handleOpenDocument = useCallback(
+    (docId: string) => router.push(`/reader/${docId}`),
+    [router]
+  );
+
   const editorBody = (
     <div
       className={`flex flex-col min-h-0 overflow-hidden ${
@@ -287,9 +293,9 @@ export function NoteEditor({
           noteTitle={title}
           autocompleteSources={autocompleteSources}
           resolveNote={resolveVaultNote}
-          visitedNoteIds={noteId ? [noteId] : []}
+          visitedNoteIds={visitedNoteIds}
           onOpenWikiLink={handleOpenWikiLinkFromReader}
-          onOpenDocument={(docId) => router.push(`/reader/${docId}`)}
+          onOpenDocument={handleOpenDocument}
           onNavigateUnit={onNavigate}
           onAskTutor={onAskTutor}
           onCreateFlashcardFromText={onCreateFlashcardFromText}

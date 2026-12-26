@@ -23,7 +23,10 @@ export const highlights = sqliteTable(
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("idx_highlights_doc").on(table.documentId)]
+  (table) => [
+    index("idx_highlights_doc").on(table.documentId),
+    index("idx_highlights_created").on(table.createdAt),
+  ]
 );
 
 export const bookmarks = sqliteTable(
@@ -91,6 +94,8 @@ export const notes = sqliteTable(
     index("idx_notes_doc_unit").on(table.documentId, table.unitIndex),
     index("idx_notes_folder").on(table.folderId),
     index("idx_notes_daily_date").on(table.dailyDate),
+    index("idx_notes_pinned_updated").on(table.isPinned, table.updatedAt),
+    index("idx_notes_updated").on(table.updatedAt),
   ]
 );
 

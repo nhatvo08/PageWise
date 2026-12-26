@@ -1,5 +1,6 @@
 import {
   findFuzzyTextOffsets,
+  normalizeTextWithIndexMap,
   parseHighlightLocator,
 } from "./highlight-locator";
 import type { HighlightItem } from "./types";
@@ -220,39 +221,71 @@ export function applyUnitDomDecorations(
   if (highlights.length > 0) {
     // Apply oldest-first so newer highlights sit deterministically if non-overlapping
     const ordered = [...highlights].sort((a, b) => a.createdAt - b.createdAt);
-    for (const hl of ordered) {
-      const parsed = parseHighlightLocator(hl.locatorJson);
-      const needle = (parsed?.quote?.exact || hl.selectedText || "").trim();
-      if (needle.length < 2 || needle.length > 1200) continue;
+    const initial = collectTextSegments(container, "hl");
+    if (initial.fullText) {
+      const precomputed = normalizeTextWithIndexMap(initial.fullText);
+      const resolved: Array<{ hl: HighlightItem; start: number; end: number }> = [];
+      let hasOverlap = false;
+      for (const hl of ordered) {
+        const parsed = parseHighlightLocator(hl.locatorJson);
+        const needle = (parsed?.quote?.exact || hl.selectedText || "").trim();
+        if (needle.length < 2 || needle.length > 1200) continue;
+        const offsets = findFuzzyTextOffsets(initial.fullText, needle, 12, precomputed);
+        const chosen = pickBestOffsetWithContext(
+          initial.fullText,
+          offsets,
+          parsed?.quote?.prefix,
+          parsed?.quote?.suffix
+        );
+        if (!chosen) continue;
+        if (!hasOverlap && resolved.some((r) => r.start < chosen.end && chosen.start < r.end)) {
+          hasOverlap = true;
+        }
+        resolved.push({ hl, start: chosen.start, end: chosen.end });
+      }
 
-      const { fullText, segments } = collectTextSegments(container, "hl");
-      if (!fullText) break;
+      const makeHighlightMark = (hl: HighlightItem) => {
+        const hasNote = hl.note.trim().length > 0;
+        const isActive = options.activeHighlightId === hl.id;
+        const titleText = hasNote
+          ? `${hl.selectedText.slice(0, 80)} — ${hl.note.slice(0, 120)}`
+          : hl.selectedText.slice(0, 120);
+        return () => {
+          const mark = doc.createElement("mark");
+          mark.className = `pw-hl-${hl.color}`;
+          mark.setAttribute("data-pw-managed", "hl");
+          mark.setAttribute("data-hl-id", hl.id);
+          if (hasNote) mark.setAttribute("data-has-note", "true");
+          if (isActive) mark.setAttribute("data-hl-active", "true");
+          mark.title = titleText;
+          return mark;
+        };
+      };
 
-      const offsets = findFuzzyTextOffsets(fullText, needle, 12);
-      const chosen = pickBestOffsetWithContext(
-        fullText,
-        offsets,
-        parsed?.quote?.prefix,
-        parsed?.quote?.suffix
-      );
-      if (!chosen) continue;
-
-      const hasNote = hl.note.trim().length > 0;
-      const isActive = options.activeHighlightId === hl.id;
-      const titleText = hasNote
-        ? `${hl.selectedText.slice(0, 80)} — ${hl.note.slice(0, 120)}`
-        : hl.selectedText.slice(0, 120);
-
-      wrapSegmentsRange(doc, segments, chosen.start, chosen.end, () => {
-        const mark = doc.createElement("mark");
-        mark.className = `pw-hl-${hl.color}`;
-        mark.setAttribute("data-pw-managed", "hl");
-        mark.setAttribute("data-hl-id", hl.id);
-        if (hasNote) mark.setAttribute("data-has-note", "true");
-        if (isActive) mark.setAttribute("data-hl-active", "true");
-        mark.title = titleText;
-        return mark;
-      });
+      if (!hasOverlap) {
+        // Wrap in reverse document order on a single TreeWalker pass (O(N) instead of O(H*N))
+        resolved.sort((a, b) => b.start - a.start);
+        for (const item of resolved) {
+          wrapSegmentsRange(doc, initial.segments, item.start, item.end, makeHighlightMark(item.hl));
+        }
+      } else {
+        for (const hl of ordered) {
+          const parsed = parseHighlightLocator(hl.locatorJson);
+          const needle = (parsed?.quote?.exact || hl.selectedText || "").trim();
+          if (needle.length < 2 || needle.length > 1200) continue;
+          const { fullText, segments } = collectTextSegments(container, "hl");
+          if (!fullText) break;
+          const offsets = findFuzzyTextOffsets(fullText, needle, 12);
+          const chosen = pickBestOffsetWithContext(
+            fullText,
+            offsets,
+            parsed?.quote?.prefix,
+            parsed?.quote?.suffix
+          );
+          if (!chosen) continue;
+          wrapSegmentsRange(doc, segments, chosen.start, chosen.end, makeHighlightMark(hl));
+        }
+      }
     }
   }
 

@@ -41,9 +41,9 @@ interface CourseMessageItemProps {
   pinned: boolean;
   copied: boolean;
   onInspectCitation: (citation: CrossDocCitation) => void;
-  onPinMessage: () => void;
-  onSaveFlashcard: () => void;
-  onCopy: () => void;
+  onPinMessage: (msg: CourseChatMessage, msgIdx: number) => void;
+  onSaveFlashcard: (msg: CourseChatMessage, msgIdx: number) => void;
+  onCopy: (msg: CourseChatMessage) => void;
   onSelectFollowup: (q: string) => void;
   onRegenerate?: () => void;
   onEditMessage?: (messageId: string, newContent: string) => void;
@@ -53,6 +53,7 @@ interface CourseMessageItemProps {
 
 export const CourseMessageItem = React.memo(function CourseMessageItem({
   msg,
+  msgIdx,
   isLast,
   streaming,
   autoApproveSafeWrites,
@@ -345,7 +346,7 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={onSaveFlashcard}
+                  onClick={() => onSaveFlashcard(msg, msgIdx)}
                   className="rounded-lg border px-2 py-1 font-medium cursor-pointer hover:opacity-85"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
@@ -358,7 +359,7 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
                 <button
                   type="button"
                   disabled={pinned}
-                  onClick={onPinMessage}
+                  onClick={() => onPinMessage(msg, msgIdx)}
                   className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-medium cursor-pointer hover:opacity-85 disabled:opacity-60"
                   style={{
                     backgroundColor: pinned ? "var(--accent-soft)" : "var(--bg-elevated)",
@@ -371,7 +372,7 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
                 </button>
                 <button
                   type="button"
-                  onClick={onCopy}
+                  onClick={() => onCopy(msg)}
                   className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-medium cursor-pointer hover:opacity-85"
                   style={{
                     backgroundColor: "var(--bg-elevated)",

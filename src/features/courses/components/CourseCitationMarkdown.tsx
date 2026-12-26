@@ -36,7 +36,14 @@ function injectCitationTokens(markdown: string, validIndices: Set<number>): stri
     .join("");
 }
 
-export function CourseCitationMarkdown({ content, citations = [], onInspectCitation, className }: CourseCitationMarkdownProps) {
+const EMPTY_CITATIONS: CrossDocCitation[] = [];
+
+export const CourseCitationMarkdown = React.memo(function CourseCitationMarkdown({
+  content,
+  citations = EMPTY_CITATIONS,
+  onInspectCitation,
+  className,
+}: CourseCitationMarkdownProps) {
   const { t } = useApp();
   const [preview, show] = React.useState<{ hit: CrossDocCitation; left: number; top: number } | null>(null);
   const citationByIndex = useMemo(() => {
@@ -105,4 +112,4 @@ export function CourseCitationMarkdown({ content, citations = [], onInspectCitat
       <RichMarkdown content={transformed} enableRichBlocks enableUnitLinks={citationByIndex.size > 0} onNavigateUnit={navigate} bare />
     </div>
   );
-}
+});

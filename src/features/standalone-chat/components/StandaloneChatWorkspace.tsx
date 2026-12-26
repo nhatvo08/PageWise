@@ -2,6 +2,7 @@
 
 import { translations, extensionTranslations } from "@/lib/i18n/translations";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
@@ -9,19 +10,33 @@ import { useChatScroll, useWorkspaceFiles, type CanvasArtifact, type UploadableW
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
-import { getChatAccentCssVars, ProviderDrawer } from "@/features/settings";
+import { getChatAccentCssVars } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useVoiceIO } from "../hooks/useVoiceIO";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
-import { ArtifactSplitPane } from "./ArtifactSplitPane";
-import { AssistantModal } from "./AssistantModal";
-import { ProjectModal } from "./ProjectModal";
 import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { createSidebar } from "./createSidebar";
 import { renderComposer } from "./renderComposer";
 import { ChatStage } from "./ChatStage";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
+
+const ArtifactSplitPane = dynamic(
+  () => import("./ArtifactSplitPane").then((m) => m.ArtifactSplitPane),
+  { ssr: false }
+);
+const ProviderDrawer = dynamic(
+  () => import("@/features/settings").then((m) => m.ProviderDrawer),
+  { ssr: false }
+);
+const ProjectModal = dynamic(
+  () => import("./ProjectModal").then((m) => m.ProjectModal),
+  { ssr: false }
+);
+const AssistantModal = dynamic(
+  () => import("./AssistantModal").then((m) => m.AssistantModal),
+  { ssr: false }
+);
 
 interface StandaloneChatWorkspaceProps {
   architect?: string;
@@ -290,45 +305,51 @@ export function StandaloneChatWorkspace({
       }} />
 
       {/* Synced Provider Drawer (exact same component as /settings) */}
-      <ProviderDrawer
-        open={providerDrawer.open}
-        form={providerDrawer.form}
-        saving={providerDrawer.saving}
-        testingKey={providerDrawer.testingKey}
-        testResult={providerDrawer.testResult}
-        discoveringModels={providerDrawer.discoveringModels}
-        discoveredModels={providerDrawer.discoveredModels}
-        discoverError={providerDrawer.discoverError}
-        onChange={providerDrawer.setForm}
-        onApplyPreset={providerDrawer.applyPreset}
-        onDiscoverModels={() => void providerDrawer.handleDiscover()}
-        onTestChat={() => void providerDrawer.handleTest(false)}
-        onTestEmbedding={() => void providerDrawer.handleTest(true)}
-        onClose={providerDrawer.close}
-        onSubmit={providerDrawer.handleSubmit}
-      />
+      {providerDrawer.open && (
+        <ProviderDrawer
+          open={providerDrawer.open}
+          form={providerDrawer.form}
+          saving={providerDrawer.saving}
+          testingKey={providerDrawer.testingKey}
+          testResult={providerDrawer.testResult}
+          discoveringModels={providerDrawer.discoveringModels}
+          discoveredModels={providerDrawer.discoveredModels}
+          discoverError={providerDrawer.discoverError}
+          onChange={providerDrawer.setForm}
+          onApplyPreset={providerDrawer.applyPreset}
+          onDiscoverModels={() => void providerDrawer.handleDiscover()}
+          onTestChat={() => void providerDrawer.handleTest(false)}
+          onTestEmbedding={() => void providerDrawer.handleTest(true)}
+          onClose={providerDrawer.close}
+          onSubmit={providerDrawer.handleSubmit}
+        />
+      )}
 
       {/* Project Modal */}
-      <ProjectModal
-        open={projectModalOpen}
-        editing={editingProject}
-        providers={chat.providers}
-        locale={locale}
-        onClose={() => setProjectModalOpen(false)}
-        onSave={chat.handleSaveProject}
-        onDelete={chat.handleDeleteProject}
-      />
+      {projectModalOpen && (
+        <ProjectModal
+          open={projectModalOpen}
+          editing={editingProject}
+          providers={chat.providers}
+          locale={locale}
+          onClose={() => setProjectModalOpen(false)}
+          onSave={chat.handleSaveProject}
+          onDelete={chat.handleDeleteProject}
+        />
+      )}
 
       {/* Custom Assistant Modal */}
-      <AssistantModal
-        open={assistantModalOpen}
-        editing={editingAssistant}
-        providers={chat.providers}
-        locale={locale}
-        onClose={() => setAssistantModalOpen(false)}
-        onSave={chat.handleSaveAssistant}
-        onDelete={chat.handleDeleteAssistant}
-      />
+      {assistantModalOpen && (
+        <AssistantModal
+          open={assistantModalOpen}
+          editing={editingAssistant}
+          providers={chat.providers}
+          locale={locale}
+          onClose={() => setAssistantModalOpen(false)}
+          onSave={chat.handleSaveAssistant}
+          onDelete={chat.handleDeleteAssistant}
+        />
+      )}
     </div>
   );
 }

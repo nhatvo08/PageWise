@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -70,20 +70,23 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
     };
   }, [createOpen]);
 
-  const handleToggleCollapse = () => {
+  const handleToggleCollapse = useCallback(() => {
     setResizing(true);
-    setCollapsed(!collapsed);
-    try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "0" : "1");
-    } catch {
-      // The preference still survives client-side navigation in memory.
-    }
-  };
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // The preference still survives client-side navigation in memory.
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     window.addEventListener("pw:toggle-sidebar", handleToggleCollapse);
     return () => window.removeEventListener("pw:toggle-sidebar", handleToggleCollapse);
-  });
+  }, [handleToggleCollapse]);
 
   const navItems = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS];
   const renderNavLink = (item: typeof SETTINGS_NAV_ITEM) => {

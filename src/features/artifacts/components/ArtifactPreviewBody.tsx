@@ -1,22 +1,46 @@
 "use client";
 
 import React, { useMemo } from "react";
+import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import { buildSandboxedArtifactDoc } from "../sandbox";
 import type { VersionedStudioArtifact } from "../schemas";
-import { ArtifactDataTreeView } from "./ArtifactDataTreeView";
-import { ArtifactDocumentEditor } from "./ArtifactDocumentEditor";
 import { ArtifactSlideEditor } from "./ArtifactSlideEditor";
-import {
-  ArtifactIcsViewer,
-  ArtifactImageViewer,
-  ArtifactPdfViewer,
-  ArtifactZipViewer,
-} from "./ArtifactSpecialViewers";
+import { ArtifactImageViewer } from "./ArtifactSpecialViewers";
 import { ArtifactSpreadsheetEditor } from "./ArtifactSpreadsheetEditor";
-import { ArtifactVisualCanvas } from "./ArtifactVisualCanvas";
 import { getArtifactViewer } from "./ArtifactViewers";
+
+const PreviewLoading = () => (
+  <div className="flex h-full items-center justify-center">
+    <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent)" }} />
+  </div>
+);
+
+const ArtifactDataTreeView = dynamic(
+  () => import("./ArtifactDataTreeView").then((m) => m.ArtifactDataTreeView),
+  { ssr: false, loading: PreviewLoading }
+);
+const ArtifactDocumentEditor = dynamic(
+  () => import("./ArtifactDocumentEditor").then((m) => m.ArtifactDocumentEditor),
+  { ssr: false, loading: PreviewLoading }
+);
+const ArtifactVisualCanvas = dynamic(
+  () => import("./ArtifactVisualCanvas").then((m) => m.ArtifactVisualCanvas),
+  { ssr: false, loading: PreviewLoading }
+);
+const ArtifactIcsViewer = dynamic(
+  () => import("./ArtifactSpecialViewers").then((m) => m.ArtifactIcsViewer),
+  { ssr: false, loading: PreviewLoading }
+);
+const ArtifactPdfViewer = dynamic(
+  () => import("./ArtifactSpecialViewers").then((m) => m.ArtifactPdfViewer),
+  { ssr: false, loading: PreviewLoading }
+);
+const ArtifactZipViewer = dynamic(
+  () => import("./ArtifactSpecialViewers").then((m) => m.ArtifactZipViewer),
+  { ssr: false, loading: PreviewLoading }
+);
 
 export type ArtifactViewportPreset = "desktop" | "tablet" | "mobile";
 

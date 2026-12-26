@@ -76,7 +76,27 @@ export async function streamChatReply(
 
   const db = getDb();
   const doc = db
-    .select()
+    .select({
+      id: schema.documents.id,
+      title: schema.documents.title,
+      author: schema.documents.author,
+      fileType: schema.documents.fileType,
+      fileName: schema.documents.fileName,
+      filePath: schema.documents.filePath,
+      fileSize: schema.documents.fileSize,
+      sourceUrl: schema.documents.sourceUrl,
+      totalUnits: schema.documents.totalUnits,
+      currentUnit: schema.documents.currentUnit,
+      readingProgress: schema.documents.readingProgress,
+      tocJson: schema.documents.tocJson,
+      mediaMetaJson: schema.documents.mediaMetaJson,
+      tagsJson: schema.documents.tagsJson,
+      folder: schema.documents.folder,
+      ocrStatus: schema.documents.ocrStatus,
+      scannedPagesJson: schema.documents.scannedPagesJson,
+      createdAt: schema.documents.createdAt,
+      lastOpenedAt: schema.documents.lastOpenedAt,
+    })
     .from(schema.documents)
     .where(eq(schema.documents.id, parsed.documentId))
     .get();

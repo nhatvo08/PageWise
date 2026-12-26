@@ -15,14 +15,13 @@ interface UsePdfLoadingArgs {
   setNumPages: React.Dispatch<React.SetStateAction<number>>;
   setPdfDoc: React.Dispatch<React.SetStateAction<PdfDocumentLike | null>>;
   containerRef: React.RefObject<HTMLDivElement | null>;
-  setScrollTop: React.Dispatch<React.SetStateAction<number>>;
-  setViewportHeight: React.Dispatch<React.SetStateAction<number>>;
+  onScrollMetrics: (scrollTop: number, viewportHeight?: number) => void;
   pdfDoc: PdfDocumentLike | null;
 }
 
 export function usePdfLoading({
   setLoading, setError, documentId, scaleRef, basePageHeightRef, defaultPageHeightRef,
-  setDefaultPageHeight, setNumPages, setPdfDoc, containerRef, setScrollTop, setViewportHeight,
+  setDefaultPageHeight, setNumPages, setPdfDoc, containerRef, onScrollMetrics,
   pdfDoc,
 }: UsePdfLoadingArgs) {
   useEffect(() => {
@@ -99,15 +98,14 @@ export function usePdfLoading({
     let rafId = 0;
 
     const syncMetrics = () => {
-      setScrollTop(el.scrollTop);
-      setViewportHeight(el.clientHeight || 760);
+      onScrollMetrics(el.scrollTop, el.clientHeight || 760);
     };
 
     const onScroll = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
-        setScrollTop(el.scrollTop);
+        onScrollMetrics(el.scrollTop);
       });
     };
 
@@ -124,5 +122,5 @@ export function usePdfLoading({
       ro?.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [containerRef, pdfDoc, setScrollTop, setViewportHeight]);
+  }, [containerRef, pdfDoc, onScrollMetrics]);
 }

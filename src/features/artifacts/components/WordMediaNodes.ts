@@ -3,7 +3,7 @@
 import { Extension, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import hljs from "highlight.js";
+import { getCachedHighlightJs, loadHighlightJs } from "@/lib/highlight-loader";
 
 export type ImageAlign = "left" | "center" | "right";
 
@@ -259,7 +259,22 @@ export const WordTaskItem = Node.create({
 
 const codeHighlightKey = new PluginKey<DecorationSet>("wordCodeHighlight");
 
+function docHasCodeBlock(doc: Parameters<typeof DecorationSet.create>[0]): boolean {
+  let found = false;
+  doc.descendants((node) => {
+    if (found) return false;
+    if (node.type.name === "codeBlock") {
+      found = true;
+      return false;
+    }
+    return undefined;
+  });
+  return found;
+}
+
 function highlightCodeBlocks(doc: Parameters<typeof DecorationSet.create>[0]): DecorationSet {
+  const hljs = getCachedHighlightJs();
+  if (!hljs) return DecorationSet.empty;
   const decos: Decoration[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "codeBlock") return;
@@ -270,7 +285,7 @@ function highlightCodeBlocks(doc: Parameters<typeof DecorationSet.create>[0]): D
     try {
       html =
         lang && hljs.getLanguage(lang)
-          ? hljs.highlight(text, { language: lang }).value
+          ? hljs.highlight(text, { language: lang, ignoreIllegals: true }).value
           : hljs.highlightAuto(text).value;
     } catch {
       return;
@@ -305,7 +320,34 @@ export const WordCodeHighlight = Extension.create({
         key: codeHighlightKey,
         state: {
           init: (_, state) => highlightCodeBlocks(state.doc),
-          apply: (tr, prev, _, nextState) => (tr.docChanged ? highlightCodeBlocks(nextState.doc) : prev),
+          apply: (tr, prev, oldState, nextState) => {
+            if (tr.getMeta(codeHighlightKey)) return highlightCodeBlocks(nextState.doc);
+            if (!tr.docChanged) return prev;
+            if (!docHasCodeBlock(nextState.doc)) {
+              return docHasCodeBlock(oldState.doc) ? DecorationSet.empty : prev;
+            }
+            return highlightCodeBlocks(nextState.doc);
+          },
+        },
+        view(editorView) {
+          let cancelled = false;
+          const ensureLoaded = () => {
+            if (getCachedHighlightJs() || !docHasCodeBlock(editorView.state.doc)) return;
+            void loadHighlightJs().then(() => {
+              if (!cancelled && !editorView.isDestroyed) {
+                editorView.dispatch(editorView.state.tr.setMeta(codeHighlightKey, true));
+              }
+            });
+          };
+          ensureLoaded();
+          return {
+            update() {
+              ensureLoaded();
+            },
+            destroy() {
+              cancelled = true;
+            },
+          };
         },
         props: {
           decorations(state) {

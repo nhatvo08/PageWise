@@ -166,6 +166,13 @@ export const DocumentViewer = React.memo(function DocumentViewer({
     [onNavigate]
   );
 
+  const handleNavigateUnit = useCallback(
+    (unitIndex: number) => {
+      onNavigate(unitIndex);
+    },
+    [onNavigate]
+  );
+
   const exactSearchQuery =
     findOpen && searchState.mode === "exact" ? searchState.query : "";
   const activeSearchTarget =
@@ -272,7 +279,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
             <MarkdownViewer
               {...markdownProps}
               isPlainText={doc.fileType === "txt"}
-              onNavigateUnit={(unitIndex) => onNavigate(unitIndex)}
+              onNavigateUnit={handleNavigateUnit}
               onCreateFlashcard={onCreateFlashcardFromText}
             />
           ) : doc.fileType === "pptx" ? (
@@ -309,7 +316,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
               onUnitChange={onUnitChange}
               onQuickNoteForUnit={onQuickNoteForUnit}
               onInspectHighlight={onInspectHighlight}
-              onNavigateUnit={(unitIndex) => onNavigate(unitIndex)}
+              onNavigateUnit={handleNavigateUnit}
               onAskTutor={onAskTutor}
               onCreateFlashcard={onCreateFlashcardFromText}
             />

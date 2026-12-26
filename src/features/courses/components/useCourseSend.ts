@@ -95,6 +95,10 @@ export function useCourseSend({
 }: UseCourseSendArgs) {
   const courseRef = useRef(course);
   courseRef.current = course;
+  const inputRef = useRef(input);
+  inputRef.current = input;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const onCourseUiActionRef = useRef(onCourseUiAction);
   onCourseUiActionRef.current = onCourseUiAction;
   const refreshSessionsRef = useRef(refreshSessions);
@@ -123,7 +127,16 @@ export function useCourseSend({
         headerCitations.map((c) => ({ ...c }))
       );
 
+      let frame: number | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let publishedAt = -Infinity;
+      let pending = false;
+
       const syncUi = () => {
+        frame = undefined;
+        if (!pending) return;
+        pending = false;
+        publishedAt = performance.now();
         const currentCitations =
           acc.citations.length > 0
             ? toCrossDocCitations(acc.citations, courseRef.current)
@@ -146,16 +159,39 @@ export function useCourseSend({
         scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
       };
 
-      await consumeChatEventStream(
-        res,
-        (ev) => {
-          applyStreamEvent(acc, ev, {
-            onUiAction: (action) => onCourseUiActionRef.current?.(action),
-          });
-          syncUi();
-        },
-        controller.signal
-      );
+      const requestFrame = () => {
+        timer = undefined;
+        if (!controller.signal.aborted) frame = requestAnimationFrame(syncUi);
+      };
+
+      const scheduleSync = () => {
+        pending = true;
+        if (frame !== undefined || timer !== undefined || typeof requestAnimationFrame !== "function") {
+          return;
+        }
+        const len = acc.content.length + acc.reasoning.length;
+        const interval = len > 8000 ? 125 : len > 1500 ? 75 : 32;
+        const wait = interval - (performance.now() - publishedAt);
+        if (wait <= 0) requestFrame();
+        else timer = setTimeout(requestFrame, wait);
+      };
+
+      try {
+        await consumeChatEventStream(
+          res,
+          (ev) => {
+            applyStreamEvent(acc, ev, {
+              onUiAction: (action) => onCourseUiActionRef.current?.(action),
+            });
+            scheduleSync();
+          },
+          controller.signal
+        );
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        if (pending && !controller.signal.aborted) syncUi();
+      }
 
       if (acc.error) {
         setErrorMsg(acc.error);
@@ -215,7 +251,7 @@ export function useCourseSend({
     ) => {
       const scope = opts?.ids ?? selectedDocIds;
       const isRegen = Boolean(opts?.regenerate);
-      const text = isRegen ? "regenerate" : (promptText ?? input).trim();
+      const text = isRegen ? "regenerate" : (promptText ?? inputRef.current).trim();
       if (!text || streaming || sendingRef.current || !hasDocuments) return;
       if (scope.length === 0) {
         setErrorMsg(
@@ -259,7 +295,8 @@ export function useCourseSend({
         }
 
         const assistantId = `a_${Date.now() + 1}`;
-        const historyPayload = messages.slice(-14).map((m) => ({
+        const curMessages = messagesRef.current;
+        const historyPayload = curMessages.slice(-14).map((m) => ({
           role: m.role,
           content: m.content.slice(0, 8000),
         }));
@@ -276,8 +313,8 @@ export function useCourseSend({
             ];
           });
         } else if (opts?.editMessageId) {
-          const editIdx = messages.findIndex((m) => m.id === opts.editMessageId);
-          const base = editIdx >= 0 ? messages.slice(0, editIdx) : messages;
+          const editIdx = curMessages.findIndex((m) => m.id === opts.editMessageId);
+          const base = editIdx >= 0 ? curMessages.slice(0, editIdx) : curMessages;
           const userMsg: CourseChatMessage = {
             id: `u_${Date.now()}`,
             role: "user",
@@ -376,9 +413,7 @@ export function useCourseSend({
       consumeResponseIntoMessage,
       course.id,
       hasDocuments,
-      input,
       locale,
-      messages,
       mode,
       runtimeOptions,
       selectedDocIds,

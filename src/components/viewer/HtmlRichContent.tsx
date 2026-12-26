@@ -186,7 +186,7 @@ export const HtmlRichContent = React.memo(function HtmlRichContent({
   if (segments.length === 1 && segments[0].kind === "html") {
     return (
       <div
-        dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(segments[0].html) }}
+        dangerouslySetInnerHTML={{ __html: segments[0].html }}
       />
     );
   }
@@ -198,7 +198,7 @@ export const HtmlRichContent = React.memo(function HtmlRichContent({
           return (
             <div
               key={`h-${idx}`}
-              dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(seg.html) }}
+              dangerouslySetInnerHTML={{ __html: seg.html }}
             />
           );
         }

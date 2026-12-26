@@ -20,7 +20,7 @@ import { prepareChatHistory } from "./prepareChatHistory";
 
 interface RetrieveChatContextArgs {
   existingRows: ReturnType<typeof prepareChatHistory>["existingRows"];
-  doc: typeof schema.documents.$inferSelect;
+  doc: Omit<typeof schema.documents.$inferSelect, "renderedJson">;
   parsed: ChatRequestInput;
   providerCfg: ResolvedProviderConfig;
   db: ReturnType<typeof getDb>;

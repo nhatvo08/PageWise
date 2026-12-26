@@ -3,6 +3,7 @@
 import { translations } from "@/lib/i18n/translations";
 import { useChatScroll } from "../hooks/useChatScroll";
 import React, { useEffect, useRef, useCallback, useState } from "react";
+import dynamic from "next/dynamic";
 import { useApp } from "@/components/providers/AppProvider";
 import type { BookmarkItem, HighlightItem, NoteItem } from "@/contracts";
 import type { TocItem } from "@/lib/adapters/types";
@@ -18,10 +19,14 @@ import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
 import type { CanvasArtifact } from "./ArtifactPreviewCard";
-import { ArtifactDrawer } from "./ArtifactDrawer";
 import { StudyMaterials } from "./StudyMaterials";
 import { ReaderConversation } from "./ReaderConversation";
 import { ReaderComposer } from "./ReaderComposer";
+
+const ArtifactDrawer = dynamic(
+  () => import("./ArtifactDrawer").then((m) => m.ArtifactDrawer),
+  { ssr: false }
+);
 
 export interface AIChatPanelProps {
   videoStudy?: boolean;

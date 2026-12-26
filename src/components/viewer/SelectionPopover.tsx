@@ -52,34 +52,45 @@ export function SelectionPopover({
     if (!el || !selection) return;
     const current = window.getSelection();
     const range = current?.rangeCount ? current.getRangeAt(0).cloneRange() : null;
+    let rafId = 0;
     function position() {
       if (!el || !selection) return;
       const bounds = range?.getBoundingClientRect();
       const rect = bounds?.height ? bounds : selection.rect;
       const { innerWidth: width, innerHeight: height } = window;
       const bottom = rect.top + rect.height;
-      el.style.visibility = bottom < 0 || rect.top > height ? "hidden" : "visible";
       const gap = 8;
+      // Read layout geometry before mutating styles to avoid forced reflows
       const h = el.offsetHeight;
       const half = el.offsetWidth / 2;
+      const visible = !(bottom < 0 || rect.top > height);
       const above = rect.top - h - gap;
       const below = bottom + gap;
       const top = above >= gap || (below + h > height - gap && rect.top > height - bottom)
         ? above : below;
       const y = Math.max(gap, Math.min(top, height - h - gap));
+      el.style.visibility = visible ? "visible" : "hidden";
       el.style.top = y + "px";
       el.style.left = Math.max(half + gap, Math.min(rect.left + rect.width / 2, width - half - gap)) + "px";
       setCompareAbove(y > height - y - h);
     }
+    const schedulePosition = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        position();
+      });
+    };
     position();
-    const resize = new ResizeObserver(position);
+    const resize = new ResizeObserver(schedulePosition);
     resize.observe(el);
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
+    window.addEventListener("resize", schedulePosition, { passive: true });
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       resize.disconnect();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
     };
   }, [selection]);
 
@@ -96,7 +107,7 @@ export function SelectionPopover({
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="fixed z-50 -translate-x-1/2 flex flex-wrap items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg backdrop-blur-md"
+      className="fixed z-50 -translate-x-1/2 flex flex-wrap items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg"
       style={{
         width: "min(480px, calc(100vw - 24px))",
         backgroundColor: "var(--bg-elevated)",

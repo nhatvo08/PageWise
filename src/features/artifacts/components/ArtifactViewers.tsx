@@ -1,15 +1,26 @@
 "use client";
 
 import { useRef, useState, type ComponentType } from "react";
-import { AudioLines } from "lucide-react";
+import dynamic from "next/dynamic";
+import { AudioLines, Loader2 } from "lucide-react";
 import { documentViewerRegistry, type DocumentViewerPlugin } from "@/core";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import { translations } from "@/lib/i18n/translations";
 import { ArtifactFlashcards } from "./ArtifactFlashcards";
 import { Tool, ToolRow, fieldStyle } from "./ArtifactControls";
 import { ArtifactChart } from "./ArtifactChart";
-import { ArtifactWhiteboard } from "./ArtifactWhiteboard";
 import type { ViewerProps } from "./ArtifactViewerCommon";
+
+const ViewerLoading = () => (
+  <div className="flex h-full items-center justify-center">
+    <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent)" }} />
+  </div>
+);
+
+const ArtifactWhiteboard = dynamic(
+  () => import("./ArtifactWhiteboard").then((m) => m.ArtifactWhiteboard),
+  { ssr: false, loading: ViewerLoading }
+);
 
 function ArtifactMath({ code, title }: ViewerProps) {
   const body = /\\begin\{document\}([\s\S]*?)\\end\{document\}/.exec(code)?.[1];

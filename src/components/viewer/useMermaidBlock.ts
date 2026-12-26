@@ -195,22 +195,25 @@ export function useMermaidBlock({
 
     setRendering(true);
     setError(null);
-    renderMermaidQueued(codeToRender, theme)
-      .then((renderedSvg) => {
-        if (!cancelled) {
-          setSvg(renderedSvg);
-          setRendering(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Mermaid render error");
-          setRendering(false);
-        }
-      });
+    const timer = window.setTimeout(() => {
+      renderMermaidQueued(codeToRender, theme)
+        .then((renderedSvg) => {
+          if (!cancelled) {
+            setSvg(renderedSvg);
+            setRendering(false);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : "Mermaid render error");
+            setRendering(false);
+          }
+        });
+    }, 180);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [inView, codeToRender, theme]);
 

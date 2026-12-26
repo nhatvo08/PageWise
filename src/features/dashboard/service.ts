@@ -147,28 +147,36 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
     0
   ).getTime();
 
-  const reviewRows = sqlite
-    .prepare("SELECT reviewed_at AS reviewedAt, rating FROM flashcard_reviews")
-    .all() as Array<{ reviewedAt: number; rating: string }>;
+  const reviewDayRows = sqlite
+    .prepare(
+      `SELECT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS dateKey,
+              SUM(CASE WHEN reviewed_at >= ? THEN 1 ELSE 0 END) AS windowCnt
+       FROM flashcard_reviews
+       WHERE reviewed_at > 0
+       GROUP BY dateKey`
+    )
+    .all(windowStartMs) as Array<{ dateKey: string | null; windowCnt: number }>;
 
   const reviewsByDate = new Map<string, number>();
-  const cutoff7d = nowMs - 7 * DAY_MS;
-  let reviews7d = 0;
-  let passed7d = 0;
-
-  for (const r of reviewRows) {
-    const dateKey = toLocalDateKey(new Date(r.reviewedAt));
-    activeDates.add(dateKey);
-
-    if (r.reviewedAt >= windowStartMs) {
-      reviewsByDate.set(dateKey, (reviewsByDate.get(dateKey) || 0) + 1);
-    }
-
-    if (r.reviewedAt >= cutoff7d && r.reviewedAt <= nowMs) {
-      reviews7d++;
-      if (r.rating !== "again") passed7d++;
+  for (const r of reviewDayRows) {
+    if (!r.dateKey) continue;
+    activeDates.add(r.dateKey);
+    if (r.windowCnt > 0) {
+      reviewsByDate.set(r.dateKey, r.windowCnt);
     }
   }
+
+  const cutoff7d = nowMs - 7 * DAY_MS;
+  const retentionRow = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN rating != 'again' THEN 1 ELSE 0 END), 0) AS passed
+       FROM flashcard_reviews
+       WHERE reviewed_at >= ? AND reviewed_at <= ?`
+    )
+    .get(cutoff7d, nowMs) as { total: number; passed: number };
+  const reviews7d = retentionRow?.total ?? 0;
+  const passed7d = retentionRow?.passed ?? 0;
 
   const retentionRate7d =
     reviews7d > 0 ? Math.round((passed7d / reviews7d) * 100) : null;

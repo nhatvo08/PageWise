@@ -90,7 +90,9 @@ function SessionHistory({
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el) {
-      el.dataset.scrolling = "true";
+      if (el.dataset.scrolling !== "true") {
+        el.dataset.scrolling = "true";
+      }
       if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
       scrollTimerRef.current = window.setTimeout(() => {
         delete el.dataset.scrolling;

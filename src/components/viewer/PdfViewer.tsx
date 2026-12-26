@@ -90,9 +90,46 @@ export const PdfViewer = React.memo(function PdfViewer({
   const [defaultPageHeight, setDefaultPageHeight] = useState(860);
   const defaultPageHeightRef = useRef(defaultPageHeight);
   defaultPageHeightRef.current = defaultPageHeight;
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(760);
+  const numPagesRef = useRef(numPages);
+  numPagesRef.current = numPages;
+  const scrollTopRef = useRef(0);
+  const viewportHeightRef = useRef(760);
   const [layoutTick, setLayoutTick] = useState(0);
+  const [virtualWindow, setVirtualWindow] = useState(() =>
+    computeVirtualPageWindow({
+      numPages: totalUnits || 1,
+      scrollTop: 0,
+      viewportHeight: 760,
+      measuredHeights: measuredHeightsRef.current,
+      defaultHeight: 860,
+      overscanPages: 2,
+    })
+  );
+
+  const syncVirtualWindow = useCallback(
+    (nextScrollTop?: number, nextViewportHeight?: number) => {
+      if (nextScrollTop !== undefined) scrollTopRef.current = nextScrollTop;
+      if (nextViewportHeight !== undefined) viewportHeightRef.current = nextViewportHeight;
+      const next = computeVirtualPageWindow({
+        numPages: numPagesRef.current,
+        scrollTop: scrollTopRef.current,
+        viewportHeight: viewportHeightRef.current,
+        measuredHeights: measuredHeightsRef.current,
+        defaultHeight: defaultPageHeightRef.current,
+        overscanPages: 2,
+      });
+      setVirtualWindow((prev) =>
+        prev.startPage === next.startPage &&
+        prev.endPage === next.endPage &&
+        prev.topSpacerPx === next.topSpacerPx &&
+        prev.bottomSpacerPx === next.bottomSpacerPx &&
+        prev.totalHeightPx === next.totalHeightPx
+          ? prev
+          : next
+      );
+    },
+    []
+  );
 
   // On-demand Vision OCR state
   const [scannedPages, setScannedPages] =
@@ -176,9 +213,9 @@ export const PdfViewer = React.memo(function PdfViewer({
       const nextScrollTop = Math.max(0, Math.round(scrollRatio * newTotal));
       navLockUntilRef.current = Date.now() + 450;
       pendingZoomScrollRef.current = nextScrollTop;
-      setScrollTop(nextScrollTop);
+      syncVirtualWindow(nextScrollTop);
     }
-  }, [scale, numPages]);
+  }, [scale, numPages, syncVirtualWindow]);
 
   // Keyboard shortcut: Esc to cancel dragMode
   useEffect(() => {
@@ -212,8 +249,8 @@ export const PdfViewer = React.memo(function PdfViewer({
   // Load PDF binary via pdfjs-dist
   usePdfLoading({
     setLoading, setError, documentId, scaleRef, basePageHeightRef, defaultPageHeightRef,
-    setDefaultPageHeight, setNumPages, setPdfDoc, containerRef, setScrollTop,
-    setViewportHeight, pdfDoc,
+    setDefaultPageHeight, setNumPages, setPdfDoc, containerRef,
+    onScrollMetrics: syncVirtualWindow, pdfDoc,
   });
 
   const handleMeasureHeight = useCallback(
@@ -257,10 +294,10 @@ export const PdfViewer = React.memo(function PdfViewer({
         );
         // The virtual window and the real scroller must advance in the same frame.
         el.scrollTo({ top: targetTop, behavior: "instant" });
-        setScrollTop(el.scrollTop);
+        syncVirtualWindow(el.scrollTop);
       }
     },
-    [numPages, onUnitChange]
+    [numPages, onUnitChange, syncVirtualWindow]
   );
 
   // Sync initial scroll position once when PDF finishes loading on a non-1 page
@@ -280,9 +317,9 @@ export const PdfViewer = React.memo(function PdfViewer({
         defaultPageHeight
       );
       containerRef.current.scrollTop = targetTop;
-      setScrollTop(targetTop);
+      syncVirtualWindow(targetTop);
     }
-  }, [pdfDoc, currentUnit, defaultPageHeight]);
+  }, [pdfDoc, currentUnit, defaultPageHeight, syncVirtualWindow]);
 
   useLayoutEffect(() => {
     if (!navigationRequest || !pdfDoc) return;
@@ -301,17 +338,10 @@ export const PdfViewer = React.memo(function PdfViewer({
     setPageInput(String(currentUnit));
   }, [currentUnit]);
 
-  const virtualWindow = useMemo(() => {
+  useLayoutEffect(() => {
     void layoutTick;
-    return computeVirtualPageWindow({
-      numPages,
-      scrollTop,
-      viewportHeight,
-      measuredHeights: measuredHeightsRef.current,
-      defaultHeight: defaultPageHeight,
-      overscanPages: 2,
-    });
-  }, [numPages, scrollTop, viewportHeight, defaultPageHeight, layoutTick]);
+    syncVirtualWindow();
+  }, [numPages, defaultPageHeight, layoutTick, syncVirtualWindow]);
 
   // Apply scaled scrollTop synchronously once virtual spacer heights commit after zoom
   useLayoutEffect(() => {
@@ -342,10 +372,13 @@ export const PdfViewer = React.memo(function PdfViewer({
     return map;
   }, [highlights]);
 
-  const visiblePages: number[] = [];
-  for (let p = virtualWindow.startPage; p <= virtualWindow.endPage; p++) {
-    visiblePages.push(p);
-  }
+  const visiblePages = useMemo(() => {
+    const pages: number[] = [];
+    for (let p = virtualWindow.startPage; p <= virtualWindow.endPage; p++) {
+      pages.push(p);
+    }
+    return pages;
+  }, [virtualWindow.startPage, virtualWindow.endPage]);
 
   const { runOcrPages, handleAreaHighlightCapture } = usePageOcr({
     setDragMode, onCreateHighlight, pdfDoc, ocrRunning, documentId, isMountedRef,

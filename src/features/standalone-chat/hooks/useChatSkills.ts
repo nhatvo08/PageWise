@@ -79,16 +79,21 @@ export function useChatSkills(
     if (!runningSessionIds.length) return;
     let cancelled = false;
     const timer = setInterval(async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      const sid = activeSessionIdRef.current;
+      const local = sendInFlightRef.current || stopPendingRef.current || viewStreamControllersRef.current.length > 0;
+      // If the only running session is actively streaming locally via SSE, no need to poll server
+      if (local && sid && runningSessionIds.length === 1 && runningSessionIds[0] === sid) return;
       const epoch = viewEpochRef.current;
       const latest = await fetchRunningSessionIdsApi().catch(() => null);
       if (!latest || cancelled || epoch !== viewEpochRef.current) return;
-      const sid = activeSessionIdRef.current;
-      const local = sendInFlightRef.current || stopPendingRef.current || viewStreamControllersRef.current.length > 0;
-      if (local && sid && !latest.includes(sid)) latest.push(sid);
+      const currentSid = activeSessionIdRef.current;
+      const currentLocal = sendInFlightRef.current || stopPendingRef.current || viewStreamControllersRef.current.length > 0;
+      if (currentLocal && currentSid && !latest.includes(currentSid)) latest.push(currentSid);
       const finished = runningSessionIds.filter((id) => !latest.includes(id));
       if (finished.length || latest.length !== runningSessionIds.length) {
-        if (sid && finished.includes(sid) && !local && !branchPendingRef.current) {
-          const detail = await fetchSessionDetailApi(sid).catch(() => null);
+        if (currentSid && finished.includes(currentSid) && !currentLocal && !branchPendingRef.current) {
+          const detail = await fetchSessionDetailApi(currentSid).catch(() => null);
           if (cancelled || epoch !== viewEpochRef.current || sendInFlightRef.current) return;
           if (detail && !detail.activeRuns.length) setMessages(detail.messages);
         }

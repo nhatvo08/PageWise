@@ -68,6 +68,11 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
     const pageEl = pageWrapRef.current;
     if (!textEl || !pageEl || textLayerEpoch === 0) return;
 
+    if (pageHighlights.length === 0) {
+      setLegacyRectsMap((prev) => (prev.size === 0 ? prev : new Map()));
+      return;
+    }
+
     const nextLegacy = new Map<string, NormalizedRect[]>();
     for (const hl of pageHighlights) {
       const parsed = parseHighlightLocator(hl.locatorJson);
@@ -82,7 +87,9 @@ export const PdfPageCanvas = React.memo(function PdfPageCanvas({
         }
       }
     }
-    setLegacyRectsMap(nextLegacy);
+    setLegacyRectsMap((prev) =>
+      prev.size === 0 && nextLegacy.size === 0 ? prev : nextLegacy
+    );
   }, [pageHighlights, textLayerEpoch]);
 
   // Compute citation passage flash overlay and scroll directly to matched passage

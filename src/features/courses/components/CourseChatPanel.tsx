@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
+import { useEventCallback } from "@/shared/useEventCallback";
 import type { TutorMode } from "@/contracts";
 import {
   DEFAULT_CHAT_RUNTIME_OPTIONS,
@@ -352,7 +353,7 @@ export function CourseChatPanel({
     });
   };
 
-  const handleSwitchBranch = async (targetMessageId: string) => {
+  const handleSwitchBranch = useEventCallback(async (targetMessageId: string) => {
     if (!activeSessionId || streaming) return;
     try {
       const res = await switchCourseChatBranchApi(
@@ -364,9 +365,9 @@ export function CourseChatPanel({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to switch branch");
     }
-  };
+  });
 
-  const handlePinMessage = async (msg: CourseChatMessage, msgIdx: number) => {
+  const handlePinMessage = useEventCallback(async (msg: CourseChatMessage, msgIdx: number) => {
     const prevUser =
       msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
         ? messages[msgIdx - 1].content
@@ -384,7 +385,29 @@ export function CourseChatPanel({
         err instanceof Error ? err.message : "Failed to pin note to Studio"
       );
     }
-  };
+  });
+
+  const handleRegenerate = useEventCallback(() => {
+    void sendMessage(undefined, {
+      deep: false,
+      web: Boolean(runtimeOptions.webSearch),
+      save: false,
+      regenerate: true,
+    });
+  });
+
+  const handleEditMessage = useEventCallback((messageId: string, newContent: string) => {
+    void sendMessage(newContent, {
+      deep: false,
+      web: Boolean(runtimeOptions.webSearch),
+      save: false,
+      editMessageId: messageId,
+    });
+  });
+
+  const handleSwitchBranchStable = useEventCallback((id: string) => {
+    void handleSwitchBranch(id);
+  });
 
   const latestContextBudget = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -431,23 +454,9 @@ export function CourseChatPanel({
         setCopiedId={setCopiedId}
         copiedId={copiedId}
         scrollEndRef={scrollEndRef}
-        onRegenerate={() =>
-          void sendMessage(undefined, {
-            deep: false,
-            web: Boolean(runtimeOptions.webSearch),
-            save: false,
-            regenerate: true,
-          })
-        }
-        onEditMessage={(messageId, newContent) =>
-          void sendMessage(newContent, {
-            deep: false,
-            web: Boolean(runtimeOptions.webSearch),
-            save: false,
-            editMessageId: messageId,
-          })
-        }
-        onSwitchBranch={(id) => void handleSwitchBranch(id)}
+        onRegenerate={handleRegenerate}
+        onEditMessage={handleEditMessage}
+        onSwitchBranch={handleSwitchBranchStable}
         onCourseStudioSaved={onCourseStudioSaved}
       />
 

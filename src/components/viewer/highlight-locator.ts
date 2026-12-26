@@ -151,12 +151,13 @@ export function normalizeTextWithIndexMap(raw: string): {
 export function findFuzzyTextOffsets(
   haystack: string,
   needle: string,
-  maxMatches = 10
+  maxMatches = 10,
+  precomputed?: { normalized: string; indexMap: number[] }
 ): Array<{ start: number; end: number }> {
   const cleanNeedle = needle.replace(/\s+/g, " ").trim().toLowerCase();
   if (cleanNeedle.length < 2 || !haystack) return [];
 
-  const { normalized, indexMap } = normalizeTextWithIndexMap(haystack);
+  const { normalized, indexMap } = precomputed ?? normalizeTextWithIndexMap(haystack);
   if (!normalized) return [];
 
   const collectOffsets = (pattern: string): Array<{ start: number; end: number }> => {

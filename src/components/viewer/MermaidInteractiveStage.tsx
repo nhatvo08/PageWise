@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Hand, LocateFixed, ZoomIn, ZoomOut } from "lucide-react";
 import type { Locale, TranslationKey } from "@/lib/i18n/translations";
 import { sanitizeSvgMarkup } from "@/lib/security/client-sanitize";
@@ -78,7 +78,18 @@ export function MermaidInteractiveStage({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [transform, setTransform] = useState({ x: 24, y: 24, scale: 1 });
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
   const [isDragging, setIsDragging] = useState(false);
+  const dragRafRef = useRef<number | null>(null);
+  const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const sanitizedSvg = useMemo(() => sanitizeSvgMarkup(svg), [svg]);
+
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current !== null) cancelAnimationFrame(dragRafRef.current);
+    };
+  }, []);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -280,17 +291,33 @@ export function MermaidInteractiveStage({
       }
     }
     if (d.moved) {
-      setTransform((prev) => ({
-        ...prev,
-        x: d.origX + dx,
-        y: d.origY + dy,
-      }));
+      const nextX = d.origX + dx;
+      const nextY = d.origY + dy;
+      pendingDragPosRef.current = { x: nextX, y: nextY };
+      if (dragRafRef.current === null) {
+        dragRafRef.current = requestAnimationFrame(() => {
+          dragRafRef.current = null;
+          const pos = pendingDragPosRef.current;
+          const host = hostRef.current;
+          if (!pos || !host) return;
+          host.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) scale(${transformRef.current.scale})`;
+        });
+      }
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     dragRef.current = null;
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+    if (pendingDragPosRef.current) {
+      const pos = pendingDragPosRef.current;
+      pendingDragPosRef.current = null;
+      setTransform((prev) => ({ ...prev, x: pos.x, y: pos.y }));
+    }
     if (isDragging) setIsDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -332,19 +359,19 @@ export function MermaidInteractiveStage({
       {/* Transformed Mermaid SVG Layer */}
       <div
         ref={hostRef}
-        className="mermaid-svg-host absolute left-0 top-0 origin-top-left will-change-transform"
+        className={`mermaid-svg-host absolute left-0 top-0 origin-top-left ${isDragging ? "will-change-transform" : ""}`}
         style={{
           transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
         }}
-        dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(svg) }}
+        dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
       />
 
       {/* Bottom-Left Subtle Interaction Hint */}
       <div
         data-mmd-hud="true"
-        className="pointer-events-none absolute bottom-2.5 left-2.5 hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] backdrop-blur-sm"
+        className="pointer-events-none absolute bottom-2.5 left-2.5 hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px]"
         style={{
-          backgroundColor: "color-mix(in srgb, var(--bg-elevated) 88%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--bg-elevated) 94%, transparent)",
           borderColor: "var(--border-subtle)",
           color: "var(--text-muted)",
         }}
@@ -362,9 +389,9 @@ export function MermaidInteractiveStage({
       {/* Bottom-Right Floating Zoom & Fit HUD */}
       <div
         data-mmd-hud="true"
-        className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-0.5 rounded-lg border p-0.5 shadow-sm backdrop-blur-sm text-[10.5px]"
+        className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-0.5 rounded-lg border p-0.5 shadow-sm text-[10.5px]"
         style={{
-          backgroundColor: "color-mix(in srgb, var(--bg-elevated) 92%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--bg-elevated) 96%, transparent)",
           borderColor: "var(--border-subtle)",
           color: "var(--text-secondary)",
         }}

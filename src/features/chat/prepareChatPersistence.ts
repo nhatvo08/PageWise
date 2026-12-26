@@ -6,7 +6,7 @@ import type { ChatCitation, ChatMessageMeta, ChatMessagePart, ChatRequestInput }
 import { extractCitedUnitsFromText } from "./service-helpers";
 
 interface PrepareChatPersistenceArgs {
-  doc: typeof schema.documents.$inferSelect;
+  doc: Omit<typeof schema.documents.$inferSelect, "renderedJson">;
   allUniqueCitations: ChatCitation[];
   chunkByUnit: Map<number, RetrievedChunk>;
   parsed: ChatRequestInput;

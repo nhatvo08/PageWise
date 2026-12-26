@@ -84,7 +84,12 @@ export const PATCH = withApiHandler(
     const db = getDb();
 
     const doc = db
-      .select()
+      .select({
+        id: schema.documents.id,
+        fileType: schema.documents.fileType,
+        totalUnits: schema.documents.totalUnits,
+        mediaMetaJson: schema.documents.mediaMetaJson,
+      })
       .from(schema.documents)
       .where(eq(schema.documents.id, id))
       .get();
@@ -132,7 +137,10 @@ export const DELETE = withApiHandler(
     const db = getDb();
     const sqlite = getSqlite();
     const doc = db
-      .select()
+      .select({
+        id: schema.documents.id,
+        filePath: schema.documents.filePath,
+      })
       .from(schema.documents)
       .where(eq(schema.documents.id, id))
       .get();

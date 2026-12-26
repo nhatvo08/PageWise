@@ -81,85 +81,89 @@ export function syncNoteLinksForNote(noteId: string): void {
       .map((d) => d.id)
   );
 
-  // 1. Replace outgoing links for this note
-  db.delete(schema.noteLinks)
-    .where(eq(schema.noteLinks.sourceNoteId, noteId))
-    .run();
-
-  const now = Date.now();
-  for (const { link, targetNoteId, targetDocId, targetHeading } of resolveLinkTargets(source, titleMap, validDocIds)) {
-    db.insert(schema.noteLinks)
-      .values({
-        id: createId("nlnk"),
-        sourceNoteId: noteId,
-        targetNoteId,
-        targetDocId,
-        targetTitle: link.targetTitle,
-        targetHeading,
-        alias: link.alias,
-        linkType: link.linkType,
-        contextSnippet: link.contextSnippet,
-        createdAt: now,
-      })
+  const sqlite = getSqlite();
+  const syncTx = sqlite.transaction(() => {
+    // 1. Replace outgoing links for this note
+    db.delete(schema.noteLinks)
+      .where(eq(schema.noteLinks.sourceNoteId, noteId))
       .run();
-  }
 
-  // 2. Build this note's current title + alias keys
-  const ownKeys = new Set<string>();
-  const normSelf = normalizeNoteKey(source.title);
-  if (normSelf) ownKeys.add(normSelf);
-  for (const a of safeJsonParse<string[]>(source.aliasesJson, [])) {
-    const normAlias = normalizeNoteKey(a);
-    if (normAlias) ownKeys.add(normAlias);
-  }
-
-  // 3. Re-validate existing incoming links pointing to this note (in case title/aliases changed)
-  const existingIncoming = db
-    .select({
-      id: schema.noteLinks.id,
-      targetTitle: schema.noteLinks.targetTitle,
-    })
-    .from(schema.noteLinks)
-    .where(eq(schema.noteLinks.targetNoteId, noteId))
-    .all();
-
-  for (const row of existingIncoming) {
-    const normTarget = normalizeNoteKey(row.targetTitle);
-    if (!ownKeys.has(normTarget)) {
-      const nextTargetId = titleMap.get(normTarget) ?? null;
-      db.update(schema.noteLinks)
-        .set({ targetNoteId: nextTargetId })
-        .where(eq(schema.noteLinks.id, row.id))
+    const now = Date.now();
+    for (const { link, targetNoteId, targetDocId, targetHeading } of resolveLinkTargets(source, titleMap, validDocIds)) {
+      db.insert(schema.noteLinks)
+        .values({
+          id: createId("nlnk"),
+          sourceNoteId: noteId,
+          targetNoteId,
+          targetDocId,
+          targetTitle: link.targetTitle,
+          targetHeading,
+          alias: link.alias,
+          linkType: link.linkType,
+          contextSnippet: link.contextSnippet,
+          createdAt: now,
+        })
         .run();
     }
-  }
 
-  // 4. Resolve unresolved wikilink/embed ghost links matching this note's title or aliases
-  if (ownKeys.size > 0) {
-    const unresolved = db
+    // 2. Build this note's current title + alias keys
+    const ownKeys = new Set<string>();
+    const normSelf = normalizeNoteKey(source.title);
+    if (normSelf) ownKeys.add(normSelf);
+    for (const a of safeJsonParse<string[]>(source.aliasesJson, [])) {
+      const normAlias = normalizeNoteKey(a);
+      if (normAlias) ownKeys.add(normAlias);
+    }
+
+    // 3. Re-validate existing incoming links pointing to this note (in case title/aliases changed)
+    const existingIncoming = db
       .select({
         id: schema.noteLinks.id,
         targetTitle: schema.noteLinks.targetTitle,
       })
       .from(schema.noteLinks)
-      .where(
-        and(
-          isNull(schema.noteLinks.targetNoteId),
-          isNull(schema.noteLinks.targetDocId),
-          inArray(schema.noteLinks.linkType, ["wikilink", "embed"])
-        )
-      )
+      .where(eq(schema.noteLinks.targetNoteId, noteId))
       .all();
 
-    for (const row of unresolved) {
-      if (ownKeys.has(normalizeNoteKey(row.targetTitle))) {
+    for (const row of existingIncoming) {
+      const normTarget = normalizeNoteKey(row.targetTitle);
+      if (!ownKeys.has(normTarget)) {
+        const nextTargetId = titleMap.get(normTarget) ?? null;
         db.update(schema.noteLinks)
-          .set({ targetNoteId: noteId })
+          .set({ targetNoteId: nextTargetId })
           .where(eq(schema.noteLinks.id, row.id))
           .run();
       }
     }
-  }
+
+    // 4. Resolve unresolved wikilink/embed ghost links matching this note's title or aliases
+    if (ownKeys.size > 0) {
+      const unresolved = db
+        .select({
+          id: schema.noteLinks.id,
+          targetTitle: schema.noteLinks.targetTitle,
+        })
+        .from(schema.noteLinks)
+        .where(
+          and(
+            isNull(schema.noteLinks.targetNoteId),
+            isNull(schema.noteLinks.targetDocId),
+            inArray(schema.noteLinks.linkType, ["wikilink", "embed"])
+          )
+        )
+        .all();
+
+      for (const row of unresolved) {
+        if (ownKeys.has(normalizeNoteKey(row.targetTitle))) {
+          db.update(schema.noteLinks)
+            .set({ targetNoteId: noteId })
+            .where(eq(schema.noteLinks.id, row.id))
+            .run();
+        }
+      }
+    }
+  });
+  syncTx();
 }
 
 /**

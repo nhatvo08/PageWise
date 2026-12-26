@@ -25,7 +25,7 @@ interface BuildChatToolsArgs {
   existingRows: ArtifactToolContext["existingRows"];
   sessionRow: typeof schema.chatSessions.$inferSelect;
   parsed: ChatRequestInput;
-  doc: typeof schema.documents.$inferSelect;
+  doc: Omit<typeof schema.documents.$inferSelect, "renderedJson">;
   allUniqueCitations: ChatCitation[];
   providerCfg: ResolvedProviderConfig;
   lessonOnly: boolean;

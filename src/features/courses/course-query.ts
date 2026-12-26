@@ -128,9 +128,23 @@ export function getCourseDetail(courseId: string): CourseDetail {
   let totalCards = 0;
   let progressSum = 0;
 
-  const stats = getSqlite().prepare(
-    "SELECT COUNT(*) AS chunkCount,COUNT(CASE WHEN embedding_stale=0 THEN embedding END) AS embedded FROM document_chunks WHERE document_id=?",
-  );
+  const chunkStatsByDoc = new Map<string, { chunkCount: number; embedded: number }>();
+  if (docIds.length > 0) {
+    const placeholders = docIds.map(() => "?").join(",");
+    const chunkRows = getSqlite()
+      .prepare(
+        `SELECT document_id AS docId,
+                COUNT(*) AS chunkCount,
+                SUM(CASE WHEN embedding_stale = 0 AND embedding_dim > 0 THEN 1 ELSE 0 END) AS embedded
+         FROM document_chunks
+         WHERE document_id IN (${placeholders})
+         GROUP BY document_id`
+      )
+      .all(...docIds) as Array<{ docId: string; chunkCount: number; embedded: number }>;
+    for (const r of chunkRows) {
+      chunkStatsByDoc.set(r.docId, { chunkCount: r.chunkCount, embedded: r.embedded || 0 });
+    }
+  }
   for (const row of joined) {
     const report = computeDocumentMastery(row.docId);
     const cardStats = counts([row.docId]);
@@ -153,6 +167,7 @@ export function getCourseDetail(courseId: string): CourseDetail {
       });
     }
 
+    const docChunks = chunkStatsByDoc.get(row.docId) ?? { chunkCount: 0, embedded: 0 };
     documents.push({
       id: row.docId,
       title: row.title,
@@ -162,7 +177,8 @@ export function getCourseDetail(courseId: string): CourseDetail {
       ocrStatus: row.ocrStatus,
       groupName: row.groupName,
       notes: row.notes,
-      ...(stats.get(row.docId) as { chunkCount: number; embedded: number }),
+      chunkCount: docChunks.chunkCount,
+      embedded: docChunks.embedded,
       totalUnits: row.totalUnits,
       currentUnit: row.currentUnit,
       readingProgress: row.readingProgress,

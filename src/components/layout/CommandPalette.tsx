@@ -44,6 +44,14 @@ export interface PaletteEntry {
   onSelect: () => void;
 }
 
+const PALETTE_CACHE_TTL_MS = 30_000;
+let paletteCache: {
+  ts: number;
+  docs: RemoteDocItem[];
+  courses: RemoteCourseItem[];
+  notes: RemoteNoteItem[];
+} | null = null;
+
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const router = useRouter();
   const { t, theme, setTheme, locale, setLocale } = useApp();
@@ -63,6 +71,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     setSelectedIndex(0);
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 10);
 
+    const now = Date.now();
+    if (paletteCache && now - paletteCache.ts < PALETTE_CACHE_TTL_MS) {
+      setDocs(paletteCache.docs);
+      setCourses(paletteCache.courses);
+      setNotes(paletteCache.notes);
+      setLoadingRemote(false);
+      return () => window.clearTimeout(focusTimer);
+    }
+
     const controller = new AbortController();
     const { signal } = controller;
     setLoadingRemote(true);
@@ -79,9 +96,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     ])
       .then(([docData, courseData, noteData]) => {
         if (signal.aborted) return;
-        setDocs(Array.isArray(docData?.documents) ? docData.documents : []);
-        setCourses(Array.isArray(courseData?.courses) ? courseData.courses : []);
-        setNotes(Array.isArray(noteData?.notes) ? noteData.notes : []);
+        const nextDocs = Array.isArray(docData?.documents) ? docData.documents : [];
+        const nextCourses = Array.isArray(courseData?.courses) ? courseData.courses : [];
+        const nextNotes = Array.isArray(noteData?.notes) ? noteData.notes : [];
+        paletteCache = { ts: Date.now(), docs: nextDocs, courses: nextCourses, notes: nextNotes };
+        setDocs(nextDocs);
+        setCourses(nextCourses);
+        setNotes(nextNotes);
       })
       .finally(() => {
         if (!signal.aborted) setLoadingRemote(false);

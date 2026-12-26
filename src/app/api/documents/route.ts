@@ -66,14 +66,15 @@ export const GET = withApiHandler(async () => {
   for (const [dateKey, sec] of secondsByDate.entries()) {
     if (sec >= 30) activeDates.add(dateKey);
   }
-  const reviewRows = sqlite
-    .prepare("SELECT reviewed_at AS reviewedAt FROM flashcard_reviews")
-    .all() as Array<{ reviewedAt: number }>;
-  for (const r of reviewRows) {
-    if (!Number.isFinite(r.reviewedAt)) continue;
-    const d = new Date(r.reviewedAt);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    activeDates.add(key);
+  const reviewDayRows = sqlite
+    .prepare(
+      `SELECT DISTINCT date(reviewed_at / 1000, 'unixepoch', 'localtime') AS dateKey
+       FROM flashcard_reviews
+       WHERE reviewed_at > 0`
+    )
+    .all() as Array<{ dateKey: string | null }>;
+  for (const r of reviewDayRows) {
+    if (r.dateKey) activeDates.add(r.dateKey);
   }
 
   let streakDays = 0;

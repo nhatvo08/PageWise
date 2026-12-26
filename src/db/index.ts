@@ -211,6 +211,7 @@ function configurePragmas(sqlite: Database.Database): void {
     PRAGMA synchronous = NORMAL;
     PRAGMA cache_size = -32000;
     PRAGMA temp_store = MEMORY;
+    PRAGMA mmap_size = 268435456;
     PRAGMA foreign_keys = ON;
   `);
 }

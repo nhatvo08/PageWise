@@ -1,7 +1,7 @@
 "use client";
 
 import katex from "katex";
-import hljs from "highlight.js";
+import { loadHighlightJs } from "@/lib/highlight-loader";
 import { pageSize, resolvedMargins, type PageSetup } from "../word-source";
 import { printGraphics } from "./WordGraphic";
 
@@ -9,7 +9,7 @@ function cssString(value: string): string {
   return '"' + Array.from(value, c => "\\" + c.codePointAt(0)!.toString(16) + " ").join("") + '"';
 }
 
-function hydratePrintNodes(doc: Document) {
+async function hydratePrintNodes(doc: Document) {
   printGraphics(doc);
 
   // Render KaTeX math nodes
@@ -27,17 +27,21 @@ function hydratePrintNodes(doc: Document) {
     }
   }
 
-  // Highlight code blocks
-  for (const pre of doc.querySelectorAll("pre code")) {
-    const langMatch = /language-([\w-]+)/.exec(pre.className);
-    const code = pre.textContent ?? "";
-    try {
-      pre.innerHTML =
-        langMatch && hljs.getLanguage(langMatch[1])
-          ? hljs.highlight(code, { language: langMatch[1] }).value
-          : hljs.highlightAuto(code).value;
-    } catch {
-      /* keep plain text */
+  // Highlight code blocks (lazily loads highlight.js/lib/common only when needed)
+  const codeBlocks = doc.querySelectorAll("pre code");
+  if (codeBlocks.length > 0) {
+    const hljs = await loadHighlightJs();
+    for (const pre of codeBlocks) {
+      const langMatch = /language-([\w-]+)/.exec(pre.className);
+      const code = pre.textContent ?? "";
+      try {
+        pre.innerHTML =
+          langMatch && hljs.getLanguage(langMatch[1])
+            ? hljs.highlight(code, { language: langMatch[1], ignoreIllegals: true }).value
+            : hljs.highlightAuto(code).value;
+      } catch {
+        /* keep plain text */
+      }
     }
   }
 
@@ -188,9 +192,8 @@ export function printWordDocument(sanitizedHtml: string, page: PageSetup) {
     doc.body.prepend(wm);
   }
 
-  hydratePrintNodes(doc);
-  void Promise.allSettled(Array.from(doc.images, img => img.decode())).then(() =>
-    frame.contentWindow?.print(),
-  );
+  void hydratePrintNodes(doc)
+    .then(() => Promise.allSettled(Array.from(doc.images, img => img.decode())))
+    .then(() => frame.contentWindow?.print());
   setTimeout(() => frame.remove(), 30000);
 }

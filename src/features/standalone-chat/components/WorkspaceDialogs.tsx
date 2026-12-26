@@ -1,10 +1,16 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
-import { ChatSettingsModal, type ChatSettingsTabId } from "./settings/ChatSettingsModal";
+import type { ChatSettingsTabId } from "./settings/ChatSettingsModal";
+
+const ChatSettingsModal = dynamic(
+  () => import("./settings/ChatSettingsModal").then((m) => m.ChatSettingsModal),
+  { ssr: false }
+);
 
 interface WorkspaceDialogsProps {
   settingsRef: React.Ref<(tab: ChatSettingsTabId) => void>;

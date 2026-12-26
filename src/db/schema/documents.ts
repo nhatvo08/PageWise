@@ -7,28 +7,35 @@ import {
   index,
 } from "drizzle-orm/sqlite-core";
 
-export const documents = sqliteTable("documents", {
-  id: text("id").primaryKey(),
-  title: text("title").notNull(),
-  author: text("author").default(""),
-  fileType: text("file_type").notNull(), // pdf | md | txt | docx | epub | html | pptx
-  fileName: text("file_name").notNull(),
-  filePath: text("file_path").notNull(),
-  fileSize: integer("file_size").default(0).notNull(),
-  sourceUrl: text("source_url"),
-  totalUnits: integer("total_units").default(1).notNull(),
-  currentUnit: integer("current_unit").default(1).notNull(),
-  readingProgress: real("reading_progress").default(0).notNull(),
-  tocJson: text("toc_json").default("[]").notNull(),
-  mediaMetaJson: text("media_meta_json"),
-  renderedJson: text("rendered_json"), // Pre-parsed structured content for md/txt/docx/html/pptx/epub
-  tagsJson: text("tags_json").default("[]").notNull(),
-  folder: text("folder").default("").notNull(),
-  ocrStatus: text("ocr_status").default("none").notNull(), // none | needed | processing | done | failed
-  scannedPagesJson: text("scanned_pages_json").default("[]").notNull(), // JSON array of 1-based page numbers lacking text layer
-  createdAt: integer("created_at").notNull(),
-  lastOpenedAt: integer("last_opened_at").notNull(),
-});
+export const documents = sqliteTable(
+  "documents",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    author: text("author").default(""),
+    fileType: text("file_type").notNull(), // pdf | md | txt | docx | epub | html | pptx
+    fileName: text("file_name").notNull(),
+    filePath: text("file_path").notNull(),
+    fileSize: integer("file_size").default(0).notNull(),
+    sourceUrl: text("source_url"),
+    totalUnits: integer("total_units").default(1).notNull(),
+    currentUnit: integer("current_unit").default(1).notNull(),
+    readingProgress: real("reading_progress").default(0).notNull(),
+    tocJson: text("toc_json").default("[]").notNull(),
+    mediaMetaJson: text("media_meta_json"),
+    renderedJson: text("rendered_json"), // Pre-parsed structured content for md/txt/docx/html/pptx/epub
+    tagsJson: text("tags_json").default("[]").notNull(),
+    folder: text("folder").default("").notNull(),
+    ocrStatus: text("ocr_status").default("none").notNull(), // none | needed | processing | done | failed
+    scannedPagesJson: text("scanned_pages_json").default("[]").notNull(), // JSON array of 1-based page numbers lacking text layer
+    createdAt: integer("created_at").notNull(),
+    lastOpenedAt: integer("last_opened_at").notNull(),
+  },
+  (table) => [
+    index("idx_documents_last_opened").on(table.lastOpenedAt),
+    index("idx_documents_created").on(table.createdAt),
+  ]
+);
 
 export const documentChunks = sqliteTable(
   "document_chunks",
@@ -51,6 +58,11 @@ export const documentChunks = sqliteTable(
   (table) => [
     index("idx_chunks_doc").on(table.documentId),
     index("idx_chunks_doc_unit").on(table.documentId, table.unitIndex),
+    index("idx_chunks_doc_embed").on(
+      table.documentId,
+      table.embeddingStale,
+      table.embeddingDim
+    ),
   ]
 );
 

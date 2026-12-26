@@ -1,7 +1,7 @@
 "use client";
 
 import { useEventCallback } from "@/shared/useEventCallback";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
@@ -133,6 +133,35 @@ const MessageRow = React.memo(function MessageRow({
 }: RowProps) {
   const userUsesAccentFill =
     appearance.accentPreset !== "default" && appearance.messageStyle === "bubble";
+  const isCompare = Boolean(msg.compareSiblings && msg.compareSiblings.length >= 2);
+  const isStandardAssistant = msg.role !== "user" && !isCompare;
+  const isActivelyStreaming = streaming && isLast;
+  const parts = useMemo(() => (isStandardAssistant ? msg.parts ?? [] : []), [isStandardAssistant, msg.parts]);
+  const { codeExecs, sources, actionCards, generatedFiles, showTimeline } = useMemo(() => ({
+    codeExecs: parts.filter((p): p is ChatCodeExecutionPart => p.type === "code-execution"),
+    sources: parts.filter((p): p is ChatSourcesPart => p.type === "sources"),
+    actionCards: parts.filter((p): p is ChatActionCardPart => p.type === "action-card"),
+    generatedFiles: parts.filter((p): p is ChatGeneratedFilePart => p.type === "generated-file"),
+    showTimeline: hasTimelineParts(parts),
+  }), [parts]);
+  const studioArtifacts = useMemo(
+    () =>
+      isStandardAssistant && msg.content
+        ? detectStudioArtifactsInMarkdown(msg.content, {
+            idPrefix: `${msg.id}:art`,
+            allowUnclosed: isActivelyStreaming,
+          })
+        : [],
+    [isStandardAssistant, msg.content, msg.id, isActivelyStreaming]
+  );
+  const renderedContent = useMemo(
+    () =>
+      isStandardAssistant && studioArtifacts.length
+        ? studioChatText(msg.content)
+        : msg.content,
+    [isStandardAssistant, msg.content, studioArtifacts.length]
+  );
+
   if (msg.role === "user") {
     const isEditing = editing;
 
@@ -146,13 +175,13 @@ const MessageRow = React.memo(function MessageRow({
   }
 
   // Compare Mode side-by-side pair
-  if (msg.compareSiblings && msg.compareSiblings.length >= 2) {
+  if (isCompare && msg.compareSiblings) {
     return (
       <CompareMessagePair
         key={msg.meta?.compareGroupId || msg.id}
         activeMessageId={msg.id}
         siblings={msg.compareSiblings}
-        streaming={streaming && isLast}
+        streaming={isActivelyStreaming}
         locale={locale}
         documentId={documentId}
         autoApproveSafeWrites={autoApproveSafeWrites}
@@ -165,27 +194,6 @@ const MessageRow = React.memo(function MessageRow({
       />
     );
   }
-
-  // Standard Assistant Message
-  const parts = msg.parts ?? [];
-  const codeExecs = parts.filter(
-    (p): p is ChatCodeExecutionPart => p.type === "code-execution"
-  );
-  const sources = parts.filter(
-    (p): p is ChatSourcesPart => p.type === "sources"
-  );
-  const actionCards = parts.filter(
-    (p): p is ChatActionCardPart => p.type === "action-card"
-  );
-  const generatedFiles = parts.filter(
-    (p): p is ChatGeneratedFilePart => p.type === "generated-file"
-  );
-  const studioArtifacts = msg.content
-    ? detectStudioArtifactsInMarkdown(msg.content, {
-        idPrefix: `${msg.id}:art`,
-        allowUnclosed: streaming && isLast,
-      })
-    : [];
 
   return (
     <div
@@ -245,10 +253,10 @@ const MessageRow = React.memo(function MessageRow({
             : ""
         } space-y-3 min-w-0`}
       >
-        {hasTimelineParts(parts) && (
+        {showTimeline && (
           <AgenticTimeline
             parts={parts}
-            isStreaming={streaming && isLast}
+            isStreaming={isActivelyStreaming}
             hasFinalAnswer={Boolean(msg.content.trim())}
             locale={locale}
             defaultExpanded={appearance.expandThinkingByDefault}
@@ -274,7 +282,7 @@ const MessageRow = React.memo(function MessageRow({
               lineHeight: appearance.lineHeight,
             }}
           >
-            <RichMarkdown content={studioArtifacts.length ? studioChatText(msg.content) : msg.content} />
+            <RichMarkdown content={renderedContent} />
           </div>
         ) : streaming && isLast ? (
           <div

@@ -30,12 +30,22 @@ export default function nextConfig(phase: string): NextConfig {
     experimental: {
       // Keep public feature imports while loading only the exports each route uses.
       optimizePackageImports: [
+        "lucide-react",
         "@/features/settings",
         "@/features/standalone-chat",
         "@/features/chat",
+        "@/features/chat-extensions",
         "@/features/notes",
         "@/features/artifacts",
         "@/features/flashcards",
+        "@/features/courses",
+        "@/features/library",
+        "@/features/dashboard",
+        "@/features/workspace",
+        "@/features/mindmap",
+        "@/features/quiz",
+        "@/features/coach",
+        "@/features/vision",
       ],
       cpus: buildCpus,
       serverActions: {

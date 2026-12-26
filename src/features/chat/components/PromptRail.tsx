@@ -41,7 +41,9 @@ export const PromptRail = memo(function PromptRail({
     if (!view) return;
     const nodes = Array.from(view.querySelectorAll<HTMLElement>("[data-chat-prompt]"));
     anchors.current = nodes;
+    let rafId = 0;
     function update() {
+      rafId = 0;
       if (!view || !nodes.length) return;
       // Several short turns can share the last scroll position.
       if (view.scrollHeight - view.scrollTop - view.clientHeight <= 1) {
@@ -60,13 +62,18 @@ export const PromptRail = memo(function PromptRail({
       }
       setActive(low);
     }
+    const scheduleUpdate = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(update);
+    };
     update();
-    view.addEventListener("scroll", update, { passive: true });
-    const resize = new ResizeObserver(update);
+    view.addEventListener("scroll", scheduleUpdate, { passive: true });
+    const resize = new ResizeObserver(scheduleUpdate);
     resize.observe(view);
     if (view.firstElementChild) resize.observe(view.firstElementChild);
     return () => {
-      view.removeEventListener("scroll", update);
+      if (rafId) cancelAnimationFrame(rafId);
+      view.removeEventListener("scroll", scheduleUpdate);
       resize.disconnect();
     };
   }, [prompts, scrollRef]);

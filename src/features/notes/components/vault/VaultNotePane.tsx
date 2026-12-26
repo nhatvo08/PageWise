@@ -261,6 +261,12 @@ export function VaultNotePane({
   );
 
   const visitedIds = useMemo(() => [note.id], [note.id]);
+  const handleNavigateUnit = useCallback(
+    (u: number) => {
+      if (documentId) onNavigateUnit?.(documentId, u);
+    },
+    [documentId, onNavigateUnit]
+  );
 
   const applyTemplate = (tpl: NoteTemplate) => {
     setShowTemplates(false);
@@ -384,7 +390,7 @@ export function VaultNotePane({
           visitedNoteIds={visitedIds}
           onOpenWikiLink={onOpenWikiLink}
           onOpenDocument={onOpenDocument}
-          onNavigateUnit={(u) => documentId && onNavigateUnit?.(documentId, u)}
+          onNavigateUnit={handleNavigateUnit}
           onClickTag={onClickTag}
           onOpenCanvas={onOpenCanvas}
           onSelectionAiAction={

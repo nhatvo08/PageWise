@@ -117,16 +117,26 @@ export function useFloatingCardLayout(args: {
       const startX = e.clientX;
       const startY = e.clientY;
       const origin = layout;
+      let rafId = 0;
+      let latestEv: PointerEvent | null = null;
 
       const onMove = (ev: PointerEvent) => {
-        const next = clampLayout({
-          ...origin,
-          x: origin.x + (ev.clientX - startX),
-          y: origin.y + (ev.clientY - startY),
+        latestEv = ev;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!latestEv) return;
+          setLayout(
+            clampLayout({
+              ...origin,
+              x: origin.x + (latestEv.clientX - startX),
+              y: origin.y + (latestEv.clientY - startY),
+            })
+          );
         });
-        setLayout(next);
       };
       const onUp = (ev: PointerEvent) => {
+        if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         const next = clampLayout({
@@ -150,16 +160,26 @@ export function useFloatingCardLayout(args: {
       const startX = e.clientX;
       const startY = e.clientY;
       const origin = layout;
+      let rafId = 0;
+      let latestEv: PointerEvent | null = null;
 
       const onMove = (ev: PointerEvent) => {
-        const next = clampLayout({
-          ...origin,
-          width: origin.width + (ev.clientX - startX),
-          height: origin.height + (ev.clientY - startY),
+        latestEv = ev;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!latestEv) return;
+          setLayout(
+            clampLayout({
+              ...origin,
+              width: origin.width + (latestEv.clientX - startX),
+              height: origin.height + (latestEv.clientY - startY),
+            })
+          );
         });
-        setLayout(next);
       };
       const onUp = (ev: PointerEvent) => {
+        if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         const next = clampLayout({

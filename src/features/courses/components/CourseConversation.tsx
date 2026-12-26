@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useRef } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import type { CourseChatMessage, CourseDetail, CourseOverview, CrossDocCitation } from "../schemas";
 import { CourseMessageItem } from "./CourseMessageItem";
@@ -30,7 +30,7 @@ interface CourseConversationProps {
   onCourseStudioSaved?: (itemId?: string) => void;
 }
 
-export function CourseConversation({
+export const CourseConversation = React.memo(function CourseConversation({
   errorMsg,
   loadingSessions,
   reconnecting,
@@ -53,6 +53,38 @@ export function CourseConversation({
   onCourseStudioSaved,
 }: CourseConversationProps) {
   const [card, setCard] = React.useState<{ msg: CourseChatMessage; q: string } | null>(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
+  const handlePinByItem = useCallback(
+    (msg: CourseChatMessage, msgIdx: number) => {
+      void handlePinMessage(msg, msgIdx);
+    },
+    [handlePinMessage]
+  );
+
+  const handleSaveFlashcardByItem = useCallback(
+    (msg: CourseChatMessage, msgIdx: number) => {
+      setCard({ msg, q: messagesRef.current[msgIdx - 1]?.content || "" });
+    },
+    []
+  );
+
+  const handleCopyByItem = useCallback(
+    (msg: CourseChatMessage) => {
+      void navigator.clipboard.writeText(msg.content);
+      setCopiedId(msg.id);
+      setTimeout(() => setCopiedId(null), 1500);
+    },
+    [setCopiedId]
+  );
+
+  const handleSelectFollowup = useCallback(
+    (q: string) => {
+      void sendMessage(q);
+    },
+    [sendMessage]
+  );
 
   return (
     <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
@@ -103,7 +135,7 @@ export function CourseConversation({
           course={course}
           selectedDocIds={selectedDocIds}
           onOverviewUpdated={onOverviewUpdated}
-          onSelectPrompt={(q) => void sendMessage(q)}
+          onSelectPrompt={handleSelectFollowup}
         />
       ) : (
         messages.map((msg, msgIdx) => (
@@ -117,16 +149,10 @@ export function CourseConversation({
             pinned={pinnedIds.has(msg.id)}
             copied={copiedId === msg.id}
             onInspectCitation={onInspectCitation}
-            onPinMessage={() => void handlePinMessage(msg, msgIdx)}
-            onSaveFlashcard={() =>
-              setCard({ msg, q: messages[msgIdx - 1]?.content || "" })
-            }
-            onCopy={() => {
-              void navigator.clipboard.writeText(msg.content);
-              setCopiedId(msg.id);
-              setTimeout(() => setCopiedId(null), 1500);
-            }}
-            onSelectFollowup={(q) => void sendMessage(q)}
+            onPinMessage={handlePinByItem}
+            onSaveFlashcard={handleSaveFlashcardByItem}
+            onCopy={handleCopyByItem}
+            onSelectFollowup={handleSelectFollowup}
             onRegenerate={onRegenerate}
             onEditMessage={onEditMessage}
             onSwitchBranch={onSwitchBranch}
@@ -137,4 +163,4 @@ export function CourseConversation({
       <div ref={scrollEndRef} />
     </div>
   );
-}
+});

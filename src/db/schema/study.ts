@@ -70,6 +70,7 @@ export const flashcardReviews = sqliteTable(
   (table) => [
     index("idx_flashcard_reviews_card").on(table.flashcardId, table.reviewedAt),
     index("idx_flashcard_reviews_doc").on(table.documentId, table.reviewedAt),
+    index("idx_flashcard_reviews_at").on(table.reviewedAt),
   ]
 );
 

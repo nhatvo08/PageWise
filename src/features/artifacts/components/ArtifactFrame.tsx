@@ -74,14 +74,23 @@ export function ArtifactFrame({ mode, locale, fullscreen, onExitFullscreen, onCl
     (e: React.MouseEvent<HTMLDivElement>) => {
       e.preventDefault();
       resizingRef.current = true;
+      let rafId = 0;
+      let latestClientX = e.clientX;
       const onMove = (ev: MouseEvent) => {
         if (!resizingRef.current) return;
-        const maxW = Math.max(520, window.innerWidth - 48);
-        const nextW = Math.min(maxW, Math.max(460, window.innerWidth - ev.clientX));
-        setDrawerWidthPx(nextW);
+        latestClientX = ev.clientX;
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!resizingRef.current) return;
+          const maxW = Math.max(520, window.innerWidth - 48);
+          const nextW = Math.min(maxW, Math.max(460, window.innerWidth - latestClientX));
+          setDrawerWidthPx(nextW);
+        });
       };
       const onUp = () => {
         resizingRef.current = false;
+        if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
       };

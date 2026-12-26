@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, getSqlite, schema } from "@/db";
 import { cleanupAttachmentsForDeletedSession } from "@/features/chat/server";
 import { stopStandaloneSessionRuns } from "./run-manager";
 import { getStandaloneSessionMessages } from "./session-service";
@@ -105,42 +105,39 @@ export interface StandaloneChatStats {
 }
 
 export function getStandaloneChatStats(): StandaloneChatStats {
-  const db = getDb();
-  const standaloneSessions = db
-    .select({
-      id: schema.chatSessions.id,
-      isPinned: schema.chatSessions.isPinned,
-    })
-    .from(schema.chatSessions)
-    .where(eq(schema.chatSessions.kind, "standalone"))
-    .all();
+  const sqlite = getSqlite();
+  const sessRow = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0) AS pinned
+       FROM chat_sessions
+       WHERE kind = 'standalone'`
+    )
+    .get() as { total: number; pinned: number };
 
-  const sessionIds = standaloneSessions.map((s) => s.id);
-  const totalMessages =
-    sessionIds.length > 0
-      ? db
-          .select({ id: schema.chatMessages.id })
-          .from(schema.chatMessages)
-          .where(inArray(schema.chatMessages.sessionId, sessionIds))
-          .all().length
-      : 0;
+  const msgRow = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS cnt
+       FROM chat_messages m
+       INNER JOIN chat_sessions s ON s.id = m.session_id
+       WHERE s.kind = 'standalone'`
+    )
+    .get() as { cnt: number };
 
-  const projectCount = db
-    .select({ id: schema.chatProjects.id })
-    .from(schema.chatProjects)
-    .all().length;
+  const projectRow = sqlite
+    .prepare("SELECT COUNT(*) AS cnt FROM chat_projects")
+    .get() as { cnt: number };
 
-  const customAssistantCount = db
-    .select({ id: schema.chatAssistants.id })
-    .from(schema.chatAssistants)
-    .all().length;
+  const assistantRow = sqlite
+    .prepare("SELECT COUNT(*) AS cnt FROM chat_assistants")
+    .get() as { cnt: number };
 
   return {
-    totalSessions: standaloneSessions.length,
-    pinnedSessions: standaloneSessions.filter((s) => s.isPinned === 1).length,
-    totalMessages,
-    projectCount,
-    customAssistantCount,
+    totalSessions: sessRow?.total ?? 0,
+    pinnedSessions: sessRow?.pinned ?? 0,
+    totalMessages: msgRow?.cnt ?? 0,
+    projectCount: projectRow?.cnt ?? 0,
+    customAssistantCount: assistantRow?.cnt ?? 0,
   };
 }
 

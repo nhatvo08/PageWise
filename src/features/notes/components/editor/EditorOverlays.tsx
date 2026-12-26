@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useDeferredValue, useRef } from "react";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { ResolvedEmbedNote } from "@/components/shared/RichMarkdown";
 import type { NoteCanvasItem } from "@/contracts";
@@ -35,6 +36,19 @@ export function EditorOverlays({
   documentId, noteTitle, onChange, onAskTutor, onCreateFlashcardFromText, onOpenCanvas,
   placeholder,
 }: EditorOverlaysProps) {
+  const deferredValue = useDeferredValue(value);
+  const previewValue = effectiveViewMode === "split" ? deferredValue : value;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const handleUpdateMermaidCode = useCallback((oldCode: string, nextCode: string) => {
+    const cur = valueRef.current;
+    const updated = replaceMermaidBlockInMarkdown(cur, oldCode, nextCode);
+    if (updated !== cur) onChangeRef.current(updated);
+  }, []);
+
   return (
     <div
       className="flex flex-1 min-h-0 overflow-hidden"
@@ -57,9 +71,9 @@ export function EditorOverlays({
           style={{ backgroundColor: "var(--bg-primary)" }}
         >
           <div className="mx-auto max-w-[780px]">
-            {value.trim() ? (
+            {previewValue.trim() ? (
               <NoteMarkdown
-                content={value}
+                content={previewValue}
                 onNavigate={onNavigateUnit}
                 enableObsidian
                 resolveNote={resolveNote}
@@ -69,18 +83,7 @@ export function EditorOverlays({
                 visitedNoteIds={visitedNoteIds}
                 mermaidDocumentId={documentId}
                 mermaidNoteTitle={noteTitle}
-                onUpdateMermaidCode={
-                  readOnly
-                    ? undefined
-                    : (oldCode, nextCode) => {
-                        const updated = replaceMermaidBlockInMarkdown(
-                          value,
-                          oldCode,
-                          nextCode
-                        );
-                        if (updated !== value) onChange(updated);
-                      }
-                }
+                onUpdateMermaidCode={readOnly ? undefined : handleUpdateMermaidCode}
                 onAskTutor={onAskTutor}
                 onCreateFlashcardFromText={onCreateFlashcardFromText}
                 onOpenCanvas={onOpenCanvas}

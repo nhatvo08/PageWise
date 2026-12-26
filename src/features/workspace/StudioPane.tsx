@@ -181,6 +181,10 @@ export function StudioPane() {
     void loadHighlights();
   }, [loadHighlights]);
 
+  const handleRefreshWeakSpots = useCallback(() => {
+    void refreshWeakSpotCount();
+  }, [refreshWeakSpotCount]);
+
   const getTabBadge = (key: string): number | undefined => {
     if (key === "notes") return notes.length + highlights.length || undefined;
     if (key === "coach") return weakSpotCount > 0 ? weakSpotCount : undefined;
@@ -340,7 +344,7 @@ export function StudioPane() {
               onCreateFlashcardFromNote={handleCreateFlashcardFromNote}
               onCreateFlashcardFromText={handleCreateFlashcardFromText}
               onFlashcardsGenerated={bumpFlashcardsRefresh}
-              onFeynmanCompleted={() => void refreshWeakSpotCount()}
+              onFeynmanCompleted={handleRefreshWeakSpots}
               onAskTutor={handleAskTutorDeep}
             />
           </div>
@@ -358,7 +362,7 @@ export function StudioPane() {
               refreshKey={flashcardsRefreshKey}
               onNavigate={handleNavigate}
               onAskTutor={handleAskTutorDeep}
-              onReviewCompleted={() => void refreshWeakSpotCount()}
+              onReviewCompleted={handleRefreshWeakSpots}
             />
           </div>
         )}
@@ -374,7 +378,7 @@ export function StudioPane() {
               onNavigate={handleNavigate}
               onAskTutor={handleAskTutorDeep}
               onFlashcardCreated={bumpFlashcardsRefresh}
-              onQuizGraded={() => void refreshWeakSpotCount()}
+              onQuizGraded={handleRefreshWeakSpots}
             />
           </div>
         )}

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Folder, FolderPlus, Pencil, Pin, Search, Settings, SquarePen } from "lucide-react";
+import { useEventCallback } from "@/shared/useEventCallback";
 import type { ChatProjectItem, StandaloneSessionItem } from "../types";
 import { renderSessionRow } from "./renderSessionRow";
 
@@ -58,7 +59,42 @@ function getDateBucket(
   return { key: "older", label: locale === "vi" ? "Cũ hơn" : "Older" };
 }
 
-export const StandaloneSidebar = React.memo(function StandaloneSidebar({
+export function StandaloneSidebar(props: StandaloneSidebarProps) {
+  const onScopeChange = useEventCallback(props.onScopeChange);
+  const onSelectProjectFilter = useEventCallback(props.onSelectProjectFilter);
+  const onSearchChange = useEventCallback(props.onSearchChange);
+  const onNewChat = useEventCallback(props.onNewChat);
+  const onSelectSession = useEventCallback(props.onSelectSession);
+  const onRenameSession = useEventCallback(props.onRenameSession);
+  const onTogglePin = useEventCallback(props.onTogglePin);
+  const onMoveToProject = useEventCallback(props.onMoveToProject);
+  const onDeleteSession = useEventCallback(props.onDeleteSession);
+  const onOpenNewProject = useEventCallback(props.onOpenNewProject);
+  const onEditProject = useEventCallback(props.onEditProject);
+  const onOpenManageAssistants = useEventCallback(props.onOpenManageAssistants);
+  const onOpenSettings = useEventCallback(props.onOpenSettings);
+
+  return (
+    <StandaloneSidebarInner
+      {...props}
+      onScopeChange={onScopeChange}
+      onSelectProjectFilter={onSelectProjectFilter}
+      onSearchChange={onSearchChange}
+      onNewChat={onNewChat}
+      onSelectSession={onSelectSession}
+      onRenameSession={onRenameSession}
+      onTogglePin={onTogglePin}
+      onMoveToProject={onMoveToProject}
+      onDeleteSession={onDeleteSession}
+      onOpenNewProject={onOpenNewProject}
+      onEditProject={onEditProject}
+      onOpenManageAssistants={onOpenManageAssistants}
+      onOpenSettings={onOpenSettings}
+    />
+  );
+}
+
+const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
   sessions,
   projects,
   activeSessionId,

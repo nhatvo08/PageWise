@@ -3,6 +3,10 @@ import type { HLJSApi } from "highlight.js";
 let cachedHljs: HLJSApi | null = null;
 let loadingPromise: Promise<HLJSApi> | null = null;
 
+export function getCachedHighlightJs(): HLJSApi | null {
+  return cachedHljs;
+}
+
 export async function loadHighlightJs(): Promise<HLJSApi> {
   if (cachedHljs) return cachedHljs;
   if (!loadingPromise) {

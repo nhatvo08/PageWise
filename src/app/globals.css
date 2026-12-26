@@ -760,7 +760,7 @@ mark.pw-search-match[data-search-active="true"] {
 .mermaid-svg-host .node,
 .mermaid-svg-host .mindmap-node {
   cursor: pointer;
-  transition: opacity 0.16s ease, filter 0.16s ease;
+  transition: opacity 0.16s ease;
 }
 
 .mermaid-svg-host .node rect,
@@ -773,15 +773,7 @@ mark.pw-search-match[data-search-active="true"] {
 .mermaid-svg-host .mindmap-node circle {
   rx: 8px;
   ry: 8px;
-  transition: stroke 0.16s ease, stroke-width 0.16s ease, fill 0.16s ease, filter 0.16s ease;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.06));
-}
-
-[data-theme="dark"] .mermaid-svg-host .node rect,
-[data-theme="dark"] .mermaid-svg-host .node polygon,
-[data-theme="dark"] .mermaid-svg-host .node circle,
-[data-theme="dark"] .mermaid-svg-host .mindmap-node rect {
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.28));
+  transition: stroke 0.16s ease, stroke-width 0.16s ease, fill 0.16s ease;
 }
 
 .mermaid-svg-host .node:hover rect,
@@ -792,7 +784,6 @@ mark.pw-search-match[data-search-active="true"] {
 .mermaid-svg-host .mindmap-node:hover path {
   stroke: var(--accent) !important;
   stroke-width: 2.2px !important;
-  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--accent) 22%, transparent));
 }
 
 .mermaid-svg-host .node.pw-mmd-selected rect,

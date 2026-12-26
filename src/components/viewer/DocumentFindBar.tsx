@@ -113,8 +113,7 @@ function stripSectionToPlainText(
   return section.content;
 }
 
-function countNormalizedOccurrences(haystack: string, needleLower: string): number {
-  const norm = haystack.replace(/\s+/g, " ").toLowerCase();
+function countNormalizedOccurrences(norm: string, needleLower: string): number {
   if (!norm || !needleLower) return 0;
   let count = 0;
   let from = 0;
@@ -157,7 +156,7 @@ export function DocumentFindBar({
     return sections.map((s) => ({
       unitIndex: s.unitIndex,
       unitLabel: s.unitLabel,
-      text: stripSectionToPlainText(s, fileType),
+      normText: stripSectionToPlainText(s, fileType).replace(/\s+/g, " ").toLowerCase(),
     }));
   }, [sections, fileType]);
 
@@ -200,27 +199,29 @@ export function DocumentFindBar({
       return;
     }
 
-    // Fast path: 0ms client-side exact scan for non-PDF formats
+    // Fast path: debounced client-side exact scan for non-PDF formats
     if (mode === "exact" && fileType !== "pdf") {
-      const needleLower = trimmed.replace(/\s+/g, " ").toLowerCase();
-      const flat: ActiveExactMatch[] = [];
-      for (const sec of sectionTextCache) {
-        const cnt = countNormalizedOccurrences(sec.text, needleLower);
-        for (let occ = 0; occ < cnt; occ++) {
-          flat.push({
-            unitIndex: sec.unitIndex,
-            occurrenceInUnit: occ,
-            unitLabel: sec.unitLabel,
-          });
+      const timer = window.setTimeout(() => {
+        const needleLower = trimmed.replace(/\s+/g, " ").toLowerCase();
+        const flat: ActiveExactMatch[] = [];
+        for (const sec of sectionTextCache) {
+          const cnt = countNormalizedOccurrences(sec.normText, needleLower);
+          for (let occ = 0; occ < cnt; occ++) {
+            flat.push({
+              unitIndex: sec.unitIndex,
+              occurrenceInUnit: occ,
+              unitLabel: sec.unitLabel,
+            });
+          }
+          if (flat.length >= 500) break;
         }
-        if (flat.length >= 500) break;
-      }
-      setExactMatches(flat);
-      setActiveIdx(0);
-      if (flat.length > 0) {
-        onJumpToExactMatch(flat[0], trimmed);
-      }
-      return;
+        setExactMatches(flat);
+        setActiveIdx(0);
+        if (flat.length > 0) {
+          onJumpToExactMatch(flat[0], trimmed);
+        }
+      }, 100);
+      return () => window.clearTimeout(timer);
     }
 
     const controller = new AbortController();

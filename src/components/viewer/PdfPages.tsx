@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 import { type VisionCaptureRequest } from "@/features/vision";
 import type { PdfDocumentLike } from "./pdf-types";
@@ -10,6 +10,8 @@ import type { ActiveExactMatch } from "./DocumentFindBar";
 import type { HighlightAnchorRect } from "./HighlightPopover";
 import type { HighlightItem } from "./types";
 import type { VirtualPageWindow } from "./pdf-virtual-layout";
+
+const EMPTY_HIGHLIGHTS: HighlightItem[] = [];
 
 interface PdfPagesProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -38,13 +40,21 @@ interface PdfPagesProps {
   onInspectHighlight: ((item: HighlightItem, rect: HighlightAnchorRect) => void) | undefined;
 }
 
-export function PdfPages({
+export const PdfPages = React.memo(function PdfPages({
   containerRef, loading, error, pdfDoc, virtualWindow, visiblePages, scale,
   measuredHeightsRef, defaultPageHeight, flashPage, highlightsByPage,
   resolvedActiveHighlightId, passageTarget, searchQuery, activeSearchTarget, noteCounts,
   dragMode, locale, handleMeasureHeight, onQuickNoteForUnit, setDragMode, onAnalyzeImage,
   handleAreaHighlightCapture, onInspectHighlight,
 }: PdfPagesProps) {
+  const handleSnipCapture = useCallback(
+    (capture: VisionCaptureRequest) => {
+      setDragMode("none");
+      onAnalyzeImage?.(capture);
+    },
+    [setDragMode, onAnalyzeImage]
+  );
+
   return (
     <div
       ref={containerRef}
@@ -93,7 +103,7 @@ export function PdfPages({
                   measuredHeightsRef.current.get(pageNum) ?? defaultPageHeight
                 }
                 isHighlightedPage={flashPage === pageNum}
-                pageHighlights={highlightsByPage.get(pageNum) || []}
+                pageHighlights={highlightsByPage.get(pageNum) ?? EMPTY_HIGHLIGHTS}
                 activeHighlightId={resolvedActiveHighlightId}
                 passageSnippet={
                   passageTarget?.unitIndex === pageNum
@@ -116,10 +126,7 @@ export function PdfPages({
                 locale={locale}
                 onMeasureHeight={handleMeasureHeight}
                 onQuickNote={onQuickNoteForUnit}
-                onSnipCapture={(capture) => {
-                  setDragMode("none");
-                  onAnalyzeImage?.(capture);
-                }}
+                onSnipCapture={handleSnipCapture}
                 onAreaHighlightCapture={handleAreaHighlightCapture}
                 onInspectHighlight={onInspectHighlight}
               />
@@ -136,4 +143,4 @@ export function PdfPages({
       ) : null}
     </div>
   );
-}
+});
