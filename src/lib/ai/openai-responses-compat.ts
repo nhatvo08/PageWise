@@ -5,6 +5,20 @@ import {
 
 const DEFAULT_RESPONSES_INSTRUCTIONS = "You are a helpful assistant.";
 
+const CODEX_INCOMPATIBLE_OPTIONAL_PARAMS = [
+  "max_output_tokens",
+  "max_tokens",
+  "max_completion_tokens",
+  "temperature",
+  "top_p",
+  "frequency_penalty",
+  "presence_penalty",
+  "seed",
+  "stop",
+  "metadata",
+  "user",
+] as const;
+
 type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -25,6 +39,55 @@ function isStreamRequiredError(responseText: string): boolean {
     (lower.includes("stream") && lower.includes("required")) ||
     /仅支持流式|不支持非流式|必须.*流式/.test(responseText)
   );
+}
+
+function isOpaqueUpstreamBadRequest(responseText: string): boolean {
+  const lower = responseText.toLowerCase();
+  if (
+    lower.includes("invalid_api_key") ||
+    lower.includes("invalid api key") ||
+    lower.includes("model_not_found") ||
+    lower.includes("does not exist") ||
+    lower.includes("context_length_exceeded") ||
+    lower.includes("insufficient_quota") ||
+    lower.includes("rate_limit")
+  ) {
+    return false;
+  }
+  return (
+    lower.includes("upstream request failed") ||
+    lower.includes("upstream_error") ||
+    lower.includes("bad_response_status_code") ||
+    lower.includes("upstream error") ||
+    lower.trim().length === 0
+  );
+}
+
+export function stripCodexIncompatibleParams(rawBody: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const next: JsonRecord = { ...parsed };
+  let removed = false;
+  for (const key of CODEX_INCOMPATIBLE_OPTIONAL_PARAMS) {
+    if (key in next) {
+      delete next[key];
+      removed = true;
+    }
+  }
+  return removed ? JSON.stringify(next) : null;
+}
+
+async function readResponseTextSafely(response: Response): Promise<string> {
+  try {
+    return (await response.clone().text()).slice(0, 4096);
+  } catch {
+    return "";
+  }
 }
 
 function extractMessageText(content: unknown): string {
@@ -323,29 +386,69 @@ export function createOpenAiResponsesCompatFetch(
       (response.status === 400 ||
         response.status === 403 ||
         response.status === 422) &&
-      typeof body === "string" &&
-      isNonStreamingJsonBody(body)
+      typeof body === "string"
     ) {
-      let errorText = "";
-      try {
-        errorText = await response.clone().text();
-      } catch {
-        errorText = "";
-      }
-      if (isStreamRequiredError(errorText)) {
+      const errorText = await readResponseTextSafely(response);
+      const nonStreaming = isNonStreamingJsonBody(body);
+
+      if (nonStreaming && isStreamRequiredError(errorText)) {
         const streamBody = withStreamEnabled(body);
         if (streamBody) {
-          const sseResponse = await fetchWithOptions(
+          let sseResponse = await fetchWithOptions(
             activeUserAgent,
             streamBody,
             true
           );
+          if (sseResponse.status === 400 || sseResponse.status === 422) {
+            const sseErrorText = await readResponseTextSafely(sseResponse);
+            if (isOpaqueUpstreamBadRequest(sseErrorText)) {
+              const strippedStreamBody =
+                stripCodexIncompatibleParams(streamBody);
+              if (strippedStreamBody) {
+                sseResponse = await fetchWithOptions(
+                  activeUserAgent,
+                  strippedStreamBody,
+                  true
+                );
+              }
+            }
+          }
           const contentType =
             sseResponse.headers.get("content-type")?.toLowerCase() ?? "";
           if (sseResponse.ok && !contentType.includes("application/json")) {
             return collectResponsesSseAsJson(sseResponse);
           }
           return sseResponse;
+        }
+      }
+
+      if (
+        (response.status === 400 || response.status === 422) &&
+        isOpaqueUpstreamBadRequest(errorText)
+      ) {
+        if (nonStreaming) {
+          const streamBody = withStreamEnabled(body);
+          const fallbackBody = streamBody
+            ? (stripCodexIncompatibleParams(streamBody) ?? streamBody)
+            : null;
+          if (fallbackBody) {
+            const sseResponse = await fetchWithOptions(
+              activeUserAgent,
+              fallbackBody,
+              true
+            );
+            const contentType =
+              sseResponse.headers.get("content-type")?.toLowerCase() ?? "";
+            if (sseResponse.ok && !contentType.includes("application/json")) {
+              return collectResponsesSseAsJson(sseResponse);
+            }
+            return sseResponse;
+          }
+        } else {
+          const strippedBody = stripCodexIncompatibleParams(body);
+          if (strippedBody) {
+            return fetchWithOptions(activeUserAgent, strippedBody, true);
+          }
         }
       }
     }

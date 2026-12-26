@@ -380,6 +380,134 @@ describe("Universal AI API Connection Compatibility Layer", () => {
     expect(seenStreams).toEqual([undefined, true]);
   });
 
+  it("recovers from opaque HTTP 400 Upstream request failed on Xingchi/sub2api Responses relays by enabling stream and stripping max_output_tokens", async () => {
+    const seenBodies: Array<Record<string, unknown>> = [];
+
+    globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      seenBodies.push(body);
+
+      if (body.stream !== true || "max_output_tokens" in body) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              type: "upstream_error",
+              message: "Upstream request failed",
+            },
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        `event: response.completed\ndata: ${JSON.stringify({
+          type: "response.completed",
+          response: {
+            id: "resp_xingchi_astra",
+            object: "response",
+            created_at: 1700000000,
+            status: "completed",
+            model: "gpt-6.3-astra",
+            output: [
+              {
+                type: "message",
+                id: "msg_astra_1",
+                status: "completed",
+                role: "assistant",
+                content: [{ type: "output_text", text: "OK", annotations: [] }],
+              },
+            ],
+            usage: { input_tokens: 6, output_tokens: 1, total_tokens: 7 },
+          },
+        })}\n\n`,
+        {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        }
+      );
+    }) as typeof fetch;
+
+    const res = await testProviderConnection({
+      providerType: "openai-compatible",
+      baseUrl: "https://api.xingchiapi.com/v1/responses",
+      apiKey: "sk-test",
+      model: "gpt-6.3-astra",
+      options: { openaiApiMode: "responses" },
+    });
+
+    expect(res).toMatchObject({ ok: true, reply: "OK" });
+    expect(seenBodies).toHaveLength(2);
+    expect(seenBodies[0].stream).not.toBe(true);
+    expect(seenBodies[0]).toHaveProperty("max_output_tokens", 256);
+    expect(seenBodies[1].stream).toBe(true);
+    expect(seenBodies[1]).not.toHaveProperty("max_output_tokens");
+  });
+
+  it("strips max_output_tokens on streaming Responses requests when relay returns opaque HTTP 400 Upstream request failed", async () => {
+    const seenBodies: Array<Record<string, unknown>> = [];
+
+    globalThis.fetch = vi.fn().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      seenBodies.push(body);
+
+      if ("max_output_tokens" in body) {
+        return new Response(
+          JSON.stringify({
+            error: { message: "Upstream request failed" },
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        `event: response.completed\ndata: ${JSON.stringify({
+          type: "response.completed",
+          response: {
+            id: "resp_stream_chat",
+            object: "response",
+            created_at: 1700000000,
+            status: "completed",
+            model: "gpt-6.3-astra",
+            output: [],
+          },
+        })}\n\n`,
+        {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        }
+      );
+    }) as typeof fetch;
+
+    const { createOpenAiResponsesCompatFetch } = await import(
+      "@/lib/ai/openai-responses-compat"
+    );
+    const compatFetch = createOpenAiResponsesCompatFetch();
+    const response = await compatFetch("https://api.xingchiapi.com/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-6.3-astra",
+        stream: true,
+        max_output_tokens: 4096,
+        input: [
+          { role: "user", content: [{ type: "input_text", text: "Hi" }] },
+        ],
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(seenBodies).toHaveLength(2);
+    expect(seenBodies[0]).toHaveProperty("max_output_tokens", 4096);
+    expect(seenBodies[1]).not.toHaveProperty("max_output_tokens");
+    expect(seenBodies[1].stream).toBe(true);
+  });
+
   it("discovers models with 403 client_not_allowed UA retry and bare-origin /v1 fallback", async () => {
     const seenUrls: string[] = [];
     const seenUserAgents: string[] = [];
