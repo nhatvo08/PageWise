@@ -14,7 +14,7 @@
    - [3.1. Cấu hình nhà cung cấp AI (`/settings`)](#31-cấu-hình-nhà-cung-cấp-ai-settings)
    - [3.2. Nhập tài liệu, trang web & YouTube (`/library`)](#32-nhập-tài-liệu-trang-web--youtube-library)
    - [3.3. Đọc sâu & Studio học tập (`/reader/[id]`)](#33-đọc-sâu--studio-học-tập-readerid)
-   - [3.4. Quản lý Khóa học (`/courses`)](#34-quản-lý-khóa-học-courses)
+   - [3.4. Quản lý Khóa học & AI Course (`/courses`)](#34-quản-lý-khóa-học--ai-course-courses)
    - [3.5. AI Chat, Artifact Studio & Plugin AI (`/chat`)](#35-ai-chat-artifact-studio--plugin-ai-chat)
    - [3.6. Kho Ghi chú & Canvas (`/notes`)](#36-kho-ghi-chú--canvas-notes)
    - [3.7. Ôn tập Flashcards FSRS (`/flashcards`)](#37-ôn-tập-flashcards-fsrs-flashcards)
@@ -42,14 +42,15 @@
   - **Quiz AI**: Tạo câu hỏi trắc nghiệm và tự luận theo thang tư duy Bloom, chấm điểm bằng AI và ôn lại câu sai.
   - **Tóm tắt & Mindmap**: Tạo hướng dẫn học tập, bảng thuật ngữ (glossary), cheatsheet và sơ đồ tư duy Mermaid có thể xuất ra tệp.
   - **Study Coach**: Theo dõi mức độ nắm vững theo từng phần tài liệu và phát hiện điểm yếu cần ôn lại.
-- **Khóa học (`/courses`)**: Tổ chức nhiều tài liệu, bài giảng YouTube và nguồn học thành từng khóa học có cấu trúc.
+- **Khóa học & Trợ lý AI đa nguồn (`/courses`, `/courses/[id]`)**: Tổ chức nhiều tài liệu, bài giảng YouTube và nguồn học thành khóa học có cấu trúc; tích hợp **Course AI Agent** hỗ trợ đối chiếu đa nguồn (`/compare`, `/contradictions`, `/summarize`), nghiên cứu sâu (Deep Research), rẽ nhánh cuộc trò chuyện và truy cập trực tiếp **Studio học liệu** (Flashcards, Quiz, Đề thi thử, Đồ thị tri thức, Audio tóm tắt, Kế hoạch học tập).
 - **AI Chat độc lập & Artifact Studio (`/chat`)**:
-  - Tạo, chỉnh sửa trực tiếp và xuất nhiều loại tài liệu ngay trong khung chat: **Markdown, DOCX, XLSX/CSV/TSV, PPTX, Bảng trắng, Biểu đồ, Thẻ học, HTML/React, Thiết kế SVG, Mermaid, LaTeX, Mã nguồn, Lịch ICS**.
-  - Hỗ trợ lịch sử phiên bản, so sánh **Diff**, hoàn tác/làm lại và chèn biểu đồ/ảnh vào tệp Office.
-  - Mở rộng bằng **Plugin AI** (lệnh slash `/`, kỹ năng, công cụ cục bộ và máy chủ **MCP**).
+  - Tạo, chỉnh sửa trực tiếp với giao diện **Ribbon chuẩn Office** và xuất nhiều loại tài liệu ngay trong khung chat: **DOCX** (phân trang, bình luận lề, bảng biểu), **XLSX/CSV/TSV** (thanh công thức, bộ hàm nâng cao, định dạng có điều kiện, gộp ô), **PPTX** (biên tập slide đa lớp, hiệu ứng, trình chiếu), **Markdown, Bảng trắng, Biểu đồ, Thẻ học, HTML/React, Thiết kế SVG, Mermaid, LaTeX, Mã nguồn, Lịch ICS**.
+  - Hỗ trợ kiểm tra chất lượng tự động (**Office QA**), chỉnh sửa cấu trúc bằng AI, lịch sử phiên bản, so sánh **Diff**, hoàn tác/làm lại và chèn biểu đồ/ảnh vào tệp Office.
+  - Mở rộng bằng **Plugin AI** (lệnh slash `/`, Playbook mẫu, kỹ năng, công cụ cục bộ và máy chủ **MCP**).
 - **Kho Ghi chú & Canvas (`/notes`)**: Quản lý ghi chú toàn cục với tìm kiếm nâng cao (`tag:`, `path:`, `task:`, `property:`, `link:`...), liên kết theo đoạn (`^block-id`), tạo **Canvas** sơ đồ trực quan từ kết quả tìm kiếm và nhập/xuất tệp `.drawio`.
-- **Đa nhà cung cấp AI (`/settings`)**: Hỗ trợ OpenAI, Google Gemini, Anthropic, Ollama và mọi endpoint chuẩn OpenAI-compatible.
-- **Giao diện song ngữ & Chủ đề**: Tiếng Việt / Tiếng Anh; giao diện Sáng (Light) / Tối (Dark) / Sepia.
+- **Đa nhà cung cấp AI (`/settings`)**: Hỗ trợ OpenAI, Google Gemini, Anthropic, Ollama, LM Studio và các endpoint chuẩn **OpenAI-compatible / Responses API** (tự động thích ứng với proxy yêu cầu streaming hoặc giới hạn tham số).
+- **Hệ thống đánh giá chất lượng 5 trụ cột (`evals/`)**: Kiểm chứng tự động chất lượng mã nguồn, E2E, RAG/AI/Office QA, hiệu năng và khả năng tiếp cận (WCAG 2A/2AA) qua `npm run eval:quick` và `npm run eval:standard`.
+- **Giao diện song ngữ & Chủ đề**: Tiếng Việt / Tiếng Anh; giao diện Sáng (Light) / Tối (Dark) / Sepia; tích hợp trang giới thiệu (`/landing`) và Dashboard phiên học hằng ngày (`/`).
 
 ---
 
@@ -118,7 +119,7 @@ Với Ollama hoặc LM Studio chạy trên máy, chọn **Áp dụng cấu hình
 Bạn có thể đọc tài liệu và ghi chú ngay mà không cần AI. Khi muốn dùng Chat AI, tạo Flashcard, Quiz, Tóm tắt, Artifact Studio hoặc chép lời YouTube:
 
 1. Mở **Cài đặt (`/settings`)**.
-2. Thêm nhà cung cấp AI mong muốn: **Google Gemini**, **OpenAI**, **Anthropic**, **Ollama** (chạy model cục bộ) hoặc **OpenAI-compatible**.
+2. Thêm nhà cung cấp AI mong muốn: **Google Gemini**, **OpenAI**, **Anthropic**, **Ollama / LM Studio** (chạy model cục bộ) hoặc **OpenAI-compatible** (hỗ trợ cả Chat Completions lẫn Responses API, tự động tương thích với các cổng API/proxy yêu cầu streaming hoặc loại bỏ tham số không hỗ trợ).
 3. Nhập API key (hoặc URL cục bộ đối với Ollama) và lưu lại — khóa API được mã hóa bằng tệp `.secret` trong thư mục dữ liệu cục bộ.
 4. Chọn model mặc định cho từng tác vụ (Chat, Vision/Đọc ảnh & Video, Embedding cho tìm kiếm ngữ nghĩa RAG).
 5. (Tùy chọn) Chuyển ngôn ngữ giao diện **Tiếng Việt / English**, đổi theme **Sáng / Tối / Sepia** và cấu hình máy chủ **MCP / Quyền công cụ** cho AI Chat.
@@ -181,9 +182,12 @@ Nhấp vào bất kỳ tài liệu nào trong Thư viện để mở không gian
   - **Ghi chú**: Ghi chép song song, dùng AI Assist để trau chuốt, tóm tắt hoặc kiểm tra hiểu bài theo phương pháp Feynman.
   - **Flashcards / Quiz / Tóm tắt / Mindmap / Study Coach**: Tạo trực tiếp học liệu từ toàn bộ tài liệu hoặc từng chương/đơn vị cụ thể.
 
-### 3.4. Quản lý Khóa học (`/courses`)
+### 3.4. Quản lý Khóa học & AI Course (`/courses`)
 
-Vào **Khóa học (`/courses`)** để tạo một khóa học mới (ví dụ: *Học máy cơ bản*, *Kinh tế vi mô*), thêm nhiều tài liệu, bài báo web và video YouTube vào cùng một không gian, sau đó theo dõi tiến độ và học xuyên suốt theo từng học phần.
+Vào **Khóa học (`/courses`)** để tạo khóa học mới (ví dụ: *Học máy cơ bản*, *Kinh tế vi mô*), gom nhiều tài liệu, bài báo web và video YouTube vào một không gian học tập thống nhất (`/courses/[id]`):
+
+- **AI Chat đa nguồn có trích dẫn**: Dùng các lệnh slash nhanh như `/compare` (bảng so sánh đa nguồn), `/contradictions` (kiểm tra mâu thuẫn giữa các tài liệu), `/summarize` (tóm tắt cấu trúc sâu), `/quiz` và `/flashcards`. Hỗ trợ rẽ nhánh cuộc trò chuyện (branch) và lưu điểm kiểm tra tiến trình.
+- **Kết nối trực tiếp Studio học liệu**: AI có thể đọc và đề xuất cập nhật học liệu ngay trong khóa học (kèm thẻ xác nhận Action Card an toàn), bao gồm **Kế hoạch học tập**, **Flashcards**, **Quiz / Đề thi thử**, **Đồ thị tri thức (Knowledge Graph)**, **Deep Research** và **Audio tóm tắt**.
 
 ### 3.5. AI Chat, Artifact Studio & Plugin AI (`/chat`)
 
@@ -191,10 +195,10 @@ Mở **Tùy chỉnh Chat AI → Extension Studio → Plugin & thư viện → Th
 
 Mở **Chat AI (`/chat`)** để trò chuyện độc lập với AI, làm việc với **Artifact Studio** và dùng các tiện ích mở rộng:
 
-- **Artifact Studio**:
-  - Dùng lệnh `/artifact <yêu cầu>` để tạo tài liệu chỉnh sửa được trực tiếp (bảng tính XLSX có công thức, văn bản DOCX, slide PPTX, biểu đồ SVG/PNG, bảng trắng, thiết kế nhiều lớp, HTML/React, Mermaid, LaTeX...).
+- **Artifact Studio (hỗ trợ bộ Office chuẩn Ribbon)**:
+  - Dùng lệnh `/artifact <yêu cầu>` để tạo tài liệu chỉnh sửa trực tiếp: **DOCX** (thanh Ribbon, phân trang khổ giấy, bình luận lề, bảng biểu gộp/tách ô), **XLSX** (thanh công thức, bộ hàm nâng cao như `VLOOKUP`/`SUMIF`/`IFERROR`, định dạng có điều kiện, biểu đồ gắn vùng dữ liệu), **PPTX** (trình sửa slide đa lớp dạng Ribbon, hiệu ứng chuyển trang, trình chiếu toàn màn hình), cùng **Markdown, Biểu đồ SVG/PNG, Bảng trắng, Thiết kế nhiều lớp, HTML/React, Mermaid, LaTeX**.
   - Dùng `/export <yêu cầu>` để xuất bản mới nhất thành tệp tải về (`.xlsx`, `.docx`, `.pptx`, `.png`, `.svg`...).
-  - Bấm **Lưu** (`Ctrl+S` / `⌘+S`) để tạo phiên bản mới, xem **Diff** để đối chiếu thay đổi giữa các phiên bản.
+  - Tự động rà soát lỗi trình bày/công thức qua **Office QA Banner**, bấm **Lưu** (`Ctrl+S` / `⌘+S`) để tạo phiên bản mới và mở **Diff** để đối chiếu thay đổi giữa các phiên bản.
   - Xem hướng dẫn chi tiết từng loại artifact tại [docs/artifact-studio.vi.md](docs/artifact-studio.vi.md).
 - **Plugin AI & MCP**:
   - Vào **Chat AI → Tùy chỉnh Chat AI → Plugin AI** (hoặc **Cài đặt → Công cụ & Quyền**) để cài plugin từ mẫu JSON, tạo lệnh slash tùy chỉnh (`/<id>-<slug>`), kỹ năng chuyên môn hoặc kết nối công cụ từ máy chủ **MCP**.
@@ -295,13 +299,13 @@ Nếu bạn tự phát triển thêm chức năng cho PageWise và muốn cập 
    ```bash
    npm run db:generate
    ```
-2. Chạy đầy đủ kiểm tra TypeScript, ESLint và bộ test:
+2. Chạy đánh giá nhanh sau khi sửa mã (gồm TypeScript, ESLint, unit tests, RAG/Office QA offline và micro-benchmarks):
    ```bash
-   npm run check
+   npm run eval:quick
    ```
-3. Kiểm tra bản build production (bắt buộc khi sửa route, cấu hình Next.js, migration hoặc refactor lớn):
+3. Chạy đánh giá tiêu chuẩn khi sửa route, giao diện, cấu hình Next.js, migration hoặc thêm tính năng mới (gồm `build`, `smoke:local`, `test:e2e`, `test:ui` và kiểm tra WCAG `axe-core`):
    ```bash
-   npm run build
+   npm run eval:standard
    ```
 4. Đảm bảo không commit thư mục `data/` hay khóa bí mật (`git status`), sau đó commit và đẩy lên GitHub:
    ```bash
@@ -407,19 +411,27 @@ npm run typecheck      # Kiểm tra kiểu TypeScript (tsc --noEmit)
 npm run lint           # Kiểm tra quy tắc mã nguồn ESLint
 npm test               # Chạy bộ kiểm thử Vitest
 npm run check          # Chạy gộp typecheck + lint + test
+npm run eval:quick     # Đánh giá nhanh 5 trụ cột (typecheck, lint, test, AI/Office QA offline, micro-bench)
+npm run eval:standard  # Đánh giá chuẩn (eval:quick + build, smoke:local, test:e2e, test:ui, WCAG axe-core)
+npm run eval:deep      # Đánh giá chuyên sâu (eval:standard + Live LLM evals & smoke:office)
+npm run eval:compare   # So sánh kết quả chạy gần nhất với evals/baseline.json
 npm run doctor         # Chẩn đoán môi trường & module native (--fix để tự sửa)
 npm run browser:install # Cài đặt Chromium headless shell cho nhập web JS & YouTube
 npm run db:generate    # Tạo file Drizzle SQLite migration vào ./drizzle
 npm run db:studio      # Mở Drizzle Studio để xem cơ sở dữ liệu
 npm run smoke:local    # Kiểm tra nhanh các luồng cục bộ sau khi build
-npm run test:e2e       # Kiểm tra giao diện với Playwright trên dữ liệu tạm
+npm run smoke:office   # Kiểm tra xuất/nhập tệp Office trong Artifact Studio
+npm run test:e2e       # Kiểm tra luồng người dùng E2E với Playwright trên dữ liệu tạm
+npm run test:ui        # Kiểm tra hồi quy giao diện responsive trên nhiều kích thước màn hình
 npm run test:clipper   # Kiểm tra tiện ích MV3 bằng hồ sơ trình duyệt tạm
+npm run scaffold:feature -- <name> # Tạo khung feature mới kèm eval stub theo chuẩn Feature-First
 ```
 
 ### Tài liệu chuyên sâu trong kho mã nguồn
 
 - [AGENTS.md](./AGENTS.md) — Kiến trúc dự án, quy ước Feature-First, quy tắc migration và hướng dẫn cộng tác.
 - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Kiến trúc tổng thể và hệ thống plugin sockets (`src/core/`).
+- [docs/EVAL_SYSTEM.md](./docs/EVAL_SYSTEM.md) — Hệ thống đánh giá chất lượng 5 trụ cột (`evals/`), ngưỡng kiểm soát và baseline.
 - [docs/artifact-studio.vi.md](./docs/artifact-studio.vi.md) — Hướng dẫn chi tiết sử dụng Artifact Studio và chỉnh sửa tệp Office.
 - [docs/notes-canvas.vi.md](./docs/notes-canvas.vi.md) — Hướng dẫn tìm kiếm nâng cao, liên kết đoạn và sơ đồ Canvas trong Ghi chú.
 - [docs/chat-plugins.vi.md](./docs/chat-plugins.vi.md) — Hướng dẫn tạo và cài đặt Plugin cho AI Chat.

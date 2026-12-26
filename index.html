@@ -1,0 +1,3257 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PageWise — Không gian đọc sâu, ghi chú &amp; học tập chủ động tích hợp AI</title>
+  <meta
+    name="description"
+    content="PageWise hợp nhất đọc sâu đa định dạng, gia sư AI trích dẫn từng đoạn, ghi chú liên kết Canvas, Artifact Studio chuẩn Office và ôn tập ngắt quãng FSRS — 100% local-first trên máy tính của bạn."
+  />
+  <meta name="theme-color" content="#0b0d11" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0.65' y2='1'%3E%3Cstop stop-color='%23398bff'/%3E%3Cstop offset='1' stop-color='%23203ac1'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath fill='%23fff' d='M8 13Q22 13 32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Q25 47 14 45Q8 44 8 38Z'/%3E%3Cpath fill='%23c5eaff' d='M32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Z'/%3E%3Cg fill='%23142d86'%3E%3Ccircle cx='21' cy='30' r='7'/%3E%3Ccircle cx='43' cy='30' r='7'/%3E%3C/g%3E%3Cpath fill='%23ff9614' d='M26 37L32 34L38 37L32 45Z'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* ============================================================
+       PAGEWISE DESIGN TOKENS — DARK / LIGHT / SEPIA
+       ============================================================ */
+    :root {
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-xl: 26px;
+      --radius-pill: 9999px;
+      --container: 1200px;
+      --nav-height: 68px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    :root,
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg-primary: #0b0d11;
+      --bg-secondary: #10131a;
+      --bg-elevated: #141821;
+      --bg-card: #121620;
+      --bg-hover: #1b212e;
+      --bg-glass: rgba(11, 13, 17, 0.78);
+      --text-primary: #f2f4f8;
+      --text-secondary: #a4aec0;
+      --text-muted: #7c889e;
+      --border-subtle: #1c2230;
+      --border-strong: #2b3447;
+      --accent: #8db4ff;
+      --accent-solid: #398bff;
+      --accent-deep: #203ac1;
+      --accent-hover: #a6c5ff;
+      --accent-soft: rgba(141, 180, 255, 0.12);
+      --accent-border: rgba(141, 180, 255, 0.28);
+      --accent-foreground: #0b0d11;
+      --amber: #ff9614;
+      --amber-soft: rgba(255, 150, 20, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(52, 211, 153, 0.13);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --hl-yellow: rgba(234, 179, 8, 0.28);
+      --hl-blue: rgba(59, 130, 246, 0.28);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.04);
+      --hero-glow: radial-gradient(ellipse 68% 48% at 50% 0%, rgba(57, 139, 255, 0.20), rgba(32, 58, 193, 0.06) 45%, transparent 72%);
+      --grid-line: rgba(141, 180, 255, 0.045);
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg-primary: #fbfcfd;
+      --bg-secondary: #f3f5f8;
+      --bg-elevated: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #e9edf4;
+      --bg-glass: rgba(251, 252, 253, 0.82);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border-subtle: #e4e8f0;
+      --border-strong: #cbd3e1;
+      --accent: #1d4ed8;
+      --accent-solid: #2563eb;
+      --accent-deep: #1e40af;
+      --accent-hover: #1e40af;
+      --accent-soft: rgba(37, 99, 235, 0.09);
+      --accent-border: rgba(37, 99, 235, 0.24);
+      --accent-foreground: #ffffff;
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --success: #059669;
+      --success-soft: rgba(5, 150, 105, 0.11);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.1);
+      --hl-yellow: rgba(254, 240, 138, 0.82);
+      --hl-blue: rgba(191, 219, 254, 0.78);
+      --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
+      --shadow-lg: 0 24px 60px -16px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.04);
+      --hero-glow: radial-gradient(ellipse 68% 48% at 50% 0%, rgba(57, 139, 255, 0.14), rgba(255, 150, 20, 0.04) 48%, transparent 72%);
+      --grid-line: rgba(15, 23, 42, 0.04);
+    }
+
+    [data-theme="sepia"] {
+      color-scheme: light;
+      --bg-primary: #f5eedf;
+      --bg-secondary: #ece2ce;
+      --bg-elevated: #fbf6eb;
+      --bg-card: #faf4e6;
+      --bg-hover: #e3d6bc;
+      --bg-glass: rgba(245, 238, 223, 0.86);
+      --text-primary: #2d2419;
+      --text-secondary: #534432;
+      --text-muted: #705d46;
+      --border-subtle: #dfd2ba;
+      --border-strong: #c8b698;
+      --accent: #7a4b2a;
+      --accent-solid: #8b552e;
+      --accent-deep: #5e381e;
+      --accent-hover: #5e381e;
+      --accent-soft: rgba(122, 75, 42, 0.11);
+      --accent-border: rgba(122, 75, 42, 0.28);
+      --accent-foreground: #fdf9f2;
+      --amber: #c26a1b;
+      --amber-soft: rgba(194, 106, 27, 0.14);
+      --success: #2f7d57;
+      --success-soft: rgba(47, 125, 87, 0.13);
+      --danger: #b03a2e;
+      --danger-soft: rgba(176, 58, 46, 0.12);
+      --purple: #6b4c9a;
+      --purple-soft: rgba(107, 76, 154, 0.12);
+      --hl-yellow: rgba(245, 208, 97, 0.52);
+      --hl-blue: rgba(153, 196, 232, 0.45);
+      --shadow-sm: 0 2px 10px rgba(45, 36, 25, 0.06);
+      --shadow-lg: 0 24px 60px -16px rgba(45, 36, 25, 0.16), 0 0 0 1px rgba(45, 36, 25, 0.06);
+      --hero-glow: radial-gradient(ellipse 68% 48% at 50% 0%, rgba(194, 106, 27, 0.14), rgba(122, 75, 42, 0.05) 48%, transparent 72%);
+      --grid-line: rgba(45, 36, 25, 0.045);
+    }
+
+    /* ============================================================
+       RESET & BASE
+       ============================================================ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: calc(var(--nav-height) + 20px);
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    .serif {
+      font-family: var(--font-serif);
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container);
+      margin-inline: auto;
+      padding-inline: 24px;
+    }
+
+    /* Subtle architectural background grid for hero */
+    .hero-backdrop {
+      position: relative;
+      background-image: var(--hero-glow);
+    }
+
+    .hero-backdrop::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse 80% 55% at 50% 12%, black 20%, transparent 78%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 12%, black 20%, transparent 78%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Reading progress bar */
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2.5px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-solid), var(--amber));
+      z-index: 120;
+      transition: width 0.08s linear;
+    }
+
+    /* ============================================================
+       NAVBAR
+       ============================================================ */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: var(--nav-height);
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: 0 4px 12px rgba(32, 58, 193, 0.3);
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      margin-left: 2px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-links a {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      transition: color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .segmented button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: all 0.18s ease;
+    }
+
+    .segmented button:hover {
+      color: var(--text-primary);
+    }
+
+    .segmented button.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      border-radius: var(--radius-pill);
+      padding: 10px 18px;
+      transition: transform 0.18s var(--ease-out), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-sm {
+      font-size: 0.82rem;
+      padding: 7px 14px;
+    }
+
+    .btn-lg {
+      font-size: 0.96rem;
+      padding: 13px 24px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-solid), var(--accent-deep));
+      color: #ffffff;
+      box-shadow: 0 8px 24px -6px rgba(57, 139, 255, 0.45);
+    }
+
+    [data-theme="sepia"] .btn-primary {
+      background: linear-gradient(135deg, #8b552e, #5e381e);
+      box-shadow: 0 8px 24px -6px rgba(122, 75, 42, 0.38);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 28px -6px rgba(57, 139, 255, 0.55);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--accent-border);
+      transform: translateY(-1px);
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ============================================================
+       HERO SECTION
+       ============================================================ */
+    .hero {
+      position: relative;
+      z-index: 1;
+      padding: 64px 0 84px;
+    }
+
+    .hero-header {
+      max-width: 840px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      margin-bottom: 22px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 0 4px var(--amber-soft);
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(2.5rem, 5.4vw, 4.35rem);
+      font-weight: 500;
+      line-height: 1.07;
+      letter-spacing: -0.025em;
+      margin-bottom: 22px;
+      color: var(--text-primary);
+    }
+
+    .hero-title em {
+      font-style: italic;
+      background: linear-gradient(135deg, var(--accent), var(--amber));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      padding-right: 4px;
+    }
+
+    .hero-subtitle {
+      font-size: clamp(1.02rem, 1.65vw, 1.18rem);
+      color: var(--text-secondary);
+      max-width: 700px;
+      margin: 0 auto 30px;
+      line-height: 1.68;
+    }
+
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .trust-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .trust-item svg {
+      color: var(--success);
+      flex-shrink: 0;
+    }
+
+    .formats-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 44px;
+    }
+
+    .formats-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .format-chip {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    /* ============================================================
+       INTERACTIVE WORKSPACE PREVIEW
+       ============================================================ */
+    .workspace-shell {
+      border-radius: var(--radius-xl);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+
+    .workspace-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .window-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .window-dots span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+    }
+
+    .dot-r { background: #ef4444; opacity: 0.8; }
+    .dot-y { background: #f59e0b; opacity: 0.8; }
+    .dot-g { background: #10b981; opacity: 0.8; }
+
+    .workspace-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ws-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      transition: all 0.18s ease;
+    }
+
+    .ws-tab:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .ws-tab.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--accent-border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .ws-tab-badge {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 500;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .workspace-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .status-pulse {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .ws-panel {
+      display: none;
+      min-height: 430px;
+      animation: panelFade 0.28s var(--ease-out);
+    }
+
+    .ws-panel.active {
+      display: grid;
+    }
+
+    @keyframes panelFade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Panel 1: Split-Pane Reader + AI Tutor */
+    .split-pane {
+      grid-template-columns: 1.08fr 0.92fr;
+    }
+
+    .reader-pane {
+      padding: 24px 28px;
+      border-right: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .pane-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .reader-doc-title {
+      font-family: var(--font-serif);
+      font-size: 1.45rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1.25;
+    }
+
+    .reader-p {
+      font-family: var(--font-serif);
+      font-size: 1.02rem;
+      line-height: 1.72;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+
+    .unit-passage {
+      padding: 10px 13px;
+      border-radius: var(--radius-sm);
+      border-left: 3px solid transparent;
+      transition: all 0.25s ease;
+      margin-bottom: 12px;
+      position: relative;
+    }
+
+    .unit-passage.hl-y {
+      background: var(--hl-yellow);
+      border-left-color: var(--amber);
+      color: var(--text-primary);
+    }
+
+    .unit-passage.hl-b {
+      background: var(--hl-blue);
+      border-left-color: var(--accent-solid);
+      color: var(--text-primary);
+    }
+
+    .unit-passage.cited-flash {
+      box-shadow: 0 0 0 2px var(--accent-solid);
+      transform: translateX(3px);
+    }
+
+    .unit-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      color: var(--accent);
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .formula-box {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      padding: 11px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      text-align: center;
+      color: var(--text-primary);
+      margin: 12px 0;
+    }
+
+    .tutor-pane {
+      padding: 20px 24px;
+      background: var(--bg-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .mode-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .mode-pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+    }
+
+    .mode-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .chat-bubble-user {
+      align-self: flex-end;
+      max-width: 88%;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: 14px 14px 4px 14px;
+      font-size: 0.86rem;
+    }
+
+    .chat-bubble-ai {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      padding: 15px 16px;
+      border-radius: 4px 14px 14px 14px;
+      font-size: 0.88rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+    }
+
+    .chat-bubble-ai strong {
+      color: var(--text-primary);
+    }
+
+    .cite-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      margin: 0 2px;
+      transition: all 0.15s ease;
+    }
+
+    .cite-btn:hover {
+      background: var(--accent-solid);
+      color: #fff;
+    }
+
+    .tutor-hint {
+      margin-top: auto;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Panel 2: Artifact Studio */
+    .artifact-layout {
+      grid-template-columns: 240px 1fr;
+    }
+
+    .artifact-sidebar {
+      padding: 18px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .artifact-item {
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      transition: all 0.16s ease;
+    }
+
+    .artifact-item.active {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .artifact-item-type {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+
+    .artifact-item-name {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .artifact-canvas {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elevated);
+    }
+
+    .office-ribbon {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.76rem;
+    }
+
+    .ribbon-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ribbon-btn {
+      padding: 4px 8px;
+      border-radius: 5px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+
+    .qa-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--success-soft);
+      color: var(--success);
+      font-weight: 600;
+      font-size: 0.73rem;
+    }
+
+    .artifact-stage {
+      padding: 22px 24px;
+      flex: 1;
+    }
+
+    .mini-sheet {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      margin-top: 10px;
+    }
+
+    .mini-sheet th, .mini-sheet td {
+      border: 1px solid var(--border-subtle);
+      padding: 8px 11px;
+      text-align: left;
+    }
+
+    .mini-sheet th {
+      background: var(--bg-secondary);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+
+    .mini-sheet .num {
+      font-family: var(--font-mono);
+      text-align: right;
+    }
+
+    .mini-sheet .total-row td {
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--text-primary);
+    }
+
+    .formula-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+    }
+
+    .slide-preview {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: linear-gradient(135deg, var(--bg-secondary), var(--bg-primary));
+      padding: 26px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    /* Panel 3: Notes Vault & Canvas */
+    .canvas-layout {
+      grid-template-columns: 1fr;
+      padding: 20px 24px;
+      gap: 16px;
+      background: var(--bg-elevated);
+    }
+
+    .canvas-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .query-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--accent);
+      min-width: 260px;
+    }
+
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+    }
+
+    .filter-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .canvas-board {
+      position: relative;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-secondary);
+      background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+      background-size: 20px 20px;
+      padding: 24px;
+      min-height: 320px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      align-items: center;
+    }
+
+    .canvas-node {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.22s ease;
+      position: relative;
+      z-index: 2;
+    }
+
+    .canvas-node.dimmed {
+      opacity: 0.34;
+      transform: scale(0.97);
+    }
+
+    .canvas-node.highlighted {
+      border-color: var(--accent-solid);
+      box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-sm);
+      transform: translateY(-2px);
+    }
+
+    .canvas-node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .canvas-node h4 {
+      font-size: 0.92rem;
+      margin-bottom: 6px;
+    }
+
+    .canvas-node p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* Panel 4: FSRS Flashcards */
+    .fsrs-layout {
+      grid-template-columns: 1fr;
+      padding: 28px 24px;
+      align-items: center;
+      justify-items: center;
+      background: var(--bg-elevated);
+    }
+
+    .fsrs-wrapper {
+      width: 100%;
+      max-width: 640px;
+    }
+
+    .fsrs-stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .fsrs-card {
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-secondary);
+      padding: 28px 26px;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+      margin-bottom: 16px;
+    }
+
+    .fsrs-card:hover {
+      border-color: var(--accent-border);
+    }
+
+    .fsrs-card-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--amber);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .fsrs-q {
+      font-family: var(--font-serif);
+      font-size: 1.32rem;
+      line-height: 1.4;
+      color: var(--text-primary);
+      margin-bottom: 14px;
+    }
+
+    .fsrs-a {
+      display: none;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border-strong);
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    .fsrs-card.revealed .fsrs-a {
+      display: block;
+      animation: panelFade 0.22s ease;
+    }
+
+    .fsrs-ratings {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .rating-btn {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: all 0.16s ease;
+    }
+
+    .rating-btn strong { font-size: 0.85rem; }
+    .rating-btn span { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); }
+
+    .rating-btn:hover { transform: translateY(-2px); border-color: var(--accent-border); background: var(--bg-hover); }
+    .rating-btn.again:hover { border-color: var(--danger); color: var(--danger); }
+    .rating-btn.hard:hover { border-color: var(--amber); color: var(--amber); }
+    .rating-btn.good:hover { border-color: var(--success); color: var(--success); }
+    .rating-btn.easy:hover { border-color: var(--accent-solid); color: var(--accent); }
+
+    /* ============================================================
+       SECTIONS COMMON
+       ============================================================ */
+    section.block {
+      padding: 88px 0;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .section-head {
+      max-width: 720px;
+      margin: 0 auto 52px;
+      text-align: center;
+    }
+
+    .section-eyebrow {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.95rem, 3.6vw, 2.85rem);
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+
+    .section-subtitle {
+      font-size: 1.02rem;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    /* ============================================================
+       BENTO GRID (6 PILLARS)
+       ============================================================ */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 20px;
+    }
+
+    .bento-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: border-color 0.22s ease, transform 0.22s var(--ease-out), box-shadow 0.22s ease;
+    }
+
+    .bento-card:hover {
+      border-color: var(--accent-border);
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+
+    .card-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      width: fit-content;
+      margin-bottom: 12px;
+    }
+
+    .bento-card h3 {
+      font-family: var(--font-serif);
+      font-size: 1.42rem;
+      font-weight: 500;
+      line-height: 1.25;
+      margin-bottom: 10px;
+    }
+
+    .bento-card p {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      line-height: 1.62;
+    }
+
+    .bento-visual {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.8rem;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .doc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--text-primary);
+    }
+
+    .retention-bar {
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--border-subtle);
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+
+    .retention-fill {
+      height: 100%;
+      width: 94%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, var(--accent-solid), var(--success));
+    }
+
+    /* ============================================================
+       4-STEP WORKFLOW
+       ============================================================ */
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-btn {
+      text-align: left;
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      transition: all 0.2s ease;
+    }
+
+    .step-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
+    }
+
+    .step-btn.active {
+      border-color: var(--accent-solid);
+      background: var(--accent-soft);
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .step-btn.active .step-num {
+      background: var(--accent-solid);
+      border-color: var(--accent-solid);
+      color: #fff;
+    }
+
+    .step-btn-title {
+      font-weight: 600;
+      font-size: 0.96rem;
+      margin-bottom: 3px;
+    }
+
+    .step-btn-sub {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+
+    .step-detail-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 32px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .step-detail-badge {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--amber);
+      margin-bottom: 10px;
+      display: inline-block;
+    }
+
+    .step-detail-card h3 {
+      font-family: var(--font-serif);
+      font-size: 1.75rem;
+      font-weight: 500;
+      line-height: 1.22;
+      margin-bottom: 14px;
+    }
+
+    .step-detail-card p {
+      color: var(--text-secondary);
+      margin-bottom: 22px;
+      font-size: 0.97rem;
+      line-height: 1.7;
+    }
+
+    .check-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.92rem;
+      color: var(--text-primary);
+    }
+
+    .check-list svg {
+      color: var(--success);
+      flex-shrink: 0;
+      margin-top: 3px;
+    }
+
+    /* ============================================================
+       LOCAL-FIRST & ARCHITECTURE
+       ============================================================ */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .arch-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .arch-panel h3 {
+      font-family: var(--font-serif);
+      font-size: 1.48rem;
+      font-weight: 500;
+    }
+
+    .arch-diagram {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .arch-layer {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .arch-layer strong {
+      font-size: 0.9rem;
+      display: block;
+    }
+
+    .arch-layer span {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .arch-chip {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .provider-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .provider-box strong {
+      font-size: 0.86rem;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .provider-box span {
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       QUICK START INSTALL
+       ============================================================ */
+    .install-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .os-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 14px 20px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .os-tab {
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      transition: all 0.16s ease;
+    }
+
+    .os-tab.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--accent-border);
+    }
+
+    .install-body {
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .code-block {
+      position: relative;
+      border-radius: var(--radius-md);
+      background: var(--bg-primary);
+      border: 1px solid var(--border-strong);
+      padding: 16px 18px;
+      margin: 12px 0 18px;
+      overflow-x: auto;
+    }
+
+    .code-block pre {
+      font-size: 0.84rem;
+      line-height: 1.65;
+      color: var(--text-primary);
+      padding-right: 76px;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+    }
+
+    .copy-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--accent-border);
+    }
+
+    .copy-btn.copied {
+      background: var(--success-soft);
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .install-notes {
+      padding: 20px;
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .install-notes h4 {
+      font-size: 0.94rem;
+      color: var(--text-primary);
+    }
+
+    /* ============================================================
+       USE CASES & FAQ
+       ============================================================ */
+    .persona-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+    }
+
+    .persona-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .persona-card:hover {
+      border-color: var(--accent-border);
+      transform: translateY(-2px);
+    }
+
+    .persona-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 4px;
+    }
+
+    .persona-card h3 {
+      font-size: 1.02rem;
+      font-weight: 600;
+    }
+
+    .persona-card p {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .faq-list {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .faq-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: border-color 0.2s ease;
+    }
+
+    .faq-item.open {
+      border-color: var(--accent-border);
+    }
+
+    .faq-q {
+      width: 100%;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.96rem;
+    }
+
+    .faq-chevron {
+      transition: transform 0.22s ease;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .faq-item.open .faq-chevron {
+      transform: rotate(180deg);
+      color: var(--accent);
+    }
+
+    .faq-a {
+      display: none;
+      padding: 0 22px 18px;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      line-height: 1.68;
+    }
+
+    .faq-item.open .faq-a {
+      display: block;
+    }
+
+    /* ============================================================
+       FINAL CTA & FOOTER
+       ============================================================ */
+    .cta-banner {
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--accent-border);
+      background: linear-gradient(145deg, var(--bg-elevated), var(--bg-secondary));
+      padding: 56px 32px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cta-banner::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 65% 70% at 50% 0%, var(--accent-soft), transparent 72%);
+      pointer-events: none;
+    }
+
+    .cta-banner > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .cta-banner h2 {
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 500;
+      line-height: 1.15;
+      margin-bottom: 14px;
+    }
+
+    .cta-banner p {
+      max-width: 600px;
+      margin: 0 auto 28px;
+      color: var(--text-secondary);
+      font-size: 1.02rem;
+    }
+
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 36px 0 44px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text-primary);
+    }
+
+    /* Scroll reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out);
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal { opacity: 1; transform: none; transition: none; }
+      html { scroll-behavior: auto; }
+    }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 1024px) {
+      .span-7, .span-5, .span-6 { grid-column: span 12; }
+      .split-pane, .artifact-layout, .workflow-grid, .arch-grid, .install-body {
+        grid-template-columns: 1fr;
+      }
+      .reader-pane, .artifact-sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .persona-grid { grid-template-columns: repeat(2, 1fr); }
+      .canvas-board { grid-template-columns: 1fr; }
+      .slide-preview { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 820px) {
+      .nav-links, .brand-sub, .nav-github-text { display: none; }
+      .mobile-menu-btn { display: inline-flex; }
+      .nav-links.open {
+        display: flex;
+        position: fixed;
+        top: var(--nav-height);
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        background: var(--bg-elevated);
+        border-bottom: 1px solid var(--border-strong);
+        padding: 14px 20px;
+        gap: 6px;
+        z-index: 99;
+      }
+      .hero { padding: 44px 0 64px; }
+      section.block { padding: 64px 0; }
+      .persona-grid { grid-template-columns: 1fr; }
+      .fsrs-ratings { grid-template-columns: repeat(2, 1fr); }
+      .provider-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar" aria-hidden="true"></div>
+
+  <!-- ============================================================
+       NAVBAR
+       ============================================================ -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="PageWise Home">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="pw-nav-grad" x1="0" y1="0" x2="0.65" y2="1">
+              <stop stop-color="#398bff" />
+              <stop offset="1" stop-color="#203ac1" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill="url(#pw-nav-grad)" />
+          <path fill="#fff" d="M8 13Q22 13 32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Q25 47 14 45Q8 44 8 38Z" />
+          <path fill="#c5eaff" d="M32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Z" />
+          <g fill="#142d86">
+            <circle cx="21" cy="30" r="7" />
+            <circle cx="43" cy="30" r="7" />
+          </g>
+          <path fill="#ff9614" d="M26 37L32 34L38 37L32 45Z" />
+        </svg>
+        <span>PageWise</span>
+        <span class="brand-sub">Local-First AI</span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="Main navigation">
+        <a href="#features" data-i18n="nav.features">Tính năng</a>
+        <a href="#workflow" data-i18n="nav.workflow">Quy trình</a>
+        <a href="#architecture" data-i18n="nav.architecture">Local-First</a>
+        <a href="#quickstart" data-i18n="nav.quickstart">Cài đặt</a>
+        <a href="#use-cases" data-i18n="nav.useCases">Ứng dụng</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="segmented" role="group" aria-label="Theme switcher">
+          <button type="button" data-set-theme="dark" title="Dark">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" data-set-theme="light" title="Light">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button type="button" data-set-theme="sepia" title="Sepia">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Language switcher">
+          <button type="button" data-set-lang="vi">VI</button>
+          <button type="button" data-set-lang="en">EN</button>
+        </div>
+
+        <a
+          href="https://github.com/nhatvo08/PageWise"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-primary btn-sm"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span class="nav-github-text">GitHub</span>
+        </a>
+
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       HERO + INTERACTIVE WORKSPACE PREVIEW
+       ============================================================ -->
+  <main id="top">
+    <div class="hero-backdrop">
+      <section class="hero">
+        <div class="container">
+          <div class="hero-header">
+            <div class="eyebrow-pill">
+              <span class="eyebrow-dot"></span>
+              <span data-i18n="hero.badge">Local-First · Hybrid RAG (FTS5 + Vector) · FSRS · Artifact Studio</span>
+            </div>
+
+            <h1 class="hero-title">
+              <span data-i18n="hero.titleStart">Biến mọi trang sách thành </span>
+              <em data-i18n="hero.titleEmphasis">tri thức sống</em>
+              <span data-i18n="hero.titleEnd"> cùng gia sư AI</span>
+            </h1>
+
+            <p class="hero-subtitle" data-i18n="hero.subtitle">
+              PageWise hợp nhất đọc sâu đa định dạng, hỏi đáp AI có trích dẫn từng đoạn, ghi chú liên kết kiểu Canvas, Artifact Studio chuẩn Office và ôn tập ngắt quãng FSRS — chạy hoàn toàn riêng tư trên máy tính của bạn.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                href="https://github.com/nhatvo08/PageWise"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary btn-lg"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+                <span data-i18n="hero.primaryCta">Xem mã nguồn trên GitHub</span>
+              </a>
+              <a href="#features" class="btn btn-secondary btn-lg">
+                <span data-i18n="hero.secondaryCta">Khám phá tính năng</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+              </a>
+            </div>
+
+            <div class="trust-strip">
+              <span class="trust-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="hero.trust1">100% lưu cục bộ bằng SQLite</span>
+              </span>
+              <span class="trust-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="hero.trust2">Không cần tài khoản · BYOK</span>
+              </span>
+              <span class="trust-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <span data-i18n="hero.trust3">Tương thích Ollama &amp; LM Studio ngoại tuyến</span>
+              </span>
+            </div>
+
+            <div class="formats-strip">
+              <span class="formats-label" data-i18n="hero.formatsLabel">Hỗ trợ gốc:</span>
+              <span class="format-chip">PDF</span>
+              <span class="format-chip">EPUB</span>
+              <span class="format-chip">PPTX</span>
+              <span class="format-chip">DOCX</span>
+              <span class="format-chip">Markdown</span>
+              <span class="format-chip">Web / JS</span>
+              <span class="format-chip">YouTube</span>
+            </div>
+          </div>
+
+          <!-- INTERACTIVE WORKSPACE SHOWCASE -->
+          <div class="workspace-shell reveal" aria-label="Interactive PageWise Workspace Preview">
+            <div class="workspace-topbar">
+              <div class="window-dots" aria-hidden="true">
+                <span class="dot-r"></span>
+                <span class="dot-y"></span>
+                <span class="dot-g"></span>
+              </div>
+
+              <div class="workspace-tabs" role="tablist">
+                <button type="button" class="ws-tab active" data-ws-tab="studio" role="tab" aria-selected="true">
+                  <span data-i18n="ws.tab1">Đọc sâu &amp; Gia sư AI</span>
+                  <span class="ws-tab-badge">Split-Pane</span>
+                </button>
+                <button type="button" class="ws-tab" data-ws-tab="artifacts" role="tab" aria-selected="false">
+                  <span data-i18n="ws.tab2">Artifact Studio</span>
+                  <span class="ws-tab-badge">Office</span>
+                </button>
+                <button type="button" class="ws-tab" data-ws-tab="notes" role="tab" aria-selected="false">
+                  <span data-i18n="ws.tab3">Kho ghi chú &amp; Canvas</span>
+                  <span class="ws-tab-badge">Graph</span>
+                </button>
+                <button type="button" class="ws-tab" data-ws-tab="fsrs" role="tab" aria-selected="false">
+                  <span data-i18n="ws.tab4">Thẻ nhớ FSRS</span>
+                  <span class="ws-tab-badge">Review</span>
+                </button>
+              </div>
+
+              <div class="workspace-status">
+                <span class="status-pulse"></span>
+                <span>data/pagewise.db</span>
+              </div>
+            </div>
+
+            <!-- TAB 1: SPLIT-PANE READER + AI TUTOR -->
+            <div class="ws-panel split-pane active" data-ws-panel="studio">
+              <div class="reader-pane">
+                <div class="pane-meta">
+                  <span class="mono">Giao_trinh_Xac_suat_Thong_ke.pdf</span>
+                  <span data-i18n="ws.readerMeta">Chương 4 · Trang 112 / 340</span>
+                </div>
+                <h2 class="reader-doc-title" data-i18n="ws.readerTitle">4.2. Suy luận Bayes &amp; Cập nhật Niềm tin</h2>
+                <div class="unit-passage hl-y" id="passage-12">
+                  <span class="unit-tag">unit:12</span>
+                  <span data-i18n="ws.passage12">
+                    Định lý Bayes cho phép cập nhật xác suất tiên nghiệm P(H) thành xác suất hậu nghiệm P(H|E) ngay khi xuất hiện bằng chứng mới E, phản ánh mức độ hợp lý của dữ liệu quan sát được.
+                  </span>
+                </div>
+                <div class="formula-box">P(H | E) = [ P(E | H) · P(H) ] / P(E)</div>
+                <div class="unit-passage hl-b" id="passage-14">
+                  <span class="unit-tag">unit:14</span>
+                  <span data-i18n="ws.passage14">
+                    Sai lầm phổ biến nhất khi áp dụng thực tế là bỏ qua tỷ lệ nền (Base Rate Neglect): ngay cả khi xét nghiệm có độ nhạy 99%, một bệnh cực hiếm vẫn có thể tạo ra nhiều dương tính giả hơn dương tính thật.
+                  </span>
+                </div>
+              </div>
+
+              <div class="tutor-pane">
+                <div class="pane-meta" style="margin-bottom: 4px; padding-bottom: 10px;">
+                  <strong style="color: var(--text-primary);" data-i18n="ws.tutorLabel">Gia sư AI · Hybrid RAG</strong>
+                  <span class="mono" style="color: var(--success);">FTS5 + Vector</span>
+                </div>
+
+                <div class="mode-pills" role="group" aria-label="AI Tutor Mode">
+                  <button type="button" class="mode-pill active" data-tutor-mode="standard">Standard</button>
+                  <button type="button" class="mode-pill" data-tutor-mode="socratic">Socratic</button>
+                  <button type="button" class="mode-pill" data-tutor-mode="intuitive">Intuitive</button>
+                  <button type="button" class="mode-pill" data-tutor-mode="exam">Exam</button>
+                </div>
+
+                <div class="chat-bubble-user" data-i18n="ws.userAsk">
+                  Tại sao xét nghiệm chính xác 99% mà kết quả dương tính vẫn có thể sai?
+                </div>
+
+                <div class="chat-bubble-ai" id="tutorResponse"></div>
+
+                <div class="tutor-hint">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                  <span data-i18n="ws.tutorHint">Thử bấm nút chế độ gia sư hoặc thẻ trích dẫn [[unit:12]] / [[unit:14]] để nhảy tới đoạn gốc!</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: ARTIFACT STUDIO -->
+            <div class="ws-panel artifact-layout" data-ws-panel="artifacts">
+              <div class="artifact-sidebar">
+                <div class="pane-meta" style="margin-bottom: 2px;">
+                  <span class="mono">/artifact</span>
+                  <span>v3 · Diff</span>
+                </div>
+                <button type="button" class="artifact-item active" data-art-kind="xlsx">
+                  <div class="artifact-item-type">XLSX · SPREADSHEET</div>
+                  <div class="artifact-item-name" data-i18n="ws.artXlsxName">Phân tích học tập Q4.xlsx</div>
+                </button>
+                <button type="button" class="artifact-item" data-art-kind="docx">
+                  <div class="artifact-item-type">DOCX · DOCUMENT</div>
+                  <div class="artifact-item-name" data-i18n="ws.artDocxName">Tổng quan tài liệu Bayes.docx</div>
+                </button>
+                <button type="button" class="artifact-item" data-art-kind="pptx">
+                  <div class="artifact-item-type">PPTX · SLIDE DECK</div>
+                  <div class="artifact-item-name" data-i18n="ws.artPptxName">Bài giảng Suy luận Bayes.pptx</div>
+                </button>
+              </div>
+
+              <div class="artifact-canvas">
+                <div class="office-ribbon">
+                  <div class="ribbon-tools" id="ribbonTools">
+                    <span class="ribbon-btn">Home</span>
+                    <span class="ribbon-btn">Insert</span>
+                    <span class="ribbon-btn">Formulas</span>
+                    <span class="ribbon-btn">Diff v2→v3</span>
+                    <span class="ribbon-btn">Export .xlsx</span>
+                  </div>
+                  <span class="qa-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    Office QA: Passed
+                  </span>
+                </div>
+                <div class="artifact-stage" id="artifactStage"></div>
+              </div>
+            </div>
+
+            <!-- TAB 3: NOTES VAULT & CANVAS -->
+            <div class="ws-panel canvas-layout" data-ws-panel="notes">
+              <div class="canvas-toolbar">
+                <div class="query-bar">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <span id="canvasQueryText">FTS5: all notes &amp; links</span>
+                </div>
+                <div class="filter-chips" role="group" aria-label="FTS5 filter operators">
+                  <button type="button" class="filter-chip active" data-canvas-filter="all">All</button>
+                  <button type="button" class="filter-chip" data-canvas-filter="ai">tag:#ai</button>
+                  <button type="button" class="filter-chip" data-canvas-filter="task">task:open</button>
+                  <button type="button" class="filter-chip" data-canvas-filter="link">link:"Bayes"</button>
+                </div>
+              </div>
+
+              <div class="canvas-board">
+                <div class="canvas-node highlighted" data-tags="all ai link">
+                  <div class="canvas-node-head">
+                    <span>#ai · ^bayes-core</span>
+                    <span>.canvas</span>
+                  </div>
+                  <h4 data-i18n="ws.node1Title">Định lý Bayes &amp; Trực giác</h4>
+                  <p data-i18n="ws.node1Desc">Liên kết tới [[Xác suất tiên nghiệm#^base-rate]] và nhúng công thức KaTeX từ chương 4.</p>
+                </div>
+
+                <div class="canvas-node highlighted" data-tags="all task link">
+                  <div class="canvas-node-head">
+                    <span>task:open · [[Bayes]]</span>
+                    <span>Feynman</span>
+                  </div>
+                  <h4 data-i18n="ws.node2Title">Kiểm tra hiểu bài — Base Rate</h4>
+                  <p data-i18n="ws.node2Desc">[ ] Tự diễn giải lại ví dụ y tế bằng sơ đồ cây tần suất tự nhiên trước buổi ôn FSRS.</p>
+                </div>
+
+                <div class="canvas-node highlighted" data-tags="all ai task">
+                  <div class="canvas-node-head">
+                    <span>#ai · .drawio</span>
+                    <span>Graph</span>
+                  </div>
+                  <h4 data-i18n="ws.node3Title">Kiến trúc Hybrid RAG cục bộ</h4>
+                  <p data-i18n="ws.node3Desc">[ ] So sánh điểm Reciprocal Rank Fusion giữa FTS5 tiếng Việt và sqlite-vec embeddings.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: FSRS FLASHCARDS -->
+            <div class="ws-panel fsrs-layout" data-ws-panel="fsrs">
+              <div class="fsrs-wrapper">
+                <div class="fsrs-stats-row">
+                  <span id="fsrsCounter">Card 1 / 3 · ts-fsrs v6</span>
+                  <span style="color: var(--success); font-weight: 600;" id="fsrsFeedback" data-i18n="ws.fsrsTarget">Mục tiêu ghi nhớ: 94% · Bấm thẻ để lật</span>
+                </div>
+
+                <div class="fsrs-card" id="fsrsCard" tabindex="0" role="button" aria-label="Flip flashcard">
+                  <div class="fsrs-card-tag" id="fsrsTag">Q&amp;A · PROBABILITY</div>
+                  <div class="fsrs-q" id="fsrsQuestion"></div>
+                  <div class="fsrs-a" id="fsrsAnswer"></div>
+                </div>
+
+                <div class="fsrs-ratings">
+                  <button type="button" class="rating-btn again" data-fsrs-rate="again">
+                    <strong data-i18n="ws.rateAgain">Quên</strong>
+                    <span>10m</span>
+                  </button>
+                  <button type="button" class="rating-btn hard" data-fsrs-rate="hard">
+                    <strong data-i18n="ws.rateHard">Khó</strong>
+                    <span>2d</span>
+                  </button>
+                  <button type="button" class="rating-btn good" data-fsrs-rate="good">
+                    <strong data-i18n="ws.rateGood">Tốt</strong>
+                    <span>6d</span>
+                  </button>
+                  <button type="button" class="rating-btn easy" data-fsrs-rate="easy">
+                    <strong data-i18n="ws.rateEasy">Dễ</strong>
+                    <span>14d</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================
+         SECTION 2: ECOSYSTEM BENTO (6 PILLARS)
+         ============================================================ -->
+    <section class="block" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow" data-i18n="bento.eyebrow">Hệ sinh thái học tập chủ động</span>
+          <h2 class="section-title" data-i18n="bento.title">Mọi công cụ nghiên cứu sâu, hòa quyện trong một không gian tĩnh tại</h2>
+          <p class="section-subtitle" data-i18n="bento.subtitle">
+            Không còn phải nhảy qua lại giữa trình đọc PDF, ứng dụng ghi chú, trình tạo thẻ nhớ, bộ Office và khung chat AI rời rạc.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1: Reader -->
+          <article class="bento-card span-7 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c1.tag">Trình đọc đa định dạng</span>
+              <h3 data-i18n="bento.c1.title">Đọc, bôi màu và hỏi AI ngay trên từng dòng chữ</h3>
+              <p data-i18n="bento.c1.desc">
+                Hỗ trợ gốc PDF (lớp văn bản &amp; OCR), EPUB, Word, Markdown, trang web (tự render JavaScript bằng trình duyệt headless) và PowerPoint giữ nguyên slide gốc. Bôi đen bất kỳ đoạn nào để giải thích, đối chiếu tài liệu khác hoặc tạo thẻ nhớ tức thì.
+              </p>
+            </div>
+            <div class="bento-visual">
+              <div class="pill-row">
+                <span class="doc-pill">PDF + OCR</span>
+                <span class="doc-pill">EPUB</span>
+                <span class="doc-pill">PPTX Original</span>
+                <span class="doc-pill">DOCX</span>
+                <span class="doc-pill">Markdown</span>
+                <span class="doc-pill">Web JS Render</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2: Courses & Cross-Doc RAG -->
+          <article class="bento-card span-5 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c2.tag">Khóa học &amp; Cross-Doc RAG</span>
+              <h3 data-i18n="bento.c2.title">Học theo môn &amp; đối chiếu đa nguồn</h3>
+              <p data-i18n="bento.c2.desc">
+                Gom giáo trình, slide, bài báo web và video YouTube vào một khóa học. Dùng lệnh /compare, /contradictions, Deep Research, Đồ thị tri thức, Audio tóm tắt và đề thi thử chuẩn Bloom.
+              </p>
+            </div>
+            <div class="bento-visual">
+              <div class="pill-row" style="margin-bottom: 8px;">
+                <span class="doc-pill">/compare</span>
+                <span class="doc-pill">/contradictions</span>
+                <span class="doc-pill">Deep Research</span>
+              </div>
+              <div style="color: var(--success); font-family: var(--font-mono); font-size: 0.74rem;" data-i18n="bento.c2.badge">
+                ● 3 nguồn liên kết · Trích dẫn xác minh từng đoạn
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: Notes & Canvas -->
+          <article class="bento-card span-5 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c3.tag">Kho ghi chú &amp; Canvas</span>
+              <h3 data-i18n="bento.c3.title">Liên kết hai chiều &amp; Bảng trắng vô hạn</h3>
+              <p data-i18n="bento.c3.desc">
+                Soạn Markdown với KaTeX và Mermaid, liên kết [[wikilink]] tới từng đoạn (^block-id), kiểm tra hiểu bài theo phương pháp Feynman và chuyển kết quả tìm kiếm FTS5 thành sơ đồ Canvas (.drawio).
+              </p>
+            </div>
+            <div class="bento-visual mono" style="color: var(--accent);">
+              tag:#ai path:"Tuần 1" task:open link:"Đồ thị"
+            </div>
+          </article>
+
+          <!-- Card 4: Artifact Studio -->
+          <article class="bento-card span-7 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c4.tag">Artifact Studio chuẩn Office</span>
+              <h3 data-i18n="bento.c4.title">Tạo, chỉnh sửa Ribbon và xuất tệp Office ngay trong chat</h3>
+              <p data-i18n="bento.c4.desc">
+                Gõ /artifact để tạo báo cáo DOCX (phân trang, bình luận lề), bảng tính XLSX (công thức VLOOKUP/SUMIF, định dạng có điều kiện), slide PPTX đa lớp, biểu đồ SVG/PNG, Mermaid, LaTeX, HTML/React — có Office QA tự kiểm lỗi, lịch sử phiên bản và so sánh Diff.
+              </p>
+            </div>
+            <div class="bento-visual">
+              <div class="pill-row">
+                <span class="doc-pill">DOCX Ribbon</span>
+                <span class="doc-pill">XLSX Formulas</span>
+                <span class="doc-pill">PPTX Slides</span>
+                <span class="doc-pill">Office QA</span>
+                <span class="doc-pill">Version Diff</span>
+                <span class="doc-pill">SVG · Mermaid · React</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 5: FSRS Flashcards -->
+          <article class="bento-card span-6 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c5.tag">Lặp lại ngắt quãng FSRS</span>
+              <h3 data-i18n="bento.c5.title">Khắc sâu trí nhớ dài hạn với ts-fsrs</h3>
+              <p data-i18n="bento.c5.desc">
+                Biến highlight và ghi chú thành thẻ Hỏi–Đáp (Q&amp;A), điền khuyết (Cloze) hoặc che ảnh. Lên lịch ôn tập thích ứng khoa học, theo dõi điểm yếu cùng Study Coach và hỗ trợ xuất sang Anki (.apkg).
+              </p>
+            </div>
+            <div class="bento-visual">
+              <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
+                <strong data-i18n="bento.c5.ret">Độ ghi nhớ mục tiêu 94%</strong>
+                <span class="mono" style="color: var(--amber);" data-i18n="bento.c5.due">18 thẻ đến hạn hôm nay</span>
+              </div>
+              <div class="retention-bar"><div class="retention-fill"></div></div>
+            </div>
+          </article>
+
+          <!-- Card 6: YouTube Study Mode -->
+          <article class="bento-card span-6 reveal">
+            <div>
+              <span class="card-tag" data-i18n="bento.c6.tag">Học qua Video YouTube</span>
+              <h3 data-i18n="bento.c6.title">Biến bài giảng YouTube thành bài học có mốc thời gian</h3>
+              <p data-i18n="bento.c6.desc">
+                Tự lấy phụ đề công khai hoặc dùng Gemini Vision chép lời &amp; phân tích slide trực quan. Bấm mốc thời gian để tua, lặp đoạn khó, tự kiểm tra kiến thức (Self-check) và hỏi gia sư bám sát từng phút video.
+              </p>
+            </div>
+            <div class="bento-visual" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+              <div>
+                <div class="mono" style="color: var(--amber); font-size:0.74rem;">▶ 04:18 · Định lý Bayes trực quan</div>
+                <div style="color: var(--text-secondary); font-size:0.79rem;" data-i18n="bento.c6.cap">Cập nhật xác suất hậu nghiệm khi có bằng chứng mới…</div>
+              </div>
+              <span class="doc-pill">Self-check</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 3: 4-STEP ACTIVE LEARNING LOOP
+         ============================================================ -->
+    <section class="block" id="workflow">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow" data-i18n="workflow.eyebrow">Vòng lặp học tập khép kín</span>
+          <h2 class="section-title" data-i18n="workflow.title">Từ một tệp tài liệu thô đến sự thông hiểu bền vững</h2>
+          <p class="section-subtitle" data-i18n="workflow.subtitle">
+            Thiết kế xoay quanh khoa học nhận thức: đọc chủ động, truy vấn có đối chứng, tổng hợp tri thức và ôn tập ngắt quãng.
+          </p>
+        </div>
+
+        <div class="workflow-grid reveal">
+          <div class="step-list" id="workflowSteps"></div>
+          <div class="step-detail-card" id="workflowDetail"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 4: LOCAL-FIRST, MULTI-AI & MCP PLUGINS
+         ============================================================ -->
+    <section class="block" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow" data-i18n="arch.eyebrow">Kiến trúc Local-First &amp; Mở rộng</span>
+          <h2 class="section-title" data-i18n="arch.title">Dữ liệu là của bạn. Mô hình AI do bạn chọn.</h2>
+          <p class="section-subtitle" data-i18n="arch.subtitle">
+            Chạy hoàn toàn trên máy cá nhân với SQLite, mã hóa khóa API cục bộ, hỗ trợ đa nhà cung cấp AI và hệ sinh thái Plugin / MCP mở rộng linh hoạt.
+          </p>
+        </div>
+
+        <div class="arch-grid reveal">
+          <div class="arch-panel">
+            <h3 data-i18n="arch.localTitle">Kho lưu trữ 100% cục bộ &amp; Hybrid RAG</h3>
+            <p style="font-size:0.92rem; color: var(--text-secondary);" data-i18n="arch.localDesc">
+              Không cần tạo tài khoản, không phụ thuộc máy chủ đám mây. Toàn bộ thư viện, ghi chú, lịch sử trò chuyện và thẻ FSRS nằm gọn trong một thư mục duy nhất để bạn dễ dàng sao lưu hoặc di chuyển.
+            </p>
+            <div class="arch-diagram">
+              <div class="arch-layer">
+                <div>
+                  <strong>SQLite + Drizzle ORM</strong>
+                  <span data-i18n="arch.l1">Một tệp cơ sở dữ liệu duy nhất, tự động migrate an toàn khi cập nhật</span>
+                </div>
+                <span class="arch-chip">data/pagewise.db</span>
+              </div>
+              <div class="arch-layer">
+                <div>
+                  <strong>Hybrid RAG (FTS5 + sqlite-vec)</strong>
+                  <span data-i18n="arch.l2">Kết hợp tìm kiếm toàn văn tiếng Việt không dấu &amp; truy vấn ngữ nghĩa vector</span>
+                </div>
+                <span class="arch-chip">Millisecond</span>
+              </div>
+              <div class="arch-layer">
+                <div>
+                  <strong data-i18n="arch.l3Title">Mã hóa khóa API cục bộ</strong>
+                  <span data-i18n="arch.l3">Khóa BYOK được mã hóa tại chỗ bằng tệp khóa riêng trên đĩa</span>
+                </div>
+                <span class="arch-chip">data/.secret</span>
+              </div>
+              <div class="arch-layer">
+                <div>
+                  <strong data-i18n="arch.l4Title">Hệ thống đánh giá 5 trụ cột</strong>
+                  <span data-i18n="arch.l4">Kiểm chứng tự động Code, E2E, RAG/Office QA, Hiệu năng &amp; WCAG 2AA</span>
+                </div>
+                <span class="arch-chip">evals/</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-panel">
+            <h3 data-i18n="arch.aiTitle">Đa nhà cung cấp AI, Playbook &amp; MCP</h3>
+            <p style="font-size:0.92rem; color: var(--text-secondary);" data-i18n="arch.aiDesc">
+              Chọn mô hình tối ưu riêng cho từng tác vụ (Chat, Vision/Video, Embedding) — từ các mô hình đám mây mạnh nhất tới AI chạy ngoại tuyến hoàn toàn trên máy bạn.
+            </p>
+            <div class="provider-grid">
+              <div class="provider-box">
+                <strong>Google Gemini</strong>
+                <span data-i18n="arch.p1">Chat, Vision &amp; chép lời/phân tích video YouTube</span>
+              </div>
+              <div class="provider-box">
+                <strong>OpenAI &amp; Anthropic</strong>
+                <span data-i18n="arch.p2">Hỗ trợ Chat Completions, Responses API &amp; Claude</span>
+              </div>
+              <div class="provider-box">
+                <strong>Ollama &amp; LM Studio</strong>
+                <span data-i18n="arch.p3">Cấu hình 1 chạm tối ưu cho Local AI ngoại tuyến</span>
+              </div>
+              <div class="provider-box">
+                <strong>OpenAI-Compatible</strong>
+                <span data-i18n="arch.p4">Tự thích ứng proxy/endpoint tùy chỉnh linh hoạt</span>
+              </div>
+            </div>
+            <div class="bento-visual" style="margin-top: auto;">
+              <div style="font-weight:600; margin-bottom:6px;" data-i18n="arch.pluginTitle">Extension Studio · Plugin AI &amp; Máy chủ MCP</div>
+              <div class="pill-row">
+                <span class="doc-pill">/critique</span>
+                <span class="doc-pill">/exam-drill</span>
+                <span class="doc-pill">/exec-brief</span>
+                <span class="doc-pill">/atomic-notes</span>
+                <span class="doc-pill">MCP Servers</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 5: QUICK START 1-CLICK INSTALL
+         ============================================================ -->
+    <section class="block" id="quickstart">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow" data-i18n="install.eyebrow">Khởi chạy 1 chạm</span>
+          <h2 class="section-title" data-i18n="install.title">Cài đặt trong chưa đầy 2 phút trên mọi hệ điều hành</h2>
+          <p class="section-subtitle" data-i18n="install.subtitle">
+            Nếu máy bạn chưa cài Node.js 24 LTS, bộ khởi chạy thông minh sẽ tự động tải bản Node 24 portable (có kiểm tra SHA-256), cài gói, build và mở trình duyệt giúp bạn.
+          </p>
+        </div>
+
+        <div class="install-card reveal">
+          <div class="os-tabs" role="tablist">
+            <button type="button" class="os-tab active" data-os="win">Windows</button>
+            <button type="button" class="os-tab" data-os="mac">macOS</button>
+            <button type="button" class="os-tab" data-os="linux">Linux</button>
+            <button type="button" class="os-tab" data-os="npm">Terminal (npm)</button>
+          </div>
+
+          <div class="install-body">
+            <div>
+              <div style="font-weight: 600; font-size: 0.94rem;" data-i18n="install.step1">1. Tải mã nguồn từ GitHub &amp; chạy trình khởi động</div>
+              <div class="code-block">
+                <pre id="installCmd"></pre>
+                <button type="button" class="copy-btn" id="copyInstallBtn" data-i18n="install.copy">Sao chép</button>
+              </div>
+
+              <div style="font-weight: 600; font-size: 0.94rem;" data-i18n="install.step2">2. Cập nhật phiên bản mới (an toàn, giữ nguyên dữ liệu)</div>
+              <div class="code-block">
+                <pre id="updateCmd">git pull origin main</pre>
+                <button type="button" class="copy-btn" id="copyUpdateBtn" data-i18n="install.copy">Sao chép</button>
+              </div>
+            </div>
+
+            <div class="install-notes">
+              <h4 data-i18n="install.noteTitle">Cơ chế vận hành thông minh</h4>
+              <p data-i18n="install.note1">• Tự động đổi cổng trống (3000–3020) nếu cổng 3000 đang bận và mở sẵn trình duyệt.</p>
+              <p data-i18n="install.note2">• Các lần mở sau tái sử dụng build sẵn có, khởi động rất nhanh và dùng được ngoại tuyến.</p>
+              <p data-i18n="install.note3">• Tích hợp sẵn tiện ích mở rộng <strong>Web Clipper</strong> tại <code class="mono">extensions/pagewise-clipper</code> để lưu bài viết &amp; đoạn bôi đen từ Chrome/Edge.</p>
+              <a href="http://localhost:3000" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="width: fit-content; margin-top: 4px;">
+                <span data-i18n="install.openLocal">Mở bản cục bộ (localhost:3000)</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 6: USE CASES
+         ============================================================ -->
+    <section class="block" id="use-cases">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow" data-i18n="cases.eyebrow">Dành cho người học nghiêm túc</span>
+          <h2 class="section-title" data-i18n="cases.title">Một công cụ — Nhiều nhịp độ học tập chuyên sâu</h2>
+        </div>
+
+        <div class="persona-grid reveal">
+          <div class="persona-card">
+            <div class="persona-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </div>
+            <h3 data-i18n="cases.p1.title">Sinh viên &amp; Ôn thi</h3>
+            <p data-i18n="cases.p1.desc">Gom giáo trình PDF và slide PPTX theo từng môn học, luyện đề chuẩn Bloom, chấm điểm tự luận bằng AI và ôn thẻ FSRS mỗi ngày 5–30 phút.</p>
+          </div>
+
+          <div class="persona-card">
+            <div class="persona-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg>
+            </div>
+            <h3 data-i18n="cases.p2.title">Nghiên cứu sinh &amp; Đọc Paper</h3>
+            <p data-i18n="cases.p2.desc">Đối chiếu nhiều bài báo khoa học với /compare và /contradictions, đọc công thức KaTeX rõ nét và lưu trích dẫn liên kết thẳng tới từng đoạn gốc.</p>
+          </div>
+
+          <div class="persona-card">
+            <div class="persona-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <h3 data-i18n="cases.p3.title">Kỹ sư &amp; Người tự học</h3>
+            <p data-i18n="cases.p3.desc">Học từ tài liệu kỹ thuật, bài viết web qua Web Clipper và video YouTube có mốc thời gian; kết nối Ollama ngoại tuyến hoặc MCP tùy biến.</p>
+          </div>
+
+          <div class="persona-card">
+            <div class="persona-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            </div>
+            <h3 data-i18n="cases.p4.title">Giảng viên &amp; Chuyên gia</h3>
+            <p data-i18n="cases.p4.desc">Tổng hợp tri thức thành sơ đồ Canvas (.drawio), tạo báo cáo DOCX, bảng tính XLSX có công thức và slide bài giảng PPTX trực tiếp trong Artifact Studio.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 7: FAQ
+         ============================================================ -->
+    <section class="block" id="faq">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-eyebrow">FAQ</span>
+          <h2 class="section-title" data-i18n="faq.title">Câu hỏi thường gặp</h2>
+        </div>
+
+        <div class="faq-list reveal" id="faqList"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 8: FINAL CTA
+         ============================================================ -->
+    <section class="block" style="border-top: none; padding-top: 24px;">
+      <div class="container">
+        <div class="cta-banner reveal">
+          <h2 data-i18n="cta.title">Sẵn sàng xây dựng không gian học tập sâu của riêng bạn?</h2>
+          <p data-i18n="cta.subtitle">
+            Mã nguồn mở, chạy cục bộ trên Windows, macOS và Linux với 1 chạm. Tải PageWise ngay hôm nay và làm chủ tri thức của bạn.
+          </p>
+          <div class="hero-cta-row" style="margin-bottom: 0;">
+            <a
+              href="https://github.com/nhatvo08/PageWise"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary btn-lg"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+              <span data-i18n="cta.primary">Tải PageWise trên GitHub</span>
+            </a>
+            <a href="#quickstart" class="btn btn-secondary btn-lg" data-i18n="cta.secondary">
+              Xem hướng dẫn cài đặt
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================================================
+       FOOTER
+       ============================================================ -->
+  <footer>
+    <div class="container footer-inner">
+      <div class="brand" style="font-size:0.95rem;">
+        <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="pw-ft-grad" x1="0" y1="0" x2="0.65" y2="1">
+              <stop stop-color="#398bff" />
+              <stop offset="1" stop-color="#203ac1" />
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill="url(#pw-ft-grad)" />
+          <path fill="#fff" d="M8 13Q22 13 32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Q25 47 14 45Q8 44 8 38Z" />
+          <path fill="#c5eaff" d="M32 21Q42 13 56 13V38Q56 44 50 45Q39 47 32 53Z" />
+          <g fill="#142d86"><circle cx="21" cy="30" r="7" /><circle cx="43" cy="30" r="7" /></g>
+          <path fill="#ff9614" d="M26 37L32 34L38 37L32 45Z" />
+        </svg>
+        <span>PageWise</span>
+        <span style="font-weight:400; color:var(--text-muted); font-size:0.84rem;" data-i18n="footer.tag">— Local-First AI Active Learning</span>
+      </div>
+
+      <div class="footer-links">
+        <a href="#features" data-i18n="nav.features">Tính năng</a>
+        <a href="#workflow" data-i18n="nav.workflow">Quy trình</a>
+        <a href="#architecture" data-i18n="nav.architecture">Local-First</a>
+        <a href="#quickstart" data-i18n="nav.quickstart">Cài đặt</a>
+        <a href="https://github.com/nhatvo08/PageWise" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="http://localhost:3000" target="_blank" rel="noopener noreferrer">localhost:3000</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ============================================================
+       INTERACTIVE SCRIPT (BILINGUAL + THEMES + DEMOS)
+       ============================================================ -->
+  <script>
+    (function () {
+      const CONTENT = {
+        vi: {
+          title: "PageWise — Không gian đọc sâu, ghi chú & học tập chủ động tích hợp AI",
+          "nav.features": "Tính năng",
+          "nav.workflow": "Quy trình",
+          "nav.architecture": "Local-First",
+          "nav.quickstart": "Cài đặt",
+          "nav.useCases": "Ứng dụng",
+          "nav.faq": "FAQ",
+          "hero.badge": "Local-First · Hybrid RAG (FTS5 + Vector) · FSRS · Artifact Studio",
+          "hero.titleStart": "Biến mọi trang sách thành ",
+          "hero.titleEmphasis": "tri thức sống",
+          "hero.titleEnd": " cùng gia sư AI",
+          "hero.subtitle": "PageWise hợp nhất đọc sâu đa định dạng, hỏi đáp AI có trích dẫn từng đoạn, ghi chú liên kết kiểu Canvas, Artifact Studio chuẩn Office và ôn tập ngắt quãng FSRS — chạy hoàn toàn riêng tư trên máy tính của bạn.",
+          "hero.primaryCta": "Xem mã nguồn trên GitHub",
+          "hero.secondaryCta": "Khám phá tính năng",
+          "hero.trust1": "100% lưu cục bộ bằng SQLite",
+          "hero.trust2": "Không cần tài khoản · BYOK",
+          "hero.trust3": "Tương thích Ollama & LM Studio ngoại tuyến",
+          "hero.formatsLabel": "Hỗ trợ gốc:",
+          "ws.tab1": "Đọc sâu & Gia sư AI",
+          "ws.tab2": "Artifact Studio",
+          "ws.tab3": "Kho ghi chú & Canvas",
+          "ws.tab4": "Thẻ nhớ FSRS",
+          "ws.readerMeta": "Chương 4 · Trang 112 / 340",
+          "ws.readerTitle": "4.2. Suy luận Bayes & Cập nhật Niềm tin",
+          "ws.passage12": "Định lý Bayes cho phép cập nhật xác suất tiên nghiệm P(H) thành xác suất hậu nghiệm P(H|E) ngay khi xuất hiện bằng chứng mới E, phản ánh mức độ hợp lý của dữ liệu quan sát được.",
+          "ws.passage14": "Sai lầm phổ biến nhất khi áp dụng thực tế là bỏ qua tỷ lệ nền (Base Rate Neglect): ngay cả khi xét nghiệm có độ nhạy 99%, một bệnh cực hiếm vẫn có thể tạo ra nhiều dương tính giả hơn dương tính thật.",
+          "ws.tutorLabel": "Gia sư AI · Hybrid RAG",
+          "ws.userAsk": "Tại sao xét nghiệm chính xác 99% mà kết quả dương tính vẫn có thể sai?",
+          "ws.tutorHint": "Thử bấm chế độ gia sư hoặc thẻ trích dẫn [[unit:12]] / [[unit:14]] để nhảy tới đoạn gốc!",
+          "ws.artXlsxName": "Phân tích học tập Q4.xlsx",
+          "ws.artDocxName": "Tổng quan tài liệu Bayes.docx",
+          "ws.artPptxName": "Bài giảng Suy luận Bayes.pptx",
+          "ws.node1Title": "Định lý Bayes & Trực giác",
+          "ws.node1Desc": "Liên kết tới [[Xác suất tiên nghiệm#^base-rate]] và nhúng công thức KaTeX từ chương 4.",
+          "ws.node2Title": "Kiểm tra hiểu bài — Base Rate",
+          "ws.node2Desc": "[ ] Tự diễn giải lại ví dụ y tế bằng sơ đồ cây tần suất tự nhiên trước buổi ôn FSRS.",
+          "ws.node3Title": "Kiến trúc Hybrid RAG cục bộ",
+          "ws.node3Desc": "[ ] So sánh điểm Reciprocal Rank Fusion giữa FTS5 tiếng Việt và sqlite-vec embeddings.",
+          "ws.fsrsTarget": "Mục tiêu ghi nhớ: 94% · Bấm thẻ để lật",
+          "ws.rateAgain": "Quên",
+          "ws.rateHard": "Khó",
+          "ws.rateGood": "Tốt",
+          "ws.rateEasy": "Dễ",
+          "bento.eyebrow": "Hệ sinh thái học tập chủ động",
+          "bento.title": "Mọi công cụ nghiên cứu sâu, hòa quyện trong một không gian tĩnh tại",
+          "bento.subtitle": "Không còn phải nhảy qua lại giữa trình đọc PDF, ứng dụng ghi chú, trình tạo thẻ nhớ, bộ Office và khung chat AI rời rạc.",
+          "bento.c1.tag": "Trình đọc đa định dạng",
+          "bento.c1.title": "Đọc, bôi màu và hỏi AI ngay trên từng dòng chữ",
+          "bento.c1.desc": "Hỗ trợ gốc PDF (lớp văn bản & OCR), EPUB, Word, Markdown, trang web (tự render JavaScript bằng trình duyệt headless) và PowerPoint giữ nguyên slide gốc. Bôi đen bất kỳ đoạn nào để giải thích, đối chiếu tài liệu khác hoặc tạo thẻ nhớ tức thì.",
+          "bento.c2.tag": "Khóa học & Cross-Doc RAG",
+          "bento.c2.title": "Học theo môn & đối chiếu đa nguồn",
+          "bento.c2.desc": "Gom giáo trình, slide, bài báo web và video YouTube vào một khóa học. Dùng lệnh /compare, /contradictions, Deep Research, Đồ thị tri thức, Audio tóm tắt và đề thi thử chuẩn Bloom.",
+          "bento.c2.badge": "● 3 nguồn liên kết · Trích dẫn xác minh từng đoạn",
+          "bento.c3.tag": "Kho ghi chú & Canvas",
+          "bento.c3.title": "Liên kết hai chiều & Bảng trắng vô hạn",
+          "bento.c3.desc": "Soạn Markdown với KaTeX và Mermaid, liên kết [[wikilink]] tới từng đoạn (^block-id), kiểm tra hiểu bài theo phương pháp Feynman và chuyển kết quả tìm kiếm FTS5 thành sơ đồ Canvas (.drawio).",
+          "bento.c4.tag": "Artifact Studio chuẩn Office",
+          "bento.c4.title": "Tạo, chỉnh sửa Ribbon và xuất tệp Office ngay trong chat",
+          "bento.c4.desc": "Gõ /artifact để tạo báo cáo DOCX (phân trang, bình luận lề), bảng tính XLSX (công thức VLOOKUP/SUMIF, định dạng có điều kiện), slide PPTX đa lớp, biểu đồ SVG/PNG, Mermaid, LaTeX, HTML/React — có Office QA tự kiểm lỗi, lịch sử phiên bản và so sánh Diff.",
+          "bento.c5.tag": "Lặp lại ngắt quãng FSRS",
+          "bento.c5.title": "Khắc sâu trí nhớ dài hạn với ts-fsrs",
+          "bento.c5.desc": "Biến highlight và ghi chú thành thẻ Hỏi–Đáp (Q&A), điền khuyết (Cloze) hoặc che ảnh. Lên lịch ôn tập thích ứng khoa học, theo dõi điểm yếu cùng Study Coach và hỗ trợ xuất sang Anki (.apkg).",
+          "bento.c5.ret": "Độ ghi nhớ mục tiêu 94%",
+          "bento.c5.due": "18 thẻ đến hạn hôm nay",
+          "bento.c6.tag": "Học qua Video YouTube",
+          "bento.c6.title": "Biến bài giảng YouTube thành bài học có mốc thời gian",
+          "bento.c6.desc": "Tự lấy phụ đề công khai hoặc dùng Gemini Vision chép lời & phân tích slide trực quan. Bấm mốc thời gian để tua, lặp đoạn khó, tự kiểm tra kiến thức (Self-check) và hỏi gia sư bám sát từng phút video.",
+          "bento.c6.cap": "Cập nhật xác suất hậu nghiệm khi có bằng chứng mới…",
+          "workflow.eyebrow": "Vòng lặp học tập khép kín",
+          "workflow.title": "Từ một tệp tài liệu thô đến sự thông hiểu bền vững",
+          "workflow.subtitle": "Thiết kế xoay quanh khoa học nhận thức: đọc chủ động, truy vấn có đối chứng, tổng hợp tri thức và ôn tập ngắt quãng.",
+          "arch.eyebrow": "Kiến trúc Local-First & Mở rộng",
+          "arch.title": "Dữ liệu là của bạn. Mô hình AI do bạn chọn.",
+          "arch.subtitle": "Chạy hoàn toàn trên máy cá nhân với SQLite, mã hóa khóa API cục bộ, hỗ trợ đa nhà cung cấp AI và hệ sinh thái Plugin / MCP mở rộng linh hoạt.",
+          "arch.localTitle": "Kho lưu trữ 100% cục bộ & Hybrid RAG",
+          "arch.localDesc": "Không cần tạo tài khoản, không phụ thuộc máy chủ đám mây. Toàn bộ thư viện, ghi chú, lịch sử trò chuyện và thẻ FSRS nằm gọn trong một thư mục duy nhất để bạn dễ dàng sao lưu hoặc di chuyển.",
+          "arch.l1": "Một tệp cơ sở dữ liệu duy nhất, tự động migrate an toàn khi cập nhật",
+          "arch.l2": "Kết hợp tìm kiếm toàn văn tiếng Việt không dấu & truy vấn ngữ nghĩa vector",
+          "arch.l3Title": "Mã hóa khóa API cục bộ",
+          "arch.l3": "Khóa BYOK được mã hóa tại chỗ bằng tệp khóa riêng trên đĩa",
+          "arch.l4Title": "Hệ thống đánh giá 5 trụ cột",
+          "arch.l4": "Kiểm chứng tự động Code, E2E, RAG/Office QA, Hiệu năng & WCAG 2AA",
+          "arch.aiTitle": "Đa nhà cung cấp AI, Playbook & MCP",
+          "arch.aiDesc": "Chọn mô hình tối ưu riêng cho từng tác vụ (Chat, Vision/Video, Embedding) — từ các mô hình đám mây mạnh nhất tới AI chạy ngoại tuyến hoàn toàn trên máy bạn.",
+          "arch.p1": "Chat, Vision & chép lời/phân tích video YouTube",
+          "arch.p2": "Hỗ trợ Chat Completions, Responses API & Claude",
+          "arch.p3": "Cấu hình 1 chạm tối ưu cho Local AI ngoại tuyến",
+          "arch.p4": "Tự thích ứng proxy/endpoint tùy chỉnh linh hoạt",
+          "arch.pluginTitle": "Extension Studio · Plugin AI & Máy chủ MCP",
+          "install.eyebrow": "Khởi chạy 1 chạm",
+          "install.title": "Cài đặt trong chưa đầy 2 phút trên mọi hệ điều hành",
+          "install.subtitle": "Nếu máy bạn chưa cài Node.js 24 LTS, bộ khởi chạy thông minh sẽ tự động tải bản Node 24 portable (có kiểm tra SHA-256), cài gói, build và mở trình duyệt giúp bạn.",
+          "install.step1": "1. Tải mã nguồn từ GitHub & chạy trình khởi động",
+          "install.step2": "2. Cập nhật phiên bản mới (an toàn, giữ nguyên dữ liệu)",
+          "install.copy": "Sao chép",
+          "install.copied": "Đã chép ✓",
+          "install.noteTitle": "Cơ chế vận hành thông minh",
+          "install.note1": "• Tự động đổi cổng trống (3000–3020) nếu cổng 3000 đang bận và mở sẵn trình duyệt.",
+          "install.note2": "• Các lần mở sau tái sử dụng build sẵn có, khởi động rất nhanh và dùng được ngoại tuyến.",
+          "install.note3": "• Tích hợp sẵn tiện ích mở rộng Web Clipper tại extensions/pagewise-clipper để lưu bài viết & đoạn bôi đen từ Chrome/Edge.",
+          "install.openLocal": "Mở bản cục bộ (localhost:3000)",
+          "cases.eyebrow": "Dành cho người học nghiêm túc",
+          "cases.title": "Một công cụ — Nhiều nhịp độ học tập chuyên sâu",
+          "cases.p1.title": "Sinh viên & Ôn thi",
+          "cases.p1.desc": "Gom giáo trình PDF và slide PPTX theo từng môn học, luyện đề chuẩn Bloom, chấm điểm tự luận bằng AI và ôn thẻ FSRS mỗi ngày 5–30 phút.",
+          "cases.p2.title": "Nghiên cứu sinh & Đọc Paper",
+          "cases.p2.desc": "Đối chiếu nhiều bài báo khoa học với /compare và /contradictions, đọc công thức KaTeX rõ nét và lưu trích dẫn liên kết thẳng tới từng đoạn gốc.",
+          "cases.p3.title": "Kỹ sư & Người tự học",
+          "cases.p3.desc": "Học từ tài liệu kỹ thuật, bài viết web qua Web Clipper và video YouTube có mốc thời gian; kết nối Ollama ngoại tuyến hoặc MCP tùy biến.",
+          "cases.p4.title": "Giảng viên & Chuyên gia",
+          "cases.p4.desc": "Tổng hợp tri thức thành sơ đồ Canvas (.drawio), tạo báo cáo DOCX, bảng tính XLSX có công thức và slide bài giảng PPTX trực tiếp trong Artifact Studio.",
+          "faq.title": "Câu hỏi thường gặp",
+          "cta.title": "Sẵn sàng xây dựng không gian học tập sâu của riêng bạn?",
+          "cta.subtitle": "Mã nguồn mở, chạy cục bộ trên Windows, macOS và Linux với 1 chạm. Tải PageWise ngay hôm nay và làm chủ tri thức của bạn.",
+          "cta.primary": "Tải PageWise trên GitHub",
+          "cta.secondary": "Xem hướng dẫn cài đặt",
+          "footer.tag": "— Local-First AI Active Learning",
+          tutorResponses: {
+            standard: 'Vì xác suất hậu nghiệm phụ thuộc mạnh vào <strong>tỷ lệ nền P(H)</strong> <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>. Khi một bệnh chỉ gặp ở 1/10.000 người, tỷ lệ dương tính giả 1% trên 9.999 người khỏe mạnh sẽ tạo ra ~100 ca báo nhầm, áp đảo 1 ca bệnh thật — hiện tượng gọi là <strong>Base Rate Neglect</strong> <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>.',
+            socratic: 'Thử tưởng tượng một thành phố có 10.000 người và chỉ 1 người mắc bệnh <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>. Nếu xét nghiệm có 1% sai số trên người khỏe, theo bạn sẽ có khoảng bao nhiêu người khỏe bị báo dương tính? Từ đó, tỷ lệ dương tính thật là bao nhiêu?',
+            intuitive: 'Hãy nghĩ bằng "tần suất tự nhiên" thay vì phần trăm: trong 10.000 người, có <strong>1 người bệnh</strong> (dương tính thật) và khoảng <strong>100 người khỏe</strong> bị báo nhầm. Vậy khi cầm tờ kết quả dương tính, khả năng mắc bệnh thực tế chỉ khoảng <strong>1/101 (~1%)</strong> <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>.',
+            exam: '<strong>Gợi ý đáp án chuẩn (Bloom · Phân tích):</strong><br/>1. Nêu công thức Bayes: P(H|E) = P(E|H)P(H) / P(E) <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>.<br/>2. Chỉ ra lỗi <em>Base Rate Neglect</em> khi bỏ qua P(H) rất nhỏ <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>.<br/>3. Kết luận PPV ≈ 0.99% khi prevalence = 0.01%.'
+          },
+          workflowSteps: [
+            { num: "01", short: "Nhập mọi nguồn", sub: "PDF, EPUB, PPTX, Web, YouTube", title: "Kéo thả sách, slide, bài báo web hoặc video YouTube", desc: "PageWise tự động phân tách tài liệu thành các đơn vị kiến thức (units), lập chỉ mục toàn văn FTS5 và nhúng vector cục bộ để sẵn sàng truy vấn tốc độ mili-giây.", bullets: ["Nhận diện cấu trúc mục lục & chương tự động, giữ nguyên slide PPTX gốc", "Tiện ích Web Clipper lưu bài viết web & đoạn bôi đen một chạm", "Nhập bài giảng YouTube kèm phụ đề hoặc chép lời & hình ảnh bằng Gemini"] },
+            { num: "02", short: "Đọc sâu & Hỏi AI", sub: "4 chế độ gia sư có trích dẫn", title: "Phân tích sâu cùng gia sư AI theo 4 chế độ sư phạm", desc: "Chuyển linh hoạt giữa Standard, Socratic (gợi mở tư duy), Intuitive và Exam. Mọi câu trả lời đều kèm thẻ trích dẫn [[unit:N]] bấm vào là nhảy thẳng tới đoạn gốc.", bullets: ["Bôi đen bất kỳ đoạn văn bản nào để giải thích, dịch hoặc đối chiếu tài liệu khác", "Hỏi đáp xuyên nhiều tài liệu trong Khóa học (/compare, /contradictions)", "Hiển thị công thức KaTeX sắc nét và sơ đồ Mermaid tương tác"] },
+            { num: "03", short: "Ghi chú & Studio", sub: "Canvas (.drawio) & Office Ribbon", title: "Tổng hợp ghi chú liên kết, sơ đồ Canvas và Artifact Office", desc: "Kết nối ý tưởng trong kho ghi chú cá nhân, tự kiểm tra theo phương pháp Feynman và dùng Artifact Studio để tạo tệp DOCX, XLSX, PPTX có thể chỉnh sửa trực tiếp.", bullets: ["Liên kết hai chiều [[wikilink]] & nhúng từng đoạn bằng ^block-id", "Chuyển kết quả tìm kiếm FTS5 thành sơ đồ Canvas (nhập/xuất .drawio)", "Xuất báo cáo DOCX, bảng tính XLSX có công thức, slide PPTX có kiểm lỗi Office QA"] },
+            { num: "04", short: "Ghi nhớ FSRS", sub: "Ôn tập ngắt quãng & Study Coach", title: "Củng cố trí nhớ dài hạn bằng FSRS & lộ trình hằng ngày", desc: "Chọn phiên học 5, 10, 20 hoặc 30 phút mỗi ngày trên Dashboard. Thuật toán ts-fsrs tự động lên lịch ôn đúng thời điểm sắp quên và Study Coach chỉ rõ phần kiến thức cần vá.", bullets: ["Tạo thẻ Hỏi–Đáp (Q&A), điền khuyết (Cloze) trực tiếp từ highlight & video", "Đề thi thử và câu hỏi tự luận chấm điểm AI theo thang Bloom", "Xuất bộ thẻ sang Anki (.apkg) khi cần ôn trên điện thoại"] }
+          ],
+          fsrsCards: [
+            { tag: "Q&A · XÁC SUẤT", q: "Hiện tượng Base Rate Neglect (Bỏ qua tỷ lệ nền) trong suy luận Bayes là gì?", a: "Là xu hướng đánh giá quá cao xác suất hậu nghiệm P(H|E) dựa trên độ nhạy của bằng chứng mà quên mất xác suất tiên nghiệm P(H) ban đầu rất thấp." },
+            { tag: "CLOZE · HYBRID RAG", q: "PageWise kết hợp tìm kiếm toàn văn [ ... ] và truy vấn ngữ nghĩa [ ... ] cục bộ trong SQLite.", a: "Kết hợp <strong>SQLite FTS5</strong> (khớp từ khóa chính xác, không phân biệt dấu tiếng Việt) và <strong>sqlite-vec</strong> (embedding vector) để tìm đúng đoạn trích dẫn." },
+            { tag: "Q&A · KHOA HỌC NHẬN THỨC", q: "Tại sao thuật toán FSRS hiệu quả hơn lịch ôn cố định (như SM-2 truyền thống)?", a: "FSRS mô hình hóa 3 tham số trí nhớ (Độ khó, Độ ổn định, Khả năng truy hồi) theo lịch sử ôn thực tế của bạn, giúp đạt tỷ lệ nhớ mục tiêu (vd. 94%) với ít lượt ôn hơn." }
+          ],
+          faqs: [
+            { q: "PageWise có gửi dữ liệu tài liệu của tôi lên đám mây không?", a: "Không. Toàn bộ tệp tải lên, cơ sở dữ liệu SQLite (data/pagewise.db), ghi chú, thẻ nhớ và khóa API (đã mã hóa trong data/.secret) nằm hoàn toàn trên máy tính của bạn. Chỉ đoạn ngữ cảnh bạn gửi khi hỏi AI mới đi tới nhà cung cấp AI bạn tự cấu hình — hoặc hoàn toàn ngoại tuyến nếu bạn dùng Ollama / LM Studio." },
+            { q: "Tôi có bắt buộc phải có API key AI để dùng PageWise không?", a: "Không bắt buộc. Bạn có thể đọc PDF/EPUB/PPTX/DOCX/Markdown, đánh dấu, viết ghi chú Canvas và ôn thẻ FSRS ngay lập tức mà không cần cấu hình AI. Khi cần Gia sư AI, Quiz hoặc Artifact Studio, bạn mới thêm API key hoặc kết nối Ollama." },
+            { q: "Máy tôi chưa cài Node.js có chạy được không?", a: "Được! Chỉ cần nhấp đúp start.bat (Windows) hoặc start.command / ./start.sh (macOS/Linux). Trình khởi chạy sẽ tự động tải bản Node.js 24 LTS portable (có kiểm tra mã băm SHA-256) vào thư mục cục bộ .pagewise/ mà không làm xáo trộn hệ thống của bạn." },
+            { q: "Cập nhật phiên bản mới từ GitHub có làm mất ghi chú hay tài liệu cũ không?", a: "Không. Dữ liệu của bạn nằm tách biệt trong thư mục data/. Khi chạy git pull origin main và khởi động lại, Drizzle sẽ tự động chạy migration an toàn cho SQLite mà giữ nguyên 100% thư viện, ghi chú và lịch ôn FSRS. Bạn vẫn nên sao lưu thư mục data/ định kỳ để yên tâm tuyệt đối." },
+            { q: "Artifact Studio có thể xuất ra tệp Office thật để mở bằng Microsoft Office / LibreOffice không?", a: "Có. Artifact Studio cho phép bạn chỉnh sửa trực tiếp bằng thanh Ribbon trên trình duyệt, tự động kiểm tra lỗi trình bày/công thức qua Office QA, rồi xuất tệp .docx, .xlsx, .pptx chuẩn cũng như .png, .svg và .drawio." },
+            { q: "Làm sao để di chuyển toàn bộ dữ liệu PageWise sang máy tính khác?", a: "Chỉ cần tắt PageWise, sao chép toàn bộ thư mục data/ (bao gồm pagewise.db, .secret, uploads/...) sang máy mới và đặt vào đúng vị trí (hoặc trỏ biến môi trường PAGEWISE_DATA_DIR tới thư mục đó)." }
+          ]
+        },
+        en: {
+          title: "PageWise — Local-First Deep Reading, Notes & AI Active Learning",
+          "nav.features": "Features",
+          "nav.workflow": "Workflow",
+          "nav.architecture": "Local-First",
+          "nav.quickstart": "Quick Start",
+          "nav.useCases": "Use Cases",
+          "nav.faq": "FAQ",
+          "hero.badge": "Local-First · Hybrid RAG (FTS5 + Vector) · FSRS · Artifact Studio",
+          "hero.titleStart": "Turn every page into ",
+          "hero.titleEmphasis": "living knowledge",
+          "hero.titleEnd": " with AI tutoring",
+          "hero.subtitle": "PageWise unifies multi-format deep reading, passage-cited AI tutoring, bidirectional Canvas notes, Office-grade Artifact Studio, and FSRS spaced repetition — running privately on your own computer.",
+          "hero.primaryCta": "View Source on GitHub",
+          "hero.secondaryCta": "Explore Features",
+          "hero.trust1": "100% local SQLite storage",
+          "hero.trust2": "No account required · BYOK",
+          "hero.trust3": "Offline-ready with Ollama & LM Studio",
+          "hero.formatsLabel": "Native support:",
+          "ws.tab1": "Deep Reader & AI Tutor",
+          "ws.tab2": "Artifact Studio",
+          "ws.tab3": "Notes Vault & Canvas",
+          "ws.tab4": "FSRS Flashcards",
+          "ws.readerMeta": "Chapter 4 · Page 112 / 340",
+          "ws.readerTitle": "4.2. Bayesian Inference & Belief Updating",
+          "ws.passage12": "Bayes' theorem updates a prior probability P(H) into a posterior probability P(H|E) the moment new evidence E arrives, weighted by how likely the evidence is under each hypothesis.",
+          "ws.passage14": "The most common real-world pitfall is Base Rate Neglect: even with a 99% sensitive test, an ultra-rare condition can still yield far more false positives than true positives.",
+          "ws.tutorLabel": "AI Tutor · Hybrid RAG",
+          "ws.userAsk": "Why can a 99% accurate medical test still produce mostly false positives?",
+          "ws.tutorHint": "Try switching tutor modes or clicking [[unit:12]] / [[unit:14]] citations to jump to the source!",
+          "ws.artXlsxName": "Q4_Study_Analytics.xlsx",
+          "ws.artDocxName": "Bayesian_Literature_Review.docx",
+          "ws.artPptxName": "Bayesian_Inference_Deck.pptx",
+          "ws.node1Title": "Bayes' Theorem & Intuition",
+          "ws.node1Desc": "Links to [[Prior Probability#^base-rate]] and embeds KaTeX equations from Chapter 4.",
+          "ws.node2Title": "Self-Check — Base Rate Neglect",
+          "ws.node2Desc": "[ ] Re-explain the medical test paradox using a natural frequency tree before FSRS review.",
+          "ws.node3Title": "Local Hybrid RAG Architecture",
+          "ws.node3Desc": "[ ] Benchmark Reciprocal Rank Fusion scores between FTS5 and sqlite-vec embeddings.",
+          "ws.fsrsTarget": "Target retention: 94% · Click card to flip",
+          "ws.rateAgain": "Again",
+          "ws.rateHard": "Hard",
+          "ws.rateGood": "Good",
+          "ws.rateEasy": "Easy",
+          "bento.eyebrow": "Active Learning Ecosystem",
+          "bento.title": "Every deep study tool, harmonized in one calm workspace",
+          "bento.subtitle": "Stop juggling disconnected PDF readers, note vaults, flashcard decks, Office suites, and context-blind AI chats.",
+          "bento.c1.tag": "Multi-Format Reader",
+          "bento.c1.title": "Read, highlight, and question AI directly on every passage",
+          "bento.c1.desc": "Native support for PDF (text layer & OCR), EPUB, Word, Markdown, web articles (with headless JS rendering), and original PowerPoint slides. Highlight any line to explain, cross-reference other docs, or forge flashcards.",
+          "bento.c2.tag": "Courses & Cross-Doc RAG",
+          "bento.c2.title": "Course workspaces & multi-source synthesis",
+          "bento.c2.desc": "Bundle textbooks, decks, web articles, and YouTube lectures into one course. Run /compare, /contradictions, Deep Research, Knowledge Graphs, Audio summaries, and Bloom-aligned mock exams.",
+          "bento.c2.badge": "● 3 linked sources · Passage-verified citations",
+          "bento.c3.tag": "Notes Vault & Canvas",
+          "bento.c3.title": "Bidirectional links & infinite visual Canvas",
+          "bento.c3.desc": "Write Markdown with KaTeX and Mermaid, link via [[wikilinks]] down to specific blocks (^block-id), run Feynman understanding checks, and turn FTS5 queries into Canvas boards (.drawio compatible).",
+          "bento.c4.tag": "Office-Grade Artifact Studio",
+          "bento.c4.title": "Create, Ribbon-edit, and export Office files inside chat",
+          "bento.c4.desc": "Type /artifact to generate paginated DOCX reports with margin comments, formula-powered XLSX spreadsheets (VLOOKUP/SUMIF, conditional formatting), layered PPTX decks, SVG charts, Mermaid, LaTeX, and HTML/React — complete with Office QA and version diffs.",
+          "bento.c5.tag": "FSRS Spaced Repetition",
+          "bento.c5.title": "Lock in long-term retention with ts-fsrs",
+          "bento.c5.desc": "Turn highlights and notes into Q&A, Cloze deletion, or Image Occlusion cards. Scheduled scientifically by ts-fsrs, guided by Study Coach, and exportable to Anki (.apkg).",
+          "bento.c5.ret": "94% target retention",
+          "bento.c5.due": "18 cards due today",
+          "bento.c6.tag": "YouTube Study Mode",
+          "bento.c6.title": "Turn YouTube lectures into timestamped study lessons",
+          "bento.c6.desc": "Fetch public captions automatically or transcribe speech & visuals with Gemini Vision. Click timestamps to seek, loop tough segments, run active self-checks, and chat with a segment-grounded tutor.",
+          "bento.c6.cap": "Updating posterior belief whenever new evidence arrives…",
+          "workflow.eyebrow": "Closed-Loop Mastery",
+          "workflow.title": "From raw reading material to durable understanding",
+          "workflow.subtitle": "Built around cognitive science: active interrogation, grounded synthesis, and spaced retrieval.",
+          "arch.eyebrow": "Local-First & Extensible",
+          "arch.title": "Your data stays yours. Your AI models stay your choice.",
+          "arch.subtitle": "Runs locally on SQLite with encrypted BYOK credentials, multi-provider AI routing, and a rich Plugin & MCP extension ecosystem.",
+          "arch.localTitle": "100% Local Storage & Hybrid RAG",
+          "arch.localDesc": "No accounts, no cloud lock-in. Your entire library, notes, chat history, and FSRS schedule live inside one portable folder for effortless backups.",
+          "arch.l1": "Single-file database with automatic, baseline-safe migrations on update",
+          "arch.l2": "Combines diacritic-insensitive full-text search with local vector embeddings",
+          "arch.l3Title": "Encrypted Local API Keys",
+          "arch.l3": "BYOK credentials are encrypted at rest using a local key file on disk",
+          "arch.l4Title": "5-Pillar Evaluation System",
+          "arch.l4": "Automated verification for Code, E2E, RAG/Office QA, Performance & WCAG 2AA",
+          "arch.aiTitle": "Multi-Provider AI, Playbooks & MCP",
+          "arch.aiDesc": "Pick the ideal model per task (Chat, Vision/Video, Embeddings) — from frontier cloud models to 100% offline local models.",
+          "arch.p1": "Chat, Vision & YouTube speech/visual transcription",
+          "arch.p2": "Supports Chat Completions, Responses API & Claude",
+          "arch.p3": "One-click preset optimized for offline Local AI",
+          "arch.p4": "Auto-adapts to custom proxies and API gateways",
+          "arch.pluginTitle": "Extension Studio · AI Plugins & MCP Servers",
+          "install.eyebrow": "One-Click Launch",
+          "install.title": "Up and running in under 2 minutes on any OS",
+          "install.subtitle": "Don't have Node.js 24 LTS installed? The smart launcher automatically downloads a SHA-256 verified portable Node 24 runtime, installs packages, builds, and opens your browser.",
+          "install.step1": "1. Clone from GitHub & launch",
+          "install.step2": "2. Update safely anytime (preserves all data)",
+          "install.copy": "Copy",
+          "install.copied": "Copied ✓",
+          "install.noteTitle": "Smart Launcher Highlights",
+          "install.note1": "• Automatically picks an open port (3000–3020) if port 3000 is busy and launches your browser.",
+          "install.note2": "• Subsequent launches reuse the existing production build for fast, offline-capable startup.",
+          "install.note3": "• Includes the bundled Web Clipper extension at extensions/pagewise-clipper for Chrome and Edge.",
+          "install.openLocal": "Open local app (localhost:3000)",
+          "cases.eyebrow": "Built for Serious Learners",
+          "cases.title": "One calm workspace — tailored to every study workflow",
+          "cases.p1.title": "Students & Exam Prep",
+          "cases.p1.desc": "Organize PDF textbooks and PPTX lectures by course, generate Bloom-aligned mock exams with AI grading, and review FSRS decks in 5–30 minute daily sessions.",
+          "cases.p2.title": "Researchers & Paper Reading",
+          "cases.p2.desc": "Cross-examine multiple papers with /compare and /contradictions, render crisp KaTeX math, and keep every note linked to its exact source unit.",
+          "cases.p3.title": "Engineers & Self-Learners",
+          "cases.p3.desc": "Capture web docs via Web Clipper and study timestamped YouTube talks; pair with offline Ollama models or custom MCP tools.",
+          "cases.p4.title": "Educators & Knowledge Workers",
+          "cases.p4.desc": "Synthesize ideas on infinite Canvas boards (.drawio) and produce editable DOCX reports, formula-backed XLSX sheets, and PPTX decks inside Artifact Studio.",
+          "faq.title": "Frequently Asked Questions",
+          "cta.title": "Ready to build your private deep-learning workspace?",
+          "cta.subtitle": "Open-source, local-first, and one-click ready on Windows, macOS, and Linux. Grab PageWise today and own your knowledge.",
+          "cta.primary": "Get PageWise on GitHub",
+          "cta.secondary": "View Quick Start Guide",
+          "footer.tag": "— Local-First AI Active Learning",
+          tutorResponses: {
+            standard: 'Because the posterior probability depends heavily on the <strong>base rate P(H)</strong> <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>. If a condition affects 1 in 10,000 people, a 1% false-positive rate across 9,999 healthy people creates ~100 false alarms versus 1 true case — known as <strong>Base Rate Neglect</strong> <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>.',
+            socratic: 'Imagine a town of 10,000 people where only 1 person has the condition <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>. If the test falsely flags 1% of healthy people, roughly how many healthy people test positive — and what share of all positives are truly sick?',
+            intuitive: 'Think in <strong>natural frequencies</strong> instead of percentages: out of 10,000 people, <strong>1 truly sick person</strong> and about <strong>100 healthy people</strong> test positive. So a positive test still leaves your actual odds near <strong>1 in 101 (~1%)</strong> <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>.',
+            exam: '<strong>Model Answer (Bloom · Analysis):</strong><br/>1. State Bayes\' formula: P(H|E) = P(E|H)P(H) / P(E) <button class="cite-btn" data-jump="passage-12">[[unit:12]]</button>.<br/>2. Identify <em>Base Rate Neglect</em> when P(H) is very low <button class="cite-btn" data-jump="passage-14">[[unit:14]]</button>.<br/>3. Conclude PPV ≈ 0.99% at 0.01% prevalence.'
+          },
+          workflowSteps: [
+            { num: "01", short: "Ingest Anything", sub: "PDF, EPUB, PPTX, Web, YouTube", title: "Drop in books, decks, web articles, or YouTube lessons", desc: "PageWise segments every source into addressable knowledge units, indexing them locally with SQLite FTS5 and vector embeddings for millisecond hybrid retrieval.", bullets: ["Automatic table-of-contents segmentation & native PowerPoint slide rendering", "Bundled Web Clipper extension for one-click article & highlight capture", "YouTube caption import plus Gemini Vision speech & visual lesson generation"] },
+            { num: "02", short: "Read & Interrogate", sub: "4 cited AI tutor modes", title: "Study side-by-side with 4 pedagogical AI tutor modes", desc: "Switch between Standard, Socratic, Intuitive, and Exam prep modes. Every answer links straight back to exact passages via clickable [[unit:N]] citations.", bullets: ["Highlight any sentence to explain, translate, or cross-reference other docs", "Cross-document RAG chat inside Courses (/compare, /contradictions)", "Interactive KaTeX equations and inspectable Mermaid diagrams"] },
+            { num: "03", short: "Synthesize & Create", sub: "Canvas (.drawio) & Office Ribbon", title: "Build linked notes, Canvas maps, and editable Office Artifacts", desc: "Distill ideas into your Markdown vault, run Feynman understanding checks, and use Artifact Studio to edit DOCX, XLSX, and PPTX files inline.", bullets: ["Bidirectional [[wikilinks]] & block-level embeds via ^block-id", "Turn FTS5 search results into visual Canvas graphs (.drawio import/export)", "Export clean DOCX, formula-backed XLSX, and PPTX with Office QA verification"] },
+            { num: "04", short: "Retain with FSRS", sub: "Spaced repetition & Study Coach", title: "Lock in durable memory with FSRS & daily sessions", desc: "Pick a 5, 10, 20, or 30-minute daily session on the Dashboard. ts-fsrs schedules reviews right before you forget, while Study Coach pinpoints weak chapters.", bullets: ["Create Q&A and Cloze flashcards straight from highlights & video segments", "Bloom-aligned quizzes and AI-graded open-response mock exams", "Export decks to Anki (.apkg) anytime for mobile review"] }
+          ],
+          fsrsCards: [
+            { tag: "Q&A · PROBABILITY", q: "What is Base Rate Neglect in Bayesian reasoning?", a: "The cognitive bias of judging posterior probability P(H|E) solely by test accuracy while ignoring a very low prior prevalence P(H)." },
+            { tag: "CLOZE · HYBRID RAG", q: "PageWise combines local full-text search [ ... ] with semantic vector search [ ... ] inside SQLite.", a: "It fuses <strong>SQLite FTS5</strong> (exact & diacritic-insensitive keyword recall) with <strong>sqlite-vec</strong> embeddings for pinpoint passage grounding." },
+            { tag: "Q&A · COGNITIVE SCIENCE", q: "Why does FSRS outperform static spaced-repetition intervals (like classic SM-2)?", a: "FSRS models Difficulty, Stability, and Retrievability from your actual review history, hitting your target retention (e.g. 94%) with fewer reviews." }
+          ],
+          faqs: [
+            { q: "Does PageWise upload my documents or notes to the cloud?", a: "No. Every uploaded file, SQLite database (data/pagewise.db), note, flashcard, and encrypted API key (data/.secret) stays on your computer. Only the prompt context you explicitly send goes to the AI provider you configure — or stays 100% offline with Ollama / LM Studio." },
+            { q: "Do I need an AI API key to start using PageWise?", a: "Not at all. You can read PDF/EPUB/PPTX/DOCX/Markdown, highlight, take Canvas notes, and review FSRS flashcards immediately without any AI setup. Add an API key or connect Ollama whenever you want AI tutoring or Artifact Studio." },
+            { q: "What if I don't have Node.js installed?", a: "Just double-click start.bat (Windows) or run start.command / ./start.sh (macOS/Linux). The launcher automatically downloads a SHA-256 verified portable Node.js 24 LTS runtime into .pagewise/ without modifying your system." },
+            { q: "Will updating from GitHub overwrite my library or notes?", a: "No. Your personal data is isolated in data/. Running git pull origin main and restarting triggers safe automatic Drizzle SQLite migrations while preserving 100% of your library, notes, and FSRS history." },
+            { q: "Can Artifact Studio export real Office files for Microsoft Office or LibreOffice?", a: "Yes. You can edit inline with the Office Ribbon, verify formulas and layout with Office QA, inspect version diffs, and export standard .docx, .xlsx, .pptx, .png, .svg, and .drawio files." },
+            { q: "How do I back up or move PageWise to another computer?", a: "Stop the server and copy the entire data/ directory (containing pagewise.db, .secret, uploads/, etc.) to the new machine — or point PAGEWISE_DATA_DIR to a dedicated backup folder." }
+          ]
+        }
+      };
+
+      const OS_CMDS = {
+        win: "git clone https://github.com/nhatvo08/PageWise.git\ncd PageWise\n.\\start.bat",
+        mac: "git clone https://github.com/nhatvo08/PageWise.git\ncd PageWise\n./start.sh   # or double-click start.command",
+        linux: "git clone https://github.com/nhatvo08/PageWise.git\ncd PageWise\nchmod +x start.sh && ./start.sh",
+        npm: "git clone https://github.com/nhatvo08/PageWise.git\ncd PageWise\nnpm start -- --open"
+      };
+
+      let state = {
+        lang: localStorage.getItem("pw_intro_lang") || "vi",
+        theme: localStorage.getItem("pw_intro_theme") || "dark",
+        tutorMode: "standard",
+        artKind: "xlsx",
+        workflowIdx: 0,
+        os: "win",
+        fsrsIdx: 0,
+        fsrsDone: 0
+      };
+
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      /* ---------- Theme & Language ---------- */
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        localStorage.setItem("pw_intro_theme", theme);
+        $$("[data-set-theme]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.setTheme === theme);
+        });
+      }
+
+      function applyLang(lang) {
+        state.lang = lang;
+        document.documentElement.lang = lang;
+        localStorage.setItem("pw_intro_lang", lang);
+        const dict = CONTENT[lang];
+        document.title = dict.title;
+        $$("[data-i18n]").forEach((el) => {
+          const key = el.dataset.i18n;
+          if (dict[key] !== undefined) el.textContent = dict[key];
+        });
+        $$("[data-set-lang]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.setLang === lang);
+        });
+        renderTutorResponse();
+        renderArtifactStage();
+        renderWorkflow();
+        renderFsrsCard(false);
+        renderFaq();
+      }
+
+      /* ---------- Tab 1: AI Tutor + Citation Jump ---------- */
+      function renderTutorResponse() {
+        const box = $("#tutorResponse");
+        box.innerHTML = CONTENT[state.lang].tutorResponses[state.tutorMode];
+        $$(".cite-btn", box).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const target = document.getElementById(btn.dataset.jump);
+            if (!target) return;
+            $$(".unit-passage").forEach((p) => p.classList.remove("cited-flash"));
+            target.classList.add("cited-flash");
+            setTimeout(() => target.classList.remove("cited-flash"), 1600);
+          });
+        });
+      }
+
+      /* ---------- Tab 2: Artifact Studio ---------- */
+      function renderArtifactStage() {
+        const stage = $("#artifactStage");
+        const ribbon = $("#ribbonTools");
+        const isVi = state.lang === "vi";
+
+        if (state.artKind === "xlsx") {
+          ribbon.innerHTML = '<span class="ribbon-btn">Home</span><span class="ribbon-btn">Formulas</span><span class="ribbon-btn">Cond. Format</span><span class="ribbon-btn">Diff v2→v3</span><span class="ribbon-btn">Export .xlsx</span>';
+          stage.innerHTML = `
+            <div class="formula-bar"><span>fx</span><span>=SUMIF(B2:B4, "&gt;=85%", C2:C4)</span></div>
+            <table class="mini-sheet">
+              <thead><tr><th>${isVi ? "Môn học" : "Course"}</th><th class="num">${isVi ? "Độ ghi nhớ" : "Retention"}</th><th class="num">${isVi ? "Thẻ FSRS" : "FSRS Cards"}</th><th class="num">${isVi ? "Trạng thái" : "Status"}</th></tr></thead>
+              <tbody>
+                <tr><td>${isVi ? "Xác suất & Thống kê" : "Probability & Stats"}</td><td class="num">96.2%</td><td class="num">142</td><td class="num" style="color:var(--success)">Mastered</td></tr>
+                <tr><td>${isVi ? "Học máy cơ bản" : "Machine Learning"}</td><td class="num">91.8%</td><td class="num">218</td><td class="num" style="color:var(--success)">On Track</td></tr>
+                <tr><td>${isVi ? "Kinh tế vi mô" : "Microeconomics"}</td><td class="num">84.0%</td><td class="num">96</td><td class="num" style="color:var(--amber)">Review</td></tr>
+                <tr class="total-row"><td>${isVi ? "Tổng thẻ đạt chuẩn (≥85%)" : "Qualified Cards (≥85%)"}</td><td class="num">90.7%</td><td class="num">360</td><td class="num">QA ✓</td></tr>
+              </tbody>
+            </table>`;
+        } else if (state.artKind === "docx") {
+          ribbon.innerHTML = '<span class="ribbon-btn">Styles</span><span class="ribbon-btn">Page Break</span><span class="ribbon-btn">Comments (2)</span><span class="ribbon-btn">Diff v2→v3</span><span class="ribbon-btn">Export .docx</span>';
+          stage.innerHTML = `
+            <div style="border:1px solid var(--border-subtle); border-radius:12px; padding:20px 24px; background:var(--bg-secondary);">
+              <div class="mono" style="font-size:0.72rem; color:var(--accent); margin-bottom:8px;">A4 · PAGE 1 OF 4 · MARGIN COMMENTS ENABLED</div>
+              <h3 class="serif" style="font-size:1.35rem; margin-bottom:10px;">${isVi ? "Tổng quan Tài liệu: Suy luận Bayes Ứng dụng" : "Literature Review: Applied Bayesian Inference"}</h3>
+              <p style="font-size:0.88rem; color:var(--text-secondary); line-height:1.68; margin-bottom:12px;">
+                ${isVi ? "Báo cáo tổng hợp 3 nguồn tài liệu trong khóa học, đối chiếu trực tiếp cách tiếp cận tần suất tự nhiên (Gigerenzer) với biểu diễn xác suất điều kiện cổ điển." : "Synthesizes 3 linked course sources, contrasting natural frequency trees (Gigerenzer) against classical conditional probability notation."}
+              </p>
+              <div style="padding:10px 12px; border-left:3px solid var(--amber); background:var(--amber-soft); border-radius:6px; font-size:0.8rem;">
+                <strong>${isVi ? "Bình luận lề (AI Reviewer):" : "Margin Comment (AI Reviewer):"}</strong>
+                ${isVi ? "Đã xác minh 100% trích dẫn khớp với [[unit:12]] và [[unit:14]]." : "Verified 100% of citations against [[unit:12]] and [[unit:14]]."}
+              </div>
+            </div>`;
+        } else {
+          ribbon.innerHTML = '<span class="ribbon-btn">Slide Layout</span><span class="ribbon-btn">Layers</span><span class="ribbon-btn">Transitions</span><span class="ribbon-btn">Present</span><span class="ribbon-btn">Export .pptx</span>';
+          stage.innerHTML = `
+            <div class="slide-preview">
+              <div>
+                <div class="mono" style="font-size:0.72rem; color:var(--amber); margin-bottom:8px;">SLIDE 04 / 12 · 16:9 WIDESCREEN</div>
+                <h3 class="serif" style="font-size:1.45rem; margin-bottom:10px;">${isVi ? "Trực giác đằng sau Base Rate Neglect" : "The Intuition Behind Base Rate Neglect"}</h3>
+                <p style="font-size:0.85rem; color:var(--text-secondary); line-height:1.6;">
+                  ${isVi ? "Chuyển từ xác suất trừu tượng sang sơ đồ 10.000 mẫu giúp sinh viên giải đúng bài toán Bayes tăng gấp 3 lần." : "Reframing abstract percentages into 10,000 natural frequencies triples student accuracy on Bayes problems."}
+                </p>
+              </div>
+              <div style="padding:16px; border-radius:12px; background:var(--bg-elevated); border:1px solid var(--border-subtle); text-align:center;">
+                <div class="mono" style="font-size:0.72rem; color:var(--text-muted); margin-bottom:6px;">POSTERIOR PPV</div>
+                <div class="serif" style="font-size:2.3rem; color:var(--accent); font-weight:600; line-height:1.1;">0.99%</div>
+                <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:6px;">1 true / 101 positive</div>
+              </div>
+            </div>`;
+        }
+      }
+
+      /* ---------- Tab 4: FSRS Flashcards ---------- */
+      function renderFsrsCard(revealed = false) {
+        const cards = CONTENT[state.lang].fsrsCards;
+        const card = cards[state.fsrsIdx % cards.length];
+        const cardEl = $("#fsrsCard");
+        cardEl.classList.toggle("revealed", revealed);
+        $("#fsrsTag").textContent = card.tag;
+        $("#fsrsQuestion").textContent = card.q;
+        $("#fsrsAnswer").innerHTML = card.a;
+        $("#fsrsCounter").textContent = `${state.lang === "vi" ? "Thẻ" : "Card"} ${(state.fsrsIdx % cards.length) + 1} / ${cards.length} · ts-fsrs v6${state.fsrsDone ? ` · ${state.fsrsDone} ${state.lang === "vi" ? "đã ôn" : "reviewed"}` : ""}`;
+      }
+
+      /* ---------- Workflow Section ---------- */
+      function renderWorkflow() {
+        const steps = CONTENT[state.lang].workflowSteps;
+        const listEl = $("#workflowSteps");
+        listEl.innerHTML = steps.map((s, idx) => `
+          <button type="button" class="step-btn ${idx === state.workflowIdx ? "active" : ""}" data-wf-idx="${idx}">
+            <span class="step-num">${s.num}</span>
+            <div>
+              <div class="step-btn-title">${s.short}</div>
+              <div class="step-btn-sub">${s.sub}</div>
+            </div>
+          </button>
+        `).join("");
+
+        $$("[data-wf-idx]", listEl).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.workflowIdx = Number(btn.dataset.wfIdx);
+            renderWorkflow();
+          });
+        });
+
+        const cur = steps[state.workflowIdx];
+        $("#workflowDetail").innerHTML = `
+          <span class="step-detail-badge">STEP ${cur.num} · ${cur.short.toUpperCase()}</span>
+          <h3>${cur.title}</h3>
+          <p>${cur.desc}</p>
+          <ul class="check-list">
+            ${cur.bullets.map((b) => `
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>${b}</span>
+              </li>
+            `).join("")}
+          </ul>`;
+      }
+
+      /* ---------- FAQ Section ---------- */
+      function renderFaq() {
+        const listEl = $("#faqList");
+        listEl.innerHTML = CONTENT[state.lang].faqs.map((item, idx) => `
+          <div class="faq-item ${idx === 0 ? "open" : ""}">
+            <button type="button" class="faq-q" aria-expanded="${idx === 0 ? "true" : "false"}">
+              <span>${item.q}</span>
+              <svg class="faq-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">${item.a}</div>
+          </div>
+        `).join("");
+
+        $$(".faq-q", listEl).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const item = btn.parentElement;
+            const willOpen = !item.classList.contains("open");
+            item.classList.toggle("open", willOpen);
+            btn.setAttribute("aria-expanded", String(willOpen));
+          });
+        });
+      }
+
+      /* ---------- OS Install Tabs & Copy ---------- */
+      function renderOsCmd() {
+        $("#installCmd").textContent = OS_CMDS[state.os];
+        $$("[data-os]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.os === state.os);
+        });
+      }
+
+      function bindCopy(btnId, preId) {
+        const btn = document.getElementById(btnId);
+        btn.addEventListener("click", async () => {
+          const text = document.getElementById(preId).textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          btn.classList.add("copied");
+          btn.textContent = CONTENT[state.lang]["install.copied"];
+          setTimeout(() => {
+            btn.classList.remove("copied");
+            btn.textContent = CONTENT[state.lang]["install.copy"];
+          }, 1600);
+        });
+      }
+
+      /* ---------- Bind Controls ---------- */
+      $$("[data-set-theme]").forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme)));
+      $$("[data-set-lang]").forEach((btn) => btn.addEventListener("click", () => applyLang(btn.dataset.setLang)));
+
+      $$("[data-ws-tab]").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const id = tab.dataset.wsTab;
+          $$("[data-ws-tab]").forEach((t) => {
+            const on = t.dataset.wsTab === id;
+            t.classList.toggle("active", on);
+            t.setAttribute("aria-selected", String(on));
+          });
+          $$("[data-ws-panel]").forEach((p) => p.classList.toggle("active", p.dataset.wsPanel === id));
+        });
+      });
+
+      $$("[data-tutor-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.tutorMode = btn.dataset.tutorMode;
+          $$("[data-tutor-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderTutorResponse();
+        });
+      });
+
+      $$("[data-art-kind]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.artKind = btn.dataset.artKind;
+          $$("[data-art-kind]").forEach((b) => b.classList.toggle("active", b === btn));
+          renderArtifactStage();
+        });
+      });
+
+      $$("[data-canvas-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const filter = btn.dataset.canvasFilter;
+          $$("[data-canvas-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+          const labels = {
+            all: "FTS5: all notes & links",
+            ai: "FTS5: tag:#ai",
+            task: "FTS5: task:open",
+            link: 'FTS5: link:"Bayes"'
+          };
+          $("#canvasQueryText").textContent = labels[filter];
+          $$(".canvas-node").forEach((node) => {
+            const match = node.dataset.tags.split(" ").includes(filter);
+            node.classList.toggle("highlighted", match);
+            node.classList.toggle("dimmed", !match);
+          });
+        });
+      });
+
+      const fsrsCardEl = $("#fsrsCard");
+      const toggleFlip = () => fsrsCardEl.classList.toggle("revealed");
+      fsrsCardEl.addEventListener("click", toggleFlip);
+      fsrsCardEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleFlip();
+        }
+      });
+
+      $$("[data-fsrs-rate]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const intervals = { again: "10m", hard: "2d", good: "6d", easy: "14d" };
+          const next = intervals[btn.dataset.fsrsRate];
+          state.fsrsDone += 1;
+          state.fsrsIdx += 1;
+          $("#fsrsFeedback").textContent = state.lang === "vi"
+            ? `Đã lên lịch FSRS: ôn lại sau ${next} ✓`
+            : `FSRS scheduled: next review in ${next} ✓`;
+          renderFsrsCard(false);
+        });
+      });
+
+      $$("[data-os]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.os = btn.dataset.os;
+          renderOsCmd();
+        });
+      });
+
+      bindCopy("copyInstallBtn", "installCmd");
+      bindCopy("copyUpdateBtn", "updateCmd");
+
+      /* Mobile menu */
+      const mobileBtn = $("#mobileMenuBtn");
+      const navLinks = $("#navLinks");
+      mobileBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
+      $$("a", navLinks).forEach((a) => a.addEventListener("click", () => navLinks.classList.remove("open")));
+
+      /* Scroll progress & reveal */
+      window.addEventListener("scroll", () => {
+        const doc = document.documentElement;
+        const max = doc.scrollHeight - doc.clientHeight;
+        $("#progressBar").style.width = max > 0 ? `${(window.scrollY / max) * 100}%` : "0%";
+      }, { passive: true });
+
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("visible");
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.08 });
+        $$(".reveal").forEach((el) => io.observe(el));
+      } else {
+        $$(".reveal").forEach((el) => el.classList.add("visible"));
+      }
+
+      /* Init */
+      applyTheme(state.theme);
+      applyLang(state.lang);
+      renderOsCmd();
+    })();
+  </script>
+</body>
+</html>
