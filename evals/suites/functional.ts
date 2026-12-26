@@ -33,14 +33,31 @@ export const functionalSuite: EvalSuite = {
 
     try {
       const skipBuild = process.env.EVAL_SKIP_BUILD === "1";
-      const buildRes = skipBuild
+      const runBuild = () =>
+        execCommand("npm", ["run", "build"], {
+          cwd: ctx.rootDir,
+          env: { PAGEWISE_DATA_DIR: buildDataDir },
+          timeoutMs: 300_000,
+          streamOutput: ctx.verbose,
+        });
+
+      let buildRes = skipBuild
         ? { exitCode: 0, stdout: "Skipped via EVAL_SKIP_BUILD=1", stderr: "", durationMs: 0, timedOut: false }
-        : await execCommand("npm", ["run", "build"], {
-            cwd: ctx.rootDir,
-            env: { PAGEWISE_DATA_DIR: buildDataDir },
-            timeoutMs: 300_000,
-            streamOutput: ctx.verbose,
-          });
+        : await runBuild();
+
+      // Recover once from stale/corrupted incremental `.next` artifacts (e.g. ENOENT pages-manifest.json on Windows)
+      if (
+        !skipBuild &&
+        buildRes.exitCode !== 0 &&
+        /ENOENT/i.test(buildRes.stderr + buildRes.stdout) &&
+        /\.next[\\/]/i.test(buildRes.stderr + buildRes.stdout)
+      ) {
+        if (ctx.verbose) {
+          console.log("[eval]   Detected stale `.next` artifact error; cleaning `.next` and retrying build once...");
+        }
+        fs.rmSync(path.join(ctx.rootDir, ".next"), { recursive: true, force: true });
+        buildRes = await runBuild();
+      }
 
       if (buildRes.exitCode !== 0) {
         return {

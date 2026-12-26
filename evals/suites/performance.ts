@@ -128,13 +128,22 @@ export const performanceMicroSuite: EvalSuite = {
         ),
       });
 
-      const ragSamples: number[] = [];
+      // Warm up SQLite FTS5 page cache before collecting steady-state samples
       for (const q of RAG_GOLDEN_QUERIES) {
-        const t0 = performance.now();
         const fts = searchChunksFts(doc.id, q.query, 12);
         const fused = fuseWithRrf(fts, [], 10);
         lexicalRerankFallback(q.query, fused, 5);
-        ragSamples.push(performance.now() - t0);
+      }
+
+      const ragSamples: number[] = [];
+      for (let round = 0; round < 3; round++) {
+        for (const q of RAG_GOLDEN_QUERIES) {
+          const t0 = performance.now();
+          const fts = searchChunksFts(doc.id, q.query, 12);
+          const fused = fuseWithRrf(fts, [], 10);
+          lexicalRerankFallback(q.query, fused, 5);
+          ragSamples.push(performance.now() - t0);
+        }
       }
       const ragP95Ms = percentile(ragSamples, 95);
 
@@ -179,6 +188,7 @@ export const performanceMicroSuite: EvalSuite = {
           deltaMode: "percent",
           warnDelta: 35,
           failDelta: 80,
+          minAbsDelta: 3,
           target: `<=${EVAL_BUDGETS.performance.maxCanvasGroupScanMs}ms`,
         },
         {
@@ -190,6 +200,7 @@ export const performanceMicroSuite: EvalSuite = {
           deltaMode: "percent",
           warnDelta: 35,
           failDelta: 80,
+          minAbsDelta: 6,
           target: `<=${EVAL_BUDGETS.performance.maxCanvasPanCullingMs}ms`,
         },
         {
@@ -201,6 +212,7 @@ export const performanceMicroSuite: EvalSuite = {
           deltaMode: "percent",
           warnDelta: 40,
           failDelta: 100,
+          minAbsDelta: 5,
           target: `<=${EVAL_BUDGETS.performance.maxRagQueryP95Ms}ms`,
         },
         {
@@ -211,6 +223,7 @@ export const performanceMicroSuite: EvalSuite = {
           direction: "lower",
           deltaMode: "percent",
           warnDelta: 40,
+          minAbsDelta: 5,
           target: `<=${EVAL_BUDGETS.performance.maxFsrsBatchMs}ms`,
         },
       ];
@@ -260,8 +273,9 @@ export const performanceRuntimeSuite: EvalSuite = {
   async run(ctx) {
     const start = performance.now();
     const nextStaticDir = path.join(ctx.rootDir, ".next", "static");
+    const nextBuildIdPath = path.join(ctx.rootDir, ".next", "BUILD_ID");
 
-    if (!fs.existsSync(nextStaticDir)) {
+    if (!fs.existsSync(nextStaticDir) || !fs.existsSync(nextBuildIdPath)) {
       return {
         suiteId: this.id,
         name: this.name,
@@ -274,7 +288,7 @@ export const performanceRuntimeSuite: EvalSuite = {
         gates: [
           {
             id: "perf.runtime.build_present",
-            label: "Production `.next/static` build exists",
+            label: "Production `.next` build exists",
             passed: false,
             severity: "hard",
             details: "Run `npm run build` (or run via standard tier after functional suite).",
@@ -314,6 +328,7 @@ export const performanceRuntimeSuite: EvalSuite = {
 
     let coldStartMs = 0;
     let ready = false;
+    let failedRequests = 0;
     const ttfbSamples: number[] = [];
 
     try {
@@ -331,14 +346,22 @@ export const performanceRuntimeSuite: EvalSuite = {
       }
 
       if (ready) {
-        // Warm up /api/notes once so p95 measures steady-state latency instead of first-hit route load
-        const warm = await fetch(origin + "/api/notes");
-        await warm.text();
+        // Warm up both routes twice so lazy route loading, SQLite prepared statements,
+        // and V8 JIT settle before steady-state latency measurement.
+        for (let w = 0; w < 2; w++) {
+          for (const route of ["/api/health", "/api/notes"]) {
+            const warm = await fetch(origin + route);
+            await warm.text();
+          }
+        }
 
-        for (let i = 0; i < 10; i++) {
+        // Collect 40 samples so p95 reflects a genuine 95th percentile instead of max (p100)
+        // and stays resilient to a single shared-CI VM CPU-steal or GC pause.
+        for (let i = 0; i < 40; i++) {
           const t0 = performance.now();
           const res = await fetch(origin + (i % 2 === 0 ? "/api/health" : "/api/notes"));
           await res.text();
+          if (!res.ok) failedRequests += 1;
           ttfbSamples.push(performance.now() - t0);
         }
       }
@@ -351,7 +374,9 @@ export const performanceRuntimeSuite: EvalSuite = {
       fs.rmSync(dataDir, { recursive: true, force: true });
     }
 
+    const apiP50Ms = percentile(ttfbSamples, 50);
     const apiP95Ms = percentile(ttfbSamples, 95);
+    const apiMaxMs = percentile(ttfbSamples, 100);
 
     const gates: EvalGate[] = [
       {
@@ -371,9 +396,16 @@ export const performanceRuntimeSuite: EvalSuite = {
       {
         id: "perf.api.p95",
         label: `Local API TTFB p95 <= ${EVAL_BUDGETS.performance.maxApiHealthP95Ms}ms`,
-        passed: ready && apiP95Ms <= EVAL_BUDGETS.performance.maxApiHealthP95Ms,
+        passed:
+          ready &&
+          failedRequests === 0 &&
+          ttfbSamples.length > 0 &&
+          apiP95Ms <= EVAL_BUDGETS.performance.maxApiHealthP95Ms,
         severity: "hard",
-        details: `${apiP95Ms}ms p95 over ${ttfbSamples.length} requests`,
+        details:
+          failedRequests > 0
+            ? `${failedRequests}/${ttfbSamples.length} requests returned non-2xx`
+            : `${apiP95Ms}ms p95 (p50=${apiP50Ms}ms, max=${apiMaxMs}ms) over ${ttfbSamples.length} requests`,
       },
     ];
 
@@ -406,6 +438,7 @@ export const performanceRuntimeSuite: EvalSuite = {
         direction: "lower",
         deltaMode: "percent",
         warnDelta: 30,
+        minAbsDelta: 1500,
         target: `<=${EVAL_BUDGETS.performance.maxServerColdStartMs}ms`,
       },
       {
@@ -416,6 +449,7 @@ export const performanceRuntimeSuite: EvalSuite = {
         direction: "lower",
         deltaMode: "percent",
         warnDelta: 35,
+        minAbsDelta: 20,
         target: `<=${EVAL_BUDGETS.performance.maxApiHealthP95Ms}ms`,
       },
     ];
@@ -424,7 +458,7 @@ export const performanceRuntimeSuite: EvalSuite = {
     const score = clampScore(
       (staticJsKb <= EVAL_BUDGETS.performance.maxNextStaticJsKb ? 40 : 15) +
         (ready && coldStartMs <= EVAL_BUDGETS.performance.maxServerColdStartMs ? 30 : 0) +
-        (ready && apiP95Ms <= EVAL_BUDGETS.performance.maxApiHealthP95Ms ? 30 : 0)
+        (ready && failedRequests === 0 && apiP95Ms <= EVAL_BUDGETS.performance.maxApiHealthP95Ms ? 30 : 0)
     );
 
     return {

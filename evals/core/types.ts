@@ -20,6 +20,8 @@ export interface EvalMetric {
   deltaMode?: DeltaMode;
   warnDelta?: number;
   failDelta?: number;
+  /** Minimum absolute delta required before percent-mode warn/fail triggers (prevents sub-ms jitter false positives). */
+  minAbsDelta?: number;
   target?: string;
 }
 

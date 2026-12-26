@@ -220,6 +220,29 @@ export const uxA11ySuite: EvalSuite = {
 
   async run(ctx) {
     const start = performance.now();
+    const nextBuildIdPath = path.join(ctx.rootDir, ".next", "BUILD_ID");
+
+    if (!fs.existsSync(nextBuildIdPath)) {
+      return {
+        suiteId: this.id,
+        name: this.name,
+        pillar: this.pillar,
+        minTier: this.minTier,
+        status: "fail",
+        durationMs: Math.round(performance.now() - start),
+        score: 0,
+        metrics: [],
+        gates: [
+          {
+            id: "ux.build_present",
+            label: "Production `.next` build exists",
+            passed: false,
+            severity: "hard",
+            details: "Run `npm run build` (or run via standard tier after functional suite).",
+          },
+        ],
+      };
+    }
 
     const uiRegRes = await execCommand("npm", ["run", "test:ui"], {
       cwd: ctx.rootDir,

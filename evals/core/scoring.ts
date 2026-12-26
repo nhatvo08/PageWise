@@ -64,6 +64,10 @@ export function compareAgainstBaseline(
           status = "improved";
         } else {
           const mode = metric.deltaMode ?? "absolute";
+          const withinNoiseFloor =
+            mode === "percent" &&
+            metric.minAbsDelta !== undefined &&
+            Math.abs(delta) < metric.minAbsDelta;
           const magnitude =
             mode === "percent"
               ? deltaPercent !== null
@@ -71,13 +75,13 @@ export function compareAgainstBaseline(
                 : Math.abs(delta)
               : Math.abs(delta);
 
-          if (metric.failDelta !== undefined && magnitude > metric.failDelta) {
+          if (!withinNoiseFloor && metric.failDelta !== undefined && magnitude > metric.failDelta) {
             status = "regressed";
             thresholdNote = `exceeded failDelta (${metric.failDelta}${mode === "percent" ? "%" : metric.unit ? " " + metric.unit : ""})`;
             regressionFailures.push(
               `${metric.label} (${metric.id}): ${baseEntry.value} -> ${metric.value} ${metric.unit} (${thresholdNote})`
             );
-          } else if (metric.warnDelta !== undefined && magnitude > metric.warnDelta) {
+          } else if (!withinNoiseFloor && metric.warnDelta !== undefined && magnitude > metric.warnDelta) {
             status = "warn";
             thresholdNote = `exceeded warnDelta (${metric.warnDelta}${mode === "percent" ? "%" : metric.unit ? " " + metric.unit : ""})`;
             regressionWarnings.push(

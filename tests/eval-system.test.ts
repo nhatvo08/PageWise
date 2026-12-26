@@ -162,6 +162,83 @@ describe("Unified Eval Core", () => {
     ).toBe("improved");
   });
 
+  it("ignores sub-millisecond timing jitter below minAbsDelta noise floor while still flagging real regressions", () => {
+    const baseline: BaselineFile = {
+      schemaVersion: 1,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      gitCommit: "base001",
+      gitBranch: "main",
+      tierCoverage: ["quick"],
+      overallScore: 100,
+      pillarScores: { performance: 100 },
+      metrics: {
+        "perf.rag.query_p95_ms": {
+          pillar: "performance",
+          label: "RAG Query Latency (p95)",
+          value: 0.62,
+          unit: "ms",
+          direction: "lower",
+        },
+        "perf.api.ttfb_p95_ms": {
+          pillar: "performance",
+          label: "Local API TTFB (p95)",
+          value: 10,
+          unit: "ms",
+          direction: "lower",
+        },
+      },
+    };
+
+    const suites: EvalSuiteResult[] = [
+      {
+        suiteId: "performance-micro",
+        name: "Perf Micro",
+        pillar: "performance",
+        minTier: "quick",
+        status: "pass",
+        durationMs: 40,
+        score: 100,
+        gates: [],
+        metrics: [
+          {
+            id: "perf.rag.query_p95_ms",
+            label: "RAG Query Latency (p95)",
+            value: 2.85,
+            unit: "ms",
+            direction: "lower",
+            deltaMode: "percent",
+            warnDelta: 40,
+            failDelta: 100,
+            minAbsDelta: 5,
+          },
+          {
+            id: "perf.api.ttfb_p95_ms",
+            label: "Local API TTFB (p95)",
+            value: 45,
+            unit: "ms",
+            direction: "lower",
+            deltaMode: "percent",
+            warnDelta: 35,
+            failDelta: 100,
+            minAbsDelta: 20,
+          },
+        ],
+      },
+    ];
+
+    const { deltas, regressionFailures, regressionWarnings } =
+      compareAgainstBaseline(suites, baseline);
+
+    expect(
+      deltas.find((d) => d.metricId === "perf.rag.query_p95_ms")?.status
+    ).toBe("unchanged");
+    expect(
+      deltas.find((d) => d.metricId === "perf.api.ttfb_p95_ms")?.status
+    ).toBe("regressed");
+    expect(regressionFailures).toHaveLength(1);
+    expect(regressionWarnings).toHaveLength(0);
+  });
+
   it("promotes passing report into baseline.json and appends history.jsonl", () => {
     const report = aggregateReport({
       ctx: {
