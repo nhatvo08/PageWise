@@ -12,6 +12,7 @@ import { z } from "zod";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
+import { resolveSdkBaseUrl } from "./provider-endpoint-security";
 import {
   normalizeProviderBaseUrl,
   type ResolvedProviderConfig,
@@ -154,9 +155,12 @@ interface ProviderToolContext {
 
 function addGoogleProviderTools(ctx: ProviderToolContext): boolean {
   const { tools, cfg, caps, flags, locale, allowProviderDefined } = ctx;
+  const googleBaseUrl = ctx.cleanBaseUrl
+    ? resolveSdkBaseUrl("google", ctx.cleanBaseUrl)
+    : undefined;
   const google = createGoogleGenerativeAI({
     apiKey: cfg.apiKey || undefined,
-    baseURL: ctx.cleanBaseUrl || undefined,
+    baseURL: googleBaseUrl || undefined,
     headers: ctx.headersOption,
   });
   let hasProviderDefined = false;
@@ -221,9 +225,12 @@ function addOpenAiProviderTools(ctx: ProviderToolContext): boolean {
 
 function addAnthropicProviderTools(ctx: ProviderToolContext): boolean {
   const { tools, cfg, caps, flags, locale, allowProviderDefined } = ctx;
+  const anthropicBaseUrl = ctx.cleanBaseUrl
+    ? resolveSdkBaseUrl("anthropic", ctx.cleanBaseUrl)
+    : undefined;
   const anthropic = createAnthropic({
     apiKey: cfg.apiKey || undefined,
-    baseURL: ctx.cleanBaseUrl || undefined,
+    baseURL: anthropicBaseUrl || undefined,
     headers: ctx.headersOption,
   });
   let hasProviderDefined = false;

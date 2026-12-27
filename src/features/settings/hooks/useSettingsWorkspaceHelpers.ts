@@ -355,6 +355,7 @@ export function useProviderDiagnosticActions(params: {
             kind,
             ok: false,
             message: data.error || t("connectionFailed"),
+            source: data.source,
           });
         }
       } catch (err) {

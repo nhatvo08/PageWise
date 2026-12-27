@@ -2,6 +2,7 @@ import {
   DEFAULT_CODEX_COMPAT_USER_AGENT,
   isClientNotAllowedError,
 } from "./provider-request-fetch";
+import { isRejectedCompatUserAgentError } from "./provider-fetch-helpers";
 import {
   rememberEndpointCompatHints,
   type EndpointCompatHints,
@@ -113,17 +114,21 @@ export function fetchResponsesWithOptions(
   baseFetch: typeof fetch,
   input: RequestInfo | URL,
   init: RequestInit | undefined,
-  userAgentValue: string,
+  userAgentValue: string | undefined,
   requestBody: BodyInit | null | undefined,
   acceptSse = false
 ): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set("user-agent", userAgentValue);
-  if (
-    userAgentValue.toLowerCase().startsWith("codex_cli_rs") &&
-    !headers.has("originator")
-  ) {
-    headers.set("originator", "codex_cli_rs");
+  if (userAgentValue) {
+    headers.set("user-agent", userAgentValue);
+    if (
+      userAgentValue.toLowerCase().startsWith("codex_cli_rs") &&
+      !headers.has("originator")
+    ) {
+      headers.set("originator", "codex_cli_rs");
+    }
+  } else {
+    headers.delete("originator");
   }
   if (acceptSse) headers.set("accept", "text/event-stream");
   return baseFetch(input, { ...init, headers, body: requestBody });
@@ -153,11 +158,12 @@ export interface ResponsesRetryContext {
   rawUrl: string;
   model: string | undefined;
   callerRequestedNonStreaming: boolean;
+  explicitUserAgent?: boolean;
 }
 
 export async function retryWithProgressiveStripping(
   ctx: ResponsesRetryContext,
-  ua: string,
+  ua: string | undefined,
   candidateBody: string,
   asStream: boolean,
   initialRes?: Response
@@ -218,7 +224,7 @@ export async function retryWithProgressiveStripping(
 
 async function handleNonStreamingOpaqueBadRequest(
   ctx: ResponsesRetryContext,
-  activeUserAgent: string,
+  activeUserAgent: string | undefined,
   streamBody: string
 ): Promise<Response> {
   const strippedOnce = stripCodexIncompatibleParams(streamBody);
@@ -271,11 +277,36 @@ async function handleNonStreamingOpaqueBadRequest(
 export async function handleResponsesErrorFallback(
   ctx: ResponsesRetryContext,
   initialResponse: Response,
-  activeUserAgent: string,
+  activeUserAgent: string | undefined,
   body: string
 ): Promise<Response> {
   let response = initialResponse;
   let ua = activeUserAgent;
+
+  if (
+    (response.status === 400 || response.status === 403) &&
+    ua === DEFAULT_CODEX_COMPAT_USER_AGENT &&
+    !ctx.explicitUserAgent
+  ) {
+    const responseText = await readResponseTextSafely(response);
+    if (isRejectedCompatUserAgentError(responseText)) {
+      const retried = await fetchResponsesWithOptions(
+        ctx.baseFetch,
+        ctx.input,
+        ctx.init,
+        undefined,
+        body,
+        !ctx.callerRequestedNonStreaming
+      );
+      if (retried.ok) {
+        ua = undefined;
+        response = retried;
+        rememberEndpointCompatHints(ctx.rawUrl, RESPONSES_CACHE_PROTOCOL, {
+          avoidCompatUserAgent: true,
+        });
+      }
+    }
+  }
 
   if (response.status === 403 && ua !== DEFAULT_CODEX_COMPAT_USER_AGENT) {
     const responseText = await readResponseTextSafely(response);

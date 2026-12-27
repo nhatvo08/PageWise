@@ -12,6 +12,8 @@ const STRIPPABLE_OPTIONAL_PARAMS = [
   "reasoning_effort",
   "reasoning_summary",
   "reasoning",
+  "thinking",
+  "thinking_config",
   "include",
   "service_tier",
   "truncation",
@@ -21,7 +23,32 @@ const STRIPPABLE_OPTIONAL_PARAMS = [
   "store",
   "seed",
   "stop",
+  "logit_bias",
+  "user",
+  "metadata",
+  "task_type",
+  "taskType",
+  "verbosity",
 ] as const;
+
+export function isRejectedCompatUserAgentError(responseText: string): boolean {
+  const lower = responseText.toLowerCase();
+  if (
+    lower.includes("invalid_api_key") ||
+    lower.includes("invalid api key") ||
+    lower.includes("insufficient_quota") ||
+    lower.includes("rate_limit")
+  ) {
+    return false;
+  }
+  return (
+    lower.includes("originator") ||
+    lower.includes("codex_cli") ||
+    lower.includes("blocked user-agent") ||
+    lower.includes("disallowed user-agent") ||
+    lower.includes("forbidden header")
+  );
+}
 
 export function isClientNotAllowedError(responseText: string): boolean {
   const lower = responseText.toLowerCase();
@@ -170,10 +197,13 @@ function isUnsupportedParamMessage(responseText: string): boolean {
     lower.includes("unsupported parameter") ||
     lower.includes("not supported") ||
     lower.includes("unknown parameter") ||
+    lower.includes("unknown field") ||
     lower.includes("unrecognized request argument") ||
+    lower.includes("unrecognized_key") ||
     lower.includes("invalid parameter") ||
     lower.includes("does not support") ||
-    lower.includes("extra inputs are not permitted")
+    lower.includes("extra inputs are not permitted") ||
+    lower.includes("unexpected keyword argument")
   );
 }
 
@@ -195,7 +225,7 @@ export function stripUnsupportedParamsFromBody(
   const lowerError = errorText.toLowerCase();
   const removed: string[] = [];
   for (const param of STRIPPABLE_OPTIONAL_PARAMS) {
-    if (param in body && lowerError.includes(param)) {
+    if (param in body && lowerError.includes(param.toLowerCase())) {
       delete body[param];
       removed.push(param);
     }

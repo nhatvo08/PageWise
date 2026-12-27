@@ -1,9 +1,12 @@
 import { resolveAiTaskRuntime } from "@/features/settings/server";
-import { embedMany } from "ai";
+import { APICallError, embedMany, type EmbeddingModel } from "ai";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, getSqlite, getVecExtensionState, schema } from "@/db";
 import { deleteVecChunksForDocument, upsertVecChunks } from "@/db/vec";
-import { createEmbeddingModelFromConfig } from "../provider-factory";
+import {
+  createEmbeddingModelFromConfig,
+  type ResolvedProviderConfig,
+} from "../provider-factory";
 import type { EmbeddingStats, RetrievedChunk } from "./types";
 import { searchChunksVectorAcrossDocs, getEmbeddingProviderOptions } from "./vector-search";
 export {
@@ -83,6 +86,63 @@ export function markDocumentEmbeddingsStale(documentId: string): void {
     .where(eq(schema.documentChunks.documentId, documentId))
     .run();
   deleteVecChunksForDocument(sqlite, documentId);
+}
+
+function isAdaptiveEmbeddingBatchError(err: unknown): boolean {
+  const rec = err as { statusCode?: number; lastError?: unknown } | null;
+  const cause = rec?.lastError ?? err;
+  const status = APICallError.isInstance(cause)
+    ? cause.statusCode
+    : (cause as { statusCode?: number } | null)?.statusCode;
+  return status === 400 || status === 413 || status === 422;
+}
+
+async function embedSliceAdaptively(
+  model: EmbeddingModel,
+  embedProvider: ResolvedProviderConfig,
+  slice: ReadonlyArray<{ heading: string; content: string }>,
+  maxChars = 6000
+): Promise<number[][]> {
+  const values = slice.map((c) => `${c.heading}\n${c.content}`.slice(0, maxChars));
+  try {
+    const { embeddings } = await embedMany({
+      maxRetries: 0,
+      model,
+      values,
+      providerOptions: getEmbeddingProviderOptions(
+        embedProvider,
+        "RETRIEVAL_DOCUMENT"
+      ),
+    });
+    return embeddings;
+  } catch (err) {
+    if (!isAdaptiveEmbeddingBatchError(err)) throw err;
+    if (slice.length > 1) {
+      const mid = Math.ceil(slice.length / 2);
+      const left = await embedSliceAdaptively(
+        model,
+        embedProvider,
+        slice.slice(0, mid),
+        maxChars
+      );
+      const right = await embedSliceAdaptively(
+        model,
+        embedProvider,
+        slice.slice(mid),
+        maxChars
+      );
+      return [...left, ...right];
+    }
+    if (maxChars > 2000) {
+      return embedSliceAdaptively(
+        model,
+        embedProvider,
+        slice,
+        Math.floor(maxChars / 2)
+      );
+    }
+    throw err;
+  }
 }
 
 async function runReindexDocumentEmbeddings(
@@ -174,15 +234,7 @@ async function runReindexDocumentEmbeddings(
 
   for (let i = 0; i < targetChunks.length; i += batchSize) {
     const slice = targetChunks.slice(i, i + batchSize);
-    const { embeddings } = await embedMany({
-        maxRetries: 0,
-        model,
-        values: slice.map((c) => `${c.heading}\n${c.content}`.slice(0, 6000)),
-        providerOptions: getEmbeddingProviderOptions(
-          embedProvider,
-          "RETRIEVAL_DOCUMENT"
-        ),
-      });
+    const embeddings = await embedSliceAdaptively(model, embedProvider, slice);
 
     if (!Array.isArray(embeddings) || embeddings.length !== slice.length) {
       throw new Error(

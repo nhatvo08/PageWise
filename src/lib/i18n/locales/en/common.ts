@@ -5,6 +5,8 @@ export const enCommon = {
   aiRateLimit: "AI usage limit reached. Wait and retry or check your quota.",
   aiTimeout: "The AI request timed out. Retry, increase, or disable the timeout in Settings.",
   aiCredentials: "AI authentication failed. Check the API key and model access in Settings.",
+  aiKeyDecryptError: "Could not decrypt the stored API key (local .secret or PAGEWISE_SECRET changed). Re-enter the API key in Settings.",
+  aiContextTooLong: "The request exceeded the model's context window. Shorten the context or switch to a model with a larger context limit.",
   aiModelConfig: "The AI service rejected the request. Check the API URL, model and parameters in Settings.",
   aiInvalidReply: "The AI response was empty or invalid. Retry or choose another model.",
   aiCancelled: "The AI request was cancelled.",

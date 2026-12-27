@@ -3,6 +3,8 @@ export const viCommon = {
   aiRateLimit: "Đã đạt giới hạn sử dụng AI. Hãy chờ rồi thử lại hoặc kiểm tra hạn mức.",
   aiTimeout: "Yêu cầu AI đã hết thời gian chờ. Hãy thử lại, tăng hoặc tắt giới hạn thời gian chờ trong Cài đặt.",
   aiCredentials: "Không thể xác thực với dịch vụ AI. Hãy kiểm tra khóa API và quyền truy cập mô hình trong Cài đặt.",
+  aiKeyDecryptError: "Không thể giải mã khóa API đã lưu trên máy (khóa mã hóa cục bộ .secret hoặc PAGEWISE_SECRET đã thay đổi). Hãy nhập lại khóa API trong Cài đặt.",
+  aiContextTooLong: "Nội dung gửi tới AI vượt quá giới hạn ngữ cảnh của mô hình. Hãy rút ngắn ngữ cảnh hoặc chọn mô hình có cửa sổ ngữ cảnh lớn hơn.",
   aiModelConfig: "Dịch vụ AI từ chối yêu cầu. Hãy kiểm tra địa chỉ API, mô hình và các tham số trong Cài đặt.",
   aiInvalidReply: "Phản hồi AI trống hoặc không đúng định dạng. Hãy thử lại hoặc chọn mô hình khác.",
   aiCancelled: "Đã hủy yêu cầu AI.",

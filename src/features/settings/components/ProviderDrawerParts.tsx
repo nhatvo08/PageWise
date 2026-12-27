@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import type { AiFailureSource } from "@/lib/ai/provider-error";
 import type { AiProviderOptions } from "@/lib/ai/provider-options";
 import type { ProviderConnectionMode } from "../provider-form";
 import type { ProviderFormState, ProviderTestResult } from "../types";
@@ -138,6 +139,16 @@ export function ProviderDrawerHeader({
   );
 }
 
+const ERROR_SOURCE_LABEL: Record<
+  AiFailureSource,
+  { vi: string; en: string }
+> = {
+  provider: { vi: "Nhà cung cấp", en: "Provider" },
+  network: { vi: "Mạng", en: "Network" },
+  config: { vi: "Cấu hình", en: "Config" },
+  project: { vi: "Dự án", en: "App" },
+};
+
 export function ProviderDrawerFooter({
   form,
   saving,
@@ -159,7 +170,7 @@ export function ProviderDrawerFooter({
   onTestEmbedding: () => void;
   onClose: () => void;
 }) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const canTestEmbed =
     form.providerType !== "anthropic" && Boolean(form.embeddingModel.trim());
   const testingChat = testingKey === "form:chat";
@@ -201,7 +212,14 @@ export function ProviderDrawerFooter({
           ) : (
             <AlertCircle className="h-4 w-4 shrink-0" />
           )}
-          <span className="break-all">{testResult.message}</span>
+          <span className="break-all">
+            {!testResult.ok && testResult.source && (
+              <strong className="mr-1.5 uppercase text-[10px]">
+                [{ERROR_SOURCE_LABEL[testResult.source][locale === "vi" ? "vi" : "en"]}]
+              </strong>
+            )}
+            {testResult.message}
+          </span>
         </div>
       )}
 

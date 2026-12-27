@@ -1,5 +1,6 @@
 export interface EndpointCompatHints {
   useCompatUserAgent?: boolean;
+  avoidCompatUserAgent?: boolean;
   useV1Prefix?: boolean;
   requireStream?: boolean;
   stripCodexOptionalParams?: boolean;
@@ -141,17 +142,21 @@ export function rememberEndpointCompatHints(
   model?: string
 ): void {
   if (!rawUrl) return;
+  const hasModel = Boolean(model?.trim());
   const originPatch: EndpointCompatHints = {};
   if (patch.useCompatUserAgent !== undefined) {
     originPatch.useCompatUserAgent = patch.useCompatUserAgent;
   }
+  if (patch.avoidCompatUserAgent !== undefined) {
+    originPatch.avoidCompatUserAgent = patch.avoidCompatUserAgent;
+  }
   if (patch.useV1Prefix !== undefined) {
     originPatch.useV1Prefix = patch.useV1Prefix;
   }
-  if (patch.requireStream !== undefined) {
+  if (patch.requireStream !== undefined && !hasModel) {
     originPatch.requireStream = patch.requireStream;
   }
-  if (patch.requireResponsesMode !== undefined) {
+  if (patch.requireResponsesMode !== undefined && !hasModel) {
     originPatch.requireResponsesMode = patch.requireResponsesMode;
   }
   if (Object.keys(originPatch).length > 0) {
@@ -159,6 +164,12 @@ export function rememberEndpointCompatHints(
   }
 
   const modelPatch: EndpointCompatHints = {};
+  if (patch.requireStream !== undefined && hasModel) {
+    modelPatch.requireStream = patch.requireStream;
+  }
+  if (patch.requireResponsesMode !== undefined && hasModel) {
+    modelPatch.requireResponsesMode = patch.requireResponsesMode;
+  }
   if (patch.stripCodexOptionalParams !== undefined) {
     modelPatch.stripCodexOptionalParams = patch.stripCodexOptionalParams;
   }
@@ -171,5 +182,24 @@ export function rememberEndpointCompatHints(
   }
   if (Object.keys(modelPatch).length > 0) {
     upsertEntry(buildKey(rawUrl, protocol, model), modelPatch);
+  }
+}
+
+/**
+ * Clears cached endpoint compatibility hints for a specific origin, or clears
+ * the entire cache when `rawUrl` is omitted. Called on provider updates/deletes
+ * and fresh connection tests so stale relay assumptions never linger.
+ */
+export function clearEndpointCompatHints(rawUrl?: string): void {
+  const store = getStore();
+  if (!rawUrl || !rawUrl.trim()) {
+    store.clear();
+    return;
+  }
+  const prefix = `${normalizeOriginKey(rawUrl)}|`;
+  for (const key of Array.from(store.keys())) {
+    if (key.startsWith(prefix)) {
+      store.delete(key);
+    }
   }
 }

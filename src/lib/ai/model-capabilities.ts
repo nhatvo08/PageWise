@@ -1,3 +1,4 @@
+import { isOfficialProviderBaseUrl } from "./provider-endpoint-security";
 import {
   resolveOpenAiApiMode,
   type AiProviderOptions,
@@ -118,6 +119,25 @@ export function isVisionModelName(providerType: string, model: string): boolean 
   );
 }
 
+function resolveReasoningSupport(
+  providerType: ModelProviderProtocol,
+  modelLower: string,
+  override: "auto" | "enabled" | "disabled"
+): boolean {
+  if (override === "enabled") return true;
+  if (override === "disabled") return false;
+  if (providerType === "google") {
+    return (
+      modelLower.includes("gemini-2.5") ||
+      isGemini3OrNewer(modelLower) ||
+      modelLower.includes("thinking")
+    );
+  }
+  if (providerType === "openai") return isOpenAiReasoningModel(modelLower);
+  if (providerType === "anthropic") return isAnthropicThinkingModel(modelLower);
+  return isCompatReasoningModel(modelLower);
+}
+
 export function resolveModelCapabilities(
   input: CapabilityInput
 ): ModelCapabilities {
@@ -141,26 +161,15 @@ export function resolveModelCapabilities(
         : isVisionModelName(providerType, m);
 
   // Reasoning
-  const reasoningOverride = options?.isReasoningModelOverride ?? "auto";
-  let supportsReasoning = false;
-  if (reasoningOverride === "enabled") {
-    supportsReasoning = true;
-  } else if (reasoningOverride === "disabled") {
-    supportsReasoning = false;
-  } else if (providerType === "google") {
-    supportsReasoning =
-      m.includes("gemini-2.5") ||
-      isGemini3OrNewer(m) ||
-      m.includes("thinking");
-  } else if (providerType === "openai") {
-    supportsReasoning = isOpenAiReasoningModel(m);
-  } else if (providerType === "anthropic") {
-    supportsReasoning = isAnthropicThinkingModel(m);
-  } else {
-    supportsReasoning = isCompatReasoningModel(m);
-  }
+  const supportsReasoning = resolveReasoningSupport(
+    providerType,
+    m,
+    options?.isReasoningModelOverride ?? "auto"
+  );
 
-  // Native provider capabilities
+  // Native provider capabilities (server-executed tools require official hosts;
+  // custom third-party relays often reject official-only tool schemas with 400)
+  const isOfficialHost = isOfficialProviderBaseUrl(providerType, cleanBaseUrl);
   const isGoogleModern = providerType === "google" && isGemini2OrNewer(m);
   const isGoogleMixed = providerType === "google" && isGemini3OrNewer(m);
   const isOpenAiResponses =
@@ -168,12 +177,15 @@ export function resolveModelCapabilities(
   const isAnthropicModern = providerType === "anthropic" && m.includes("claude");
 
   const supportsNativeWebSearch =
-    isGoogleModern || isOpenAiResponses || isAnthropicModern;
+    isOfficialHost &&
+    (isGoogleModern || isOpenAiResponses || isAnthropicModern);
   const supportsFallbackWebSearch = !supportsNativeWebSearch;
-  const supportsNativeUrlContext = isGoogleModern || isAnthropicModern;
+  const supportsNativeUrlContext =
+    isOfficialHost && (isGoogleModern || isAnthropicModern);
   const supportsFallbackUrlFetch = !supportsNativeUrlContext;
   const supportsNativeCodeExecution =
-    isGoogleModern || isOpenAiResponses || isAnthropicModern;
+    isOfficialHost &&
+    (isGoogleModern || isOpenAiResponses || isAnthropicModern);
   const supportsFallbackCodeExecution = !supportsNativeCodeExecution;
 
   const supportsPdfNative =

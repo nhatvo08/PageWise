@@ -1,5 +1,13 @@
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
-import { getAiFailure } from "@/lib/ai/provider-error";
+import {
+  formatAiDiagnosticError,
+  getAiFailure,
+} from "@/lib/ai/provider-error";
+import {
+  orderProvidersByHealth,
+  recordProviderFailure,
+  recordProviderSuccess,
+} from "@/lib/ai/provider-health";
 import type { ResolvedAiTaskRuntime } from "./ai-task-runtime";
 import { recordAiRequestLog, type AiRequestLogStatus } from "./diagnostics-service";
 
@@ -30,7 +38,7 @@ export function createAiTaskStreamTelemetry(
         latencyMs: Date.now() - start,
         inputTokens: total(usage?.inputTokens) ?? usage?.tokens,
         outputTokens: total(usage?.outputTokens),
-        errorMessage: error ? (getAiFailure(error, ctx.locale)?.message ?? "AI request failed") : "",
+        errorMessage: error ? formatAiDiagnosticError(error, ctx.locale) : "",
       });
     } catch {
       /* Diagnostics must never interrupt a request. */
@@ -74,8 +82,20 @@ function computeRetryDelayMs(retryIndex: number, lastError: unknown): number {
     if (Number.isFinite(seconds) && seconds > 0) {
       return Math.min(RETRY_AFTER_CAP_MS, Math.round(seconds * 1000));
     }
+    const retryDateMs = Date.parse(rawRetryAfter);
+    if (Number.isFinite(retryDateMs)) {
+      const deltaMs = retryDateMs - Date.now();
+      if (deltaMs > 0) {
+        return Math.min(RETRY_AFTER_CAP_MS, Math.round(deltaMs));
+      }
+    }
   }
-  return Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** (retryIndex - 1));
+  const base = Math.min(
+    RETRY_MAX_DELAY_MS,
+    RETRY_BASE_DELAY_MS * 2 ** (retryIndex - 1)
+  );
+  const jitter = 0.75 + Math.random() * 0.5;
+  return Math.max(50, Math.round(base * jitter));
 }
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -111,7 +131,11 @@ export async function executeTask<T>(
   stream = false,
 ): Promise<T> {
   if (!runtime.config) throw new Error("No AI provider configured");
-  const providers = [runtime.config, ...runtime.fallbackProviders];
+  const primaryId = runtime.config.id;
+  const providers = orderProvidersByHealth([
+    runtime.config,
+    ...runtime.fallbackProviders,
+  ]);
   let last: unknown;
   for (const [index, provider] of providers.entries()) {
     const config = { ...provider, taskBinding: undefined };
@@ -129,7 +153,7 @@ export async function executeTask<T>(
           : null;
       const telemetry = createAiTaskStreamTelemetry(runtime, {
         config,
-        fallback: index > 0,
+        fallback: index > 0 || config.id !== primaryId,
         signal,
         cleanup: () => {
           if (timer) clearTimeout(timer);
@@ -159,12 +183,15 @@ export async function executeTask<T>(
           }),
         ]);
         opened = stream;
+        recordProviderSuccess(config.id);
         if (!stream) telemetry.onFinish({ usage: usage ?? (result as { usage?: Usage } | null)?.usage });
         return result;
       } catch (error) {
         last = combined.aborted ? combined.reason : error;
         telemetry.onError({ error: last });
-        if (signal?.aborted || !getAiFailure(last)?.temporary) throw last;
+        const failure = getAiFailure(last);
+        recordProviderFailure(config.id, failure?.category);
+        if (signal?.aborted || !failure?.temporary) throw last;
       } finally {
         combined.removeEventListener("abort", rejectAbort);
         if (timer) {

@@ -2,6 +2,7 @@ import {
   DEFAULT_PROVIDER_OPTIONS,
   type AiProviderOptions,
 } from "@/lib/ai/provider-options";
+import type { AiFailureSource } from "@/lib/ai/provider-error";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ProviderModelEntry } from "@/lib/ai/provider-models";
 import {
@@ -124,6 +125,7 @@ export interface ProviderTestResult {
   kind: "chat" | "embedding";
   ok: boolean;
   message: string;
+  source?: AiFailureSource;
 }
 
 export interface DiscoveredModelOption {

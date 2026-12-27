@@ -362,6 +362,7 @@ export async function collectResponsesSseAsJson(
   if (direct) return direct;
 
   const state = createResponsesSseState();
+  let parsedEvents = 0;
   for (const payload of extractSseDataPayloads(rawSse)) {
     let event: unknown;
     try {
@@ -370,8 +371,18 @@ export async function collectResponsesSseAsJson(
       continue;
     }
     if (!isRecord(event)) continue;
+    parsedEvents += 1;
     const errorResponse = applyResponsesSseEvent(event, state);
     if (errorResponse) return errorResponse;
+  }
+  if (parsedEvents === 0 && rawSse.trim().length > 0) {
+    return buildErrorJsonResponse(
+      {
+        code: "invalid_upstream_response",
+        message: "Upstream returned a non-SSE/non-JSON response",
+      },
+      "Upstream returned a non-SSE/non-JSON response"
+    );
   }
 
   return new Response(

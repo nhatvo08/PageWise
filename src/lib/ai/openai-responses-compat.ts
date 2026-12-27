@@ -64,9 +64,11 @@ export function createOpenAiResponsesCompatFetch(
     const body = prepareResponsesBody(init?.body, cachedHints);
     const callerRequestedNonStreaming =
       typeof body === "string" && isNonStreamingJsonBody(body);
-    const activeUserAgent =
-      cachedHints.useCompatUserAgent && !userAgent?.trim()
-        ? DEFAULT_CODEX_COMPAT_USER_AGENT
+    const explicitUa = userAgent?.trim();
+    const activeUserAgent = explicitUa
+      ? explicitUa
+      : cachedHints.avoidCompatUserAgent
+        ? undefined
         : resolvedUserAgent;
 
     const ctx: ResponsesRetryContext = {
@@ -76,6 +78,7 @@ export function createOpenAiResponsesCompatFetch(
       rawUrl,
       model,
       callerRequestedNonStreaming,
+      explicitUserAgent: Boolean(explicitUa),
     };
 
     if (

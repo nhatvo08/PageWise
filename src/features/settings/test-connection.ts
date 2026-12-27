@@ -11,6 +11,9 @@ import {
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import { clearEndpointCompatHints } from "@/lib/ai/endpoint-compat-cache";
+import { getAiFailure, type AiFailureSource } from "@/lib/ai/provider-error";
+import { resetProviderHealth } from "@/lib/ai/provider-health";
 import {
   hasCachedResponsesModeFallback,
   isChatCompletionsDisabledError,
@@ -27,7 +30,7 @@ type TestConnectionResult =
       embeddingDim?: number;
       detectedApiMode?: "responses";
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; source?: AiFailureSource };
 
 function extractResponseBodyDetail(cause: Error): string {
   if (
@@ -79,6 +82,24 @@ function connectionError(err: unknown): string {
   return bodyDetail ? `${cause.message} (${bodyDetail})` : cause.message;
 }
 
+function connectionErrorSource(err: unknown): AiFailureSource {
+  return getAiFailure(err)?.source ?? "provider";
+}
+
+async function runWithSingleTransientRetry<T>(
+  fn: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (signal?.aborted || !getAiFailure(err)?.temporary) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (signal?.aborted) throw err;
+    return fn();
+  }
+}
+
 async function runTextConnectivityCheck(
   config: ResolvedProviderConfig
 ): Promise<string> {
@@ -86,14 +107,19 @@ async function runTextConnectivityCheck(
   const reasoning = isReasoningModel(config.model, config);
   const timeoutMs = getEffectiveTimeoutMs(config, 25_000);
   const abortSignal = combineAbortSignals(undefined, timeoutMs);
-  const result = await generateText({
-    model,
-    system: "You are a connectivity test assistant.",
-    prompt: "Reply with exactly: OK",
-    maxOutputTokens: reasoning ? 256 : 32,
-    ...(reasoning ? {} : { temperature: 0 }),
-    ...(abortSignal ? { abortSignal } : {}),
-  });
+  const result = await runWithSingleTransientRetry(
+    () =>
+      generateText({
+        model,
+        maxRetries: 0,
+        system: "You are a connectivity test assistant.",
+        prompt: "Reply with exactly: OK",
+        maxOutputTokens: reasoning ? 256 : 32,
+        ...(reasoning ? {} : { temperature: 0 }),
+        ...(abortSignal ? { abortSignal } : {}),
+      }),
+    abortSignal
+  );
   return result.text.trim().slice(0, 100) || "OK";
 }
 
@@ -180,11 +206,16 @@ async function runEmbeddingConnectivityCheck(
   try {
     const embedTimeoutMs = getEffectiveTimeoutMs(config, 20_000);
     const embedSignal = combineAbortSignals(undefined, embedTimeoutMs);
-    const { embedding } = await embed({
-      model: embedModel,
-      value: "PageWise embedding connectivity check",
-      ...(embedSignal ? { abortSignal: embedSignal } : {}),
-    });
+    const { embedding } = await runWithSingleTransientRetry(
+      () =>
+        embed({
+          model: embedModel,
+          maxRetries: 0,
+          value: "PageWise embedding connectivity check",
+          ...(embedSignal ? { abortSignal: embedSignal } : {}),
+        }),
+      embedSignal
+    );
     return {
       ok: true,
       latencyMs: Date.now() - start,
@@ -192,7 +223,11 @@ async function runEmbeddingConnectivityCheck(
       reply: `Embedding OK (${embedding.length}d)`,
     };
   } catch (err) {
-    return { ok: false, error: connectionError(err) };
+    return {
+      ok: false,
+      error: connectionError(err),
+      source: connectionErrorSource(err),
+    };
   }
 }
 
@@ -233,15 +268,24 @@ async function runChatConnectivityCheckWithFallback(
             detectedApiMode: "responses",
           };
         } catch (fallbackErr) {
-          return { ok: false, error: connectionError(fallbackErr) };
+          return {
+            ok: false,
+            error: connectionError(fallbackErr),
+            source: connectionErrorSource(fallbackErr),
+          };
         }
       }
       return {
         ok: false,
         error: `${primaryError} (Tip: switch API protocol to OpenAI Responses)`,
+        source: "config",
       };
     }
-    return { ok: false, error: primaryError };
+    return {
+      ok: false,
+      error: primaryError,
+      source: connectionErrorSource(err),
+    };
   }
 }
 
@@ -249,6 +293,8 @@ export async function testProviderConnection(
   parsed: TestProviderInput
 ): Promise<TestConnectionResult> {
   const config = resolveTestConfig(parsed);
+  if (config.baseUrl) clearEndpointCompatHints(config.baseUrl);
+  if (config.id && config.id !== "test") resetProviderHealth(config.id);
   const start = Date.now();
   if (parsed.testEmbedding) {
     return runEmbeddingConnectivityCheck(config, start);

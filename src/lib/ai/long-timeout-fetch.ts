@@ -13,6 +13,7 @@ const httpAgent = new http.Agent({
   maxSockets: 32,
   maxFreeSockets: 4,
   scheduling: "lifo",
+  autoSelectFamily: true,
 });
 const httpsAgent = new https.Agent({
   keepAlive: true,
@@ -20,6 +21,7 @@ const httpsAgent = new https.Agent({
   maxSockets: 32,
   maxFreeSockets: 4,
   scheduling: "lifo",
+  autoSelectFamily: true,
 });
 
 /**
@@ -129,11 +131,15 @@ function isStaleReusedSocketError(err: NodeJS.ErrnoException): boolean {
     code === "ECONNRESET" ||
     code === "EPIPE" ||
     code === "ECONNABORTED" ||
-    code === "ERR_HTTP_SOCKET_EOF"
+    code === "ETIMEDOUT" ||
+    code === "ERR_HTTP_SOCKET_EOF" ||
+    code === "ERR_SSL_UNEXPECTED_EOF_WHILE_READING"
   ) {
     return true;
   }
-  return /socket hang up|other side closed/i.test(err.message ?? "");
+  return /socket hang up|other side closed|unexpected eof/i.test(
+    err.message ?? ""
+  );
 }
 
 function buildFetchResponseHeaders(
@@ -198,20 +204,31 @@ function buildResponseWebBody(
   return Readable.toWeb(bodyStream) as unknown as ReadableStream;
 }
 
+const CROSS_ORIGIN_STRIPPED_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "x-api-key",
+  "x-goog-api-key",
+]);
+
 function buildRedirectHeaders(
   headers: Record<string, string>,
   prevUrl: URL,
   nextUrl: URL,
   status: number
 ): Record<string, string> {
-  const nextHeaders = { ...headers };
-  if (nextUrl.origin !== prevUrl.origin) {
-    delete nextHeaders.authorization;
-    delete nextHeaders.cookie;
-  }
-  if (status === 303) {
-    delete nextHeaders["content-length"];
-    delete nextHeaders["content-type"];
+  const nextHeaders: Record<string, string> = {};
+  const crossOrigin = nextUrl.origin !== prevUrl.origin;
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (crossOrigin && CROSS_ORIGIN_STRIPPED_HEADERS.has(lower)) continue;
+    if (
+      status === 303 &&
+      (lower === "content-length" || lower === "content-type")
+    ) {
+      continue;
+    }
+    nextHeaders[key] = value;
   }
   return nextHeaders;
 }
@@ -299,7 +316,10 @@ function executeNodeHttpRequest(
     const isHttps = url.protocol === "https:";
     const transport = isHttps ? https : http;
     const reqHeaders: Record<string, string> = { ...headers };
-    if (body && !("content-length" in reqHeaders)) {
+    const hasContentLength = Object.keys(reqHeaders).some(
+      (k) => k.toLowerCase() === "content-length"
+    );
+    if (body && !hasContentLength) {
       reqHeaders["content-length"] = String(body.byteLength);
     }
 

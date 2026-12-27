@@ -9,6 +9,8 @@ import {
   type ProviderType,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import { clearEndpointCompatHints } from "@/lib/ai/endpoint-compat-cache";
+import { resetProviderHealth } from "@/lib/ai/provider-health";
 import { optionsForEndpoint } from "@/lib/ai/provider-options";
 import { makeUniqueProviderKey, slugifyProviderKey } from "@/lib/ai/provider-key";
 import {
@@ -193,6 +195,11 @@ export function updateProvider(
   });
 
   runTx();
+  if (existing.baseUrl) clearEndpointCompatHints(existing.baseUrl);
+  if (nextBaseUrl && nextBaseUrl !== existing.baseUrl) {
+    clearEndpointCompatHints(nextBaseUrl);
+  }
+  resetProviderHealth(id);
   return { ok: true };
 }
 
@@ -232,6 +239,8 @@ export function deleteProvider(id: string): { ok: true } {
   });
 
   runTx();
+  if (existing.baseUrl) clearEndpointCompatHints(existing.baseUrl);
+  resetProviderHealth(id);
   return { ok: true };
 }
 

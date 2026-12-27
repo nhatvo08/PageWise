@@ -5,6 +5,7 @@ import type {
   ProviderRow,
 } from "./types";
 import type { AiProviderOptions } from "@/lib/ai/provider-options";
+import type { AiFailureSource } from "@/lib/ai/provider-error";
 
 async function parseErrorMessage(
   res: Response,
@@ -116,6 +117,7 @@ export async function testProviderApi(payload: {
   latencyMs?: number;
   reply?: string;
   error?: string;
+  source?: AiFailureSource;
   detectedApiMode?: "responses";
 }> {
   const res = await fetch("/api/settings/providers/test", {
@@ -128,6 +130,7 @@ export async function testProviderApi(payload: {
     latencyMs?: number;
     reply?: string;
     error?: string;
+    source?: AiFailureSource;
     detectedApiMode?: "responses";
   };
   return {
@@ -135,6 +138,7 @@ export async function testProviderApi(payload: {
     latencyMs: data.latencyMs,
     reply: data.reply,
     detectedApiMode: data.detectedApiMode,
+    source: data.source,
     error: data.error || (res.ok && data.ok ? undefined : `HTTP ${res.status} · /api/settings/providers/test`),
   };
 }

@@ -48,6 +48,35 @@ export function isOfficialOpenAiBaseUrl(normalizedBaseUrl: string): boolean {
   }
 }
 
+const OFFICIAL_PROVIDER_HOSTS: Record<
+  Exclude<ProviderType, "openai-compatible">,
+  string
+> = {
+  openai: "api.openai.com",
+  anthropic: "api.anthropic.com",
+  google: "generativelanguage.googleapis.com",
+};
+
+/**
+ * True when the provider targets the vendor's official API host (or leaves
+ * `baseUrl` blank to use the SDK default). Custom third-party relays return
+ * false so PageWise avoids official-only server tool schemas that relays reject.
+ */
+export function isOfficialProviderBaseUrl(
+  providerType: ProviderType,
+  rawBaseUrl?: string | null
+): boolean {
+  if (providerType === "openai-compatible") return false;
+  const normalized = normalizeProviderBaseUrl(rawBaseUrl || "");
+  if (!normalized) return true;
+  try {
+    const host = new URL(normalized).hostname.toLowerCase();
+    return host === OFFICIAL_PROVIDER_HOSTS[providerType];
+  } catch {
+    return false;
+  }
+}
+
 /**
  * True when a provider's request destination (protocol + base URL) differs from
  * the one that its stored API key was entered for. A stored key must never be

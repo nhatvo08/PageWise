@@ -127,7 +127,9 @@ async function retryClientNotAllowed(
   response: Response
 ): Promise<Response> {
   if (
-    response.status !== 403 ||
+    (response.status !== 403 &&
+      response.status !== 401 &&
+      response.status !== 400) ||
     state.activeUserAgent === state.fallbackUserAgent
   ) {
     return response;
@@ -148,7 +150,12 @@ async function retryMissingV1Prefix(
   state: RequestAttemptState,
   response: Response
 ): Promise<Response> {
-  if (response.status !== 404 || !state.supportsV1Fallback) return response;
+  if (
+    (response.status !== 404 && response.status !== 405) ||
+    !state.supportsV1Fallback
+  ) {
+    return response;
+  }
   const v1Url = buildMissingV1FallbackUrl(state.currentInput);
   if (!v1Url) return response;
   state.currentInput = replaceRequestUrl(state.currentInput, v1Url);
@@ -181,9 +188,12 @@ async function retryStreamRequiredResponse(
   if (!streamBody) return null;
   const bridged = await bridgeStreamedProviderResponse(state, streamBody);
   if (bridged.ok) {
-    rememberEndpointCompatHints(state.rawUrl, state.protocol, {
-      requireStream: true,
-    });
+    rememberEndpointCompatHints(
+      state.rawUrl,
+      state.protocol,
+      { requireStream: true },
+      state.model
+    );
   }
   return bridged;
 }
@@ -192,12 +202,19 @@ async function retryStrippingUnsupportedParams(
   state: RequestAttemptState,
   initialResponse: Response
 ): Promise<Response> {
-  if (initialResponse.status !== 400 || typeof state.currentBody !== "string") {
+  if (
+    (initialResponse.status !== 400 && initialResponse.status !== 422) ||
+    typeof state.currentBody !== "string"
+  ) {
     return initialResponse;
   }
   let response = initialResponse;
   const strippedAll: string[] = [];
-  for (let attempt = 0; attempt < 3 && response.status === 400; attempt++) {
+  for (
+    let attempt = 0;
+    attempt < 3 && (response.status === 400 || response.status === 422);
+    attempt++
+  ) {
     const errorText = await readClonedTextSafely(response);
     const stripped = stripUnsupportedParamsFromBody(
       state.currentBody,

@@ -256,6 +256,66 @@ async function readTextWithLimit(
 }
 
 const TRANSIENT_DISCOVERY_STATUSES = new Set([502, 503, 504, 520, 522, 524]);
+const DISCOVERY_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_DISCOVERY_REDIRECTS = 3;
+const DISCOVERY_SENSITIVE_HEADERS = [
+  "authorization",
+  "cookie",
+  "x-api-key",
+  "x-goog-api-key",
+];
+
+function stripCrossOriginDiscoveryHeaders(
+  headers: Headers,
+  prevOrigin: string,
+  nextOrigin: string
+): Headers {
+  if (prevOrigin === nextOrigin) return headers;
+  const next = new Headers(headers);
+  for (const name of DISCOVERY_SENSITIVE_HEADERS) {
+    next.delete(name);
+  }
+  return next;
+}
+
+async function fetchDiscoveryFollowingSafeRedirects(
+  initialUrl: string,
+  initialHeaders: Headers,
+  timeoutMs: number
+): Promise<Response> {
+  let currentUrl = initialUrl;
+  let currentHeaders = initialHeaders;
+  const deadline = Date.now() + timeoutMs;
+
+  for (let hop = 0; hop <= MAX_DISCOVERY_REDIRECTS; hop++) {
+    const parsedCurrent = await assertSafeDiscoveryUrl(currentUrl);
+    const remaining = Math.max(1000, deadline - Date.now());
+    const res = await fetch(currentUrl, {
+      method: "GET",
+      headers: currentHeaders,
+      redirect: "manual",
+      signal: AbortSignal.timeout(remaining),
+    });
+
+    if (!DISCOVERY_REDIRECT_STATUSES.has(res.status)) {
+      return res;
+    }
+    const location = res.headers.get("location");
+    if (!location) return res;
+    if (hop === MAX_DISCOVERY_REDIRECTS) {
+      throw new Error("Model discovery exceeded maximum redirect hops");
+    }
+    await res.body?.cancel().catch(() => {});
+    const nextUrl = new URL(location, parsedCurrent);
+    currentHeaders = stripCrossOriginDiscoveryHeaders(
+      currentHeaders,
+      parsedCurrent.origin,
+      nextUrl.origin
+    );
+    currentUrl = nextUrl.toString();
+  }
+  throw new Error("Model discovery exceeded maximum redirect hops");
+}
 
 function buildCompatRetryHeaders(
   headers: Headers,
@@ -291,12 +351,7 @@ export async function fetchJsonWithTimeout(
       : headers;
 
   const executeOnce = (reqHeaders: Headers) =>
-    fetch(url, {
-      method: "GET",
-      headers: reqHeaders,
-      redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    fetchDiscoveryFollowingSafeRedirects(url, reqHeaders, timeoutMs);
 
   const execute = async (reqHeaders: Headers): Promise<Response> => {
     let lastErr: unknown;

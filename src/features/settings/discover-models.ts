@@ -134,18 +134,43 @@ async function discoverGoogleModels(
     pageSize: "200",
     ...ctx.customQueryParams,
   });
-  const data = (await fetchJsonWithTimeout(
-    endpointUrl,
-    headers,
-    DISCOVERY_TIMEOUT_MS,
-    getCompatUserAgentForProtocol("google")
-  )) as {
+  const ua = getCompatUserAgentForProtocol("google");
+  let data: {
     models?: Array<{
       name?: string;
       displayName?: string;
       supportedGenerationMethods?: string[];
     }>;
   };
+  try {
+    data = (await fetchJsonWithTimeout(
+      endpointUrl,
+      headers,
+      DISCOVERY_TIMEOUT_MS,
+      ua
+    )) as typeof data;
+  } catch (err) {
+    if (
+      Boolean(ctx.baseUrl) &&
+      Boolean(ctx.apiKey) &&
+      err instanceof Error &&
+      /^HTTP (401|403)\b/.test(err.message)
+    ) {
+      const queryKeyUrl = buildEndpointUrl(root, "/models", {
+        pageSize: "200",
+        key: ctx.apiKey,
+        ...ctx.customQueryParams,
+      });
+      data = (await fetchJsonWithTimeout(
+        queryKeyUrl,
+        buildRequestHeaders(ctx.customHeaders, {}),
+        DISCOVERY_TIMEOUT_MS,
+        ua
+      )) as typeof data;
+    } else {
+      throw err;
+    }
+  }
   const models = (data.models ?? [])
     .filter((item) => Boolean(item.name))
     .map((item) => {
@@ -191,7 +216,7 @@ async function discoverAnthropicModels(
       Boolean(ctx.baseUrl) &&
       Boolean(ctx.apiKey) &&
       err instanceof Error &&
-      err.message.startsWith("HTTP 401")
+      /^HTTP (401|403)\b/.test(err.message)
     ) {
       const bearerHeaders = buildRequestHeaders(ctx.customHeaders, {
         "anthropic-version": "2023-06-01",
@@ -309,11 +334,12 @@ async function discoverOpenAiCompatibleModels(
     if (primaryErr instanceof ApiError) throw primaryErr;
     const parsedRoot = tryParseUrl(root);
 
+    const cleanPath = parsedRoot?.pathname.replace(/\/+$/, "") ?? "";
     if (
       parsedRoot &&
       primaryErr instanceof Error &&
-      primaryErr.message.startsWith("HTTP 404") &&
-      (parsedRoot.pathname === "" || parsedRoot.pathname === "/")
+      /^HTTP (404|405)\b/.test(primaryErr.message) &&
+      !/\/v1$/i.test(cleanPath)
     ) {
       try {
         const v1EndpointUrl = buildEndpointUrl(root, "/v1/models", ctx.customQueryParams);

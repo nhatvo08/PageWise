@@ -153,6 +153,7 @@ export async function collectChatCompletionsSseAsJson(
   if (direct) return direct;
 
   const state = createChatSseState();
+  let parsedEvents = 0;
   for (const payload of extractSseDataPayloads(rawSse)) {
     let chunk: unknown;
     try {
@@ -161,8 +162,18 @@ export async function collectChatCompletionsSseAsJson(
       continue;
     }
     if (!isRecord(chunk)) continue;
+    parsedEvents += 1;
     const errorObj = applyChatSseChunk(chunk, state);
     if (errorObj) return buildErrorJsonResponse(errorObj);
+  }
+  if (parsedEvents === 0 && rawSse.trim().length > 0) {
+    return buildErrorJsonResponse(
+      {
+        code: "invalid_upstream_response",
+        message: "Upstream returned a non-SSE/non-JSON response",
+      },
+      "Upstream returned a non-SSE/non-JSON response"
+    );
   }
 
   return new Response(JSON.stringify(buildChatCompletionPayload(state)), {
@@ -183,6 +194,7 @@ export async function collectAnthropicSseAsJson(
   if (direct) return direct;
 
   const state = createAnthropicSseState();
+  let parsedEvents = 0;
   for (const payload of extractSseDataPayloads(rawSse)) {
     let event: unknown;
     try {
@@ -191,8 +203,18 @@ export async function collectAnthropicSseAsJson(
       continue;
     }
     if (!isRecord(event)) continue;
+    parsedEvents += 1;
     const errorObj = applyAnthropicSseEvent(event, state);
     if (errorObj) return buildErrorJsonResponse(errorObj, "Anthropic stream failed");
+  }
+  if (parsedEvents === 0 && rawSse.trim().length > 0) {
+    return buildErrorJsonResponse(
+      {
+        code: "invalid_upstream_response",
+        message: "Upstream returned a non-SSE/non-JSON response",
+      },
+      "Upstream returned a non-SSE/non-JSON response"
+    );
   }
 
   return new Response(JSON.stringify(buildAnthropicMessagePayload(state)), {

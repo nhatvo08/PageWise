@@ -4,6 +4,7 @@ import type { z } from "zod";
 import {
   applyModelSystemPrefix,
   buildAiSdkProviderOptions,
+  buildGenerationCallParams,
   getEffectiveTimeoutMs,
   isReasoningModel,
   supportsNativeStructuredOutput,
@@ -42,7 +43,7 @@ interface StructuredExecutionParams {
   expectedType: "object" | "array";
   maxOutputTokens: number;
   strictRepair: boolean;
-  temperature: number;
+  temperature: number | undefined;
   effectiveSystem: string | undefined;
   providerOptions: ReturnType<typeof buildAiSdkProviderOptions> | undefined;
   deadlineAt: number;
@@ -98,13 +99,18 @@ function resolveStructuredParams<T>(
     opts.providerConfig
   );
   const strictRepair = opts.providerConfig?.options?.jsonRepair === "strict";
-  const temperature = strictRepair
+  const desiredTemp = strictRepair
     ? Math.min(opts.temperature ?? 0.2, 0.2)
     : opts.temperature ?? 0.3;
-  const effectiveSystem = applyModelSystemPrefix(opts.system, opts.providerConfig);
-  const providerOptions = opts.providerConfig
-    ? buildAiSdkProviderOptions(opts.providerConfig)
+  const callParams = opts.providerConfig
+    ? buildGenerationCallParams(opts.providerConfig, {
+        temperature: desiredTemp,
+        omitSamplingIfReasoning: isActiveReasoningConfig(opts.providerConfig),
+      })
     : undefined;
+  const temperature = opts.providerConfig ? callParams?.temperature : desiredTemp;
+  const effectiveSystem = applyModelSystemPrefix(opts.system, opts.providerConfig);
+  const providerOptions = callParams?.providerOptions;
   const unlimited = !Number.isFinite(timeoutMs) || timeoutMs <= 0;
   const deadlineAt = unlimited ? Number.POSITIVE_INFINITY : Date.now() + timeoutMs;
   const resolvedType = opts.providerConfig?.providerType ?? opts.providerType;
@@ -155,7 +161,12 @@ function rethrowFatalNativeError(
     throw new DOMException("AI structured generation timed out", "TimeoutError");
   }
   if (RetryError.isInstance(err)) throw err;
-  if (APICallError.isInstance(err) && err.statusCode !== 400 && err.statusCode !== 422) {
+  if (
+    APICallError.isInstance(err) &&
+    err.statusCode !== 400 &&
+    err.statusCode !== 422 &&
+    err.statusCode !== 501
+  ) {
     throw err;
   }
   if (
@@ -177,7 +188,7 @@ async function tryNativeStructuredOutput<T>(
       maxRetries: opts.maxRetries ?? 0,
       system: params.effectiveSystem,
       prompt: opts.prompt,
-      temperature: params.temperature,
+      ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
       maxOutputTokens: params.maxOutputTokens,
       ...(params.providerOptions ? { providerOptions: params.providerOptions } : {}),
       output: Output.object({ schema: opts.schema }),
@@ -277,7 +288,18 @@ async function runStructuredRepair<T>(
     resolveRepairSettings(opts, finishReason, params.maxOutputTokens);
   const cleanedFirstOutput = stripReasoningAndOuterFence(firstText);
   const expectedShape = params.expectedType === "array" ? "[...]" : "{...}";
-  const temperature = params.strictRepair ? 0 : 0.1;
+  const rawRepairTemp = params.strictRepair ? 0 : 0.1;
+  const repairModelId =
+    typeof repairModel === "string"
+      ? repairModel
+      : (repairModel as { modelId?: string })?.modelId ?? "";
+  const repairIsReasoning =
+    repairModel === opts.model
+      ? isActiveReasoningConfig(opts.providerConfig)
+      : Boolean(repairModelId && isReasoningModel(repairModelId));
+  const repairTempOption = repairIsReasoning
+    ? {}
+    : { temperature: rawRepairTemp };
 
   if (cleanedFirstOutput.length === 0) {
     const truncatedHint =
@@ -292,7 +314,7 @@ async function runStructuredRepair<T>(
 
 IMPORTANT: The previous attempt produced no usable JSON output${truncatedHint}.
 Respond concisely and return ONLY valid raw JSON (${expectedShape}) with NO markdown fences and NO extra commentary.`,
-      temperature,
+      ...repairTempOption,
       maxOutputTokens: repairMaxTokens,
       ...(repairProviderOptions ? { providerOptions: repairProviderOptions } : {}),
       abortSignal: attemptSignal(),
@@ -315,7 +337,7 @@ ${buildTaskHintForRepair(opts.system, opts.prompt)}
 
 BROKEN OUTPUT:
 ${cleanedFirstOutput.slice(0, 8000)}`,
-    temperature,
+    ...repairTempOption,
     maxOutputTokens: repairMaxTokens,
     ...(repairProviderOptions ? { providerOptions: repairProviderOptions } : {}),
     abortSignal: attemptSignal(),
@@ -339,7 +361,7 @@ export async function generateStructuredJson<T>(
     maxRetries: opts.maxRetries ?? 0,
     system: params.effectiveSystem,
     prompt: opts.prompt,
-    temperature: params.temperature,
+    ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
     maxOutputTokens: params.maxOutputTokens,
     ...(params.providerOptions ? { providerOptions: params.providerOptions } : {}),
     abortSignal: attemptSignal(),

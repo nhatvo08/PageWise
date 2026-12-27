@@ -7,6 +7,7 @@ import { ApiError } from "@/shared/api/route-handler";
 import { z } from "zod";
 import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
 import { createLanguageModelFromConfig } from "@/lib/ai/provider-factory";
+import { isOfficialProviderBaseUrl } from "@/lib/ai/provider-endpoint-security";
 import { importLibraryUrl, importUrlSchema } from "@/features/library/server";
 import { attachDocumentToCourse } from "./source-service";
 import { getCourseDetail } from "./course-query";
@@ -120,7 +121,10 @@ async function youtube(q: string) {
 async function grounded(query: string) {
   const aiTask = resolveAiTaskRuntime("courseOverview");
   const cfg = aiTask.config;
-  if (cfg?.providerType === "google") {
+  if (
+    cfg?.providerType === "google" &&
+    isOfficialProviderBaseUrl("google", cfg.baseUrl)
+  ) {
     try {
       const { sources } = await generateText({
         maxRetries: 0,
