@@ -56,6 +56,7 @@ export function QuizPanel({
   const [generating, setGenerating] = useState(false);
   const [grading, setGrading] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [confidences, setConfidences] = useState<Record<string, 1 | 2 | 3>>({});
   const [retaking, setRetaking] = useState(false);
   const [revealedHints, setRevealedHints] = useState<Set<string>>(new Set());
   const [savedMistakeCards, setSavedMistakeCards] = useState<Set<string>>(
@@ -242,6 +243,7 @@ export function QuizPanel({
           quizId: activeQuiz.id,
           retryAttemptId,
           answers: retryAttemptId ? {} : answers,
+          confidences: retryAttemptId ? undefined : confidences,
           locale,
         }),
       });
@@ -365,6 +367,7 @@ export function QuizPanel({
                   question={q}
                   index={idx}
                   answer={answers[q.id] || ""}
+                  confidence={confidences[q.id] ?? null}
                   showingResults={showingResults}
                   result={result}
                   hintVisible={revealedHints.has(q.id)}
@@ -372,6 +375,9 @@ export function QuizPanel({
                   savingMistake={savingMistakeIds.has(cardKey)}
                   onAnswerChange={(val) =>
                     setAnswers((prev) => ({ ...prev, [q.id]: val }))
+                  }
+                  onConfidenceChange={(lvl) =>
+                    setConfidences((prev) => ({ ...prev, [q.id]: lvl }))
                   }
                   onToggleHint={() =>
                     setRevealedHints((prev) => {

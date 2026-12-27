@@ -150,9 +150,11 @@ export const feynmanChecks = sqliteTable(
       .notNull()
       .references(() => documents.id, { onDelete: "cascade" }),
     noteId: text("note_id"),
+    conceptId: text("concept_id"),
     unitIndex: integer("unit_index"),
     unitLabel: text("unit_label").default("").notNull(),
     score: integer("score").notNull(),
+    confidenceLevel: integer("confidence_level"),
     verdict: text("verdict").default("").notNull(),
     feedbackMarkdown: text("feedback_markdown").default("").notNull(),
     createdAt: integer("created_at").notNull(),

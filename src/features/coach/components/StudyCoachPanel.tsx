@@ -320,14 +320,22 @@ export function StudyCoachPanel({
                 <div className="text-lg font-bold">
                   {report.dueFlashcardsCount}
                 </div>
-                {report.retentionRate7d !== null && (
+                {report.delayedRetention7d && report.delayedRetention7d.eligible > 0 ? (
                   <div
                     className="text-[9px]"
                     style={{ color: "var(--accent)" }}
                   >
+                    {t("coachDelayedRetention7d")}: {report.delayedRetention7d.rate}% ({report.delayedRetention7d.passed}/{report.delayedRetention7d.eligible})
+                  </div>
+                ) : report.retentionRate7d !== null ? (
+                  <div
+                    className="text-[9px]"
+                    style={{ color: "var(--text-muted)" }}
+                    title={t("coachDelayedRetentionNoData")}
+                  >
                     {t("coachRetention7d")}: {report.retentionRate7d}%
                   </div>
-                )}
+                ) : null}
               </div>
             </div>
 

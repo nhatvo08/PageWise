@@ -74,3 +74,10 @@ export const STUDIO_TABS: readonly StudioTabConfig[] = [
   { key: "mindmap", labelKey: "tabMindmap", icon: Network },
   { key: "coach", labelKey: "tabCoach", icon: Target },
 ] as const;
+
+export const STUDY_CORE_TAB_KEYS: ReadonlySet<StudioTab> = new Set<StudioTab>([
+  "chat",
+  "quiz",
+  "flashcards",
+  "coach",
+]);

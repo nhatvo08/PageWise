@@ -137,6 +137,8 @@ export const patchFlashcardSchema = z
     isLeech: z.boolean().optional(),
     hintUsed: z.boolean().optional(),
     recallScore: z.number().min(0).max(1).optional(),
+    confidenceLevel: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    responseMs: z.number().int().min(0).max(3_600_000).optional(),
     reviewId: z.string().optional(),
     buriedSiblingIds: z.array(z.string()).optional(),
     previousIsLeech: z.boolean().optional(),

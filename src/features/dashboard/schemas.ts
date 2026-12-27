@@ -78,16 +78,46 @@ export const recentNoteItemSchema = z.object({
   updatedAt: z.number().int(),
 });
 
+export const delayedRetentionMetricSchema = z.object({
+  rate: z.number().int().min(0).max(100).nullable(),
+  passed: z.number().int().min(0),
+  eligible: z.number().int().min(0),
+  minDelayDays: z.number().int().min(1),
+});
+
+export const calibrationSummarySchema = z.object({
+  kappa: z.number().min(0).max(1).nullable(),
+  brierScore: z.number().min(0).max(1).nullable(),
+  overconfidenceBias: z.number(),
+  sampleCount: z.number().int().min(0),
+  status: z.enum(["insufficient", "calibrated", "overconfident", "underconfident"]),
+});
+
+export const northStarMetricsSchema = z.object({
+  verifiedConceptsCount: z.number().int().min(0),
+  cramReadyConceptsCount: z.number().int().min(0),
+  totalConceptsCount: z.number().int().min(0),
+  activeStudySeconds14d: z.number().int().min(0),
+  durableConceptsPerHour: z.number().nullable(),
+  retention30d: delayedRetentionMetricSchema,
+  retention90d: delayedRetentionMetricSchema,
+  calibration: calibrationSummarySchema,
+  activeMisconceptionsCount: z.number().int().min(0),
+});
+
 export const dashboardSummarySchema = z.object({
   todayKey: z.string(),
   todayDailyNoteId: z.string().nullable(),
   kpis: dashboardKpisSchema,
+  northStar: northStarMetricsSchema.optional(),
   activityDays: z.array(activityDayPointSchema),
   recentDocuments: z.array(recentDocumentItemSchema),
   weakSpots: z.array(dashboardWeakSpotSchema),
   courses: z.array(dashboardCourseItemSchema),
   recentNotes: z.array(recentNoteItemSchema),
 });
+
+export type DashboardNorthStar = z.infer<typeof northStarMetricsSchema>;
 
 export type DashboardKpis = z.infer<typeof dashboardKpisSchema>;
 export type ActivityDayPoint = z.infer<typeof activityDayPointSchema>;

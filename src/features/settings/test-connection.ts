@@ -1,4 +1,5 @@
 import { embed, generateText } from "ai";
+import { combineAbortSignals } from "@/lib/ai/abort";
 import {
   createEmbeddingModelFromConfig,
   createLanguageModelFromConfig,
@@ -10,6 +11,10 @@ import {
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import {
+  hasCachedResponsesModeFallback,
+  isChatCompletionsDisabledError,
+} from "@/lib/ai/openai-auto-responses";
 import { optionsForEndpoint } from "@/lib/ai/provider-options";
 import { ApiError } from "@/shared/api/route-handler";
 import type { TestProviderInput } from "./schemas";
@@ -64,31 +69,20 @@ function connectionError(err: unknown): string {
   return bodyDetail ? `${cause.message} (${bodyDetail})` : cause.message;
 }
 
-function isChatCompletionsDisabledError(errorText: string): boolean {
-  const lower = errorText.toLowerCase();
-  return (
-    lower.includes("chat_completions_disabled") ||
-    lower.includes("chat completions is disabled") ||
-    lower.includes("chat/completions is disabled") ||
-    (lower.includes("/responses") &&
-      (lower.includes("not supported") ||
-        lower.includes("disabled") ||
-        lower.includes("use ")))
-  );
-}
-
 async function runTextConnectivityCheck(
   config: ResolvedProviderConfig
 ): Promise<string> {
   const model = createLanguageModelFromConfig(config);
   const reasoning = isReasoningModel(config.model, config);
+  const timeoutMs = getEffectiveTimeoutMs(config, 25_000);
+  const abortSignal = combineAbortSignals(undefined, timeoutMs);
   const result = await generateText({
     model,
     system: "You are a connectivity test assistant.",
     prompt: "Reply with exactly: OK",
     maxOutputTokens: reasoning ? 256 : 32,
     ...(reasoning ? {} : { temperature: 0 }),
-    abortSignal: AbortSignal.timeout(getEffectiveTimeoutMs(config, 25_000)),
+    ...(abortSignal ? { abortSignal } : {}),
   });
   return result.text.trim().slice(0, 100) || "OK";
 }
@@ -99,6 +93,7 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
       latencyMs: number;
       reply: string;
       embeddingDim?: number;
+      detectedApiMode?: "responses";
     }
   | { ok: false; error: string }
 > {
@@ -188,10 +183,12 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
       );
     }
     try {
+      const embedTimeoutMs = getEffectiveTimeoutMs(config, 20_000);
+      const embedSignal = combineAbortSignals(undefined, embedTimeoutMs);
       const { embedding } = await embed({
         model: embedModel,
         value: "PageWise embedding connectivity check",
-        abortSignal: AbortSignal.timeout(getEffectiveTimeoutMs(config, 20_000)),
+        ...(embedSignal ? { abortSignal: embedSignal } : {}),
       });
       return {
         ok: true,
@@ -206,10 +203,17 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
 
   try {
     const reply = await runTextConnectivityCheck(config);
+    const detectedResponses =
+      config.options.openaiApiMode === "auto" &&
+      Boolean(config.baseUrl) &&
+      (config.providerType === "openai-compatible" ||
+        config.providerType === "openai") &&
+      hasCachedResponsesModeFallback(config.baseUrl);
     return {
       ok: true,
       latencyMs: Date.now() - start,
       reply,
+      ...(detectedResponses ? { detectedApiMode: "responses" as const } : {}),
     };
   } catch (err) {
     const primaryError = connectionError(err);
@@ -227,6 +231,7 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
             ok: true,
             latencyMs: Date.now() - start,
             reply,
+            detectedApiMode: "responses",
           };
         } catch (fallbackErr) {
           return { ok: false, error: connectionError(fallbackErr) };

@@ -1,0 +1,217 @@
+import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
+import type { ExtractedMediaAsset } from "../types";
+import type { ClientAssetInput } from "./types";
+
+export const PW_MEDIA_PREFIX = "__PW_MEDIA__/";
+const MAX_IMAGES = 30;
+const MAX_SINGLE_BYTES = 3 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
+const FETCH_CONCURRENCY = 4;
+
+const EXT_BY_MIME: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/avif": "avif",
+};
+
+function detectImageExtFromMagic(buf: Buffer): string | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpg";
+  if (buf.subarray(0, 6).toString("ascii").startsWith("GIF8")) return "gif";
+  if (
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "webp";
+  }
+  if (
+    buf.subarray(4, 8).toString("ascii") === "ftyp" &&
+    /avif|avis/i.test(buf.subarray(8, 16).toString("ascii"))
+  ) {
+    return "avif";
+  }
+  return null;
+}
+
+function decodeDataUrlImage(dataUrl: string): { buffer: Buffer; ext: string } | null {
+  const m = /^data:(image\/(?:png|jpeg|jpg|webp|gif|avif));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+    dataUrl.trim()
+  );
+  if (!m) return null;
+  const buf = Buffer.from(m[2].replace(/\s+/g, ""), "base64");
+  if (!buf.length || buf.length > MAX_SINGLE_BYTES) return null;
+  const magic = detectImageExtFromMagic(buf);
+  const ext = magic || EXT_BY_MIME[m[1].toLowerCase()];
+  if (!ext) return null;
+  return { buffer: buf, ext };
+}
+
+export interface MediaArchiveResult {
+  assets: ExtractedMediaAsset[];
+  /** Maps original URL / cid / dataUrl prefix -> "__PW_MEDIA__/web_01.jpg" */
+  urlMap: Map<string, string>;
+}
+
+export async function archiveWebImages(params: {
+  urls: string[];
+  clientAssets?: ClientAssetInput[];
+  enabled: boolean;
+  refererUrl?: string;
+  signal?: AbortSignal;
+}): Promise<MediaArchiveResult> {
+  const urlMap = new Map<string, string>();
+  const assets: ExtractedMediaAsset[] = [];
+  let totalBytes = 0;
+  let counter = 0;
+
+  const commit = (key: string, buf: Buffer, ext: string, extraKeys: string[] = []): string | null => {
+    if (assets.length >= MAX_IMAGES) return null;
+    if (!buf.length || buf.length > MAX_SINGLE_BYTES) return null;
+    if (totalBytes + buf.length > MAX_TOTAL_BYTES) return null;
+    const relativePath = `web_${String(++counter).padStart(2, "0")}.${ext}`;
+    const placeholder = `${PW_MEDIA_PREFIX}${relativePath}`;
+    assets.push({ relativePath, buffer: buf });
+    totalBytes += buf.length;
+    urlMap.set(key, placeholder);
+    for (const k of extraKeys) {
+      if (k) urlMap.set(k, placeholder);
+    }
+    return placeholder;
+  };
+
+  // 1. Index client-supplied assets (Clipper v2 authenticated images & MHTML parts)
+  // Always persist these even when remote archiving is off, because cid:/fbcdn tokens expire.
+  const clientByUrl = new Map<string, ClientAssetInput>();
+  for (const item of params.clientAssets || []) {
+    if (item.originalUrl) clientByUrl.set(item.originalUrl, item);
+    if (item.cid) clientByUrl.set(`cid:${item.cid}`, item);
+  }
+
+  const uniqueUrls = Array.from(new Set(params.urls.map((u) => u.trim()).filter(Boolean)));
+  const remoteQueue: string[] = [];
+
+  for (const raw of uniqueUrls) {
+    if (assets.length >= MAX_IMAGES) break;
+    if (raw.startsWith(PW_MEDIA_PREFIX)) continue;
+
+    const client = clientByUrl.get(raw);
+    if (client) {
+      if (client.buffer) {
+        const ext = detectImageExtFromMagic(client.buffer) || EXT_BY_MIME[(client.mimeType || "").toLowerCase()];
+        if (ext) {
+          commit(raw, client.buffer, ext, client.cid ? [`cid:${client.cid}`] : []);
+          continue;
+        }
+      } else if (client.dataUrl) {
+        const decoded = decodeDataUrlImage(client.dataUrl);
+        if (decoded) {
+          commit(raw, decoded.buffer, decoded.ext, client.cid ? [`cid:${client.cid}`] : []);
+          continue;
+        }
+      }
+    }
+
+    if (raw.startsWith("data:image/")) {
+      const decoded = decodeDataUrlImage(raw);
+      if (decoded) {
+        commit(raw, decoded.buffer, decoded.ext);
+      }
+      continue;
+    }
+
+    if (params.enabled && /^https?:\/\//i.test(raw)) {
+      remoteQueue.push(raw);
+    }
+  }
+
+  // Also commit any client assets not explicitly referenced by URL string (e.g. gallery extras)
+  for (const item of params.clientAssets || []) {
+    if (assets.length >= MAX_IMAGES) break;
+    const key = item.originalUrl || (item.cid ? `cid:${item.cid}` : "");
+    if (!key || urlMap.has(key)) continue;
+    if (item.buffer) {
+      const ext = detectImageExtFromMagic(item.buffer) || EXT_BY_MIME[(item.mimeType || "").toLowerCase()];
+      if (ext) commit(key, item.buffer, ext);
+    } else if (item.dataUrl) {
+      const decoded = decodeDataUrlImage(item.dataUrl);
+      if (decoded) commit(key, decoded.buffer, decoded.ext);
+    }
+  }
+
+  // 2. Fetch remote HTTP(S) images safely with bounded concurrency
+  if (params.enabled && remoteQueue.length > 0 && assets.length < MAX_IMAGES) {
+    let idx = 0;
+    const worker = async () => {
+      while (idx < remoteQueue.length && assets.length < MAX_IMAGES && totalBytes < MAX_TOTAL_BYTES) {
+        if (params.signal?.aborted) return;
+        const target = remoteQueue[idx++];
+        if (!target || urlMap.has(target)) continue;
+        try {
+          const timeout = AbortSignal.timeout(8_000);
+          const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout;
+          const headers: Record<string, string> = {
+            "User-Agent": "Mozilla/5.0 (compatible; PageWise/1.0)",
+            Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5",
+          };
+          if (params.refererUrl) {
+            try {
+              headers.Referer = new URL(params.refererUrl).origin + "/";
+            } catch {
+              // ignore invalid referer
+            }
+          }
+          const { response } = await fetchExternalFollowingSafeRedirects(
+            target,
+            { headers, signal, maxResponseBytes: MAX_SINGLE_BYTES },
+            4
+          );
+          if (!response.ok) continue;
+          const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+          if (mime.includes("svg") || mime.startsWith("text/")) continue;
+          const buf = Buffer.from(await response.arrayBuffer());
+          const ext = detectImageExtFromMagic(buf) || EXT_BY_MIME[mime];
+          if (!ext) continue;
+          commit(target, buf, ext);
+        } catch {
+          // Silently fall back to original URL on failure
+        }
+      }
+    };
+
+    const workers = Array.from(
+      { length: Math.min(FETCH_CONCURRENCY, remoteQueue.length) },
+      () => worker()
+    );
+    await Promise.all(workers);
+  }
+
+  return { assets, urlMap };
+}
+
+export function rewriteHtmlMediaUrls(html: string, urlMap: Map<string, string>): string {
+  if (!urlMap.size || !html) return html;
+  return html.replace(
+    /(<img\b[^>]*\bsrc\s*=\s*)(["'])([^"']+)\2/gi,
+    (full, prefix: string, quote: string, src: string) => {
+      const decoded = src.replace(/&amp;/g, "&");
+      const mapped = urlMap.get(src) || urlMap.get(decoded);
+      if (!mapped) return full;
+      return `${prefix}${quote}${mapped}${quote}`;
+    }
+  );
+}
+
+export function extractImgSrcsFromHtml(html: string): string[] {
+  const urls: string[] = [];
+  const re = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const raw = (m[1] || m[2] || "").replace(/&amp;/g, "&").trim();
+    if (raw) urls.push(raw);
+  }
+  return urls;
+}

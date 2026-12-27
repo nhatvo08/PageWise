@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { HelpCircle, ShieldCheck } from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightItem, NoteItem } from "@/contracts";
 import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
@@ -32,8 +34,63 @@ export function ReaderComposer({
   composerInputRef, canCapturePage, workspaceFiles, handleUploadWorkspaceEntries,
   artifactStudio, stickToBottomRef, scrollIfNearBottom,
 }: ReaderComposerProps) {
+  const { locale, workspaceMode } = useApp();
+  const showStudyScaffoldBar = workspaceMode === "study" && !videoStudy;
+
+  const handleEscapeHatch = () => {
+    stickToBottomRef.current = true;
+    const fallbackPrompt =
+      locale === "vi"
+        ? `Tôi chưa nắm rõ ${currentUnitLabel || `Mục ${currentUnit}`}. Hãy giải thích thẳng ý cốt lõi kèm ví dụ trực quan.`
+        : `I don't know ${currentUnitLabel || `Unit ${currentUnit}`} yet. Please explain the core concept directly with a clear example.`;
+    void chat.sendMessage(chat.input.trim() || fallbackPrompt, {
+      escapeHatch: true,
+      onStreamChunk: scrollIfNearBottom,
+    });
+  };
+
   return (
-    <ChatComposer
+    <div className="flex flex-col">
+      {showStudyScaffoldBar && (
+        <div
+          data-testid="study-scaffold-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: "var(--bg-secondary)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <span className="truncate">
+              {locale === "vi"
+                ? "Chế độ Học tập: Thử dự đoán trước, AI gợi mở theo cấp độ"
+                : "Study Mode: Attempt recall first, AI fades hints by mastery"}
+            </span>
+          </span>
+          <button
+            type="button"
+            disabled={!chat.ready || chat.streaming}
+            onClick={handleEscapeHatch}
+            data-testid="escape-hatch-btn"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors hover:bg-bg-hover disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <HelpCircle className="h-3 w-3 text-accent" />
+            <span>
+              {locale === "vi"
+                ? "Tôi chưa biết — giải thích thẳng"
+                : "Explain directly"}
+            </span>
+          </button>
+        </div>
+      )}
+      <ChatComposer
       sessionReady={chat.ready}
       videoStudy={videoStudy}
       slashCommands={chat.slashCommands}
@@ -112,5 +169,6 @@ export function ReaderComposer({
       }}
       onStop={chat.handleStopStreaming}
     />
+    </div>
   );
 }

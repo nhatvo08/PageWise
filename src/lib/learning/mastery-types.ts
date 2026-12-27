@@ -1,5 +1,6 @@
 import type { CardLimits } from "@/contracts/card-limits";
 import { type EmbeddingStats } from "@/lib/ai/retrieval";
+import type { DelayedRetentionMetric } from "./retention";
 
 export type MasteryStatus = "weak" | "developing" | "strong" | "untested";
 
@@ -64,6 +65,7 @@ export interface DocumentMasteryReport {
   optionalSteps: StudyPlanStep[];
   hasChatProvider: boolean;
   retentionRate7d: number | null;
+  delayedRetention7d?: DelayedRetentionMetric;
   documentFeynmanScore: number | null;
   documentFeynmanVerdict: string;
   weakSpotCount: number;

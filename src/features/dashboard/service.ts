@@ -5,6 +5,7 @@ import { dailyMinutes } from "@/lib/learning/study-plan";
 import { computeDocumentMastery } from "@/lib/learning/mastery";
 import { getCardCounts } from "@/features/flashcards/server";
 import { listCourses } from "@/features/courses/server";
+import { computeDashboardNorthStar } from "./north-star-service";
 import type {
   ActivityDayPoint,
   DashboardCourseItem,
@@ -355,6 +356,7 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
       totalHighlights: hlCountRow.cnt,
       hasAiProvider,
     },
+    northStar: computeDashboardNorthStar(nowMs),
     activityDays,
     recentDocuments,
     weakSpots,

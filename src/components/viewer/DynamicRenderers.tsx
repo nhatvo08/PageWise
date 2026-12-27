@@ -21,4 +21,8 @@ export const HtmlSectionViewer = dynamic(() => import("./HtmlSectionViewer").the
   ssr: false,
   loading: ViewerLoading,
 });
+export const SmartWebViewer = dynamic(() => import("./web/SmartWebViewer").then((m) => m.SmartWebViewer), {
+  ssr: false,
+  loading: ViewerLoading,
+});
 export const PptxViewer = dynamic(() => import("./PptxViewer").then((m) => m.PptxViewer), { ssr: false, loading: ViewerLoading });

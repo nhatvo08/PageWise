@@ -11,13 +11,16 @@ import {
   XCircle,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { ConfidenceTapBar } from "@/components/shared/ConfidenceTapBar";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
+import type { ConfidenceLevel } from "@/lib/learning/calibration";
 import type { QuizQuestion } from "../types";
 
 interface QuizQuestionCardProps {
   question: QuizQuestion;
   index: number;
   answer: string;
+  confidence?: ConfidenceLevel | null;
   showingResults: boolean;
   result?: {
     questionId: string;
@@ -30,6 +33,7 @@ interface QuizQuestionCardProps {
   cardSaved: boolean;
   savingMistake: boolean;
   onAnswerChange: (val: string) => void;
+  onConfidenceChange?: (level: ConfidenceLevel) => void;
   onToggleHint: () => void;
   onCreateFlashcardFromMistake: () => void;
   onNavigate: (unitIndex: number) => void;
@@ -40,12 +44,14 @@ export function QuizQuestionCard({
   question: q,
   index,
   answer,
+  confidence = null,
   showingResults,
   result: outcome,
   hintVisible,
   cardSaved,
   savingMistake,
   onAnswerChange,
+  onConfidenceChange,
   onToggleHint,
   onCreateFlashcardFromMistake,
   onNavigate,
@@ -210,6 +216,14 @@ export function QuizQuestionCard({
             backgroundColor: "var(--bg-primary)",
             borderColor: "var(--border-subtle)",
           }}
+        />
+      )}
+
+      {!showingResults && onConfidenceChange && (
+        <ConfidenceTapBar
+          compact
+          value={confidence}
+          onChange={onConfidenceChange}
         />
       )}
 

@@ -2,6 +2,11 @@ import { eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { getChunksForUnit, hybridRetrieve, type RetrievedChunk } from "@/lib/ai/retrieval";
+import {
+  recordLearningEvidence,
+  recordMisconception,
+  resolveOrSeedUnitConcept,
+} from "@/features/concepts/server";
 import { feynmanSchema, type NoteAiInput } from "./schemas";
 import { buildFeynmanCheckPrompt } from "./prompts";
 import type { NoteAiGenerator } from "./note-ai-generator";
@@ -100,12 +105,17 @@ export async function checkFeynman({
   const finalScore = Math.round(parsedEval.score);
 
   if (doc) {
+    const feynmanId = createId("feyn");
+    const targetUnit = parsed.unitIndex ?? firstUnitIndex ?? null;
+    const conceptId = resolveOrSeedUnitConcept(doc.id, targetUnit);
+
     db.insert(schema.feynmanChecks)
       .values({
-        id: createId("feyn"),
+        id: feynmanId,
         documentId: doc.id,
         noteId: parsed.noteId || null,
-        unitIndex: parsed.unitIndex ?? firstUnitIndex ?? null,
+        conceptId,
+        unitIndex: targetUnit,
         unitLabel:
           parsed.unitLabel ||
           firstUnitLabel ||
@@ -120,6 +130,35 @@ export async function checkFeynman({
         createdAt: Date.now(),
       })
       .run();
+
+    try {
+      recordLearningEvidence({
+        conceptId,
+        documentId: doc.id,
+        eventType: "feynman",
+        assisted: false,
+        outcomeScore: Math.max(0, Math.min(1, finalScore / 100)),
+        metadata: { feynmanId, noteId: parsed.noteId ?? null },
+      });
+      if (finalScore < 68 && conceptId) {
+        recordMisconception({
+          conceptId,
+          documentId: doc.id,
+          patternSummary: (
+            parsedEval.verdict ||
+            parsed.title ||
+            "Feynman explanation gap"
+          ).slice(0, 240),
+          learnerBelief: noteText.slice(0, 400),
+          correctModel: parsedEval.feedbackMarkdown.trim().slice(0, 500),
+          sourceType: "feynman",
+          sourceRefId: feynmanId,
+          severity: finalScore < 45 ? "high" : "medium",
+        });
+      }
+    } catch {
+      // Non-fatal: never block Feynman response
+    }
   }
 
   return {

@@ -1,12 +1,26 @@
 import http from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
+import zlib from "node:zlib";
 
 const NODE_DEFAULT_UNDICI_TIMEOUT_MS = 300_000;
 const MAX_REDIRECTS = 5;
+const TCP_KEEP_ALIVE_INITIAL_DELAY_MS = 15_000;
 
-const httpAgent = new http.Agent({ keepAlive: true });
-const httpsAgent = new https.Agent({ keepAlive: true });
+const httpAgent = new http.Agent({
+  keepAlive: true,
+  keepAliveMsecs: TCP_KEEP_ALIVE_INITIAL_DELAY_MS,
+  maxSockets: 32,
+  maxFreeSockets: 4,
+  scheduling: "lifo",
+});
+const httpsAgent = new https.Agent({
+  keepAlive: true,
+  keepAliveMsecs: TCP_KEEP_ALIVE_INITIAL_DELAY_MS,
+  maxSockets: 32,
+  maxFreeSockets: 4,
+  scheduling: "lifo",
+});
 
 /**
  * Node.js built-in fetch (Undici) enforces a 300s default headersTimeout and
@@ -92,6 +106,36 @@ function isRedirectStatus(status: number): boolean {
   );
 }
 
+function createDecompressionStream(
+  contentEncoding: string | undefined
+): zlib.Gunzip | zlib.Inflate | zlib.BrotliDecompress | null {
+  if (!contentEncoding) return null;
+  const encoding = contentEncoding.split(",")[0]?.trim().toLowerCase();
+  if (encoding === "gzip" || encoding === "x-gzip") {
+    return zlib.createGunzip();
+  }
+  if (encoding === "deflate") {
+    return zlib.createInflate();
+  }
+  if (encoding === "br") {
+    return zlib.createBrotliDecompress();
+  }
+  return null;
+}
+
+function isStaleReusedSocketError(err: NodeJS.ErrnoException): boolean {
+  const code = err.code ?? "";
+  if (
+    code === "ECONNRESET" ||
+    code === "EPIPE" ||
+    code === "ECONNABORTED" ||
+    code === "ERR_HTTP_SOCKET_EOF"
+  ) {
+    return true;
+  }
+  return /socket hang up|other side closed/i.test(err.message ?? "");
+}
+
 function executeNodeHttpRequest(
   url: URL,
   method: string,
@@ -99,12 +143,14 @@ function executeNodeHttpRequest(
   body: Buffer | null,
   signal: AbortSignal | undefined,
   socketTimeoutMs: number,
-  redirectsLeft: number
+  redirectsLeft: number,
+  allowFreshRetry = true
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     if (signal?.aborted) {
       reject(
-        signal.reason ?? new DOMException("The operation was aborted.", "AbortError")
+        signal.reason ??
+          new DOMException("The operation was aborted.", "AbortError")
       );
       return;
     }
@@ -116,15 +162,31 @@ function executeNodeHttpRequest(
       reqHeaders["content-length"] = String(body.byteLength);
     }
 
+    let settled = false;
+    let headersReceived = false;
+
+    const settleReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const settleResolve = (response: Response) => {
+      if (settled) return;
+      settled = true;
+      resolve(response);
+    };
+
     const req = transport.request(
       url,
       {
         method,
         headers: reqHeaders,
-        agent: isHttps ? httpsAgent : httpAgent,
+        agent: allowFreshRetry ? (isHttps ? httpsAgent : httpAgent) : false,
         timeout: socketTimeoutMs,
       },
       (res) => {
+        headersReceived = true;
         const status = res.statusCode ?? 200;
         const location = res.headers.location;
         if (isRedirectStatus(status) && location && redirectsLeft > 0) {
@@ -148,8 +210,9 @@ function executeNodeHttpRequest(
             nextBody,
             signal,
             socketTimeoutMs,
-            redirectsLeft - 1
-          ).then(resolve, reject);
+            redirectsLeft - 1,
+            allowFreshRetry
+          ).then(settleResolve, settleReject);
           return;
         }
 
@@ -168,25 +231,47 @@ function executeNodeHttpRequest(
           status === 204 ||
           status === 205 ||
           status === 304;
+
+        let bodyStream: Readable = res;
+        if (!noBody) {
+          const decompressor = createDecompressionStream(
+            res.headers["content-encoding"]
+          );
+          if (decompressor) {
+            res.on("error", (err) => {
+              decompressor.destroy(err);
+            });
+            res.pipe(decompressor);
+            bodyStream = decompressor;
+            resHeaders.delete("content-encoding");
+            resHeaders.delete("content-length");
+          }
+        }
+
         const webBody = noBody
           ? null
-          : (Readable.toWeb(res) as unknown as ReadableStream);
+          : (Readable.toWeb(bodyStream) as unknown as ReadableStream);
 
         if (signal && !noBody) {
           const onAbortDuringStream = () => {
-            res.destroy(
+            const reason =
               signal.reason instanceof Error
                 ? signal.reason
-                : new DOMException("The operation was aborted.", "AbortError")
-            );
+                : new DOMException("The operation was aborted.", "AbortError");
+            res.destroy(reason);
+            if (bodyStream !== res) {
+              bodyStream.destroy(reason);
+            }
           };
           signal.addEventListener("abort", onAbortDuringStream, { once: true });
-          res.once("close", () => {
+          const cleanup = () => {
             signal.removeEventListener("abort", onAbortDuringStream);
-          });
+          };
+          bodyStream.once("close", cleanup);
+          bodyStream.once("end", cleanup);
         }
 
-        resolve(
+        settleResolve(
           new Response(webBody, {
             status,
             statusText: res.statusMessage ?? "",
@@ -196,13 +281,17 @@ function executeNodeHttpRequest(
       }
     );
 
+    req.on("socket", (socket) => {
+      socket.setKeepAlive(true, TCP_KEEP_ALIVE_INITIAL_DELAY_MS);
+    });
+
     const onAbort = () => {
       const reason =
         signal?.reason instanceof Error
           ? signal.reason
           : new DOMException("The operation was aborted.", "AbortError");
       req.destroy(reason);
-      reject(reason);
+      settleReject(reason);
     };
 
     if (signal) {
@@ -216,12 +305,31 @@ function executeNodeHttpRequest(
       req.on("timeout", () => {
         const err = new DOMException("AI request timed out", "TimeoutError");
         req.destroy(err);
-        reject(err);
+        settleReject(err);
       });
     }
 
-    req.on("error", (err) => {
-      reject(err);
+    req.on("error", (err: NodeJS.ErrnoException) => {
+      if (
+        !headersReceived &&
+        !signal?.aborted &&
+        allowFreshRetry &&
+        req.reusedSocket &&
+        isStaleReusedSocketError(err)
+      ) {
+        executeNodeHttpRequest(
+          url,
+          method,
+          headers,
+          body,
+          signal,
+          socketTimeoutMs,
+          redirectsLeft,
+          false
+        ).then(settleResolve, settleReject);
+        return;
+      }
+      settleReject(err);
     });
 
     if (body) {

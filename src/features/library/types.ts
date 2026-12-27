@@ -1,4 +1,6 @@
 import type { CardLimits } from "@/contracts/card-limits";
+import type { WebDocumentSummary } from "@/core";
+
 export interface LibraryDoc {
   id: string;
   title: string;
@@ -12,6 +14,7 @@ export interface LibraryDoc {
   readingProgress: number;
   tags: string[];
   folder: string;
+  webMeta?: WebDocumentSummary | null;
   highlightCount: number;
   flashcardCount: number;
   createdAt: number;

@@ -15,6 +15,7 @@ import type {
   DocumentDetail,
   HighlightColor,
   HighlightItem,
+  LearningMode,
   NavigationRequest,
   NoteItem,
   NoteSourceType,
@@ -187,6 +188,8 @@ export interface WorkspaceReadingContextValue {
   totalUnits: number;
   currentUnit: number;
   currentUnitLabel: string;
+  completedUnits: number[];
+  documentLearningMode: LearningMode | null;
   navigationRequest: NavigationRequest | null;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -195,6 +198,8 @@ export interface WorkspaceReadingContextValue {
   handleGoBack: () => void;
   handleGoForward: () => void;
   handleUnitChange: (unit: number) => void;
+  handleToggleUnitCompleted: (unitIndex?: number) => Promise<void>;
+  handleSetDocumentLearningMode: (mode: LearningMode) => Promise<void>;
   handleNavigate: WorkspaceContextValue["handleNavigate"];
 }
 

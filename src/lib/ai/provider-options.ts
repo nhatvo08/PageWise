@@ -54,6 +54,7 @@ export interface ProviderRuntimeOptionSource {
   name: string;
   providerKey?: string;
   providerType: "openai-compatible" | "openai" | "google" | "anthropic";
+  baseUrl?: string;
   model: string;
   temperature: number;
   maxTokens: number;
@@ -167,18 +168,26 @@ export function buildAiSdkProviderOptions(
   const hasEffort = reasoningEffort !== "auto";
   const hasBudget = thinkingBudget !== null && thinkingBudget !== undefined;
   const wantThoughts = runtimeOverrides?.includeThoughts === true;
+  const resolvedOpenAiMode = resolveOpenAiApiMode({
+    providerType: cfg.providerType,
+    options: cfg.options,
+    baseUrl: cfg.baseUrl,
+  });
   const usesOpenAiResponses =
     cfg.providerType === "openai-compatible" &&
-    resolveOpenAiApiMode({
-      providerType: cfg.providerType,
-      options: cfg.options,
-    }) === "responses";
+    resolvedOpenAiMode === "responses";
+  const usesCustomOpenAiResponses =
+    usesOpenAiResponses ||
+    (cfg.providerType === "openai" &&
+      resolvedOpenAiMode === "responses" &&
+      Boolean(cfg.baseUrl?.trim()) &&
+      !/^https?:\/\/api\.openai\.com(\/|$)/i.test(cfg.baseUrl!.trim()));
 
   if (cfg.providerType === "openai" || usesOpenAiResponses) {
     const m = cfg.model.toLowerCase();
     const isStrictReasoning = isStrictOpenAiReasoningModel(cfg.model);
     const supportsNoneEffort = /gpt-5\.[1-9]|gpt-6/.test(m);
-    if (!hasEffort && !isStrictReasoning && !usesOpenAiResponses) {
+    if (!hasEffort && !isStrictReasoning && !usesCustomOpenAiResponses) {
       return undefined;
     }
     const mappedEffort =
@@ -187,14 +196,14 @@ export function buildAiSdkProviderOptions(
     if (
       hasEffort &&
       (mappedEffort !== "none" || supportsNoneEffort) &&
-      (isStrictReasoning || usesOpenAiResponses)
+      (isStrictReasoning || usesCustomOpenAiResponses)
     ) {
       openaiOpts.reasoningEffort = mappedEffort;
     }
     if (wantThoughts && isStrictReasoning && reasoningEffort !== "none") {
       openaiOpts.reasoningSummary = "auto";
     }
-    if (usesOpenAiResponses) {
+    if (usesCustomOpenAiResponses) {
       // Custom Responses gateways generally cannot chain stored responses.
       openaiOpts.store = false;
     }
@@ -351,6 +360,7 @@ export function buildGenerationCallParams(
         resolveOpenAiApiMode({
           providerType: cfg.providerType,
           options: cfg.options,
+          baseUrl: cfg.baseUrl,
         }) === "responses")) &&
     isStrictOpenAiReasoningModel(cfg.model) &&
     effectiveEffort !== "none";

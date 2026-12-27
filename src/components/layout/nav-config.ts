@@ -1,15 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BookOpen,
+  Brain,
   FolderKanban,
   StickyNote,
   MessageSquareText,
   Layers,
+  PlayCircle,
   Settings,
   Upload,
   FilePlus2,
   MessageSquarePlus,
   FolderPlus,
+  Target,
 } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n/translations";
 
@@ -40,6 +43,50 @@ export interface QuickCreateActionConfig {
  * To add a future module, append an entry to MORE_NAV_ITEMS (or PRIMARY_NAV_ITEMS).
  * It will automatically appear in TopNav, the "More" menu, MobileNavDrawer, and Ctrl+K.
  */
+export const STUDY_PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: "today",
+    href: "/",
+    labelKey: "navToday",
+    icon: Target,
+    section: "primary",
+    exact: true,
+    keywords: ["today", "dashboard", "hom nay"],
+  },
+  {
+    id: "study",
+    href: "/study",
+    labelKey: "navStudySession",
+    icon: PlayCircle,
+    section: "primary",
+    keywords: ["study", "session", "review", "phien hoc", "on tap"],
+  },
+  {
+    id: "mastery",
+    href: "/mastery",
+    labelKey: "navMastery",
+    icon: Brain,
+    section: "primary",
+    keywords: ["mastery", "concepts", "diagnostics", "nang luc", "khai niem", "lo hong"],
+  },
+  {
+    id: "courses",
+    href: "/courses",
+    labelKey: "navCourses",
+    icon: FolderKanban,
+    section: "primary",
+    keywords: ["collections", "rag", "exam", "mon hoc", "khoa hoc"],
+  },
+  {
+    id: "library",
+    href: "/library",
+    labelKey: "navLibrary",
+    icon: BookOpen,
+    section: "primary",
+    keywords: ["books", "documents", "pdf", "thu vien", "sach", "tai lieu"],
+  },
+];
+
 export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
   {
     id: "library",

@@ -287,6 +287,10 @@ export function resetDbForTests() {
     }
     globalForDb.__pagewiseDb = undefined;
   }
+  const compatCache = (
+    globalThis as { __pwEndpointCompatCache?: Map<string, unknown> }
+  ).__pwEndpointCompatCache;
+  compatCache?.clear();
 }
 
 export { schema };

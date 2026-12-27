@@ -3,6 +3,7 @@ import type {
   SupportedFileType,
   TocItem,
 } from "@/lib/adapters/types";
+import type { LearningMode } from "./learning";
 
 export type DocumentOcrStatus = "none" | "needed" | "processing" | "done" | "failed";
 
@@ -17,6 +18,8 @@ export interface DocumentDetail {
   totalUnits: number;
   currentUnit: number;
   readingProgress: number;
+  completedUnits?: number[];
+  learningMode?: LearningMode | null;
   toc: TocItem[];
   sections: RenderedSection[];
   tags: string[];

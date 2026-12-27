@@ -2,6 +2,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { getCardCounts } from "@/features/flashcards/server";
 import { computeDocumentMastery } from "@/lib/learning/mastery";
+import { parseLearningMode } from "@/lib/learning/retention";
 import { ApiError } from "@/shared/api/route-handler";
 import {
   notebookConfigSchema,
@@ -74,6 +75,7 @@ export function listCourses(): CourseListItem[] {
       description: c.description,
       color: c.color,
       examDate: c.examDate ?? null,
+      learningMode: parseLearningMode(c.learningMode) ?? "deep_mastery",
       documentCount: docCount,
       studioCount: studioCountMap.get(c.id) || 0,
       avgReadingProgress: docCount > 0 ? Math.round((st?.progressSum || 0) / docCount) : 0,
@@ -200,6 +202,7 @@ export function getCourseDetail(courseId: string): CourseDetail {
     description: course.description,
     color: course.color,
     examDate: course.examDate ?? null,
+    learningMode: parseLearningMode(course.learningMode) ?? "deep_mastery",
     notebookConfig: notebookConfigSchema.parse(JSON.parse(course.notebookConfigJson || "{}")),
     overview: parseOverview(course.overviewJson),
     createdAt: course.createdAt,

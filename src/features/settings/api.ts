@@ -111,7 +111,13 @@ export async function testProviderApi(payload: {
   embeddingModel?: string;
   options?: Partial<AiProviderOptions>;
   testEmbedding?: boolean;
-}): Promise<{ ok: boolean; latencyMs?: number; reply?: string; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  latencyMs?: number;
+  reply?: string;
+  error?: string;
+  detectedApiMode?: "responses";
+}> {
   const res = await fetch("/api/settings/providers/test", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -122,11 +128,13 @@ export async function testProviderApi(payload: {
     latencyMs?: number;
     reply?: string;
     error?: string;
+    detectedApiMode?: "responses";
   };
   return {
     ok: Boolean(res.ok && data.ok),
     latencyMs: data.latencyMs,
     reply: data.reply,
+    detectedApiMode: data.detectedApiMode,
     error: data.error || (res.ok && data.ok ? undefined : `HTTP ${res.status} · /api/settings/providers/test`),
   };
 }

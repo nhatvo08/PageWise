@@ -6,7 +6,9 @@ import { useDashboard } from "../hooks/useDashboard";
 import { DailySessionCard } from "./DailySessionCard";
 import { DashboardHeader } from "./DashboardHeader";
 import { GetStartedCard } from "./GetStartedCard";
+import { LearningModeOnboardingCard } from "./LearningModeOnboardingCard";
 import { DashboardKpiGrid } from "./DashboardKpiGrid";
+import { NorthStarKpiGrid } from "./NorthStarKpiGrid";
 import { ContinueReadingSection } from "./ContinueReadingSection";
 import { StudyActivityCard } from "./StudyActivityCard";
 import { FocusRail } from "./FocusRail";
@@ -45,7 +47,7 @@ function DashboardSkeleton() {
 }
 
 export function DashboardWorkspace() {
-  const { t, locale } = useApp();
+  const { t, locale, workspaceMode } = useApp();
   const {
     data,
     loading,
@@ -95,17 +97,27 @@ export function DashboardWorkspace() {
         onOpenDailyNote={() => void handleOpenDailyNote()}
       />
 
-      {/* Full-width KPI strip so metrics breathe comfortably on one line */}
-      <DashboardKpiGrid
-        kpis={data.kpis}
-        savingGoal={savingGoal}
-        onUpdateDailyGoal={handleUpdateDailyGoal}
-      />
+      {/* Full-width KPI strip: North Star evidence metrics in Study Mode, classic KPIs in Workspace Mode */}
+      {workspaceMode === "study" && data.northStar ? (
+        <NorthStarKpiGrid
+          kpis={data.kpis}
+          northStar={data.northStar}
+          savingGoal={savingGoal}
+          onUpdateDailyGoal={handleUpdateDailyGoal}
+        />
+      ) : (
+        <DashboardKpiGrid
+          kpis={data.kpis}
+          savingGoal={savingGoal}
+          onUpdateDailyGoal={handleUpdateDailyGoal}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
         {/* Left Column: Primary Workspace Cards */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
           <DailySessionCard summary={data} />
+          <LearningModeOnboardingCard />
           <GetStartedCard
             kpis={data.kpis}
             hasNotes={data.recentNotes.length > 0}

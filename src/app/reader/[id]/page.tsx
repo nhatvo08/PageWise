@@ -5,6 +5,10 @@ import { AlertCircle, ArrowLeft } from "lucide-react";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
+import {
+  normalizeCompletedUnits,
+  parseLearningMode,
+} from "@/lib/learning/retention";
 import { SplitPaneWorkspace } from "@/components/layout/SplitPaneWorkspace";
 import type {
   BookmarkItem,
@@ -86,6 +90,11 @@ export default async function ReaderPage({
     totalUnits: row.totalUnits,
     currentUnit: row.currentUnit,
     readingProgress: row.readingProgress,
+    completedUnits: normalizeCompletedUnits(
+      safeJsonParse<number[]>(row.completedUnitsJson, []),
+      row.totalUnits
+    ),
+    learningMode: parseLearningMode(row.learningMode),
     toc: safeJsonParse<TocItem[]>(row.tocJson, []),
     sections: slimSections,
     tags: safeJsonParse<string[]>(row.tagsJson, []),

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PageWise Web Clipper",
-  "version": "2.0.0",
-  "description": "1-click clip web articles, YouTube lectures, and highlights directly into your local PageWise study workspace.",
+  "version": "2.1.0",
+  "description": "1-click smart clipper for web articles, Facebook posts, forums, YouTube lectures, and highlights with offline image archiving.",
   "permissions": [
     "activeTab",
     "scripting",

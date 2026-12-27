@@ -1,4 +1,9 @@
 import { resolveAiTaskRuntime } from "@/features/settings/server";
+import {
+  recordLearningEvidence,
+  recordMisconception,
+  resolveOrSeedUnitConcept,
+} from "@/features/concepts/server";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
@@ -243,6 +248,41 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
     if (!updated.changes) throw new ApiError(409, "Attempt changed. Refresh and retry.");
   } else {
     db.insert(schema.quizAttempts).values(attempt).run();
+  }
+
+  // Feed graded results (never technical failures!) into the Concept Evidence Ledger & Misconception log
+  try {
+    const newlyGraded = results.filter(
+      (r) => r.gradingStatus === "graded" && !saved.has(r.questionId)
+    );
+    for (const r of newlyGraded) {
+      const q = questions.find((item) => item.id === r.questionId);
+      if (!q || q.sourceVerified === false) continue;
+      const conceptId = resolveOrSeedUnitConcept(quiz.documentId, q.unitIndex);
+      recordLearningEvidence({
+        conceptId,
+        documentId: quiz.documentId,
+        eventType: "quiz_item",
+        assisted: false,
+        confidenceLevel: parsed.confidences?.[q.id] ?? null,
+        outcomeScore: Math.max(0, Math.min(1, r.score)),
+        metadata: { quizId: quiz.id, questionId: q.id, attemptId: attempt.id },
+      });
+      if (!r.isCorrect && conceptId) {
+        recordMisconception({
+          conceptId,
+          documentId: quiz.documentId,
+          patternSummary: q.question.slice(0, 240),
+          learnerBelief: (answers[q.id] || "").slice(0, 400),
+          correctModel: (q.explanation || q.correctAnswer).slice(0, 500),
+          sourceType: "quiz",
+          sourceRefId: attempt.id,
+          severity: r.score <= 0 ? "high" : "medium",
+        });
+      }
+    }
+  } catch {
+    // Non-fatal: never interrupt quiz grading response
   }
 
   return {

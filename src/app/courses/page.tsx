@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
+  Brain,
   Calendar,
   Edit3,
   FolderKanban,
@@ -13,7 +14,9 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Zap,
 } from "lucide-react";
+import type { LearningMode } from "@/contracts";
 import { QuickCreateIntent } from "@/components/layout/QuickCreateIntent";
 import { CardLimitSummary } from "@/components/shared/CardLimitSummary";
 import {
@@ -47,7 +50,7 @@ function computeDaysUntil(dateStr: string | null): number | null {
 }
 
 export default function CoursesPage() {
-  const { t, locale } = useApp();
+  const { t, locale, defaultLearningMode } = useApp();
   const [courses, setCourses] = useState<CourseListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -57,6 +60,7 @@ export default function CoursesPage() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState(COURSE_COLORS[0]);
   const [examDate, setExamDate] = useState("");
+  const [learningMode, setLearningMode] = useState<LearningMode>("deep_mastery");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -86,6 +90,7 @@ export default function CoursesPage() {
     setDescription("");
     setColor(COURSE_COLORS[0]);
     setExamDate("");
+    setLearningMode(defaultLearningMode);
     setShowForm(true);
   };
 
@@ -95,6 +100,7 @@ export default function CoursesPage() {
     setDescription(course.description || "");
     setColor(course.color || COURSE_COLORS[0]);
     setExamDate(course.examDate || "");
+    setLearningMode(course.learningMode || "deep_mastery");
     setShowForm(true);
   };
 
@@ -110,6 +116,7 @@ export default function CoursesPage() {
           description: description.trim(),
           color,
           examDate: examDate || null,
+          learningMode,
         });
       } else {
         await createCourseApi({
@@ -117,6 +124,7 @@ export default function CoursesPage() {
           description: description.trim(),
           color,
           examDate: examDate || null,
+          learningMode,
           documentIds: [],
         });
       }
@@ -204,11 +212,13 @@ export default function CoursesPage() {
             description={description}
             color={color}
             examDate={examDate}
+            learningMode={learningMode}
             saving={saving}
             onTitleChange={setTitle}
             onDescriptionChange={setDescription}
             onColorChange={setColor}
             onExamDateChange={setExamDate}
+            onLearningModeChange={setLearningMode}
             onCancel={() => {
               setShowForm(false);
               setEditingId(null);
@@ -284,6 +294,28 @@ export default function CoursesPage() {
                   )}
 
                   <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-text-secondary">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                      style={{
+                        backgroundColor:
+                          course.learningMode === "exam_cram"
+                            ? "rgba(217, 119, 6, 0.12)"
+                            : "var(--accent-soft)",
+                        color:
+                          course.learningMode === "exam_cram"
+                            ? "#d97706"
+                            : "var(--accent)",
+                      }}
+                    >
+                      {course.learningMode === "exam_cram" ? (
+                        <Zap className="h-3 w-3" />
+                      ) : (
+                        <Brain className="h-3 w-3" />
+                      )}
+                      {course.learningMode === "exam_cram"
+                        ? t("learnModeCram")
+                        : t("learnModeDeep")}
+                    </span>
                     <span className="inline-flex items-center gap-1">
                       <BookOpen className="h-3.5 w-3.5" />
                       {course.documentCount}{" "}

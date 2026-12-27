@@ -18,6 +18,7 @@ export interface ReaderSendOptions {
   overrideSelection?: TextSelectionInfo | null;
   overrideImage?: string | null;
   overrideUnit?: number;
+  escapeHatch?: boolean;
   regenerate?: boolean;
   regenerateMessageId?: string;
   overrideProviderId?: string;
@@ -27,6 +28,7 @@ export interface ReaderSendOptions {
 
 export interface UseChatSessionArgs {
   videoStudy?: boolean;
+  studyMode?: boolean;
   documentId: string;
   currentUnit: number;
   locale: "vi" | "en";

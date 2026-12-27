@@ -3,9 +3,10 @@
 import React from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Calendar, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen,
+  ArrowLeft, Brain, Calendar, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Zap,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import type { LearningMode } from "@/contracts";
 import type { CourseDetail } from "../schemas";
 
 interface CourseHeaderProps {
@@ -17,11 +18,13 @@ interface CourseHeaderProps {
   t: ReturnType<typeof useApp>["t"];
   setShowRight: React.Dispatch<React.SetStateAction<boolean>>;
   showRight: boolean;
+  onToggleLearningMode?: (nextMode: LearningMode) => void;
 }
 
 export function CourseHeader({
-  course, daysLeft, locale, setShowLeft, showLeft, t, setShowRight, showRight,
+  course, daysLeft, locale, setShowLeft, showLeft, t, setShowRight, showRight, onToggleLearningMode,
 }: CourseHeaderProps) {
+  const isCram = course.learningMode === "exam_cram";
   return (
     <header
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 sm:px-4 py-2"
@@ -48,6 +51,27 @@ export function CourseHeader({
         <h1 className="text-sm sm:text-base font-bold truncate">
           {course.title}
         </h1>
+        <button
+          type="button"
+          onClick={() =>
+            onToggleLearningMode?.(isCram ? "deep_mastery" : "exam_cram")
+          }
+          disabled={!onToggleLearningMode}
+          title={isCram ? t("learnModeCramDesc") : t("learnModeDeepDesc")}
+          className="hidden sm:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85 disabled:cursor-default"
+          style={{
+            backgroundColor: isCram
+              ? "rgba(217, 119, 6, 0.12)"
+              : "var(--accent-soft)",
+            borderColor: isCram
+              ? "rgba(217, 119, 6, 0.35)"
+              : "color-mix(in srgb, var(--accent) 30%, transparent)",
+            color: isCram ? "#d97706" : "var(--accent)",
+          }}
+        >
+          {isCram ? <Zap className="h-3 w-3" /> : <Brain className="h-3 w-3" />}
+          <span>{isCram ? t("learnModeCram") : t("learnModeDeep")}</span>
+        </button>
         {daysLeft !== null && (
           <span
             className="hidden md:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"

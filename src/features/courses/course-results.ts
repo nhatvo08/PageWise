@@ -1,5 +1,5 @@
 import type { CardLimits } from "@/contracts/card-limits";
-import type { BloomLevel, TutorMode } from "@/contracts";
+import type { BloomLevel, LearningMode, TutorMode } from "@/contracts";
 import type {
   ChatAttachmentItem,
   ChatMessageMeta,
@@ -53,6 +53,7 @@ export interface CourseListItem {
   description: string;
   color: string;
   examDate: string | null;
+  learningMode?: LearningMode;
   documentCount: number;
   studioCount?: number;
   masteryScore?: number | null;
@@ -99,6 +100,7 @@ export interface CourseDetail {
   description: string;
   color: string;
   examDate: string | null;
+  learningMode?: LearningMode;
   overview?: CourseOverview | null;
   createdAt: number;
   updatedAt: number;

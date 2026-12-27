@@ -8,6 +8,34 @@ import {
   createLongTimeoutFetch,
   needsLongTimeoutFetch,
 } from "./long-timeout-fetch";
+import {
+  extractModelFromBody,
+  getEndpointCompatHints,
+  rememberEndpointCompatHints,
+} from "./endpoint-compat-cache";
+import {
+  collectAnthropicSseAsJson,
+  collectChatCompletionsSseAsJson,
+  isStreamRequiredError,
+} from "./sse-json-bridge";
+import {
+  applyQueryParams,
+  buildMissingV1FallbackUrl,
+  findCaseInsensitiveHeader,
+  getRawRequestUrl,
+  isClientNotAllowedError,
+  isNonStreamingJsonBody,
+  isResponsesEndpointUrl,
+  mergeJsonBody,
+  normalizeEmbeddedJsonErrorResponse,
+  readClonedTextSafely,
+  replaceRequestUrl,
+  stripNamedParamsFromBody,
+  stripUnsupportedParamsFromBody,
+  withStreamTrue,
+} from "./provider-fetch-helpers";
+
+export { isClientNotAllowedError };
 
 export type CompatFetchProtocol =
   | "openai-compatible"
@@ -19,21 +47,6 @@ export const DEFAULT_CODEX_COMPAT_USER_AGENT = "codex_cli_rs/0.178.0";
 export const DEFAULT_CLAUDE_COMPAT_USER_AGENT =
   "claude-cli/1.0.88 (external, cli)";
 export const DEFAULT_GEMINI_COMPAT_USER_AGENT = "gemini-cli/0.1.0";
-
-const STRIPPABLE_OPTIONAL_PARAMS = [
-  "max_output_tokens",
-  "max_completion_tokens",
-  "max_tokens",
-  "temperature",
-  "top_p",
-  "top_k",
-  "frequency_penalty",
-  "presence_penalty",
-  "reasoning_effort",
-  "reasoning",
-  "seed",
-  "stop",
-] as const;
 
 export function getCompatUserAgentForProtocol(
   providerType?: CompatFetchProtocol
@@ -50,140 +63,6 @@ export function getCompatUserAgentForProtocol(
   }
 }
 
-export function isClientNotAllowedError(responseText: string): boolean {
-  const lower = responseText.toLowerCase();
-  return (
-    lower.includes("client_not_allowed") ||
-    lower.includes("client is not allowed") ||
-    lower.includes("unsupported client") ||
-    /仅支持.*(编程|开发)客户端|只能.*(编程|开发)客户端/.test(responseText)
-  );
-}
-
-function getRawUrl(input: RequestInfo | URL): string {
-  return typeof input === "string"
-    ? input
-    : input instanceof URL
-      ? input.toString()
-      : input.url;
-}
-
-function replaceRequestUrl(input: RequestInfo | URL, nextUrl: string): RequestInfo | URL {
-  if (input instanceof Request) {
-    return new Request(nextUrl, input);
-  }
-  return nextUrl;
-}
-
-function applyQueryParams(
-  input: RequestInfo | URL,
-  params: Record<string, string>
-): RequestInfo | URL {
-  if (Object.keys(params).length === 0) return input;
-  try {
-    const url = new URL(getRawUrl(input));
-    for (const [key, value] of Object.entries(params)) {
-      url.searchParams.set(key, value);
-    }
-    return replaceRequestUrl(input, url.toString());
-  } catch {
-    return input;
-  }
-}
-
-function buildMissingV1FallbackUrl(input: RequestInfo | URL): string | null {
-  try {
-    const url = new URL(getRawUrl(input));
-    if (
-      /^\/(chat\/completions|responses|embeddings)$/i.test(url.pathname)
-    ) {
-      url.pathname = `/v1${url.pathname}`;
-      return url.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function mergeJsonBody(
-  body: BodyInit | null | undefined,
-  overrides: Record<string, unknown>
-): BodyInit | null | undefined {
-  if (typeof body !== "string" || Object.keys(overrides).length === 0) {
-    return body;
-  }
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return body;
-    }
-    return JSON.stringify({
-      ...(parsed as Record<string, unknown>),
-      ...overrides,
-    });
-  } catch {
-    return body;
-  }
-}
-
-function findCaseInsensitiveHeader(
-  headers: Record<string, string>,
-  name: string
-): string | undefined {
-  const target = name.toLowerCase();
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === target) return value;
-  }
-  return undefined;
-}
-
-function isUnsupportedParamMessage(responseText: string): boolean {
-  const lower = responseText.toLowerCase();
-  return (
-    lower.includes("unsupported parameter") ||
-    lower.includes("not supported") ||
-    lower.includes("unknown parameter") ||
-    lower.includes("unrecognized request argument") ||
-    lower.includes("invalid parameter") ||
-    lower.includes("does not support")
-  );
-}
-
-function stripUnsupportedParamsFromBody(
-  rawBody: string,
-  errorText: string
-): string | null {
-  if (!isUnsupportedParamMessage(errorText)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawBody);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  const body = { ...(parsed as Record<string, unknown>) };
-  const lowerError = errorText.toLowerCase();
-  let removed = false;
-  for (const param of STRIPPABLE_OPTIONAL_PARAMS) {
-    if (param in body && lowerError.includes(param)) {
-      delete body[param];
-      removed = true;
-    }
-  }
-  return removed ? JSON.stringify(body) : null;
-}
-
-async function readClonedTextSafely(response: Response): Promise<string> {
-  try {
-    return (await response.clone().text()).slice(0, 4096);
-  } catch {
-    return "";
-  }
-}
-
 export interface ProviderRequestFetchContext {
   providerType?: CompatFetchProtocol;
   timeoutMs?: number | null;
@@ -193,10 +72,11 @@ export interface ProviderRequestFetchContext {
  * Builds a universal fetch wrapper for AI provider SDKs:
  * - Applies per-provider custom query params & raw JSON body overrides.
  * - Preserves an explicit custom User-Agent without AI SDK suffixes.
- * - Retries once with a protocol-appropriate coding-client User-Agent on
- *   `403 client_not_allowed` gateway rejections.
- * - Retries once with `/v1/...` when a bare-origin OpenAI endpoint returns 404.
- * - Strips explicitly rejected optional sampling/token params on 400.
+ * - Learns and caches per-endpoint compatibility quirks (coding-client UA,
+ *   missing `/v1`, unsupported optional params, stream-only relays) so
+ *   subsequent requests succeed on the first round-trip.
+ * - Bridges stream-only Chat Completions & Anthropic Messages relays for
+ *   non-streaming calls.
  * - Bypasses Node's 300s default fetch headersTimeout/bodyTimeout when
  *   `timeoutMs === 0` (unlimited) or `timeoutMs > 300_000`.
  */
@@ -219,25 +99,44 @@ export function createProviderRequestFetch(
     customHeaders,
     "user-agent"
   )?.trim();
-  const fallbackUserAgent = getCompatUserAgentForProtocol(
-    context?.providerType
-  );
+  const protocol = context?.providerType ?? "openai-compatible";
+  const fallbackUserAgent = getCompatUserAgentForProtocol(protocol);
   const supportsV1Fallback =
-    context?.providerType === "openai" ||
-    context?.providerType === "openai-compatible";
+    protocol === "openai" || protocol === "openai-compatible";
 
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     let currentInput = applyQueryParams(input, queryParams);
     let currentBody = init
       ? mergeJsonBody(init.body, bodyOverrides)
       : undefined;
+    const rawUrl = getRawRequestUrl(currentInput);
+    const model = extractModelFromBody(currentBody);
+    const isResponsesPath = isResponsesEndpointUrl(currentInput);
+    const cachedHints = getEndpointCompatHints(rawUrl, protocol, model);
+
+    if (cachedHints.useV1Prefix && supportsV1Fallback) {
+      const v1Url = buildMissingV1FallbackUrl(currentInput);
+      if (v1Url) currentInput = replaceRequestUrl(currentInput, v1Url);
+    }
+    if (
+      typeof currentBody === "string" &&
+      cachedHints.strippedParams &&
+      cachedHints.strippedParams.length > 0
+    ) {
+      const preStripped = stripNamedParamsFromBody(
+        currentBody,
+        cachedHints.strippedParams
+      );
+      if (preStripped) currentBody = preStripped;
+    }
 
     const execute = (
       targetInput: RequestInfo | URL,
       targetBody: BodyInit | null | undefined,
-      overrideUserAgent?: string
+      overrideUserAgent?: string,
+      acceptSse = false
     ) => {
-      if (!init && !overrideUserAgent) {
+      if (!init && !overrideUserAgent && !acceptSse) {
         return baseFetch(targetInput);
       }
       const headers = new Headers(init?.headers);
@@ -250,6 +149,7 @@ export function createProviderRequestFetch(
           headers.set("originator", "codex_cli_rs");
         }
       }
+      if (acceptSse) headers.set("accept", "text/event-stream");
       return baseFetch(targetInput, {
         ...init,
         headers,
@@ -261,7 +161,43 @@ export function createProviderRequestFetch(
     let activeUserAgent =
       incomingUa === fallbackUserAgent
         ? fallbackUserAgent
-        : explicitUserAgent;
+        : explicitUserAgent ||
+          (cachedHints.useCompatUserAgent ? fallbackUserAgent : undefined);
+
+    const canBridgeStreamHere =
+      !isResponsesPath &&
+      (protocol === "openai-compatible" ||
+        protocol === "openai" ||
+        protocol === "anthropic");
+
+    const bridgeStreamedResponse = async (
+      streamBody: string
+    ): Promise<Response> => {
+      const sseRes = await execute(
+        currentInput,
+        streamBody,
+        activeUserAgent,
+        true
+      );
+      const ct = sseRes.headers.get("content-type")?.toLowerCase() ?? "";
+      if (sseRes.ok && !ct.includes("application/json")) {
+        return protocol === "anthropic"
+          ? collectAnthropicSseAsJson(sseRes)
+          : collectChatCompletionsSseAsJson(sseRes);
+      }
+      return normalizeEmbeddedJsonErrorResponse(sseRes);
+    };
+
+    if (
+      canBridgeStreamHere &&
+      cachedHints.requireStream &&
+      typeof currentBody === "string" &&
+      isNonStreamingJsonBody(currentBody)
+    ) {
+      const streamBody = withStreamTrue(currentBody);
+      if (streamBody) return bridgeStreamedResponse(streamBody);
+    }
+
     let response = await execute(currentInput, currentBody, activeUserAgent);
 
     if (response.status === 403 && activeUserAgent !== fallbackUserAgent) {
@@ -269,6 +205,11 @@ export function createProviderRequestFetch(
       if (isClientNotAllowedError(errorText)) {
         activeUserAgent = fallbackUserAgent;
         response = await execute(currentInput, currentBody, activeUserAgent);
+        if (response.ok) {
+          rememberEndpointCompatHints(rawUrl, protocol, {
+            useCompatUserAgent: true,
+          });
+        }
       }
     }
 
@@ -281,24 +222,67 @@ export function createProviderRequestFetch(
           const errorText = await readClonedTextSafely(response);
           if (isClientNotAllowedError(errorText)) {
             activeUserAgent = fallbackUserAgent;
-            response = await execute(currentInput, currentBody, activeUserAgent);
+            response = await execute(
+              currentInput,
+              currentBody,
+              activeUserAgent
+            );
+            if (response.ok) {
+              rememberEndpointCompatHints(rawUrl, protocol, {
+                useCompatUserAgent: true,
+              });
+            }
           }
+        }
+        if (response.ok) {
+          rememberEndpointCompatHints(rawUrl, protocol, { useV1Prefix: true });
+        }
+      }
+    }
+
+    if (
+      canBridgeStreamHere &&
+      (response.status === 400 ||
+        response.status === 403 ||
+        response.status === 422) &&
+      typeof currentBody === "string" &&
+      isNonStreamingJsonBody(currentBody)
+    ) {
+      const errorText = await readClonedTextSafely(response);
+      if (isStreamRequiredError(errorText)) {
+        const streamBody = withStreamTrue(currentBody);
+        if (streamBody) {
+          const bridged = await bridgeStreamedResponse(streamBody);
+          if (bridged.ok) {
+            rememberEndpointCompatHints(rawUrl, protocol, {
+              requireStream: true,
+            });
+          }
+          return bridged;
         }
       }
     }
 
     if (response.status === 400 && typeof currentBody === "string") {
-      const errorText = await readClonedTextSafely(response);
-      const strippedBody = stripUnsupportedParamsFromBody(
-        currentBody,
-        errorText
-      );
-      if (strippedBody) {
-        currentBody = strippedBody;
+      const strippedAll: string[] = [];
+      for (let attempt = 0; attempt < 3 && response.status === 400; attempt++) {
+        const errorText = await readClonedTextSafely(response);
+        const stripped = stripUnsupportedParamsFromBody(currentBody, errorText);
+        if (!stripped) break;
+        currentBody = stripped.body;
+        strippedAll.push(...stripped.removed);
         response = await execute(currentInput, currentBody, activeUserAgent);
+      }
+      if (response.ok && strippedAll.length > 0) {
+        rememberEndpointCompatHints(
+          rawUrl,
+          protocol,
+          { strippedParams: strippedAll },
+          model
+        );
       }
     }
 
-    return response;
+    return normalizeEmbeddedJsonErrorResponse(response);
   }) as typeof fetch;
 }

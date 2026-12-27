@@ -1,7 +1,9 @@
 "use client";
 
+import { Brain, Zap } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { Button } from "@/components/ui";
+import type { LearningMode } from "@/contracts";
 
 export const COURSE_COLORS = [
   "#2563eb",
@@ -18,11 +20,13 @@ export interface CourseFormCardProps {
   description: string;
   color: string;
   examDate: string;
+  learningMode: LearningMode;
   saving: boolean;
   onTitleChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onColorChange: (value: string) => void;
   onExamDateChange: (value: string) => void;
+  onLearningModeChange: (value: LearningMode) => void;
   onCancel: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -33,11 +37,13 @@ export function CourseFormCard({
   description,
   color,
   examDate,
+  learningMode,
   saving,
   onTitleChange,
   onDescriptionChange,
   onColorChange,
   onExamDateChange,
+  onLearningModeChange,
   onCancel,
   onSubmit,
 }: CourseFormCardProps) {
@@ -70,6 +76,49 @@ export function CourseFormCard({
           onChange={(e) => onExamDateChange(e.target.value)}
           className="rounded-xl border border-border-subtle bg-bg-primary px-3.5 py-2 text-sm outline-none focus:border-accent"
         />
+      </div>
+
+      {/* Dual Learning Mode Selector */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {(["deep_mastery", "exam_cram"] as const).map((mode) => {
+          const active = learningMode === mode;
+          const isCram = mode === "exam_cram";
+          return (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onLearningModeChange(mode)}
+              aria-pressed={active}
+              className="flex items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer"
+              style={{
+                backgroundColor: active
+                  ? isCram
+                    ? "rgba(217, 119, 6, 0.12)"
+                    : "var(--accent-soft)"
+                  : "var(--bg-primary)",
+                borderColor: active
+                  ? isCram
+                    ? "#d97706"
+                    : "var(--accent)"
+                  : "var(--border-subtle)",
+              }}
+            >
+              {isCram ? (
+                <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "#d97706" }} />
+              ) : (
+                <Brain className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-text-primary">
+                  {isCram ? t("learnModeCram") : t("learnModeDeep")}
+                </div>
+                <div className="text-[11px] text-text-secondary line-clamp-1">
+                  {isCram ? t("learnModeCramDesc") : t("learnModeDeepDesc")}
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       <textarea

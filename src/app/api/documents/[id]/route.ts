@@ -7,6 +7,11 @@ import { getDb, getSqlite, getUploadsDir, resolveUploadFilePath, schema } from "
 import { deleteVecChunksForDocument } from "@/db/vec";
 import { safeJsonParse } from "@/lib/utils";
 import type { RenderedSection, TocItem } from "@/lib/adapters/types";
+import {
+  computeMonotonicReadingProgress,
+  normalizeCompletedUnits,
+  parseLearningMode,
+} from "@/lib/learning/retention";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 
 const patchDocSchema = z.object({
@@ -15,6 +20,9 @@ const patchDocSchema = z.object({
   duration:z.number().positive().finite().max(31536000).optional(),
   currentUnit: z.number().int().min(1).optional(),
   readingProgress: z.number().min(0).max(100).optional(),
+  completedUnits: z.array(z.number().int().min(1)).max(5000).optional(),
+  toggleUnitCompleted: z.number().int().min(1).optional(),
+  learningMode: z.enum(["deep_mastery", "exam_cram"]).nullable().optional(),
   folder: z.string().max(100).optional(),
   tags: z.array(z.string()).optional(),
 });
@@ -64,6 +72,11 @@ export const GET = withApiHandler(async (
       totalUnits: doc.totalUnits,
       currentUnit: doc.currentUnit,
       readingProgress: doc.readingProgress,
+      completedUnits: normalizeCompletedUnits(
+        safeJsonParse<number[]>(doc.completedUnitsJson, []),
+        doc.totalUnits
+      ),
+      learningMode: parseLearningMode(doc.learningMode),
       toc: safeJsonParse<TocItem[]>(doc.tocJson, []),
       sections: slimSections,
       tags: safeJsonParse<string[]>(doc.tagsJson, []),
@@ -88,6 +101,10 @@ export const PATCH = withApiHandler(
         id: schema.documents.id,
         fileType: schema.documents.fileType,
         totalUnits: schema.documents.totalUnits,
+        currentUnit: schema.documents.currentUnit,
+        readingProgress: schema.documents.readingProgress,
+        completedUnitsJson: schema.documents.completedUnitsJson,
+        learningMode: schema.documents.learningMode,
         mediaMetaJson: schema.documents.mediaMetaJson,
       })
       .from(schema.documents)
@@ -97,26 +114,65 @@ export const PATCH = withApiHandler(
       throw new ApiError(404, "Document not found");
     }
 
+    const existingCompleted = normalizeCompletedUnits(
+      safeJsonParse<number[]>(doc.completedUnitsJson, []),
+      doc.totalUnits
+    );
+    let nextCompleted = existingCompleted;
+    let completedChanged = false;
+
+    if (parsed.completedUnits !== undefined) {
+      nextCompleted = normalizeCompletedUnits(parsed.completedUnits, doc.totalUnits);
+      completedChanged = true;
+    } else if (parsed.toggleUnitCompleted !== undefined) {
+      const targetUnit = Math.min(
+        Math.max(1, parsed.toggleUnitCompleted),
+        Math.max(1, doc.totalUnits)
+      );
+      const set = new Set(existingCompleted);
+      if (set.has(targetUnit)) set.delete(targetUnit);
+      else set.add(targetUnit);
+      nextCompleted = Array.from(set).sort((a, b) => a - b);
+      completedChanged = true;
+    }
+
     const updateValues: Partial<typeof schema.documents.$inferInsert> = {
       lastOpenedAt: Date.now(),
     };
     if(parsed.duration&&["audio","video"].includes(doc.fileType))updateValues.mediaMetaJson=JSON.stringify({...safeJsonParse(doc.mediaMetaJson,{}),duration:parsed.duration});
     if (parsed.title !== undefined) updateValues.title = parsed.title.trim();
     if (parsed.author !== undefined) updateValues.author = parsed.author.trim();
-    if (parsed.currentUnit !== undefined) {
-      updateValues.currentUnit = Math.min(
-        Math.max(1, parsed.currentUnit),
-        Math.max(1, doc.totalUnits)
-      );
-      if (parsed.readingProgress === undefined) {
-        updateValues.readingProgress = Math.round(
-          (updateValues.currentUnit / Math.max(1, doc.totalUnits)) * 100
-        );
-      }
+    if (parsed.learningMode !== undefined) {
+      updateValues.learningMode = parsed.learningMode;
     }
+    if (completedChanged) {
+      updateValues.completedUnitsJson = JSON.stringify(nextCompleted);
+    }
+
+    const nextCurrentUnit =
+      parsed.currentUnit !== undefined
+        ? Math.min(Math.max(1, parsed.currentUnit), Math.max(1, doc.totalUnits))
+        : doc.currentUnit;
+    if (parsed.currentUnit !== undefined) {
+      updateValues.currentUnit = nextCurrentUnit;
+    }
+
     if (parsed.readingProgress !== undefined) {
       updateValues.readingProgress = parsed.readingProgress;
+    } else if (completedChanged) {
+      updateValues.readingProgress = Math.min(
+        100,
+        Math.round((nextCompleted.length / Math.max(1, doc.totalUnits)) * 100)
+      );
+    } else if (parsed.currentUnit !== undefined) {
+      updateValues.readingProgress = computeMonotonicReadingProgress({
+        currentUnit: nextCurrentUnit,
+        totalUnits: doc.totalUnits,
+        existingProgress: doc.readingProgress,
+        completedUnits: nextCompleted,
+      });
     }
+
     if (parsed.folder !== undefined) updateValues.folder = parsed.folder.trim();
     if (parsed.tags !== undefined) {
       updateValues.tagsJson = JSON.stringify(parsed.tags);
@@ -127,7 +183,15 @@ export const PATCH = withApiHandler(
       .where(eq(schema.documents.id, id))
       .run();
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      completedUnits: nextCompleted,
+      readingProgress: updateValues.readingProgress ?? doc.readingProgress,
+      learningMode:
+        parsed.learningMode !== undefined
+          ? parsed.learningMode
+          : parseLearningMode(doc.learningMode),
+    });
   }
 );
 

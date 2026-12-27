@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { toWebDocumentSummary } from "@/core";
 import { dailyMinutes } from "@/lib/learning/study-plan";
 import { getCardCounts } from "@/features/flashcards/server";
 import { desc } from "drizzle-orm";
@@ -27,6 +28,7 @@ export const GET = withApiHandler(async () => {
       readingProgress: schema.documents.readingProgress,
       tagsJson: schema.documents.tagsJson,
       folder: schema.documents.folder,
+      mediaMetaJson: schema.documents.mediaMetaJson,
       createdAt: schema.documents.createdAt,
       lastOpenedAt: schema.documents.lastOpenedAt,
     })
@@ -116,6 +118,7 @@ export const GET = withApiHandler(async () => {
     readingProgress: d.readingProgress,
     tags: safeJsonParse<string[]>(d.tagsJson, []),
     folder: d.folder,
+    webMeta: toWebDocumentSummary(safeJsonParse<Record<string, unknown>>(d.mediaMetaJson, {})),
     highlightCount: hlCountByDoc.get(d.id) || 0,
     flashcardCount: counts([d.id]).totalCnt,
     createdAt: d.createdAt,

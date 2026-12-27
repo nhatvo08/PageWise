@@ -8,6 +8,7 @@ const MEDIA_MIME_BY_EXT: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".gif": "image/gif",
+  ".avif": "image/avif",
 };
 
 const SAFE_DOC_ID_RE = /^[A-Za-z0-9_-]{3,80}$/;

@@ -21,6 +21,8 @@ export const enCoach = {
   coachKpiWeakSpots: "Priority Gaps",
   coachKpiDueCards: "Due Cards",
   coachRetention7d: "Non-Again ratings (7 days)",
+  coachDelayedRetention7d: "Unassisted delayed recall (≥6d)",
+  coachDelayedRetentionNoData: "No ≥6d unassisted recall samples yet",
   coachDocFeynman: "Whole-book Feynman",
   coachPlanTitle: "Today's Adaptive Study Plan",
   coachPlanBudget: "Goal",

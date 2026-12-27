@@ -138,6 +138,8 @@ export const chatRequestSchema = z.object({
   selectedText: z.string().max(4000).optional(),
   selectedUnitLabel: z.string().max(100).optional(),
   includeNotes: z.boolean().optional().default(false),
+  studyMode: z.boolean().optional(),
+  escapeHatch: z.boolean().optional(),
   regenerate: z.boolean().optional().default(false),
   regenerateMessageId: z.string().min(1).max(160).optional(),
   imageDataUrl: z.string().min(32).max(6_000_000).optional(),

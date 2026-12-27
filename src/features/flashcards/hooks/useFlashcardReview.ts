@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
 import type { FsrsRatingKey, StoredFlashcardFsrs } from "@/lib/learning/fsrs";
+import {
+  shouldPromptReviewConfidence,
+  type ConfidenceLevel,
+} from "@/lib/learning/calibration";
 import type { FlashcardItem } from "../types";
 import { reviewQueue } from "../queue";
 import { useReviewRating } from "./useReviewRating";
@@ -56,6 +60,8 @@ export function useFlashcardReview({
   } | null>(null);
   const [leechDraft, setLeechDraft] = useState<LeechRewriteDraft | null>(null);
   const [lastUndo, setLastUndo] = useState<UndoEntry | null>(null);
+  const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | null>(null);
+  const cardShownAtRef = useRef<number>(Date.now());
   const assistReqIdRef = useRef(0);
   const activeCardIdRef = useRef<string | null>(null);
   const submittingRef = useRef(false);
@@ -67,10 +73,21 @@ export function useFlashcardReview({
     setRecallEval(null);
     setLeechDraft(null);
     setAssistLoading(null);
+    setConfidenceLevel(null);
+    cardShownAtRef.current = Date.now();
   }, []);
 
   const sessionQueue = useMemo(() => reviewQueue(cards), [cards]);
   const activeCard = sessionQueue[0] || null;
+  const shouldPromptConfidence = activeCard
+    ? shouldPromptReviewConfidence({
+        cardId: activeCard.id,
+        state: activeCard.state,
+        scheduledDays: activeCard.scheduledDays ?? 0,
+        lapses: activeCard.lapses,
+        reps: activeCard.reps,
+      })
+    : false;
   const isActiveCardRequeued = activeCard?.state === 1 || activeCard?.state === 3;
   const cardId = activeCard?.id ?? null;
   useEffect(() => {
@@ -82,6 +99,7 @@ export function useFlashcardReview({
   const { handleRate, handleUndo } = useReviewRating({
     activeCard, submittingRef, setSubmittingRating, onError, aiHint, recallEval, setLastUndo,
     setFlipped, resetReviewAssist, setCards, onReload, onReviewCompleted, lastUndo,
+    confidenceLevel, cardShownAtRef,
   });
   const handleAiAssist = useCallback(
     async (action: "hint" | "grade_recall") => {
@@ -335,6 +353,9 @@ export function useFlashcardReview({
     leechDraft,
     setLeechDraft,
     canUndo: Boolean(lastUndo),
+    confidenceLevel,
+    setConfidenceLevel,
+    shouldPromptConfidence,
     resetReviewAssist,
     handleRate,
     handleUndo,

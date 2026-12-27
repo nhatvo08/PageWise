@@ -88,6 +88,8 @@ export async function streamChatReply(
       totalUnits: schema.documents.totalUnits,
       currentUnit: schema.documents.currentUnit,
       readingProgress: schema.documents.readingProgress,
+      completedUnitsJson: schema.documents.completedUnitsJson,
+      learningMode: schema.documents.learningMode,
       tocJson: schema.documents.tocJson,
       mediaMetaJson: schema.documents.mediaMetaJson,
       tagsJson: schema.documents.tagsJson,

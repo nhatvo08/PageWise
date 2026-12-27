@@ -36,6 +36,7 @@ export function createCourse(parsed: CreateCourseInput) {
         description: parsed.description.trim(),
         color: parsed.color,
         examDate: parsed.examDate ?? null,
+        learningMode: parsed.learningMode ?? "deep_mastery",
         createdAt: now,
         updatedAt: now,
       })
@@ -80,6 +81,10 @@ export function updateCourse(courseId: string, parsed: UpdateCourseInput) {
   }
   if (parsed.color !== undefined) updates.color = parsed.color;
   if (parsed.examDate !== undefined) {updates.examDate = parsed.examDate;updates.studyPlanJson=null;}
+  if (parsed.learningMode !== undefined) {
+    updates.learningMode = parsed.learningMode;
+    updates.studyPlanJson = null;
+  }
 
   db.update(schema.courses)
     .set(updates)

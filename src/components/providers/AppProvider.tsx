@@ -12,6 +12,7 @@ import React, {
   useRef,
 } from "react";
 import { translations, type Locale, type TranslationKey } from "@/lib/i18n/translations";
+import type { LearningMode, WorkspaceMode } from "@/contracts";
 
 export type ThemeMode = "light" | "dark" | "sepia";
 export type ReaderFont = "serif" | "sans" | "mono";
@@ -28,6 +29,11 @@ interface AppContextValue {
   setSystemTheme: (theme: ThemeMode | null) => void;
   locale: Locale;
   setLocale: (locale: Locale, persist?: boolean) => void;
+  workspaceMode: WorkspaceMode;
+  setWorkspaceMode: (mode: WorkspaceMode, persist?: boolean) => void;
+  defaultLearningMode: LearningMode;
+  setDefaultLearningMode: (mode: LearningMode, persist?: boolean) => void;
+  learningModeChosen: boolean;
   typography: ReaderTypography;
   setTypography: (patch: Partial<ReaderTypography>) => void;
   t: (key: TranslationKey) => string;
@@ -49,10 +55,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme, manualTheme]);
   const [locale, setLocaleState] = useState<Locale>("vi");
+  const [workspaceMode, setWorkspaceModeState] = useState<WorkspaceMode>("study");
+  const [defaultLearningMode, setDefaultLearningModeState] =
+    useState<LearningMode>("deep_mastery");
+  const [learningModeChosen, setLearningModeChosen] = useState<boolean>(true);
   const [typography, setTypographyState] = useState<ReaderTypography>(DEFAULT_TYPOGRAPHY);
 
   const userChangedThemeRef = useRef(false);
   const userChangedLocaleRef = useRef(false);
+  const userChangedWorkspaceModeRef = useRef(false);
+  const userChangedLearningModeRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -63,9 +75,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     let hasSavedTheme = false;
     let hasSavedLocale = false;
+    let hasSavedWorkspaceMode = false;
+    let hasSavedLearningMode = false;
     try {
       const savedTheme = localStorage.getItem("pw_theme") as ThemeMode | null;
       const savedLocale = localStorage.getItem("pw_locale") as Locale | null;
+      const savedWorkspaceMode = localStorage.getItem("pw_workspace_mode") as WorkspaceMode | null;
+      const savedLearningMode = localStorage.getItem("pw_learning_mode") as LearningMode | null;
+      const savedLearningChosen = localStorage.getItem("pw_learning_mode_chosen");
       const savedTypo = localStorage.getItem("pw_typography");
       if (savedTheme && ["light", "dark", "sepia"].includes(savedTheme)) {
         hasSavedTheme = true;
@@ -78,6 +95,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hasSavedLocale = true;
         setLocaleState(savedLocale);
       }
+      if (savedWorkspaceMode === "study" || savedWorkspaceMode === "workspace") {
+        hasSavedWorkspaceMode = true;
+        setWorkspaceModeState(savedWorkspaceMode);
+      }
+      if (savedLearningMode === "deep_mastery" || savedLearningMode === "exam_cram") {
+        hasSavedLearningMode = true;
+        setDefaultLearningModeState(savedLearningMode);
+      }
+      setLearningModeChosen(savedLearningChosen === "1");
       if (savedTypo) {
         try {
           const parsed = JSON.parse(savedTypo);
@@ -92,8 +118,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.setAttribute("data-theme", "dark");
     }
 
-    // Only hit server settings API if localStorage has no saved preference yet
-    if (!hasSavedTheme || !hasSavedLocale) {
+    // Hydrate from server settings when local preferences are missing
+    if (
+      !hasSavedTheme ||
+      !hasSavedLocale ||
+      !hasSavedWorkspaceMode ||
+      !hasSavedLearningMode
+    ) {
       fetchAppSettingsApi()
         .then((settings) => {
           if (cancelled) return;
@@ -122,6 +153,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setLocaleState(serverLocale);
             try {
               localStorage.setItem("pw_locale", serverLocale);
+            } catch {
+              // ignore
+            }
+          }
+          const serverWsMode = settings.workspaceMode;
+          if (
+            !hasSavedWorkspaceMode &&
+            !userChangedWorkspaceModeRef.current &&
+            (serverWsMode === "study" || serverWsMode === "workspace")
+          ) {
+            setWorkspaceModeState(serverWsMode);
+            try {
+              localStorage.setItem("pw_workspace_mode", serverWsMode);
+            } catch {
+              // ignore
+            }
+          }
+          const serverLearnMode = settings.defaultLearningMode;
+          if (
+            !hasSavedLearningMode &&
+            !userChangedLearningModeRef.current &&
+            (serverLearnMode === "deep_mastery" || serverLearnMode === "exam_cram")
+          ) {
+            setDefaultLearningModeState(serverLearnMode);
+            try {
+              localStorage.setItem("pw_learning_mode", serverLearnMode);
+            } catch {
+              // ignore
+            }
+          }
+          if (
+            settings.onboardingLearningModeDone === "true" &&
+            !userChangedLearningModeRef.current
+          ) {
+            setLearningModeChosen(true);
+            try {
+              localStorage.setItem("pw_learning_mode_chosen", "1");
             } catch {
               // ignore
             }
@@ -169,6 +237,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   }, []);
 
+  const setWorkspaceMode = useCallback((next: WorkspaceMode, persist = true) => {
+    userChangedWorkspaceModeRef.current = true;
+    setWorkspaceModeState(next);
+    try {
+      localStorage.setItem("pw_workspace_mode", next);
+    } catch {
+      // ignore
+    }
+    if (persist) {
+      fetch("/api/settings/app", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceMode: next }),
+      }).catch(() => {});
+    }
+  }, []);
+
+  const setDefaultLearningMode = useCallback(
+    (next: LearningMode, persist = true) => {
+      userChangedLearningModeRef.current = true;
+      setDefaultLearningModeState(next);
+      setLearningModeChosen(true);
+      try {
+        localStorage.setItem("pw_learning_mode", next);
+        localStorage.setItem("pw_learning_mode_chosen", "1");
+      } catch {
+        // ignore
+      }
+      if (persist) {
+        fetch("/api/settings/app", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            defaultLearningMode: next,
+            onboardingLearningModeDone: true,
+          }),
+        }).catch(() => {});
+      }
+    },
+    []
+  );
+
   const setTypography = useCallback((patch: Partial<ReaderTypography>) => {
     setTypographyState((prev) => {
       const merged = { ...prev, ...patch };
@@ -195,11 +305,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSystemTheme,
       locale,
       setLocale,
+      workspaceMode,
+      setWorkspaceMode,
+      defaultLearningMode,
+      setDefaultLearningMode,
+      learningModeChosen,
       typography,
       setTypography,
       t,
     }),
-    [theme, setTheme, locale, setLocale, typography, setTypography, t]
+    [
+      theme,
+      setTheme,
+      locale,
+      setLocale,
+      workspaceMode,
+      setWorkspaceMode,
+      defaultLearningMode,
+      setDefaultLearningMode,
+      learningModeChosen,
+      typography,
+      setTypography,
+      t,
+    ]
   );
 
   return (

@@ -26,6 +26,8 @@ import { epubAdapter } from "./epub";
 import { htmlAdapter } from "./html";
 import { pptxAdapter } from "./pptx";
 import { convertSubtitleBufferToMarkdown } from "./media";
+import { extractWebFromMhtml, isMhtmlBuffer } from "./web";
+import { bindMediaPlaceholders, replaceDocumentContent } from "./replace-document";
 import type {
   DocumentAdapter,
   ParsedDocument,
@@ -100,8 +102,8 @@ const BUILTIN_FORMAT_DESCRIPTORS: readonly DocumentFormatDescriptor[] = [
   },
   {
     id: "html",
-    extensions: ["html", "htm"],
-    mimeTypes: ["text/html"],
+    extensions: ["html", "htm", "mhtml", "mht"],
+    mimeTypes: ["text/html", "multipart/related", "message/rfc822"],
     label: "HTML",
     unitLabelVi: "Mục",
     unitLabelEn: "Section",
@@ -188,6 +190,22 @@ export async function ingestDocument(params: DocumentInput) {
     }
   }
 
+  if (isMhtmlBuffer(params.buffer, params.fileName)) {
+    const archiveImages = resolveSetting("webArchiveImages").value !== "false";
+    const maxComments = Number(resolveSetting("webMaxComments").value) || 100;
+    const parsed = await extractWebFromMhtml(params.buffer, params.fileName.replace(/\.[^.]+$/, ""), {
+      archiveImages,
+      maxComments,
+    });
+    const mhtmlUrl =
+      params.sourceUrl ||
+      ((parsed.mediaMeta as { web?: { canonicalUrl?: string } } | undefined)?.web?.canonicalUrl);
+    return saveParsedDocument(
+      { ...params, fileType: "html", sourceUrl: mhtmlUrl },
+      parsed
+    );
+  }
+
   const resolvedType = params.fileType || detectFileType(params.fileName);
 
 
@@ -209,6 +227,7 @@ export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDo
     parsed = { ...parsed, chunks: chunkSections(parsed.sections, rag.chunkSizeChars, rag.chunkOverlapChars) };
   }
   const docId = createId("doc");
+  parsed = bindMediaPlaceholders(parsed, docId);
   const safeExt = params.fileType || parsed.fileType;
   const storedFileName = `${docId}.${safeExt}`;
   const absoluteFilePath = path.join(getUploadsDir(), storedFileName);
@@ -323,4 +342,5 @@ export async function saveParsedDocument(params: DocumentInput, parsed: ParsedDo
   };
 }
 
+export { replaceDocumentContent };
 export * from "./types";

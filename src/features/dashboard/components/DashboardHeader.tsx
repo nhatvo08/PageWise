@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  Brain,
   Layers,
   Loader2,
   NotebookPen,
   Plus,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { DashboardKpis } from "../schemas";
@@ -46,7 +48,7 @@ export function DashboardHeader({
   openingDailyNote,
   onOpenDailyNote,
 }: DashboardHeaderProps) {
-  const { t, locale } = useApp();
+  const { t, locale, defaultLearningMode, setDefaultLearningMode } = useApp();
   const [hour, setHour] = useState<number | null>(null);
 
   useEffect(() => {
@@ -62,6 +64,48 @@ export function DashboardHeader({
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <p className="text-xs font-medium text-text-muted">{formattedDate}</p>
+          <button
+            type="button"
+            data-testid="dashboard-learning-mode-toggle"
+            onClick={() =>
+              setDefaultLearningMode(
+                defaultLearningMode === "deep_mastery"
+                  ? "exam_cram"
+                  : "deep_mastery"
+              )
+            }
+            title={
+              defaultLearningMode === "deep_mastery"
+                ? t("learnModeDeepDesc")
+                : t("learnModeCramDesc")
+            }
+            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-opacity hover:opacity-85"
+            style={{
+              backgroundColor:
+                defaultLearningMode === "exam_cram"
+                  ? "rgba(217, 119, 6, 0.12)"
+                  : "var(--accent-soft)",
+              borderColor:
+                defaultLearningMode === "exam_cram"
+                  ? "rgba(217, 119, 6, 0.35)"
+                  : "color-mix(in srgb, var(--accent) 30%, transparent)",
+              color:
+                defaultLearningMode === "exam_cram"
+                  ? "#d97706"
+                  : "var(--accent)",
+            }}
+          >
+            {defaultLearningMode === "exam_cram" ? (
+              <Zap className="h-3 w-3" />
+            ) : (
+              <Brain className="h-3 w-3" />
+            )}
+            <span>
+              {defaultLearningMode === "exam_cram"
+                ? t("learnModeCram")
+                : t("learnModeDeep")}
+            </span>
+          </button>
           {!kpis.hasAiProvider && (
             <Link
               href="/settings"

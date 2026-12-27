@@ -13,6 +13,12 @@ import {
 } from "@/lib/ai/retrieval";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import { buildDocumentMasteryPromptContext } from "@/lib/ai/mastery-context";
+import { buildScaffoldPromptBlock } from "@/lib/learning/scaffold";
+import {
+  getUnitScaffoldSnapshot,
+  recordLearningEvidence,
+  resolveOrSeedUnitConcept,
+} from "@/features/concepts/server";
 import type { ChatCitation, ChatRequestInput } from "./schemas";
 import { videoTask } from "./video-lesson";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
@@ -206,11 +212,44 @@ export async function retrieveChatContext({ existingRows, doc, parsed, providerC
     getLearnerProfile(),
     parsed.locale
   );
-  const masteryBlock = buildDocumentMasteryPromptContext(
+  let masteryBlock = buildDocumentMasteryPromptContext(
     doc.id,
     parsed.locale,
     parsed.currentUnit
   );
+
+  if (parsed.studyMode || parsed.escapeHatch) {
+    try {
+      const snap = getUnitScaffoldSnapshot(doc.id, parsed.currentUnit);
+      if (parsed.escapeHatch) {
+        const targetConceptId =
+          snap.resolution.primaryConceptId ??
+          resolveOrSeedUnitConcept(doc.id, parsed.currentUnit);
+        recordLearningEvidence({
+          conceptId: targetConceptId,
+          documentId: doc.id,
+          eventType: "escape_hatch",
+          assisted: true,
+          metadata: { unitIndex: parsed.currentUnit, source: "reader_chat" },
+        });
+      }
+      const scaffoldBlock = buildScaffoldPromptBlock({
+        locale: parsed.locale,
+        scaffoldLevel: snap.resolution.scaffoldLevel,
+        learningMode: snap.learningMode,
+        retrievalFirst: Boolean(parsed.studyMode) && parsed.mode !== "general",
+        escapeHatch: Boolean(parsed.escapeHatch),
+        unitConcepts: snap.unitConcepts,
+        activeMisconceptions: snap.activeMisconceptions,
+        confusablePairs: snap.confusablePairs,
+      });
+      if (scaffoldBlock) {
+        masteryBlock = `${masteryBlock}${scaffoldBlock}`;
+      }
+    } catch {
+      // Non-fatal: never block chat if concept scaffolding lookup fails
+    }
+  }
 
   // Rolling Session Summary: compress aged messages (>12 turns) into chat_sessions.rolling_summary
   // Guard against branch divergence: if summaryThroughMessageId is not on the

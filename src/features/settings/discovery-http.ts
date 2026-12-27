@@ -1,5 +1,9 @@
 import dns from "dns";
 import net from "net";
+import {
+  getEndpointCompatHints,
+  rememberEndpointCompatHints,
+} from "@/lib/ai/endpoint-compat-cache";
 import { isClientNotAllowedError } from "@/lib/ai/provider-request-fetch";
 import { ApiError } from "@/shared/api/route-handler";
 
@@ -251,6 +255,23 @@ async function readTextWithLimit(
   return Buffer.concat(chunks).toString("utf8");
 }
 
+const TRANSIENT_DISCOVERY_STATUSES = new Set([502, 503, 504, 520, 522, 524]);
+
+function buildCompatRetryHeaders(
+  headers: Headers,
+  fallbackUserAgent: string
+): Headers {
+  const retryHeaders = new Headers(headers);
+  retryHeaders.set("user-agent", fallbackUserAgent);
+  if (
+    fallbackUserAgent.toLowerCase().startsWith("codex_cli_rs") &&
+    !retryHeaders.has("originator")
+  ) {
+    retryHeaders.set("originator", "codex_cli_rs");
+  }
+  return retryHeaders;
+}
+
 export async function fetchJsonWithTimeout(
   url: string,
   headers: Headers,
@@ -258,7 +279,18 @@ export async function fetchJsonWithTimeout(
   fallbackUserAgent?: string
 ): Promise<unknown> {
   await assertSafeDiscoveryUrl(url);
-  const execute = (reqHeaders: Headers) =>
+  const compatProtocol = fallbackUserAgent ? `discovery:${fallbackUserAgent}` : "discovery";
+  const cached = fallbackUserAgent
+    ? getEndpointCompatHints(url, compatProtocol)
+    : {};
+  const initialHeaders =
+    fallbackUserAgent &&
+    cached.useCompatUserAgent &&
+    !headers.has("user-agent")
+      ? buildCompatRetryHeaders(headers, fallbackUserAgent)
+      : headers;
+
+  const executeOnce = (reqHeaders: Headers) =>
     fetch(url, {
       method: "GET",
       headers: reqHeaders,
@@ -266,11 +298,34 @@ export async function fetchJsonWithTimeout(
       signal: AbortSignal.timeout(timeoutMs),
     });
 
-  let res = await execute(headers);
+  const execute = async (reqHeaders: Headers): Promise<Response> => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await executeOnce(reqHeaders);
+        if (attempt === 0 && TRANSIENT_DISCOVERY_STATUSES.has(res.status)) {
+          await new Promise((r) => setTimeout(r, 250));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        lastErr = err;
+        const name = err instanceof Error ? err.name : "";
+        if (attempt === 0 && name !== "TimeoutError" && name !== "AbortError") {
+          await new Promise((r) => setTimeout(r, 250));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  };
+
+  let res = await execute(initialHeaders);
   if (
     res.status === 403 &&
     fallbackUserAgent &&
-    headers.get("user-agent")?.trim() !== fallbackUserAgent
+    initialHeaders.get("user-agent")?.trim() !== fallbackUserAgent
   ) {
     const bodyText = await readTextWithLimit(
       res.clone(),
@@ -278,15 +333,16 @@ export async function fetchJsonWithTimeout(
       false
     ).catch(() => "");
     if (isClientNotAllowedError(bodyText)) {
-      const retryHeaders = new Headers(headers);
-      retryHeaders.set("user-agent", fallbackUserAgent);
-      if (
-        fallbackUserAgent.toLowerCase().startsWith("codex_cli_rs") &&
-        !retryHeaders.has("originator")
-      ) {
-        retryHeaders.set("originator", "codex_cli_rs");
-      }
+      const retryHeaders = buildCompatRetryHeaders(
+        initialHeaders,
+        fallbackUserAgent
+      );
       res = await execute(retryHeaders);
+      if (res.ok) {
+        rememberEndpointCompatHints(url, compatProtocol, {
+          useCompatUserAgent: true,
+        });
+      }
     }
   }
   if (!res.ok) {

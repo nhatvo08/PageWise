@@ -8,6 +8,9 @@ export {
   type JsonCanvasData, type NoteCanvasItem,
 } from "./canvas";
 
+export type LearningMode = "deep_mastery" | "exam_cram";
+export type WorkspaceMode = "study" | "workspace";
+
 export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
 
 export interface HighlightItem {

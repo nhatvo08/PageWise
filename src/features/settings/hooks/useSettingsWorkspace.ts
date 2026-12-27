@@ -295,6 +295,16 @@ export function useSettingsWorkspace(activeTab: string = "overview") {
             };
         const data = await testProviderApi(payload);
         if (data.ok) {
+          if (
+            !opts.providerId &&
+            data.detectedApiMode === "responses" &&
+            form.options.openaiApiMode === "auto"
+          ) {
+            setForm((prev) => ({
+              ...prev,
+              options: { ...prev.options, openaiApiMode: "responses" },
+            }));
+          }
           const detail =
             kind === "embedding" && data.reply
               ? `${data.reply} (${data.latencyMs ?? 0}ms)`

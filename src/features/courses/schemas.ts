@@ -17,6 +17,8 @@ export const courseDocRoleSchema = z.enum([
 ]);
 export type CourseDocRole = z.infer<typeof courseDocRoleSchema>;
 
+export const courseLearningModeSchema = z.enum(["deep_mastery", "exam_cram"]);
+
 export const createCourseSchema = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().max(1200).optional().default(""),
@@ -30,6 +32,7 @@ export const createCourseSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  learningMode: courseLearningModeSchema.optional(),
   documentIds: z.array(z.string().min(1)).max(50).optional().default([]),
 });
 
@@ -53,6 +56,7 @@ export const updateCourseSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  learningMode: courseLearningModeSchema.optional(),
 });
 
 export const setCourseDocumentsSchema = z.object({

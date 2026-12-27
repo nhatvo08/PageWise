@@ -16,7 +16,16 @@ import {
   type EvalSuite,
 } from "../core";
 
-const CORE_ROUTES = ["/", "/library", "/courses", "/notes", "/chat", "/settings"];
+const CORE_ROUTES = [
+  "/",
+  "/study",
+  "/mastery",
+  "/library",
+  "/courses",
+  "/notes",
+  "/chat",
+  "/settings",
+];
 
 function launchBrowser() {
   return chromium.launch(

@@ -6,6 +6,11 @@ const updateAppSettingsSchema = z.object({
   ...Object.fromEntries(Object.entries(featureSchemas).map(([key, schema]) => [key, schema.optional()])),
   theme: z.enum(["light", "dark", "sepia"]).optional(),
   locale: z.enum(["vi", "en"]).optional(),
+  workspaceMode: z.enum(["study", "workspace"]).optional(),
+  defaultLearningMode: z.enum(["deep_mastery", "exam_cram"]).optional(),
+  onboardingLearningModeDone: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .optional(),
   dailyGoalMinutes: z.coerce.number().int().min(5).max(480).optional(),
   learnerLevel: z.enum(["beginner", "intermediate", "advanced"]).optional(),
   explanationStyle: z.enum(["concise", "balanced", "academic"]).optional(),

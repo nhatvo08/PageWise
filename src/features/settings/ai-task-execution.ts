@@ -57,6 +57,51 @@ export interface AiTaskAttempt {
   telemetry: ReturnType<typeof createAiTaskStreamTelemetry>;
 }
 
+const RETRY_BASE_DELAY_MS = 250;
+const RETRY_MAX_DELAY_MS = 2_000;
+const RETRY_AFTER_CAP_MS = 3_000;
+
+function computeRetryDelayMs(retryIndex: number, lastError: unknown): number {
+  const rec =
+    lastError && typeof lastError === "object"
+      ? (lastError as { responseHeaders?: Record<string, string> })
+      : undefined;
+  const headers = rec?.responseHeaders;
+  if (headers && typeof headers === "object") {
+    const rawRetryAfter =
+      headers["retry-after"] ?? headers["Retry-After"] ?? "";
+    const seconds = Number(rawRetryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(RETRY_AFTER_CAP_MS, Math.round(seconds * 1000));
+    }
+  }
+  return Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** (retryIndex - 1));
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) {
+    return Promise.reject(
+      signal.reason ?? new DOMException("The operation was aborted.", "AbortError")
+    );
+  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(
+        signal?.reason ??
+          new DOMException("The operation was aborted.", "AbortError")
+      );
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 // The SDK wrappers use this same loop for every provider call, including tool
 // steps. Never replay a stream after its headers have been handed to a reader.
 export async function executeTask<T>(
@@ -71,6 +116,9 @@ export async function executeTask<T>(
   for (const [index, provider] of providers.entries()) {
     const config = { ...provider, taskBinding: undefined };
     for (let retry = 0; retry <= runtime.maxRetries; retry++) {
+      if (retry > 0) {
+        await sleepWithAbort(computeRetryDelayMs(retry, last), signal);
+      }
       const controller = new AbortController();
       const timer =
         runtime.timeoutMs > 0

@@ -30,6 +30,22 @@ import {
   createOpenAiResponsesCompatFetch,
   getCaseInsensitiveHeader,
 } from "./openai-responses-compat";
+import {
+  hasCachedResponsesModeFallback,
+  wrapAutoResponsesFallbackModel,
+} from "./openai-auto-responses";
+import {
+  clampTemperature,
+  supportsNativeStructuredOutput,
+} from "./provider-capabilities";
+
+export {
+  clampTemperature,
+  getEffectiveMaxTokens,
+  isReasoningModel,
+  supportsNativeStructuredOutput,
+  supportsVisionModel,
+} from "./provider-capabilities";
 
 export {
   applyModelSystemPrefix,
@@ -73,118 +89,20 @@ export interface ResolvedProviderConfig {
 
 export { normalizeProviderBaseUrl };
 
-export function clampTemperature(
-  providerType: ProviderType,
-  temperature: number
-): number {
-  const safe = Number.isFinite(temperature) ? temperature : 0.4;
-  if (providerType === "anthropic") {
-    return Math.max(0, Math.min(1, safe));
-  }
-  return Math.max(0, Math.min(2, safe));
-}
-
-export function isReasoningModel(
-  model: string,
-  cfg?: Pick<ResolvedProviderConfig, "options"> | null
-): boolean {
-  const override = cfg?.options?.isReasoningModelOverride;
-  if (override === "enabled") return true;
-  if (override === "disabled") return false;
-
-  const m = model.toLowerCase();
-  return (
-    /\b(o1|o3|o4)(-|\b)/.test(m) ||
-    m.includes("gpt-5") ||
-    m.includes("gpt-6") ||
-    m.includes("deepseek-r1") ||
-    m.includes("deepseek-reasoner") ||
-    m.includes("qwq") ||
-    m.includes("qwen3") ||
-    m.includes("grok-3-mini") ||
-    /gemini-(2\.5|[3-9])/.test(m) ||
-    m.includes("claude-3-7") ||
-    m.includes("claude-3.7") ||
-    m.includes("claude-sonnet-4") ||
-    m.includes("claude-opus-4") ||
-    m.includes("claude-4") ||
-    m.includes("thinking")
-  );
-}
-
-export function supportsNativeStructuredOutput(
-  providerType: ProviderType,
-  cfg?: Pick<ResolvedProviderConfig, "options"> | null
-): boolean {
-  const override = cfg?.options?.supportsStructuredOutputOverride;
-  if (override === "enabled") return true;
-  if (override === "disabled") return false;
-
-  return (
-    providerType === "openai" ||
-    providerType === "google" ||
-    providerType === "anthropic"
-  );
-}
-
-export function supportsVisionModel(
-  providerType: ProviderType,
-  model: string,
-  cfg?: Pick<ResolvedProviderConfig, "options"> | null
-): boolean {
-  const override = cfg?.options?.supportsVisionOverride;
-  if (override === "enabled") return true;
-  if (override === "disabled") return false;
-
-  const m = model.toLowerCase();
-  if (providerType === "google") return m.includes("gemini");
-  if (providerType === "anthropic") return m.includes("claude");
-  if (providerType === "openai") {
-    return (
-      m.includes("gpt-4") ||
-      m.includes("gpt-5") ||
-      m.includes("gpt-6") ||
-      m.includes("o1") ||
-      m.includes("o3") ||
-      m.includes("o4")
-    );
-  }
-  return (
-    m.includes("vision") ||
-    m.includes("vl") ||
-    m.includes("gpt-4") ||
-    m.includes("gpt-5") ||
-    m.includes("gpt-6") ||
-    m.includes("o1") ||
-    m.includes("o3") ||
-    m.includes("o4") ||
-    m.includes("gemini") ||
-    m.includes("claude") ||
-    m.includes("llava") ||
-    m.includes("pixtral") ||
-    m.includes("gemma3") ||
-    m.includes("gemma-3")
-  );
-}
-
-export function getEffectiveMaxTokens(
-  cfg: ResolvedProviderConfig,
-  requested: number
-): number {
-  if (!cfg.maxTokens || cfg.maxTokens <= 0) return requested;
-  return Math.min(requested, cfg.maxTokens);
-}
-
-export function createLanguageModelFromConfig(cfg: ResolvedProviderConfig): import("ai").LanguageModel {
+export function createLanguageModelFromConfig(
+  cfg: ResolvedProviderConfig
+): import("ai").LanguageModel {
   return createSdkLanguageModel(cfg);
 }
 
-export function createSdkLanguageModel(cfg: ResolvedProviderConfig): LanguageModelV4 {
+export function createSdkLanguageModel(
+  cfg: ResolvedProviderConfig
+): LanguageModelV4 {
   const model = buildLanguageModel(cfg);
   return cfg.taskBinding?.language(model) ?? model;
 }
 
-function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
+function buildLanguageModel(cfg: ResolvedProviderConfig): LanguageModelV4 {
   if (cfg.decryptError) {
     throw new AiCredentialsError(
       `API key for provider "${cfg.name}" could not be decrypted. Please re-enter it in Settings.`
@@ -199,7 +117,10 @@ function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
-  const requestFetch = createProviderRequestFetch(options, { providerType, timeoutMs: options?.timeoutMs });
+  const requestFetch = createProviderRequestFetch(options, {
+    providerType,
+    timeoutMs: options?.timeoutMs,
+  });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
   const openAiApiMode = resolveOpenAiApiMode({
@@ -230,31 +151,56 @@ function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
       return anthropic(model);
     }
     case "openai": {
-      const usesCustomResponses =
-        openAiApiMode === "responses" && !isOfficialOpenAiBaseUrl(cleanBaseUrl);
-      const customUserAgent = usesCustomResponses
-        ? getCaseInsensitiveHeader(customHeaders, "user-agent")
-        : undefined;
-      const openai = createOpenAI({
+      const isCustomOpenAi =
+        Boolean(cleanBaseUrl) && !isOfficialOpenAiBaseUrl(cleanBaseUrl);
+      const isAutoCustomOpenAi =
+        isCustomOpenAi && (options?.openaiApiMode ?? "auto") === "auto";
+      const effectiveMode =
+        isAutoCustomOpenAi && hasCachedResponsesModeFallback(cleanBaseUrl)
+          ? "responses"
+          : openAiApiMode;
+      const customUserAgent = getCaseInsensitiveHeader(
+        customHeaders,
+        "user-agent"
+      );
+      const buildOpenAiResponses = () => {
+        const openai = createOpenAI({
+          apiKey: sdkApiKey,
+          baseURL: cleanBaseUrl || undefined,
+          headers: headersOption,
+          fetch: isCustomOpenAi
+            ? createOpenAiResponsesCompatFetch(customUserAgent, requestFetch)
+            : requestFetch,
+        });
+        return openai.responses(model);
+      };
+      if (effectiveMode === "responses") {
+        return buildOpenAiResponses();
+      }
+      const openaiChat = createOpenAI({
         apiKey: sdkApiKey,
         baseURL: cleanBaseUrl || undefined,
         headers: headersOption,
-        fetch: usesCustomResponses
-          ? createOpenAiResponsesCompatFetch(customUserAgent, requestFetch)
-          : requestFetch,
-      });
-      return openAiApiMode === "responses"
-        ? openai.responses(model)
-        : openai.chat(model);
+        fetch: requestFetch,
+      }).chat(model);
+      return isAutoCustomOpenAi
+        ? wrapAutoResponsesFallbackModel(
+            openaiChat,
+            buildOpenAiResponses,
+            cleanBaseUrl
+          )
+        : openaiChat;
     }
     case "openai-compatible":
     default: {
       const compatBaseUrl = cleanBaseUrl || "https://api.openai.com/v1";
-      if (openAiApiMode === "responses") {
-        // Custom endpoints that implement the OpenAI Responses protocol use
-        // the official OpenAI SDK so its /responses request and stream formats
-        // stay aligned with native OpenAI. The provider key remains "openai"
-        // for SDK-level provider options.
+      const isAutoCompat =
+        Boolean(cleanBaseUrl) && (options?.openaiApiMode ?? "auto") === "auto";
+      const effectiveMode =
+        isAutoCompat && hasCachedResponsesModeFallback(compatBaseUrl)
+          ? "responses"
+          : openAiApiMode;
+      const buildCompatResponses = () => {
         const customUserAgent = getCaseInsensitiveHeader(
           customHeaders,
           "user-agent"
@@ -269,16 +215,29 @@ function buildLanguageModel(cfg:ResolvedProviderConfig): LanguageModelV4 {
           ),
         });
         return openai.responses(model);
+      };
+      if (effectiveMode === "responses") {
+        return buildCompatResponses();
       }
       const compat = createOpenAICompatible({
         name: getOpenAICompatibleProviderKey(cfg.providerKey || name),
-        supportsStructuredOutputs: supportsNativeStructuredOutput(providerType, cfg),
+        supportsStructuredOutputs: supportsNativeStructuredOutput(
+          providerType,
+          cfg
+        ),
         baseURL: compatBaseUrl,
         apiKey: apiKey || "not-required",
         headers: headersOption,
         fetch: requestFetch,
       });
-      return compat.chatModel(model);
+      const chatModel = compat.chatModel(model);
+      return isAutoCompat
+        ? wrapAutoResponsesFallbackModel(
+            chatModel,
+            buildCompatResponses,
+            compatBaseUrl
+          )
+        : chatModel;
     }
   }
 }
@@ -290,7 +249,9 @@ export function createEmbeddingModelFromConfig(
   return model && cfg.taskBinding ? cfg.taskBinding.embedding(model) : model;
 }
 
-function buildEmbeddingModel(cfg: ResolvedProviderConfig): EmbeddingModelV4 | null {
+function buildEmbeddingModel(
+  cfg: ResolvedProviderConfig
+): EmbeddingModelV4 | null {
   if (!cfg.embeddingModel || cfg.decryptError) return null;
   const { providerType, apiKey, embeddingModel, name, options } = cfg;
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
@@ -300,7 +261,10 @@ function buildEmbeddingModel(cfg: ResolvedProviderConfig): EmbeddingModelV4 | nu
       ? apiKey
       : apiKey || undefined;
   const customHeaders = sanitizeCustomHeaders(options?.customHeaders);
-  const requestFetch = createProviderRequestFetch(options, { providerType, timeoutMs: options?.timeoutMs });
+  const requestFetch = createProviderRequestFetch(options, {
+    providerType,
+    timeoutMs: options?.timeoutMs,
+  });
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
@@ -402,7 +366,8 @@ function findProviderRow(providerIdOrKey: string) {
 }
 
 export function getProviderById(
-  providerId: string, role: ProviderModelRole = "chat"
+  providerId: string,
+  role: ProviderModelRole = "chat"
 ): ResolvedProviderConfig | null {
   if (!providerId) return null;
   const row = findProviderRow(providerId);
@@ -413,27 +378,22 @@ export function getActiveChatProvider(
   providerId?: string | null
 ): ResolvedProviderConfig | null {
   const db = getDb();
-
   if (providerId) {
     const specific = findProviderRow(providerId);
     if (specific) return rowToConfig(specific);
   }
-
   const def = db
     .select()
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultChat, 1))
     .get();
   if (def) return rowToConfig(def);
-
   const first = db
     .select()
     .from(schema.aiProviders)
     .orderBy(desc(schema.aiProviders.updatedAt))
     .get();
-  if (first) return rowToConfig(first);
-
-  return null;
+  return first ? rowToConfig(first) : null;
 }
 
 export function getActiveFastProvider(
@@ -453,19 +413,16 @@ export function getActiveVisionProvider(
   providerId?: string | null
 ): ResolvedProviderConfig | null {
   const db = getDb();
-
   if (providerId) {
     const specific = findProviderRow(providerId);
     if (specific) return rowToConfig(specific, "vision");
   }
-
   const vision = db
     .select()
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultVision, 1))
     .get();
   if (vision) return rowToConfig(vision, "vision");
-
   return getActiveChatProvider();
 }
 
@@ -476,9 +433,7 @@ export function getActiveEmbeddingProvider(): ResolvedProviderConfig | null {
     .from(schema.aiProviders)
     .where(eq(schema.aiProviders.isDefaultEmbedding, 1))
     .get();
-  if (!def || def.providerType === "anthropic") {
-    return null;
-  }
+  if (!def || def.providerType === "anthropic") return null;
   const cfg = rowToConfig(def, "embedding");
   if (!cfg.embeddingModel || cfg.decryptError) return null;
   return cfg;

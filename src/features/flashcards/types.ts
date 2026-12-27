@@ -13,6 +13,7 @@ export interface FlashcardItem {
   unitLabel: string;
   reps: number;
   lapses: number;
+  scheduledDays?: number;
   state: number;
   dueAt: number;
   isDue: boolean;

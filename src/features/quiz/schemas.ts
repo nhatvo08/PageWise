@@ -61,6 +61,9 @@ export const gradeQuizSchema = z.object({
   quizId: z.string().min(1),
   retryAttemptId: z.string().min(1).optional(),
   answers: z.record(z.string(), z.string()),
+  confidences: z
+    .record(z.string(), z.union([z.literal(1), z.literal(2), z.literal(3)]))
+    .optional(),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
 });
 

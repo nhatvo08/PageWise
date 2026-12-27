@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookMarked, Languages, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import {
+  STUDY_PRIMARY_NAV_ITEMS,
   PRIMARY_NAV_ITEMS,
   MORE_NAV_ITEMS,
   SETTINGS_NAV_ITEM,
@@ -12,6 +13,7 @@ import {
   isNavItemActive,
 } from "./nav-config";
 import { THEME_OPTIONS } from "./ThemeMenu";
+import { WorkspaceModeSwitch } from "./WorkspaceModeSwitch";
 
 interface MobileNavDrawerProps {
   open: boolean;
@@ -24,7 +26,16 @@ export function MobileNavDrawer({
   pathname,
   onClose,
 }: MobileNavDrawerProps) {
-  const { theme, setTheme, locale, setLocale, t } = useApp();
+  const {
+    theme,
+    setTheme,
+    locale,
+    setLocale,
+    workspaceMode,
+    t,
+  } = useApp();
+  const visiblePrimaryItems =
+    workspaceMode === "study" ? STUDY_PRIMARY_NAV_ITEMS : PRIMARY_NAV_ITEMS;
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -105,6 +116,8 @@ export function MobileNavDrawer({
 
         {/* Scrollable body */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          <WorkspaceModeSwitch variant="drawer" />
+
           {/* Primary Workspace */}
           <div>
             <div
@@ -114,7 +127,7 @@ export function MobileNavDrawer({
               {t("navPrimarySection")}
             </div>
             <nav className="space-y-1">
-              {PRIMARY_NAV_ITEMS.map((item) => {
+              {visiblePrimaryItems.map((item) => {
                 const active = isNavItemActive(pathname, item);
                 const Icon = item.icon;
                 return (

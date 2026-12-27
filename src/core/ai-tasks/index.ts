@@ -34,6 +34,8 @@ export type BuiltinAiTaskId =
   | "quickAi"
   | "summary"
   | "tocExtraction"
+  | "webDiscussionSummary"
+  | "webAutoClassify"
   | "flashcards"
   | "flashcardAssist"
   | "quiz"

@@ -92,7 +92,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   onFlashcardsSaved,
   onHighlightSaved,
 }: AIChatPanelProps) {
-  const { t, locale, theme } = useApp();
+  const { t, locale, theme, workspaceMode } = useApp();
   const { scrollRef, stickToBottomRef, showScrollBottom, handleScroll, scrollIfNearBottom, scrollToBottom } = useChatScroll();
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -112,6 +112,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
 
   const chat = useChatSession({
     videoStudy,
+    studyMode: workspaceMode === "study",
     documentId,
     currentUnit,
     locale,

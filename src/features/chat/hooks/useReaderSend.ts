@@ -22,7 +22,7 @@ export function useReaderSend(
     abortControllerRef, setMessages, documentId, tutorMode, includeNotes, customSystemPrompt,
     studioContextRef, setSessions, onNavigate, onUiActionRef, setAttachedSelection,
     setAttachedImage, setAttachments, setPageSnapshot, setPageSnapshotUnit, setScope,
-    loadedSessionId, sendInFlightRef, uploadingAttachments,
+    loadedSessionId, sendInFlightRef, uploadingAttachments, studyMode,
   }: ReaderChatState,
   { fetchFollowups }: UseReaderSendArgs
 ) {
@@ -203,6 +203,8 @@ export function useReaderSend(
             selectedText: useSelection?.text,
             selectedUnitLabel: useSelection?.unitLabel,
             includeNotes,
+            studyMode: Boolean(studyMode),
+            escapeHatch: Boolean(opts?.escapeHatch),
             regenerate: Boolean(opts?.regenerate || opts?.regenerateMessageId),
             regenerateMessageId: opts?.regenerateMessageId || undefined,
             imageDataUrl: useImage || undefined,
@@ -331,7 +333,7 @@ export function useReaderSend(
       abortControllerRef, setMessages, documentId, tutorMode, includeNotes, customSystemPrompt,
       studioContextRef, onNavigate, setSessions, onUiActionRef, setAttachedSelection,
       setAttachedImage, setAttachments, setPageSnapshot, setPageSnapshotUnit, setScope,
-      fetchFollowups,
+      fetchFollowups, studyMode,
     ]
   );
 

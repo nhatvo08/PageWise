@@ -2,7 +2,8 @@
 
 import {attachmentViewer} from "./AttachmentViewer";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import {PdfViewer,MarkdownViewer,YouTubeViewer,HtmlSectionViewer,PptxViewer} from "./DynamicRenderers";
+import { extractWebMeta } from "@/core";
+import {PdfViewer,MarkdownViewer,YouTubeViewer,HtmlSectionViewer,SmartWebViewer,PptxViewer} from "./DynamicRenderers";
 import type {DocumentViewerProps} from "./document-viewer-props";
 export type {DocumentViewerProps} from "./document-viewer-props";
 import { useApp } from "@/components/providers/AppProvider";
@@ -52,6 +53,7 @@ export const DocumentViewer = React.memo(function DocumentViewer({
 }: DocumentViewerProps) {
   const { t, locale, typography, setTypography } = useApp();
   const videoId = studyVideoId(doc);
+  const webMeta = useMemo(() => extractWebMeta(doc.mediaMeta), [doc.mediaMeta]);
   const Attachment=attachmentViewer(doc.fileType);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const contentPaneRef = useRef<HTMLDivElement | null>(null);
@@ -298,6 +300,30 @@ export const DocumentViewer = React.memo(function DocumentViewer({
               onQuickNoteForUnit={onQuickNoteForUnit}
               onAnalyzeImage={onAnalyzeImage}
               onInspectHighlight={onInspectHighlight}
+            />
+          ) : webMeta ? (
+            <SmartWebViewer
+              key={doc.id}
+              documentId={doc.id}
+              documentTitle={doc.title}
+              author={doc.author}
+              webMeta={webMeta}
+              sections={doc.sections}
+              initialUnit={currentUnit}
+              currentUnit={currentUnit}
+              sourceUrl={doc.sourceUrl}
+              highlights={highlights}
+              activeHighlightId={activeHighlightId}
+              searchQuery={exactSearchQuery}
+              activeSearchTarget={activeSearchTarget}
+              noteCounts={noteCounts}
+              navigationRequest={navigationRequest}
+              onUnitChange={onUnitChange}
+              onQuickNoteForUnit={onQuickNoteForUnit}
+              onInspectHighlight={onInspectHighlight}
+              onNavigateUnit={handleNavigateUnit}
+              onAskTutor={onAskTutor}
+              onCreateFlashcard={onCreateFlashcardFromText}
             />
           ) : (
             <HtmlSectionViewer

@@ -9,6 +9,7 @@ import { getTodayKey, safeJsonParse } from "@/lib/utils";
 import { buildStudyPlan, dailyMinutes } from "./study-plan";
 import { getDocumentEmbeddingStats } from "@/lib/ai/retrieval";
 import { computeCardRetrievability } from "@/lib/learning/fsrs";
+import { computeDelayedRetention } from "@/lib/learning/retention";
 import type {
   QuizDecayConfig, DocumentMasteryReport, UnitMasteryItem, QuizQuestionLite,
 } from "./mastery-types";
@@ -198,6 +199,7 @@ export function computeDocumentMastery(
             100
         )
       : null;
+  const delayedRetention7d = computeDelayedRetention(recentReviews, now, 6);
 
   const recentAgainByCard = new Map<string, number>();
   for (const r of reviews30d) {
@@ -430,6 +432,7 @@ export function computeDocumentMastery(
     optionalSteps,
     hasChatProvider,
     retentionRate7d,
+    delayedRetention7d,
     documentFeynmanScore,
     documentFeynmanVerdict,
     weakSpotCount: weakSpots.length,

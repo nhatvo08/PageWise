@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T17:07:25.354Z",
-  "gitCommit": "839dc57",
+  "updatedAt": "2026-12-26T18:01:03.234Z",
+  "gitCommit": "9e109d9",
   "gitBranch": "main",
   "tierCoverage": [
     "standard"
@@ -18,7 +18,7 @@
     "eng.vitest.passed": {
       "pillar": "engineering",
       "label": "Vitest Passed Tests",
-      "value": 883,
+      "value": 936,
       "unit": "tests",
       "direction": "higher"
     },
@@ -53,7 +53,7 @@
     "eng.vitest.duration_ms": {
       "pillar": "engineering",
       "label": "Vitest Duration",
-      "value": 140086,
+      "value": 201882,
       "unit": "ms",
       "direction": "lower"
     },
@@ -67,7 +67,7 @@
     "func.e2e.duration_ms": {
       "pillar": "functional",
       "label": "E2E Smoke Duration",
-      "value": 25688,
+      "value": 27505,
       "unit": "ms",
       "direction": "lower"
     },
@@ -116,56 +116,56 @@
     "perf.canvas.group_scan_ms": {
       "pillar": "performance",
       "label": "Canvas 2k Group Scan (median)",
-      "value": 0.46,
+      "value": 0.96,
       "unit": "ms",
       "direction": "lower"
     },
     "perf.canvas.pan_culling_ms": {
       "pillar": "performance",
       "label": "Canvas 120-Frame Pan Culling (median)",
-      "value": 5.95,
+      "value": 7.25,
       "unit": "ms",
       "direction": "lower"
     },
     "perf.rag.query_p95_ms": {
       "pillar": "performance",
       "label": "RAG Query Latency (p95)",
-      "value": 0.62,
+      "value": 0.71,
       "unit": "ms",
       "direction": "lower"
     },
     "perf.fsrs.batch_500_ms": {
       "pillar": "performance",
       "label": "FSRS 500-Review Batch (median)",
-      "value": 3.93,
+      "value": 4.75,
       "unit": "ms",
       "direction": "lower"
     },
     "perf.bundle.static_js_kb": {
       "pillar": "performance",
       "label": "Next.js Static JS Footprint",
-      "value": 14721.7,
+      "value": 14210.9,
       "unit": "KB",
       "direction": "lower"
     },
     "perf.bundle.static_css_kb": {
       "pillar": "performance",
       "label": "Next.js Static CSS Footprint",
-      "value": 179.4,
+      "value": 179.6,
       "unit": "KB",
       "direction": "lower"
     },
     "perf.server.cold_start_ms": {
       "pillar": "performance",
       "label": "Production Server Cold Start",
-      "value": 1936,
+      "value": 2337,
       "unit": "ms",
       "direction": "lower"
     },
     "perf.api.ttfb_p95_ms": {
       "pillar": "performance",
       "label": "Local API TTFB (p95)",
-      "value": 10.88,
+      "value": 8.7,
       "unit": "ms",
       "direction": "lower"
     },
@@ -207,8 +207,22 @@
     "func.build.duration_ms": {
       "pillar": "functional",
       "label": "Production Build Duration",
-      "value": 154977,
+      "value": 211404,
       "unit": "ms",
+      "direction": "lower"
+    },
+    "ai.learning_efficacy.pass_rate": {
+      "pillar": "ai_quality",
+      "label": "Learning Efficacy Falsification Pass Rate",
+      "value": 1,
+      "unit": "ratio",
+      "direction": "higher"
+    },
+    "ai.learning_efficacy.verification_false_positives": {
+      "pillar": "ai_quality",
+      "label": "Mastery Verification False Positives",
+      "value": 0,
+      "unit": "count",
       "direction": "lower"
     }
   }

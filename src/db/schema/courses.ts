@@ -15,6 +15,7 @@ export const courses = sqliteTable(
     description: text("description").default("").notNull(),
     color: text("color").default("#2563eb").notNull(),
     examDate: text("exam_date"), // Optional YYYY-MM-DD target exam date
+    learningMode: text("learning_mode").default("deep_mastery").notNull(), // deep_mastery | exam_cram
     notebookConfigJson: text("notebook_config_json"),
     studyPlanJson: text("study_plan_json"),
     knowledgeGraphJson: text("knowledge_graph_json"),

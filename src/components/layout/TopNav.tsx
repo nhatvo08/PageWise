@@ -3,31 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BookMarked,
-  ChevronDown,
-  Languages,
-  Menu,
-  Plus,
-  Search,
-} from "lucide-react";
+import { BookMarked, ChevronDown, Languages, Menu, Plus, Search } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { cn } from "@/lib/utils";
 import {
-  PRIMARY_NAV_ITEMS,
-  MORE_NAV_ITEMS,
-  SETTINGS_NAV_ITEM,
-  QUICK_CREATE_ACTIONS,
-  isNavItemActive,
-  isFullBleedWorkspacePath,
+  STUDY_PRIMARY_NAV_ITEMS, PRIMARY_NAV_ITEMS, MORE_NAV_ITEMS,
+  SETTINGS_NAV_ITEM, QUICK_CREATE_ACTIONS, isNavItemActive, isFullBleedWorkspacePath,
 } from "./nav-config";
 import { ThemeMenu } from "./ThemeMenu";
 import { CommandPalette } from "./CommandPalette";
 import { MobileNavDrawer } from "./MobileNavDrawer";
+import { WorkspaceModeSwitch } from "./WorkspaceModeSwitch";
 
 export function TopNav() {
   const pathname = usePathname() || "/";
-  const { locale, setLocale, t } = useApp();
+  const { locale, setLocale, workspaceMode, t } = useApp();
+  const visiblePrimaryItems =
+    workspaceMode === "study" ? STUDY_PRIMARY_NAV_ITEMS : PRIMARY_NAV_ITEMS;
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -143,7 +135,7 @@ export function TopNav() {
                 borderColor: "var(--border-subtle)",
               }}
             >
-              {PRIMARY_NAV_ITEMS.map((item) => {
+              {visiblePrimaryItems.map((item) => {
                 const active = isNavItemActive(pathname, item);
                 const Icon = item.icon;
                 return (
@@ -279,6 +271,8 @@ export function TopNav() {
 
           {/* Right: Utilities Cluster */}
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <WorkspaceModeSwitch variant="pill" />
+
             {/* Command Palette Trigger */}
             <button
               type="button"

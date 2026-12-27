@@ -231,14 +231,26 @@ export function DailySessionCard({ summary }: { summary: DashboardSummary }) {
                 </span>
               </div>
 
-              <Link
-                href={data.steps[0].href}
-                data-testid="daily-start"
-                className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-foreground hover:bg-accent-hover transition-colors"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>{t("dailyStart")}</span>
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/study"
+                  data-testid="unified-study-launch"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 text-xs font-medium text-text-primary hover:border-accent hover:text-accent transition-colors"
+                >
+                  <Brain className="h-3.5 w-3.5 text-accent" />
+                  <span>
+                    {locale === "vi" ? "Phiên tập trung" : "Focus session"}
+                  </span>
+                </Link>
+                <Link
+                  href={data.steps[0].href}
+                  data-testid="daily-start"
+                  className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-foreground hover:bg-accent-hover transition-colors"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>{t("dailyStart")}</span>
+                </Link>
+              </div>
             </div>
           )}
         </div>

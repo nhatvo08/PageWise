@@ -19,6 +19,8 @@ export const viCoach = {
   coachKpiWeakSpots: "Lỗ hổng ưu tiên",
   coachKpiDueCards: "Thẻ cần ôn",
   coachRetention7d: "Lượt không chọn Quên (7 ngày)",
+  coachDelayedRetention7d: "Tự nhớ trễ ≥6 ngày (không gợi ý)",
+  coachDelayedRetentionNoData: "Chưa đủ mẫu tự nhớ ≥6 ngày",
   coachDocFeynman: "Feynman toàn sách",
   coachPlanTitle: "Lộ trình học thích ứng hôm nay",
   coachPlanBudget: "Mục tiêu",

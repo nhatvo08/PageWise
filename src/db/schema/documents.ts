@@ -21,6 +21,8 @@ export const documents = sqliteTable(
     totalUnits: integer("total_units").default(1).notNull(),
     currentUnit: integer("current_unit").default(1).notNull(),
     readingProgress: real("reading_progress").default(0).notNull(),
+    completedUnitsJson: text("completed_units_json").default("[]").notNull(),
+    learningMode: text("learning_mode"), // deep_mastery | exam_cram | null (inherit)
     tocJson: text("toc_json").default("[]").notNull(),
     mediaMetaJson: text("media_meta_json"),
     renderedJson: text("rendered_json"), // Pre-parsed structured content for md/txt/docx/html/pptx/epub

@@ -8,8 +8,9 @@ import type { WorkspaceUiAction } from "@/features/chat";
 import {
   convertStudioItemToSourceApi, createCourseStudioNoteApi, deleteCourseStudioItemApi,
   exportStudioItemToVaultNotesApi, generateStudioArtifactApi, getCourseDetailApi,
-  listCourseStudioItemsApi, updateCourseStudioItemApi,
+  listCourseStudioItemsApi, updateCourseApi, updateCourseStudioItemApi,
 } from "../api";
+import type { LearningMode } from "@/contracts";
 import type {
   CourseDetail, CourseOverview, CourseStudioItem, CourseWeakSpotItem, CrossDocCitation,
   StudioGeneratableKind,
@@ -87,6 +88,18 @@ export function CourseNotebookWorkspace({
       // keep existing state on transient error
     }
   }, [course.id]);
+  const handleToggleLearningMode = useCallback(
+    async (nextMode: LearningMode) => {
+      setCourse((prev) => ({ ...prev, learningMode: nextMode }));
+      try {
+        const res = await updateCourseApi(course.id, { learningMode: nextMode });
+        if (res.course) setCourse(res.course);
+      } catch {
+        void refreshCourse();
+      }
+    },
+    [course.id, refreshCourse]
+  );
   const stage=useNotebookStage(course,refreshCourse,setSelectedDocIds,setMobilePane,setShowLeft,setShowRight);
   const {open,switchTo}=stage;
   const refreshStudio = useCallback(async () => {
@@ -376,6 +389,7 @@ export function CourseNotebookWorkspace({
       {generate&&<StudioGenerateModal kind={generate} course={course} selected={selectedDocIds} close={()=>configure(null)} run={runStudio}/>}
       <CourseHeader {...{
         course, daysLeft, locale, setShowLeft, showLeft, t, setShowRight:stage.active&&!stage.hidden?()=>switchTo(stage.side==="chat"?"studio":"chat"):setShowRight,showRight:stage.active&&!stage.hidden?stage.side==="studio":showRight,
+        onToggleLearningMode: (m) => void handleToggleLearningMode(m),
       }} />
       {!isDesktop&&<NotebookMobileTabs {...{mobilePane,setMobilePane,count:studioItems.length,sources:course.documents.length,stage:!!stage.active&&!stage.hidden}}/>}
       {/* Main 3-Pane Workspace */}

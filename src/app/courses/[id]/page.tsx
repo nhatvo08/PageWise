@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { useStudyTime } from "@/shared/useStudyTime";
 import {
   CourseNotebookWorkspace,
   getCourseDetailApi,
@@ -17,6 +18,8 @@ export default function CourseDetailPage() {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useStudyTime(course?.documents?.[0]?.id);
 
   useEffect(() => {
     if (!courseId) {

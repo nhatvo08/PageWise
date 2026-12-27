@@ -11,14 +11,26 @@ import {
   BookOpen,
   Languages,
   Settings,
+  CheckCircle2,
+  Circle,
+  Brain,
+  Zap,
 } from "lucide-react";
 import { useApp, type ThemeMode } from "@/components/providers/AppProvider";
 import { useWorkspaceLayout, useWorkspaceReading } from "./workspace-store";
 
 export function WorkspaceHeader() {
-  const { theme, setTheme, locale, setLocale, t } = useApp();
-  const { docTitle, docFileType, totalUnits, currentUnit } =
-    useWorkspaceReading();
+  const { theme, setTheme, locale, setLocale, defaultLearningMode, t } = useApp();
+  const {
+    docTitle,
+    docFileType,
+    totalUnits,
+    currentUnit,
+    completedUnits,
+    documentLearningMode,
+    handleToggleUnitCompleted,
+    handleSetDocumentLearningMode,
+  } = useWorkspaceReading();
   const {
     mobilePane,
     setMobilePane,
@@ -27,9 +39,9 @@ export function WorkspaceHeader() {
     handleToggleStudio,
   } = useWorkspaceLayout();
 
-  const progressPct = Math.round(
-    (currentUnit / Math.max(1, totalUnits)) * 100
-  );
+  const isUnitDone = completedUnits.includes(currentUnit);
+  const effectiveLearningMode = documentLearningMode ?? defaultLearningMode;
+  const completedCount = completedUnits.length;
 
   const cycleTheme = () => {
     const order: ThemeMode[] = ["light", "sepia", "dark"];
@@ -77,9 +89,77 @@ export function WorkspaceHeader() {
         <span
           className="hidden md:inline-block text-[11px] font-mono shrink-0"
           style={{ color: "var(--text-muted)" }}
+          title={`${t("readerPositionLabel")}: ${currentUnit}/${Math.max(1, totalUnits)}`}
         >
-          {progressPct}%
+          {currentUnit}/{Math.max(1, totalUnits)}
+          {completedCount > 0 ? ` · ✓${completedCount}` : ""}
         </span>
+        <button
+          type="button"
+          onClick={() => void handleToggleUnitCompleted(currentUnit)}
+          data-unit-completed={isUnitDone ? "1" : "0"}
+          aria-pressed={isUnitDone}
+          title={isUnitDone ? t("readerUnitDone") : t("readerMarkUnitDone")}
+          className="hidden lg:inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium shrink-0 cursor-pointer transition-colors hover:opacity-90"
+          style={{
+            backgroundColor: isUnitDone
+              ? "var(--success-soft)"
+              : "var(--bg-primary)",
+            borderColor: isUnitDone ? "var(--success)" : "var(--border-subtle)",
+            color: isUnitDone ? "var(--success)" : "var(--text-secondary)",
+          }}
+        >
+          {isUnitDone ? (
+            <CheckCircle2 className="h-3 w-3" />
+          ) : (
+            <Circle className="h-3 w-3" />
+          )}
+          <span>
+            {isUnitDone ? t("readerUnitDone") : t("readerMarkUnitDone")}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void handleSetDocumentLearningMode(
+              effectiveLearningMode === "deep_mastery"
+                ? "exam_cram"
+                : "deep_mastery"
+            )
+          }
+          data-doc-learning-mode={effectiveLearningMode}
+          title={`${t("learnModeLabel")}: ${
+            effectiveLearningMode === "deep_mastery"
+              ? t("learnModeDeep")
+              : t("learnModeCram")
+          }`}
+          className="hidden xl:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium shrink-0 cursor-pointer hover:opacity-90"
+          style={{
+            backgroundColor:
+              effectiveLearningMode === "exam_cram"
+                ? "rgba(217, 119, 6, 0.12)"
+                : "var(--accent-soft)",
+            borderColor:
+              effectiveLearningMode === "exam_cram"
+                ? "rgba(217, 119, 6, 0.35)"
+                : "color-mix(in srgb, var(--accent) 30%, transparent)",
+            color:
+              effectiveLearningMode === "exam_cram"
+                ? "#d97706"
+                : "var(--accent)",
+          }}
+        >
+          {effectiveLearningMode === "exam_cram" ? (
+            <Zap className="h-3 w-3" />
+          ) : (
+            <Brain className="h-3 w-3" />
+          )}
+          <span>
+            {effectiveLearningMode === "exam_cram"
+              ? t("learnModeCram")
+              : t("learnModeDeep")}
+          </span>
+        </button>
       </div>
 
       {/* Workspace Controls */}

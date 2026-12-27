@@ -2,7 +2,10 @@ import {
   getProviderById, normalizeProviderBaseUrl, normalizeProviderOptions,
   sanitizeCustomQueryParams, sanitizeCustomHeaders, type ProviderType,
 } from "@/lib/ai/provider-factory";
-import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
+import {
+  requiresApiKeyReentry,
+  resolveSdkBaseUrl,
+} from "@/lib/ai/provider-endpoint-security";
 import { getCompatUserAgentForProtocol } from "@/lib/ai/provider-request-fetch";
 import { ApiError } from "@/shared/api/route-handler";
 import type { DiscoverModelsInput } from "./schemas";
@@ -124,7 +127,9 @@ export async function discoverProviderModels(
   const timeoutMs = 12_000;
 
   if (providerType === "google") {
-    const root = baseUrl || "https://generativelanguage.googleapis.com/v1beta";
+    const root =
+      resolveSdkBaseUrl("google", baseUrl) ||
+      "https://generativelanguage.googleapis.com/v1beta";
     const headers = buildRequestHeaders(
       customHeaders,
       apiKey ? { "x-goog-api-key": apiKey } : {}
@@ -177,14 +182,39 @@ export async function discoverProviderModels(
       "anthropic-version": "2023-06-01",
       ...(apiKey ? { "x-api-key": apiKey } : {}),
     });
-    const data = (await fetchJsonWithTimeout(
-      endpointUrl,
-      headers,
-      timeoutMs,
-      getCompatUserAgentForProtocol("anthropic")
-    )) as {
-      data?: Array<{ id?: string; display_name?: string }>;
-    };
+    let data: { data?: Array<{ id?: string; display_name?: string }> };
+    try {
+      data = (await fetchJsonWithTimeout(
+        endpointUrl,
+        headers,
+        timeoutMs,
+        getCompatUserAgentForProtocol("anthropic")
+      )) as {
+        data?: Array<{ id?: string; display_name?: string }>;
+      };
+    } catch (err) {
+      if (
+        Boolean(baseUrl) &&
+        Boolean(apiKey) &&
+        err instanceof Error &&
+        err.message.startsWith("HTTP 401")
+      ) {
+        const bearerHeaders = buildRequestHeaders(customHeaders, {
+          "anthropic-version": "2023-06-01",
+          Authorization: `Bearer ${apiKey}`,
+        });
+        data = (await fetchJsonWithTimeout(
+          endpointUrl,
+          bearerHeaders,
+          timeoutMs,
+          getCompatUserAgentForProtocol("anthropic")
+        )) as {
+          data?: Array<{ id?: string; display_name?: string }>;
+        };
+      } else {
+        throw err;
+      }
+    }
     const models = (data.data ?? [])
       .filter((item) => Boolean(item.id))
       .map((item) => ({

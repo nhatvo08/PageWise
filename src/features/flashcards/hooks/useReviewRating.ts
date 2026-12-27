@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { FsrsRatingKey, StoredFlashcardFsrs } from "@/lib/learning/fsrs";
+import type { ConfidenceLevel } from "@/lib/learning/calibration";
 import type { FlashcardItem } from "../types";
 import type { UndoEntry } from "./useFlashcardReview";
 
@@ -17,11 +18,14 @@ interface UseReviewRatingArgs {
   onReload: (() => Promise<void>) | undefined;
   onReviewCompleted: (() => void) | undefined;
   lastUndo: UndoEntry | null;
+  confidenceLevel: ConfidenceLevel | null;
+  cardShownAtRef: React.RefObject<number>;
 }
 
 export function useReviewRating({
   activeCard, submittingRef, setSubmittingRating, onError, aiHint, recallEval, setLastUndo,
   setFlipped, resetReviewAssist, setCards, onReload, onReviewCompleted, lastUndo,
+  confidenceLevel, cardShownAtRef,
 }: UseReviewRatingArgs) {
   const handleRate = useCallback(
     async (rating: FsrsRatingKey) => {
@@ -30,6 +34,7 @@ export function useReviewRating({
       setSubmittingRating(true);
       onError?.(null);
       try {
+        const elapsedMs = Math.max(0, Math.min(3_600_000, Date.now() - (cardShownAtRef.current || Date.now())));
         const res = await fetch(`/api/flashcards/${activeCard.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -37,6 +42,8 @@ export function useReviewRating({
             rating,
             hintUsed: Boolean(aiHint),
             recallScore: recallEval?.score,
+            confidenceLevel: confidenceLevel ?? undefined,
+            responseMs: elapsedMs,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -100,7 +107,7 @@ export function useReviewRating({
       }
     },
     [
-      activeCard, aiHint, onError, onReload, onReviewCompleted, recallEval?.score,
+      activeCard, aiHint, cardShownAtRef, confidenceLevel, onError, onReload, onReviewCompleted, recallEval?.score,
       resetReviewAssist, setCards, setFlipped, setLastUndo, setSubmittingRating, submittingRef,
     ]
   );

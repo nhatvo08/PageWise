@@ -12,6 +12,7 @@
         <span class="badge">PW</span>
         <h1>PageWise Clipper</h1>
       </div>
+      <span id="platformBadge" class="platform-pill hidden">Web</span>
     </header>
     <details>
       <summary>PageWise settings</summary>
@@ -23,10 +24,29 @@
       </label>
       <button type="button" id="saveSettings" class="tab">Save settings</button>
     </details>
-    <p id="sourceHint" hidden></p>
+    <p id="sourceHint" class="source-hint" hidden></p>
     <div class="tabs">
-      <button id="modeArticle" class="tab active" type="button">Clip Article</button>
+      <button id="modeArticle" class="tab active" type="button">Clip Article / Post</button>
       <button id="modeNote" class="tab" type="button">Clip to Vault Note</button>
+    </div>
+
+    <div id="smartControls" class="smart-box">
+      <div class="smart-row">
+        <button id="pickPostBtn" class="secondary-btn" type="button">Pick 1 Post on Page</button>
+        <span id="pickedStatus" class="picked-badge hidden">Post picked ✓</span>
+      </div>
+      <label class="check-row">
+        <input id="expandComments" type="checkbox" />
+        <span>Auto-expand comments (~100 max)</span>
+      </label>
+      <label class="check-row">
+        <input id="archiveImages" type="checkbox" checked />
+        <span>Archive images offline (prevents expired FB links)</span>
+      </label>
+      <label class="check-row">
+        <input id="updateIfExists" type="checkbox" />
+        <span>Update existing document if URL already saved</span>
+      </label>
     </div>
 
     <label class="field">
@@ -47,7 +67,7 @@
 
     <label class="field">
       <span>Selected Text / Excerpt</span>
-      <textarea id="selectionInput" rows="3" placeholder="Optional highlighted excerpt from the page..."></textarea>
+      <textarea id="selectionInput" rows="2" placeholder="Optional highlighted excerpt from the page..."></textarea>
     </label>
 
     <label class="field">

@@ -1,8 +1,10 @@
 import { parseFsrsAdvancedSettings, resolveSetting } from "@/features/settings/server";
+import { recordLearningEvidence, resolveOrSeedUnitConcept } from "@/features/concepts/server";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { previewNextIntervals, scheduleFlashcardReview, type StoredFlashcardFsrs } from "@/lib/learning/fsrs";
+import { ratingToOutcomeScore } from "@/lib/learning/calibration";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
 import { getFsrsPolicyConfig, getLocalDayBounds } from "./fsrs-policy";
 import { ApiError } from "@/shared/api/route-handler";
@@ -267,6 +269,8 @@ export function updateOrReviewFlashcard(
           scheduledDays: nextFsrs.scheduledDays,
           hintUsed: parsed.hintUsed ? 1 : 0,
           recallScore: parsed.recallScore ?? null,
+          confidenceLevel: parsed.confidenceLevel ?? null,
+          responseMs: parsed.responseMs ?? null,
           reviewedAt: now.getTime(),
           previousStateJson: JSON.stringify({
             ...previousState!,
@@ -299,6 +303,30 @@ export function updateOrReviewFlashcard(
       }
     });
     reviewTx();
+
+    try {
+      const targetConceptId =
+        existing.conceptId ??
+        resolveOrSeedUnitConcept(existing.documentId, existing.unitIndex);
+      recordLearningEvidence(
+        {
+          conceptId: targetConceptId,
+          documentId: existing.documentId,
+          eventType: "flashcard_review",
+          assisted: Boolean(parsed.hintUsed),
+          confidenceLevel: parsed.confidenceLevel ?? null,
+          outcomeScore: ratingToOutcomeScore(rating),
+          delayHoursSincePrev: existing.lastReviewAt
+            ? Math.max(0, (now.getTime() - existing.lastReviewAt) / 3_600_000)
+            : null,
+          responseMs: parsed.responseMs ?? null,
+          metadata: { flashcardId: existing.id, reviewId, rating },
+        },
+        now.getTime()
+      );
+    } catch {
+      // Non-fatal: never interrupt flashcard review response
+    }
   } else {
     db.update(schema.flashcards)
       .set(updates)

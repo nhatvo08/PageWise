@@ -6,5 +6,10 @@ export const POST = withApiHandler(async (req: Request) => {
   const input = importUrlSchema.parse(await req.json());
   const locale = /^vi\b/i.test(req.headers.get("accept-language") || "") ? "vi" : "en";
   const result = await importLibraryUrl(input, locale, req.signal);
-  return NextResponse.json(result, { status: 201 });
+  const status = "duplicate" in result && result.duplicate
+    ? 200
+    : "updated" in result && result.updated
+      ? 200
+      : 201;
+  return NextResponse.json(result, { status });
 });

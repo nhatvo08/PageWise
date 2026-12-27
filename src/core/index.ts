@@ -60,6 +60,23 @@ export {
 } from "./documents";
 
 export {
+  webExtractorRegistry,
+  listWebExtractorsSorted,
+  extractWebMeta,
+  toWebDocumentSummary,
+  type WebArchetype,
+  type WebPlatformId,
+  type WebSectionRole,
+  type WebCaptureSource,
+  type WebSectionMeta,
+  type WebDiscussionSummaryMeta,
+  type WebDocumentStats,
+  type WebDocumentMeta,
+  type WebDocumentSummary,
+  type WebExtractorPlugin,
+} from "./web-extractors";
+
+export {
   studioGeneratorRegistry,
   type StudioOutputFormat,
   type StudioGeneratorPlugin,

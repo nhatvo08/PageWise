@@ -30,6 +30,8 @@ export type {
   WorkspaceReadingContextValue,
 };
 
+const EMPTY_COMPLETED_UNITS: number[] = [];
+
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 const WorkspaceReadingContext =
   createContext<WorkspaceReadingContextValue | null>(null);
@@ -237,7 +239,11 @@ export function WorkspaceProvider({
 
   useStudyTime(doc.id);
 
-  const { handleUnitChange } = useStudyProgress({ doc, setCurrentUnit });
+  const {
+    handleUnitChange,
+    handleToggleUnitCompleted,
+    handleSetDocumentLearningMode,
+  } = useStudyProgress({ doc, setDoc, setCurrentUnit, currentUnitRef });
   const handleTocChange = useCallback((nextToc: TocItem[]) => {
     setDoc((prev) => ({ ...prev, toc: nextToc }));
   }, []);
@@ -378,6 +384,8 @@ export function WorkspaceProvider({
   );
 
   const displayType = studyVideoId(doc) ? "YouTube" : doc.fileType;
+  const completedUnits = doc.completedUnits ?? EMPTY_COMPLETED_UNITS;
+  const documentLearningMode = doc.learningMode ?? null;
   const readingValue = useMemo<WorkspaceReadingContextValue>(
     () => ({
       docTitle: doc.title,
@@ -385,6 +393,8 @@ export function WorkspaceProvider({
       totalUnits: doc.totalUnits,
       currentUnit,
       currentUnitLabel,
+      completedUnits,
+      documentLearningMode,
       navigationRequest,
       canGoBack,
       canGoForward,
@@ -393,14 +403,18 @@ export function WorkspaceProvider({
       handleGoBack,
       handleGoForward,
       handleUnitChange,
+      handleToggleUnitCompleted,
+      handleSetDocumentLearningMode,
       handleNavigate,
     }),
     [
       doc.title,
-        displayType,
+      displayType,
       doc.totalUnits,
       currentUnit,
       currentUnitLabel,
+      completedUnits,
+      documentLearningMode,
       navigationRequest,
       canGoBack,
       canGoForward,
@@ -409,32 +423,18 @@ export function WorkspaceProvider({
       handleGoBack,
       handleGoForward,
       handleUnitChange,
+      handleToggleUnitCompleted,
+      handleSetDocumentLearningMode,
       handleNavigate,
     ]
   );
 
   const layoutValue = useMemo<WorkspaceLayoutContextValue>(
     () => ({
-      activeTab,
-      setActiveTab,
-      swapped,
-      toggleSwapped,
-      studioCollapsed,
-      setStudioCollapsed,
-      studioPanelRef,
-      mobilePane,
-      setMobilePane,
-      handleToggleStudio,
+      activeTab, setActiveTab, swapped, toggleSwapped, studioCollapsed,
+      setStudioCollapsed, studioPanelRef, mobilePane, setMobilePane, handleToggleStudio,
     }),
-    [
-      activeTab,
-      swapped,
-      toggleSwapped,
-      studioCollapsed,
-      setStudioCollapsed,
-      mobilePane,
-      handleToggleStudio,
-    ]
+    [activeTab, swapped, toggleSwapped, studioCollapsed, setStudioCollapsed, mobilePane, handleToggleStudio]
   );
 
   return (

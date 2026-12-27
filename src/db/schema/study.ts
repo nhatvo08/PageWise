@@ -36,6 +36,8 @@ export const flashcards = sqliteTable(
     isSuspended: integer("is_suspended").default(0).notNull(),
     isLeech: integer("is_leech").default(0).notNull(),
     sourceQuizAttemptId: text("source_quiz_attempt_id"),
+    conceptId: text("concept_id"),
+    isTransferVariant: integer("is_transfer_variant").default(0).notNull(),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [
@@ -64,6 +66,8 @@ export const flashcardReviews = sqliteTable(
     scheduledDays: integer("scheduled_days").notNull(),
     hintUsed: integer("hint_used").default(0).notNull(),
     recallScore: real("recall_score"),
+    confidenceLevel: integer("confidence_level"),
+    responseMs: integer("response_ms"),
     reviewedAt: integer("reviewed_at").notNull(),
     previousStateJson: text("previous_state_json"),
   },
