@@ -212,13 +212,3 @@ export function repairCrossDocCitationIndex(
 ): number {
   return registry.repairIndex(rawIndex, claimText) ?? 1;
 }
-
-export function compactCitationsForContext(
-  citations: CrossDocCitation[],
-  numberedContext: string
-): CrossDocCitation[] {
-  const used = citations.filter((c) =>
-    numberedContext.includes(`--- [${c.index}] Doc:`)
-  );
-  return used.length > 0 ? used : citations;
-}

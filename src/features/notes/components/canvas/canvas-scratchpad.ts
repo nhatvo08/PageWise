@@ -55,7 +55,7 @@ export function saveScratchpadItems(items: ScratchpadItem[]): void {
   }
 }
 
-export function createScratchpadFromNode(
+function createScratchpadFromNode(
   node: JsonCanvasNode,
   id: string
 ): ScratchpadItem {

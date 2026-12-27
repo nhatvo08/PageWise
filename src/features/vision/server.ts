@@ -1,7 +1,5 @@
 export {
-  visionActionSchema,
   visionRequestSchema,
-  visionFlashcardSchema,
   pdfPageOcrRequestSchema,
   type VisionAction,
   type VisionRequestInput,

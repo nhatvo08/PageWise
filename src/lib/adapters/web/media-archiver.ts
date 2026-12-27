@@ -2,7 +2,7 @@ import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
 import type { ExtractedMediaAsset } from "../types";
 import type { ClientAssetInput } from "./types";
 
-export const PW_MEDIA_PREFIX = "__PW_MEDIA__/";
+const PW_MEDIA_PREFIX = "__PW_MEDIA__/";
 const MAX_IMAGES = 30;
 const MAX_SINGLE_BYTES = 3 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
@@ -56,33 +56,53 @@ export interface MediaArchiveResult {
   urlMap: Map<string, string>;
 }
 
-export async function archiveWebImages(params: {
-  urls: string[];
-  clientAssets?: ClientAssetInput[];
-  enabled: boolean;
-  refererUrl?: string;
-  signal?: AbortSignal;
-}): Promise<MediaArchiveResult> {
-  const urlMap = new Map<string, string>();
-  const assets: ExtractedMediaAsset[] = [];
-  let totalBytes = 0;
-  let counter = 0;
+interface ArchiveAccumulator {
+  urlMap: Map<string, string>;
+  assets: ExtractedMediaAsset[];
+  totalBytes: number;
+  counter: number;
+}
 
-  const commit = (key: string, buf: Buffer, ext: string, extraKeys: string[] = []): string | null => {
-    if (assets.length >= MAX_IMAGES) return null;
-    if (!buf.length || buf.length > MAX_SINGLE_BYTES) return null;
-    if (totalBytes + buf.length > MAX_TOTAL_BYTES) return null;
-    const relativePath = `web_${String(++counter).padStart(2, "0")}.${ext}`;
-    const placeholder = `${PW_MEDIA_PREFIX}${relativePath}`;
-    assets.push({ relativePath, buffer: buf });
-    totalBytes += buf.length;
-    urlMap.set(key, placeholder);
-    for (const k of extraKeys) {
-      if (k) urlMap.set(k, placeholder);
-    }
-    return placeholder;
-  };
+function commitImageAsset(
+  state: ArchiveAccumulator,
+  key: string,
+  buf: Buffer,
+  ext: string,
+  extraKeys: string[] = []
+): string | null {
+  if (state.assets.length >= MAX_IMAGES) return null;
+  if (!buf.length || buf.length > MAX_SINGLE_BYTES) return null;
+  if (state.totalBytes + buf.length > MAX_TOTAL_BYTES) return null;
+  const relativePath = `web_${String(++state.counter).padStart(2, "0")}.${ext}`;
+  const placeholder = `${PW_MEDIA_PREFIX}${relativePath}`;
+  state.assets.push({ relativePath, buffer: buf });
+  state.totalBytes += buf.length;
+  state.urlMap.set(key, placeholder);
+  for (const k of extraKeys) {
+    if (k) state.urlMap.set(k, placeholder);
+  }
+  return placeholder;
+}
 
+function extractClientAssetPayload(
+  item: ClientAssetInput
+): { buffer: Buffer; ext: string } | null {
+  if (item.buffer) {
+    const ext =
+      detectImageExtFromMagic(item.buffer) ||
+      EXT_BY_MIME[(item.mimeType || "").toLowerCase()];
+    return ext ? { buffer: item.buffer, ext } : null;
+  }
+  if (item.dataUrl) {
+    return decodeDataUrlImage(item.dataUrl);
+  }
+  return null;
+}
+
+function collectLocalAssetsAndRemoteQueue(
+  params: { urls: string[]; clientAssets?: ClientAssetInput[]; enabled: boolean },
+  state: ArchiveAccumulator
+): string[] {
   // 1. Index client-supplied assets (Clipper v2 authenticated images & MHTML parts)
   // Always persist these even when remote archiving is off, because cid:/fbcdn tokens expire.
   const clientByUrl = new Map<string, ClientAssetInput>();
@@ -95,31 +115,25 @@ export async function archiveWebImages(params: {
   const remoteQueue: string[] = [];
 
   for (const raw of uniqueUrls) {
-    if (assets.length >= MAX_IMAGES) break;
+    if (state.assets.length >= MAX_IMAGES) break;
     if (raw.startsWith(PW_MEDIA_PREFIX)) continue;
 
     const client = clientByUrl.get(raw);
-    if (client) {
-      if (client.buffer) {
-        const ext = detectImageExtFromMagic(client.buffer) || EXT_BY_MIME[(client.mimeType || "").toLowerCase()];
-        if (ext) {
-          commit(raw, client.buffer, ext, client.cid ? [`cid:${client.cid}`] : []);
-          continue;
-        }
-      } else if (client.dataUrl) {
-        const decoded = decodeDataUrlImage(client.dataUrl);
-        if (decoded) {
-          commit(raw, decoded.buffer, decoded.ext, client.cid ? [`cid:${client.cid}`] : []);
-          continue;
-        }
-      }
+    const clientPayload = client ? extractClientAssetPayload(client) : null;
+    if (client && clientPayload) {
+      commitImageAsset(
+        state,
+        raw,
+        clientPayload.buffer,
+        clientPayload.ext,
+        client.cid ? [`cid:${client.cid}`] : []
+      );
+      continue;
     }
 
     if (raw.startsWith("data:image/")) {
       const decoded = decodeDataUrlImage(raw);
-      if (decoded) {
-        commit(raw, decoded.buffer, decoded.ext);
-      }
+      if (decoded) commitImageAsset(state, raw, decoded.buffer, decoded.ext);
       continue;
     }
 
@@ -130,66 +144,101 @@ export async function archiveWebImages(params: {
 
   // Also commit any client assets not explicitly referenced by URL string (e.g. gallery extras)
   for (const item of params.clientAssets || []) {
-    if (assets.length >= MAX_IMAGES) break;
+    if (state.assets.length >= MAX_IMAGES) break;
     const key = item.originalUrl || (item.cid ? `cid:${item.cid}` : "");
-    if (!key || urlMap.has(key)) continue;
-    if (item.buffer) {
-      const ext = detectImageExtFromMagic(item.buffer) || EXT_BY_MIME[(item.mimeType || "").toLowerCase()];
-      if (ext) commit(key, item.buffer, ext);
-    } else if (item.dataUrl) {
-      const decoded = decodeDataUrlImage(item.dataUrl);
-      if (decoded) commit(key, decoded.buffer, decoded.ext);
+    if (!key || state.urlMap.has(key)) continue;
+    const payload = extractClientAssetPayload(item);
+    if (payload) commitImageAsset(state, key, payload.buffer, payload.ext);
+  }
+
+  return remoteQueue;
+}
+
+async function fetchRemoteImageAsset(
+  target: string,
+  refererUrl?: string,
+  parentSignal?: AbortSignal
+): Promise<{ buffer: Buffer; ext: string } | null> {
+  const timeout = AbortSignal.timeout(8_000);
+  const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout;
+  const headers: Record<string, string> = {
+    "User-Agent": "Mozilla/5.0 (compatible; PageWise/1.0)",
+    Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5",
+  };
+  if (refererUrl) {
+    try {
+      headers.Referer = new URL(refererUrl).origin + "/";
+    } catch {
+      // ignore invalid referer
     }
   }
+  const { response } = await fetchExternalFollowingSafeRedirects(
+    target,
+    { headers, signal, maxResponseBytes: MAX_SINGLE_BYTES },
+    4
+  );
+  if (!response.ok) return null;
+  const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (mime.includes("svg") || mime.startsWith("text/")) return null;
+  const buffer = Buffer.from(await response.arrayBuffer());
+  const ext = detectImageExtFromMagic(buffer) || EXT_BY_MIME[mime];
+  return ext ? { buffer, ext } : null;
+}
+
+async function fetchRemoteImagesInPool(
+  remoteQueue: string[],
+  state: ArchiveAccumulator,
+  refererUrl?: string,
+  signal?: AbortSignal
+): Promise<void> {
+  let idx = 0;
+  const worker = async () => {
+    while (
+      idx < remoteQueue.length &&
+      state.assets.length < MAX_IMAGES &&
+      state.totalBytes < MAX_TOTAL_BYTES
+    ) {
+      if (signal?.aborted) return;
+      const target = remoteQueue[idx++];
+      if (!target || state.urlMap.has(target)) continue;
+      try {
+        const fetched = await fetchRemoteImageAsset(target, refererUrl, signal);
+        if (fetched) commitImageAsset(state, target, fetched.buffer, fetched.ext);
+      } catch {
+        // Silently fall back to original URL on failure
+      }
+    }
+  };
+
+  const workers = Array.from(
+    { length: Math.min(FETCH_CONCURRENCY, remoteQueue.length) },
+    () => worker()
+  );
+  await Promise.all(workers);
+}
+
+export async function archiveWebImages(params: {
+  urls: string[];
+  clientAssets?: ClientAssetInput[];
+  enabled: boolean;
+  refererUrl?: string;
+  signal?: AbortSignal;
+}): Promise<MediaArchiveResult> {
+  const state: ArchiveAccumulator = {
+    urlMap: new Map<string, string>(),
+    assets: [],
+    totalBytes: 0,
+    counter: 0,
+  };
+
+  const remoteQueue = collectLocalAssetsAndRemoteQueue(params, state);
 
   // 2. Fetch remote HTTP(S) images safely with bounded concurrency
-  if (params.enabled && remoteQueue.length > 0 && assets.length < MAX_IMAGES) {
-    let idx = 0;
-    const worker = async () => {
-      while (idx < remoteQueue.length && assets.length < MAX_IMAGES && totalBytes < MAX_TOTAL_BYTES) {
-        if (params.signal?.aborted) return;
-        const target = remoteQueue[idx++];
-        if (!target || urlMap.has(target)) continue;
-        try {
-          const timeout = AbortSignal.timeout(8_000);
-          const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout;
-          const headers: Record<string, string> = {
-            "User-Agent": "Mozilla/5.0 (compatible; PageWise/1.0)",
-            Accept: "image/avif,image/webp,image/png,image/jpeg,image/gif,*/*;q=0.5",
-          };
-          if (params.refererUrl) {
-            try {
-              headers.Referer = new URL(params.refererUrl).origin + "/";
-            } catch {
-              // ignore invalid referer
-            }
-          }
-          const { response } = await fetchExternalFollowingSafeRedirects(
-            target,
-            { headers, signal, maxResponseBytes: MAX_SINGLE_BYTES },
-            4
-          );
-          if (!response.ok) continue;
-          const mime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-          if (mime.includes("svg") || mime.startsWith("text/")) continue;
-          const buf = Buffer.from(await response.arrayBuffer());
-          const ext = detectImageExtFromMagic(buf) || EXT_BY_MIME[mime];
-          if (!ext) continue;
-          commit(target, buf, ext);
-        } catch {
-          // Silently fall back to original URL on failure
-        }
-      }
-    };
-
-    const workers = Array.from(
-      { length: Math.min(FETCH_CONCURRENCY, remoteQueue.length) },
-      () => worker()
-    );
-    await Promise.all(workers);
+  if (params.enabled && remoteQueue.length > 0 && state.assets.length < MAX_IMAGES) {
+    await fetchRemoteImagesInPool(remoteQueue, state, params.refererUrl, params.signal);
   }
 
-  return { assets, urlMap };
+  return { assets: state.assets, urlMap: state.urlMap };
 }
 
 export function rewriteHtmlMediaUrls(html: string, urlMap: Map<string, string>): string {

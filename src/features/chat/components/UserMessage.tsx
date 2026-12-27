@@ -33,7 +33,6 @@ export function UserMessage({
       >
         {msg.imageDataUrl && (
           <div className="mb-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={msg.imageDataUrl}
               alt="Attached"
@@ -68,7 +67,6 @@ export function UserMessage({
                       : att.name
                   }
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={att.url}
                     alt={att.name}

@@ -66,6 +66,7 @@ try {
       '</style><div style="height:100dvh" id="root"></div><script src="/app.js"></script>'});
   });
   const click=title=>page.getByTitle(title,{exact:true}).first().click();
+  const ribbon=name=>page.getByRole("tab",{name,exact:true}).click();
   const open=kind=>page.goto("http://studio.test/"+kind);
   const snap=kind=>page.screenshot({path:path.join(dir,kind+".png")});
   const code=()=>page.evaluate(()=>window.sampleCode);
@@ -131,13 +132,15 @@ try {
   await click("Bold");
   await word.locator("strong").waitFor();
   await word.press("End");
+  await ribbon("Insert");
   await click("Table");
+  await page.getByRole("button",{name:"Table 3 × 3"}).click();
   await word.locator("table").waitFor();
   assert.match(await code(),/<article>.*PageWise.*<table/s);
   await word.locator("td").first().click();
   await click("Header row");
   await word.press("Control+End");
-  await click("Page setup");
+  await ribbon("Layout");
   await page.getByLabel("Orientation").selectOption("1");
   await page.getByLabel("Header",{exact:true}).fill("Annual review");
   await page.getByLabel("Page numbers").check();
@@ -148,7 +151,7 @@ try {
   await word.locator("[data-page-break]").waitFor();
   await page.locator('[data-page-sheet="2"]').waitFor();
   assert.equal(await page.locator("[data-page-sheet]").count(),2);
-  assert.equal(await page.locator('[data-page-sheet="2"] footer span').last().textContent(),"2");
+  assert.equal(await page.getByTitle("Double-click to edit footer").nth(1).locator("span").last().textContent(),"2");
   assert.match(decodeURIComponent(await code()),/Annual review/);
   assert.match(await code(),/line-height: 2/);
   assert.match(await code(),/margin-left: 18pt/);
@@ -165,7 +168,9 @@ try {
   await page.locator('[data-cell="B2"]').fill("=$A$1+A2");
   await page.locator('[data-address="B4"]').click({modifiers:["Shift"]});
   await click("Bold");
-  await click("Freeze top row");
+  await ribbon("View");
+  await click("Freeze Top Row");
+  await ribbon("Home");
   await click("Fill down");
   const sheet=(await data()).sheets[0];
   assert.equal(sheet.rows[3][1],"=$A$1+A4");
@@ -174,7 +179,8 @@ try {
   await page.locator('[data-cell="C2"]').fill('=IF(2>1,20,1/0)');
   await page.locator('[data-address="D2"]').click({modifiers:["Shift"]});
   await click("Fill right");
-  await click("Cell borders");
+  await page.getByLabel("Cell borders").selectOption("all");
+  assert.equal((await data()).sheets[0].styles.D2.borderStyle,"all");
   await click("Conditional formatting");
   await page.getByLabel("Threshold").fill("10");
   await click("Apply");
@@ -184,9 +190,11 @@ try {
   assert.equal(await value.textContent(),"20");
   assert.equal(await value.evaluate(el=>el.style.backgroundColor),"rgb(187, 247, 208)");
   await page.locator('[data-address="C2"]').click();
-  await page.getByLabel("Rows and columns").selectOption("col");
+  await ribbon("Insert");
+  await click("Insert column left");
   assert.equal((await data()).sheets[0].styles.E2.rule.threshold,10);
-  await page.getByLabel("Rows and columns").selectOption("remove");
+  await ribbon("Data");
+  await click("Delete column");
   assert.equal((await data()).sheets[0].styles.D2.rule.threshold,10);
   await snap("sheet");
   console.log("XLSX selection, formatting and fill passed");
@@ -212,8 +220,10 @@ try {
   const items=(await data()).slides[1].scene.layers;
   assert(items.every(item=>item.x===items[0].x));
   await click("Copy objects");
-  await page.getByLabel("Transition",{exact:true}).selectOption("fade");
+  await ribbon("Transitions");
+  await click("fade");
   await click("Apply to all slides");
+  await ribbon("Home");
   await click("Hide slide");
   await page.locator("button[aria-current]").last().click();
   await click("Paste objects");
@@ -225,6 +235,7 @@ try {
   assert.equal(await page.locator("dialog span.font-mono").textContent(),"3 / 3");
   await page.keyboard.press("Escape");
   await page.locator("dialog[open]").waitFor({state:"hidden"});
+  await ribbon("Slide Show");
   await click("Present");
   await page.locator("dialog[open]").waitFor();
   await page.keyboard.press("Escape");
@@ -239,10 +250,12 @@ try {
       await page.locator('[data-address="B4"]').click({modifiers:["Shift"]});
       await page.getByLabel("Decimal places").selectOption("3");
       await page.getByLabel("Vertical alignment").selectOption("top");
+      assert.equal((await data()).sheets[0].styles.B4.vertical,"top");
     } else if (kind==="docx") {
       await word.click();
       await word.press("Control+End");
     }
+    if (kind !== "pptx") await ribbon("Insert");
     await click("Insert chart");
     const panel=page.locator("dialog[open]");
     await panel.getByLabel("Chart type").selectOption("line");
@@ -271,7 +284,7 @@ try {
       assert.equal((await data()).sheets[0].graphics[0].graphic.range,"A1:B3");
       await page.locator('[data-address="F1"]').click();
     }
-    await page.locator('input[type="file"][accept*="image/png"]').first().setInputFiles({name:"Sample.png",mimeType:"image/png",buffer:picture});
+    await page.locator('input[type="file"][aria-label="Insert picture"]').first().setInputFiles({name:"Sample.png",mimeType:"image/png",buffer:picture});
     await panel.getByLabel("Alt text").fill("Logo 2026");
     await panel.locator('input[type="file"]').setInputFiles({name:"Larger.png",mimeType:"image/png",buffer:testImage});
     await panel.getByText("Apply",{exact:true}).waitFor();
@@ -341,7 +354,7 @@ try {
     await open(kind);
     const selector=kind==="docx" ? ".tiptap" : kind==="pptx" ? "[data-scene]" : "[data-address]";
     await page.locator(selector).first().waitFor();
-    if(kind==="docx") await click("Page setup");
+    if(kind==="docx") await ribbon("Layout");
     if(kind==="xlsx") await click("Conditional formatting");
     if(kind==="pptx") await click("Select all objects");
     const box=await page.locator(selector).first().boundingBox();

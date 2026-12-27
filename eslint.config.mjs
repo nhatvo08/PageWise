@@ -51,6 +51,7 @@ const eslintConfig = [
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
+      "@next/next/no-img-element": "off",
       "max-lines": [
         "warn",
         {

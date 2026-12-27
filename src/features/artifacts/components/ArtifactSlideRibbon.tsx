@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   ArrowLeft, ArrowRight, Copy, Download, EyeOff, FilePlus2, Grid, LayoutPanelLeft,
-  MonitorPlay, NotebookPen, Play, Plus, Redo2, Sparkles, Trash2, Undo2,
+  MonitorPlay, NotebookPen, Play, Plus, Sparkles, Trash2,
 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { SLIDE_THEMES } from "../slide-scene";
@@ -14,7 +14,7 @@ import type {
   SlideThemeId,
   Transition,
 } from "../structured-types";
-import { Tool, fieldStyle } from "./ArtifactControls";
+import { Tool, UndoRedoQuickTools, fieldStyle } from "./ArtifactControls";
 import { OfficeRibbon, OfficeRibbonGroup } from "./office-ui/OfficeShell";
 
 export type SlideViewMode = "normal" | "sorter";
@@ -103,8 +103,7 @@ export function ArtifactSlideRibbon({
       onToggleCollapse={() => setCollapsed(c => !c)}
       quickAccess={
         <>
-          <Tool title={vi ? "Hoàn tác (Ctrl+Z)" : "Undo (Ctrl+Z)"} disabled={!canUndo} onClick={onUndo}><Undo2 /></Tool>
-          <Tool title={vi ? "Làm lại (Ctrl+Y)" : "Redo (Ctrl+Y)"} disabled={!canRedo} onClick={onRedo}><Redo2 /></Tool>
+          <UndoRedoQuickTools vi={vi} canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} />
           <Tool title={t.officeFromStart} disabled={!hasVisibleSlides} onClick={() => onPresent(true, false)}><Play /></Tool>
         </>
       }

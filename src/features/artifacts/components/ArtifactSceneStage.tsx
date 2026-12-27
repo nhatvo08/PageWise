@@ -5,7 +5,7 @@ import { moveLayers } from "../layer-arrange";
 import { useRef, useState } from "react";
 import { clamp, inkLayer, layerPath, wrapLayerText, type Layer, type Scene } from "../scene";
 
-export function LayerGraphic({ item }: { item: Layer }) {
+function LayerGraphic({ item }: { item: Layer }) {
   const l = item;
   if (l.graphic) return <image aria-label={l.graphic.kind==="image"?l.graphic.alt:l.graphic.title} href={previewUrl(l.graphic)}
     opacity={l.opacity} width={l.w} height={l.h} preserveAspectRatio="none"/>;
@@ -22,7 +22,7 @@ export function LayerGraphic({ item }: { item: Layer }) {
   </g>;
 }
 
-export const transformLayer = (l: Layer) =>
+const transformLayer = (l: Layer) =>
   "translate("+l.x+" "+l.y+") rotate("+l.rotation+" "+l.w/2+" "+l.h/2+")";
 
 export function SceneThumbnail({ scene }: { scene: Scene }) {

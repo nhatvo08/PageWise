@@ -240,7 +240,6 @@ function MarkdownImage({
   return (
     <>
       <figure data-pw-no-decorate="true" className="my-5 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
           alt={alt || ""}
@@ -264,7 +263,6 @@ function MarkdownImage({
           style={{ backgroundColor: "rgba(0,0,0,0.8)" }}
           onClick={() => setZoomed(false)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
             alt={alt || ""}

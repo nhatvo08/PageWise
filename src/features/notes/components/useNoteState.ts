@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import type { UnitOption } from "@/lib/learning/units";
 import type { BacklinkMention, NoteCategory, NoteFolderItem, NoteItem } from "@/contracts";
 import { fetchNoteBacklinksApi, fetchNotesApi } from "../api";
-import { normalizeNoteKey } from "../wikilink-parser";
+import { normalizeNoteKey } from "@/lib/notes/wikilink-parser";
 import { type ObsidianEditorHandle } from "./editor/LazyObsidianEditor";
 import type { ObsidianAutocompleteSources } from "./editor/cm-autocomplete";
 

@@ -22,7 +22,7 @@ const videoOptions = {
   videoMode: z.enum(["auto", "free", "speech", "captions", "gemini"]).optional(),
 };
 
-export const webUrlSchema = z
+const webUrlSchema = z
   .string()
   .max(8192)
   .transform(normalizeWebUrl)

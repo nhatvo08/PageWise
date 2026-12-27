@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { JsonCanvasEdge, JsonCanvasNode } from "@/contracts";
+import type { TranslationKey } from "@/lib/i18n/translations";
 import { NodeMenu } from "./NodeMenu";
 
 export interface CanvasContextMenuState {
@@ -54,6 +55,174 @@ interface CanvasContextMenuProps {
   onReverseEdge: (edge: JsonCanvasEdge) => void;
   onUpdateEdge?: (edgeId: string, patch: Partial<JsonCanvasEdge>) => void;
   onDelete: () => void;
+}
+
+const MENU_BTN =
+  "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer";
+
+function BoardContextMenuSection({
+  worldX,
+  worldY,
+  locale,
+  t,
+  run,
+  onAddTextAt,
+  onAddGroupAt,
+  onAddTableAt,
+  onPaste,
+  onSelectAll,
+  onAutoLayoutGrid,
+  onFitView,
+  onResetZoom,
+}: {
+  worldX: number;
+  worldY: number;
+  locale: string;
+  t: (key: TranslationKey) => string;
+  run: (fn: () => void) => void;
+  onAddTextAt: (pos: { x: number; y: number }) => void;
+  onAddGroupAt: (pos: { x: number; y: number }) => void;
+  onAddTableAt?: (pos: { x: number; y: number }) => void;
+  onPaste: () => void;
+  onSelectAll: () => void;
+  onAutoLayoutGrid: () => void;
+  onFitView: () => void;
+  onResetZoom?: () => void;
+}) {
+  return (
+    <>
+      <button type="button" onClick={() => run(() => onAddTextAt({ x: worldX, y: worldY }))} className={MENU_BTN}>
+        <Type className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasAddText")}</span>
+      </button>
+      <button type="button" onClick={() => run(() => onAddGroupAt({ x: worldX, y: worldY }))} className={MENU_BTN}>
+        <SquareDashed className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasAddGroup")}</span>
+      </button>
+      {onAddTableAt && (
+        <button type="button" onClick={() => run(() => onAddTableAt({ x: worldX, y: worldY }))} className={MENU_BTN}>
+          <Table2 className="h-3.5 w-3.5 opacity-75" />
+          <span>{locale === "vi" ? "Chèn bảng" : "Insert Table"}</span>
+        </button>
+      )}
+      <button type="button" onClick={() => run(onPaste)} className={MENU_BTN}>
+        <ClipboardPaste className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasPaste")}</span>
+      </button>
+      <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
+      <button type="button" onClick={() => run(onSelectAll)} className={MENU_BTN}>
+        <CheckSquare className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasSelectAll")}</span>
+      </button>
+      <button type="button" onClick={() => run(onAutoLayoutGrid)} className={MENU_BTN}>
+        <LayoutGrid className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasLayoutGrid")}</span>
+      </button>
+      <button type="button" onClick={() => run(onFitView)} className={MENU_BTN}>
+        <Maximize2 className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasFitView")}</span>
+      </button>
+      {onResetZoom && (
+        <button type="button" onClick={() => run(onResetZoom)} className={MENU_BTN}>
+          <RotateCcw className="h-3.5 w-3.5 opacity-75" />
+          <span>{locale === "vi" ? "Zoom 100%" : "Reset Zoom 100%"}</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+function EdgeContextMenuSection({
+  edge,
+  locale,
+  t,
+  run,
+  onEditEdgeLabel,
+  onReverseEdge,
+  onUpdateEdge,
+  onDelete,
+}: {
+  edge: JsonCanvasEdge;
+  locale: string;
+  t: (key: TranslationKey) => string;
+  run: (fn: () => void) => void;
+  onEditEdgeLabel: (edgeId: string) => void;
+  onReverseEdge: (edge: JsonCanvasEdge) => void;
+  onUpdateEdge?: (edgeId: string, patch: Partial<JsonCanvasEdge>) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <button type="button" onClick={() => run(() => onEditEdgeLabel(edge.id))} className={MENU_BTN}>
+        <Tag className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasEdgeLabelPlaceholder")}</span>
+      </button>
+      <button type="button" onClick={() => run(() => onReverseEdge(edge))} className={MENU_BTN}>
+        <ArrowLeftRight className="h-3.5 w-3.5 opacity-75" />
+        <span>{t("canvasEdgeReverse")}</span>
+      </button>
+      {onUpdateEdge && (
+        <>
+          <div className="flex gap-1 px-1 py-1">
+            {(["orthogonal", "bezier", "straight"] as const).map((ps) => {
+              const active = (edge.pwPathStyle || "bezier") === ps;
+              return (
+                <button
+                  key={ps}
+                  type="button"
+                  onClick={() => run(() => onUpdateEdge(edge.id, { pwPathStyle: ps }))}
+                  className="flex-1 rounded border py-0.5 text-[10px] capitalize cursor-pointer"
+                  style={{
+                    borderColor: active ? "var(--accent)" : "var(--border-subtle)",
+                    backgroundColor: active ? "var(--accent-soft)" : "transparent",
+                    color: active ? "var(--accent)" : undefined,
+                  }}
+                >
+                  {ps === "orthogonal" ? "Ortho" : ps}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              run(() =>
+                onUpdateEdge(edge.id, {
+                  pwLineStyle: edge.pwLineStyle === "dashed" ? "solid" : "dashed",
+                })
+              )
+            }
+            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
+            <span>{locale === "vi" ? "Nét đứt (Dashed)" : "Toggle Dashed"}</span>
+            <span className="text-[10px] opacity-60">
+              {edge.pwLineStyle === "dashed" ? "ON" : "OFF"}
+            </span>
+          </button>
+          {(edge.pwWaypoints?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => run(() => onUpdateEdge(edge.id, { pwWaypoints: [] }))}
+              className={MENU_BTN}
+            >
+              <RotateCcw className="h-3.5 w-3.5 opacity-75" />
+              <span>{t("canvasStyleWaypointsClear")}</span>
+            </button>
+          )}
+        </>
+      )}
+      <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
+      <button
+        type="button"
+        onClick={() => run(onDelete)}
+        className={MENU_BTN}
+        style={{ color: "var(--danger)" }}
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+        <span>{t("delete")}</span>
+      </button>
+    </>
+  );
 }
 
 export function CanvasContextMenu({
@@ -119,202 +288,63 @@ export function CanvasContextMenu({
       className="absolute z-50 rounded-xl border p-1.5 shadow-2xl text-xs space-y-0.5"
     >
       {menu.target.kind === "board" && (
-        <>
-          <button
-            type="button"
-            onClick={() =>
-              run(() => onAddTextAt({ x: menu.worldX, y: menu.worldY }))
-            }
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <Type className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasAddText")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              run(() => onAddGroupAt({ x: menu.worldX, y: menu.worldY }))
-            }
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <SquareDashed className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasAddGroup")}</span>
-          </button>
-          {onAddTableAt && (
-            <button
-              type="button"
-              onClick={() =>
-                run(() => onAddTableAt({ x: menu.worldX, y: menu.worldY }))
-              }
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <Table2 className="h-3.5 w-3.5 opacity-75" />
-              <span>{locale === "vi" ? "Chèn bảng" : "Insert Table"}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => run(onPaste)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <ClipboardPaste className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasPaste")}</span>
-          </button>
-          <div
-            className="my-1 border-t"
-            style={{ borderColor: "var(--border-subtle)" }}
-          />
-          <button
-            type="button"
-            onClick={() => run(onSelectAll)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <CheckSquare className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasSelectAll")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => run(onAutoLayoutGrid)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <LayoutGrid className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasLayoutGrid")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => run(onFitView)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <Maximize2 className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasFitView")}</span>
-          </button>
-          {onResetZoom && (
-            <button
-              type="button"
-              onClick={() => run(onResetZoom)}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5 opacity-75" />
-              <span>{locale === "vi" ? "Zoom 100%" : "Reset Zoom 100%"}</span>
-            </button>
-          )}
-        </>
+        <BoardContextMenuSection
+          worldX={menu.worldX}
+          worldY={menu.worldY}
+          locale={locale}
+          t={t}
+          run={run}
+          onAddTextAt={onAddTextAt}
+          onAddGroupAt={onAddGroupAt}
+          onAddTableAt={onAddTableAt}
+          onPaste={onPaste}
+          onSelectAll={onSelectAll}
+          onAutoLayoutGrid={onAutoLayoutGrid}
+          onFitView={onFitView}
+          onResetZoom={onResetZoom}
+        />
       )}
 
-      <NodeMenu {...{
-        menu, selectedCount, run, onEditNode, t, onAutosizeNode, onConvertTextToNote,
-        onEditTable, locale, onEditMetadata, onCopy, onCut, onDuplicate, onCopyStyle,
-        hasCopiedStyle, onPasteStyle, onGroupSelection, onGroupLogical, hasLogicalGroup,
-        onUngroupLogical, onToggleLock, onReorderZ, onOpenAi, onDelete,
-      }} />
+      <NodeMenu
+        {...{
+          menu,
+          selectedCount,
+          run,
+          onEditNode,
+          t,
+          onAutosizeNode,
+          onConvertTextToNote,
+          onEditTable,
+          locale,
+          onEditMetadata,
+          onCopy,
+          onCut,
+          onDuplicate,
+          onCopyStyle,
+          hasCopiedStyle,
+          onPasteStyle,
+          onGroupSelection,
+          onGroupLogical,
+          hasLogicalGroup,
+          onUngroupLogical,
+          onToggleLock,
+          onReorderZ,
+          onOpenAi,
+          onDelete,
+        }}
+      />
 
       {menu.target.kind === "edge" && (
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              if (menu.target.kind === "edge") {
-                const id = menu.target.edge.id;
-                run(() => onEditEdgeLabel(id));
-              }
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <Tag className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasEdgeLabelPlaceholder")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (menu.target.kind === "edge") {
-                const edge = menu.target.edge;
-                run(() => onReverseEdge(edge));
-              }
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5 opacity-75" />
-            <span>{t("canvasEdgeReverse")}</span>
-          </button>
-          {onUpdateEdge && (
-            <>
-              <div className="flex gap-1 px-1 py-1">
-                {(["orthogonal", "bezier", "straight"] as const).map((ps) => {
-                  const active =
-                    menu.target.kind === "edge" &&
-                    (menu.target.edge.pwPathStyle || "bezier") === ps;
-                  return (
-                    <button
-                      key={ps}
-                      type="button"
-                      onClick={() => {
-                        if (menu.target.kind === "edge") {
-                          const id = menu.target.edge.id;
-                          run(() => onUpdateEdge(id, { pwPathStyle: ps }));
-                        }
-                      }}
-                      className="flex-1 rounded border py-0.5 text-[10px] capitalize cursor-pointer"
-                      style={{
-                        borderColor: active ? "var(--accent)" : "var(--border-subtle)",
-                        backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                        color: active ? "var(--accent)" : undefined,
-                      }}
-                    >
-                      {ps === "orthogonal" ? "Ortho" : ps}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (menu.target.kind === "edge") {
-                    const ed = menu.target.edge;
-                    run(() =>
-                      onUpdateEdge(ed.id, {
-                        pwLineStyle: ed.pwLineStyle === "dashed" ? "solid" : "dashed",
-                      })
-                    );
-                  }
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-              >
-                <span>{locale === "vi" ? "Nét đứt (Dashed)" : "Toggle Dashed"}</span>
-                <span className="text-[10px] opacity-60">
-                  {menu.target.edge.pwLineStyle === "dashed" ? "ON" : "OFF"}
-                </span>
-              </button>
-              {(menu.target.edge.pwWaypoints?.length ?? 0) > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (menu.target.kind === "edge") {
-                      const id = menu.target.edge.id;
-                      run(() => onUpdateEdge(id, { pwWaypoints: [] }));
-                    }
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 opacity-75" />
-                  <span>{t("canvasStyleWaypointsClear")}</span>
-                </button>
-              )}
-            </>
-          )}
-          <div
-            className="my-1 border-t"
-            style={{ borderColor: "var(--border-subtle)" }}
-          />
-          <button
-            type="button"
-            onClick={() => run(onDelete)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
-            style={{ color: "var(--danger)" }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{t("delete")}</span>
-          </button>
-        </>
+        <EdgeContextMenuSection
+          edge={menu.target.edge}
+          locale={locale}
+          t={t}
+          run={run}
+          onEditEdgeLabel={onEditEdgeLabel}
+          onReverseEdge={onReverseEdge}
+          onUpdateEdge={onUpdateEdge}
+          onDelete={onDelete}
+        />
       )}
     </div>
   );

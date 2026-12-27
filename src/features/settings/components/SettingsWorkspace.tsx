@@ -10,14 +10,14 @@ import { getSettingsGroups, tabFor } from "../navigation";
 import { useSettingsWorkspace } from "../hooks/useSettingsWorkspace";
 import { ProviderDrawer } from "./ProviderDrawer";
 import { SettingsOverview } from "./SettingsOverview";
-import { SettingsPanels } from "./SettingsPanels";
+import { SettingsPanels, type SettingsWorkspaceSlots } from "./SettingsPanels";
 import { FeatureFields } from "./FeatureFields";
 import { SaveStatusBadge } from "./SaveStatusBadge";
 import { SettingsSearchBar } from "./SettingsSearchBar";
 import { SettingsSearchResults } from "./SettingsSearchResults";
 import { SettingsTreeSidebar } from "./SettingsTreeSidebar";
 
-export function SettingsWorkspace() {
+export function SettingsWorkspace({ slots }: { slots?: SettingsWorkspaceSlots } = {}) {
   const { t, locale, theme } = useApp();
   const isVi = locale === "vi";
   const label = isVi ? "labelVi" : "labelEn";
@@ -89,7 +89,7 @@ export function SettingsWorkspace() {
                 <ChevronRight size={14}/><span className="font-medium text-text-primary">{active[label]}</span>
               </div>
               <FeatureFields section={active} ws={ws} />
-              <SettingsPanels ws={ws} />
+              <SettingsPanels ws={ws} slots={slots} />
             </>
           ) : <SettingsOverview {...{ws, groups, select}} />}
         </div>

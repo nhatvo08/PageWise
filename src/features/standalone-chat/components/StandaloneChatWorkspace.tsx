@@ -44,6 +44,141 @@ interface StandaloneChatWorkspaceProps {
   startNew?: boolean;
 }
 
+function useWorkspaceAutoEffects({
+  startNew,
+  architect,
+  locale,
+  chat,
+  showArtifactPane,
+  setSidebarOpen,
+  voice,
+}: {
+  startNew: boolean;
+  architect?: string;
+  locale: "vi" | "en";
+  chat: ReturnType<typeof useStandaloneChat>;
+  showArtifactPane: boolean;
+  setSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  voice: ReturnType<typeof useVoiceIO>;
+}) {
+  const architectOpened = useRef(false);
+  useEffect(() => {
+    if (startNew && architect && !architectOpened.current) {
+      architectOpened.current = true;
+      chat.setInput(extensionTranslations[locale].architectDraft + architect + ". ");
+      chat.handleUpdateRuntimeOptions({ workspaceTools: true });
+    }
+  }, [startNew, architect, chat, locale]);
+
+  // Auto-collapse left conversation sidebar on < 1440px when Artifact Studio opens
+  // so Chat + Artifact Studio get spacious Claude-style width
+  const prevShowArtifactRef = useRef(false);
+  useEffect(() => {
+    if (
+      showArtifactPane &&
+      !prevShowArtifactRef.current &&
+      typeof window !== "undefined" &&
+      window.innerWidth < 1440
+    ) {
+      setSidebarOpen(false);
+    }
+    prevShowArtifactRef.current = showArtifactPane;
+  }, [setSidebarOpen, showArtifactPane]);
+
+  const wasStreamingRef = useRef(false);
+  useEffect(() => {
+    if (
+      wasStreamingRef.current &&
+      !chat.streaming &&
+      chat.appSettings.chatAutoReadReplies &&
+      voice.ttsSupported
+    ) {
+      const last = [...chat.messages]
+        .reverse()
+        .find((m) => m.role === "assistant" && m.content.trim());
+      if (last) {
+        voice.toggleSpeak(last.id, last.content);
+      }
+    }
+    wasStreamingRef.current = chat.streaming;
+  }, [
+    chat.appSettings.chatAutoReadReplies,
+    chat.messages,
+    chat.streaming,
+    voice,
+  ]);
+}
+
+function StandaloneWorkspaceModals({
+  providerDrawer,
+  projectModalOpen,
+  setProjectModalOpen,
+  editingProject,
+  assistantModalOpen,
+  setAssistantModalOpen,
+  editingAssistant,
+  chat,
+  locale,
+}: {
+  providerDrawer: ReturnType<typeof useInlineProviderDrawer>;
+  projectModalOpen: boolean;
+  setProjectModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  editingProject: ChatProjectItem | null;
+  assistantModalOpen: boolean;
+  setAssistantModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  editingAssistant: ChatAssistantItem | null;
+  chat: ReturnType<typeof useStandaloneChat>;
+  locale: "vi" | "en";
+}) {
+  return (
+    <>
+      {providerDrawer.open && (
+        <ProviderDrawer
+          open={providerDrawer.open}
+          form={providerDrawer.form}
+          saving={providerDrawer.saving}
+          testingKey={providerDrawer.testingKey}
+          testResult={providerDrawer.testResult}
+          discoveringModels={providerDrawer.discoveringModels}
+          discoveredModels={providerDrawer.discoveredModels}
+          discoverError={providerDrawer.discoverError}
+          onChange={providerDrawer.setForm}
+          onApplyPreset={providerDrawer.applyPreset}
+          onDiscoverModels={() => void providerDrawer.handleDiscover()}
+          onTestChat={() => void providerDrawer.handleTest(false)}
+          onTestEmbedding={() => void providerDrawer.handleTest(true)}
+          onClose={providerDrawer.close}
+          onSubmit={providerDrawer.handleSubmit}
+        />
+      )}
+
+      {projectModalOpen && (
+        <ProjectModal
+          open={projectModalOpen}
+          editing={editingProject}
+          providers={chat.providers}
+          locale={locale}
+          onClose={() => setProjectModalOpen(false)}
+          onSave={chat.handleSaveProject}
+          onDelete={chat.handleDeleteProject}
+        />
+      )}
+
+      {assistantModalOpen && (
+        <AssistantModal
+          open={assistantModalOpen}
+          editing={editingAssistant}
+          providers={chat.providers}
+          locale={locale}
+          onClose={() => setAssistantModalOpen(false)}
+          onSave={chat.handleSaveAssistant}
+          onDelete={chat.handleDeleteAssistant}
+        />
+      )}
+    </>
+  );
+}
+
 export function StandaloneChatWorkspace({
   architect,
   initialSessionId = null,
@@ -53,14 +188,6 @@ export function StandaloneChatWorkspace({
   // The same workspace can receive several new-chat links without remounting.
   const params = useSearchParams();
   const chat = useStandaloneChat({ locale, initialSessionId, startNew: params.get("new") === "1" });
-  const architectOpened = useRef(false);
-  useEffect(() => {
-    if (startNew && architect && !architectOpened.current) {
-      architectOpened.current = true;
-      chat.setInput(extensionTranslations[locale].architectDraft + architect + ". ");
-      chat.handleUpdateRuntimeOptions({ workspaceTools: true });
-    }
-  }, [startNew, architect, chat, locale]);
   const workspaceFiles = useWorkspaceFiles({
     sessionId: chat.activeSessionId || null,
     projectId: chat.activeSession?.projectId || null,
@@ -109,43 +236,15 @@ export function StandaloneChatWorkspace({
   const setActiveArtifactId = artifactStudio.setActiveArtifactId;
   const showArtifactPane = artifactsOpen;
 
-  // Auto-collapse left conversation sidebar on < 1440px when Artifact Studio opens
-  // so Chat + Artifact Studio get spacious Claude-style width
-  const prevShowArtifactRef = useRef(false);
-  useEffect(() => {
-    if (
-      showArtifactPane &&
-      !prevShowArtifactRef.current &&
-      typeof window !== "undefined" &&
-      window.innerWidth < 1440
-    ) {
-      setSidebarOpen(false);
-    }
-    prevShowArtifactRef.current = showArtifactPane;
-  }, [showArtifactPane]);
-
-  const wasStreamingRef = useRef(false);
-  useEffect(() => {
-    if (
-      wasStreamingRef.current &&
-      !chat.streaming &&
-      chat.appSettings.chatAutoReadReplies &&
-      voice.ttsSupported
-    ) {
-      const last = [...chat.messages]
-        .reverse()
-        .find((m) => m.role === "assistant" && m.content.trim());
-      if (last) {
-        voice.toggleSpeak(last.id, last.content);
-      }
-    }
-    wasStreamingRef.current = chat.streaming;
-  }, [
-    chat.appSettings.chatAutoReadReplies,
-    chat.messages,
-    chat.streaming,
+  useWorkspaceAutoEffects({
+    startNew,
+    architect,
+    locale,
+    chat,
+    showArtifactPane,
+    setSidebarOpen,
     voice,
-  ]);
+  });
 
   const handleOpenArtifact = useCallback(
     (art: CanvasArtifact) => {
@@ -305,51 +404,17 @@ export function StandaloneChatWorkspace({
       }} />
 
       {/* Synced Provider Drawer (exact same component as /settings) */}
-      {providerDrawer.open && (
-        <ProviderDrawer
-          open={providerDrawer.open}
-          form={providerDrawer.form}
-          saving={providerDrawer.saving}
-          testingKey={providerDrawer.testingKey}
-          testResult={providerDrawer.testResult}
-          discoveringModels={providerDrawer.discoveringModels}
-          discoveredModels={providerDrawer.discoveredModels}
-          discoverError={providerDrawer.discoverError}
-          onChange={providerDrawer.setForm}
-          onApplyPreset={providerDrawer.applyPreset}
-          onDiscoverModels={() => void providerDrawer.handleDiscover()}
-          onTestChat={() => void providerDrawer.handleTest(false)}
-          onTestEmbedding={() => void providerDrawer.handleTest(true)}
-          onClose={providerDrawer.close}
-          onSubmit={providerDrawer.handleSubmit}
-        />
-      )}
-
-      {/* Project Modal */}
-      {projectModalOpen && (
-        <ProjectModal
-          open={projectModalOpen}
-          editing={editingProject}
-          providers={chat.providers}
-          locale={locale}
-          onClose={() => setProjectModalOpen(false)}
-          onSave={chat.handleSaveProject}
-          onDelete={chat.handleDeleteProject}
-        />
-      )}
-
-      {/* Custom Assistant Modal */}
-      {assistantModalOpen && (
-        <AssistantModal
-          open={assistantModalOpen}
-          editing={editingAssistant}
-          providers={chat.providers}
-          locale={locale}
-          onClose={() => setAssistantModalOpen(false)}
-          onSave={chat.handleSaveAssistant}
-          onDelete={chat.handleDeleteAssistant}
-        />
-      )}
+      <StandaloneWorkspaceModals
+        providerDrawer={providerDrawer}
+        projectModalOpen={projectModalOpen}
+        setProjectModalOpen={setProjectModalOpen}
+        editingProject={editingProject}
+        assistantModalOpen={assistantModalOpen}
+        setAssistantModalOpen={setAssistantModalOpen}
+        editingAssistant={editingAssistant}
+        chat={chat}
+        locale={locale}
+      />
     </div>
   );
 }

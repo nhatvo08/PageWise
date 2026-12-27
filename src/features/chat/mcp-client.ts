@@ -273,7 +273,7 @@ async function runMcpMethod(
   return res.response.result;
 }
 
-export async function discoverMcpToolsForRow(
+async function discoverMcpToolsForRow(
   row: typeof schema.chatMcpServers.$inferSelect,
   timeoutMs = 5_000
 ): Promise<DiscoveredMcpTool[]> {

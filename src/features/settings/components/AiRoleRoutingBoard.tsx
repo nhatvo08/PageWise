@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Database, Eye, MessageSquare, Zap } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { isVisionModelName } from "@/lib/ai/model-capabilities";
 import { getProviderModelForRole } from "@/lib/ai/provider-models";
 import type { ProviderRow } from "../types";
 
@@ -17,28 +18,8 @@ function isLikelyVisionCapable(p: ProviderRow): boolean {
   const override = p.options?.supportsVisionOverride;
   if (override === "enabled") return true;
   if (override === "disabled") return false;
-  const m = getProviderModelForRole(
-    p.models,
-    "vision",
-    p.model
-  ).toLowerCase();
-  if (p.providerType === "google") return m.includes("gemini");
-  if (p.providerType === "anthropic") return m.includes("claude");
-  return (
-    m.includes("vision") ||
-    m.includes("vl") ||
-    m.includes("gpt-4") ||
-    m.includes("gpt-5") ||
-    m.includes("o1") ||
-    m.includes("o3") ||
-    m.includes("o4") ||
-    m.includes("gemini") ||
-    m.includes("claude") ||
-    m.includes("llava") ||
-    m.includes("pixtral") ||
-    m.includes("gemma3") ||
-    m.includes("gemma-3")
-  );
+  const m = getProviderModelForRole(p.models, "vision", p.model);
+  return isVisionModelName(p.providerType, m);
 }
 
 export function AiRoleRoutingBoard({

@@ -38,12 +38,10 @@ export const markActionCardSavedSchema = z
   })
   .strict();
 
-export const dismissActionCardSchema = z
-  .object({
-    messageId: z.string().min(1).max(160),
-    cardId: z.string().min(1).max(160),
-  })
-  .strict();
+type DismissActionCardInput = {
+  messageId: string;
+  cardId: string;
+};
 
 export const recordSavedNoteSchema = z
   .object({
@@ -263,7 +261,7 @@ export function approveNoteAction({
 export function dismissActionCard({
   messageId,
   cardId,
-}: z.infer<typeof dismissActionCardSchema>) {
+}: DismissActionCardInput) {
   const db = getDb();
   const { chatMessages, courseChatMessages } = schema;
   return getSqlite().transaction(() => {

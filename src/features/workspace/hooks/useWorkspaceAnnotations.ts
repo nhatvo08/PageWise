@@ -25,17 +25,36 @@ interface UseWorkspaceAnnotationsArgs {
   setPendingChatTrigger: (trigger: PendingChatTrigger | null) => void;
 }
 
-export function useWorkspaceAnnotations({
+function mergeUpdatedHighlight(
+  h: HighlightItem,
+  id: string,
+  patch: { color?: HighlightColor; note?: string },
+  updatedFromServer: HighlightItem | undefined
+): HighlightItem {
+  if (h.id !== id) return h;
+  if (updatedFromServer) {
+    return {
+      ...updatedFromServer,
+      color: updatedFromServer.color as HighlightColor,
+    };
+  }
+  return {
+    ...h,
+    ...(patch.color !== undefined ? { color: patch.color } : {}),
+    ...(patch.note !== undefined ? { note: patch.note } : {}),
+    updatedAt: Date.now(),
+  };
+}
+
+function useHighlightActions({
   docId,
   initialHighlights,
-  initialBookmarks,
   openStudioPanel,
   setActiveTab,
   setPendingChatTrigger,
-}: UseWorkspaceAnnotationsArgs) {
+}: Omit<UseWorkspaceAnnotationsArgs, "initialBookmarks">) {
   const [highlights, setHighlights] =
     useState<HighlightItem[]>(initialHighlights);
-  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(initialBookmarks);
   const [inspectedHighlightState, setInspectedHighlightState] = useState<{
     id: string;
     rect: HighlightAnchorRect;
@@ -72,16 +91,14 @@ export function useWorkspaceAnnotations({
             : "{}",
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.highlight) {
-          setHighlights((prev) => [data.highlight, ...prev]);
-          if (openNote) {
-            setEditingHighlightId(data.highlight.id);
-            setActiveTab("notes");
-            openStudioPanel();
-          }
-        }
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.highlight) return;
+      setHighlights((prev) => [data.highlight, ...prev]);
+      if (openNote) {
+        setEditingHighlightId(data.highlight.id);
+        setActiveTab("notes");
+        openStudioPanel();
       }
     },
     [docId, openStudioPanel, setActiveTab]
@@ -129,21 +146,7 @@ export function useWorkspaceAnnotations({
       const data = await res.json().catch(() => ({}));
       const updatedFromServer = data.highlight as HighlightItem | undefined;
       setHighlights((prev) =>
-        prev.map((h) => {
-          if (h.id !== id) return h;
-          if (updatedFromServer) {
-            return {
-              ...updatedFromServer,
-              color: updatedFromServer.color as HighlightColor,
-            };
-          }
-          return {
-            ...h,
-            ...(patch.color !== undefined ? { color: patch.color } : {}),
-            ...(patch.note !== undefined ? { note: patch.note } : {}),
-            updatedAt: Date.now(),
-          };
-        })
+        prev.map((h) => mergeUpdatedHighlight(h, id, patch, updatedFromServer))
       );
     },
     []
@@ -175,6 +178,26 @@ export function useWorkspaceAnnotations({
     },
     [openStudioPanel, setActiveTab, setPendingChatTrigger]
   );
+
+  return {
+    highlights,
+    setHighlights,
+    inspectedHighlight,
+    editingHighlightId,
+    clearEditingHighlight,
+    loadHighlights,
+    handleCreateHighlight,
+    handleSelectHighlight,
+    handleInspectHighlight,
+    closeInspectedHighlight,
+    handleUpdateHighlight,
+    handleDeleteHighlight,
+    handleAskAiFromHighlight,
+  };
+}
+
+function useBookmarkActions(docId: string, initialBookmarks: BookmarkItem[]) {
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(initialBookmarks);
 
   const handleCreateBookmark = useCallback(
     async (payload: {
@@ -232,43 +255,36 @@ export function useWorkspaceAnnotations({
     }
   }, []);
 
+  return {
+    bookmarks,
+    handleCreateBookmark,
+    handleUpdateBookmark,
+    handleDeleteBookmark,
+  };
+}
+
+export function useWorkspaceAnnotations({
+  docId,
+  initialHighlights,
+  initialBookmarks,
+  openStudioPanel,
+  setActiveTab,
+  setPendingChatTrigger,
+}: UseWorkspaceAnnotationsArgs) {
+  const highlightState = useHighlightActions({
+    docId,
+    initialHighlights,
+    openStudioPanel,
+    setActiveTab,
+    setPendingChatTrigger,
+  });
+  const bookmarkState = useBookmarkActions(docId, initialBookmarks);
+
   return useMemo(
     () => ({
-      highlights,
-      setHighlights,
-      bookmarks,
-      inspectedHighlight,
-      editingHighlightId,
-      clearEditingHighlight,
-      loadHighlights,
-      handleCreateHighlight,
-      handleSelectHighlight,
-      handleInspectHighlight,
-      closeInspectedHighlight,
-      handleUpdateHighlight,
-      handleDeleteHighlight,
-      handleAskAiFromHighlight,
-      handleCreateBookmark,
-      handleUpdateBookmark,
-      handleDeleteBookmark,
+      ...highlightState,
+      ...bookmarkState,
     }),
-    [
-      highlights,
-      bookmarks,
-      inspectedHighlight,
-      editingHighlightId,
-      clearEditingHighlight,
-      loadHighlights,
-      handleCreateHighlight,
-      handleSelectHighlight,
-      handleInspectHighlight,
-      closeInspectedHighlight,
-      handleUpdateHighlight,
-      handleDeleteHighlight,
-      handleAskAiFromHighlight,
-      handleCreateBookmark,
-      handleUpdateBookmark,
-      handleDeleteBookmark,
-    ]
+    [highlightState, bookmarkState]
   );
 }

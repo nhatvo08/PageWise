@@ -93,6 +93,88 @@ export function calibratePageOffset(
   return { offset: bestOffset, matchRatio };
 }
 
+function findTocStartPage(pageLines: string[][], totalPages: number): number {
+  const scanLimit = Math.min(pageLines.length, Math.max(12, Math.ceil(totalPages * 0.15)));
+  for (let i = 0; i < scanLimit; i++) {
+    const topLines = pageLines[i].slice(0, 8);
+    if (topLines.some((line) => TOC_HEADER_RE.test(line.trim()))) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+function isValidTocPageNumber(logicalPage: number, totalPages: number): boolean {
+  if (logicalPage < 1 || logicalPage > totalPages + 20) return false;
+  // Guard against years (e.g. 2024) on short documents
+  return !(logicalPage >= 1900 && logicalPage <= 2100 && totalPages < 500);
+}
+
+function extractTocEntriesFromPage(
+  lines: string[],
+  totalPages: number
+): { entries: ParsedTocEntry[]; matchedOnPage: number } {
+  const entries: ParsedTocEntry[] = [];
+  let matchedOnPage = 0;
+  let pendingTitle = "";
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || TOC_HEADER_RE.test(trimmed)) continue;
+
+    const dotMatch = TOC_LINE_DOTS_RE.exec(trimmed);
+    const spaceMatch = !dotMatch ? TOC_LINE_SPACE_RE.exec(trimmed) : null;
+    const hit = dotMatch || spaceMatch;
+
+    if (hit) {
+      const rawTitle = (pendingTitle ? `${pendingTitle} ${hit[1]}` : hit[1]).trim();
+      const logicalPage = parseInt(hit[2], 10);
+      pendingTitle = "";
+
+      if (isValidTocPageNumber(logicalPage, totalPages)) {
+        const title = cleanHeadingTitle(rawTitle);
+        if (title.length >= 2 && title.length <= 130 && /\p{L}/u.test(title)) {
+          // For spaceMatch without dot leaders, require either structural pattern or existing TOC density
+          const pat = matchHeadingPattern(title);
+          if (dotMatch || pat.matched || matchedOnPage >= 2) {
+            const leadingSpaces = rawLine.length - rawLine.trimStart().length;
+            const indentLevel = leadingSpaces >= 6 ? 2 : leadingSpaces >= 2 ? 1 : 0;
+            entries.push({
+              title,
+              logicalPage,
+              level: inferTocEntryLevel(title, indentLevel),
+            });
+            matchedOnPage++;
+          }
+        }
+      }
+    } else if (
+      trimmed.length >= 3 &&
+      trimmed.length <= 90 &&
+      !/^\d+$/.test(trimmed) &&
+      !trimmed.endsWith(".")
+    ) {
+      // Possibly a wrapped TOC title whose page number is on the next line
+      pendingTitle = pendingTitle ? "" : trimmed;
+    } else {
+      pendingTitle = "";
+    }
+  }
+
+  return { entries, matchedOnPage };
+}
+
+function hasMonotonicLogicalPages(entries: ParsedTocEntry[]): boolean {
+  if (entries.length <= 4) return true;
+  let monotonicPairs = 0;
+  for (let i = 1; i < entries.length; i++) {
+    if (entries[i].logicalPage >= entries[i - 1].logicalPage) {
+      monotonicPairs++;
+    }
+  }
+  return monotonicPairs / (entries.length - 1) >= 0.7;
+}
+
 /**
  * Scans the opening pages of a multi-page document (e.g. PDF) for a printed Table of Contents,
  * extracts hierarchical entries, and calibrates their physical page numbers.
@@ -104,17 +186,7 @@ export function parsePrintedTocPages(
   const totalPages = Math.max(pageLines.length, pageTexts.length);
   if (totalPages < 3) return null;
 
-  const scanLimit = Math.min(pageLines.length, Math.max(12, Math.ceil(totalPages * 0.15)));
-  let tocStartPage = -1;
-
-  for (let i = 0; i < scanLimit; i++) {
-    const topLines = pageLines[i].slice(0, 8);
-    if (topLines.some((line) => TOC_HEADER_RE.test(line.trim()))) {
-      tocStartPage = i + 1;
-      break;
-    }
-  }
-
+  const tocStartPage = findTocStartPage(pageLines, totalPages);
   if (tocStartPage === -1) return null;
 
   const tocPageNumbers: number[] = [];
@@ -122,58 +194,11 @@ export function parsePrintedTocPages(
   const maxTocSpan = Math.min(totalPages, tocStartPage + 6);
 
   for (let p = tocStartPage; p <= maxTocSpan; p++) {
-    const lines = pageLines[p - 1] || [];
-    let matchedOnPage = 0;
-    let pendingTitle = "";
-
-    for (const rawLine of lines) {
-      const trimmed = rawLine.trim();
-      if (!trimmed) continue;
-      if (TOC_HEADER_RE.test(trimmed)) continue;
-
-      const dotMatch = TOC_LINE_DOTS_RE.exec(trimmed);
-      const spaceMatch = !dotMatch ? TOC_LINE_SPACE_RE.exec(trimmed) : null;
-      const hit = dotMatch || spaceMatch;
-
-      if (hit) {
-        const rawTitle = (pendingTitle ? `${pendingTitle} ${hit[1]}` : hit[1]).trim();
-        const logicalPage = parseInt(hit[2], 10);
-        pendingTitle = "";
-
-        // Guard against years (2024) or invalid page numbers
-        if (
-          logicalPage >= 1 &&
-          logicalPage <= totalPages + 20 &&
-          !(logicalPage >= 1900 && logicalPage <= 2100 && totalPages < 500)
-        ) {
-          const title = cleanHeadingTitle(rawTitle);
-          if (title.length >= 2 && title.length <= 130 && /\p{L}/u.test(title)) {
-            // For spaceMatch without dot leaders, require either structural pattern or existing TOC density
-            const pat = matchHeadingPattern(title);
-            if (dotMatch || pat.matched || matchedOnPage >= 2) {
-              const leadingSpaces = rawLine.length - rawLine.trimStart().length;
-              const indentLevel = leadingSpaces >= 6 ? 2 : leadingSpaces >= 2 ? 1 : 0;
-              rawEntries.push({
-                title,
-                logicalPage,
-                level: inferTocEntryLevel(title, indentLevel),
-              });
-              matchedOnPage++;
-            }
-          }
-        }
-      } else if (
-        trimmed.length >= 3 &&
-        trimmed.length <= 90 &&
-        !/^\d+$/.test(trimmed) &&
-        !trimmed.endsWith(".")
-      ) {
-        // Possibly a wrapped TOC title whose page number is on the next line
-        pendingTitle = pendingTitle ? "" : trimmed;
-      } else {
-        pendingTitle = "";
-      }
-    }
+    const { entries, matchedOnPage } = extractTocEntriesFromPage(
+      pageLines[p - 1] || [],
+      totalPages
+    );
+    rawEntries.push(...entries);
 
     if (matchedOnPage >= 2) {
       tocPageNumbers.push(p);
@@ -182,16 +207,7 @@ export function parsePrintedTocPages(
     }
   }
 
-  if (rawEntries.length < 3) return null;
-
-  // Verify logical pages are mostly non-decreasing (sanity check against tables)
-  let monotonicPairs = 0;
-  for (let i = 1; i < rawEntries.length; i++) {
-    if (rawEntries[i].logicalPage >= rawEntries[i - 1].logicalPage) {
-      monotonicPairs++;
-    }
-  }
-  if (rawEntries.length > 4 && monotonicPairs / (rawEntries.length - 1) < 0.7) {
+  if (rawEntries.length < 3 || !hasMonotonicLogicalPages(rawEntries)) {
     return null;
   }
 

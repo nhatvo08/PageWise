@@ -55,6 +55,7 @@ export interface EvalRunContext {
   outDir: string;
   verbose: boolean;
   selectedPillars?: Set<PillarId>;
+  selectedSuites?: Set<string>;
   noBaseline?: boolean;
 }
 

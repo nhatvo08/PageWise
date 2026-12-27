@@ -13,19 +13,14 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { QuickAiPopoverAction } from "@/features/settings";
-import type {
-  HighlightColor,
-  QuickAiAction,
-  TextSelectionInfo,
+import {
+  HIGHLIGHT_COLOR_SWATCHES,
+  type HighlightColor,
+  type QuickAiAction,
+  type TextSelectionInfo,
 } from "./types";
 
-const COLORS: { key: HighlightColor; swatch: string }[] = [
-  { key: "yellow", swatch: "#facc15" },
-  { key: "green", swatch: "#4ade80" },
-  { key: "blue", swatch: "#60a5fa" },
-  { key: "pink", swatch: "#f472b6" },
-  { key: "purple", swatch: "#a78bfa" },
-];
+const COLORS = HIGHLIGHT_COLOR_SWATCHES;
 
 interface SelectionPopoverProps {
   documentId: string;

@@ -156,11 +156,113 @@ function parseDrawioConnections(shapeInnerXml: string): ShapeAnchor[] {
   return anchors;
 }
 
+interface StencilEvalContext {
+  state: DrawState;
+  stack: DrawState[];
+  pending: PendingGeometry | null;
+  primitives: ShapePrimitive[];
+}
+
+type DrawioCmdHandler = (ctx: StencilEvalContext, a: Record<string, string>) => void;
+
+function makeFlushHandler(mode: "fillstroke" | "fill" | "stroke"): DrawioCmdHandler {
+  return (ctx) => {
+    flushGeometry(ctx.pending, mode, ctx.state, ctx.primitives);
+  };
+}
+
+const DRAWIO_CMD_HANDLERS: Record<string, DrawioCmdHandler> = {
+  save: (ctx) => {
+    ctx.stack.push({ ...ctx.state });
+  },
+  restore: (ctx) => {
+    if (ctx.stack.length > 0) ctx.state = ctx.stack.pop()!;
+  },
+  fillcolor: (ctx, a) => {
+    ctx.state.fill = sanitizeStencilColor(a.color, "$fill");
+  },
+  strokecolor: (ctx, a) => {
+    ctx.state.stroke = sanitizeStencilColor(a.color, "$stroke");
+  },
+  strokewidth: (ctx, a) => {
+    ctx.state.strokeWidth = num(a.width, 1.5);
+  },
+  alpha: (ctx, a) => {
+    const al = Math.max(0, Math.min(1, num(a.alpha, 1)));
+    ctx.state.fillOpacity = al;
+    ctx.state.strokeOpacity = al;
+  },
+  fillalpha: (ctx, a) => {
+    ctx.state.fillOpacity = Math.max(0, Math.min(1, num(a.alpha, 1)));
+  },
+  strokealpha: (ctx, a) => {
+    ctx.state.strokeOpacity = Math.max(0, Math.min(1, num(a.alpha, 1)));
+  },
+  dashed: (ctx, a) => {
+    ctx.state.dashed = a.dashed === "1" || a.dashed === "true";
+  },
+  dashpattern: (ctx, a) => {
+    const clean = (a.pattern || "").trim();
+    if (/^[0-9.,\s]+$/.test(clean)) ctx.state.dashPattern = clean;
+  },
+  linecap: (ctx, a) => {
+    if (a.cap === "butt" || a.cap === "round" || a.cap === "square") ctx.state.lineCap = a.cap;
+  },
+  linejoin: (ctx, a) => {
+    if (a.join === "miter" || a.join === "round" || a.join === "bevel") ctx.state.lineJoin = a.join;
+  },
+  rect: (ctx, a) => {
+    const rw = Math.max(0, num(a.w));
+    const rh = Math.max(0, num(a.h));
+    if (rw > 0 && rh > 0) {
+      ctx.pending = { type: "rect", x: num(a.x), y: num(a.y), width: rw, height: rh };
+    }
+  },
+  roundrect: (ctx, a) => {
+    const rw = Math.max(0, num(a.w));
+    const rh = Math.max(0, num(a.h));
+    const arcPct = Math.max(0, Math.min(50, num(a.arcsize, 15)));
+    const rx = Number(((Math.min(rw, rh) * arcPct) / 100).toFixed(2));
+    if (rw > 0 && rh > 0) {
+      ctx.pending = { type: "rect", x: num(a.x), y: num(a.y), width: rw, height: rh, rx };
+    }
+  },
+  ellipse: (ctx, a) => {
+    const rw = Math.max(0, num(a.w));
+    const rh = Math.max(0, num(a.h));
+    if (rw > 0 && rh > 0) {
+      ctx.pending = {
+        type: "ellipse",
+        cx: Number((num(a.x) + rw / 2).toFixed(2)),
+        cy: Number((num(a.y) + rh / 2).toFixed(2)),
+        rx: Number((rw / 2).toFixed(2)),
+        ry: Number((rh / 2).toFixed(2)),
+      };
+    }
+  },
+  fillstroke: makeFlushHandler("fillstroke"),
+  fill: makeFlushHandler("fill"),
+  stroke: makeFlushHandler("stroke"),
+};
+
+function extractDrawioSections(shapeInnerXml: string): string[] {
+  const sections: string[] = [];
+  const bgMatch = /<background\b[^>]*>([\s\S]*?)<\/background>/i.exec(shapeInnerXml);
+  const fgMatch = /<foreground\b[^>]*>([\s\S]*?)<\/foreground>/i.exec(shapeInnerXml);
+  if (bgMatch) sections.push(bgMatch[1]);
+  if (fgMatch) sections.push(fgMatch[1]);
+  if (sections.length === 0) sections.push(shapeInnerXml);
+  return sections;
+}
+
+const DRAWIO_CMD_RE =
+  /<path\b[^>]*>([\s\S]*?)<\/path>|<(save|restore|fillcolor|strokecolor|strokewidth|alpha|fillalpha|strokealpha|dashed|dashpattern|linecap|linejoin|rect|roundrect|ellipse|fillstroke|fill|stroke)\b([^>]*?)\/?>/gi;
+
 /**
  * Compile a single Draw.io `<shape ...>...</shape>` XML element (official `jgraph/drawio`
  * `mxStencil` spec) into a normalized `ShapePackShapeEntry`.
  */
-export function compileDrawioShapeElement(
+function compileDrawioShapeElement(
   shapeAttrsRaw: string,
   shapeInnerXml: string,
   packPrefix: string,
@@ -172,127 +274,30 @@ export function compileDrawioShapeElement(
   const h = Math.max(1, num(attrs.h, 100));
   const aspectFixed = attrs.aspect?.toLowerCase() === "fixed";
 
-  const primitives: ShapePrimitive[] = [];
-  let state: DrawState = {
-    fill: "$fill",
-    stroke: "$stroke",
-    dashed: false,
+  const ctx: StencilEvalContext = {
+    state: { fill: "$fill", stroke: "$stroke", dashed: false },
+    stack: [],
+    pending: null,
+    primitives: [],
   };
-  const stack: DrawState[] = [];
-  let pending: PendingGeometry | null = null;
 
-  const sections: string[] = [];
-  const bgMatch = /<background\b[^>]*>([\s\S]*?)<\/background>/i.exec(shapeInnerXml);
-  const fgMatch = /<foreground\b[^>]*>([\s\S]*?)<\/foreground>/i.exec(shapeInnerXml);
-  if (bgMatch) sections.push(bgMatch[1]);
-  if (fgMatch) sections.push(fgMatch[1]);
-  if (sections.length === 0) sections.push(shapeInnerXml);
-
-  const cmdRe =
-    /<path\b[^>]*>([\s\S]*?)<\/path>|<(save|restore|fillcolor|strokecolor|strokewidth|alpha|fillalpha|strokealpha|dashed|dashpattern|linecap|linejoin|rect|roundrect|ellipse|fillstroke|fill|stroke)\b([^>]*?)\/?>/gi;
-
-  for (const section of sections) {
-    for (const m of section.matchAll(cmdRe)) {
+  for (const section of extractDrawioSections(shapeInnerXml)) {
+    for (const m of section.matchAll(DRAWIO_CMD_RE)) {
       if (m[1] !== undefined) {
         const d = buildPathD(m[1]);
-        if (d) pending = { type: "path", d };
+        if (d) ctx.pending = { type: "path", d };
         continue;
       }
-      const tag = (m[2] || "").toLowerCase();
-      const a = parseAttrs(m[3] || "");
-
-      switch (tag) {
-        case "save":
-          stack.push({ ...state });
-          break;
-        case "restore":
-          if (stack.length > 0) state = stack.pop()!;
-          break;
-        case "fillcolor":
-          state.fill = sanitizeStencilColor(a.color, "$fill");
-          break;
-        case "strokecolor":
-          state.stroke = sanitizeStencilColor(a.color, "$stroke");
-          break;
-        case "strokewidth":
-          state.strokeWidth = num(a.width, 1.5);
-          break;
-        case "alpha": {
-          const al = Math.max(0, Math.min(1, num(a.alpha, 1)));
-          state.fillOpacity = al;
-          state.strokeOpacity = al;
-          break;
-        }
-        case "fillalpha":
-          state.fillOpacity = Math.max(0, Math.min(1, num(a.alpha, 1)));
-          break;
-        case "strokealpha":
-          state.strokeOpacity = Math.max(0, Math.min(1, num(a.alpha, 1)));
-          break;
-        case "dashed":
-          state.dashed = a.dashed === "1" || a.dashed === "true";
-          break;
-        case "dashpattern": {
-          const clean = (a.pattern || "").trim();
-          if (/^[0-9.,\s]+$/.test(clean)) state.dashPattern = clean;
-          break;
-        }
-        case "linecap":
-          if (a.cap === "butt" || a.cap === "round" || a.cap === "square") {
-            state.lineCap = a.cap;
-          }
-          break;
-        case "linejoin":
-          if (a.join === "miter" || a.join === "round" || a.join === "bevel") {
-            state.lineJoin = a.join;
-          }
-          break;
-        case "rect": {
-          const rw = Math.max(0, num(a.w));
-          const rh = Math.max(0, num(a.h));
-          if (rw > 0 && rh > 0) {
-            pending = { type: "rect", x: num(a.x), y: num(a.y), width: rw, height: rh };
-          }
-          break;
-        }
-        case "roundrect": {
-          const rw = Math.max(0, num(a.w));
-          const rh = Math.max(0, num(a.h));
-          const arcPct = Math.max(0, Math.min(50, num(a.arcsize, 15)));
-          const rx = Number(((Math.min(rw, rh) * arcPct) / 100).toFixed(2));
-          if (rw > 0 && rh > 0) {
-            pending = { type: "rect", x: num(a.x), y: num(a.y), width: rw, height: rh, rx };
-          }
-          break;
-        }
-        case "ellipse": {
-          const rw = Math.max(0, num(a.w));
-          const rh = Math.max(0, num(a.h));
-          if (rw > 0 && rh > 0) {
-            pending = {
-              type: "ellipse",
-              cx: Number((num(a.x) + rw / 2).toFixed(2)),
-              cy: Number((num(a.y) + rh / 2).toFixed(2)),
-              rx: Number((rw / 2).toFixed(2)),
-              ry: Number((rh / 2).toFixed(2)),
-            };
-          }
-          break;
-        }
-        case "fillstroke":
-        case "fill":
-        case "stroke":
-          flushGeometry(pending, tag, state, primitives);
-          break;
-      }
+      const handler = DRAWIO_CMD_HANDLERS[(m[2] || "").toLowerCase()];
+      if (handler) handler(ctx, parseAttrs(m[3] || ""));
     }
   }
 
   // Fallback if a shape defined geometry in <background> without explicit paint op
-  if (primitives.length === 0 && pending) {
-    flushGeometry(pending, "fillstroke", state, primitives);
+  if (ctx.primitives.length === 0 && ctx.pending) {
+    flushGeometry(ctx.pending, "fillstroke", ctx.state, ctx.primitives);
   }
-  if (primitives.length === 0) return null;
+  if (ctx.primitives.length === 0) return null;
 
   const anchors = parseDrawioConnections(shapeInnerXml);
   const scale = Math.max(w, h) > 0 ? Math.min(140 / Math.max(w, h), 1.6) : 1;
@@ -308,7 +313,7 @@ export function compileDrawioShapeElement(
     defaultH,
     keepAspect: aspectFixed,
     viewBox: `0 0 ${fmt(w)} ${fmt(h)}`,
-    primitives,
+    primitives: ctx.primitives,
     ...(anchors.length > 0 ? { anchors } : {}),
   };
 }
@@ -420,13 +425,8 @@ export async function decodeDrawioInlineStencilAsync(
     const xml = await new Response(stream.readable).text();
     const m = /<shape\b([^>]*)>([\s\S]*?)<\/shape>/i.exec(xml);
     if (!m) return null;
-    return compileDrawioShapeElement(m[1] || "", m[2] || "", "inline", 0)
-      ? {
-          ...compileDrawioShapeElement(m[1] || "", m[2] || "", "inline", 0)!,
-          labelVi: name.slice(0, 80),
-          labelEn: name.slice(0, 80),
-        }
-      : null;
+    const entry = compileDrawioShapeElement(m[1] || "", m[2] || "", "inline", 0);
+    return entry ? { ...entry, labelVi: name.slice(0, 80), labelEn: name.slice(0, 80) } : null;
   } catch {
     return null;
   }

@@ -3,21 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import { type NoteTemplate } from "@/lib/learning/note-templates";
-import type { NoteCanvasItem, NoteCategory, NoteFolderItem, NoteItem } from "@/contracts";
-import { buildDocumentUnits, type UnitOption } from "@/lib/learning/units";
-import type { DocumentDetail } from "@/components/viewer/types";
-import { useVaultAutosave } from "../../hooks/useVaultAutosave";
-import { updateNoteApi } from "../../api";
+import type { NoteCanvasItem, NoteFolderItem, NoteItem } from "@/contracts";
 import { useNotePreview } from "../../hooks/useNotePreview";
 import { useNoteAiActions } from "../../hooks/useNoteAiActions";
-import { extractInlineTags, removeInlineTagFromMarkdown } from "../../wikilink-parser";
-import { NOTE_LARGE_AUTOSAVE_BYTES } from "../../schemas";
+import { extractInlineTags, removeInlineTagFromMarkdown } from "@/lib/notes/wikilink-parser";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 import { LazyObsidianEditor as ObsidianEditor, type ObsidianEditorHandle } from "../editor/LazyObsidianEditor";
-import type { ObsidianAutocompleteSources } from "../editor/cm-autocomplete";
 import { VaultNoteProperties } from "./VaultNoteProperties";
 import { VaultNoteHeader } from "./VaultNoteHeader";
 import { VaultNoteAi } from "./VaultNoteAi";
+import {
+  buildNoteAutocompleteSources,
+  computeTemplateApplication,
+  copyNoteToClipboard,
+  useNoteDraftAutosave,
+  useSaveShortcut,
+} from "./VaultNotePaneHelpers";
 
 interface VaultNotePaneProps {
   shortcutsEnabled?: boolean;
@@ -65,40 +66,28 @@ export function VaultNotePane({
   onOpenCanvas,
 }: VaultNotePaneProps) {
   const { t, locale } = useApp();
-  const [title, setTitle] = useState(note.title);
-  const [content, setContent] = useState(note.content);
-  const [documentId, setDocumentId] = useState<string | null>(note.documentId);
-  const [unitIndex, setUnitIndex] = useState<number | null>(note.unitIndex);
-  const [unitLabel, setUnitLabel] = useState<string>(note.unitLabel);
-  const [docUnits, setDocUnits] = useState<UnitOption[]>([]);
-  const [folderId, setFolderId] = useState<string | null>(note.folderId);
-  const [category, setCategory] = useState<NoteCategory>(note.category);
-  const [tags, setTags] = useState<string[]>(note.tags);
-  const [aliases, setAliases] = useState<string[]>(note.aliases);
-  const [properties, setProperties] = useState<Record<string, string>>(
-    note.properties
-  );
-  const [isPinned, setIsPinned] = useState(note.isPinned);
+  const {
+    title, setTitle, content, setContent, documentId, setDocumentId,
+    unitIndex, setUnitIndex, unitLabel, setUnitLabel, docUnits,
+    folderId, setFolderId, category, setCategory, tags, setTags,
+    aliases, setAliases, properties, setProperties, isPinned, setIsPinned,
+    snapshot, latestRef, persist, saveState, markDirty,
+  } = useNoteDraftAutosave({
+    note,
+    folders,
+    locale,
+    readOnly,
+    isDeleted,
+    onNoteUpdated,
+  });
 
   const [copied, setCopied] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const templatesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const {
-    showAiMenu,
-    setShowAiMenu,
-    aiLoading,
-    aiError,
-    setAiError,
-    aiResult,
-    setAiResult,
-    aiFlashcardMsg,
-    setAiFlashcardMsg,
-    creatingGapCards,
-    undoReplaceBackup,
-    setUndoReplaceBackup,
-    handleSelectionAiAction,
-    handleRunAi,
-    handleCreateGapFlashcards,
+    showAiMenu, setShowAiMenu, aiLoading, aiError, setAiError, aiResult, setAiResult,
+    aiFlashcardMsg, setAiFlashcardMsg, creatingGapCards, undoReplaceBackup,
+    setUndoReplaceBackup, handleSelectionAiAction, handleRunAi, handleCreateGapFlashcards,
   } = useNoteAiActions({
     documentId,
     noteId: note.id,
@@ -112,119 +101,19 @@ export function VaultNotePane({
     locale,
   });
 
-  const snapshot = () => ({
-    title, content, documentId, folderId, category, tags, aliases, properties, isPinned,
-    unitIndex: documentId ? unitIndex : null,
-    unitLabel: documentId && unitIndex !== null ? unitLabel : "",
-  });
-  const latestRef = useRef({ content });
-  latestRef.current = { content };
-
-  const { persist, saveState, triggerSave: markDirty, dirty } = useVaultAutosave({
-    key: "note:" + note.id,
-    delay: content.length > NOTE_LARGE_AUTOSAVE_BYTES ? 2000 : 800,
-    disabled: () => readOnly || isDeleted,
-    optimistic: () => onNoteUpdated({ ...note, ...snapshot(), title: title.trim(), updatedAt: Date.now() }, undefined, true),
-    save: async (leaving) => {
-      const { note: saved, updatedLinkedNotes } = await updateNoteApi(note.id, {
-        ...snapshot(),
-        updateIncomingLinks: true,
-      }, leaving);
-      onNoteUpdated(saved, updatedLinkedNotes);
-    },
-  });
-
-  // Load linked document's units for UnitPicker & [[unit:...]] autocomplete parity
-  useEffect(() => {
-    if (!documentId) {
-      setDocUnits([]);
-      return;
-    }
-    let cancelled = false;
-    fetch(`/api/documents/${encodeURIComponent(documentId)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { document?: DocumentDetail } | null) => {
-        if (cancelled || !data?.document) return;
-        setDocUnits(buildDocumentUnits(data.document, locale));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [documentId, locale]);
-
-  // Sync external updates ONLY when there are no unsaved local edits
-  useEffect(() => {
-    if (!dirty()) {
-      setTitle(note.title);
-      setContent(note.content);
-      setDocumentId(note.documentId);
-      setUnitIndex(note.unitIndex);
-      setUnitLabel(note.unitLabel);
-      setFolderId(note.folderId);
-      setCategory(note.category);
-      setTags(note.tags);
-      setAliases(note.aliases);
-      setProperties(note.properties);
-      setIsPinned(note.isPinned);
-    } else if (
-      folderId !== null &&
-      note.folderId !== folderId &&
-      !folders.some((f) => f.id === folderId)
-    ) {
-      // Clear stale folderId if folder was deleted externally
-      setFolderId(note.folderId);
-    }
-  }, [
-    note.id,
-    note.title,
-    note.content,
-    note.documentId,
-    note.unitIndex,
-    note.unitLabel,
-    note.folderId,
-    note.category,
-    note.tags,
-    note.aliases,
-    note.properties,
-    note.isPinned,
-    folderId,
-    folders,
-    dirty,
-  ]);
-
   // Only the focused editable pane owns Ctrl+S.
-  useEffect(() => {
-    if (readOnly || !shortcutsEnabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void persist();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [persist, readOnly, shortcutsEnabled]);
+  useSaveShortcut(!readOnly && shortcutsEnabled, persist);
 
-  const folderNameMap = useMemo(
-    () => new Map(folders.map((f) => [f.id, f.name])),
-    [folders]
-  );
-
-  const autocompleteSources = useMemo<ObsidianAutocompleteSources>(
-    () => ({
-      notes: allNotes.map((n) => ({
-        id: n.id,
-        title: n.title,
-        aliases: n.aliases,
-        content: n.content,
-        folderName: n.folderId ? folderNameMap.get(n.folderId) : undefined,
-      })),
-      documents,
-      tags: allTags,
-      units: docUnits,
-    }),
-    [allNotes, folderNameMap, documents, allTags, docUnits]
+  const autocompleteSources = useMemo(
+    () =>
+      buildNoteAutocompleteSources({
+        allNotes,
+        folders,
+        documents,
+        allTags,
+        docUnits,
+      }),
+    [allNotes, folders, documents, allTags, docUnits]
   );
 
   const indexedContent = useNotePreview(content);
@@ -257,7 +146,7 @@ export function VaultNotePane({
         }
       }
     },
-    [editorRef, indexedContent, markDirty]
+    [editorRef, indexedContent, latestRef, markDirty, setContent, setTags]
   );
 
   const visitedIds = useMemo(() => [note.id], [note.id]);
@@ -271,36 +160,24 @@ export function VaultNotePane({
   const applyTemplate = (tpl: NoteTemplate) => {
     setShowTemplates(false);
     markDirty();
-    const tplContent = tpl.content[locale];
-    const tplTitle = tpl.defaultTitle[locale];
-    if (!content.trim()) {
-      setContent(tplContent);
-      if (
-        (!title.trim() || title === "Ghi chú mới" || title === "Untitled Note") &&
-        tplTitle
-      ) {
-        setTitle(
-          unitIndex !== null
-            ? `${tplTitle}${unitLabel || `${locale === "vi" ? "Mục" : "Section"} ${unitIndex}`}`
-            : tplTitle.replace(/\s*—\s*$/, "")
-        );
-      }
-      if (tpl.id !== "blank") setCategory(tpl.defaultCategory);
-    } else if (tplContent.trim()) {
-      const next = `${content.trimEnd()}\n\n${tplContent}`;
-      setContent(next);
-    }
+    const patch = computeTemplateApplication({
+      tpl,
+      locale,
+      content,
+      title,
+      unitIndex,
+      unitLabel,
+    });
+    if (patch.content !== undefined) setContent(patch.content);
+    if (patch.title !== undefined) setTitle(patch.title);
+    if (patch.category !== undefined) setCategory(patch.category);
   };
 
   const handleCopy = () => {
-    if (!navigator.clipboard?.writeText) return;
-    navigator.clipboard
-      .writeText(`# ${title}\n\n${content}`)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
-      })
-      .catch(() => {});
+    copyNoteToClipboard(title, content, () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    });
   };
 
   return (

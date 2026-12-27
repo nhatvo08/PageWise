@@ -1,7 +1,7 @@
 import type { TutorMode } from "@/contracts";
 import { buildStudioFormatHint } from "@/features/artifacts/server";
 
-export function buildTutorModeInstruction(
+function buildTutorModeInstruction(
   mode: TutorMode,
   locale: "vi" | "en"
 ): string {

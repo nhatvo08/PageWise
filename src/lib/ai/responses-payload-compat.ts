@@ -161,6 +161,194 @@ export function extractMessageItemText(item: JsonRecord): string {
     .join("");
 }
 
+interface FunctionCallDraft {
+  id: string;
+  call_id: string;
+  name: string;
+  arguments: string;
+}
+
+interface ResponsesSseState {
+  completedResponse: JsonRecord | null;
+  baseResponse: JsonRecord;
+  outputItems: JsonRecord[];
+  textDeltas: string[];
+  functionCalls: Map<number, FunctionCallDraft>;
+}
+
+function tryDirectResponsesJson(rawSse: string): Response | null {
+  const trimmedRaw = rawSse.trim();
+  if (!trimmedRaw.startsWith("{")) return null;
+  try {
+    const parsed: unknown = JSON.parse(trimmedRaw);
+    if (!isRecord(parsed)) return null;
+    if (isRecord(parsed.error) && !Array.isArray(parsed.output)) {
+      return buildErrorJsonResponse(parsed.error);
+    }
+    return new Response(
+      JSON.stringify(normalizeResponsesResponsePayload(parsed)),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  } catch {
+    return null;
+  }
+}
+
+function createResponsesSseState(): ResponsesSseState {
+  return {
+    completedResponse: null,
+    baseResponse: {
+      id: `resp_${Date.now()}`,
+      object: "response",
+      created_at: Math.floor(Date.now() / 1000),
+      status: "completed",
+      model: "",
+      output: [],
+    },
+    outputItems: [],
+    textDeltas: [],
+    functionCalls: new Map<number, FunctionCallDraft>(),
+  };
+}
+
+function extractResponsesFailedError(event: JsonRecord): JsonRecord {
+  const resp = isRecord(event.response) ? event.response : undefined;
+  if (isRecord(resp?.error)) return resp.error;
+  if (isRecord(event.error)) return event.error;
+  return { message: "Upstream response failed", type: "upstream_error" };
+}
+
+function recordAddedFunctionCall(
+  event: JsonRecord,
+  functionCalls: Map<number, FunctionCallDraft>
+): void {
+  if (!isRecord(event.item) || event.item.type !== "function_call") return;
+  const idx =
+    typeof event.output_index === "number"
+      ? event.output_index
+      : functionCalls.size;
+  const callId =
+    typeof event.item.call_id === "string"
+      ? event.item.call_id
+      : `call_${Date.now()}_${idx}`;
+  const id =
+    typeof event.item.id === "string" && event.item.id ? event.item.id : callId;
+  functionCalls.set(idx, {
+    id,
+    call_id: callId,
+    name: typeof event.item.name === "string" ? event.item.name : "",
+    arguments:
+      typeof event.item.arguments === "string" ? event.item.arguments : "",
+  });
+}
+
+const RESPONSES_EVENT_HANDLERS: Record<
+  string,
+  (event: JsonRecord, state: ResponsesSseState) => void
+> = {
+  "response.completed": (event, state) => {
+    if (isRecord(event.response)) state.completedResponse = event.response;
+  },
+  "response.done": (event, state) => {
+    if (isRecord(event.response)) state.completedResponse = event.response;
+  },
+  "response.incomplete": (event, state) => {
+    if (isRecord(event.response)) state.completedResponse = event.response;
+  },
+  "response.created": (event, state) => {
+    if (isRecord(event.response)) {
+      state.baseResponse = { ...state.baseResponse, ...event.response };
+    }
+  },
+  "response.in_progress": (event, state) => {
+    if (isRecord(event.response)) {
+      state.baseResponse = { ...state.baseResponse, ...event.response };
+    }
+  },
+  "response.output_item.added": (event, state) => {
+    recordAddedFunctionCall(event, state.functionCalls);
+  },
+  "response.function_call_arguments.delta": (event, state) => {
+    if (typeof event.delta !== "string") return;
+    const fc = state.functionCalls.get(toFiniteNumber(event.output_index, 0));
+    if (fc) fc.arguments += event.delta;
+  },
+  "response.function_call_arguments.done": (event, state) => {
+    if (typeof event.arguments !== "string") return;
+    const fc = state.functionCalls.get(toFiniteNumber(event.output_index, 0));
+    if (fc) fc.arguments = event.arguments;
+  },
+  "response.output_item.done": (event, state) => {
+    if (isRecord(event.item)) state.outputItems.push(event.item);
+  },
+  "response.output_text.delta": (event, state) => {
+    if (typeof event.delta === "string") state.textDeltas.push(event.delta);
+  },
+};
+
+function applyResponsesSseEvent(
+  event: JsonRecord,
+  state: ResponsesSseState
+): Response | null {
+  const eventType = typeof event.type === "string" ? event.type : "";
+  if (eventType === "error") {
+    return buildErrorJsonResponse(
+      isRecord(event.error) ? event.error : event,
+      "Responses stream error"
+    );
+  }
+  if (eventType === "response.failed") {
+    return buildErrorJsonResponse(
+      extractResponsesFailedError(event),
+      "Upstream response failed"
+    );
+  }
+  RESPONSES_EVENT_HANDLERS[eventType]?.(event, state);
+  return null;
+}
+
+function buildSynthesizedResponsesOutput(state: ResponsesSseState): unknown[] {
+  if (state.outputItems.length > 0) return state.outputItems;
+  const synthesized: unknown[] = [];
+  if (state.textDeltas.length > 0) {
+    synthesized.push({
+      type: "message",
+      id: `msg_${Date.now()}`,
+      status: "completed",
+      role: "assistant",
+      content: [
+        { type: "output_text", text: state.textDeltas.join(""), annotations: [] },
+      ],
+    });
+  }
+  for (const [, fc] of Array.from(state.functionCalls.entries()).sort(
+    (a, b) => a[0] - b[0]
+  )) {
+    synthesized.push({ type: "function_call", status: "completed", ...fc });
+  }
+  return synthesized;
+}
+
+function buildFinalResponsesPayload(state: ResponsesSseState): JsonRecord {
+  if (state.completedResponse) {
+    const hasCompletedOutput =
+      Array.isArray(state.completedResponse.output) &&
+      state.completedResponse.output.length > 0;
+    return hasCompletedOutput
+      ? state.completedResponse
+      : {
+          ...state.baseResponse,
+          ...state.completedResponse,
+          output: buildSynthesizedResponsesOutput(state),
+        };
+  }
+  return {
+    ...state.baseResponse,
+    status: "completed",
+    output: buildSynthesizedResponsesOutput(state),
+  };
+}
+
 /**
  * Converts an OpenAI Responses SSE stream into a single JSON `Response` object
  * so non-streaming callers (`generateText`, connection tests, structured tasks)
@@ -170,40 +358,10 @@ export async function collectResponsesSseAsJson(
   sseResponse: Response
 ): Promise<Response> {
   const rawSse = await sseResponse.text();
-  const trimmedRaw = rawSse.trim();
-  if (trimmedRaw.startsWith("{")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmedRaw);
-      if (isRecord(parsed)) {
-        if (isRecord(parsed.error) && !Array.isArray(parsed.output)) {
-          return buildErrorJsonResponse(parsed.error);
-        }
-        return new Response(
-          JSON.stringify(normalizeResponsesResponsePayload(parsed)),
-          { status: 200, headers: { "content-type": "application/json" } }
-        );
-      }
-    } catch {
-      // Not plain JSON; proceed with SSE parsing
-    }
-  }
+  const direct = tryDirectResponsesJson(rawSse);
+  if (direct) return direct;
 
-  let completedResponse: JsonRecord | null = null;
-  let baseResponse: JsonRecord = {
-    id: `resp_${Date.now()}`,
-    object: "response",
-    created_at: Math.floor(Date.now() / 1000),
-    status: "completed",
-    model: "",
-    output: [],
-  };
-  const outputItems: JsonRecord[] = [];
-  const textDeltas: string[] = [];
-  const functionCalls = new Map<
-    number,
-    { id: string; call_id: string; name: string; arguments: string }
-  >();
-
+  const state = createResponsesSseState();
   for (const payload of extractSseDataPayloads(rawSse)) {
     let event: unknown;
     try {
@@ -212,138 +370,12 @@ export async function collectResponsesSseAsJson(
       continue;
     }
     if (!isRecord(event)) continue;
-
-    const eventType = typeof event.type === "string" ? event.type : "";
-    if (eventType === "error") {
-      return buildErrorJsonResponse(
-        isRecord(event.error) ? event.error : event,
-        "Responses stream error"
-      );
-    }
-    if (eventType === "response.failed") {
-      const resp = isRecord(event.response) ? event.response : undefined;
-      const errObj = isRecord(resp?.error)
-        ? resp.error
-        : isRecord(event.error)
-          ? event.error
-          : { message: "Upstream response failed", type: "upstream_error" };
-      return buildErrorJsonResponse(errObj, "Upstream response failed");
-    }
-    if (
-      (eventType === "response.completed" ||
-        eventType === "response.done" ||
-        eventType === "response.incomplete") &&
-      isRecord(event.response)
-    ) {
-      completedResponse = event.response;
-      continue;
-    }
-    if (
-      (eventType === "response.created" ||
-        eventType === "response.in_progress") &&
-      isRecord(event.response)
-    ) {
-      baseResponse = { ...baseResponse, ...event.response };
-      continue;
-    }
-    if (eventType === "response.output_item.added" && isRecord(event.item)) {
-      if (event.item.type === "function_call") {
-        const idx =
-          typeof event.output_index === "number"
-            ? event.output_index
-            : functionCalls.size;
-        const callId =
-          typeof event.item.call_id === "string"
-            ? event.item.call_id
-            : `call_${Date.now()}_${idx}`;
-        const id =
-          typeof event.item.id === "string" && event.item.id
-            ? event.item.id
-            : callId;
-        functionCalls.set(idx, {
-          id,
-          call_id: callId,
-          name: typeof event.item.name === "string" ? event.item.name : "",
-          arguments:
-            typeof event.item.arguments === "string"
-              ? event.item.arguments
-              : "",
-        });
-      }
-      continue;
-    }
-    if (
-      eventType === "response.function_call_arguments.delta" &&
-      typeof event.delta === "string"
-    ) {
-      const fc = functionCalls.get(toFiniteNumber(event.output_index, 0));
-      if (fc) fc.arguments += event.delta;
-      continue;
-    }
-    if (
-      eventType === "response.function_call_arguments.done" &&
-      typeof event.arguments === "string"
-    ) {
-      const fc = functionCalls.get(toFiniteNumber(event.output_index, 0));
-      if (fc) fc.arguments = event.arguments;
-      continue;
-    }
-    if (eventType === "response.output_item.done" && isRecord(event.item)) {
-      outputItems.push(event.item);
-      continue;
-    }
-    if (
-      eventType === "response.output_text.delta" &&
-      typeof event.delta === "string"
-    ) {
-      textDeltas.push(event.delta);
-    }
-  }
-
-  const buildSynthesizedOutput = (): unknown[] => {
-    if (outputItems.length > 0) return outputItems;
-    const synthesized: unknown[] = [];
-    if (textDeltas.length > 0) {
-      synthesized.push({
-        type: "message",
-        id: `msg_${Date.now()}`,
-        status: "completed",
-        role: "assistant",
-        content: [
-          { type: "output_text", text: textDeltas.join(""), annotations: [] },
-        ],
-      });
-    }
-    for (const [, fc] of Array.from(functionCalls.entries()).sort(
-      (a, b) => a[0] - b[0]
-    )) {
-      synthesized.push({ type: "function_call", status: "completed", ...fc });
-    }
-    return synthesized;
-  };
-
-  let finalPayload: JsonRecord;
-  if (completedResponse) {
-    const hasCompletedOutput =
-      Array.isArray(completedResponse.output) &&
-      completedResponse.output.length > 0;
-    finalPayload = hasCompletedOutput
-      ? completedResponse
-      : {
-          ...baseResponse,
-          ...completedResponse,
-          output: buildSynthesizedOutput(),
-        };
-  } else {
-    finalPayload = {
-      ...baseResponse,
-      status: "completed",
-      output: buildSynthesizedOutput(),
-    };
+    const errorResponse = applyResponsesSseEvent(event, state);
+    if (errorResponse) return errorResponse;
   }
 
   return new Response(
-    JSON.stringify(normalizeResponsesResponsePayload(finalPayload)),
+    JSON.stringify(normalizeResponsesResponsePayload(buildFinalResponsesPayload(state))),
     { status: 200, headers: { "content-type": "application/json" } }
   );
 }

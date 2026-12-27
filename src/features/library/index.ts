@@ -1,18 +1,10 @@
 export { uploadFiles, uploadDocument } from "./upload";
-export {
-  importDocumentUrl,
-  batchImportDocumentUrls,
-  refreshDocumentFromUrl,
-  bulkDocumentAction,
-  updateDocumentMetadata,
-  fetchDiscussionSummary,
-} from "./api";
-export { importUrlSchema, batchImportUrlSchema } from "./schemas";
+export { batchImportDocumentUrls, refreshDocumentFromUrl, fetchDiscussionSummary } from "./api";
+export { importUrlSchema } from "./schemas";
 export type { VideoProgress, ImportUrlApiResponse } from "./api";
 export type { ImportUrlInput, UrlRenderMode, BatchImportUrlInput } from "./schemas";
 export { UrlRenderSelect } from "./components/UrlRenderSelect";
 export type { LibraryDoc, LibraryStats } from "./types";
-export { LibraryStatsBar } from "./components/LibraryStatsBar";
 export { DocumentCard } from "./components/DocumentCard";
 export {
   LibraryImportPanel,

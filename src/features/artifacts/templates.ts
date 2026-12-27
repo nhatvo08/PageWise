@@ -3,7 +3,7 @@ import { designTemplate } from "./design";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import type { ArtifactKind, StudioArtifact } from "./schemas";
 
-export const templateNames = {
+const templateNames = {
   docx: "studioDocs", xlsx: "studioSheets", pptx: "studioSlides",
   whiteboard: "studioBoard", svg: "studioDesign", mermaid: "studioDiagram",
   chart: "studioChart", html: "studioWeb", latex: "studioMath", flashcards: "studioCards",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import { Database, Link2, Plus, Tag, Trash2, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { JsonCanvasNode } from "@/contracts";
@@ -45,14 +46,7 @@ export function CanvasMetadataModal({
     setLinkNoteId(node.pwLinkNoteId ?? "");
   }, [open, node]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open || !node) return null;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Gauge, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Gauge, SlidersHorizontal } from "lucide-react";
 import {
   DEFAULT_FSRS_ADVANCED_SETTINGS,
   type FsrsAdvancedSettings,
@@ -9,7 +9,7 @@ import {
   type QuizDifficultyDefault,
 } from "../domain-settings-types";
 import type { SaveIndicatorState } from "../types";
-import { SaveStatusBadge } from "./SaveStatusBadge";
+import { SectionStatusActions } from "./SaveStatusBadge";
 
 export interface FsrsAdvancedSettingsSectionProps {
   locale: "vi" | "en";
@@ -48,18 +48,11 @@ export function FsrsAdvancedSettingsSection({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <SaveStatusBadge status={saveStatus} />
-            <button
-              type="button"
-              onClick={() => onChange({ ...DEFAULT_FSRS_ADVANCED_SETTINGS }, true)}
-              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] cursor-pointer hover:bg-[var(--bg-secondary)]"
-              style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>{isVi ? "Mặc định" : "Reset"}</span>
-            </button>
-          </div>
+          <SectionStatusActions
+            status={saveStatus}
+            isVi={isVi}
+            onReset={() => onChange({ ...DEFAULT_FSRS_ADVANCED_SETTINGS }, true)}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

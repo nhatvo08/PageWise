@@ -19,29 +19,26 @@ import {
 } from "@/lib/i18n/translations";
 import type { NoteCanvasItem } from "@/contracts";
 import {
-  buildOccludedMermaid,
-  convertTreeToJsonCanvas,
-  detectFlowchartDirection,
   findMindmapNodeByMatch,
   parseMermaidToTree,
+} from "@/lib/mindmap/mindmap-parser";
+import {
+  buildOccludedMermaid,
+  detectFlowchartDirection,
   serializeTreeToMermaid,
   toggleFlowchartDirection,
-} from "@/features/mindmap";
-import {
-  getCachedMermaidSvg,
-  renderMermaidQueued,
-} from "./mermaid-queue";
-import {
-  copyPngBlobToClipboard,
-  downloadBlobFile,
-  renderSvgMarkupToPngBlob,
-} from "./svg-export";
+} from "@/lib/mindmap/mindmap-tree-ops";
+import { getCachedMermaidSvg } from "./mermaid-queue";
 import type { MermaidNodeClickInfo } from "./MermaidInteractiveStage";
 import type { SelectedMapNode } from "./MermaidNodeActionBar";
 import {
   detectDiagramType,
   formatDiagramBadge,
 } from "./mermaid-format-helpers";
+import {
+  useMermaidActions,
+  useMermaidRenderEffect,
+} from "./useMermaidBlockHelpers";
 
 export interface UseMermaidBlockOptions {
   code: string;
@@ -54,6 +51,79 @@ export interface UseMermaidBlockOptions {
   onRepairMermaid?: (errorMessage: string) => void;
   onChangeCode?: (nextCode: string) => void;
   onOpenCanvas?: (canvas: NoteCanvasItem) => void;
+}
+
+function resolveClickedMapNode(
+  parsedTree: ReturnType<typeof parseMermaidToTree>,
+  domId: string | null,
+  rawText: string
+): SelectedMapNode {
+  const matched = findMindmapNodeByMatch(parsedTree, {
+    domId,
+    rawLabel: rawText,
+  });
+  if (matched) {
+    return {
+      id: matched.id,
+      label: matched.label,
+      level: matched.level,
+      unitIndex: matched.unitIndex ?? null,
+    };
+  }
+  return {
+    id: null,
+    label: rawText.replace(/^✓\s*/, ""),
+    level: 1,
+    unitIndex: null,
+  };
+}
+
+function useMermaidUiState(code: string) {
+  const [occlusionMode, setOcclusionMode] = useState(false);
+  const [revealedMasks, setRevealedMasks] = useState<Set<number>>(
+    () => new Set()
+  );
+  const [selectedNode, setSelectedNode] = useState<SelectedMapNode | null>(
+    null
+  );
+  const [selectedDomId, setSelectedDomId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMatches, setSearchMatches] = useState(0);
+  const [showSource, setShowSource] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  useEffect(() => {
+    setOcclusionMode(false);
+    setRevealedMasks(new Set());
+    setSelectedNode(null);
+    setSelectedDomId(null);
+    setSearchQuery("");
+  }, [code]);
+
+  return {
+    occlusionMode,
+    setOcclusionMode,
+    revealedMasks,
+    setRevealedMasks,
+    selectedNode,
+    setSelectedNode,
+    selectedDomId,
+    setSelectedDomId,
+    searchOpen,
+    setSearchOpen,
+    searchQuery,
+    setSearchQuery,
+    searchMatches,
+    setSearchMatches,
+    showSource,
+    setShowSource,
+    fullscreen,
+    setFullscreen,
+    copiedCode,
+    setCopiedCode,
+  };
 }
 
 export function useMermaidBlock({
@@ -81,25 +151,8 @@ export function useMermaidBlock({
     () => parseMermaidToTree(code, noteTitle || "Mindmap"),
     [code, noteTitle]
   );
-  const canTreeActions = Boolean(parsedTree);
-  const canEditTree = Boolean(parsedTree && onChangeCode);
-
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const [inView, setInView] = useState(false);
-  const [occlusionMode, setOcclusionMode] = useState(false);
-  const [revealedMasks, setRevealedMasks] = useState<Set<number>>(
-    () => new Set()
-  );
-  const [selectedNode, setSelectedNode] = useState<SelectedMapNode | null>(
-    null
-  );
-  const [selectedDomId, setSelectedDomId] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchMatches, setSearchMatches] = useState(0);
-  const [showSource, setShowSource] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const ui = useMermaidUiState(code);
 
   const rawInstanceId = useId();
   const instanceScope = useMemo(
@@ -107,9 +160,32 @@ export function useMermaidBlock({
     [rawInstanceId]
   );
 
-  const [svg, setSvg] = useState<string>(
-    () => getCachedMermaidSvg(code, theme) || ""
+  const diagramType = detectDiagramType(code);
+  const diagramBadge = formatDiagramBadge(diagramType);
+
+  const { codeToRender, totalMasks } = useMemo(() => {
+    if (!ui.occlusionMode || !code.trim()) {
+      return { codeToRender: code, totalMasks: 0 };
+    }
+    const { occludedCode, totalMasks: count } = buildOccludedMermaid(
+      code,
+      ui.revealedMasks
+    );
+    return { codeToRender: occludedCode, totalMasks: count };
+  }, [code, ui.occlusionMode, ui.revealedMasks]);
+
+  const canOcclude = useMemo(
+    () => Boolean(code.trim() && buildOccludedMermaid(code, new Set()).totalMasks > 0),
+    [code]
   );
+
+  const { svg, error, rendering } = useMermaidRenderEffect({
+    wrapperRef,
+    codeToRender,
+    theme,
+    initialSvg: getCachedMermaidSvg(code, theme) || "",
+  });
+
   const scopedSvg = useMemo(() => {
     if (!svg) return "";
     return svg.replace(
@@ -117,110 +193,23 @@ export function useMermaidBlock({
       (match) => `${match}_${instanceScope}`
     );
   }, [svg, instanceScope]);
-  const [error, setError] = useState<string | null>(null);
-  const [rendering, setRendering] = useState(false);
 
-  const [aiBusy, setAiBusy] = useState(false);
-  const [exportBusy, setExportBusy] = useState(false);
-  const [aiUndoCode, setAiUndoCode] = useState<string | null>(null);
-  const [createdCanvas, setCreatedCanvas] = useState<NoteCanvasItem | null>(
-    null
-  );
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const diagramType = detectDiagramType(code);
-  const diagramBadge = formatDiagramBadge(diagramType);
-
-  const { codeToRender, totalMasks } = useMemo(() => {
-    if (!occlusionMode || !code.trim()) {
-      return { codeToRender: code, totalMasks: 0 };
-    }
-    const { occludedCode, totalMasks: count } = buildOccludedMermaid(
-      code,
-      revealedMasks
-    );
-    return { codeToRender: occludedCode, totalMasks: count };
-  }, [code, occlusionMode, revealedMasks]);
-
-  const canOcclude = useMemo(() => {
-    if (!code.trim()) return false;
-    return buildOccludedMermaid(code, new Set()).totalMasks > 0;
-  }, [code]);
-
-  useEffect(() => {
-    setOcclusionMode(false);
-    setRevealedMasks(new Set());
-    setSelectedNode(null);
-    setSelectedDomId(null);
-    setSearchQuery("");
-  }, [code]);
-
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setInView(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "320px" }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!inView) return;
-    if (!codeToRender.trim()) {
-      setSvg("");
-      setError(null);
-      setRendering(false);
-      return;
-    }
-
-    let cancelled = false;
-    const cached = getCachedMermaidSvg(codeToRender, theme);
-    if (cached) {
-      setSvg(cached);
-      setError(null);
-      setRendering(false);
-      return;
-    }
-
-    setRendering(true);
-    setError(null);
-    const timer = window.setTimeout(() => {
-      renderMermaidQueued(codeToRender, theme)
-        .then((renderedSvg) => {
-          if (!cancelled) {
-            setSvg(renderedSvg);
-            setRendering(false);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setError(err instanceof Error ? err.message : "Mermaid render error");
-            setRendering(false);
-          }
-        });
-    }, 180);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [inView, codeToRender, theme]);
-
-  const flashStatus = (msg: string) => {
-    setStatusMsg(msg);
-    setTimeout(() => setStatusMsg((cur) => (cur === msg ? null : cur)), 2400);
-  };
+  const actions = useMermaidActions({
+    code,
+    theme,
+    locale,
+    diagramType,
+    svg,
+    occlusionMode: ui.occlusionMode,
+    parsedTree,
+    documentId,
+    noteTitle,
+    noteContent,
+    onChangeCode,
+    onRepairMermaid,
+    onOpenCanvas,
+    imageCopiedLabel: t("mapImageCopied"),
+  });
 
   const applyTreeUpdate = (
     updater: (
@@ -230,8 +219,7 @@ export function useMermaidBlock({
     if (!parsedTree || !onChangeCode) return;
     const nextTree = updater(parsedTree);
     if (nextTree === parsedTree) return;
-    const dir = detectFlowchartDirection(code);
-    onChangeCode(serializeTreeToMermaid(nextTree, dir));
+    onChangeCode(serializeTreeToMermaid(nextTree, detectFlowchartDirection(code)));
   };
 
   const handleToggleDirection = () => {
@@ -239,149 +227,22 @@ export function useMermaidBlock({
     const next = toggleFlowchartDirection(code);
     if (next !== code) {
       onChangeCode(next);
-      setOcclusionMode(false);
-    }
-  };
-
-  const runMermaidAi = async (
-    action: "expand_mermaid_node" | "simplify_mermaid" | "repair_mermaid",
-    extra?: { nodeLabel?: string; errorMessage?: string }
-  ) => {
-    if (!onChangeCode || aiBusy) return;
-    setAiBusy(true);
-    setActionError(null);
-    try {
-      const res = await fetch("/api/notes/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          documentId: documentId || null,
-          title: noteTitle,
-          content: noteContent.slice(0, 8000),
-          mermaidCode: code,
-          nodeLabel: extra?.nodeLabel || "",
-          errorMessage: extra?.errorMessage || "",
-          locale,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "AI action failed");
-      if (typeof data.mermaidCode === "string" && data.mermaidCode.trim()) {
-        setAiUndoCode(code);
-        onChangeCode(data.mermaidCode.trim());
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "AI action failed");
-    } finally {
-      setAiBusy(false);
-    }
-  };
-
-  const canRepair = Boolean(onRepairMermaid || onChangeCode);
-  const isRepairBusy = aiBusy || repairing;
-
-  const handleRepairError = (errMsg: string) => {
-    if (onRepairMermaid) {
-      onRepairMermaid(errMsg);
-    } else if (onChangeCode) {
-      void runMermaidAi("repair_mermaid", { errorMessage: errMsg });
-    }
-  };
-
-  const ensureCleanSvg = async (): Promise<string> => {
-    if (svg && !occlusionMode) return svg;
-    const cached = getCachedMermaidSvg(code, theme);
-    if (cached) return cached;
-    return renderMermaidQueued(code, theme);
-  };
-
-  const handleDownloadSvg = async () => {
-    setExportBusy(true);
-    setActionError(null);
-    try {
-      const markup = await ensureCleanSvg();
-      const blob = new Blob([markup], { type: "image/svg+xml;charset=utf-8" });
-      downloadBlobFile(blob, `pagewise_${diagramType}.svg`);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "SVG export failed");
-    } finally {
-      setExportBusy(false);
-    }
-  };
-
-  const handleDownloadPng = async () => {
-    setExportBusy(true);
-    setActionError(null);
-    try {
-      const markup = await ensureCleanSvg();
-      const blob = await renderSvgMarkupToPngBlob(markup, theme, 2);
-      downloadBlobFile(blob, `pagewise_${diagramType}.png`);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "PNG export failed");
-    } finally {
-      setExportBusy(false);
-    }
-  };
-
-  const handleCopyImage = async () => {
-    setExportBusy(true);
-    setActionError(null);
-    try {
-      const markup = await ensureCleanSvg();
-      const blob = await renderSvgMarkupToPngBlob(markup, theme, 2);
-      const ok = await copyPngBlobToClipboard(blob);
-      if (ok) {
-        flashStatus(t("mapImageCopied"));
-      } else {
-        downloadBlobFile(blob, `pagewise_${diagramType}.png`);
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Copy image failed");
-    } finally {
-      setExportBusy(false);
-    }
-  };
-
-  const handleExportCanvas = async () => {
-    if (!parsedTree || exportBusy) return;
-    setExportBusy(true);
-    setActionError(null);
-    try {
-      const canvasData = convertTreeToJsonCanvas(parsedTree, { documentId });
-      const title = `${noteTitle || parsedTree.label || "Mindmap"} · Canvas`.slice(
-        0,
-        180
-      );
-      const res = await fetch("/api/notes/canvases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, data: canvasData }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || "Canvas creation failed");
-      const created = payload.canvas as NoteCanvasItem | undefined;
-      if (created) {
-        if (onOpenCanvas) {
-          onOpenCanvas(created);
-        } else {
-          setCreatedCanvas(created);
-        }
-      }
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Canvas export failed"
-      );
-    } finally {
-      setExportBusy(false);
+      ui.setOcclusionMode(false);
     }
   };
 
   const handleCopyCode = () => {
     navigator.clipboard?.writeText(code)?.catch(() => {});
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1600);
+    ui.setCopiedCode(true);
+    setTimeout(() => ui.setCopiedCode(false), 1600);
   };
+
+  const {
+    occlusionMode,
+    setRevealedMasks,
+    setSelectedNode,
+    setSelectedDomId,
+  } = ui;
 
   const handleStageNodeClick = useCallback(
     ({ domId, rawText }: MermaidNodeClickInfo) => {
@@ -393,30 +254,10 @@ export function useMermaidBlock({
         }
         return;
       }
-
-      const matched = findMindmapNodeByMatch(parsedTree, {
-        domId,
-        rawLabel: rawText,
-      });
-
       setSelectedDomId(domId);
-      if (matched) {
-        setSelectedNode({
-          id: matched.id,
-          label: matched.label,
-          level: matched.level,
-          unitIndex: matched.unitIndex ?? null,
-        });
-      } else {
-        setSelectedNode({
-          id: null,
-          label: rawText.replace(/^✓\s*/, ""),
-          level: 1,
-          unitIndex: null,
-        });
-      }
+      setSelectedNode(resolveClickedMapNode(parsedTree, domId, rawText));
     },
-    [occlusionMode, parsedTree]
+    [occlusionMode, parsedTree, setRevealedMasks, setSelectedDomId, setSelectedNode]
   );
 
   return {
@@ -424,54 +265,21 @@ export function useMermaidBlock({
     locale,
     t,
     wrapperRef,
-    canTreeActions,
-    canEditTree,
+    canTreeActions: Boolean(parsedTree),
+    canEditTree: Boolean(parsedTree && onChangeCode),
     canOcclude,
-    canRepair,
-    isRepairBusy,
+    canRepair: Boolean(onRepairMermaid || onChangeCode),
+    isRepairBusy: actions.aiBusy || repairing,
     diagramBadge,
     svg,
     scopedSvg,
     error,
     rendering,
-    occlusionMode,
-    setOcclusionMode,
-    revealedMasks,
-    setRevealedMasks,
     totalMasks,
-    selectedNode,
-    setSelectedNode,
-    selectedDomId,
-    setSelectedDomId,
-    searchOpen,
-    setSearchOpen,
-    searchQuery,
-    setSearchQuery,
-    searchMatches,
-    setSearchMatches,
-    showSource,
-    setShowSource,
-    fullscreen,
-    setFullscreen,
-    copiedCode,
-    aiBusy,
-    exportBusy,
-    aiUndoCode,
-    setAiUndoCode,
-    createdCanvas,
-    setCreatedCanvas,
-    statusMsg,
-    setStatusMsg,
-    actionError,
-    setActionError,
+    ...ui,
+    ...actions,
     applyTreeUpdate,
     handleToggleDirection,
-    runMermaidAi,
-    handleRepairError,
-    handleDownloadSvg,
-    handleDownloadPng,
-    handleCopyImage,
-    handleExportCanvas,
     handleCopyCode,
     handleStageNodeClick,
   };

@@ -1,17 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Database,
-  Loader2,
-  Plug,
-  SlidersHorizontal,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { findMatchingPreset, type ProviderPresetItem } from "../catalog";
 import {
@@ -26,6 +16,11 @@ import type {
 } from "../types";
 import { ProviderAdvancedTab } from "./ProviderAdvancedTab";
 import { ProviderBasicTab } from "./ProviderBasicTab";
+import {
+  hasProviderAdvancedOverrides,
+  ProviderDrawerFooter,
+  ProviderDrawerHeader,
+} from "./ProviderDrawerParts";
 
 interface ProviderDrawerProps {
   open: boolean;
@@ -85,35 +80,11 @@ function ProviderForm({
   const validation = validateProviderForm(form);
   const changeForm = (next: ProviderFormState) =>
     onChange(syncProviderFormModels(next));
-  const canTestEmbed =
-    form.providerType !== "anthropic" && Boolean(form.embeddingModel.trim());
-  const testingChat = testingKey === "form:chat";
-  const testingEmbed = testingKey === "form:embedding";
-  const hasAdvancedOverrides =
-    form.options.topP !== null ||
-    form.options.topK !== null ||
-    (form.options.stopSequences?.length ?? 0) > 0 ||
-    form.options.frequencyPenalty !== null ||
-    form.options.presencePenalty !== null ||
-    form.options.seed !== null ||
-    form.options.reasoningEffort !== "auto" ||
-    form.options.thinkingBudget !== null ||
-    form.options.supportsVisionOverride !== "auto" ||
-    form.options.supportsStructuredOutputOverride !== "auto" ||
-    form.options.isReasoningModelOverride !== "auto" ||
-    form.options.contextWindow !== null ||
-    form.options.timeoutMs !== null ||
-    Object.keys(form.options.customHeaders ?? {}).length > 0 ||
-    Object.keys(form.options.customBody ?? {}).length > 0 ||
-    Object.keys(form.options.customQueryParams ?? {}).length > 0 ||
-    Boolean(form.options.systemPromptPrefix.trim());
+  const hasAdvancedOverrides = hasProviderAdvancedOverrides(form.options);
 
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4">
-      <div
-        className="fixed inset-0 bg-black/50"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
 
       <form
         onSubmit={onSubmit}
@@ -123,85 +94,11 @@ function ProviderForm({
           borderColor: "var(--border-strong)",
         }}
       >
-        <div className="px-5 pt-4 pb-4 space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold">
-              {t("drawerConnectionTitle")}
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label={t("drawerConnectionTitle")}
-            className="grid grid-cols-2 gap-1 rounded-xl border p-1"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "third-party"}
-              onClick={() => setMode("third-party")}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
-              style={{
-                backgroundColor:
-                  mode === "third-party"
-                    ? "var(--bg-elevated)"
-                    : "transparent",
-                borderColor:
-                  mode === "third-party"
-                    ? "var(--border-strong)"
-                    : "transparent",
-                color:
-                  mode === "third-party"
-                    ? "var(--text-primary)"
-                    : "var(--text-secondary)",
-              }}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{t("connectionModeThirdParty")}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "custom"}
-              onClick={() => setMode("custom")}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
-              style={{
-                backgroundColor:
-                  mode === "custom" ? "var(--bg-elevated)" : "transparent",
-                borderColor:
-                  mode === "custom" ? "var(--border-strong)" : "transparent",
-                color:
-                  mode === "custom"
-                    ? "var(--text-primary)"
-                    : "var(--text-secondary)",
-              }}
-            >
-              <Plug className="h-3.5 w-3.5" />
-              <span>{t("connectionModeCustom")}</span>
-            </button>
-          </div>
-
-          <p
-            className="text-xs leading-relaxed"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            {mode === "third-party"
-              ? t("thirdPartyProviderDescription")
-              : t("customApiDescription")}
-          </p>
-        </div>
+        <ProviderDrawerHeader
+          mode={mode}
+          onModeChange={setMode}
+          onClose={onClose}
+        />
 
         <div
           className="flex-1 overflow-y-auto px-5 py-5 space-y-5 border-t"
@@ -266,117 +163,17 @@ function ProviderForm({
           </div>
         </div>
 
-        <div
-          className="border-t px-5 py-3.5 space-y-2.5"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          {errorMessage && (
-            <div
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: "var(--danger-soft)",
-                color: "var(--danger)",
-              }}
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span className="break-all">{errorMessage}</span>
-            </div>
-          )}
-
-          {testResult?.id === "form" && (
-            <div
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: testResult.ok
-                  ? "var(--accent-soft)"
-                  : "var(--danger-soft)",
-                color: testResult.ok ? "var(--accent)" : "var(--danger)",
-              }}
-            >
-              {testResult.ok ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span className="break-all">{testResult.message}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onTestChat}
-                disabled={testingChat || !form.model.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                {testingChat ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Plug className="h-3.5 w-3.5" />
-                )}
-                <span>{t("testChatBtn")}</span>
-              </button>
-
-              {canTestEmbed && (
-                <button
-                  type="button"
-                  onClick={onTestEmbedding}
-                  disabled={testingEmbed}
-                  className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: "var(--bg-primary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  {testingEmbed ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Database className="h-3.5 w-3.5" />
-                  )}
-                  <span>{t("testEmbedBtn")}</span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border px-3.5 py-2 text-xs font-medium cursor-pointer"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                {t("cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={saving || !validation.canSubmit}
-                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>
-                  {form.id
-                    ? t("saveProviderChangesBtn")
-                    : t("createProviderBtn")}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ProviderDrawerFooter
+          form={form}
+          saving={saving}
+          canSubmit={validation.canSubmit}
+          testingKey={testingKey}
+          testResult={testResult}
+          errorMessage={errorMessage}
+          onTestChat={onTestChat}
+          onTestEmbedding={onTestEmbedding}
+          onClose={onClose}
+        />
       </form>
     </div>
   );

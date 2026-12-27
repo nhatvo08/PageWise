@@ -1,3 +1,4 @@
+import { isVisionModelName } from "./model-capabilities";
 import type { ProviderType, ResolvedProviderConfig } from "./provider-factory";
 
 export function clampTemperature(
@@ -62,36 +63,7 @@ export function supportsVisionModel(
   const override = cfg?.options?.supportsVisionOverride;
   if (override === "enabled") return true;
   if (override === "disabled") return false;
-
-  const m = model.toLowerCase();
-  if (providerType === "google") return m.includes("gemini");
-  if (providerType === "anthropic") return m.includes("claude");
-  if (providerType === "openai") {
-    return (
-      m.includes("gpt-4") ||
-      m.includes("gpt-5") ||
-      m.includes("gpt-6") ||
-      m.includes("o1") ||
-      m.includes("o3") ||
-      m.includes("o4")
-    );
-  }
-  return (
-    m.includes("vision") ||
-    m.includes("vl") ||
-    m.includes("gpt-4") ||
-    m.includes("gpt-5") ||
-    m.includes("gpt-6") ||
-    m.includes("o1") ||
-    m.includes("o3") ||
-    m.includes("o4") ||
-    m.includes("gemini") ||
-    m.includes("claude") ||
-    m.includes("llava") ||
-    m.includes("pixtral") ||
-    m.includes("gemma3") ||
-    m.includes("gemma-3")
-  );
+  return isVisionModelName(providerType, model);
 }
 
 export function getEffectiveMaxTokens(

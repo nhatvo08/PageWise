@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type Database from "better-sqlite3";
 
 export interface VecExtensionState {
@@ -73,8 +74,8 @@ export function tryLoadSqliteVec(sqlite: Database.Database): VecExtensionState {
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const sqliteVec = require("sqlite-vec") as {
+    const nodeRequire = createRequire(import.meta.url);
+    const sqliteVec = nodeRequire("sqlite-vec") as {
       load: (db: Database.Database) => void;
     };
     sqliteVec.load(sqlite);

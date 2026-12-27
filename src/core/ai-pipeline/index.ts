@@ -36,13 +36,7 @@ export interface EmbeddingHook {
   readonly id: string;
   readonly dimension?: number;
   embed: (texts: readonly string[]) => Promise<number[][]>;
-}
-
-export const providerHookRegistry =
-  createRegistry<ProviderHook>("provider-hooks");
-export const retrievalStrategyRegistry =
+}export const retrievalStrategyRegistry =
   createRegistry<RetrievalStrategyPlugin>("retrieval-strategies");
 export const rerankerRegistry =
   createRegistry<RerankerPlugin>("rerankers");
-export const embeddingHookRegistry =
-  createRegistry<EmbeddingHook>("embedding-hooks");

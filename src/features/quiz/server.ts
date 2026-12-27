@@ -3,7 +3,6 @@ export {
   generateQuizSchema,
   quizResponseSchema,
   gradeQuizSchema,
-  openGradeArraySchema,
   type QuizQuestion,
   type GenerateQuizInput,
   type GradeQuizInput,

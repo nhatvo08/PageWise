@@ -9,7 +9,7 @@ export function escXml(str: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export function unescXml(str: string): string {
+function unescXml(str: string): string {
   return str
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")

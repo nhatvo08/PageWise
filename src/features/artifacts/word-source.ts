@@ -97,7 +97,7 @@ export function resolvedMargins(page: PageSetup): PageMargins {
   };
 }
 
-export function isWordHtml(source: string) {
+function isWordHtml(source: string) {
   return /^\s*<(?:article|p|div|h[1-6]|ul|ol|blockquote|table|html|figure)(?:\s|>)/i.test(source);
 }
 
@@ -290,7 +290,7 @@ export function pageSetup(source: string): PageSetup {
   return setup;
 }
 
-export function normalizePageSetup(page: PageSetup): PageSetup {
+function normalizePageSetup(page: PageSetup): PageSetup {
   const clean: PageSetup = {
     paper: isPaperSize(page.paper) ? page.paper : "A4",
     landscape: page.landscape === true,

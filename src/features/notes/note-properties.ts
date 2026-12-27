@@ -51,7 +51,7 @@ function foldVietnamese(value: string): string {
  * frontmatter). Models naturally emit labels such as "Tên dự án"; normalize
  * them instead of rejecting the whole note.
  */
-export function sanitizeNotePropertyKey(raw: unknown): string {
+function sanitizeNotePropertyKey(raw: unknown): string {
   const folded = foldVietnamese(String(raw ?? "")).trim();
   let key = folded
     .replace(/[^A-Za-z0-9_-]+/g, "_")

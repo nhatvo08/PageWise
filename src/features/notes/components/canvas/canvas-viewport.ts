@@ -8,8 +8,8 @@ import {
 
 export type CanvasZoomLod = "far" | "mid" | "near";
 
-export const CANVAS_LOD_FAR_THRESHOLD = 0.35;
-export const CANVAS_LOD_MID_THRESHOLD = 0.65;
+const CANVAS_LOD_FAR_THRESHOLD = 0.35;
+const CANVAS_LOD_MID_THRESHOLD = 0.65;
 
 /**
  * Compute visible world-space rectangle expanded by `marginScreenPx` so cards

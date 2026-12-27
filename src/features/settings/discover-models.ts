@@ -11,8 +11,6 @@ import { ApiError } from "@/shared/api/route-handler";
 import type { DiscoverModelsInput } from "./schemas";
 import { buildRequestHeaders, buildEndpointUrl, fetchJsonWithTimeout } from "./discovery-http";
 
- // 16 KB
-
 export interface DiscoveredModel {
   id: string;
   label: string;
@@ -20,28 +18,37 @@ export interface DiscoveredModel {
   ownedBy?: string;
 }
 
+interface DiscoveryContext {
+  providerType: ProviderType;
+  baseUrl: string;
+  apiKey: string;
+  customHeaders: Record<string, string>;
+  customQueryParams: Record<string, string>;
+}
+
+interface OpenAiModelsPayload {
+  data?: Array<{ id?: string; name?: string; owned_by?: string }>;
+  models?: Array<{ name?: string; model?: string }>;
+}
+
+const DISCOVERY_TIMEOUT_MS = 12_000;
+
 function classifyModelKind(id: string, supportedMethods?: string[]): "chat" | "embedding" {
   if (supportedMethods?.length) {
-    const hasEmbed = supportedMethods.some((m) =>
-      m.toLowerCase().includes("embed")
-    );
-    const hasGen = supportedMethods.some((m) =>
-      m.toLowerCase().includes("generatecontent")
-    );
+    const hasEmbed = supportedMethods.some((m) => m.toLowerCase().includes("embed"));
+    const hasGen = supportedMethods.some((m) => m.toLowerCase().includes("generatecontent"));
     if (hasEmbed && !hasGen) return "embedding";
   }
   const lower = id.toLowerCase();
-  if (
-    lower.includes("embed") ||
-    lower.includes("bge-") ||
-    lower.includes("e5-") ||
-    lower.includes("nomic-embed") ||
-    lower.includes("mxbai-embed") ||
-    lower.includes("snowflake-arctic-embed")
-  ) {
-    return "embedding";
-  }
-  return "chat";
+  const embedKeywords = [
+    "embed",
+    "bge-",
+    "e5-",
+    "nomic-embed",
+    "mxbai-embed",
+    "snowflake-arctic-embed",
+  ];
+  return embedKeywords.some((kw) => lower.includes(kw)) ? "embedding" : "chat";
 }
 
 function deduplicateAndSortModels(models: DiscoveredModel[]): DiscoveredModel[] {
@@ -56,235 +63,252 @@ function deduplicateAndSortModels(models: DiscoveredModel[]): DiscoveredModel[] 
   return Array.from(seen.values()).sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export async function discoverProviderModels(
-  parsed: DiscoverModelsInput
-): Promise<{ models: DiscoveredModel[]; source: string }> {
-  let providerType: ProviderType;
-  let baseUrl = "";
-  let apiKey = "";
-  let customHeaders: Record<string, string> = {};
-  let customQueryParams: Record<string, string> = {};
-
-  if (parsed.providerId) {
-    const saved = getProviderById(parsed.providerId);
-    if (!saved) {
-      throw new ApiError(404, "Provider not found");
-    }
-    const nextType = (parsed.providerType ?? saved.providerType) as ProviderType;
-    const nextBaseUrl =
-      parsed.baseUrl !== undefined
-        ? normalizeProviderBaseUrl(parsed.baseUrl)
-        : saved.baseUrl;
-    const explicitApiKey =
-      parsed.apiKey && parsed.apiKey.trim().length > 0 ? parsed.apiKey.trim() : "";
-
-    if (
-      requiresApiKeyReentry({
-        savedProviderType: saved.providerType,
-        savedBaseUrl: saved.baseUrl,
-        nextProviderType: nextType,
-        nextBaseUrl,
-        hasStoredKey: Boolean(saved.apiKey),
-        hasNewKey: Boolean(explicitApiKey),
-        clearApiKey: parsed.clearApiKey,
-      })
-    ) {
-      throw new ApiError(
-        400,
-        "Changing the provider type or base URL requires re-entering the API key. The stored key is never sent to a different endpoint."
-      );
-    }
-
-    providerType = nextType;
-    baseUrl = nextBaseUrl;
-    apiKey = parsed.clearApiKey
-      ? ""
-      : explicitApiKey
-        ? explicitApiKey
-        : saved.apiKey;
-    customHeaders = sanitizeCustomHeaders(
-      parsed.options?.customHeaders ?? saved.options.customHeaders
-    );
-    customQueryParams = sanitizeCustomQueryParams(
-      parsed.options?.customQueryParams ??
-        saved.options.customQueryParams
-    );
-  } else {
+function resolveDiscoveryContext(parsed: DiscoverModelsInput): DiscoveryContext {
+  if (!parsed.providerId) {
     if (!parsed.providerType) {
       throw new ApiError(400, "Provider type is required");
     }
-    providerType = parsed.providerType;
-    baseUrl = normalizeProviderBaseUrl(parsed.baseUrl || "");
-    apiKey = parsed.apiKey?.trim() || "";
-    customHeaders = sanitizeCustomHeaders(
-      normalizeProviderOptions(parsed.options).customHeaders
-    );
-    customQueryParams = sanitizeCustomQueryParams(
-      normalizeProviderOptions(parsed.options).customQueryParams
-    );
-  }
-
-  const timeoutMs = 12_000;
-
-  if (providerType === "google") {
-    const root =
-      resolveSdkBaseUrl("google", baseUrl) ||
-      "https://generativelanguage.googleapis.com/v1beta";
-    const headers = buildRequestHeaders(
-      customHeaders,
-      apiKey ? { "x-goog-api-key": apiKey } : {}
-    );
-    const endpointUrl = buildEndpointUrl(root, "/models", {
-      pageSize: "200",
-      ...customQueryParams,
-    });
-    const data = (await fetchJsonWithTimeout(
-      endpointUrl,
-      headers,
-      timeoutMs,
-      getCompatUserAgentForProtocol("google")
-    )) as {
-      models?: Array<{
-        name?: string;
-        displayName?: string;
-        supportedGenerationMethods?: string[];
-      }>;
+    const normalizedOpts = normalizeProviderOptions(parsed.options);
+    return {
+      providerType: parsed.providerType,
+      baseUrl: normalizeProviderBaseUrl(parsed.baseUrl || ""),
+      apiKey: parsed.apiKey?.trim() || "",
+      customHeaders: sanitizeCustomHeaders(normalizedOpts.customHeaders),
+      customQueryParams: sanitizeCustomQueryParams(normalizedOpts.customQueryParams),
     };
-    const models = (data.models ?? [])
-      .filter((item) => Boolean(item.name))
-      .map((item) => {
-        const cleanId = String(item.name).replace(/^models\//, "");
-        return {
-          id: cleanId,
-          label: item.displayName?.trim() || cleanId,
-          kind: classifyModelKind(cleanId, item.supportedGenerationMethods),
-          ownedBy: "google",
-        } satisfies DiscoveredModel;
-      });
-    return { models: deduplicateAndSortModels(models), source: "google" };
   }
 
-  if (providerType === "anthropic") {
-    const root = baseUrl || "https://api.anthropic.com";
-    let parsedRoot: URL;
-    try {
-      parsedRoot = new URL(root);
-    } catch {
-      throw new ApiError(400, "Invalid provider base URL");
-    }
-    const cleanPath = parsedRoot.pathname.replace(/\/+$/, "");
-    const appendPath = cleanPath.endsWith("/v1") ? "/models" : "/v1/models";
-    const endpointUrl = buildEndpointUrl(root, appendPath, {
-      limit: "100",
-      ...customQueryParams,
+  const saved = getProviderById(parsed.providerId);
+  if (!saved) {
+    throw new ApiError(404, "Provider not found");
+  }
+  const nextType = (parsed.providerType ?? saved.providerType) as ProviderType;
+  const nextBaseUrl =
+    parsed.baseUrl !== undefined
+      ? normalizeProviderBaseUrl(parsed.baseUrl)
+      : saved.baseUrl;
+  const explicitApiKey =
+    parsed.apiKey && parsed.apiKey.trim().length > 0 ? parsed.apiKey.trim() : "";
+
+  if (
+    requiresApiKeyReentry({
+      savedProviderType: saved.providerType,
+      savedBaseUrl: saved.baseUrl,
+      nextProviderType: nextType,
+      nextBaseUrl,
+      hasStoredKey: Boolean(saved.apiKey),
+      hasNewKey: Boolean(explicitApiKey),
+      clearApiKey: parsed.clearApiKey,
+    })
+  ) {
+    throw new ApiError(
+      400,
+      "Changing the provider type or base URL requires re-entering the API key. The stored key is never sent to a different endpoint."
+    );
+  }
+
+  return {
+    providerType: nextType,
+    baseUrl: nextBaseUrl,
+    apiKey: parsed.clearApiKey ? "" : explicitApiKey || saved.apiKey,
+    customHeaders: sanitizeCustomHeaders(
+      parsed.options?.customHeaders ?? saved.options.customHeaders
+    ),
+    customQueryParams: sanitizeCustomQueryParams(
+      parsed.options?.customQueryParams ?? saved.options.customQueryParams
+    ),
+  };
+}
+
+async function discoverGoogleModels(
+  ctx: DiscoveryContext
+): Promise<{ models: DiscoveredModel[]; source: string }> {
+  const root =
+    resolveSdkBaseUrl("google", ctx.baseUrl) ||
+    "https://generativelanguage.googleapis.com/v1beta";
+  const headers = buildRequestHeaders(
+    ctx.customHeaders,
+    ctx.apiKey ? { "x-goog-api-key": ctx.apiKey } : {}
+  );
+  const endpointUrl = buildEndpointUrl(root, "/models", {
+    pageSize: "200",
+    ...ctx.customQueryParams,
+  });
+  const data = (await fetchJsonWithTimeout(
+    endpointUrl,
+    headers,
+    DISCOVERY_TIMEOUT_MS,
+    getCompatUserAgentForProtocol("google")
+  )) as {
+    models?: Array<{
+      name?: string;
+      displayName?: string;
+      supportedGenerationMethods?: string[];
+    }>;
+  };
+  const models = (data.models ?? [])
+    .filter((item) => Boolean(item.name))
+    .map((item) => {
+      const cleanId = String(item.name).replace(/^models\//, "");
+      return {
+        id: cleanId,
+        label: item.displayName?.trim() || cleanId,
+        kind: classifyModelKind(cleanId, item.supportedGenerationMethods),
+        ownedBy: "google",
+      } satisfies DiscoveredModel;
     });
-    const headers = buildRequestHeaders(customHeaders, {
-      "anthropic-version": "2023-06-01",
-      ...(apiKey ? { "x-api-key": apiKey } : {}),
-    });
-    let data: { data?: Array<{ id?: string; display_name?: string }> };
-    try {
+  return { models: deduplicateAndSortModels(models), source: "google" };
+}
+
+async function discoverAnthropicModels(
+  ctx: DiscoveryContext
+): Promise<{ models: DiscoveredModel[]; source: string }> {
+  const root = ctx.baseUrl || "https://api.anthropic.com";
+  let parsedRoot: URL;
+  try {
+    parsedRoot = new URL(root);
+  } catch {
+    throw new ApiError(400, "Invalid provider base URL");
+  }
+  const cleanPath = parsedRoot.pathname.replace(/\/+$/, "");
+  const appendPath = cleanPath.endsWith("/v1") ? "/models" : "/v1/models";
+  const endpointUrl = buildEndpointUrl(root, appendPath, {
+    limit: "100",
+    ...ctx.customQueryParams,
+  });
+  const ua = getCompatUserAgentForProtocol("anthropic");
+  const headers = buildRequestHeaders(ctx.customHeaders, {
+    "anthropic-version": "2023-06-01",
+    ...(ctx.apiKey ? { "x-api-key": ctx.apiKey } : {}),
+  });
+  let data: { data?: Array<{ id?: string; display_name?: string }> };
+  try {
+    data = (await fetchJsonWithTimeout(endpointUrl, headers, DISCOVERY_TIMEOUT_MS, ua)) as {
+      data?: Array<{ id?: string; display_name?: string }>;
+    };
+  } catch (err) {
+    if (
+      Boolean(ctx.baseUrl) &&
+      Boolean(ctx.apiKey) &&
+      err instanceof Error &&
+      err.message.startsWith("HTTP 401")
+    ) {
+      const bearerHeaders = buildRequestHeaders(ctx.customHeaders, {
+        "anthropic-version": "2023-06-01",
+        Authorization: `Bearer ${ctx.apiKey}`,
+      });
       data = (await fetchJsonWithTimeout(
         endpointUrl,
-        headers,
-        timeoutMs,
-        getCompatUserAgentForProtocol("anthropic")
+        bearerHeaders,
+        DISCOVERY_TIMEOUT_MS,
+        ua
       )) as {
         data?: Array<{ id?: string; display_name?: string }>;
       };
-    } catch (err) {
-      if (
-        Boolean(baseUrl) &&
-        Boolean(apiKey) &&
-        err instanceof Error &&
-        err.message.startsWith("HTTP 401")
-      ) {
-        const bearerHeaders = buildRequestHeaders(customHeaders, {
-          "anthropic-version": "2023-06-01",
-          Authorization: `Bearer ${apiKey}`,
-        });
-        data = (await fetchJsonWithTimeout(
-          endpointUrl,
-          bearerHeaders,
-          timeoutMs,
-          getCompatUserAgentForProtocol("anthropic")
-        )) as {
-          data?: Array<{ id?: string; display_name?: string }>;
-        };
-      } else {
-        throw err;
-      }
+    } else {
+      throw err;
     }
-    const models = (data.data ?? [])
-      .filter((item) => Boolean(item.id))
-      .map((item) => ({
-        id: String(item.id),
-        label: item.display_name?.trim() || String(item.id),
-        kind: "chat" as const,
-        ownedBy: "anthropic",
-      }));
-    return { models: deduplicateAndSortModels(models), source: "anthropic" };
   }
+  const models = (data.data ?? [])
+    .filter((item) => Boolean(item.id))
+    .map((item) => ({
+      id: String(item.id),
+      label: item.display_name?.trim() || String(item.id),
+      kind: "chat" as const,
+      ownedBy: "anthropic",
+    }));
+  return { models: deduplicateAndSortModels(models), source: "anthropic" };
+}
 
-  // OpenAI & OpenAI-compatible (including OpenRouter, DeepSeek, Groq, xAI, Azure, Ollama, LM Studio)
-  const root = baseUrl || "https://api.openai.com/v1";
-  const headers = buildRequestHeaders(
-    customHeaders,
-    apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
-  );
-  const endpointUrl = buildEndpointUrl(root, "/models", customQueryParams);
-
-  const compatUa = getCompatUserAgentForProtocol(providerType);
-  const parseOpenAiModelsPayload = (data: {
-    data?: Array<{ id?: string; name?: string; owned_by?: string }>;
-    models?: Array<{ name?: string; model?: string }>;
-  }) => {
-    const rawList = Array.isArray(data.data)
-      ? data.data.map((item) => ({
-          id: String(item.id ?? item.name ?? ""),
-          label: String(item.name ?? item.id ?? ""),
-          ownedBy: item.owned_by,
+function parseOpenAiModelsPayload(data: OpenAiModelsPayload): {
+  models: DiscoveredModel[];
+  source: string;
+} {
+  const rawList = Array.isArray(data.data)
+    ? data.data.map((item) => ({
+        id: String(item.id ?? item.name ?? ""),
+        label: String(item.name ?? item.id ?? ""),
+        ownedBy: item.owned_by,
+      }))
+    : Array.isArray(data.models)
+      ? data.models.map((item) => ({
+          id: String(item.model ?? item.name ?? ""),
+          label: String(item.name ?? item.model ?? ""),
+          ownedBy: "local",
         }))
-      : Array.isArray(data.models)
-        ? data.models.map((item) => ({
-            id: String(item.model ?? item.name ?? ""),
-            label: String(item.name ?? item.model ?? ""),
-            ownedBy: "local",
-          }))
-        : [];
+      : [];
 
-    const models = rawList
-      .filter((item) => Boolean(item.id))
-      .map((item) => ({
-        id: item.id,
-        label: item.label || item.id,
-        kind: classifyModelKind(item.id),
-        ownedBy: item.ownedBy,
-      }));
-    return { models: deduplicateAndSortModels(models), source: "openai" };
-  };
+  const models = rawList
+    .filter((item) => Boolean(item.id))
+    .map((item) => ({
+      id: item.id,
+      label: item.label || item.id,
+      kind: classifyModelKind(item.id),
+      ownedBy: item.ownedBy,
+    }));
+  return { models: deduplicateAndSortModels(models), source: "openai" };
+}
+
+function tryParseUrl(raw: string): URL | null {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function discoverOllamaFallback(
+  ctx: DiscoveryContext,
+  parsedRoot: URL
+): Promise<{ models: DiscoveredModel[]; source: string }> {
+  parsedRoot.pathname = `${parsedRoot.pathname
+    .replace(/\/+$/, "")
+    .replace(/\/v1$/i, "")}/api/tags`;
+  for (const [key, value] of Object.entries(ctx.customQueryParams)) {
+    parsedRoot.searchParams.set(key, value);
+  }
+  const data = (await fetchJsonWithTimeout(
+    parsedRoot.toString(),
+    buildRequestHeaders(ctx.customHeaders, {}),
+    DISCOVERY_TIMEOUT_MS
+  )) as { models?: Array<{ name?: string; model?: string }> };
+  const models = (data.models ?? [])
+    .filter((item) => Boolean(item.name || item.model))
+    .map((item) => {
+      const id = String(item.name || item.model);
+      return {
+        id,
+        label: id,
+        kind: classifyModelKind(id),
+        ownedBy: "ollama",
+      } satisfies DiscoveredModel;
+    });
+  return { models: deduplicateAndSortModels(models), source: "ollama" };
+}
+
+async function discoverOpenAiCompatibleModels(
+  ctx: DiscoveryContext
+): Promise<{ models: DiscoveredModel[]; source: string }> {
+  const root = ctx.baseUrl || "https://api.openai.com/v1";
+  const headers = buildRequestHeaders(
+    ctx.customHeaders,
+    ctx.apiKey ? { Authorization: `Bearer ${ctx.apiKey}` } : {}
+  );
+  const endpointUrl = buildEndpointUrl(root, "/models", ctx.customQueryParams);
+  const compatUa = getCompatUserAgentForProtocol(ctx.providerType);
 
   try {
     const data = (await fetchJsonWithTimeout(
       endpointUrl,
       headers,
-      timeoutMs,
+      DISCOVERY_TIMEOUT_MS,
       compatUa
-    )) as {
-      data?: Array<{ id?: string; name?: string; owned_by?: string }>;
-      models?: Array<{ name?: string; model?: string }>;
-    };
+    )) as OpenAiModelsPayload;
     return parseOpenAiModelsPayload(data);
   } catch (primaryErr) {
     if (primaryErr instanceof ApiError) throw primaryErr;
-    let parsedRoot: URL | null = null;
-    try {
-      parsedRoot = new URL(root);
-    } catch {
-      parsedRoot = null;
-    }
+    const parsedRoot = tryParseUrl(root);
 
-    // Fallback when a bare origin without /v1 returns 404 on /models
     if (
       parsedRoot &&
       primaryErr instanceof Error &&
@@ -292,54 +316,35 @@ export async function discoverProviderModels(
       (parsedRoot.pathname === "" || parsedRoot.pathname === "/")
     ) {
       try {
-        const v1EndpointUrl = buildEndpointUrl(
-          root,
-          "/v1/models",
-          customQueryParams
-        );
+        const v1EndpointUrl = buildEndpointUrl(root, "/v1/models", ctx.customQueryParams);
         const data = (await fetchJsonWithTimeout(
           v1EndpointUrl,
           headers,
-          timeoutMs,
+          DISCOVERY_TIMEOUT_MS,
           compatUa
-        )) as {
-          data?: Array<{ id?: string; name?: string; owned_by?: string }>;
-          models?: Array<{ name?: string; model?: string }>;
-        };
+        )) as OpenAiModelsPayload;
         return parseOpenAiModelsPayload(data);
       } catch {
         // Fall through to Ollama fallback or primary error
       }
     }
 
-    // Fallback for local Ollama servers when /v1/models is unavailable
     if (parsedRoot && (parsedRoot.port === "11434" || root.includes("11434"))) {
-      parsedRoot.pathname = `${parsedRoot.pathname
-        .replace(/\/+$/, "")
-        .replace(/\/v1$/i, "")}/api/tags`;
-      for (const [key, value] of Object.entries(customQueryParams)) {
-        parsedRoot.searchParams.set(key, value);
-      }
-      const data = (await fetchJsonWithTimeout(
-        parsedRoot.toString(),
-        buildRequestHeaders(customHeaders, {}),
-        timeoutMs
-      )) as {
-        models?: Array<{ name?: string; model?: string }>;
-      };
-      const models = (data.models ?? [])
-        .filter((item) => Boolean(item.name || item.model))
-        .map((item) => {
-          const id = String(item.name || item.model);
-          return {
-            id,
-            label: id,
-            kind: classifyModelKind(id),
-            ownedBy: "ollama",
-          } satisfies DiscoveredModel;
-        });
-      return { models: deduplicateAndSortModels(models), source: "ollama" };
+      return discoverOllamaFallback(ctx, parsedRoot);
     }
     throw primaryErr;
   }
+}
+
+export async function discoverProviderModels(
+  parsed: DiscoverModelsInput
+): Promise<{ models: DiscoveredModel[]; source: string }> {
+  const ctx = resolveDiscoveryContext(parsed);
+  if (ctx.providerType === "google") {
+    return discoverGoogleModels(ctx);
+  }
+  if (ctx.providerType === "anthropic") {
+    return discoverAnthropicModels(ctx);
+  }
+  return discoverOpenAiCompatibleModels(ctx);
 }

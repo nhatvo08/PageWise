@@ -1,7 +1,7 @@
 import { desc, eq, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
-import { maskCodeRegions, normalizeNoteKey } from "./wikilink-parser";
+import { maskCodeRegions, normalizeNoteKey } from "@/lib/notes/wikilink-parser";
 import { ApiError } from "@/shared/api/route-handler";
 import type {
   BacklinkMention,

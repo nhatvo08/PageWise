@@ -14,7 +14,7 @@ export function isContainerNode(node: JsonCanvasNode): boolean {
 /**
  * Return true if `ancestorId` is a parent/grandparent of `nodeId` (cycle-safe).
  */
-export function isDescendantOf(
+function isDescendantOf(
   nodesById: Map<string, JsonCanvasNode>,
   nodeId: string,
   ancestorId: string
@@ -86,7 +86,7 @@ export function getCollapsedHiddenNodeIds(nodes: JsonCanvasNode[]): Set<string> 
  * Find the smallest enclosing container at the center of `node` (excluding itself
  * and its own descendants) for draw.io-style drag-to-reparent.
  */
-export function findEnclosingContainer(
+function findEnclosingContainer(
   node: JsonCanvasNode,
   allNodes: JsonCanvasNode[]
 ): JsonCanvasNode | null {

@@ -8,7 +8,7 @@ export interface VirtualPageWindow {
   totalHeightPx: number;
 }
 
-export function getEstimatedPageHeight(
+function getEstimatedPageHeight(
   pageNum: number,
   measuredHeights: Map<number, number>,
   defaultHeight: number

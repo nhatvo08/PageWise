@@ -7,7 +7,7 @@ import { routePublicPage } from "./render-network";
 
 let active = 0;
 
-export async function launchBrowser() {
+async function launchBrowser() {
   const { chromium } = await import("playwright-core");
   const executablePath = process.env.PAGEWISE_CHROMIUM_PATH || undefined;
   const options = {
@@ -62,6 +62,35 @@ async function waitForArticle(page: Page, pending: () => number, signal: AbortSi
   }
 }
 
+export async function withDisposableBrowserPage<T>(
+  signal: AbortSignal,
+  contextOpts: Parameters<Browser["newContext"]>[0],
+  run: (ctx: {
+    context: Awaited<ReturnType<Browser["newContext"]>>;
+    page: Awaited<ReturnType<Awaited<ReturnType<Browser["newContext"]>>["newPage"]>>;
+  }) => Promise<T>
+): Promise<{ result: T; launched: boolean }> {
+  let browser: Browser | undefined;
+  const close = () => browser?.close().catch(() => undefined);
+  try {
+    signal.throwIfAborted();
+    browser = await launchBrowser();
+    signal.addEventListener("abort", close, { once: true });
+    signal.throwIfAborted();
+    const context = await browser.newContext(contextOpts);
+    const page = await context.newPage();
+    context.on("page", (popup) => void popup.close().catch(() => undefined));
+    return { result: await run({ context, page }), launched: true };
+  } catch (err) {
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), {
+      _browserLaunched: Boolean(browser),
+    });
+  } finally {
+    signal.removeEventListener("abort", close);
+    await close();
+  }
+}
+
 export async function renderPage(
   url: URL, html: Buffer, headers: Headers, locale: "vi" | "en", parent?: AbortSignal
 ) {
@@ -70,51 +99,51 @@ export async function renderPage(
   if (active >= 2) throw new ApiError(503, messages.importUrlBrowserBusy);
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(20_000), ...(parent ? [parent] : [])]);
-  let browser: Browser | undefined;
-  const close = () => browser?.close().catch(() => undefined);
   active++;
   try {
-    signal.throwIfAborted();
-    browser = await launchBrowser();
-    signal.addEventListener("abort", close, { once: true });
-    signal.throwIfAborted();
-    const context = await browser.newContext({
-      serviceWorkers: "block", acceptDownloads: false, offline: true, locale,
-      viewport: { width: 1366, height: 960 },
-    });
-    const page = await context.newPage();
-    context.on("page", (popup) => void popup.close().catch(() => undefined));
-    const pending = await routePublicPage(page, url, html, headers, locale, signal);
-    await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 10_000 });
-    await waitForArticle(page, pending, signal);
-    const snapshot = await page.evaluate(() => {
-      const root = document.documentElement.cloneNode(true) as HTMLElement;
-      // Drop CSS-hidden placeholders before discarding the stylesheets.
-      const live = document.body.querySelectorAll("*");
-      const copy = root.querySelectorAll("body *");
-      for (let i = 0; i < live.length; i++) {
-        const style = getComputedStyle(live[i]);
-        if (style.display === "none" || style.visibility === "hidden") copy[i]?.remove();
+    const { result } = await withDisposableBrowserPage(
+      signal,
+      {
+        serviceWorkers: "block",
+        acceptDownloads: false,
+        offline: true,
+        locale,
+        viewport: { width: 1366, height: 960 },
+      },
+      async ({ page }) => {
+        const pending = await routePublicPage(page, url, html, headers, locale, signal);
+        await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 10_000 });
+        await waitForArticle(page, pending, signal);
+        const snapshot = await page.evaluate(() => {
+          const root = document.documentElement.cloneNode(true) as HTMLElement;
+          // Drop CSS-hidden placeholders before discarding the stylesheets.
+          const live = document.body.querySelectorAll("*");
+          const copy = root.querySelectorAll("body *");
+          for (let i = 0; i < live.length; i++) {
+            const style = getComputedStyle(live[i]);
+            if (style.display === "none" || style.visibility === "hidden") copy[i]?.remove();
+          }
+          for (const el of root.querySelectorAll("script, noscript, style, iframe, template, object, embed")) el.remove();
+          const markup = root.outerHTML;
+          return markup.length <= 10 * 1024 * 1024 ? markup : null;
+        });
+        signal.throwIfAborted();
+        if (snapshot === null || Buffer.byteLength(snapshot) > 10 * 1024 * 1024) {
+          throw new ApiError(413, messages.importUrlLarge);
+        }
+        return Buffer.from(snapshot);
       }
-      for (const el of root.querySelectorAll("script, noscript, style, iframe, template, object, embed")) el.remove();
-      const markup = root.outerHTML;
-      return markup.length <= 10 * 1024 * 1024 ? markup : null;
-    });
-    signal.throwIfAborted();
-    if (snapshot === null || Buffer.byteLength(snapshot) > 10 * 1024 * 1024) {
-      throw new ApiError(413, messages.importUrlLarge);
-    }
-    return Buffer.from(snapshot);
+    );
+    return result;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
       throw new ApiError(408, messages.importUrlTimeout);
     }
-    throw new ApiError(422, browser ? messages.importUrlRenderError : messages.importUrlNoBrowser);
+    const launched = Boolean((error as { _browserLaunched?: boolean } | null)?._browserLaunched);
+    throw new ApiError(422, launched ? messages.importUrlRenderError : messages.importUrlNoBrowser);
   } finally {
-    signal.removeEventListener("abort", close);
     stop.abort();
-    await close();
     active--;
   }
 }

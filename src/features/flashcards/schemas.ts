@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ImageOcclusionData } from "@/contracts";
 
-export const occlusionMaskSchema = z.object({
+const occlusionMaskSchema = z.object({
   id: z.string().min(1).max(64),
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
@@ -115,7 +115,7 @@ export const generatedFlashcardsArraySchema = z.array(
   })
 );
 
-export const fsrsSnapshotSchema = z.object({
+const fsrsSnapshotSchema = z.object({
   stability: z.number(),
   difficulty: z.number(),
   scheduledDays: z.number().int(),

@@ -33,7 +33,7 @@ export interface NorthStarSummary {
   activeMisconceptionsCount: number;
 }
 
-export function confidenceToProbability(level: number | null | undefined): number | null {
+function confidenceToProbability(level: number | null | undefined): number | null {
   if (level === 1) return 0.25;
   if (level === 2) return 0.6;
   if (level === 3) return 0.92;

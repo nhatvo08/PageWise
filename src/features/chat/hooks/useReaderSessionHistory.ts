@@ -12,14 +12,127 @@ const inFlightSessionInit = new Map<string, Promise<{
   running: string[];
 } | null>>();
 
-export function useReaderSessionHistory({
+function fetchOrCreateDocumentSessions(
+  documentId: string,
+  locale: "vi" | "en"
+): Promise<{ sessions: ChatSessionItem[]; running: string[] } | null> {
+  const existing = inFlightSessionInit.get(documentId);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const res = await fetch(`/api/ai/sessions?documentId=${documentId}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const running: string[] = Array.isArray(data.runningSessionIds) ? data.runningSessionIds : [];
+    const list: ChatSessionItem[] = data.sessions || [];
+    if (list.length > 0) return { sessions: list, running };
+
+    const createRes = await fetch("/api/ai/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        documentId,
+        title: locale === "vi" ? "Hỏi đáp chính" : "Main Chat",
+      }),
+    });
+    if (!createRes.ok) return null;
+    const created = await createRes.json();
+    return created?.session ? { sessions: [created.session], running } : null;
+  })().finally(() => {
+    inFlightSessionInit.delete(documentId);
+  });
+
+  inFlightSessionInit.set(documentId, promise);
+  return promise;
+}
+
+async function reconnectActiveRun(opts: {
+  runId: string;
+  assistantId: string;
+  targetSessionId: string;
+  isCancelled: () => boolean;
+  abortControllerRef: ReaderChatState["abortControllerRef"];
+  isStreamingRef: ReaderChatState["isStreamingRef"];
+  activeSessionIdRef: ReaderChatState["activeSessionIdRef"];
+  localeRef: ReaderChatState["localeRef"];
+  setStreaming: ReaderChatState["setStreaming"];
+  setMessages: ReaderChatState["setMessages"];
+  setErrorMsg: ReaderChatState["setErrorMsg"];
+  setRunningSessionIds: ReaderChatState["setRunningSessionIds"];
+}) {
+  const {
+    runId, assistantId, targetSessionId, isCancelled, abortControllerRef, isStreamingRef,
+    activeSessionIdRef, localeRef, setStreaming, setMessages, setErrorMsg, setRunningSessionIds,
+  } = opts;
+  const ctrl = new AbortController();
+  abortControllerRef.current = ctrl;
+  isStreamingRef.current = true;
+  setStreaming(true);
+  setMessages((prev) =>
+    prev.some((m) => m.id === assistantId)
+      ? prev
+      : [...prev, { id: assistantId, role: "assistant", content: "", citations: [] }]
+  );
+  try {
+    const runRes = await fetch(
+      `/api/ai/chat?runId=${encodeURIComponent(runId)}`,
+      { signal: ctrl.signal }
+    );
+    if (runRes.ok) {
+      // Replay may include old navigation and UI actions. Restore the message only.
+      const reply = await consumeChatReply(runRes, {
+        initialId: assistantId,
+        locale: localeRef.current,
+        signal: ctrl.signal,
+        onUpdate: (snapshot) => {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, ...snapshot } : m))
+          );
+        },
+      });
+      if (reply.error && !ctrl.signal.aborted) setErrorMsg(reply.error);
+    }
+    ctrl.signal.throwIfAborted();
+    if (activeSessionIdRef.current === targetSessionId && !isCancelled()) {
+      const finalRes = await fetch(
+        `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`
+      );
+      const finalData = finalRes.ok ? await finalRes.json() : null;
+      if (
+        !ctrl.signal.aborted &&
+        finalData?.messages &&
+        activeSessionIdRef.current === targetSessionId
+      ) {
+        setMessages(finalData.messages);
+      }
+    }
+  } catch {
+    if (!ctrl.signal.aborted) {
+      setErrorMsg(translations[localeRef.current].chatInterrupted);
+      setMessages((prev) =>
+        prev.filter((msg) => msg.id !== assistantId || msg.content || msg.parts?.length)
+      );
+    }
+  } finally {
+    if (abortControllerRef.current === ctrl) {
+      abortControllerRef.current = null;
+      setRunningSessionIds((prev) => {
+        const next = new Set(prev);
+        next.delete(targetSessionId);
+        return next;
+      });
+      isStreamingRef.current = false;
+      setStreaming(false);
+    }
+  }
+}
+
+function useInitReaderSessions({
   cancelPendingAsync, resetComposerContext, lastUserSelectionRef, sessionsRef,
   activeSessionIdRef, setRunningSessionIds, setLoadedSessionId, setLoadError, setSessions,
   setActiveSessionId, setMessages, setFollowups, setAttachedSelection, setAttachedImage,
   setAttachments, setPageSnapshot, setPinnedContexts, setErrorMsg, setIsEditingTitle, setScope,
-  lastNonSelectionScopeRef, documentId, localeRef, listRetry, activeSessionId, setTutorMode,
-  setCustomSystemPrompt, defaultAutoApproveRef, setRuntimeOptions, isStreamingRef,
-  abortControllerRef, setStreaming, messageRetry,
+  lastNonSelectionScopeRef, documentId, localeRef, listRetry,
 }: ReaderChatState) {
   useEffect(() => {
     cancelPendingAsync();
@@ -47,34 +160,9 @@ export function useReaderSessionHistory({
 
     let cancelled = false;
     async function initSessions() {
-      let promise = inFlightSessionInit.get(documentId);
-      if (!promise) {
-        promise = (async () => {
-          const res = await fetch(`/api/ai/sessions?documentId=${documentId}`);
-          if (!res.ok) return null;
-          const data = await res.json();
-          const running: string[] = Array.isArray(data.runningSessionIds) ? data.runningSessionIds : [];
-          const list: ChatSessionItem[] = data.sessions || [];
-          if (list.length > 0) return { sessions: list, running };
-
-          const createRes = await fetch("/api/ai/sessions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              documentId,
-              title: localeRef.current === "vi" ? "Hỏi đáp chính" : "Main Chat",
-            }),
-          });
-          if (!createRes.ok) return null;
-          const created = await createRes.json();
-          return created?.session ? { sessions: [created.session], running } : null;
-        })().finally(() => {
-          inFlightSessionInit.delete(documentId);
-        });
-        inFlightSessionInit.set(documentId, promise);
-      }
-
-      const result = await promise.catch(() => null);
+      const result = await fetchOrCreateDocumentSessions(documentId, localeRef.current).catch(
+        () => null
+      );
       if (cancelled) return;
       if (!result) {
         setLoadError("list");
@@ -99,7 +187,14 @@ export function useReaderSessionHistory({
     setAttachedImage, setAttachments, setPageSnapshot, setPinnedContexts, setErrorMsg,
     setIsEditingTitle, setScope, lastNonSelectionScopeRef, localeRef,
   ]);
+}
 
+function useLoadReaderSessionMessages({
+  abortControllerRef, activeSessionId, activeSessionIdRef, defaultAutoApproveRef,
+  isStreamingRef, localeRef, messageRetry, sessionsRef, setCustomSystemPrompt, setErrorMsg,
+  setFollowups, setIsEditingTitle, setLoadError, setLoadedSessionId, setMessages,
+  setPinnedContexts, setRunningSessionIds, setRuntimeOptions, setStreaming, setTutorMode,
+}: ReaderChatState) {
   // Load messages when activeSessionId changes, reconnecting to any active background run
   useEffect(() => {
     if (!activeSessionId) return;
@@ -123,7 +218,9 @@ export function useReaderSessionHistory({
     let cancelled = false;
     const targetSessionId = activeSessionId;
     const request = new AbortController();
-    fetch(`/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`, { signal: request.signal })
+    fetch(`/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`, {
+      signal: request.signal,
+    })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -151,70 +248,20 @@ export function useReaderSessionHistory({
           activeSessionIdRef.current === targetSessionId &&
           !isStreamingRef.current
         ) {
-          const ctrl = new AbortController();
-          abortControllerRef.current = ctrl;
-          isStreamingRef.current = true;
-          setStreaming(true);
-          const liveId = firstRun.assistantId;
-          setMessages((prev) =>
-            prev.some((m) => m.id === liveId)
-              ? prev
-              : [
-                  ...prev,
-                  { id: liveId, role: "assistant", content: "", citations: [] },
-                ]
-          );
-          try {
-            const runRes = await fetch(
-              `/api/ai/chat?runId=${encodeURIComponent(firstRun.runId)}`,
-              { signal: ctrl.signal }
-            );
-            if (runRes.ok) {
-              // Replay may include old navigation and UI actions. Restore the message only.
-              const reply = await consumeChatReply(runRes, {
-                initialId: liveId,
-                locale: localeRef.current,
-                signal: ctrl.signal,
-                onUpdate: (snapshot) => {
-                  setMessages((prev) => prev.map((m) =>
-                    m.id === liveId ? { ...m, ...snapshot } : m
-                  ));
-                },
-              });
-              if (reply.error && !ctrl.signal.aborted) setErrorMsg(reply.error);
-            }
-            ctrl.signal.throwIfAborted();
-            if (activeSessionIdRef.current === targetSessionId && !cancelled) {
-              const finalRes = await fetch(
-                `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`
-              );
-              const finalData = finalRes.ok ? await finalRes.json() : null;
-              if (
-                !ctrl.signal.aborted && finalData?.messages &&
-                activeSessionIdRef.current === targetSessionId
-              ) {
-                setMessages(finalData.messages);
-              }
-            }
-          } catch {
-            if (!ctrl.signal.aborted) {
-              setErrorMsg(translations[localeRef.current].chatInterrupted);
-              setMessages((prev) => prev.filter((msg) =>
-                msg.id !== liveId || msg.content || msg.parts?.length
-              ));
-            }
-          } finally {
-            if (abortControllerRef.current === ctrl) {
-              abortControllerRef.current = null;
-              setRunningSessionIds((prev) => {
-                const next = new Set(prev);
-                next.delete(targetSessionId);
-                return next;
-              });
-              isStreamingRef.current = false;
-              setStreaming(false);
-            }
-          }
+          await reconnectActiveRun({
+            runId: firstRun.runId,
+            assistantId: firstRun.assistantId,
+            targetSessionId,
+            isCancelled: () => cancelled,
+            abortControllerRef,
+            isStreamingRef,
+            activeSessionIdRef,
+            localeRef,
+            setStreaming,
+            setMessages,
+            setErrorMsg,
+            setRunningSessionIds,
+          });
         }
       })
       .catch(() => {
@@ -236,4 +283,9 @@ export function useReaderSessionHistory({
     setFollowups, setIsEditingTitle, setLoadError, setLoadedSessionId, setMessages,
     setPinnedContexts, setRunningSessionIds, setRuntimeOptions, setStreaming, setTutorMode,
   ]);
+}
+
+export function useReaderSessionHistory(state: ReaderChatState) {
+  useInitReaderSessions(state);
+  useLoadReaderSessionMessages(state);
 }

@@ -34,6 +34,108 @@ function replaceTextOccurrences(
   return { next, count };
 }
 
+function matchesSearchQuery(
+  n: JsonCanvasNode,
+  query: string,
+  noteMap: Map<string, NoteItem>
+): boolean {
+  const linked = n.pwNoteId ? noteMap.get(n.pwNoteId) : undefined;
+  const dataText = n.pwData ? Object.entries(n.pwData).flat().join(" ") : "";
+  const tagsText = n.pwTags ? n.pwTags.join(" ") : "";
+  const tableRowsText = n.pwTableRows ? n.pwTableRows.join(" ") : "";
+  const tableDataText = n.pwTableData ? n.pwTableData.rows.flat().join(" ") : "";
+  const haystack = [
+    n.label || "",
+    (n.text || "").slice(0, CANVAS_SEARCH_NOTE_SNIPPET_CHARS),
+    n.file || "",
+    n.url || "",
+    tagsText,
+    dataText,
+    tableRowsText,
+    tableDataText,
+    linked?.title || "",
+    (linked?.content || "").slice(0, CANVAS_SEARCH_NOTE_SNIPPET_CHARS),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
+}
+
+function replaceTextInNode(
+  n: JsonCanvasNode,
+  needle: string,
+  replace: string,
+  caseSensitive: boolean
+): { node: JsonCanvasNode; count: number } {
+  let count = 0;
+  let hit = false;
+  let nextText = n.text;
+  let nextLabel = n.label;
+  let nextTableRows = n.pwTableRows;
+  let nextTableData = n.pwTableData;
+
+  if (n.text) {
+    const r = replaceTextOccurrences(n.text, needle, replace, caseSensitive);
+    if (r.count > 0) {
+      nextText = r.next;
+      count += r.count;
+      hit = true;
+    }
+  }
+  if (n.label) {
+    const r = replaceTextOccurrences(n.label, needle, replace, caseSensitive);
+    if (r.count > 0) {
+      nextLabel = r.next;
+      count += r.count;
+      hit = true;
+    }
+  }
+  if (n.pwTableRows && n.pwTableRows.length > 0) {
+    let rowHit = false;
+    const mapped = n.pwTableRows.map((row) => {
+      const r = replaceTextOccurrences(row, needle, replace, caseSensitive);
+      if (r.count > 0) {
+        count += r.count;
+        rowHit = true;
+      }
+      return r.next;
+    });
+    if (rowHit) {
+      nextTableRows = mapped;
+      hit = true;
+    }
+  }
+  if (n.pwTableData && n.pwTableData.rows.length > 0) {
+    let cellHit = false;
+    const mappedRows = n.pwTableData.rows.map((row) =>
+      row.map((cell) => {
+        const r = replaceTextOccurrences(cell, needle, replace, caseSensitive);
+        if (r.count > 0) {
+          count += r.count;
+          cellHit = true;
+        }
+        return r.next;
+      })
+    );
+    if (cellHit) {
+      nextTableData = { ...n.pwTableData, rows: mappedRows };
+      hit = true;
+    }
+  }
+  return {
+    node: hit
+      ? {
+          ...n,
+          text: nextText,
+          label: nextLabel,
+          pwTableRows: nextTableRows,
+          pwTableData: nextTableData,
+        }
+      : n,
+    count,
+  };
+}
+
 export function useCanvasSearch({ ctrl, noteMap }: UseCanvasSearchOptions) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -42,30 +144,7 @@ export function useCanvasSearch({ ctrl, noteMap }: UseCanvasSearchOptions) {
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return ctrl.data.nodes.filter((n) => {
-      const linked = n.pwNoteId ? noteMap.get(n.pwNoteId) : undefined;
-      const dataText = n.pwData ? Object.entries(n.pwData).flat().join(" ") : "";
-      const tagsText = n.pwTags ? n.pwTags.join(" ") : "";
-      const tableRowsText = n.pwTableRows ? n.pwTableRows.join(" ") : "";
-      const tableDataText = n.pwTableData
-        ? n.pwTableData.rows.flat().join(" ")
-        : "";
-      const haystack = [
-        n.label || "",
-        (n.text || "").slice(0, CANVAS_SEARCH_NOTE_SNIPPET_CHARS),
-        n.file || "",
-        n.url || "",
-        tagsText,
-        dataText,
-        tableRowsText,
-        tableDataText,
-        linked?.title || "",
-        (linked?.content || "").slice(0, CANVAS_SEARCH_NOTE_SNIPPET_CHARS),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
+    return ctrl.data.nodes.filter((n) => matchesSearchQuery(n, q, noteMap));
   }, [ctrl.data.nodes, noteMap, searchQuery]);
 
   const searchMatchIds = useMemo(
@@ -114,69 +193,9 @@ export function useCanvasSearch({ ctrl, noteMap }: UseCanvasSearchOptions) {
         ...prev,
         nodes: prev.nodes.map((n) => {
           if (isNodeEffectivelyLocked(n, lockedLayers)) return n;
-          let hit = false;
-          let nextText = n.text;
-          let nextLabel = n.label;
-          let nextTableRows = n.pwTableRows;
-          let nextTableData = n.pwTableData;
-
-          if (n.text) {
-            const r = replaceTextOccurrences(n.text, needle, replace, caseSensitive);
-            if (r.count > 0) {
-              nextText = r.next;
-              count += r.count;
-              hit = true;
-            }
-          }
-          if (n.label) {
-            const r = replaceTextOccurrences(n.label, needle, replace, caseSensitive);
-            if (r.count > 0) {
-              nextLabel = r.next;
-              count += r.count;
-              hit = true;
-            }
-          }
-          if (n.pwTableRows && n.pwTableRows.length > 0) {
-            let rowHit = false;
-            const mapped = n.pwTableRows.map((row) => {
-              const r = replaceTextOccurrences(row, needle, replace, caseSensitive);
-              if (r.count > 0) {
-                count += r.count;
-                rowHit = true;
-              }
-              return r.next;
-            });
-            if (rowHit) {
-              nextTableRows = mapped;
-              hit = true;
-            }
-          }
-          if (n.pwTableData && n.pwTableData.rows.length > 0) {
-            let cellHit = false;
-            const mappedRows = n.pwTableData.rows.map((row) =>
-              row.map((cell) => {
-                const r = replaceTextOccurrences(cell, needle, replace, caseSensitive);
-                if (r.count > 0) {
-                  count += r.count;
-                  cellHit = true;
-                }
-                return r.next;
-              })
-            );
-            if (cellHit) {
-              nextTableData = { ...n.pwTableData, rows: mappedRows };
-              hit = true;
-            }
-          }
-          return hit
-            ? {
-                ...n,
-                text: nextText,
-                label: nextLabel,
-                pwTableRows: nextTableRows,
-                pwTableData: nextTableData,
-              }
-            : n;
+          const res = replaceTextInNode(n, needle, replace, caseSensitive);
+          count += res.count;
+          return res.node;
         }),
         edges: prev.edges.map((e) => {
           if (!e.label) return e;

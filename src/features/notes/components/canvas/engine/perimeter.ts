@@ -187,7 +187,7 @@ function getPolygonVertices(
   return getLegacyPolygonVertices(shape, w, h, params);
 }
 
-export function isEllipticalShape(shape?: CanvasShapeType): boolean {
+function isEllipticalShape(shape?: CanvasShapeType): boolean {
   const def = resolveShapeDefinition(shape);
   if (def?.isElliptical !== undefined) return def.isElliptical;
   return isLegacyEllipticalShape(shape);

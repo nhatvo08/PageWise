@@ -177,7 +177,7 @@ function formatAudio(payload: Record<string, unknown>): string {
  * content with structured payload data (Mermaid mindmaps, edited slide decks,
  * spreadsheets, timelines, audio transcripts, and visual artifacts).
  */
-export function extractStudioItemReadableContent(
+function extractStudioItemReadableContent(
   row: Pick<
     typeof schema.courseStudioItems.$inferSelect,
     "kind" | "title" | "contentMarkdown" | "payloadJson"

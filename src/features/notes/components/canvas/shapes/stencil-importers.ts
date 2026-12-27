@@ -63,6 +63,128 @@ function scalePoints(
   return out.join(" ");
 }
 
+interface SvgNormCtx {
+  shouldNormalize: boolean;
+  norm: { minX: number; minY: number; width: number; height: number };
+}
+
+interface SvgStyleBase {
+  fill?: string;
+  stroke?: string;
+}
+
+type SvgTagParser = (
+  attrs: string,
+  styleBase: SvgStyleBase,
+  ctx: SvgNormCtx
+) => ShapePrimitive | null;
+
+function normX(v: number, ctx: SvgNormCtx): number {
+  return ctx.shouldNormalize ? scaleX(v, ctx.norm) : v;
+}
+
+function normY(v: number, ctx: SvgNormCtx): number {
+  return ctx.shouldNormalize ? scaleY(v, ctx.norm) : v;
+}
+
+function normW(v: number, ctx: SvgNormCtx): number {
+  return ctx.shouldNormalize ? Number(((v / ctx.norm.width) * 100).toFixed(2)) : v;
+}
+
+function normH(v: number, ctx: SvgNormCtx): number {
+  return ctx.shouldNormalize ? Number(((v / ctx.norm.height) * 100).toFixed(2)) : v;
+}
+
+const SVG_TAG_PARSERS: Record<string, SvgTagParser> = {
+  path: (attrs, styleBase) => {
+    const d = getAttr(attrs, "d")?.trim();
+    return d ? { type: "path", d, ...styleBase } : null;
+  },
+  rect: (attrs, styleBase, ctx) => {
+    const x = toNum(getAttr(attrs, "x"), 0);
+    const y = toNum(getAttr(attrs, "y"), 0);
+    const width = toNum(getAttr(attrs, "width"), 0);
+    const height = toNum(getAttr(attrs, "height"), 0);
+    if (width <= 0 || height <= 0) return null;
+    const rx = getAttr(attrs, "rx");
+    const ry = getAttr(attrs, "ry");
+    return {
+      type: "rect",
+      x: normX(x, ctx),
+      y: normY(y, ctx),
+      width: normW(width, ctx),
+      height: normH(height, ctx),
+      ...(rx !== undefined ? { rx: normW(toNum(rx), ctx) } : {}),
+      ...(ry !== undefined ? { ry: normH(toNum(ry), ctx) } : {}),
+      ...styleBase,
+    };
+  },
+  circle: (attrs, styleBase, ctx) => {
+    const r = toNum(getAttr(attrs, "r"), 0);
+    if (r <= 0) return null;
+    return {
+      type: "ellipse",
+      cx: normX(toNum(getAttr(attrs, "cx"), 0), ctx),
+      cy: normY(toNum(getAttr(attrs, "cy"), 0), ctx),
+      rx: normW(r, ctx),
+      ry: normH(r, ctx),
+      ...styleBase,
+    };
+  },
+  ellipse: (attrs, styleBase, ctx) => {
+    const rx = toNum(getAttr(attrs, "rx"), 0);
+    const ry = toNum(getAttr(attrs, "ry"), 0);
+    if (rx <= 0 || ry <= 0) return null;
+    return {
+      type: "ellipse",
+      cx: normX(toNum(getAttr(attrs, "cx"), 0), ctx),
+      cy: normY(toNum(getAttr(attrs, "cy"), 0), ctx),
+      rx: normW(rx, ctx),
+      ry: normH(ry, ctx),
+      ...styleBase,
+    };
+  },
+  polygon: (attrs, styleBase, ctx) => {
+    const pts = getAttr(attrs, "points")?.trim();
+    if (!pts) return null;
+    return {
+      type: "polygon",
+      points: ctx.shouldNormalize ? scalePoints(pts, ctx.norm) : pts,
+      ...styleBase,
+    };
+  },
+  polyline: (attrs, _styleBase, ctx) => {
+    const pts = getAttr(attrs, "points")?.trim();
+    if (!pts) return null;
+    return {
+      type: "polyline",
+      points: ctx.shouldNormalize ? scalePoints(pts, ctx.norm) : pts,
+      fill: "none",
+      stroke: "$stroke",
+    };
+  },
+  line: (attrs, _styleBase, ctx) => ({
+    type: "line",
+    x1: normX(toNum(getAttr(attrs, "x1")), ctx),
+    y1: normY(toNum(getAttr(attrs, "y1")), ctx),
+    x2: normX(toNum(getAttr(attrs, "x2")), ctx),
+    y2: normY(toNum(getAttr(attrs, "y2")), ctx),
+    fill: "none",
+    stroke: "$stroke",
+  }),
+};
+
+function parseSvgStyleBase(attrs: string): SvgStyleBase {
+  const fillRaw = (getAttr(attrs, "fill") ?? getStyleProp(attrs, "fill"))?.trim();
+  const strokeRaw = (getAttr(attrs, "stroke") ?? getStyleProp(attrs, "stroke"))?.trim();
+  const fill = fillRaw === "none" ? "none" : fillRaw ? "$fill" : undefined;
+  const stroke = strokeRaw === "none" ? "none" : "$stroke";
+  return {
+    ...(fill ? { fill } : {}),
+    ...(stroke ? { stroke } : {}),
+  };
+}
+
 /**
  * Parse inline SVG element tags (`path`, `rect`, `circle`, `ellipse`, `polygon`, `polyline`, `line`)
  * into safe declarative `ShapePrimitive[]`. When the source viewBox is non-100x100, geometric primitives
@@ -80,99 +202,22 @@ export function parseSvgToPrimitives(svgText: string): {
     `0 0 ${toNum(wAttr, 100) || 100} ${toNum(hAttr, 100) || 100}`;
   const vb = parseViewBox(rawViewBox);
   const hasPath = /<path\b/i.test(svgText);
-  const shouldNormalize = !hasPath && (vb.minX !== 0 || vb.minY !== 0 || vb.width !== 100 || vb.height !== 100);
-  const norm = shouldNormalize ? vb : { minX: 0, minY: 0, width: 100, height: 100 };
+  const shouldNormalize =
+    !hasPath && (vb.minX !== 0 || vb.minY !== 0 || vb.width !== 100 || vb.height !== 100);
+  const ctx: SvgNormCtx = {
+    shouldNormalize,
+    norm: shouldNormalize ? vb : { minX: 0, minY: 0, width: 100, height: 100 },
+  };
 
   const primitives: ShapePrimitive[] = [];
   const tagRe = /<(path|rect|circle|ellipse|polygon|polyline|line)\b([^>]*?)\/?>/gi;
 
   for (const m of svgText.matchAll(tagRe)) {
-    const tag = m[1].toLowerCase();
+    const parser = SVG_TAG_PARSERS[m[1].toLowerCase()];
+    if (!parser) continue;
     const attrs = m[2] || "";
-    const fillRaw = (getAttr(attrs, "fill") ?? getStyleProp(attrs, "fill"))?.trim();
-    const strokeRaw = (getAttr(attrs, "stroke") ?? getStyleProp(attrs, "stroke"))?.trim();
-    const fill = fillRaw === "none" ? "none" : fillRaw ? "$fill" : undefined;
-    const stroke = strokeRaw === "none" ? "none" : "$stroke";
-    const styleBase = {
-      ...(fill ? { fill } : {}),
-      ...(stroke ? { stroke } : {}),
-    };
-
-    if (tag === "path") {
-      const d = getAttr(attrs, "d")?.trim();
-      if (d) primitives.push({ type: "path", d, ...styleBase });
-    } else if (tag === "rect") {
-      const x = toNum(getAttr(attrs, "x"), 0);
-      const y = toNum(getAttr(attrs, "y"), 0);
-      const width = toNum(getAttr(attrs, "width"), 0);
-      const height = toNum(getAttr(attrs, "height"), 0);
-      const rx = getAttr(attrs, "rx");
-      const ry = getAttr(attrs, "ry");
-      if (width > 0 && height > 0) {
-        primitives.push({
-          type: "rect",
-          x: shouldNormalize ? scaleX(x, norm) : x,
-          y: shouldNormalize ? scaleY(y, norm) : y,
-          width: shouldNormalize ? Number(((width / norm.width) * 100).toFixed(2)) : width,
-          height: shouldNormalize ? Number(((height / norm.height) * 100).toFixed(2)) : height,
-          ...(rx !== undefined
-            ? { rx: shouldNormalize ? Number(((toNum(rx) / norm.width) * 100).toFixed(2)) : toNum(rx) }
-            : {}),
-          ...(ry !== undefined
-            ? { ry: shouldNormalize ? Number(((toNum(ry) / norm.height) * 100).toFixed(2)) : toNum(ry) }
-            : {}),
-          ...styleBase,
-        });
-      }
-    } else if (tag === "circle") {
-      const cx = toNum(getAttr(attrs, "cx"), 0);
-      const cy = toNum(getAttr(attrs, "cy"), 0);
-      const r = toNum(getAttr(attrs, "r"), 0);
-      if (r > 0) {
-        primitives.push({
-          type: "ellipse",
-          cx: shouldNormalize ? scaleX(cx, norm) : cx,
-          cy: shouldNormalize ? scaleY(cy, norm) : cy,
-          rx: shouldNormalize ? Number(((r / norm.width) * 100).toFixed(2)) : r,
-          ry: shouldNormalize ? Number(((r / norm.height) * 100).toFixed(2)) : r,
-          ...styleBase,
-        });
-      }
-    } else if (tag === "ellipse") {
-      const cx = toNum(getAttr(attrs, "cx"), 0);
-      const cy = toNum(getAttr(attrs, "cy"), 0);
-      const rx = toNum(getAttr(attrs, "rx"), 0);
-      const ry = toNum(getAttr(attrs, "ry"), 0);
-      if (rx > 0 && ry > 0) {
-        primitives.push({
-          type: "ellipse",
-          cx: shouldNormalize ? scaleX(cx, norm) : cx,
-          cy: shouldNormalize ? scaleY(cy, norm) : cy,
-          rx: shouldNormalize ? Number(((rx / norm.width) * 100).toFixed(2)) : rx,
-          ry: shouldNormalize ? Number(((ry / norm.height) * 100).toFixed(2)) : ry,
-          ...styleBase,
-        });
-      }
-    } else if (tag === "polygon" || tag === "polyline") {
-      const pts = getAttr(attrs, "points")?.trim();
-      if (pts) {
-        primitives.push({
-          type: tag,
-          points: shouldNormalize ? scalePoints(pts, norm) : pts,
-          ...(tag === "polyline" ? { fill: "none", stroke: "$stroke" } : styleBase),
-        });
-      }
-    } else if (tag === "line") {
-      primitives.push({
-        type: "line",
-        x1: shouldNormalize ? scaleX(toNum(getAttr(attrs, "x1")), norm) : toNum(getAttr(attrs, "x1")),
-        y1: shouldNormalize ? scaleY(toNum(getAttr(attrs, "y1")), norm) : toNum(getAttr(attrs, "y1")),
-        x2: shouldNormalize ? scaleX(toNum(getAttr(attrs, "x2")), norm) : toNum(getAttr(attrs, "x2")),
-        y2: shouldNormalize ? scaleY(toNum(getAttr(attrs, "y2")), norm) : toNum(getAttr(attrs, "y2")),
-        fill: "none",
-        stroke: "$stroke",
-      });
-    }
+    const prim = parser(attrs, parseSvgStyleBase(attrs), ctx);
+    if (prim) primitives.push(prim);
   }
 
   return {

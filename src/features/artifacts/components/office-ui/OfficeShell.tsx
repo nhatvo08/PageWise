@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 
 export type OfficeAppBrand = "word" | "excel" | "powerpoint";
 
-export const OFFICE_BRANDS: Record<
+const OFFICE_BRANDS: Record<
   OfficeAppBrand,
   { accent: string; soft: string; label: string; short: string }
 > = {

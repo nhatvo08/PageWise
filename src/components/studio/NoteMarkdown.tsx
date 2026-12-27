@@ -6,7 +6,7 @@ import {
   type ResolvedEmbedNote,
 } from "@/components/shared/RichMarkdown";
 import type { NoteCanvasItem } from "@/contracts";
-import { extractSectionByHeading } from "@/features/notes";
+import { extractSectionByHeading } from "@/lib/notes/wikilink-parser";
 
 export interface NoteMarkdownProps {
   content: string;

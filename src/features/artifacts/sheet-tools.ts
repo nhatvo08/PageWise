@@ -17,7 +17,7 @@ export const styleSchema = z.object({
   format: z.enum(["general","number","percent","currency","vnd","date"]).optional(),
 });
 export type CellStyle = z.infer<typeof styleSchema>;
-export const cellValidationSchema = z.object({
+const cellValidationSchema = z.object({
   type: z.literal("list"),
   values: z.array(z.string().min(1).max(120)).min(1).max(100),
 });

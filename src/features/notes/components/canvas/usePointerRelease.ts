@@ -14,27 +14,31 @@ import type { DrawPreviewState } from "./useCanvasStageGestures";
 
 interface UsePointerReleaseArgs {
   ctrlRef: React.RefObject<ReturnType<typeof useCanvasController>>;
-  panStateRef: React.RefObject<{ startX: number; startY: number; origX: number; origY: number; } | null>;
+  panStateRef: React.RefObject<{ startX: number; startY: number; origX: number; origY: number } | null>;
   setIsPanning: React.Dispatch<React.SetStateAction<boolean>>;
-  clientToWorld: (clientX: number, clientY: number) => { x: number; y: number; };
-  drawStateRef: React.RefObject<{ kind: 'pen' | 'line' | 'shape'; points: CanvasPathPoint[]; } | null>;
+  clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
+  drawStateRef: React.RefObject<{ kind: "pen" | "line" | "shape"; points: CanvasPathPoint[] } | null>;
   setDrawPreview: React.Dispatch<React.SetStateAction<DrawPreviewState | null>>;
-  marqueeStateRef: React.RefObject<{ startWorldX: number; startWorldY: number; additive: boolean; baseSelected: Set<string>; } | null>;
-  dragStateRef: React.RefObject<{ startX: number; startY: number; origins: Map<string, { x: number; y: number; }>; moved: boolean; historyPushed: boolean; } | null>;
-  resizeStateRef: React.RefObject<{ nodeId: string; handle: ResizeHandle; startX: number; startY: number; orig: WorldRect; historyPushed: boolean; } | null>;
-  rotateStateRef: React.RefObject<{ nodeId: string; cx: number; cy: number; startAngle: number; origRotation: number; historyPushed: boolean; } | null>;
-  waypointDragRef: React.RefObject<{ edgeId: string; idx: number; historyPushed: boolean; } | null>;
+  marqueeStateRef: React.RefObject<{ startWorldX: number; startWorldY: number; additive: boolean; baseSelected: Set<string> } | null>;
+  dragStateRef: React.RefObject<{ startX: number; startY: number; origins: Map<string, { x: number; y: number }>; moved: boolean; historyPushed: boolean } | null>;
+  resizeStateRef: React.RefObject<{ nodeId: string; handle: ResizeHandle; startX: number; startY: number; orig: WorldRect; historyPushed: boolean } | null>;
+  rotateStateRef: React.RefObject<{ nodeId: string; cx: number; cy: number; startAngle: number; origRotation: number; historyPushed: boolean } | null>;
+  waypointDragRef: React.RefObject<{ edgeId: string; idx: number; historyPushed: boolean } | null>;
   segmentDragRef: React.RefObject<SegmentDragState | null>;
   paramDragRef: React.RefObject<ParamDragState | null>;
   groupResizeRef: React.RefObject<GroupResizeState | null>;
   groupRotateRef: React.RefObject<GroupRotateState | null>;
 }
 
-export function usePointerRelease({
+function useBoardAndNodePointerStart({
   ctrlRef, panStateRef, setIsPanning, clientToWorld, drawStateRef, setDrawPreview,
-  marqueeStateRef, dragStateRef, resizeStateRef, rotateStateRef, waypointDragRef,
-  segmentDragRef, paramDragRef, groupResizeRef, groupRotateRef,
-}: UsePointerReleaseArgs) {
+  marqueeStateRef, dragStateRef, resizeStateRef, rotateStateRef, groupResizeRef, groupRotateRef,
+}: Pick<
+  UsePointerReleaseArgs,
+  | "ctrlRef" | "panStateRef" | "setIsPanning" | "clientToWorld" | "drawStateRef" | "setDrawPreview"
+  | "marqueeStateRef" | "dragStateRef" | "resizeStateRef" | "rotateStateRef"
+  | "groupResizeRef" | "groupRotateRef"
+>) {
   const startBoardPointerDown = useCallback(
     (e: React.PointerEvent) => {
       const c = ctrlRef.current;
@@ -128,6 +132,47 @@ export function usePointerRelease({
     [clientToWorld, ctrlRef, rotateStateRef]
   );
 
+  const startGroupResize = useCallback(
+    (nodes: JsonCanvasNode[], handle: ResizeHandle, e: React.PointerEvent) => {
+      groupResizeRef.current = initGroupResizeState(
+        nodes,
+        handle,
+        e.clientX,
+        e.clientY,
+        ctrlRef.current.layerLookup.lockedLayerIds
+      );
+    },
+    [ctrlRef, groupResizeRef]
+  );
+
+  const startGroupRotate = useCallback(
+    (nodes: JsonCanvasNode[], e: React.PointerEvent) => {
+      const w = clientToWorld(e.clientX, e.clientY);
+      groupRotateRef.current = initGroupRotateState(
+        nodes,
+        w,
+        ctrlRef.current.layerLookup.lockedLayerIds
+      );
+    },
+    [clientToWorld, ctrlRef, groupRotateRef]
+  );
+
+  return {
+    startBoardPointerDown,
+    startDragNodes,
+    startResizeNode,
+    startRotateNode,
+    startGroupResize,
+    startGroupRotate,
+  };
+}
+
+function useEdgeAndParamPointerStart({
+  ctrlRef, waypointDragRef, segmentDragRef, paramDragRef,
+}: Pick<
+  UsePointerReleaseArgs,
+  "ctrlRef" | "waypointDragRef" | "segmentDragRef" | "paramDragRef"
+>) {
   const startDragWaypoint = useCallback(
     (edge: JsonCanvasEdge, idx: number) => {
       waypointDragRef.current = {
@@ -195,34 +240,20 @@ export function usePointerRelease({
     [ctrlRef, paramDragRef]
   );
 
-  const startGroupResize = useCallback(
-    (nodes: JsonCanvasNode[], handle: ResizeHandle, e: React.PointerEvent) => {
-      groupResizeRef.current = initGroupResizeState(
-        nodes,
-        handle,
-        e.clientX,
-        e.clientY,
-        ctrlRef.current.layerLookup.lockedLayerIds
-      );
-    },
-    [ctrlRef, groupResizeRef]
-  );
+  return {
+    startDragWaypoint,
+    startInsertAndDragWaypoint,
+    startDragSegment,
+    startDragShapeParam,
+  };
+}
 
-  const startGroupRotate = useCallback(
-    (nodes: JsonCanvasNode[], e: React.PointerEvent) => {
-      const w = clientToWorld(e.clientX, e.clientY);
-      groupRotateRef.current = initGroupRotateState(
-        nodes,
-        w,
-        ctrlRef.current.layerLookup.lockedLayerIds
-      );
-    },
-    [clientToWorld, ctrlRef, groupRotateRef]
-  );
+export function usePointerRelease(args: UsePointerReleaseArgs) {
+  const boardAndNode = useBoardAndNodePointerStart(args);
+  const edgeAndParam = useEdgeAndParamPointerStart(args);
 
   return {
-    startBoardPointerDown, startDragNodes, startResizeNode, startRotateNode,
-    startDragWaypoint, startDragSegment, startDragShapeParam, startGroupResize,
-    startGroupRotate, startInsertAndDragWaypoint,
+    ...boardAndNode,
+    ...edgeAndParam,
   };
 }

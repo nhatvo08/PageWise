@@ -1,5 +1,5 @@
 import type { NoteFolderItem, NoteItem } from "@/contracts";
-import { extractWikiLinks, maskCodeRegions } from "./wikilink-parser";
+import { extractWikiLinks, maskCodeRegions } from "@/lib/notes/wikilink-parser";
 
 function fold(text: string) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase();

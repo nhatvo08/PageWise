@@ -4,9 +4,4 @@ export {
   updateBookmarkApi,
   deleteBookmarkApi,
 } from "./api";
-export {
-  createBookmarkSchema,
-  updateBookmarkSchema,
-  type CreateBookmarkInput,
-  type UpdateBookmarkInput,
-} from "./schemas";
+export { type CreateBookmarkInput, type UpdateBookmarkInput } from "./schemas";

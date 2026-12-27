@@ -1,8 +1,33 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { SaveIndicatorState } from "../types";
+
+export function SectionStatusActions({
+  status,
+  isVi,
+  onReset,
+}: {
+  status: SaveIndicatorState;
+  isVi: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <SaveStatusBadge status={status} />
+      <button
+        type="button"
+        onClick={onReset}
+        className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] cursor-pointer hover:bg-[var(--bg-secondary)]"
+        style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+      >
+        <RotateCcw className="h-3 w-3" />
+        <span>{isVi ? "Mặc định" : "Reset"}</span>
+      </button>
+    </div>
+  );
+}
 
 export function SaveStatusBadge({ status }: { status: SaveIndicatorState }) {
   const { t } = useApp();

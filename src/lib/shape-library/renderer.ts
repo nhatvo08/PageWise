@@ -95,7 +95,7 @@ function escAttr(v: string): string {
 }
 
 /** Resolve semantic token (`$fill`, `$stroke`, `$bg`, `$text`, `$accent`) into a concrete color. */
-export function resolveStencilColorToken(
+function resolveStencilColorToken(
   token: string | undefined,
   fallback: string,
   ctx: StencilColorContext
@@ -176,7 +176,7 @@ function attrsToXml(attrs: ResolvedPrimitiveAttrs): string {
 }
 
 /** Render one declarative primitive to safe SVG XML (used by SVG/PNG/PDF export). */
-export function renderPrimitiveToSvgXml(
+function renderPrimitiveToSvgXml(
   prim: ShapePrimitive,
   ctx: StencilColorContext
 ): string {

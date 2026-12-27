@@ -22,6 +22,202 @@ import { Tool, fieldStyle } from "./ArtifactControls";
 import { OfficeRibbonGroup } from "./office-ui/OfficeShell";
 import { OfficeModal } from "./office-ui/OfficeModal";
 
+function WordTablePicker({
+  editor,
+  locale,
+  disabled,
+}: {
+  editor: Editor;
+  locale: Locale;
+  disabled: boolean;
+}) {
+  const t = translations[locale];
+  const vi = locale === "vi";
+  const [open, setOpen] = useState(false);
+  const [hoverCell, setHoverCell] = useState<[number, number]>([3, 3]);
+
+  return (
+    <div className="relative">
+      <Tool title={t.studioTable} disabled={disabled} aria-pressed={open} onClick={() => setOpen(v => !v)}>
+        <Table2 />
+        {t.studioTable}
+      </Tool>
+      {open && (
+        <div className="absolute top-full left-0 z-50 mt-1 w-max rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-2.5 shadow-xl">
+          <div className="mb-1.5 text-center text-[11px] font-medium text-[#2B579A]">
+            {hoverCell[0]} × {hoverCell[1]} {vi ? "Bảng" : "Table"}
+          </div>
+          <div className="grid grid-cols-[repeat(6,1rem)] gap-1">
+            {Array.from({ length: 36 }, (_, idx) => {
+              const r = Math.floor(idx / 6) + 1;
+              const c = (idx % 6) + 1;
+              const active = r <= hoverCell[0] && c <= hoverCell[1];
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={`${t.studioTable} ${r} × ${c}`}
+                  onMouseEnter={() => setHoverCell([r, c])}
+                  onClick={() => {
+                    editor.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: true }).run();
+                    setOpen(false);
+                  }}
+                  className={`size-4 cursor-pointer rounded-xs border transition-colors ${
+                    active ? "border-[#2B579A] bg-[#2B579A]/25" : "border-[var(--border-subtle)] bg-[var(--bg-secondary)]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WordImageUrlGroup({
+  editor,
+  locale,
+  imgUrl,
+  onImgUrlChange,
+  onClose,
+}: {
+  editor: Editor;
+  locale: Locale;
+  imgUrl: string;
+  onImgUrlChange: (val: string) => void;
+  onClose: () => void;
+}) {
+  const t = translations[locale];
+  return (
+    <OfficeRibbonGroup label="URL">
+      <input
+        type="url"
+        className={fieldStyle + " w-48"}
+        aria-label={t.officeImageUrl}
+        placeholder="https://example.com/image.png"
+        value={imgUrl}
+        onChange={e => onImgUrlChange(e.target.value)}
+      />
+      <Tool
+        title={t.officeApply}
+        disabled={!isSafeImageSrc(imgUrl)}
+        onClick={() => {
+          editor
+            .chain()
+            .focus()
+            .insertContent({
+              type: "wordImage",
+              attrs: { src: imgUrl.trim(), alt: "", caption: "", width: 80, align: "center" },
+            })
+            .run();
+          onClose();
+        }}
+      >
+        {t.officeApply}
+      </Tool>
+    </OfficeRibbonGroup>
+  );
+}
+
+function WordMathModal({
+  locale,
+  mathModal,
+  onChange,
+  onSubmit,
+  onClose,
+}: {
+  locale: Locale;
+  mathModal: { open: boolean; block: boolean; latex: string };
+  onChange: (latex: string) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  const t = translations[locale];
+  const vi = locale === "vi";
+  return (
+    <OfficeModal
+      open={mathModal.open}
+      title={mathModal.block ? t.officeInsertMathBlock : t.officeInsertMathInline}
+      onClose={onClose}
+      footer={
+        <>
+          <Tool title={vi ? "Hủy" : "Cancel"} onClick={onClose}>
+            {vi ? "Hủy" : "Cancel"}
+          </Tool>
+          <button
+            type="button"
+            disabled={!mathModal.latex.trim()}
+            onClick={onSubmit}
+            className="cursor-pointer rounded-md bg-[#2B579A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#22467c] disabled:opacity-40"
+          >
+            {t.officeApply}
+          </button>
+        </>
+      }
+    >
+      <label className="block space-y-1.5">
+        <span className="text-[11px] text-[var(--text-secondary)]">LaTeX (KaTeX)</span>
+        <textarea
+          autoFocus
+          rows={3}
+          className={fieldStyle + " w-full font-mono"}
+          value={mathModal.latex}
+          onChange={e => onChange(e.target.value)}
+        />
+      </label>
+    </OfficeModal>
+  );
+}
+
+function WordFootnoteModal({
+  locale,
+  footnoteModal,
+  onChange,
+  onSubmit,
+  onClose,
+}: {
+  locale: Locale;
+  footnoteModal: { open: boolean; text: string };
+  onChange: (text: string) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  const t = translations[locale];
+  const vi = locale === "vi";
+  return (
+    <OfficeModal
+      open={footnoteModal.open}
+      title={t.officeInsertFootnote}
+      onClose={onClose}
+      footer={
+        <>
+          <Tool title={vi ? "Hủy" : "Cancel"} onClick={onClose}>
+            {vi ? "Hủy" : "Cancel"}
+          </Tool>
+          <button
+            type="button"
+            disabled={!footnoteModal.text.trim()}
+            onClick={onSubmit}
+            className="cursor-pointer rounded-md bg-[#2B579A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#22467c] disabled:opacity-40"
+          >
+            {t.officeApply}
+          </button>
+        </>
+      }
+    >
+      <textarea
+        autoFocus
+        rows={3}
+        className={fieldStyle + " w-full"}
+        placeholder={vi ? "Nhập nội dung chú thích chân trang..." : "Enter footnote content..."}
+        value={footnoteModal.text}
+        onChange={e => onChange(e.target.value)}
+      />
+    </OfficeModal>
+  );
+}
+
 export function WordInsertTab({
   editor,
   locale,
@@ -37,8 +233,6 @@ export function WordInsertTab({
   const vi = locale === "vi";
   const [imgUrlOpen, setImgUrlOpen] = useState(false);
   const [imgUrl, setImgUrl] = useState("https://");
-  const [tablePickerOpen, setTablePickerOpen] = useState(false);
-  const [hoverCell, setHoverCell] = useState<[number, number]>([3, 3]);
   const [mathModal, setMathModal] = useState<{ open: boolean; block: boolean; latex: string }>({
     open: false,
     block: false,
@@ -105,45 +299,7 @@ export function WordInsertTab({
           <SeparatorHorizontal />
           {t.officeBreak}
         </Tool>
-        <div className="relative">
-          <Tool
-            title={t.studioTable}
-            disabled={table}
-            aria-pressed={tablePickerOpen}
-            onClick={() => setTablePickerOpen(v => !v)}
-          >
-            <Table2 />
-            {t.studioTable}
-          </Tool>
-          {tablePickerOpen && (
-            <div className="absolute top-full left-0 z-50 mt-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-2.5 shadow-xl">
-              <div className="mb-1.5 text-center text-[11px] font-medium text-[#2B579A]">
-                {hoverCell[0]} × {hoverCell[1]} {vi ? "Bảng" : "Table"}
-              </div>
-              <div className="grid grid-cols-6 gap-1">
-                {Array.from({ length: 36 }, (_, idx) => {
-                  const r = Math.floor(idx / 6) + 1;
-                  const c = (idx % 6) + 1;
-                  const active = r <= hoverCell[0] && c <= hoverCell[1];
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onMouseEnter={() => setHoverCell([r, c])}
-                      onClick={() => {
-                        focus().insertTable({ rows: r, cols: c, withHeaderRow: true }).run();
-                        setTablePickerOpen(false);
-                      }}
-                      className={`size-4 cursor-pointer rounded-xs border transition-colors ${
-                        active ? "border-[#2B579A] bg-[#2B579A]/25" : "border-[var(--border-subtle)] bg-[var(--bg-secondary)]"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <WordTablePicker editor={editor} locale={locale} disabled={table} />
       </OfficeRibbonGroup>
 
       <OfficeRibbonGroup label={vi ? "Minh họa" : "Illustrations"}>
@@ -180,10 +336,7 @@ export function WordInsertTab({
       </OfficeRibbonGroup>
 
       <OfficeRibbonGroup label={vi ? "Ký hiệu & Khối" : "Symbols & Blocks"}>
-        <Tool
-          title={t.officeInsertMathInline}
-          onClick={() => setMathModal({ open: true, block: false, latex: "E = mc^2" })}
-        >
+        <Tool title={t.officeInsertMathInline} onClick={() => setMathModal({ open: true, block: false, latex: "E = mc^2" })}>
           <Sigma />
           $x$
         </Tool>
@@ -221,94 +374,30 @@ export function WordInsertTab({
       </OfficeRibbonGroup>
 
       {imgUrlOpen && (
-        <OfficeRibbonGroup label="URL">
-          <input
-            type="url"
-            className={fieldStyle + " w-48"}
-            aria-label={t.officeImageUrl}
-            placeholder="https://example.com/image.png"
-            value={imgUrl}
-            onChange={e => setImgUrl(e.target.value)}
-          />
-          <Tool
-            title={t.officeApply}
-            disabled={!isSafeImageSrc(imgUrl)}
-            onClick={() => {
-              focus()
-                .insertContent({
-                  type: "wordImage",
-                  attrs: { src: imgUrl.trim(), alt: "", caption: "", width: 80, align: "center" },
-                })
-                .run();
-              setImgUrlOpen(false);
-            }}
-          >
-            {t.officeApply}
-          </Tool>
-        </OfficeRibbonGroup>
+        <WordImageUrlGroup
+          editor={editor}
+          locale={locale}
+          imgUrl={imgUrl}
+          onImgUrlChange={setImgUrl}
+          onClose={() => setImgUrlOpen(false)}
+        />
       )}
 
-      <OfficeModal
-        open={mathModal.open}
-        title={mathModal.block ? t.officeInsertMathBlock : t.officeInsertMathInline}
+      <WordMathModal
+        locale={locale}
+        mathModal={mathModal}
+        onChange={latex => setMathModal(m => ({ ...m, latex }))}
+        onSubmit={submitMath}
         onClose={() => setMathModal(m => ({ ...m, open: false }))}
-        footer={
-          <>
-            <Tool title={vi ? "Hủy" : "Cancel"} onClick={() => setMathModal(m => ({ ...m, open: false }))}>
-              {vi ? "Hủy" : "Cancel"}
-            </Tool>
-            <button
-              type="button"
-              disabled={!mathModal.latex.trim()}
-              onClick={submitMath}
-              className="cursor-pointer rounded-md bg-[#2B579A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#22467c] disabled:opacity-40"
-            >
-              {t.officeApply}
-            </button>
-          </>
-        }
-      >
-        <label className="block space-y-1.5">
-          <span className="text-[11px] text-[var(--text-secondary)]">LaTeX (KaTeX)</span>
-          <textarea
-            autoFocus
-            rows={3}
-            className={fieldStyle + " w-full font-mono"}
-            value={mathModal.latex}
-            onChange={e => setMathModal(m => ({ ...m, latex: e.target.value }))}
-          />
-        </label>
-      </OfficeModal>
+      />
 
-      <OfficeModal
-        open={footnoteModal.open}
-        title={t.officeInsertFootnote}
+      <WordFootnoteModal
+        locale={locale}
+        footnoteModal={footnoteModal}
+        onChange={text => setFootnoteModal(f => ({ ...f, text }))}
+        onSubmit={submitFootnote}
         onClose={() => setFootnoteModal({ open: false, text: "" })}
-        footer={
-          <>
-            <Tool title={vi ? "Hủy" : "Cancel"} onClick={() => setFootnoteModal({ open: false, text: "" })}>
-              {vi ? "Hủy" : "Cancel"}
-            </Tool>
-            <button
-              type="button"
-              disabled={!footnoteModal.text.trim()}
-              onClick={submitFootnote}
-              className="cursor-pointer rounded-md bg-[#2B579A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#22467c] disabled:opacity-40"
-            >
-              {t.officeApply}
-            </button>
-          </>
-        }
-      >
-        <textarea
-          autoFocus
-          rows={3}
-          className={fieldStyle + " w-full"}
-          placeholder={vi ? "Nhập nội dung chú thích chân trang..." : "Enter footnote content..."}
-          value={footnoteModal.text}
-          onChange={e => setFootnoteModal(f => ({ ...f, text: e.target.value }))}
-        />
-      </OfficeModal>
+      />
     </>
   );
 }

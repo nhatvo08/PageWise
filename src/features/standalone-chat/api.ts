@@ -47,16 +47,6 @@ export async function fetchStandaloneSessionsWithStatusApi(opts?: {
     runningSessionIds: data.runningSessionIds ?? [],
   };
 }
-
-export async function fetchStandaloneSessionsApi(opts?: {
-  scope?: "standalone" | "document" | "all";
-  projectId?: string | null;
-  search?: string;
-}): Promise<StandaloneSessionItem[]> {
-  const { sessions } = await fetchStandaloneSessionsWithStatusApi(opts);
-  return sessions;
-}
-
 export async function fetchSessionDetailApi(sessionId: string): Promise<{
   session: StandaloneSessionItem | null;
   messages: StandaloneMessageItem[];
@@ -82,14 +72,6 @@ export async function fetchSessionDetailApi(sessionId: string): Promise<{
     activeRuns: data.activeRuns ?? [],
   };
 }
-
-export async function fetchSessionMessagesApi(
-  sessionId: string
-): Promise<StandaloneMessageItem[]> {
-  const { messages } = await fetchSessionDetailApi(sessionId);
-  return messages;
-}
-
 export async function fetchRunningSessionIdsApi(): Promise<string[]> {
   const res = await fetch("/api/chat/stream");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

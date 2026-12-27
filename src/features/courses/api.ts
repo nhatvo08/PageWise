@@ -6,7 +6,6 @@ import type {
   CourseDetail,
   CourseDocRole,
   CourseExamRequestInput,
-  CourseExamResult,
   CourseExamSession,
   CourseFlashcardDraft,
   CourseListItem,
@@ -19,7 +18,6 @@ import type {
   CreateCourseStudioNoteInput,
   GenerateCourseAudioInput,
   GenerateStudioArtifactInput,
-  RelatedConceptHit,
   UpdateCourseChatSessionInput,
   UpdateCourseInput,
   UpdateCourseStudioItemInput,
@@ -347,32 +345,7 @@ export function generateCourseAudioOverviewApi(
       body: payload,
     }
   );
-}
-
-export function generateCourseExamApi(
-  courseId: string,
-  payload: Partial<CourseExamRequestInput>
-) {
-  return apiFetch<{ exam: CourseExamResult }>(
-    `/api/courses/${encodeURIComponent(courseId)}/exam`,
-    {
-      method: "POST",
-      body: payload,
-    }
-  );
-}
-
-export function getRelatedConceptsApi(
-  documentId: string,
-  query: string,
-  limit = 6
-) {
-  return apiFetch<{ related: RelatedConceptHit[] }>(
-    `/api/documents/${encodeURIComponent(documentId)}/related?q=${encodeURIComponent(query)}&limit=${limit}`
-  );
-}
-
-export function examSessionsApi(courseId: string) {
+}export function examSessionsApi(courseId: string) {
   const url = "/api/courses/" + encodeURIComponent(courseId) + "/exam/sessions";
   return {
     list: () => apiFetch<{ sessions: CourseExamSession[] }>(url),

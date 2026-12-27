@@ -242,7 +242,7 @@ export function deleteNoteFolder(id: string): void {
   tx();
 }
 
-export function ensureDailyFolder(): NoteFolderItem {
+function ensureDailyFolder(): NoteFolderItem {
   const db = getDb();
   const allRoot = db
     .select()

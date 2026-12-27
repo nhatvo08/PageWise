@@ -110,12 +110,14 @@ export function BookmarkButton({
     }
   };
 
+  const handleToggleClickRef = useRef(handleToggleClick);
+  handleToggleClickRef.current = handleToggleClick;
+
   // Handle keyboard shortcut trigger (B)
   useEffect(() => {
     if (shortcutTriggerNonce === lastTriggerRef.current) return;
     lastTriggerRef.current = shortcutTriggerNonce;
-    void handleToggleClick();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void handleToggleClickRef.current();
   }, [shortcutTriggerNonce]);
 
   const handleSave = async (e: React.FormEvent) => {

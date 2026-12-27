@@ -2,14 +2,8 @@
 
 import { memo } from "react";
 import type { JsonCanvasNode, JsonCanvasSide, NoteItem } from "@/contracts";
-import { HIGHLIGHT_COLOR_SWATCH } from "../HighlightCard";
-import { resolveCanvasColor } from "./canvas-colors";
-import { CANVAS_COLLAPSED_HEIGHT, type ResizeHandle } from "./canvas-geometry";
-import { computeNodeZIndex } from "./canvas-layers";
+import type { ResizeHandle } from "./canvas-geometry";
 import type { CanvasToolMode } from "./canvas-prefs";
-import { getShapeTextPadding, isStructuredTableShape, resolveShapeTextPadding } from "./canvas-shapes";
-import { getReadableTextColorForFill } from "./canvas-style-presets";
-import { adaptColorForTheme } from "./engine/adaptive-color";
 import type { CanvasZoomLod } from "./canvas-viewport";
 import { CanvasNodeBody } from "./CanvasNodeBody";
 import { CanvasStrokeNode } from "./CanvasNodeExtras";
@@ -19,6 +13,16 @@ import { CanvasParametricHandles } from "./CanvasParametricHandles";
 import type { ShapeControlHandle } from "./canvas-shape-params";
 import { CanvasNodeBackground } from "./CanvasNodeBackground";
 import { CanvasNodeBadges } from "./CanvasNodeBadges";
+import {
+  buildCardClassName,
+  buildCardContainerStyle,
+  CanvasNodeFarLod,
+  deriveCardMetrics,
+  resolveCardBodyPadding,
+  resolveCardColors,
+  resolveCardHeaderTitle,
+  shouldShowCardBody,
+} from "./CanvasNodeCardParts";
 
 interface CanvasNodeCardProps {
   node: JsonCanvasNode;
@@ -74,83 +78,45 @@ interface CanvasNodeCardProps {
   onJumpToPage?: (pageId: string) => void;
 }
 
-function getPlainTitle(text?: string): string {
-  const first = (text || "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^#+\s*/, "").trim())
-    .find(Boolean);
-  return first ? first.slice(0, 60) : "";
-}
+export const CanvasNodeCard = memo(function CanvasNodeCard(props: CanvasNodeCardProps) {
+  const {
+    node, linkedNote, pageTitle, canvasTitle, selected, isEditing,
+    showParamHandles = false, isConnecting = false, isDropReplaceTarget = false,
+    activeHoverPort, isSearchMatch = false, isSearchActive = false,
+    toolMode = "select", showQuickCloneArrows = true, showConnectionPoints = true,
+    adaptiveColors = false, isDarkTheme = false, lod = "near",
+    layerOrder = 0, layerOpacity = 1, layerLocked = false,
+    onSelect, onStartDrag, onStartResize, onStartRotate, onStartDragParam,
+    onStartConnect, onCompleteConnect, onQuickClone, onAutosize,
+    onStartEdit, onStopEdit, onOpenTableEditor, onUpdateNode,
+    onPushHistorySnapshot, onSaveLinkedNote, onOpenContextMenu,
+    onOpenNote, onOpenNoteById, onOpenDocument, onOpenNoteByTitle, onJumpToPage,
+  } = props;
 
-export const CanvasNodeCard = memo(function CanvasNodeCard({
-  node,
-  linkedNote,
-  pageTitle,
-  canvasTitle,
-  selected,
-  showParamHandles = false,
-  isEditing,
-  isConnecting = false,
-  isDropReplaceTarget = false,
-  activeHoverPort,
-  isSearchMatch = false,
-  isSearchActive = false,
-  toolMode = "select",
-  showQuickCloneArrows = true,
-  showConnectionPoints = true,
-  adaptiveColors = false,
-  isDarkTheme = false,
-  lod = "near",
-  layerOrder = 0,
-  layerOpacity = 1,
-  layerLocked = false,
-  onSelect,
-  onStartDrag,
-  onStartResize,
-  onStartRotate,
-  onStartDragParam,
-  onStartConnect,
-  onCompleteConnect,
-  onQuickClone,
-  onAutosize,
-  onStartEdit,
-  onStopEdit,
-  onOpenTableEditor,
-  onUpdateNode,
-  onPushHistorySnapshot,
-  onSaveLinkedNote,
-  onOpenContextMenu,
-  onOpenNote,
-  onOpenNoteById,
-  onOpenDocument,
-  onOpenNoteByTitle,
-  onJumpToPage,
-}: CanvasNodeCardProps) {
-  const isGroup = node.type === "group";
-  const isImage = Boolean(node.pwAssetUrl);
-  const isHighlight = Boolean(node.pwHighlightId);
-  const isStroke = node.pwKind === "freehand" || node.pwKind === "line";
-  const isLocked = Boolean(node.pwLocked) || layerLocked;
-  const isCollapsed = Boolean(node.pwCollapsed) && !isGroup && !isStroke;
-  const effectiveHeight = isCollapsed ? CANVAS_COLLAPSED_HEIGHT : node.height;
-  const colorStyle = resolveCanvasColor(node.color);
-  const hasCustomShape =
-    !isGroup &&
-    !isImage &&
-    !isStroke &&
-    node.type === "text" &&
-    Boolean(node.pwShape || node.pwCustomStencil);
-  const zIndex = computeNodeZIndex(node, layerOrder);
-  const nodeOpacity = (node.pwStyle?.opacity ?? 1) * layerOpacity;
-  const canInteract = toolMode === "select";
+  const {
+    isGroup, isImage, isHighlight, isStroke, isLocked, isCollapsed,
+    effectiveHeight, colorStyle, hasCustomShape, zIndex, nodeOpacity, canInteract,
+  } = deriveCardMetrics(node, layerOrder, layerOpacity, layerLocked, toolMode);
 
   const handleCardPointerDown = (e: React.PointerEvent) => {
     if (e.button === 1 || !canInteract) return; // let Pan/Pen/Line/Shape bubble to Stage!
     e.stopPropagation();
     onSelect(e);
-    if (e.button === 0 && !isEditing && !isLocked) {
-      onStartDrag(e);
+    if (e.button === 0 && !isEditing && !isLocked) onStartDrag(e);
+  };
+
+  const triggerBodyEdit = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (node.pwTableData && onOpenTableEditor) {
+      onOpenTableEditor();
+      return;
     }
+    if (node.type === "text" || linkedNote) onStartEdit();
+  };
+
+  const handleCardDoubleClick = (e: React.MouseEvent) => {
+    if (isLocked || !canInteract || isGroup || isCollapsed) return;
+    triggerBodyEdit(e);
   };
 
   if (isStroke) {
@@ -173,169 +139,38 @@ export const CanvasNodeCard = memo(function CanvasNodeCard({
     );
   }
 
-  // Far LOD for 60fps zoom-out performance
   if (lod === "far" && !isEditing && !selected) {
-    const isPlainText = node.pwShape === "plain_text";
-    const lodRawFill = node.pwStyle?.fill || colorStyle?.bg || "var(--bg-elevated)";
-    const lodFill = isPlainText
-      ? "transparent"
-      : adaptiveColors
-        ? adaptColorForTheme(lodRawFill, isDarkTheme, "fill") || lodRawFill
-        : lodRawFill;
-    const lodRawStroke = isSearchActive
-      ? "#f59e0b"
-      : node.pwStyle?.stroke || colorStyle?.border || "var(--border-strong)";
-    const lodStroke = isPlainText
-      ? "transparent"
-      : adaptiveColors && !isSearchActive
-        ? adaptColorForTheme(lodRawStroke, isDarkTheme, "stroke") || lodRawStroke
-        : lodRawStroke;
-    const lodTitle = isGroup
-      ? node.label || "Group"
-      : isImage
-        ? node.label || node.file || "Image"
-        : node.type === "file"
-          ? linkedNote?.title || node.file || "Note"
-          : node.type === "link"
-            ? node.label || node.url || "Link"
-            : getPlainTitle(node.text);
     return (
-      <div
-        data-canvas-node={node.id}
-        style={{
-          left: node.x,
-          top: node.y,
-          width: node.width,
-          height: effectiveHeight,
-          backgroundColor: lodFill,
-          borderColor: lodStroke,
-          opacity: nodeOpacity,
-          zIndex,
-          transform: node.pwRotation ? `rotate(${node.pwRotation}deg)` : undefined,
+      <CanvasNodeFarLod
+        {...{
+          node, linkedNote, isGroup, isImage, effectiveHeight, colorStyle,
+          adaptiveColors, isDarkTheme, isSearchActive, nodeOpacity, zIndex,
+          onPointerDown: handleCardPointerDown, onDoubleClick: handleCardDoubleClick,
         }}
-        onPointerDown={handleCardPointerDown}
-      onDoubleClick={(e) => {
-        if (isLocked || !canInteract || isGroup || isCollapsed) return;
-        e.stopPropagation();
-        if (node.pwTableData && onOpenTableEditor) {
-          onOpenTableEditor();
-          return;
-        }
-        if (node.type === "text" || linkedNote) onStartEdit();
-      }}
-        className={`absolute flex items-center justify-center rounded-xl ${
-          isPlainText ? "border-0" : "border-2"
-        } px-3 overflow-hidden select-none ${
-          isGroup ? "border-dashed items-start pt-2 justify-start" : ""
-        }`}
-      >
-        {lodTitle && (
-          <span
-            className="truncate font-bold"
-            style={{
-              fontSize: isGroup ? 24 : 18,
-              color:
-                getReadableTextColorForFill(node.pwStyle?.fill, node.pwStyle?.textColor) ||
-                "var(--text-primary)",
-            }}
-          >
-            {lodTitle}
-          </span>
-        )}
-      </div>
+      />
     );
   }
 
-  const rawFill =
-    node.pwStyle?.fill ||
-    (isGroup
-      ? colorStyle?.bg || "color-mix(in srgb, var(--bg-secondary) 55%, transparent)"
-      : colorStyle?.bg || "var(--bg-elevated)");
-  const customFill = adaptiveColors
-    ? adaptColorForTheme(rawFill, isDarkTheme, "fill") || rawFill
-    : rawFill;
-  const rawStroke = isSearchActive
-    ? "#f59e0b"
-    : selected
-      ? "var(--accent)"
-      : node.pwStyle?.stroke || colorStyle?.border || "var(--border-strong)";
-  const customStroke =
-    adaptiveColors && !isSearchActive && !selected
-      ? adaptColorForTheme(rawStroke, isDarkTheme, "stroke") || rawStroke
-      : rawStroke;
-  const highlightBarColor = node.pwHighlightColor
-    ? HIGHLIGHT_COLOR_SWATCH[node.pwHighlightColor]
-    : null;
-
+  const { customFill, customStroke, highlightBarColor } = resolveCardColors({
+    node, isGroup, colorStyle, adaptiveColors, isDarkTheme, isSearchActive, selected,
+  });
   const showHeader = !hasCustomShape && (isGroup || node.type !== "text" || isHighlight || isCollapsed);
-  const headerTitle = isGroup
-    ? node.label || "Group"
-    : isImage
-      ? node.label || node.file || "Image"
-      : isHighlight
-        ? node.label || "Highlight"
-        : node.type === "file"
-          ? linkedNote?.title || node.label || node.file || "Note"
-          : node.type === "link"
-            ? node.label || node.url || "Link"
-            : getPlainTitle(node.text) || "Card";
+  const headerTitle = resolveCardHeaderTitle({ node, linkedNote, isGroup, isImage, isHighlight });
+  const showBody = shouldShowCardBody(node, isGroup, isCollapsed, hasCustomShape, isEditing);
+  const containerStyle = buildCardContainerStyle({
+    node, effectiveHeight, hasCustomShape, isGroup, customFill, customStroke,
+    highlightBarColor, nodeOpacity, zIndex,
+  });
+  const containerClassName = buildCardClassName({
+    isDropReplaceTarget, selected, hasCustomShape, isSearchMatch, canInteract, isLocked,
+  });
 
   return (
     <div
       data-canvas-node={node.id}
-      style={{
-        left: node.x,
-        top: node.y,
-        width: node.width,
-        height: effectiveHeight,
-        backgroundColor: hasCustomShape ? "transparent" : customFill,
-        backgroundImage:
-          !hasCustomShape && node.pwStyle?.fillGradient
-            ? `linear-gradient(${
-                node.pwStyle.gradientDir === "horizontal"
-                  ? "90deg"
-                  : node.pwStyle.gradientDir === "diagonal"
-                    ? "135deg"
-                    : "180deg"
-              }, ${customFill}, ${node.pwStyle.fillGradient})`
-            : !hasCustomShape && node.pwStyle?.glass
-              ? "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.1) 48%, rgba(255,255,255,0) 52%, rgba(0,0,0,0.05) 100%)"
-              : undefined,
-        borderColor: hasCustomShape ? "transparent" : customStroke,
-        borderWidth: hasCustomShape ? 0 : node.pwStyle?.strokeWidth ?? 1.5,
-        borderStyle: hasCustomShape
-          ? "none"
-          : node.pwStyle?.strokeDash || (isGroup ? "dashed" : "solid"),
-        borderRadius:
-          !hasCustomShape && node.pwStyle?.borderRadius !== undefined
-            ? node.pwStyle.borderRadius
-            : undefined,
-        borderLeftWidth: !hasCustomShape && highlightBarColor ? 4 : undefined,
-        borderLeftColor: !hasCustomShape && highlightBarColor ? highlightBarColor : undefined,
-        opacity: nodeOpacity,
-        zIndex,
-        transform: node.pwRotation ? `rotate(${node.pwRotation}deg)` : undefined,
-        boxShadow:
-          !hasCustomShape && node.pwStyle?.shadow
-            ? `${node.pwStyle.shadowOffsetX ?? 0}px ${node.pwStyle.shadowOffsetY ?? 8}px ${node.pwStyle.shadowBlur ?? 20}px ${node.pwStyle.shadowColor || "rgba(0,0,0,0.16)"}`
-            : undefined,
-        outline:
-          !hasCustomShape && node.pwStyle?.doubleBorder
-            ? `1.5px solid ${customStroke}`
-            : undefined,
-        outlineOffset:
-          !hasCustomShape && node.pwStyle?.doubleBorder ? 3 : undefined,
-      }}
+      style={containerStyle}
       onPointerDown={handleCardPointerDown}
-      onDoubleClick={(e) => {
-        if (isLocked || !canInteract || isGroup || isCollapsed) return;
-        e.stopPropagation();
-        if (node.pwTableData && onOpenTableEditor) {
-          onOpenTableEditor();
-          return;
-        }
-        if (node.type === "text" || linkedNote) onStartEdit();
-      }}
+      onDoubleClick={handleCardDoubleClick}
       onPointerUp={(e) => {
         if (isConnecting) {
           e.stopPropagation();
@@ -347,104 +182,50 @@ export const CanvasNodeCard = memo(function CanvasNodeCard({
         e.stopPropagation();
         onOpenContextMenu(e);
       }}
-      className={`group/node absolute flex flex-col rounded-xl transition-shadow ${
-        isDropReplaceTarget ? "ring-2 ring-emerald-500 shadow-lg" : ""
-      } ${
-        selected && !hasCustomShape && !isDropReplaceTarget ? "ring-2 ring-[var(--accent)]/40 shadow-lg" : ""
-      } ${selected && hasCustomShape && !isDropReplaceTarget ? "outline outline-1 outline-dashed outline-[var(--accent)]" : ""} ${
-        isSearchMatch ? "ring-2 ring-amber-400" : ""
-      } ${!canInteract ? "" : isLocked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
+      className={containerClassName}
     >
       <CanvasNodeBackground {...{ node, effectiveHeight, customFill, customStroke, hasCustomShape }} />
-
-      <CanvasNodeBadges {...{
-        node, onJumpToPage, onOpenNoteById, isEditing, hasCustomShape, isLocked, canInteract,
-        onStartEdit, pageTitle, canvasTitle,
-      }} />
-
-      {/* Group / Card Header */}
+      <CanvasNodeBadges
+        {...{
+          node, onJumpToPage, onOpenNoteById, isEditing, hasCustomShape,
+          isLocked, canInteract, onStartEdit, pageTitle, canvasTitle,
+        }}
+      />
       {showHeader && (
         <CanvasNodeHeader
-          node={node}
-          linkedNote={linkedNote}
-          isGroup={isGroup}
-          isImage={isImage}
-          isHighlight={isHighlight}
-          isLocked={isLocked}
-          isCollapsed={isCollapsed}
-          headerTitle={headerTitle}
-          onUpdateNode={onUpdateNode}
-          onPushHistorySnapshot={onPushHistorySnapshot}
-          onStartEdit={onStartEdit}
-          onOpenNote={onOpenNote}
+          {...{
+            node, linkedNote, isGroup, isImage, isHighlight, isLocked, isCollapsed,
+            headerTitle, onUpdateNode, onPushHistorySnapshot, onStartEdit, onOpenNote,
+          }}
         />
       )}
-
-      {/* Hide inside text when labelPosition is external */}
-      {!isGroup &&
-        !isCollapsed &&
-        (!hasCustomShape ||
-          !node.pwStyle?.labelPosition ||
-          node.pwStyle.labelPosition === "inside" ||
-          isEditing) && (
+      {showBody && (
         <div
           onDoubleClick={(e) => {
             if (isLocked || !canInteract) return;
-            e.stopPropagation();
-            if (node.pwTableData && onOpenTableEditor) {
-              onOpenTableEditor();
-              return;
-            }
-            if (node.type === "text" || linkedNote) onStartEdit();
+            triggerBodyEdit(e);
           }}
           className="relative z-10 flex-1 overflow-hidden"
-          style={{
-            padding: hasCustomShape
-              ? isStructuredTableShape(node.pwShape)
-                ? "2px"
-                : resolveShapeTextPadding(node.pwShape, node.pwCustomStencil?.textBox) ??
-                  getShapeTextPadding(node.pwShape)
-              : "10px 12px",
-          }}
+          style={{ padding: resolveCardBodyPadding(node, hasCustomShape) }}
         >
           <CanvasNodeBody
-            node={node}
-            linkedNote={linkedNote}
-            pageTitle={pageTitle}
-            canvasTitle={canvasTitle}
-            isEditing={isEditing}
-            isLocked={isLocked}
-            strokeColor={customStroke}
-            onStopEdit={onStopEdit}
-            onUpdateNode={onUpdateNode}
-            onPushHistorySnapshot={onPushHistorySnapshot}
-            onSaveLinkedNote={onSaveLinkedNote}
-            onOpenNote={onOpenNote}
-            onOpenDocument={onOpenDocument}
-            onOpenNoteByTitle={onOpenNoteByTitle}
+            {...{
+              node, linkedNote, pageTitle, canvasTitle, isEditing, isLocked,
+              strokeColor: customStroke, onStopEdit, onUpdateNode,
+              onPushHistorySnapshot, onSaveLinkedNote, onOpenNote,
+              onOpenDocument, onOpenNoteByTitle,
+            }}
           />
         </div>
       )}
-
       <CanvasNodeHandles
-        node={node}
-        canInteract={canInteract}
-        isEditing={isEditing}
-        isConnecting={isConnecting}
-        isGroup={isGroup}
-        isLocked={isLocked}
-        selected={selected}
-        showQuickCloneArrows={showQuickCloneArrows}
-        showConnectionPoints={showConnectionPoints}
-        activeHoverPort={activeHoverPort}
-        onStartConnect={onStartConnect}
-        onCompleteConnect={onCompleteConnect}
-        onQuickClone={onQuickClone}
-        onStartRotate={onStartRotate}
-        onStartResize={onStartResize}
-        onAutosize={onAutosize}
+        {...{
+          node, canInteract, isEditing, isConnecting, isGroup, isLocked, selected,
+          showQuickCloneArrows, showConnectionPoints, activeHoverPort,
+          onStartConnect, onCompleteConnect, onQuickClone, onStartRotate,
+          onStartResize, onAutosize,
+        }}
       />
-
       {onStartDragParam && (
         <CanvasParametricHandles
           node={node}

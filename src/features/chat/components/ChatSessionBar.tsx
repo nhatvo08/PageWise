@@ -36,6 +36,175 @@ interface ChatSessionBarProps {
   onDeleteSession: () => void;
 }
 
+const TUTOR_MODE_SPECS = [
+  { key: "general", labelKey: "tutorModeGeneral", icon: Sparkles },
+  { key: "standard", labelKey: "tutorModeStandard", icon: MessageCircle },
+  { key: "socratic", labelKey: "tutorModeSocratic", icon: GraduationCap },
+  { key: "intuitive", labelKey: "tutorModeIntuitive", icon: Lightbulb },
+  { key: "exam", labelKey: "tutorModeExam", icon: Target },
+] as const;
+
+type TranslateFn = ReturnType<typeof useApp>["t"];
+
+function SessionRenameForm({
+  editingTitle, savingTitle, titleInputRef, t, onEditingTitleChange, onCancelRename, onSaveRename,
+}: {
+  editingTitle: string;
+  savingTitle: boolean;
+  titleInputRef: React.RefObject<HTMLInputElement | null>;
+  t: TranslateFn;
+  onEditingTitleChange: (val: string) => void;
+  onCancelRename: () => void;
+  onSaveRename: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSaveRename();
+      }}
+      className="flex items-center gap-1.5"
+    >
+      <input
+        ref={titleInputRef}
+        type="text"
+        value={editingTitle}
+        onChange={(e) => onEditingTitleChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onCancelRename();
+          }
+        }}
+        maxLength={200}
+        disabled={savingTitle}
+        placeholder={t("chatRenamePlaceholder")}
+        aria-label={t("chatRenameSession")}
+        className="flex-1 min-w-0 rounded-lg border px-2 py-1 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--accent)",
+          color: "var(--text-primary)",
+        }}
+      />
+      <button
+        type="submit"
+        disabled={savingTitle || !editingTitle.trim()}
+        className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
+        style={{
+          backgroundColor: "var(--accent-soft)",
+          borderColor: "var(--accent)",
+          color: "var(--accent)",
+        }}
+        title={t("save")}
+        aria-label={t("save")}
+      >
+        {savingTitle ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+      </button>
+      <button
+        type="button"
+        onClick={onCancelRename}
+        disabled={savingTitle}
+        className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-secondary)",
+        }}
+        title={t("cancel")}
+        aria-label={t("cancel")}
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </form>
+  );
+}
+
+function DeleteSessionControl({
+  confirmDelete, setConfirmDelete, locale, t, onDeleteSession,
+}: {
+  confirmDelete: boolean;
+  setConfirmDelete: React.Dispatch<React.SetStateAction<boolean>>;
+  locale: "vi" | "en";
+  t: TranslateFn;
+  onDeleteSession: () => void;
+}) {
+  if (confirmDelete) {
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setConfirmDelete(false);
+            onDeleteSession();
+          }}
+          className="rounded-lg px-2 py-1 text-[10.5px] font-semibold cursor-pointer"
+          style={{ backgroundColor: "var(--danger)", color: "#fff" }}
+        >
+          {locale === "vi" ? "Xóa?" : "Delete?"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirmDelete(false)}
+          className="rounded-lg border p-1 cursor-pointer"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+          title={t("cancel")}
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setConfirmDelete(true)}
+      className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: "var(--border-subtle)",
+        color: "var(--danger)",
+      }}
+      title={t("delete")}
+    >
+      <Trash2 className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function TutorModeBar({
+  tutorMode, t, onSelectTutorMode,
+}: {
+  tutorMode: TutorMode;
+  t: TranslateFn;
+  onSelectTutorMode: (mode: TutorMode) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto pw-chat-scroll-subtle pb-0.5">
+      {TUTOR_MODE_SPECS.map((m) => {
+        const Icon = m.icon;
+        const active = tutorMode === m.key;
+        return (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => onSelectTutorMode(m.key)}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors"
+            style={{
+              backgroundColor: active ? "var(--accent-soft)" : "var(--bg-elevated)",
+              borderColor: active ? "var(--accent)" : "var(--border-subtle)",
+              color: active ? "var(--accent)" : "var(--text-secondary)",
+            }}
+          >
+            <Icon className="h-3 w-3" />
+            <span>{t(m.labelKey)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ChatSessionBar({
   sessions,
   activeSessionId,
@@ -104,18 +273,6 @@ export function ChatSessionBar({
     return [...list].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
   }, [searchQuery, sessions]);
 
-  const tutorModes: Array<{
-    key: TutorMode;
-    label: string;
-    icon: typeof MessageCircle;
-  }> = [
-    { key: "general", label: t("tutorModeGeneral"), icon: Sparkles },
-    { key: "standard", label: t("tutorModeStandard"), icon: MessageCircle },
-    { key: "socratic", label: t("tutorModeSocratic"), icon: GraduationCap },
-    { key: "intuitive", label: t("tutorModeIntuitive"), icon: Lightbulb },
-    { key: "exam", label: t("tutorModeExam"), icon: Target },
-  ];
-
   return (
     <div
       className="border-b px-3 py-2 space-y-2 shrink-0"
@@ -125,69 +282,15 @@ export function ChatSessionBar({
       }}
     >
       {isEditingTitle ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSaveRename();
-          }}
-          className="flex items-center gap-1.5"
-        >
-          <input
-            ref={titleInputRef}
-            type="text"
-            value={editingTitle}
-            onChange={(e) => onEditingTitleChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                onCancelRename();
-              }
-            }}
-            maxLength={200}
-            disabled={savingTitle}
-            placeholder={t("chatRenamePlaceholder")}
-            aria-label={t("chatRenameSession")}
-            className="flex-1 min-w-0 rounded-lg border px-2 py-1 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--accent)",
-              color: "var(--text-primary)",
-            }}
-          />
-          <button
-            type="submit"
-            disabled={savingTitle || !editingTitle.trim()}
-            className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              borderColor: "var(--accent)",
-              color: "var(--accent)",
-            }}
-            title={t("save")}
-            aria-label={t("save")}
-          >
-            {savingTitle ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Check className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onCancelRename}
-            disabled={savingTitle}
-            className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-            title={t("cancel")}
-            aria-label={t("cancel")}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </form>
+        <SessionRenameForm
+          editingTitle={editingTitle}
+          savingTitle={savingTitle}
+          titleInputRef={titleInputRef}
+          t={t}
+          onEditingTitleChange={onEditingTitleChange}
+          onCancelRename={onCancelRename}
+          onSaveRename={onSaveRename}
+        />
       ) : (
         <div className="flex items-center gap-1.5">
           <div ref={pickerRef} className="relative flex-1 min-w-0">
@@ -206,10 +309,7 @@ export function ChatSessionBar({
             >
               <span className="flex items-center gap-1.5 min-w-0">
                 {activeSession?.isPinned && (
-                  <Pin
-                    className="h-3 w-3 shrink-0"
-                    style={{ color: "var(--accent)" }}
-                  />
+                  <Pin className="h-3 w-3 shrink-0" style={{ color: "var(--accent)" }} />
                 )}
                 {runningSessionIds?.has(activeSessionId) && (
                   <span
@@ -217,9 +317,7 @@ export function ChatSessionBar({
                     style={{ backgroundColor: "var(--accent)" }}
                   />
                 )}
-                <span className="truncate">
-                  {activeSession?.title || t("chatNewSession")}
-                </span>
+                <span className="truncate">{activeSession?.title || t("chatNewSession")}</span>
               </span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
             </button>
@@ -269,10 +367,7 @@ export function ChatSessionBar({
             <Link
               href="/settings"
               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium shrink-0"
-              style={{
-                backgroundColor: "var(--danger-soft)",
-                color: "var(--danger)",
-              }}
+              style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
             >
               <AlertCircle className="h-3 w-3" />
               <span>{t("goToSettings")}</span>
@@ -300,88 +395,25 @@ export function ChatSessionBar({
             type="button"
             onClick={onCreateSession}
             className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
+            style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
             title={t("chatNewSession")}
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
 
-          {sessions.length > 1 &&
-            (confirmDelete ? (
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    onDeleteSession();
-                  }}
-                  className="rounded-lg px-2 py-1 text-[10.5px] font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--danger)",
-                    color: "#fff",
-                  }}
-                >
-                  {locale === "vi" ? "Xóa?" : "Delete?"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="rounded-lg border p-1 cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                  title={t("cancel")}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--danger)",
-                }}
-                title={t("delete")}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            ))}
+          {sessions.length > 1 && (
+            <DeleteSessionControl
+              confirmDelete={confirmDelete}
+              setConfirmDelete={setConfirmDelete}
+              locale={locale}
+              t={t}
+              onDeleteSession={onDeleteSession}
+            />
+          )}
         </div>
       )}
 
-      {/* Tutor Modes */}
-      <div className="flex items-center gap-1 overflow-x-auto pw-chat-scroll-subtle pb-0.5">
-        {tutorModes.map((m) => {
-          const Icon = m.icon;
-          const active = tutorMode === m.key;
-          return (
-            <button
-              key={m.key}
-              type="button"
-              onClick={() => onSelectTutorMode(m.key)}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors"
-              style={{
-                backgroundColor: active
-                  ? "var(--accent-soft)"
-                  : "var(--bg-elevated)",
-                borderColor: active ? "var(--accent)" : "var(--border-subtle)",
-                color: active ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              <Icon className="h-3 w-3" />
-              <span>{m.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <TutorModeBar tutorMode={tutorMode} t={t} onSelectTutorMode={onSelectTutorMode} />
     </div>
   );
 }

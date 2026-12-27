@@ -44,6 +44,65 @@ export interface NoteEditorProps {
   ) => void;
 }
 
+function resolveInitialNoteScope(
+  initialNote: NoteItem | null,
+  defaultUnitIndex: number | null | undefined,
+  currentUnit: number,
+  units: UnitOption[],
+  currentUnitLabel: string
+): { unitIndex: number | null; unitLabel: string } {
+  if (initialNote) {
+    return {
+      unitIndex: initialNote.unitIndex,
+      unitLabel: initialNote.unitLabel,
+    };
+  }
+  const unitIndex =
+    defaultUnitIndex !== undefined ? defaultUnitIndex : currentUnit;
+  const unitLabel =
+    unitIndex !== null
+      ? units.find((u) => u.unitIndex === unitIndex)?.displayLabel ||
+        currentUnitLabel
+      : "";
+  return { unitIndex, unitLabel };
+}
+
+function NoteTitleInput({
+  title,
+  placeholder,
+  onChange,
+  onCommit,
+}: {
+  title: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}) {
+  return (
+    <div
+      className="border-b px-3.5 py-2 shrink-0"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onCommit();
+            e.currentTarget.blur();
+          }
+        }}
+        onBlur={onCommit}
+        placeholder={placeholder}
+        className="w-full bg-transparent text-base font-bold tracking-tight outline-none placeholder:opacity-45"
+        style={{ color: "var(--text-primary)" }}
+      />
+    </div>
+  );
+}
+
 export function NoteEditor({
   documentId,
   initialNote,
@@ -71,19 +130,13 @@ export function NoteEditor({
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const effectiveDocId = initialNote ? initialNote.documentId : documentId;
-
-  const resolvedInitialUnit = initialNote
-    ? initialNote.unitIndex
-    : defaultUnitIndex !== undefined
-      ? defaultUnitIndex
-      : currentUnit;
-
-  const resolvedInitialLabel = initialNote
-    ? initialNote.unitLabel
-    : resolvedInitialUnit !== null
-      ? units.find((u) => u.unitIndex === resolvedInitialUnit)?.displayLabel ||
-        currentUnitLabel
-      : "";
+  const initialScope = resolveInitialNoteScope(
+    initialNote,
+    defaultUnitIndex,
+    currentUnit,
+    units,
+    currentUnitLabel
+  );
 
   const [noteId, setNoteId] = useState<string | null>(initialNote?.id ?? null);
   const [title, setTitle] = useState(initialNote?.title ?? "");
@@ -99,8 +152,10 @@ export function NoteEditor({
   const [isPinned, setIsPinned] = useState<boolean>(
     initialNote?.isPinned ?? false
   );
-  const [unitIndex, setUnitIndex] = useState<number | null>(resolvedInitialUnit);
-  const [unitLabel, setUnitLabel] = useState<string>(resolvedInitialLabel);
+  const [unitIndex, setUnitIndex] = useState<number | null>(
+    initialScope.unitIndex
+  );
+  const [unitLabel, setUnitLabel] = useState<string>(initialScope.unitLabel);
 
   const [expanded, setExpanded] = useState(false);
   const [saveState, setSaveState] = useState<
@@ -181,132 +236,7 @@ export function NoteEditor({
     (docId: string) => router.push(`/reader/${docId}`),
     [router]
   );
-
-  const editorBody = (
-    <div
-      className={`flex flex-col min-h-0 overflow-hidden ${
-        expanded
-          ? "h-[90vh] w-full max-w-4xl rounded-2xl border shadow-2xl"
-          : "h-full"
-      }`}
-      style={{
-        backgroundColor: "var(--bg-primary)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      {/* Compact Top Bar */}
-      <NoteToolbar {...{
-        handleBack, backLabel, t, saveState, persistNote, locale, templatesBtnRef,
-        setShowTemplates, setShowAiMenu, setShowMoreMenu, showTemplates, availableTemplates,
-        applyTemplate, showAiMenu, aiLoading, effectiveDocId, content, handleRunAi,
-        initialNote, noteId, title, folderId, category, tags, aliases, isPinned, unitIndex,
-        unitLabel, moreBtnRef, showMoreMenu, markDirty, setIsPinned, handleCopyMarkdown,
-        copied, onCreateFlashcardFromNote, handleManualFlashcard, handleOpenInVault,
-        setExpanded, expanded, onDelete, editVersionRef, savedVersionRef, deletedRef, onBack,
-      }} />
-
-      {/* Prominent Title Row */}
-      <div
-        className="border-b px-3.5 py-2 shrink-0"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => {
-            markDirty();
-            setTitle(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void persistNote();
-              e.currentTarget.blur();
-            }
-          }}
-          onBlur={() => void persistNote()}
-          placeholder={t("noteTitlePlaceholder")}
-          className="w-full bg-transparent text-base font-bold tracking-tight outline-none placeholder:opacity-45"
-          style={{ color: "var(--text-primary)" }}
-        />
-      </div>
-
-      {/* Collapsible 1-line Properties MetaBar */}
-      <NoteEditorMetaBar
-        units={effectiveDocId === documentId ? units : []}
-        currentUnit={currentUnit}
-        currentUnitLabel={currentUnitLabel}
-        unitIndex={unitIndex}
-        unitLabel={unitLabel}
-        folderId={folderId}
-        folders={vaultFolders}
-        category={category}
-        tags={tags}
-        inlineTagSet={inlineTagSet}
-        aliases={aliases}
-        onChangeUnit={(nextUnit, nextLabel) => {
-          markDirty();
-          setUnitIndex(nextUnit);
-          setUnitLabel(nextLabel);
-        }}
-        onChangeFolderId={(nextFolderId) => {
-          markDirty();
-          setFolderId(nextFolderId);
-        }}
-        onChangeCategory={(nextCat) => {
-          markDirty();
-          setCategory(nextCat);
-        }}
-        onAddTag={addTag}
-        onRemoveTag={removeTag}
-        onChangeAliases={(nextAliases) => {
-          markDirty();
-          setAliases(nextAliases);
-        }}
-      />
-
-      {/* Sticky Top AI Result Drawer (immediately visible above editor) */}
-      <NoteAiTools {...{
-        hasAiBanner, aiError, aiFlashcardMsg, aiResult, content, creatingGapCards,
-        undoReplaceBackup, markDirty, obsidianEditorRef, setContent, setUndoReplaceBackup,
-        setAiError, setAiFlashcardMsg, setAiResult, locale, latestStateRef, t,
-        handleCreateGapFlashcards, onAskTutor, handleSocraticDrillGaps, onNavigate,
-        resolveVaultNote, handleOpenWikiLinkFromReader, router,
-      }} />
-
-      {/* Single-Scroll CodeMirror Editor (owns full remaining flex height) */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <ObsidianEditor
-          ref={obsidianEditorRef}
-          value={content}
-          onChange={(next) => {
-            markDirty();
-            setContent(next);
-          }}
-          placeholder={t("notePlaceholder")}
-          initialMode="live"
-          compact={!expanded}
-          units={effectiveDocId === documentId ? units : []}
-          currentUnit={currentUnit}
-          currentUnitLabel={currentUnitLabel}
-          documentId={effectiveDocId}
-          noteTitle={title}
-          autocompleteSources={autocompleteSources}
-          resolveNote={resolveVaultNote}
-          visitedNoteIds={visitedNoteIds}
-          onOpenWikiLink={handleOpenWikiLinkFromReader}
-          onOpenDocument={handleOpenDocument}
-          onNavigateUnit={onNavigate}
-          onAskTutor={onAskTutor}
-          onCreateFlashcardFromText={onCreateFlashcardFromText}
-          onSelectionAiAction={handleSelectionAiAction}
-        />
-      </div>
-
-      {/* Compact Collapsible Backlinks Footer */}
-      <NoteBacklinks {...{ backlinks, setBacklinksOpen, t, backlinksOpen, handleOpenBacklink }} />
-    </div>
-  );
+  const scopedUnits = effectiveDocId === documentId ? units : [];
 
   // Keep identical DOM tree depth on expand/collapse so ObsidianEditor never remounts
   return (
@@ -322,7 +252,108 @@ export function NoteEditor({
         if (expanded && e.target === e.currentTarget) setExpanded(false);
       }}
     >
-      {editorBody}
+      <div
+        className={`flex flex-col min-h-0 overflow-hidden ${
+          expanded
+            ? "h-[90vh] w-full max-w-4xl rounded-2xl border shadow-2xl"
+            : "h-full"
+        }`}
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <NoteToolbar {...{
+          handleBack, backLabel, t, saveState, persistNote, locale, templatesBtnRef,
+          setShowTemplates, setShowAiMenu, setShowMoreMenu, showTemplates, availableTemplates,
+          applyTemplate, showAiMenu, aiLoading, effectiveDocId, content, handleRunAi,
+          initialNote, noteId, title, folderId, category, tags, aliases, isPinned, unitIndex,
+          unitLabel, moreBtnRef, showMoreMenu, markDirty, setIsPinned, handleCopyMarkdown,
+          copied, onCreateFlashcardFromNote, handleManualFlashcard, handleOpenInVault,
+          setExpanded, expanded, onDelete, editVersionRef, savedVersionRef, deletedRef, onBack,
+        }} />
+
+        <NoteTitleInput
+          title={title}
+          placeholder={t("noteTitlePlaceholder")}
+          onChange={(next) => {
+            markDirty();
+            setTitle(next);
+          }}
+          onCommit={() => void persistNote()}
+        />
+
+        <NoteEditorMetaBar
+          units={scopedUnits}
+          currentUnit={currentUnit}
+          currentUnitLabel={currentUnitLabel}
+          unitIndex={unitIndex}
+          unitLabel={unitLabel}
+          folderId={folderId}
+          folders={vaultFolders}
+          category={category}
+          tags={tags}
+          inlineTagSet={inlineTagSet}
+          aliases={aliases}
+          onChangeUnit={(nextUnit, nextLabel) => {
+            markDirty();
+            setUnitIndex(nextUnit);
+            setUnitLabel(nextLabel);
+          }}
+          onChangeFolderId={(nextFolderId) => {
+            markDirty();
+            setFolderId(nextFolderId);
+          }}
+          onChangeCategory={(nextCat) => {
+            markDirty();
+            setCategory(nextCat);
+          }}
+          onAddTag={addTag}
+          onRemoveTag={removeTag}
+          onChangeAliases={(nextAliases) => {
+            markDirty();
+            setAliases(nextAliases);
+          }}
+        />
+
+        <NoteAiTools {...{
+          hasAiBanner, aiError, aiFlashcardMsg, aiResult, content, creatingGapCards,
+          undoReplaceBackup, markDirty, obsidianEditorRef, setContent, setUndoReplaceBackup,
+          setAiError, setAiFlashcardMsg, setAiResult, locale, latestStateRef, t,
+          handleCreateGapFlashcards, onAskTutor, handleSocraticDrillGaps, onNavigate,
+          resolveVaultNote, handleOpenWikiLinkFromReader, router,
+        }} />
+
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <ObsidianEditor
+            ref={obsidianEditorRef}
+            value={content}
+            onChange={(next) => {
+              markDirty();
+              setContent(next);
+            }}
+            placeholder={t("notePlaceholder")}
+            initialMode="live"
+            compact={!expanded}
+            units={scopedUnits}
+            currentUnit={currentUnit}
+            currentUnitLabel={currentUnitLabel}
+            documentId={effectiveDocId}
+            noteTitle={title}
+            autocompleteSources={autocompleteSources}
+            resolveNote={resolveVaultNote}
+            visitedNoteIds={visitedNoteIds}
+            onOpenWikiLink={handleOpenWikiLinkFromReader}
+            onOpenDocument={handleOpenDocument}
+            onNavigateUnit={onNavigate}
+            onAskTutor={onAskTutor}
+            onCreateFlashcardFromText={onCreateFlashcardFromText}
+            onSelectionAiAction={handleSelectionAiAction}
+          />
+        </div>
+
+        <NoteBacklinks {...{ backlinks, setBacklinksOpen, t, backlinksOpen, handleOpenBacklink }} />
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ export interface PlatformVisualMeta {
   color: string;
 }
 
-export const WEB_PLATFORM_VISUAL: Record<WebPlatformId, PlatformVisualMeta> = {
+const WEB_PLATFORM_VISUAL: Record<WebPlatformId, PlatformVisualMeta> = {
   facebook: { label: "Facebook", color: "#1877f2" },
   x: { label: "X / Twitter", color: "#111827" },
   linkedin: { label: "LinkedIn", color: "#0a66c2" },

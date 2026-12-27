@@ -7,37 +7,20 @@ import { useApp } from "@/components/providers/AppProvider";
 import type { ResolvedEmbedNote } from "@/components/shared/RichMarkdown";
 import type { NoteCanvasItem } from "@/contracts";
 import type { UnitOption } from "@/lib/learning/units";
-import { uploadNoteImageApi } from "../../api";
 import { NOTE_LARGE_EDITOR_BYTES, utf8ByteLength } from "../../schemas";
 import { createObsidianLivePreviewExtension, type LivePreviewCallbacks } from "./cm-live-preview";
 import { type ObsidianAutocompleteSources } from "./cm-autocomplete";
 import { type SelectionAiAction } from "./cm-bubble-menu";
 import { ObsidianEditorToolbar } from "./ObsidianEditorToolbar";
+import {
+  countWordsFast,
+  EditorStatusBar,
+  LargeNoteNoticeBar,
+  uploadAndInsertEditorImages,
+} from "./ObsidianEditorParts";
 import { useEditorSetup } from "./useEditorSetup";
 import { useEditorCommands } from "./useEditorCommands";
 import { EditorOverlays } from "./EditorOverlays";
-
-function countWordsFast(text: string): number {
-  let count = 0;
-  let inWord = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    const isSpace =
-      c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 11;
-    if (isSpace) {
-      inWord = false;
-    } else if (!inWord) {
-      inWord = true;
-      count++;
-    }
-  }
-  return count;
-}
-
-function formatByteSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
 
 export type ObsidianViewMode = "live" | "source" | "split" | "reading";
 
@@ -193,11 +176,8 @@ export const ObsidianEditor = forwardRef<
       ? "source"
       : viewMode;
 
-  // Exit split mode gracefully if container switches to compact
   useEffect(() => {
-    if (compact && viewMode === "split") {
-      setViewMode("live");
-    }
+    if (compact && viewMode === "split") setViewMode("live");
   }, [compact, viewMode]);
 
   useEffect(() => {
@@ -205,8 +185,9 @@ export const ObsidianEditor = forwardRef<
   }, [readOnly]);
 
   useEffect(() => {
+    const timer = errorTimerRef;
     return () => {
-      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+      if (timer.current) clearTimeout(timer.current);
     };
   }, []);
 
@@ -214,54 +195,19 @@ export const ObsidianEditor = forwardRef<
     (files: File[], insertPos?: number) => Promise<void>
   >(async () => {});
 
-  uploadAndInsertImagesRef.current = async (
-    files: File[],
-    insertPos?: number
-  ) => {
-    const imageFiles = files.filter((f) => f.type.startsWith("image/"));
-    if (imageFiles.length === 0) return;
-
-    setUploadingImage(true);
-    setUploadError(null);
-    if (errorTimerRef.current) {
-      clearTimeout(errorTimerRef.current);
-      errorTimerRef.current = null;
-    }
-
-    try {
-      const uploadedMarkdowns: string[] = [];
-      for (const file of imageFiles) {
-        const asset = await uploadNoteImageApi(file);
-        uploadedMarkdowns.push(asset.markdown);
-      }
-
-      if (!mountedRef.current) return;
-      const snippet = `\n${uploadedMarkdowns.join("\n")}\n`;
-      const view = viewRef.current;
-      if (view) {
-        const pos =
-          insertPos !== undefined
-            ? Math.max(0, Math.min(view.state.doc.length, insertPos))
-            : view.state.selection.main.to;
-        view.dispatch({
-          changes: { from: pos, to: pos, insert: snippet },
-          selection: { anchor: pos + snippet.length },
-        });
-        view.focus();
-      } else {
-        onChangeRef.current(`${initialValueRef.current}${snippet}`);
-      }
-    } catch (err) {
-      if (!mountedRef.current) return;
-      setUploadError(err instanceof Error ? err.message : t("imageUploadFailed"));
-      errorTimerRef.current = setTimeout(() => {
-        if (mountedRef.current) setUploadError(null);
-        errorTimerRef.current = null;
-      }, 4500);
-    } finally {
-      if (mountedRef.current) setUploadingImage(false);
-    }
-  };
+  uploadAndInsertImagesRef.current = (files: File[], insertPos?: number) =>
+    uploadAndInsertEditorImages({
+      files,
+      insertPos,
+      mountedRef,
+      viewRef,
+      onChangeRef,
+      initialValueRef,
+      errorTimerRef,
+      setUploadingImage,
+      setUploadError,
+      fallbackErrorMsg: t("imageUploadFailed"),
+    });
 
   // Mount CodeMirror 6 ONCE and keep alive across Reading/Live mode switches so Undo history & cursor survive!
   useEditorSetup({
@@ -277,7 +223,6 @@ export const ObsidianEditor = forwardRef<
 
   const showEditor = !readOnly && effectiveViewMode !== "reading";
   const wordCount = useMemo(() => countWordsFast(value), [value]);
-  const charCount = value.length;
   const readingMinutes =
     wordCount === 0 ? 0 : Math.max(1, Math.ceil(wordCount / 200));
 
@@ -290,11 +235,8 @@ export const ObsidianEditor = forwardRef<
         : undefined;
       void uploadAndInsertImagesRef.current(files, insertPos);
     };
-    if (fromReading) {
-      requestAnimationFrame(applyUpload);
-    } else {
-      applyUpload();
-    }
+    if (fromReading) requestAnimationFrame(applyUpload);
+    else applyUpload();
   };
 
   return (
@@ -318,36 +260,17 @@ export const ObsidianEditor = forwardRef<
         onUploadFiles={handleToolbarUploadFiles}
       />
 
-      {/* Large-note lightweight mode notice */}
       {isLargeNote && !readOnly && (
-        <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--accent-soft) 55%, var(--bg-secondary))",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <span>
-            {t("editorLargeNoteNotice")} ({formatByteSize(valueBytes)})
-          </span>
-          <button
-            type="button"
-            onClick={() => setForceFullLargeNote((prev) => !prev)}
-            className="rounded px-2 py-0.5 font-semibold cursor-pointer hover:opacity-85"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              color: "var(--accent)",
-            }}
-          >
-            {forceFullLargeNote
-              ? t("editorLargeNoteUseLight")
-              : t("editorLargeNoteEnableFull")}
-          </button>
-        </div>
+        <LargeNoteNoticeBar
+          valueBytes={valueBytes}
+          forceFullLargeNote={forceFullLargeNote}
+          onToggleFull={() => setForceFullLargeNote((prev) => !prev)}
+          noticeText={t("editorLargeNoteNotice")}
+          useLightText={t("editorLargeNoteUseLight")}
+          enableFullText={t("editorLargeNoteEnableFull")}
+        />
       )}
 
-      {/* Main Editor / Split / Reading Surface */}
       <EditorOverlays {...{
         minHeight, hostRef, showEditor, effectiveViewMode, readOnly, readingContainerRef,
         value, onNavigateUnit, resolveNote, onOpenWikiLink, onOpenDocument, onClickTag,
@@ -355,33 +278,15 @@ export const ObsidianEditor = forwardRef<
         onCreateFlashcardFromText, onOpenCanvas, placeholder,
       }} />
 
-      {/* Editor status bar */}
-      <div
-        className="flex shrink-0 items-center justify-end gap-3 border-t px-3 py-1 text-[10.5px]"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-          color: "var(--text-muted)",
-        }}
-      >
-        {value.length > 50_000 && (
-          <>
-            <span>{formatByteSize(valueBytes)}</span>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        <span>
-          {wordCount} {t("editorStatusWords")}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          {charCount} {t("editorStatusChars")}
-        </span>
-        <span aria-hidden="true">·</span>
-        <span>
-          ~{readingMinutes} {t("editorStatusReadingTime")}
-        </span>
-      </div>
+      <EditorStatusBar
+        valueLength={value.length}
+        valueBytes={valueBytes}
+        wordCount={wordCount}
+        readingMinutes={readingMinutes}
+        wordsLabel={t("editorStatusWords")}
+        charsLabel={t("editorStatusChars")}
+        readingTimeLabel={t("editorStatusReadingTime")}
+      />
     </div>
   );
 });

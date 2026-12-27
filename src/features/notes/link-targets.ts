@@ -1,4 +1,4 @@
-import { extractWikiLinks, normalizeNoteKey } from "./wikilink-parser";
+import { extractWikiLinks, normalizeNoteKey } from "@/lib/notes/wikilink-parser";
 
 export function* resolveLinkTargets(
   source: { content: string; documentId: string | null },

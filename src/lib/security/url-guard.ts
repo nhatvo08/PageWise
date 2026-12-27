@@ -66,61 +66,64 @@ function expandIpv6ToGroups(ip: string): number[] | null {
   return [...left, ...new Array<number>(missing).fill(0), ...right];
 }
 
+function groupsToIpv4(g6: number, g7: number): string {
+  return `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
+}
+
+function hasZeroPrefix(groups: number[], count: number): boolean {
+  for (let i = 0; i < count; i++) {
+    if (groups[i] !== 0) return false;
+  }
+  return true;
+}
+
+const EMBEDDED_IPV4_PREFIXES: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0, 0, 0, 0, 0, 0xffff], // IPv4-mapped IPv6 (::ffff:0:0/96)
+  [0, 0, 0, 0, 0xffff, 0], // IPv4-translated IPv6 (::ffff:0:0:0/96, RFC 2765)
+  [0, 0, 0, 0, 0, 0], // IPv4-compatible legacy IPv6 (::a.b.c.d)
+  [0x0064, 0xff9b, 0, 0, 0, 0], // NAT64 well-known prefix (64:ff9b::/96)
+];
+
+const IPV6_G0_MASKED_PREFIXES: readonly (readonly [number, number])[] = [
+  [0xfe00, 0xfc00], // Unique Local Addresses (fc00::/7)
+  [0xffc0, 0xfe80], // Link-local (fe80::/10)
+  [0xffc0, 0xfec0], // Deprecated site-local (fec0::/10)
+  [0xff00, 0xff00], // Multicast (ff00::/8)
+];
+
+function isEmbeddedIpv4Reserved(groups: number[]): boolean | null {
+  for (const prefix of EMBEDDED_IPV4_PREFIXES) {
+    if (prefix.every((val, idx) => groups[idx] === val)) {
+      return isPrivateOrReservedIpv4(groupsToIpv4(groups[6], groups[7]));
+    }
+  }
+  return null;
+}
+
+function isReservedIpv6Prefix(groups: number[]): boolean {
+  const [g0, g1, g2, g3] = groups;
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // Discard-only (100::/64)
+  for (const [mask, prefix] of IPV6_G0_MASKED_PREFIXES) {
+    if ((g0 & mask) === prefix) return true;
+  }
+  if (g0 === 0x2001 && (g1 === 0x0db8 || g1 === 0)) return true; // Documentation (2001:db8::/32) & Teredo (2001::/32)
+  if (g0 === 0x2002) return true; // 6to4 (2002::/16)
+  return g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001; // Local-use NAT64 (64:ff9b:1::/48)
+}
+
 function isPrivateOrReservedIpv6(ip: string): boolean {
   const groups = expandIpv6ToGroups(ip);
   if (!groups) return true; // Fail closed on unparseable IPv6
 
-  const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
-
   // Unspecified (::) and loopback (::1)
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0 && (g7 === 0 || g7 === 1)) {
+  if (hasZeroPrefix(groups, 7) && (groups[7] === 0 || groups[7] === 1)) {
     return true;
   }
 
-  // IPv4-mapped IPv6 (::ffff:0:0/96) — handles both dotted-quad and WHATWG normalized hex forms
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
-    const ipv4 = `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
-    return isPrivateOrReservedIpv4(ipv4);
-  }
+  const embeddedResult = isEmbeddedIpv4Reserved(groups);
+  if (embeddedResult !== null) return embeddedResult;
 
-  // IPv4-translated IPv6 (::ffff:0:0:0/96, RFC 2765)
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
-    const ipv4 = `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
-    return isPrivateOrReservedIpv4(ipv4);
-  }
-
-  // Discard-only address block (100::/64, RFC 6666)
-  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true;
-
-  // IPv4-compatible legacy IPv6 (::a.b.c.d)
-  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
-    const ipv4 = `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
-    return isPrivateOrReservedIpv4(ipv4);
-  }
-
-  // NAT64 well-known prefix (64:ff9b::/96)
-  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
-    const ipv4 = `${(g6 >> 8) & 0xff}.${g6 & 0xff}.${(g7 >> 8) & 0xff}.${g7 & 0xff}`;
-    return isPrivateOrReservedIpv4(ipv4);
-  }
-
-  // Unique Local Addresses (fc00::/7)
-  if ((g0 & 0xfe00) === 0xfc00) return true;
-  // Link-local (fe80::/10)
-  if ((g0 & 0xffc0) === 0xfe80) return true;
-  // Deprecated site-local (fec0::/10)
-  if ((g0 & 0xffc0) === 0xfec0) return true;
-  // Multicast (ff00::/8)
-  if ((g0 & 0xff00) === 0xff00) return true;
-  // Documentation prefix (2001:db8::/32)
-  if (g0 === 0x2001 && g1 === 0x0db8) return true;
-  // Teredo (2001::/32) and 6to4 (2002::/16) can embed private IPv4.
-  if (g0 === 0x2001 && g1 === 0) return true;
-  if (g0 === 0x2002) return true;
-  // Local-use NAT64 prefix (64:ff9b:1::/48)
-  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true;
-
-  return false;
+  return isReservedIpv6Prefix(groups);
 }
 
 export function isPrivateOrLocalIp(address: string): boolean {
@@ -209,12 +212,4 @@ export async function resolveSafeExternalUrl(rawUrl: string): Promise<{
     url: parsed,
     addresses: Array.from(new Set(records.map((rec) => rec.address))),
   };
-}
-
-/**
- * Validates that a URL points to a public external HTTP(S) host, including
- * resolving DNS to prevent SSRF against localhost, LAN, or cloud metadata IPs.
- */
-export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
-  return (await resolveSafeExternalUrl(rawUrl)).url;
 }

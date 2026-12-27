@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const tocSourceSchema = z.enum([
+const tocSourceSchema = z.enum([
   "native",
   "structure",
   "heuristic",
@@ -8,7 +8,7 @@ export const tocSourceSchema = z.enum([
   "manual",
 ]);
 
-export const tocItemSchema = z.object({
+const tocItemSchema = z.object({
   id: z.string().min(1).max(120),
   title: z.string().trim().min(1).max(200),
   unitIndex: z.number().int().min(1),

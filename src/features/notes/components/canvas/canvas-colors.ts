@@ -21,23 +21,6 @@ export function resolveCanvasColor(color?: string) {
     label: color,
   };
 }
-
-export function getAnchorPoint(
-  node: JsonCanvasNode,
-  side: JsonCanvasSide
-): { x: number; y: number } {
-  switch (side) {
-    case "top":
-      return { x: node.x + node.width / 2, y: node.y };
-    case "right":
-      return { x: node.x + node.width, y: node.y + node.height / 2 };
-    case "bottom":
-      return { x: node.x + node.width / 2, y: node.y + node.height };
-    case "left":
-      return { x: node.x, y: node.y + node.height / 2 };
-  }
-}
-
 export function pickAutoSides(
   from: JsonCanvasNode,
   to: JsonCanvasNode
@@ -56,26 +39,4 @@ export function pickAutoSides(
   return dy >= 0
     ? { fromSide: "bottom", toSide: "top" }
     : { fromSide: "top", toSide: "bottom" };
-}
-
-export function buildBezierPath(
-  p1: { x: number; y: number },
-  side1: JsonCanvasSide,
-  p2: { x: number; y: number },
-  side2: JsonCanvasSide
-): { d: string; midX: number; midY: number } {
-  const dist = Math.max(48, Math.min(180, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.4));
-  const offset = (p: { x: number; y: number }, side: JsonCanvasSide) => {
-    if (side === "top") return { x: p.x, y: p.y - dist };
-    if (side === "right") return { x: p.x + dist, y: p.y };
-    if (side === "bottom") return { x: p.x, y: p.y + dist };
-    return { x: p.x - dist, y: p.y };
-  };
-  const c1 = offset(p1, side1);
-  const c2 = offset(p2, side2);
-  const d = `M ${p1.x} ${p1.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
-  // Cubic midpoint at t = 0.5
-  const midX = 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x;
-  const midY = 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y;
-  return { d, midX, midY };
 }

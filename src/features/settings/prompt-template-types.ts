@@ -41,7 +41,7 @@ export const PROMPT_TEMPLATE_VARIABLES: readonly string[] = [
   "input",
 ];
 
-export function listPromptTemplateDescriptors(): PromptTemplateDescriptor[] {
+function listPromptTemplateDescriptors(): PromptTemplateDescriptor[] {
   ensureBuiltinAiTasksRegistered();
   return listAiTasksSorted()
     .filter((task) => Boolean(task.promptTemplate))

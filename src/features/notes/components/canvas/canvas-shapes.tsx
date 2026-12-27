@@ -10,17 +10,14 @@ import { CanvasStencilSvg } from "./shapes/CanvasStencilSvg";
 
 export {
   CANVAS_SHAPE_CATALOG,
-  CANVAS_SHAPE_CATEGORIES,
   getShapeMeta,
   resolveShapeTextPadding,
   isStructuredTableShape,
-  isSwimlaneOrContainerShape,
   type CanvasShapeCategory,
   type CanvasShapeMeta,
 } from "./canvas-shape-catalog";
 
 export {
-  buildCylinderTopEllipse,
   buildShapeDetailPaths,
   buildShapeSvgPath,
   getShapeStrokeDash,

@@ -62,3 +62,15 @@ export function getTodayKey(): string {
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
+
+export function countItemsByUnit(
+  items: ReadonlyArray<{ unitIndex: number | null }>
+): Map<number, number> {
+  const map = new Map<number, number>();
+  for (const item of items) {
+    if (item.unitIndex !== null) {
+      map.set(item.unitIndex, (map.get(item.unitIndex) || 0) + 1);
+    }
+  }
+  return map;
+}

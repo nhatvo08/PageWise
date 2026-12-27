@@ -29,7 +29,7 @@ async function inflateDrawioDiagramPayload(base64: string): Promise<string> {
  * Expand all compressed `<diagram>...</diagram>` bodies inside an `.drawio`
  * `<mxfile>` XML document into readable uncompressed `<mxGraphModel>` XML.
  */
-export async function decompressDrawioXmlAsync(xml: string): Promise<string> {
+async function decompressDrawioXmlAsync(xml: string): Promise<string> {
   const diagramRe = /<diagram\b([^>]*)>([\s\S]*?)<\/diagram>/gi;
   const matches = Array.from(xml.matchAll(diagramRe));
   if (matches.length === 0) return xml;

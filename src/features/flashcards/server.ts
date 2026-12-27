@@ -2,10 +2,8 @@ export {
   createFlashcardSchema,
   batchCreateFlashcardsSchema,
   aiGenerateFlashcardsSchema,
-  generatedFlashcardsArraySchema,
   patchFlashcardSchema,
   createOcclusionFlashcardsSchema,
-  parseImageOcclusionData,
   type CreateFlashcardInput,
   type BatchCreateFlashcardsInput,
   type AiGenerateFlashcardsInput,
@@ -26,8 +24,8 @@ export {
   getFsrsPolicyConfig,
   getDailyReviewProgress,
   evaluateCardQueueEligibility,
-  DEFAULT_FSRS_POLICY,
   type FsrsPolicyConfig,
   type FlashcardDailyStats,
 } from "./fsrs-policy";
 export { getCardCounts } from "./counts";
+export { flashcardAssistSchema, runFlashcardAssist } from "./assist-service";

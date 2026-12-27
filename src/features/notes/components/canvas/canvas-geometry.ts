@@ -27,9 +27,9 @@ export interface SnapGuideLine {
 
 export type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-export const CANVAS_GRID_SIZE = 20;
-export const CANVAS_MIN_NODE_W = 160;
-export const CANVAS_MIN_NODE_H = 72;
+const CANVAS_GRID_SIZE = 20;
+const CANVAS_MIN_NODE_W = 160;
+const CANVAS_MIN_NODE_H = 72;
 export const CANVAS_MIN_ZOOM = 0.15;
 export const CANVAS_MAX_ZOOM = 3.0;
 
@@ -64,21 +64,6 @@ export function worldToScreen(
     y: wy * cam.zoom + cam.y,
   };
 }
-
-export function normalizeRect(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number
-): WorldRect {
-  return {
-    x: Math.min(x1, x2),
-    y: Math.min(y1, y2),
-    width: Math.abs(x2 - x1),
-    height: Math.abs(y2 - y1),
-  };
-}
-
 export function rectsIntersect(a: WorldRect, b: WorldRect): boolean {
   return (
     a.x <= b.x + b.width &&
@@ -155,7 +140,7 @@ export function getContainedNodeIds(
   return ids;
 }
 
-export function snapValueToGrid(value: number, grid = CANVAS_GRID_SIZE): number {
+function snapValueToGrid(value: number, grid = CANVAS_GRID_SIZE): number {
   return Math.round(value / grid) * grid;
 }
 

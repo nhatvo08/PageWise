@@ -30,7 +30,7 @@ export interface FlashcardDailyStats {
   leechThreshold: number;
 }
 
-export const DEFAULT_FSRS_POLICY: FsrsPolicyConfig = {
+const DEFAULT_FSRS_POLICY: FsrsPolicyConfig = {
   dailyNewLimit: 20,
   dailyReviewLimit: 150,
   leechThreshold: 5,

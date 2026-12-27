@@ -7,7 +7,14 @@ import type { ArtifactKind, VersionedStudioArtifact } from "../schemas";
 import { templateTitle } from "../templates";
 import { choices } from "./ArtifactStart";
 
+export function useArtifactTabState() {
+  const [closed, setClosed] = useState<ArtifactKind[]>([]);
+  const recent = useRef(new Map<ArtifactKind, string>());
+  return { closed, setClosed, recent };
+}
+
 interface Props {
+  tabState: ReturnType<typeof useArtifactTabState>;
   artifacts: VersionedStudioArtifact[];
   active: VersionedStudioArtifact | null;
   start: boolean;
@@ -17,11 +24,10 @@ interface Props {
   onNew?: () => void;
 }
 
-export function ArtifactTabs({ artifacts, active, start, dirtyIds, locale, onSelect, onNew }: Props) {
+export function ArtifactTabs({ tabState, artifacts, active, start, dirtyIds, locale, onSelect, onNew }: Props) {
   const t = translations[locale];
   const current = start ? undefined : active?.kind;
-  const [closed, setClosed] = useState<ArtifactKind[]>([]);
-  const recent = useRef(new Map<ArtifactKind,string>());
+  const { closed, setClosed, recent } = tabState;
   const bar = useRef<HTMLDivElement>(null);
   const groups = new Map<ArtifactKind, VersionedStudioArtifact[]>();
   for (const item of artifacts) {
@@ -37,7 +43,7 @@ export function ArtifactTabs({ artifacts, active, start, dirtyIds, locale, onSel
       setClosed(prev => prev.includes(current) ? prev.filter(k => k !== current) : prev);
       bar.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
-  }, [current,id]);
+  }, [current, id, recent, setClosed]);
 
   function select(kind: ArtifactKind) {
     const files = groups.get(kind)!;

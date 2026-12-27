@@ -1,12 +1,10 @@
 import {
-  autocompletion,
   startCompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Locale } from "@/lib/i18n/translations";
 import { NOTE_TEMPLATES } from "@/lib/learning/note-templates";
@@ -211,15 +209,4 @@ export function createSlashCommandSource(
 
     return { from, options: completionOptions, filter: false };
   };
-}
-
-export function createObsidianSlashCommandExtension(
-  options: SlashCommandOptions
-): Extension {
-  return autocompletion({
-    override: [createSlashCommandSource(options)],
-    activateOnTyping: true,
-    maxRenderedOptions: 30,
-    icons: false,
-  });
 }

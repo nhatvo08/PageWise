@@ -28,11 +28,20 @@ import {
   buildCrossDocSynthesizePrompt,
 } from "./prompts";
 
-export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
-  status: number;
-  body: Record<string, unknown>;
-}> {
-  const db = getDb();
+type DbClient = ReturnType<typeof getDb>;
+type SelectedNoteRow = typeof schema.notes.$inferSelect;
+type ModelInstance = ReturnType<typeof createLanguageModelFromConfig>;
+type ProviderConfig = NonNullable<
+  ReturnType<typeof resolveAiTaskRuntime>["config"]
+>;
+
+interface CrossDocDocRow {
+  id: string;
+  title: string;
+  totalUnits: number;
+}
+
+function loadCrossDocSources(db: DbClient, parsed: CrossDocAiInput) {
   const uniqueNoteIds = Array.from(new Set(parsed.noteIds));
   const uniqueDocIds = Array.from(new Set(parsed.documentIds));
 
@@ -53,7 +62,7 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
     }
   }
 
-  const docs =
+  const docs: CrossDocDocRow[] =
     referencedDocIds.size > 0
       ? db
           .select({
@@ -82,28 +91,26 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
     );
   }
 
-  const aiTask = resolveAiTaskRuntime("crossDocSynthesis", { locale: parsed.locale });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key hoặc Custom Base URL."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
+  return { docs, docMap, nonEmptyNotes, uniqueDocIds };
+}
 
+function buildCrossDocSourceBlocks(
+  nonEmptyNotes: SelectedNoteRow[],
+  uniqueDocIds: string[],
+  docMap: Map<string, CrossDocDocRow>,
+  locale: CrossDocAiInput["locale"]
+): string[] {
   const sourceBlocks: string[] = [];
 
   for (const note of nonEmptyNotes) {
     const docTitle = note.documentId
       ? docMap.get(note.documentId)?.title || note.documentId
-      : parsed.locale === "vi"
+      : locale === "vi"
         ? "Ghi chú độc lập (Vault)"
         : "Standalone Vault Note";
     const loc = note.unitLabel
       ? `${note.unitLabel} (unitIndex=${note.unitIndex ?? 1})`
-      : parsed.locale === "vi"
+      : locale === "vi"
         ? "Ghi chú Vault"
         : "Vault Note";
     sourceBlocks.push(
@@ -130,49 +137,63 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
   if (sourceBlocks.length === 0) {
     throw new ApiError(
       400,
-      parsed.locale === "vi"
+      locale === "vi"
         ? "Không tìm thấy nội dung từ các ghi chú/tài liệu đã chọn."
         : "No readable content found in the selected notes or documents."
     );
   }
 
-  const sourcesBlock = truncateByBudget(sourceBlocks.join("\n\n"), 18_000);
-  const profilePrompt = buildLearnerProfilePrompt(
-    getLearnerProfile(),
-    parsed.locale
-  );
-  const model = createLanguageModelFromConfig(providerCfg);
-  const fastCfg = aiTask.repairConfig;
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+  return sourceBlocks;
+}
 
-  if (parsed.action === "compare_synthesize") {
-    const prompt = buildCrossDocSynthesizePrompt({
-      locale: parsed.locale,
-      focusTopic: parsed.focusTopic,
-      profilePrompt,
-      sourcesBlock,
-    });
+async function runCompareSynthesizeAction(params: {
+  parsed: CrossDocAiInput;
+  profilePrompt: string;
+  sourcesBlock: string;
+  sourceCount: number;
+  documentCount: number;
+  model: ModelInstance;
+  providerCfg: ProviderConfig;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const prompt = buildCrossDocSynthesizePrompt({
+    locale: params.parsed.locale,
+    focusTopic: params.parsed.focusTopic,
+    profilePrompt: params.profilePrompt,
+    sourcesBlock: params.sourcesBlock,
+  });
 
-    const result = await generateText({
-      maxRetries: 0,
-      model,
-      prompt,
-      temperature: 0.35,
-      maxOutputTokens: getEffectiveMaxTokens(providerCfg, 2800),
-    });
+  const result = await generateText({
+    maxRetries: 0,
+    model: params.model,
+    prompt,
+    temperature: 0.35,
+    maxOutputTokens: getEffectiveMaxTokens(params.providerCfg, 2800),
+  });
 
-    return {
-      status: 200,
-      body: {
-        action: "compare_synthesize",
-        markdown: result.text.trim(),
-        sourceCount: sourceBlocks.length,
-        documentCount: docs.length,
-      },
-    };
-  }
+  return {
+    status: 200,
+    body: {
+      action: "compare_synthesize",
+      markdown: result.text.trim(),
+      sourceCount: params.sourceCount,
+      documentCount: params.documentCount,
+    },
+  };
+}
 
-  // action === "interleaved_flashcards"
+async function runInterleavedFlashcardsAction(params: {
+  db: DbClient;
+  parsed: CrossDocAiInput;
+  docs: CrossDocDocRow[];
+  docMap: Map<string, CrossDocDocRow>;
+  profilePrompt: string;
+  sourcesBlock: string;
+  model: ModelInstance;
+  repairModel: ModelInstance;
+  providerCfg: ProviderConfig;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { db, parsed, docs, docMap, profilePrompt, sourcesBlock, model, repairModel, providerCfg } =
+    params;
   const docCatalog = docs
     .map((d) => `- ${d.id}: "${d.title}" (1..${Math.max(1, d.totalUnits)})`)
     .join("\n");
@@ -245,4 +266,66 @@ export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
       documentCount: docs.length,
     },
   };
+}
+
+export async function runCrossDocAiAction(parsed: CrossDocAiInput): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+}> {
+  const db = getDb();
+  const { docs, docMap, nonEmptyNotes, uniqueDocIds } = loadCrossDocSources(
+    db,
+    parsed
+  );
+
+  const aiTask = resolveAiTaskRuntime("crossDocSynthesis", { locale: parsed.locale });
+  const providerCfg = aiTask.config;
+  if (!providerCfg) {
+    throw new ApiError(
+      400,
+      parsed.locale === "vi"
+        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key hoặc Custom Base URL."
+        : "No AI Provider configured. Please add one in Settings."
+    );
+  }
+
+  const sourceBlocks = buildCrossDocSourceBlocks(
+    nonEmptyNotes,
+    uniqueDocIds,
+    docMap,
+    parsed.locale
+  );
+
+  const sourcesBlock = truncateByBudget(sourceBlocks.join("\n\n"), 18_000);
+  const profilePrompt = buildLearnerProfilePrompt(
+    getLearnerProfile(),
+    parsed.locale
+  );
+  const model = createLanguageModelFromConfig(providerCfg);
+  const fastCfg = aiTask.repairConfig;
+  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+
+  if (parsed.action === "compare_synthesize") {
+    return runCompareSynthesizeAction({
+      parsed,
+      profilePrompt,
+      sourcesBlock,
+      sourceCount: sourceBlocks.length,
+      documentCount: docs.length,
+      model,
+      providerCfg,
+    });
+  }
+
+  return runInterleavedFlashcardsAction({
+    db,
+    parsed,
+    docs,
+    docMap,
+    profilePrompt,
+    sourcesBlock,
+    model,
+    repairModel,
+    providerCfg,
+  });
 }

@@ -17,7 +17,7 @@ export const courseDocRoleSchema = z.enum([
 ]);
 export type CourseDocRole = z.infer<typeof courseDocRoleSchema>;
 
-export const courseLearningModeSchema = z.enum(["deep_mastery", "exam_cram"]);
+const courseLearningModeSchema = z.enum(["deep_mastery", "exam_cram"]);
 
 export const createCourseSchema = z.object({
   title: z.string().trim().min(1).max(160),

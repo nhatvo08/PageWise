@@ -46,17 +46,14 @@ interface UseCanvasArrangeActionsOptions {
   fitView: (targetNodes?: JsonCanvasNode[]) => void;
 }
 
-export function useCanvasArrangeActions({
-  locale,
-  activeLayerId,
+function useCanvasGeometryArrangeActions({
   lockedLayerIds,
   selectedNodeIds,
   mutateData,
-  setSelectedNodeIds,
-  setSelectedEdgeId,
-  getViewportCenter,
-  fitView,
-}: UseCanvasArrangeActionsOptions) {
+}: Pick<
+  UseCanvasArrangeActionsOptions,
+  "lockedLayerIds" | "selectedNodeIds" | "mutateData"
+>) {
   const groupSelectionLogical = useCallback(() => {
     if (selectedNodeIds.size < 2) return;
     const gid = makeCanvasId("lgrp");
@@ -186,6 +183,32 @@ export function useCanvasArrangeActions({
     [mutateData, selectedNodeIds, lockedLayerIds]
   );
 
+  return {
+    groupSelectionLogical,
+    ungroupSelectionLogical,
+    fitSelectedGroup,
+    alignSelection,
+    distributeSelection,
+    matchSelectionWidth,
+    matchSelectionHeight,
+    reorderSelectedZ,
+    rotateSelection,
+    flipSelection,
+    applyAutoLayout,
+  };
+}
+
+function useCanvasAppearanceActions({
+  locale,
+  activeLayerId,
+  lockedLayerIds,
+  selectedNodeIds,
+  mutateData,
+  setSelectedNodeIds,
+  setSelectedEdgeId,
+  getViewportCenter,
+  fitView,
+}: UseCanvasArrangeActionsOptions) {
   const applyTemplate = useCallback(
     (templateId: ExtendedCanvasTemplateId) => {
       const center = getViewportCenter();
@@ -296,17 +319,6 @@ export function useCanvasArrangeActions({
   }, [mutateData]);
 
   return {
-    groupSelectionLogical,
-    ungroupSelectionLogical,
-    fitSelectedGroup,
-    alignSelection,
-    distributeSelection,
-    matchSelectionWidth,
-    matchSelectionHeight,
-    reorderSelectedZ,
-    rotateSelection,
-    flipSelection,
-    applyAutoLayout,
     applyTemplate,
     updateSelectedNodeStyle,
     updateSelectedNodeShape,
@@ -315,4 +327,14 @@ export function useCanvasArrangeActions({
     removeManualGuide,
     clearManualGuides,
   };
+}
+
+export function useCanvasArrangeActions(options: UseCanvasArrangeActionsOptions) {
+  const geometryActions = useCanvasGeometryArrangeActions({
+    lockedLayerIds: options.lockedLayerIds,
+    selectedNodeIds: options.selectedNodeIds,
+    mutateData: options.mutateData,
+  });
+  const appearanceActions = useCanvasAppearanceActions(options);
+  return { ...geometryActions, ...appearanceActions };
 }

@@ -4,11 +4,9 @@ export { inspectOfficeArtifact, type OfficeInspectionResult } from "./office-ins
 export { auditOfficeArtifact, type OfficeQaReport, type OfficeQaIssue } from "./office-qa";
 export { applyOfficeOps, officeOpSchema, type OfficeOp } from "./ai-office-ops";
 export { createMessageArtifactReader } from "./message-artifacts";
-export { buildVersionedStudioArtifacts, detectStudioArtifactsInMarkdown, studioFence } from "./parser";
+export { buildVersionedStudioArtifacts, studioFence } from "./parser";
 export {
-  ARTIFACT_KINDS,
   createArtifactRevisionSchema,
-  deleteArtifactRevisionSchema,
   type ArtifactKind,
   type ArtifactMetadata,
   type ArtifactRevisionItem,
@@ -32,8 +30,6 @@ export {
   buildExportedArtifactBinary,
   inspectFileBufferToArtifact,
   inspectStoredArtifactFile,
-  parsePptxBufferToDeck,
-  parseZipBufferToPreview,
 } from "./office-codec";
 
 export {makeLayer,toSvg,sceneSchema} from "./scene";

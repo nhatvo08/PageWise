@@ -145,8 +145,10 @@ function parseZoneText(el: Element): string {
     .slice(0, 160);
 }
 
-export async function readWord(buffer: Buffer) {
-  const { buffer: prepared, zip, xml, restore } = await prepareWordDrawings(buffer);
+type PreparedWordZip = Awaited<ReturnType<typeof prepareWordDrawings>>["zip"];
+type ParsedDocument = ReturnType<typeof parseHTML>["document"];
+
+async function convertWordToSafeHtml(prepared: Buffer): Promise<string> {
   const result = await mammoth.convertToHtml(
     { buffer: prepared },
     {
@@ -161,7 +163,7 @@ export async function readWord(buffer: Buffer) {
       }),
     },
   );
-  const safe = sanitizeHtml(result.value, {
+  return sanitizeHtml(result.value, {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, "u", "s", "img"],
     allowedAttributes: {
       ...sanitizeHtml.defaults.allowedAttributes,
@@ -172,10 +174,9 @@ export async function readWord(buffer: Buffer) {
     },
     allowedSchemes: ["http", "https", "mailto", "data"],
   });
-  if (!xml || xml.length > 8_000_000) return "<article>" + safe + "</article>";
-  const root = new DOMParser().parseFromString(xml, "text/xml").documentElement as unknown as Element;
-  const { document } = parseHTML("<html><body>" + safe + "</body></html>");
+}
 
+function upgradeWordImages(document: ParsedDocument): void {
   // Upgrade imported <img> tags inside paragraphs to standard WordImage figures
   for (const img of Array.from(document.body.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
@@ -197,39 +198,40 @@ export async function readWord(buffer: Buffer) {
       img.replaceWith(fig);
     }
   }
+}
 
-  // Reconstruct native Word footnotes if present
+async function reconstructFootnotes(document: ParsedDocument, zip: PreparedWordZip): Promise<void> {
   const fnXml = await zip.file("word/footnotes.xml")?.async("string");
-  if (fnXml && fnXml.length <= 500_000) {
-    const fnDoc = new DOMParser().parseFromString(fnXml, "text/xml").documentElement as unknown as Element;
-    const fnMap = new Map<string, string>();
-    for (const fn of Array.from(fnDoc.getElementsByTagName("w:footnote"))) {
-      const id = fn.getAttribute("w:id");
-      if (!id || Number(id) <= 0) continue;
-      const text = Array.from(fn.getElementsByTagName("w:t"))
-        .map(t => t.textContent)
-        .join("")
-        .trim();
-      if (text) fnMap.set(id, text);
-    }
-    if (fnMap.size > 0) {
-      for (const a of Array.from(document.body.querySelectorAll('a[href^="#footnote-"]'))) {
-        const id = a.getAttribute("href")?.replace("#footnote-", "") ?? "";
-        const note = fnMap.get(id);
-        if (!note) continue;
-        const sup = document.createElement("sup");
-        sup.setAttribute("data-word-footnote", `fn-${id}`);
-        sup.setAttribute("data-note", note);
-        const target = a.parentElement?.tagName === "SUP" ? a.parentElement : a;
-        target.replaceWith(sup);
-      }
-      // Remove mammoth's appended footnotes <ol> list if it matches
-      for (const ol of Array.from(document.body.querySelectorAll("ol"))) {
-        if (ol.querySelector('li[id^="footnote-"]')) ol.remove();
-      }
-    }
+  if (!fnXml || fnXml.length > 500_000) return;
+  const fnDoc = new DOMParser().parseFromString(fnXml, "text/xml").documentElement as unknown as Element;
+  const fnMap = new Map<string, string>();
+  for (const fn of Array.from(fnDoc.getElementsByTagName("w:footnote"))) {
+    const id = fn.getAttribute("w:id");
+    if (!id || Number(id) <= 0) continue;
+    const text = Array.from(fn.getElementsByTagName("w:t"))
+      .map(t => t.textContent)
+      .join("")
+      .trim();
+    if (text) fnMap.set(id, text);
   }
+  if (fnMap.size === 0) return;
+  for (const a of Array.from(document.body.querySelectorAll('a[href^="#footnote-"]'))) {
+    const id = a.getAttribute("href")?.replace("#footnote-", "") ?? "";
+    const note = fnMap.get(id);
+    if (!note) continue;
+    const sup = document.createElement("sup");
+    sup.setAttribute("data-word-footnote", `fn-${id}`);
+    sup.setAttribute("data-note", note);
+    const target = a.parentElement?.tagName === "SUP" ? a.parentElement : a;
+    target.replaceWith(sup);
+  }
+  // Remove mammoth's appended footnotes <ol> list if it matches
+  for (const ol of Array.from(document.body.querySelectorAll("ol"))) {
+    if (ol.querySelector('li[id^="footnote-"]')) ol.remove();
+  }
+}
 
+function applyParagraphDecorations(root: Element, document: ParsedDocument): void {
   const paragraphs = Array.from(root.getElementsByTagName("w:p"))
     .map(p => ({
       p,
@@ -256,39 +258,9 @@ export async function readWord(buffer: Buffer) {
       mark.replaceWith(br);
     }
   }
+}
 
-  const page = pageSetup("");
-  const size = root.getElementsByTagName("w:pgSz")[0];
-  page.landscape = size?.getAttribute("w:orient") === "landscape";
-  const wTwips = Number(size?.getAttribute("w:w")) || 0;
-  const hTwips = Number(size?.getAttribute("w:h")) || 0;
-  if (wTwips > 0 && hTwips > 0) {
-    page.paper = detectPaperSize(wTwips, hTwips);
-  }
-
-  const pgMar = root.getElementsByTagName("w:pgMar")[0];
-  if (pgMar) {
-    const readMm = (attr: string) => {
-      const raw = Number(pgMar.getAttribute("w:" + attr));
-      return raw > 0 ? clampMargin(Math.round((raw * 25.4) / 1440), 20) : 20;
-    };
-    const top = readMm("top");
-    const bottom = readMm("bottom");
-    const left = readMm("left");
-    const right = readMm("right");
-    page.margin = left;
-    if (!(top === left && bottom === left && right === left)) {
-      page.marginTop = top;
-      page.marginBottom = bottom;
-      page.marginLeft = left;
-      page.marginRight = right;
-    }
-  }
-
-  const cols = Number(root.getElementsByTagName("w:cols")[0]?.getAttribute("w:num"));
-  if (cols === 2 || cols === 3) page.columns = cols;
-  if (root.getElementsByTagName("w:titlePg").length > 0) page.differentFirstPage = true;
-
+async function parseHeaderFooterZones(page: ReturnType<typeof pageSetup>, zip: PreparedWordZip): Promise<void> {
   for (const key of ["header", "footer"] as const) {
     const part = await zip.file("word/" + key + "1.xml")?.async("string");
     if (!part || part.length > 500_000) continue;
@@ -316,7 +288,40 @@ export async function readWord(buffer: Buffer) {
       }
     }
   }
+}
 
+async function extractPageSetup(root: Element, zip: PreparedWordZip) {
+  const page = pageSetup("");
+  const size = root.getElementsByTagName("w:pgSz")[0];
+  page.landscape = size?.getAttribute("w:orient") === "landscape";
+  const wTwips = Number(size?.getAttribute("w:w")) || 0;
+  const hTwips = Number(size?.getAttribute("w:h")) || 0;
+  if (wTwips > 0 && hTwips > 0) page.paper = detectPaperSize(wTwips, hTwips);
+
+  const pgMar = root.getElementsByTagName("w:pgMar")[0];
+  if (pgMar) {
+    const readMm = (attr: string) => {
+      const raw = Number(pgMar.getAttribute("w:" + attr));
+      return raw > 0 ? clampMargin(Math.round((raw * 25.4) / 1440), 20) : 20;
+    };
+    const [top, bottom, left, right] = [readMm("top"), readMm("bottom"), readMm("left"), readMm("right")];
+    page.margin = left;
+    if (!(top === left && bottom === left && right === left)) {
+      page.marginTop = top;
+      page.marginBottom = bottom;
+      page.marginLeft = left;
+      page.marginRight = right;
+    }
+  }
+
+  const cols = Number(root.getElementsByTagName("w:cols")[0]?.getAttribute("w:num"));
+  if (cols === 2 || cols === 3) page.columns = cols;
+  if (root.getElementsByTagName("w:titlePg").length > 0) page.differentFirstPage = true;
+  await parseHeaderFooterZones(page, zip);
+  return page;
+}
+
+function applyTableCellStyles(root: Element, document: ParsedDocument): void {
   const cells = Array.from(root.getElementsByTagName("w:tc")).filter(
     c => !Array.from(c.getElementsByTagName("w:vMerge")).some(v => v.getAttribute("w:val") !== "restart"),
   );
@@ -331,6 +336,20 @@ export async function readWord(buffer: Buffer) {
     else if (vAlign === "bottom" || vAlign === "top") styles.push("vertical-align: " + vAlign);
     if (styles.length) cell.setAttribute("style", styles.join("; "));
   });
+}
+
+export async function readWord(buffer: Buffer) {
+  const { buffer: prepared, zip, xml, restore } = await prepareWordDrawings(buffer);
+  const safe = await convertWordToSafeHtml(prepared);
+  if (!xml || xml.length > 8_000_000) return "<article>" + safe + "</article>";
+  const root = new DOMParser().parseFromString(xml, "text/xml").documentElement as unknown as Element;
+  const { document } = parseHTML("<html><body>" + safe + "</body></html>");
+
+  upgradeWordImages(document);
+  await reconstructFootnotes(document, zip);
+  applyParagraphDecorations(root, document);
+  const page = await extractPageSetup(root, zip);
+  applyTableCellStyles(root, document);
 
   return wordArticle(restore(document.body.innerHTML), page);
 }

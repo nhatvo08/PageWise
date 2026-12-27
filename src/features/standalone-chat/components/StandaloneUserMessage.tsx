@@ -55,7 +55,6 @@ export function StandaloneUserMessage({
         }}
       >
         {msg.imageDataUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={msg.imageDataUrl}
             alt="Attached"

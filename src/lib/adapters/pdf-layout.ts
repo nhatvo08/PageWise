@@ -182,6 +182,121 @@ export function computeBodyFontSize(pages: PdfPageLayout[]): number {
   return Math.max(6, bestSize);
 }
 
+function stripEdgeHeadersFooters(
+  pages: PdfPageLayout[],
+  repeatedEdges: Set<string>
+): PdfPageLayout[] {
+  return pages.map((page) => {
+    const total = page.lines.length;
+    const kept = page.lines.filter((line, idx) => {
+      const isEdge = idx < 2 || idx >= total - 2;
+      if (!isEdge) return true;
+      return !repeatedEdges.has(normalizeEdgeLineKey(line.text));
+    });
+    return { ...page, lines: kept, plainLines: kept.map((l) => l.text) };
+  });
+}
+
+function mergeWrappedHeadingLine(
+  lines: PdfVisualLine[],
+  index: number,
+  initialText: string,
+  isLargerFont: boolean
+): { text: string; nextIndex: number } {
+  const line = lines[index];
+  if (
+    (!isLargerFont && !line.isBold) ||
+    index + 1 >= lines.length ||
+    initialText.length >= 75 ||
+    initialText.endsWith(".")
+  ) {
+    return { text: initialText, nextIndex: index };
+  }
+
+  const next = lines[index + 1];
+  const sameStyle =
+    Math.abs(next.fontSize - line.fontSize) <= 0.6 &&
+    next.isBold === line.isBold &&
+    next.gapBefore <= line.fontSize * 1.75;
+  const nextClean = cleanHeadingTitle(next.text);
+  const nextPat = matchHeadingPattern(nextClean);
+  if (
+    sameStyle &&
+    nextClean.length >= 2 &&
+    initialText.length + nextClean.length + 1 <= 125 &&
+    !nextPat.matched
+  ) {
+    return { text: `${initialText} ${nextClean}`, nextIndex: index + 1 };
+  }
+  return { text: initialText, nextIndex: index };
+}
+
+function resolveHeadingRawLevel(
+  sizeRatio: number,
+  isBold: boolean,
+  patternRank?: number
+): number {
+  if (patternRank !== undefined) return patternRank;
+  if (sizeRatio >= 1.55) return 1;
+  if (sizeRatio >= 1.3) return 2;
+  if (sizeRatio >= 1.15) return 3;
+  return isBold ? 3 : 4;
+}
+
+function scorePdfHeadingCandidate(
+  line: PdfVisualLine,
+  text: string,
+  bodySize: number,
+  isFirstOnPage: boolean
+): HeadingCandidate | null {
+  const sizeRatio = line.fontSize / bodySize;
+  const isLargerFont = sizeRatio >= 1.15;
+  const isMuchLargerFont = sizeRatio >= 1.35;
+  const hasVerticalGap = isFirstOnPage || line.gapBefore >= line.fontSize * 1.45;
+  const isCentered =
+    line.pageWidth > 0 &&
+    line.width < line.pageWidth * 0.72 &&
+    Math.abs(line.x + line.width / 2 - line.pageWidth / 2) < line.pageWidth * 0.14;
+  const hasStrongVisual =
+    isMuchLargerFont ||
+    (isLargerFont && (line.isBold || hasVerticalGap || isCentered));
+
+  if (isLikelyFalsePositive(text, { allowLegalArticle: true, hasStrongVisual })) {
+    return null;
+  }
+
+  const pattern = matchHeadingPattern(text, {
+    hasStrongVisual,
+    allowAllCaps: hasStrongVisual || line.isBold || hasVerticalGap,
+    allowStandaloneRoman: isCentered && hasVerticalGap,
+  });
+
+  let score = 0;
+  if (isMuchLargerFont) score += 0.62;
+  else if (isLargerFont) score += 0.42;
+  if (line.isBold && text.length <= 100) score += 0.24;
+  if (hasVerticalGap) score += 0.12;
+  if (isCentered && text.length <= 80) score += 0.12;
+  if (isAllCapsHeading(text) && (line.isBold || isLargerFont || isCentered)) score += 0.18;
+  if (pattern.matched) score += pattern.confidence * 0.58;
+
+  const accepted =
+    score >= 0.68 ||
+    (pattern.matched &&
+      pattern.confidence >= 0.85 &&
+      (line.isBold || hasVerticalGap || sizeRatio >= 1.05));
+  if (!accepted) return null;
+
+  return {
+    title: text,
+    unitIndex: line.pageNum,
+    rawLevel: resolveHeadingRawLevel(sizeRatio, line.isBold, pattern.matched ? pattern.rank : undefined),
+    visualScore: score,
+    pattern: pattern.matched ? pattern : undefined,
+    source: "structure",
+  };
+}
+
 /**
  * Detects headings & TOC from structured PDF visual pages using:
  * 1. Printed Table of Contents page parsing (with calibrated page offset)
@@ -193,19 +308,8 @@ export function detectPdfStructureToc(
 ): TocItem[] {
   if (pages.length === 0) return [];
 
-  const allPlainLines = pages.map((p) => p.plainLines);
-  const repeatedEdges = detectRepeatedHeadersFooters(allPlainLines);
-
-  // Strip running headers & footers from edge lines
-  const filteredPages = pages.map((page) => {
-    const total = page.lines.length;
-    const kept = page.lines.filter((line, idx) => {
-      const isEdge = idx < 2 || idx >= total - 2;
-      if (!isEdge) return true;
-      return !repeatedEdges.has(normalizeEdgeLineKey(line.text));
-    });
-    return { ...page, lines: kept, plainLines: kept.map((l) => l.text) };
-  });
+  const repeatedEdges = detectRepeatedHeadersFooters(pages.map((p) => p.plainLines));
+  const filteredPages = stripEdgeHeadersFooters(pages, repeatedEdges);
 
   // Priority A: Printed TOC page detection
   const printedToc = parsePrintedTocPages(
@@ -226,8 +330,6 @@ export function detectPdfStructureToc(
   // Priority B: Typography + Multi-Genre Structural Heading Detection
   const bodySize = computeBodyFontSize(filteredPages);
   const tocPageSet = new Set(printedToc?.tocPageNumbers || []);
-
-  // Merge wrapped multi-line headings with identical large font before scoring
   const mergedCandidates: HeadingCandidate[] = [];
 
   for (const page of filteredPages) {
@@ -236,112 +338,25 @@ export function detectPdfStructureToc(
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      let text = cleanHeadingTitle(line.text);
-      if (!text) continue;
+      const cleaned = cleanHeadingTitle(line.text);
+      if (!cleaned) continue;
 
-      const sizeRatio = line.fontSize / bodySize;
-      const isLargerFont = sizeRatio >= 1.15;
-      const isMuchLargerFont = sizeRatio >= 1.35;
-      const hasVerticalGap = i === 0 || line.gapBefore >= line.fontSize * 1.45;
-      const isCentered =
-        line.pageWidth > 0 &&
-        line.width < line.pageWidth * 0.72 &&
-        Math.abs(line.x + line.width / 2 - line.pageWidth / 2) < line.pageWidth * 0.14;
+      const { text, nextIndex } = mergeWrappedHeadingLine(
+        lines,
+        i,
+        cleaned,
+        line.fontSize / bodySize >= 1.15
+      );
+      const isFirstOnPage = i === 0;
+      i = nextIndex;
 
-      // Merge a wrapped second line if both are large/bold and closely spaced
-      if (
-        (isLargerFont || line.isBold) &&
-        i + 1 < lines.length &&
-        text.length < 75 &&
-        !text.endsWith(".")
-      ) {
-        const next = lines[i + 1];
-        const sameStyle =
-          Math.abs(next.fontSize - line.fontSize) <= 0.6 &&
-          next.isBold === line.isBold &&
-          next.gapBefore <= line.fontSize * 1.75;
-        const nextClean = cleanHeadingTitle(next.text);
-        const nextPat = matchHeadingPattern(nextClean);
-        if (
-          sameStyle &&
-          nextClean.length >= 2 &&
-          text.length + nextClean.length + 1 <= 125 &&
-          !nextPat.matched
-        ) {
-          text = `${text} ${nextClean}`;
-          i++;
-        }
-      }
-
-      const hasStrongVisual =
-        isMuchLargerFont ||
-        (isLargerFont && (line.isBold || hasVerticalGap || isCentered));
-
-      if (
-        isLikelyFalsePositive(text, {
-          allowLegalArticle: true,
-          hasStrongVisual,
-        })
-      ) {
-        continue;
-      }
-
-      const pattern = matchHeadingPattern(text, {
-        hasStrongVisual,
-        allowAllCaps: hasStrongVisual || line.isBold || hasVerticalGap,
-        allowStandaloneRoman: isCentered && hasVerticalGap,
-      });
-
-      // Compute composite heading score
-      let score = 0;
-      if (isMuchLargerFont) score += 0.62;
-      else if (isLargerFont) score += 0.42;
-      if (line.isBold && text.length <= 100) score += 0.24;
-      if (hasVerticalGap) score += 0.12;
-      if (isCentered && text.length <= 80) score += 0.12;
-      if (isAllCapsHeading(text) && (line.isBold || isLargerFont || isCentered)) {
-        score += 0.18;
-      }
-      if (pattern.matched) {
-        score += pattern.confidence * 0.58;
-      }
-
-      // Require strong threshold to keep TOC crisp
-      const accepted =
-        score >= 0.68 ||
-        (pattern.matched && pattern.confidence >= 0.85 && (line.isBold || hasVerticalGap || sizeRatio >= 1.05));
-
-      if (!accepted) continue;
-
-      // Determine raw level from pattern depth or font-size tier
-      let rawLevel = 3;
-      if (pattern.matched) {
-        rawLevel = pattern.rank;
-      } else if (sizeRatio >= 1.55) {
-        rawLevel = 1;
-      } else if (sizeRatio >= 1.3) {
-        rawLevel = 2;
-      } else if (sizeRatio >= 1.15) {
-        rawLevel = 3;
-      } else {
-        rawLevel = line.isBold ? 3 : 4;
-      }
-
-      mergedCandidates.push({
-        title: text,
-        unitIndex: page.pageNum,
-        rawLevel,
-        visualScore: score,
-        pattern: pattern.matched ? pattern : undefined,
-        source: "structure",
-      });
+      const candidate = scorePdfHeadingCandidate(line, text, bodySize, isFirstOnPage);
+      if (candidate) mergedCandidates.push(candidate);
     }
   }
 
   // Guard against overly noisy output (e.g., > 4 headings per page on average on short docs)
-  if (
-    mergedCandidates.length > Math.max(25, pages.length * 4)
-  ) {
+  if (mergedCandidates.length > Math.max(25, pages.length * 4)) {
     const pruned = mergedCandidates.filter(
       (c) => (c.visualScore || 0) >= 0.85 || (c.pattern?.confidence || 0) >= 0.88
     );

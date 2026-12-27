@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { Highlight } from "@tiptap/extension-highlight";
@@ -11,20 +11,21 @@ import { translations, type Locale } from "@/lib/i18n/translations";
 import { WordGraphic, baselineMarks, CellShade } from "./WordGraphic";
 import { PageBreak, ParagraphLayout } from "./WordLayout";
 import { WordPagination, refreshWordPagination } from "./WordPagination";
-import { WordCallout, WordFootnote, WordMathBlock, WordMathInline, WordToc, collectFootnotes } from "./WordRichNodes";
+import { WordCallout, WordFootnote, WordMathBlock, WordMathInline, WordToc } from "./WordRichNodes";
 import { WordCodeHighlight, WordImage, WordTaskItem, WordTaskList } from "./WordMediaNodes";
-import { WordOutlineSidebar, type WordHeadingItem } from "./WordOutlineSidebar";
-import { WordCommentsSidebar } from "./WordCommentsSidebar";
-import { WordRuler } from "./WordRuler";
-import { WordBubbleMenu } from "./WordBubbleMenu";
-import { WordPageSheets } from "./WordPageSheets";
 import { printWordDocument } from "./WordPrint";
 import { pageAtPosition, wordPageMetrics, type WordPaginationPlan } from "../word-pagination";
 import { pageSetup, pageSize, resolvedMargins, wordArticle, wordHtml, type PageSetup } from "../word-source";
-import { exportArtifactBinaryApi } from "../api";
 import { ArtifactWordRibbon, type WordPaperTheme, type WordViewMode, type WordZoomMode } from "./ArtifactWordRibbon";
 import { cleanWordHtml as clean, WordSearchBar, WordStatusBar, WordZoneBar } from "./WordToolBars";
-import styles from "./word.module.css";
+import {
+  WordWorkspaceBody,
+  collectWordHeadings,
+  computeWordZoom,
+  exportWordDocx,
+  handleWordRootKeyDown,
+  locateWordMatches,
+} from "./ArtifactWordParts";
 
 interface Props {
   code: string;
@@ -63,20 +64,10 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
 
-  const zoom = useMemo(() => {
-    if (zoomMode === "custom") return customZoom;
-    const pagePxW = (width * 96) / 25.4;
-    const pagePxH = (height * 96) / 25.4;
-    if (zoomMode === "fit-width" && viewport.w > 48) {
-      return Math.max(50, Math.min(200, Math.floor(((viewport.w - 40) / pagePxW) * 100)));
-    }
-    if (zoomMode === "fit-page" && viewport.w > 48 && viewport.h > 48) {
-      const zw = ((viewport.w - 40) / pagePxW) * 100;
-      const zh = ((viewport.h - 60) / pagePxH) * 100;
-      return Math.max(50, Math.min(200, Math.floor(Math.min(zw, zh))));
-    }
-    return customZoom;
-  }, [zoomMode, customZoom, width, height, viewport]);
+  const zoom = useMemo(
+    () => computeWordZoom(zoomMode, customZoom, width, height, viewport),
+    [zoomMode, customZoom, width, height, viewport],
+  );
 
   const [plan, setPlan] = useState<WordPaginationPlan>({ pageCount: 1, spacers: [], breaks: [], blockPages: [] });
   const [initial] = useState(() => clean(wordHtml(code)));
@@ -170,18 +161,7 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
 
   if (!editor) return null;
 
-  const headings: WordHeadingItem[] = [];
-  editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === "heading") {
-      headings.push({
-        name: node.textContent,
-        level: Number(node.attrs.level) || 1,
-        pos: pos + 1,
-        page: pageAtPosition(plan, pos + 1),
-      });
-    }
-  });
-  const footnotes = collectFootnotes(editor.state.doc);
+  const headings = collectWordHeadings(editor, plan);
   const words = editor.getText().match(/\S+/g)?.length ?? 0;
   const currentPage = pageAtPosition(plan, editor.state.selection.from);
   const totalHeight = plan.pageCount * metrics.pageHeight + (plan.pageCount - 1) * metrics.gap;
@@ -191,49 +171,11 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
     onChangeCode(last.current);
   }
 
-  function locate(mode: "next" | "one" | "all") {
-    if (!find || !editor) return;
-    const { doc, selection, tr } = editor.state;
-    const hits: { from: number; to: number }[] = [];
-    doc.descendants((node, pos) => {
-      if (!node.isTextblock) return;
-      const content = node.textBetween(0, node.content.size, "", "\n");
-      const pattern = new RegExp(find.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&"), matchCase ? "g" : "gi");
-      for (const match of content.matchAll(pattern)) {
-        const from = pos + 1 + match.index;
-        hits.push({ from, to: from + match[0].length });
-      }
-      return false;
-    });
-    const current = hits.find(h => h.from === selection.from && h.to === selection.to);
-    if (mode === "one" && current) {
-      editor.view.dispatch(tr.insertText(replace, current.from, current.to));
-      editor.commands.focus();
-      setMatches(hits.length - 1);
-      return;
-    }
-    if (hits.length && mode === "all") {
-      for (const { from, to } of hits.reverse()) tr.insertText(replace, from, to);
-      editor.view.dispatch(tr);
-      setMatches(0);
-      return;
-    } else if (hits.length) {
-      const target = hits.find(h => h.from >= selection.to) ?? hits[0];
-      editor.chain().focus().setTextSelection(target).scrollIntoView().run();
-    }
-    setMatches(hits.length);
-  }
-
   async function download() {
     setBusy(true);
     setFailed(false);
     try {
-      const blob = await exportArtifactBinaryApi({ format: "docx", title: title.slice(0, 180), content: code });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = title.replace(/\.docx$/i, "") + ".docx";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      await exportWordDocx(code, title);
     } catch {
       setFailed(true);
     } finally {
@@ -241,31 +183,23 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
     }
   }
 
-  const themeAttr = paperTheme === "light" ? undefined : paperTheme;
-
   return (
     <div
       className="flex h-full flex-col"
-      onKeyDown={e => {
-        if ((e.ctrlKey || e.metaKey) && ["f", "h"].includes(e.key.toLowerCase())) {
-          e.preventDefault();
-          e.stopPropagation();
-          const { from, to } = editor.state.selection;
-          if (from !== to) setFind(editor.state.doc.textBetween(from, to, " "));
-          setSearch(true);
-          setMatches(undefined);
-          const root = e.currentTarget;
-          requestAnimationFrame(() => root.querySelector<HTMLInputElement>('input[type="search"]')?.select());
-        }
-        if (e.key === "Escape") {
-          if (editingZone) setEditingZone(null);
-          else if (search) {
-            e.stopPropagation();
-            setSearch(false);
-            editor.commands.focus();
-          }
-        }
-      }}
+      onKeyDown={e =>
+        handleWordRootKeyDown(e, {
+          editor,
+          editingZone,
+          search,
+          onOpenSearch: initialFind => {
+            if (initialFind !== undefined) setFind(initialFind);
+            setSearch(true);
+            setMatches(undefined);
+          },
+          onCloseEditingZone: () => setEditingZone(null),
+          onCloseSearch: () => setSearch(false),
+        })
+      }
     >
       <ArtifactWordRibbon
         budget={6000000 - code.length}
@@ -301,7 +235,7 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
           onFindChange={v => { setFind(v); setMatches(undefined); }}
           onReplaceChange={setReplace}
           onToggleMatchCase={() => { setMatchCase(!matchCase); setMatches(undefined); }}
-          onLocate={locate}
+          onLocate={mode => setMatches(locateWordMatches(editor, find, replace, matchCase, mode))}
         />
       )}
 
@@ -315,130 +249,31 @@ export function ArtifactWord({ code, title, locale, onChangeCode }: Props) {
         />
       )}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {showOutline && (
-          <WordOutlineSidebar
-            headings={headings}
-            activePos={editor.state.selection.from}
-            locale={locale}
-            showPages={viewMode === "print"}
-            onSelect={pos => editor.chain().focus().setTextSelection(pos).scrollIntoView().run()}
-            onClose={() => setShowOutline(false)}
-          />
-        )}
-
-        <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-[var(--bg-secondary)] p-3">
-          {showRuler && viewMode === "print" && (
-            <WordRuler editor={editor} pageWidthMm={width} margins={margins} zoom={zoom} />
-          )}
-
-          <WordBubbleMenu
-            editor={editor}
-            locale={locale}
-            containerRef={scrollRef}
-            onInsertLink={() => setLinkOpen(true)}
-            onInsertMath={() => {
-              const latex = window.prompt(t.officeInsertMathInline, "x^2");
-              if (latex?.trim()) {
-                editor.chain().focus().insertContent({ type: "wordMathInline", attrs: { latex: latex.trim() } }).run();
-              }
-            }}
-            onInsertFootnote={() => {
-              const note = window.prompt(t.officeInsertFootnote, "");
-              if (note?.trim()) {
-                editor
-                  .chain()
-                  .focus()
-                  .insertContent({ type: "wordFootnote", attrs: { id: "fn" + Date.now().toString(36).slice(-4), note: note.trim() } })
-                  .run();
-              }
-            }}
-          />
-
-          <div
-            ref={stageRef}
-            data-paper-theme={themeAttr}
-            className={styles.stage + " mx-auto " + (viewMode === "web" ? styles.webStage : "")}
-            style={
-              viewMode === "print"
-                ? { zoom: zoom / 100, width: `min(100%, ${width}mm)`, minHeight: totalHeight + "px" }
-                : { zoom: zoom / 100, width: "100%", maxWidth: "960px" }
-            }
-            onClick={e => {
-              const target = e.target as HTMLElement;
-              if (target === e.currentTarget || target.classList.contains(styles.paper)) {
-                editor.commands.focus("end");
-              }
-            }}
-          >
-            {viewMode === "print" && (
-              <WordPageSheets
-                pageCount={plan.pageCount}
-                page={page}
-                metrics={metrics}
-                locale={locale}
-                onEditZone={setEditingZone}
-              />
-            )}
-
-            <div
-              className={styles.paper}
-              data-columns={page.columns && page.columns > 1 ? String(page.columns) : undefined}
-              style={
-                viewMode === "print"
-                  ? {
-                      paddingTop: metrics.marginTop + "px",
-                      paddingBottom: metrics.marginBottom + "px",
-                      paddingLeft: metrics.marginLeft + "px",
-                      paddingRight: metrics.marginRight + "px",
-                      ["--pw-body-max-h" as string]: Math.max(120, metrics.pageHeight - metrics.marginTop - metrics.marginBottom - 24) + "px",
-                    }
-                  : { padding: "24px 32px" }
-              }
-            >
-              <EditorContent editor={editor} />
-              {footnotes.length > 0 && (
-                <section className={styles.footnotesSection} aria-label={t.officeFootnote}>
-                  <ol>
-                    {footnotes.map(fn => (
-                      <li key={fn.pos}>
-                        <button
-                          type="button"
-                          onClick={() => editor.chain().focus().setTextSelection(fn.pos + 1).scrollIntoView().run()}
-                        >
-                          [{fn.index}] {fn.note}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {showComments && (
-          <WordCommentsSidebar
-            comments={page.comments ?? []}
-            locale={locale}
-            selectedQuote={editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, " ").slice(0, 120)}
-            onAdd={(text, quote) => {
-              const next = [
-                ...(page.comments ?? []),
-                { id: "c" + Date.now().toString(36), author: locale === "vi" ? "Người dùng" : "User", text, quote, createdAt: Date.now() },
-              ];
-              updatePage({ comments: next });
-            }}
-            onToggleResolve={id =>
-              updatePage({
-                comments: (page.comments ?? []).map(c => (c.id === id ? { ...c, resolved: !c.resolved } : c)),
-              })
-            }
-            onDelete={id => updatePage({ comments: (page.comments ?? []).filter(c => c.id !== id) })}
-            onClose={() => setShowComments(false)}
-          />
-        )}
-      </div>
+      <WordWorkspaceBody
+        editor={editor}
+        locale={locale}
+        t={t}
+        page={page}
+        width={width}
+        margins={margins}
+        metrics={metrics}
+        plan={plan}
+        totalHeight={totalHeight}
+        zoom={zoom}
+        viewMode={viewMode}
+        paperTheme={paperTheme}
+        showOutline={showOutline}
+        showRuler={showRuler}
+        showComments={showComments}
+        headings={headings}
+        scrollRef={scrollRef}
+        stageRef={stageRef}
+        onCloseOutline={() => setShowOutline(false)}
+        onCloseComments={() => setShowComments(false)}
+        onEditZone={setEditingZone}
+        onOpenLink={() => setLinkOpen(true)}
+        onUpdatePage={updatePage}
+      />
 
       <WordStatusBar
         locale={locale}

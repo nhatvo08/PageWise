@@ -2,7 +2,7 @@ import fs from "fs";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ResolvedAttachmentPart } from "./attachments";
 import type { ChatWorkspaceFileItem } from "./workspace-files";
-import { getWorkspaceFileRowById, resolveWorkspaceStoredFile } from "./workspace-file-storage";
+import { getWorkspaceFileRowById, resolveWorkspaceStoredFile } from "@/lib/chat-files/workspace-file-storage";
 
 function formatBytesShort(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

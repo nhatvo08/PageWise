@@ -1,6 +1,8 @@
 "use client";
 
-import { FolderOpen, FolderPlus, Loader2, Paperclip, Plus, Send, Square, Upload } from "lucide-react";
+import { WorkspaceUploadButtons } from "@/components/shared/WorkspaceUploadButtons";
+
+import { FolderOpen, Loader2, Paperclip, Plus, Send, Square } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { ChatAttachmentItem, ChatWorkspaceFileItem, PinnedContextItem } from "../types";
 import { fileListToWorkspaceEntries, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
@@ -46,308 +48,343 @@ interface ComposerInputProps {
   attachments: ChatAttachmentItem[];
 }
 
-export function ComposerInput({
-  sessionReady, workspaceUploading, onSend, fileInputRef, onUploadFiles, readImageFile,
-  workspaceFileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
-  workspaceFolderInputRef, plusMenuRef, setPlusOpen, streaming, uploadingAttachments,
-  plusOpen, locale, workspaceFiles, workspaceDrawerOpen, textareaRef, input,
-  setMentionDismissed, setSlashDismissed, onInputChange, handlePaste, slashMatch, slashItems,
-  mentionMatch, mentionItems, setMenuActiveIndex, menuActiveIndex, onAddPinnedContext, t,
-  videoStudy, onStop, attachedImage, pageSnapshot, attachments,
-}: ComposerInputProps) {
+function HiddenUploadInputs({
+  fileInputRef, onUploadFiles, readImageFile, workspaceFileInputRef,
+  workspaceFolderInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
+}: Pick<
+  ComposerInputProps,
+  | "fileInputRef"
+  | "onUploadFiles"
+  | "readImageFile"
+  | "workspaceFileInputRef"
+  | "workspaceFolderInputRef"
+  | "onUploadWorkspaceEntries"
+  | "setWorkspaceDrawerOpen"
+>) {
+  const handleWorkspaceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files?.length && onUploadWorkspaceEntries) {
+      onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
+      setWorkspaceDrawerOpen(true);
+    }
+    e.target.value = "";
+  };
+
   return (
     <>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (sessionReady && !workspaceUploading) onSend();
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json,.docx,audio/mpeg,audio/wav,audio/webm,audio/ogg"
+        className="hidden"
+        onChange={(e) => {
+          const list = e.target.files ? Array.from(e.target.files) : [];
+          if (list.length > 0) {
+            if (onUploadFiles) onUploadFiles(list);
+            else if (list[0]) readImageFile(list[0]);
+          }
+          e.target.value = "";
         }}
-        className="flex items-end gap-2"
+      />
+      <input
+        ref={workspaceFileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={handleWorkspaceChange}
+      />
+      <input
+        ref={workspaceFolderInputRef}
+        type="file"
+        multiple
+        webkitdirectory=""
+        className="hidden"
+        onChange={handleWorkspaceChange}
+      />
+    </>
+  );
+}
+
+function PlusAttachMenu({
+  plusMenuRef, plusOpen, setPlusOpen, streaming, uploadingAttachments, workspaceUploading,
+  locale, fileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
+  workspaceFiles, workspaceDrawerOpen, workspaceFileInputRef, workspaceFolderInputRef,
+}: Pick<
+  ComposerInputProps,
+  | "plusMenuRef"
+  | "plusOpen"
+  | "setPlusOpen"
+  | "streaming"
+  | "uploadingAttachments"
+  | "workspaceUploading"
+  | "locale"
+  | "fileInputRef"
+  | "onUploadWorkspaceEntries"
+  | "setWorkspaceDrawerOpen"
+  | "workspaceFiles"
+  | "workspaceDrawerOpen"
+  | "workspaceFileInputRef"
+  | "workspaceFolderInputRef"
+>) {
+  return (
+    <div ref={plusMenuRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setPlusOpen((v) => !v)}
+        disabled={streaming || uploadingAttachments || workspaceUploading}
+        className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-45"
+        style={{
+          backgroundColor: plusOpen ? "var(--bg-secondary)" : "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-secondary)",
+        }}
+        title={
+          locale === "vi"
+            ? "Đính kèm tệp, Workspace Tệp/Thư mục, ZIP"
+            : "Attach files, Workspace Files/Folders, ZIP"
+        }
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json,.docx,audio/mpeg,audio/wav,audio/webm,audio/ogg"
-          className="hidden"
-          onChange={(e) => {
-            const list = e.target.files ? Array.from(e.target.files) : [];
-            if (list.length > 0) {
-              if (onUploadFiles) {
-                onUploadFiles(list);
-              } else if (list[0]) {
-                readImageFile(list[0]);
-              }
-            }
-            e.target.value = "";
+        {uploadingAttachments || workspaceUploading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Plus className="h-4 w-4" />
+        )}
+      </button>
+
+      {plusOpen && (
+        <div
+          className="absolute bottom-full left-0 mb-2 z-40 w-60 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
           }}
-        />
-        <input
-          ref={workspaceFileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length && onUploadWorkspaceEntries) {
-              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
-              setWorkspaceDrawerOpen(true);
-            }
-            e.target.value = "";
-          }}
-        />
-        <input
-          ref={workspaceFolderInputRef}
-          type="file"
-          multiple
-          webkitdirectory=""
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length && onUploadWorkspaceEntries) {
-              onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
-              setWorkspaceDrawerOpen(true);
-            }
-            e.target.value = "";
-          }}
-        />
-        <div ref={plusMenuRef} className="relative shrink-0">
+        >
           <button
             type="button"
-            onClick={() => setPlusOpen((v) => !v)}
-            disabled={streaming || uploadingAttachments || workspaceUploading}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-45"
-            style={{
-              backgroundColor: plusOpen ? "var(--bg-secondary)" : "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
+            onClick={() => {
+              setPlusOpen(false);
+              fileInputRef.current?.click();
             }}
-            title={
-              locale === "vi"
-                ? "Đính kèm tệp, Workspace Tệp/Thư mục, ZIP"
-                : "Attach files, Workspace Files/Folders, ZIP"
-            }
+            className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+            style={{ color: "var(--text-primary)" }}
           >
-            {uploadingAttachments || workspaceUploading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
+            <Paperclip className="h-4 w-4 opacity-75" />
+            <span>
+              {locale === "vi" ? "Tải tệp / ảnh / PDF" : "Upload files / images / PDF"}
+            </span>
           </button>
 
-          {plusOpen && (
-            <div
-              className="absolute bottom-full left-0 mb-2 z-40 w-60 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
+          {onUploadWorkspaceEntries && (
+            <>
+              <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
               <button
                 type="button"
                 onClick={() => {
                   setPlusOpen(false);
-                  fileInputRef.current?.click();
+                  setWorkspaceDrawerOpen((v) => !v);
                 }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
                 style={{ color: "var(--text-primary)" }}
               >
-                <Paperclip className="h-4 w-4 opacity-75" />
-                <span>
-                  {locale === "vi"
-                    ? "Tải tệp / ảnh / PDF"
-                    : "Upload files / images / PDF"}
+                <span className="inline-flex items-center gap-2.5">
+                  <FolderOpen
+                    className="h-4 w-4"
+                    style={{
+                      color:
+                        workspaceFiles.length > 0 || workspaceDrawerOpen
+                          ? "var(--accent)"
+                          : "var(--text-secondary)",
+                    }}
+                  />
+                  <span>{locale === "vi" ? "Workspace Tệp/Thư mục" : "Workspace Files"}</span>
                 </span>
+                {workspaceFiles.length > 0 && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                  >
+                    {workspaceFiles.length}
+                  </span>
+                )}
               </button>
 
-              {onUploadWorkspaceEntries && (
-                <>
-                  <div
-                    className="my-1 border-t"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPlusOpen(false);
-                      setWorkspaceDrawerOpen((v) => !v);
-                    }}
-                    className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <FolderOpen
-                        className="h-4 w-4"
-                        style={{
-                          color:
-                            workspaceFiles.length > 0 || workspaceDrawerOpen
-                              ? "var(--accent)"
-                              : "var(--text-secondary)",
-                        }}
-                      />
-                      <span>
-                        {locale === "vi"
-                          ? "Workspace Tệp/Thư mục"
-                          : "Workspace Files"}
-                      </span>
-                    </span>
-                    {workspaceFiles.length > 0 && (
-                      <span
-                        className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {workspaceFiles.length}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={workspaceUploading}
-                    onClick={() => {
-                      setPlusOpen(false);
-                      workspaceFileInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    <Upload className="h-4 w-4 opacity-75" />
-                    <span>{locale === "vi" ? "+ Tệp / ZIP" : "+ File / ZIP"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={workspaceUploading}
-                    onClick={() => {
-                      setPlusOpen(false);
-                      workspaceFolderInputRef.current?.click();
-                    }}
-                    className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    <FolderPlus className="h-4 w-4 opacity-75" />
-                    <span>{locale === "vi" ? "+ Thư mục" : "+ Folder"}</span>
-                  </button>
-                </>
-              )}
-            </div>
+              <WorkspaceUploadButtons
+                disabled={workspaceUploading}
+                onPick={(kind) => {
+                  setPlusOpen(false);
+                  const input = kind === "file" ? workspaceFileInputRef : workspaceFolderInputRef;
+                  input.current?.click();
+                }}
+              />
+            </>
           )}
         </div>
+      )}
+    </div>
+  );
+}
 
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          maxLength={32000}
-          value={input}
-          onChange={(e) => {
-            setMentionDismissed(false);
-            setSlashDismissed(false);
-            onInputChange(e.target.value);
-          }}
-          onPaste={handlePaste}
-          onKeyDown={(e) => {
-            const hasSlashMenu = slashMatch && slashItems.length > 0;
-            const hasMentionMenu = mentionMatch && mentionItems.length > 0;
-            if (hasSlashMenu || hasMentionMenu) {
-              const count = hasSlashMenu ? slashItems.length : mentionItems.length;
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setMenuActiveIndex((i) => (i + 1) % count);
-                return;
-              }
-              if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setMenuActiveIndex((i) => (i - 1 + count) % count);
-                return;
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                setMentionDismissed(true);
-                setSlashDismissed(true);
-                return;
-              }
-              if (
-                (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                if (hasSlashMenu) {
-                  const chosen = slashItems[menuActiveIndex % slashItems.length];
-                  if (chosen) {
-                    setSlashDismissed(true);
-                    onInputChange(`${chosen.command} `);
-                  }
-                } else if (hasMentionMenu && onAddPinnedContext) {
-                  const chosen = mentionItems[menuActiveIndex % mentionItems.length];
-                  if (chosen) {
-                    onAddPinnedContext(chosen);
-                    const cleaned = input
-                      .replace(/(?:^|\s)@[^\s@]{0,40}$/, " ")
-                      .trimStart();
-                    onInputChange(cleaned);
-                  }
-                }
-                return;
-              }
-            } else if (e.key === "Escape" && (mentionMatch || slashMatch)) {
-              e.preventDefault();
-              setMentionDismissed(true);
-              setSlashDismissed(true);
-              return;
-            }
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              if (sessionReady && !workspaceUploading) onSend();
-            }
-          }}
-          placeholder={t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")}
-          className="flex-1 resize-none overflow-y-auto pw-chat-scroll-subtle rounded-xl border px-3 py-2 text-sm outline-none"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--border-subtle)",
-            minHeight: "44px",
-            maxHeight: "168px",
-          }}
-        />
-        {streaming ? (
-          <button
-            type="button"
-            onClick={onStop}
-            className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
-            title={t("stopGenerating")}
-          >
-            <Square className="h-4 w-4 fill-current" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={
-              !sessionReady || workspaceUploading || uploadingAttachments ||
-              (!input.trim() &&
-                !attachedImage &&
-                !pageSnapshot &&
-                attachments.length === 0)
-            }
-            className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
-            title={t("chatSend")}
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        )}
-      </form>
-    </>
+function handleTextareaKeyDown(
+  e: React.KeyboardEvent<HTMLTextAreaElement>,
+  ctx: Pick<
+    ComposerInputProps,
+    | "slashMatch"
+    | "slashItems"
+    | "mentionMatch"
+    | "mentionItems"
+    | "setMenuActiveIndex"
+    | "menuActiveIndex"
+    | "setMentionDismissed"
+    | "setSlashDismissed"
+    | "onInputChange"
+    | "onAddPinnedContext"
+    | "input"
+    | "sessionReady"
+    | "workspaceUploading"
+    | "onSend"
+  >
+) {
+  const hasSlashMenu = Boolean(ctx.slashMatch && ctx.slashItems.length > 0);
+  const hasMentionMenu = Boolean(ctx.mentionMatch && ctx.mentionItems.length > 0);
+
+  if (hasSlashMenu || hasMentionMenu) {
+    const count = hasSlashMenu ? ctx.slashItems.length : ctx.mentionItems.length;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      ctx.setMenuActiveIndex((i) => (i + 1) % count);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      ctx.setMenuActiveIndex((i) => (i - 1 + count) % count);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      ctx.setMentionDismissed(true);
+      ctx.setSlashDismissed(true);
+      return;
+    }
+    if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (hasSlashMenu) {
+        const chosen = ctx.slashItems[ctx.menuActiveIndex % ctx.slashItems.length];
+        if (chosen) {
+          ctx.setSlashDismissed(true);
+          ctx.onInputChange(`${chosen.command} `);
+        }
+      } else if (hasMentionMenu && ctx.onAddPinnedContext) {
+        const chosen = ctx.mentionItems[ctx.menuActiveIndex % ctx.mentionItems.length];
+        if (chosen) {
+          ctx.onAddPinnedContext(chosen);
+          const cleaned = ctx.input.replace(/(?:^|\s)@[^\s@]{0,40}$/, " ").trimStart();
+          ctx.onInputChange(cleaned);
+        }
+      }
+      return;
+    }
+  } else if (e.key === "Escape" && (ctx.mentionMatch || ctx.slashMatch)) {
+    e.preventDefault();
+    ctx.setMentionDismissed(true);
+    ctx.setSlashDismissed(true);
+    return;
+  }
+
+  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    e.preventDefault();
+    if (ctx.sessionReady && !ctx.workspaceUploading) ctx.onSend();
+  }
+}
+
+export function ComposerInput(props: ComposerInputProps) {
+  const {
+    sessionReady, workspaceUploading, onSend, textareaRef, input, setMentionDismissed,
+    setSlashDismissed, onInputChange, handlePaste, t, videoStudy, streaming, onStop,
+    uploadingAttachments, attachedImage, pageSnapshot, attachments,
+  } = props;
+
+  const canSubmit =
+    sessionReady &&
+    !workspaceUploading &&
+    !uploadingAttachments &&
+    Boolean(input.trim() || attachedImage || pageSnapshot || attachments.length > 0);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (sessionReady && !workspaceUploading) onSend();
+      }}
+      className="flex items-end gap-2"
+    >
+      <HiddenUploadInputs
+        fileInputRef={props.fileInputRef}
+        onUploadFiles={props.onUploadFiles}
+        readImageFile={props.readImageFile}
+        workspaceFileInputRef={props.workspaceFileInputRef}
+        workspaceFolderInputRef={props.workspaceFolderInputRef}
+        onUploadWorkspaceEntries={props.onUploadWorkspaceEntries}
+        setWorkspaceDrawerOpen={props.setWorkspaceDrawerOpen}
+      />
+      <PlusAttachMenu
+        plusMenuRef={props.plusMenuRef}
+        plusOpen={props.plusOpen}
+        setPlusOpen={props.setPlusOpen}
+        streaming={streaming}
+        uploadingAttachments={uploadingAttachments}
+        workspaceUploading={workspaceUploading}
+        locale={props.locale}
+        fileInputRef={props.fileInputRef}
+        onUploadWorkspaceEntries={props.onUploadWorkspaceEntries}
+        setWorkspaceDrawerOpen={props.setWorkspaceDrawerOpen}
+        workspaceFiles={props.workspaceFiles}
+        workspaceDrawerOpen={props.workspaceDrawerOpen}
+        workspaceFileInputRef={props.workspaceFileInputRef}
+        workspaceFolderInputRef={props.workspaceFolderInputRef}
+      />
+
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        maxLength={32000}
+        value={input}
+        onChange={(e) => {
+          setMentionDismissed(false);
+          setSlashDismissed(false);
+          onInputChange(e.target.value);
+        }}
+        onPaste={handlePaste}
+        onKeyDown={(e) => handleTextareaKeyDown(e, props)}
+        placeholder={t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")}
+        className="flex-1 resize-none overflow-y-auto pw-chat-scroll-subtle rounded-xl border px-3 py-2 text-sm outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+          minHeight: "44px",
+          maxHeight: "168px",
+        }}
+      />
+      {streaming ? (
+        <button
+          type="button"
+          onClick={onStop}
+          className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer"
+          style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+          title={t("stopGenerating")}
+        >
+          <Square className="h-4 w-4 fill-current" />
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer disabled:opacity-45"
+          style={{ backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }}
+          title={t("chatSend")}
+        >
+          <Send className="h-4 w-4" />
+        </button>
+      )}
+    </form>
   );
 }

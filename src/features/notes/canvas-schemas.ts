@@ -101,7 +101,7 @@ export const jsonCanvasEdgeSchema = z.object({
   pwData: z.record(z.string().min(1).max(80), z.string().max(1000)).optional(),
 });
 
-export const canvasPageSchema = z.object({
+const canvasPageSchema = z.object({
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(120),
   nodes: z.array(jsonCanvasNodeSchema).max(CANVAS_MAX_NODES).default([]),

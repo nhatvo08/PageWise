@@ -2,7 +2,7 @@ import type { CanvasLayer, JsonCanvasData, JsonCanvasNode } from "@/contracts";
 
 export const DEFAULT_LAYER_ID = "layer_default";
 
-export function getDefaultLayer(name = "Layer 1"): CanvasLayer {
+function getDefaultLayer(name = "Layer 1"): CanvasLayer {
   return {
     id: DEFAULT_LAYER_ID,
     name,

@@ -1,15 +1,13 @@
 "use client";
 
-import { usePreferences, usePreferenceDefault } from "@/features/settings";
-import { useEffect, useState, useCallback, useRef } from "react";
-import { AlertCircle, Check, ClipboardCheck, Loader2 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
-import type { BloomLevel } from "@/contracts";
-import type { QuizExternalTrigger, QuizItem } from "../types";
+import { AlertCircle } from "lucide-react";
+import type { QuizExternalTrigger } from "../types";
 import { QuizGeneratorHeader } from "./QuizGeneratorHeader";
-import { QuizQuestionCard } from "./QuizQuestionCard";
-import { useQuizFlashcards } from "./useQuizFlashcards";
-import { QuizResults } from "./QuizResults";
+import {
+  QuizEmptyState,
+  QuizFormBody,
+  useQuizPanelController,
+} from "./QuizPanelParts";
 
 export interface QuizPanelProps {
   documentId: string;
@@ -36,239 +34,15 @@ export function QuizPanel({
   onFlashcardCreated,
   onQuizGraded,
 }: QuizPanelProps) {
-  const { t, locale } = useApp();
-  const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
-  const [activeQuizId, setActiveQuizId] = useState<string>("");
-  const [quizScope, setQuizScope] = useState<
-    "unit" | "range" | "book" | "notes" | "mistakes"
-  >("unit");
-  const [rangeStart, setRangeStart] = useState<number>(currentUnit);
-  const [rangeEnd, setRangeEnd] = useState<number>(
-    Math.min(totalUnits, currentUnit + 2)
-  );
-  const { quizDefaultCount, quizDefaultDifficulty } = usePreferences().fsrsAdvancedSettings;
-  const [bloomLevel, setBloomLevel] = usePreferenceDefault<BloomLevel>({
-    easy: "understand", medium: "apply", hard: "case_study", mixed: "adaptive_mix",
-  }[quizDefaultDifficulty] as BloomLevel);
-  const [count, setCount] = usePreferenceDefault(quizDefaultCount);
-  const [partialQuiz, setPartialQuiz] = useState<{ id: string; requested: number } | null>(null);
-  const [quizType, setQuizType] = usePreferenceDefault<"mcq" | "open" | "mixed">(usePreferences().questionType);
-  const [generating, setGenerating] = useState(false);
-  const [grading, setGrading] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [confidences, setConfidences] = useState<Record<string, 1 | 2 | 3>>({});
-  const [retaking, setRetaking] = useState(false);
-  const [revealedHints, setRevealedHints] = useState<Set<string>>(new Set());
-  const [savedMistakeCards, setSavedMistakeCards] = useState<Set<string>>(
-    new Set()
-  );
-  const [savingMistakeIds, setSavingMistakeIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [batchSavingMistakes, setBatchSavingMistakes] = useState(false);
-  const [batchSaveMsg, setBatchSaveMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const loadVersionRef = useRef(0);
-  const inFlightMistakesRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    loadVersionRef.current += 1;
-    inFlightMistakesRef.current.clear();
-    setQuizzes([]);
-    setActiveQuizId("");
-    setSavedMistakeCards(new Set());
-    setSavingMistakeIds(new Set());
-    setBatchSaveMsg(null);
-    setErrorMsg(null);
-    setAnswers({});
-    setRetaking(false);
-    setRevealedHints(new Set());
-  }, [documentId]);
-
-  const loadQuizzes = useCallback(async () => {
-    const version = ++loadVersionRef.current;
-    try {
-      const res = await fetch(`/api/quizzes?documentId=${documentId}`);
-      if (!res.ok) return;
-      const data = await res.json().catch(() => ({}));
-      if (loadVersionRef.current !== version) return;
-      const list: QuizItem[] = data.quizzes || [];
-      setQuizzes(list);
-      if (list.length > 0) {
-        setActiveQuizId((prev) =>
-          list.some((q) => q.id === prev) ? prev : list[0].id
-        );
-      } else {
-        setActiveQuizId("");
-        setSavedMistakeCards(new Set());
-      }
-    } catch {
-      // non-fatal
-    }
-  }, [documentId]);
-
-  useEffect(() => {
-    void loadQuizzes();
-  }, [loadQuizzes]);
-
-  // Initialize the quiz range per document; scrolling to another unit must not
-  // discard a range the learner deliberately selected.
-  const rangeDocRef = useRef(documentId);
-  useEffect(() => {
-    if (rangeDocRef.current === documentId) return;
-    rangeDocRef.current = documentId;
-    setRangeStart(currentUnit);
-    setRangeEnd(Math.min(totalUnits, currentUnit + 2));
-  }, [documentId, currentUnit, totalUnits]);
-
-  const activeQuiz = quizzes.find((q) => q.id === activeQuizId) || null;
-
-  useEffect(() => {
-    setBatchSaveMsg(null);
-    setErrorMsg(null);
-  }, [activeQuizId]);
-
-  useEffect(() => {
-    setRetaking(false);
-    setRevealedHints(new Set());
-    if (activeQuiz?.latestAttempt) {
-      setAnswers(activeQuiz.latestAttempt.answers || {});
-    } else {
-      setAnswers({});
-    }
-  }, [activeQuiz?.id, activeQuiz?.latestAttempt]);
-
-  const runGenerate = useCallback(
-    async (overrides?: {
-      scope?: "unit" | "range" | "book" | "notes" | "mistakes";
-      remedial?: boolean;
-      startUnit?: number;
-      endUnit?: number;
-      bloomLevel?: BloomLevel;
-    }) => {
-      const useScope = overrides?.scope ?? quizScope;
-      const useStart =
-        overrides?.startUnit ?? (useScope === "range" ? rangeStart : currentUnit);
-      const useEnd =
-        overrides?.endUnit ??
-        (useScope === "range" ? Math.max(rangeStart, rangeEnd) : currentUnit);
-      const useBloom = overrides?.bloomLevel ?? bloomLevel;
-
-      setGenerating(true);
-      setPartialQuiz(null);
-      setErrorMsg(null);
-      try {
-        const res = await fetch("/api/quizzes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            documentId,
-            remedial: overrides?.remedial,
-            startUnit: useStart,
-            endUnit: useEnd,
-            wholeBook: useScope === "book",
-            scope: useScope,
-            bloomLevel: useBloom,
-            count,
-            quizType,
-            locale,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Quiz generation failed");
-        await loadQuizzes();
-        if (data.quiz?.id) {
-          if (data.quiz.questions?.length < count) {
-            setPartialQuiz({ id: data.quiz.id, requested: count });
-          }
-          setActiveQuizId(data.quiz.id);
-          setAnswers({});
-          setRetaking(false);
-          setRevealedHints(new Set());
-        }
-      } catch (err) {
-        setErrorMsg(
-          err instanceof Error ? err.message : "Failed to generate quiz"
-        );
-      } finally {
-        setGenerating(false);
-      }
-    },
-    [
-      bloomLevel,
-      count,
-      currentUnit,
-      documentId,
-      loadQuizzes,
-      locale,
-      quizScope,
-      quizType,
-      rangeEnd,
-      rangeStart,
-    ]
-  );
-
-  const lastExtNonce = useRef<number>(0);
-  useEffect(() => {
-    if (!externalTrigger || externalTrigger.nonce === lastExtNonce.current) return;
-    lastExtNonce.current = externalTrigger.nonce;
-    onConsumeExternalTrigger?.();
-    setQuizScope(externalTrigger.scope);
-    if (externalTrigger.startUnit) setRangeStart(externalTrigger.startUnit);
-    if (externalTrigger.endUnit) setRangeEnd(externalTrigger.endUnit);
-    if (externalTrigger.bloomLevel) setBloomLevel(externalTrigger.bloomLevel);
-    if (externalTrigger.autoGenerate) {
-      void runGenerate({
-        scope: externalTrigger.scope,
-        remedial: externalTrigger.remedial,
-        startUnit: externalTrigger.startUnit,
-        endUnit: externalTrigger.endUnit,
-        bloomLevel: externalTrigger.bloomLevel,
-      });
-    }
-  }, [externalTrigger, onConsumeExternalTrigger, runGenerate, setBloomLevel]);
-
-  const submitAnswers = async (retryAttemptId?: string) => {
-    if (!activeQuiz || grading || (activeQuiz.latestAttempt && !retaking && !retryAttemptId)) {
-      return;
-    }
-    setGrading(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/quizzes/grade", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quizId: activeQuiz.id,
-          retryAttemptId,
-          answers: retryAttemptId ? {} : answers,
-          confidences: retryAttemptId ? undefined : confidences,
-          locale,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Grading failed");
-      if (retryAttemptId && data.attempt?.results.some((r: {gradingStatus?: string}) => r.gradingStatus === "failed")) {
-        setErrorMsg(t("quizRetryFailed"));
-      }
-      setRetaking(false);
-      await loadQuizzes();
-      onQuizGraded?.();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to grade quiz");
-    } finally {
-      setGrading(false);
-    }
-  };
-
-  const { handleBatchSaveMistakes, handleCreateFlashcardFromMistake } = useQuizFlashcards({
-    activeQuiz, inFlightMistakesRef, savedMistakeCards, setSavingMistakeIds, setErrorMsg,
-    answers, locale, documentId, setSavedMistakeCards, onFlashcardCreated,
-    batchSavingMistakes, setBatchSavingMistakes, setBatchSaveMsg,
+  const ctrl = useQuizPanelController({
+    documentId,
+    currentUnit,
+    totalUnits,
+    externalTrigger,
+    onConsumeExternalTrigger,
+    onFlashcardCreated,
+    onQuizGraded,
   });
-
-  const showingResults = Boolean(activeQuiz?.latestAttempt && !retaking);
 
   return (
     <div className="flex h-full flex-col">
@@ -276,34 +50,39 @@ export function QuizPanel({
         currentUnit={currentUnit}
         currentUnitLabel={currentUnitLabel}
         totalUnits={totalUnits}
-        quizScope={quizScope}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
-        bloomLevel={bloomLevel}
-        quizType={quizType}
-        count={count}
-        generating={generating || grading}
-        quizzes={quizzes}
-        activeQuizId={activeQuizId}
-        onScopeChange={setQuizScope}
-        onRangeStartChange={setRangeStart}
-        onRangeEndChange={setRangeEnd}
-        onBloomChange={setBloomLevel}
-        onQuizTypeChange={setQuizType}
-        onCountChange={setCount}
-        onGenerate={() => void runGenerate()}
-        onSelectQuiz={(id) => { if (!grading) setActiveQuizId(id); }}
+        quizScope={ctrl.quizScope}
+        rangeStart={ctrl.rangeStart}
+        rangeEnd={ctrl.rangeEnd}
+        bloomLevel={ctrl.bloomLevel}
+        quizType={ctrl.quizType}
+        count={ctrl.count}
+        generating={ctrl.generating || ctrl.grading}
+        quizzes={ctrl.quizzes}
+        activeQuizId={ctrl.activeQuizId}
+        onScopeChange={ctrl.setQuizScope}
+        onRangeStartChange={ctrl.setRangeStart}
+        onRangeEndChange={ctrl.setRangeEnd}
+        onBloomChange={ctrl.setBloomLevel}
+        onQuizTypeChange={ctrl.setQuizType}
+        onCountChange={ctrl.setCount}
+        onGenerate={() => void ctrl.runGenerate()}
+        onSelectQuiz={(id) => {
+          if (!ctrl.grading) ctrl.setActiveQuizId(id);
+        }}
       />
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-        {activeQuiz && partialQuiz?.id === activeQuiz.id && !showingResults && (
-          <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-xs leading-relaxed">
-            {t("quizPartialResult")
-              .replace("{actual}", String(activeQuiz.questions.length))
-              .replace("{requested}", String(partialQuiz.requested))}
-          </p>
-        )}
-        {errorMsg && (
+        {ctrl.activeQuiz &&
+          ctrl.partialQuiz?.id === ctrl.activeQuiz.id &&
+          !ctrl.showingResults && (
+            <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-xs leading-relaxed">
+              {ctrl
+                .t("quizPartialResult")
+                .replace("{actual}", String(ctrl.activeQuiz.questions.length))
+                .replace("{requested}", String(ctrl.partialQuiz.requested))}
+            </p>
+          )}
+        {ctrl.errorMsg && (
           <div
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
             style={{
@@ -312,105 +91,36 @@ export function QuizPanel({
             }}
           >
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
+            <span>{ctrl.errorMsg}</span>
           </div>
         )}
 
-        {!activeQuiz ? (
-          <div className="py-12 text-center space-y-2">
-            <ClipboardCheck
-              className="mx-auto h-7 w-7"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <p
-              className="text-xs max-w-xs mx-auto"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              {locale === "vi"
-                ? "Chọn phạm vi (mục, khoảng mục, toàn sách, ghi chú hoặc lỗ hổng) và mức độ tư duy Bloom để AI sinh bài kiểm tra sâu."
-                : "Choose a scope (section, range, whole book, notes, or weak spots) and Bloom cognitive level to generate a deep study quiz."}
-            </p>
-          </div>
+        {!ctrl.activeQuiz ? (
+          <QuizEmptyState locale={ctrl.locale} />
         ) : (
-          <form onSubmit={(e) => { e.preventDefault(); void submitAnswers(); }} className="space-y-4">
-            {showingResults && activeQuiz.latestAttempt && (
-              <QuizResults {...{
-                t, activeQuiz, locale, grading, submitAnswers, savedMistakeCards,
-                batchSavingMistakes, handleBatchSaveMistakes, setRetaking, setAnswers,
-                setRevealedHints,
-              }} />
-            )}
-
-            {batchSaveMsg && (
-              <div
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent)",
-                }}
-              >
-                <Check className="h-3.5 w-3.5 shrink-0" />
-                <span>{batchSaveMsg}</span>
-              </div>
-            )}
-
-            {activeQuiz.questions.map((q, idx) => {
-              const result = showingResults
-                ? activeQuiz.latestAttempt?.results?.find(
-                    (r) => r.questionId === q.id
-                  )
-                : undefined;
-              const cardKey = `${activeQuiz.id}-${q.id}`;
-              return (
-                <QuizQuestionCard
-                  key={q.id}
-                  question={q}
-                  index={idx}
-                  answer={answers[q.id] || ""}
-                  confidence={confidences[q.id] ?? null}
-                  showingResults={showingResults}
-                  result={result}
-                  hintVisible={revealedHints.has(q.id)}
-                  cardSaved={savedMistakeCards.has(cardKey)}
-                  savingMistake={savingMistakeIds.has(cardKey)}
-                  onAnswerChange={(val) =>
-                    setAnswers((prev) => ({ ...prev, [q.id]: val }))
-                  }
-                  onConfidenceChange={(lvl) =>
-                    setConfidences((prev) => ({ ...prev, [q.id]: lvl }))
-                  }
-                  onToggleHint={() =>
-                    setRevealedHints((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(q.id)) next.delete(q.id);
-                      else next.add(q.id);
-                      return next;
-                    })
-                  }
-                  onCreateFlashcardFromMistake={() =>
-                    void handleCreateFlashcardFromMistake(q)
-                  }
-                  onNavigate={onNavigate}
-                  onAskTutor={onAskTutor}
-                />
-              );
-            })}
-
-            {!showingResults && (
-              <button
-                type="submit"
-                disabled={grading}
-                className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                {grading && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>{t("quizSubmit")}</span>
-              </button>
-            )}
-          </form>
+          <QuizFormBody
+            t={ctrl.t}
+            locale={ctrl.locale}
+            activeQuiz={ctrl.activeQuiz}
+            showingResults={ctrl.showingResults}
+            grading={ctrl.grading}
+            answers={ctrl.answers}
+            confidences={ctrl.confidences}
+            revealedHints={ctrl.revealedHints}
+            savedMistakeCards={ctrl.savedMistakeCards}
+            savingMistakeIds={ctrl.savingMistakeIds}
+            batchSavingMistakes={ctrl.batchSavingMistakes}
+            batchSaveMsg={ctrl.batchSaveMsg}
+            submitAnswers={ctrl.submitAnswers}
+            handleBatchSaveMistakes={ctrl.handleBatchSaveMistakes}
+            handleCreateFlashcardFromMistake={ctrl.handleCreateFlashcardFromMistake}
+            setRetaking={ctrl.setRetaking}
+            setAnswers={ctrl.setAnswers}
+            setConfidences={ctrl.setConfidences}
+            setRevealedHints={ctrl.setRevealedHints}
+            onNavigate={onNavigate}
+            onAskTutor={onAskTutor}
+          />
         )}
       </div>
     </div>

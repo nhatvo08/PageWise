@@ -1,16 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CanvasShapeType, JsonCanvasData, NoteCanvasItem } from "@/contracts";
-import { type CanvasCamera } from "./canvas-geometry";
-import { pushBoundedHistory, type HistoryEntry } from "./canvas-history";
-import { DEFAULT_LAYER_ID, getCanvasLayers } from "./canvas-layers";
-import { getActivePageView, updateActivePageData } from "./canvas-pages";
-import { getCollapsedHiddenNodeIds } from "./engine/container";
-import { isHiddenByTags } from "./engine/tags";
-import {
-  loadCanvasPreferences, loadSavedCamera, saveCameraForCanvas, saveCanvasPreferences,
-  type CanvasPreferences, type CanvasToolMode,
-} from "./canvas-prefs";
+import { useEffect } from "react";
+import type { NoteCanvasItem } from "@/contracts";
+import { DEFAULT_LAYER_ID } from "./canvas-layers";
+import type { CanvasToolMode } from "./canvas-prefs";
 import { useCanvasActions } from "./useCanvasActions";
+import {
+  useCanvasCoreState,
+  useCanvasHistoryAndMutation,
+  useCanvasSelectionAndReset,
+} from "./useCanvasControllerHelpers";
 import { useCanvasNodeCreators } from "./useCanvasNodeCreators";
 import { useCanvasPagesAndLayers } from "./useCanvasPagesAndLayers";
 import { useCanvasPersistence } from "./useCanvasPersistence";
@@ -29,45 +26,15 @@ export function useCanvasController({
   locale,
   onCanvasUpdated,
 }: UseCanvasControllerOptions) {
-  const [title, setTitle] = useState(canvas.title);
-  const [rawData, setRawData] = useState<JsonCanvasData>(canvas.data);
-  const data = useMemo(() => getActivePageView(rawData), [rawData]);
-  const [activeShape, setActiveShape] = useState<CanvasShapeType>("rounded");
-  const [cam, setCam] = useState<CanvasCamera>(
-    () => loadSavedCamera(canvas.id) ?? { x: 80, y: 80, zoom: 1 }
-  );
-  const [prefs, setPrefs] = useState<CanvasPreferences>(() =>
-    loadCanvasPreferences()
-  );
-  const [toolMode, setToolMode] = useState<CanvasToolMode>("select");
-  const [spacePanning, setSpacePanning] = useState(false);
-
-  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
-  const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
-  const [boardSize, setBoardSize] = useState({ width: 960, height: 640 });
-  const [activeLayerId, setActiveLayerId] = useState<string>(
-    () => getCanvasLayers(data)[0]?.id ?? DEFAULT_LAYER_ID
-  );
-
-  const historyPastRef = useRef<HistoryEntry[]>([]);
-  const historyFutureRef = useRef<HistoryEntry[]>([]);
-  const [historyMeta, setHistoryMeta] = useState({
-    canUndo: false,
-    canRedo: false,
-  });
-
-  const rawLatestRef = useRef(rawData);
-  rawLatestRef.current = rawData;
-  const titleRef = useRef(title);
-  titleRef.current = title;
-  const latestRef = useRef({ id: canvas.id, title, data });
-  latestRef.current = { id: canvas.id, title, data };
-  const camRef = useRef(cam);
-  camRef.current = cam;
+  const core = useCanvasCoreState(canvas);
+  const {
+    title, setTitle, rawData, setRawData, data, activeShape, setActiveShape,
+    cam, setCam, camRef, prefs, updatePrefs, toolMode, setToolMode,
+    spacePanning, setSpacePanning, selectedNodeIds, setSelectedNodeIds,
+    selectedEdgeId, setSelectedEdgeId, editingNodeId, setEditingNodeId,
+    editingEdgeId, setEditingEdgeId, boardSize, setBoardSize,
+    activeLayerId, setActiveLayerId, rawLatestRef, titleRef, latestRef,
+  } = core;
 
   const { saveState, persist, triggerSave } = useCanvasPersistence({
     canvas,
@@ -81,156 +48,31 @@ export function useCanvasController({
     },
   });
 
-  useEffect(() => {
-    const timer = setTimeout(() => saveCameraForCanvas(canvas.id, cam), 400);
-    return () => clearTimeout(timer);
-  }, [canvas.id, cam]);
-
-  const updatePrefs = useCallback((patch: Partial<CanvasPreferences>) => {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      saveCanvasPreferences(next);
-      return next;
-    });
-  }, []);
-
-  const syncHistoryMeta = useCallback(() => {
-    setHistoryMeta({
-      canUndo: historyPastRef.current.length > 0,
-      canRedo: historyFutureRef.current.length > 0,
-    });
-  }, []);
-
-  const pushHistorySnapshot = useCallback(
-    (snapshot?: JsonCanvasData) => {
-      const fullSnap = snapshot ?? rawLatestRef.current;
-      historyPastRef.current = pushBoundedHistory(
-        historyPastRef.current,
-        fullSnap
-      );
-      historyFutureRef.current = [];
-      syncHistoryMeta();
-    },
-    [syncHistoryMeta]
-  );
-
-  const mutateRawData = useCallback(
-    (
-      updater: (prev: JsonCanvasData) => JsonCanvasData,
-      opts?: { recordHistory?: boolean; scheduleSave?: boolean }
-    ) => {
-      const recordHistory = opts?.recordHistory ?? true;
-      const shouldSave = opts?.scheduleSave ?? true;
-      const prevRaw = rawLatestRef.current;
-      const nextRaw = updater(prevRaw);
-      if (nextRaw === prevRaw) return;
-      if (recordHistory) pushHistorySnapshot(prevRaw);
-      rawLatestRef.current = nextRaw;
-      latestRef.current = {
-        ...latestRef.current,
-        data: getActivePageView(nextRaw),
-      };
-      setRawData(nextRaw);
-      if (shouldSave) triggerSave();
-    },
-    [pushHistorySnapshot, triggerSave]
-  );
-
-  const mutateData = useCallback(
-    (
-      updater: (prev: JsonCanvasData) => JsonCanvasData,
-      opts?: { recordHistory?: boolean; scheduleSave?: boolean }
-    ) => {
-      mutateRawData((prevRaw) => updateActivePageData(prevRaw, updater), opts);
-    },
-    [mutateRawData]
-  );
-
-  const handleTitleChange = useCallback(
-    (nextTitle: string) => {
-      setTitle(nextTitle);
-      titleRef.current = nextTitle;
-      latestRef.current = { ...latestRef.current, title: nextTitle };
-      triggerSave();
-    },
-    [triggerSave]
-  );
-
-  const pruneSelectionForData = useCallback((nextRaw: JsonCanvasData) => {
-    const view = getActivePageView(nextRaw);
-    const nodeIds = new Set(view.nodes.map((n) => n.id));
-    const edgeIds = new Set(view.edges.map((e) => e.id));
-    setSelectedNodeIds((prev) => {
-      const kept = new Set<string>();
-      for (const id of prev) if (nodeIds.has(id)) kept.add(id);
-      return kept;
-    });
-    setSelectedEdgeId((prev) => (prev && edgeIds.has(prev) ? prev : null));
-    setEditingNodeId(null);
-    setEditingEdgeId(null);
-  }, []);
-
-  const handleUndo = useCallback(() => {
-    if (historyPastRef.current.length === 0) return;
-    const prevEntry = historyPastRef.current.pop()!;
-    historyFutureRef.current = pushBoundedHistory(
-      historyFutureRef.current,
-      rawLatestRef.current
-    );
-    rawLatestRef.current = prevEntry.data;
-    latestRef.current = {
-      ...latestRef.current,
-      data: getActivePageView(prevEntry.data),
-    };
-    setRawData(prevEntry.data);
-    pruneSelectionForData(prevEntry.data);
-    syncHistoryMeta();
-    triggerSave();
-  }, [pruneSelectionForData, syncHistoryMeta, triggerSave]);
-
-  const handleRedo = useCallback(() => {
-    if (historyFutureRef.current.length === 0) return;
-    const nextEntry = historyFutureRef.current.pop()!;
-    historyPastRef.current = pushBoundedHistory(
-      historyPastRef.current,
-      rawLatestRef.current
-    );
-    rawLatestRef.current = nextEntry.data;
-    latestRef.current = {
-      ...latestRef.current,
-      data: getActivePageView(nextEntry.data),
-    };
-    setRawData(nextEntry.data);
-    pruneSelectionForData(nextEntry.data);
-    syncHistoryMeta();
-    triggerSave();
-  }, [pruneSelectionForData, syncHistoryMeta, triggerSave]);
+  const {
+    historyPastRef, historyFutureRef, historyMeta, syncHistoryMeta,
+    pushHistorySnapshot, mutateRawData, mutateData, handleTitleChange,
+    handleUndo, handleRedo,
+  } = useCanvasHistoryAndMutation({
+    rawLatestRef, titleRef, latestRef, setTitle, setRawData,
+    setSelectedNodeIds, setSelectedEdgeId, setEditingNodeId, setEditingEdgeId,
+    triggerSave,
+  });
 
   const {
     getViewportCenter, fitView, zoomAroundScreenPoint, zoomByStep, resetZoom100, panToWorld,
   } = useCanvasZoom({ setCam, camRef, boardSize, latestRef });
+
   const pagesAndLayers = useCanvasPagesAndLayers({
-    rawData,
-    data,
-    locale,
-    activeLayerId,
-    selectedNodeIds,
-    camRef,
-    setCam,
-    setActiveLayerId,
-    setSelectedNodeIds,
-    setSelectedEdgeId,
-    setEditingNodeId,
-    setEditingEdgeId,
-    mutateRawData,
-    mutateData,
+    rawData, data, locale, activeLayerId, selectedNodeIds, camRef, setCam,
+    setActiveLayerId, setSelectedNodeIds, setSelectedEdgeId, setEditingNodeId,
+    setEditingEdgeId, mutateRawData, mutateData,
   });
 
   useEffect(() => {
     if (!pagesAndLayers.layerLookup.layerById.has(activeLayerId)) {
       setActiveLayerId(pagesAndLayers.layers[0]?.id ?? DEFAULT_LAYER_ID);
     }
-  }, [activeLayerId, pagesAndLayers.layerLookup, pagesAndLayers.layers]);
+  }, [activeLayerId, pagesAndLayers.layerLookup, pagesAndLayers.layers, setActiveLayerId]);
 
   const creators = useCanvasNodeCreators({
     locale,
@@ -259,137 +101,38 @@ export function useCanvasController({
     fitView,
   });
 
-  const expandWithLogicalGroups = useCallback((ids: Set<string>): Set<string> => {
-    const nodes = latestRef.current.data.nodes;
-    const groupIds = new Set<string>();
-    for (const n of nodes) {
-      if (ids.has(n.id) && n.pwGroupId) groupIds.add(n.pwGroupId);
-    }
-    if (groupIds.size === 0) return ids;
-    const expanded = new Set(ids);
-    for (const n of nodes) {
-      if (n.pwGroupId && groupIds.has(n.pwGroupId)) expanded.add(n.id);
-    }
-    return expanded;
-  }, []);
-
-  const selectSingleNode = useCallback(
-    (nodeId: string, additive = false) => {
-      setSelectedEdgeId(null);
-      setEditingEdgeId(null);
-      setSelectedNodeIds((prev) => {
-        const targetIds = expandWithLogicalGroups(new Set([nodeId]));
-        if (!additive) return targetIds;
-        const next = new Set(prev);
-        const already = prev.has(nodeId);
-        for (const id of targetIds) {
-          if (already) next.delete(id);
-          else next.add(id);
-        }
-        return next;
-      });
-    },
-    [expandWithLogicalGroups]
-  );
-
-  const clearSelection = useCallback(() => {
-    setSelectedNodeIds(new Set());
-    setSelectedEdgeId(null);
-    setEditingNodeId(null);
-    setEditingEdgeId(null);
-  }, []);
-
-  const prevCanvasIdRef = useRef(canvas.id);
-  useEffect(() => {
-    if (prevCanvasIdRef.current === canvas.id) return;
-    prevCanvasIdRef.current = canvas.id;
-    historyPastRef.current = [];
-    historyFutureRef.current = [];
-    syncHistoryMeta();
-    setSelectedNodeIds(new Set());
-    setSelectedEdgeId(null);
-    setEditingNodeId(null);
-    setEditingEdgeId(null);
-    setToolMode("select");
-    actions.clearCopiedStyle();
-    const view = getActivePageView(canvas.data);
-    const nextLayers = getCanvasLayers(view, locale === "vi" ? "Lớp 1" : "Layer 1");
-    setActiveLayerId(nextLayers[0]?.id ?? DEFAULT_LAYER_ID);
-    setCam(loadSavedCamera(canvas.id) ?? { x: 80, y: 80, zoom: 1 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvas.id]);
-
-  const selectAllNodes = useCallback(() => {
-    const { hiddenLayerIds } = pagesAndLayers.layerLookup;
-    const curData = latestRef.current.data;
-    const collapsedHidden = getCollapsedHiddenNodeIds(curData.nodes);
-    const hiddenTags = new Set(curData.pwHiddenTags ?? []);
-    setSelectedEdgeId(null);
-    setSelectedNodeIds(
-      new Set(
-        curData.nodes
-          .filter(
-            (n) =>
-              !n.pwHidden &&
-              !hiddenLayerIds.has(n.pwLayerId || DEFAULT_LAYER_ID) &&
-              !collapsedHidden.has(n.id) &&
-              !isHiddenByTags(n, hiddenTags)
-          )
-          .map((n) => n.id)
-      )
-    );
-  }, [pagesAndLayers.layerLookup]);
+  const { selectSingleNode, clearSelection, selectAllNodes } =
+    useCanvasSelectionAndReset({
+      canvasId: canvas.id,
+      canvasData: canvas.data,
+      locale,
+      latestRef,
+      historyPastRef,
+      historyFutureRef,
+      hiddenLayerIds: pagesAndLayers.layerLookup.hiddenLayerIds,
+      syncHistoryMeta,
+      clearCopiedStyle: actions.clearCopiedStyle,
+      setSelectedNodeIds,
+      setSelectedEdgeId,
+      setEditingNodeId,
+      setEditingEdgeId,
+      setToolMode,
+      setActiveLayerId,
+      setCam,
+    });
 
   const effectiveToolMode: CanvasToolMode = spacePanning ? "pan" : toolMode;
 
   return {
-    title,
-    data,
-    rawData,
-    activeShape,
-    setActiveShape,
-    cam,
-    setCam,
-    camRef,
-    prefs,
-    updatePrefs,
-    toolMode,
-    effectiveToolMode,
-    setToolMode,
-    spacePanning,
-    setSpacePanning,
-    selectedNodeIds,
-    setSelectedNodeIds,
-    selectedEdgeId,
-    setSelectedEdgeId,
-    editingNodeId,
-    setEditingNodeId,
-    editingEdgeId,
-    setEditingEdgeId,
-    saveState,
-    persist,
-    boardSize,
-    setBoardSize,
-    historyMeta,
-    latestRef,
-    rawLatestRef,
-    activeLayerId,
-    setActiveLayerId,
-    pushHistorySnapshot,
-    mutateData,
-    mutateRawData,
-    handleTitleChange,
-    handleUndo,
-    handleRedo,
-    zoomAroundScreenPoint,
-    zoomByStep,
-    resetZoom100,
-    fitView,
-    panToWorld,
-    getViewportCenter,
-    selectSingleNode,
-    clearSelection,
-    selectAllNodes,
+    title, data, rawData, activeShape, setActiveShape, cam, setCam, camRef,
+    prefs, updatePrefs, toolMode, effectiveToolMode, setToolMode, spacePanning, setSpacePanning,
+    selectedNodeIds, setSelectedNodeIds, selectedEdgeId, setSelectedEdgeId,
+    editingNodeId, setEditingNodeId, editingEdgeId, setEditingEdgeId,
+    saveState, persist, boardSize, setBoardSize, historyMeta, latestRef, rawLatestRef,
+    activeLayerId, setActiveLayerId, pushHistorySnapshot, mutateData, mutateRawData,
+    handleTitleChange, handleUndo, handleRedo,
+    zoomAroundScreenPoint, zoomByStep, resetZoom100, fitView, panToWorld, getViewportCenter,
+    selectSingleNode, clearSelection, selectAllNodes,
     ...actions,
     ...creators,
     ...pagesAndLayers,

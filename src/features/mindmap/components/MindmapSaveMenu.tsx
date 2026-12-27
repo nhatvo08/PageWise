@@ -1,22 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Check,
   ChevronDown,
-  FilePlus2,
-  FileText,
-  Layers,
   Loader2,
-  Network,
-  Search,
   StickyNote,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { NoteItem } from "@/contracts";
 import type { MindmapSaveMode } from "../note-export";
+import { AppendNotePicker, SaveModeMenuList } from "./MindmapSaveMenuParts";
 
 export interface MindmapSaveMenuProps {
   hasMermaid: boolean;
@@ -41,38 +36,27 @@ export function MindmapSaveMenu({
   onAppendExisting,
   onOpenNote,
 }: MindmapSaveMenuProps) {
-  const { t, locale } = useApp();
+  const { t } = useApp();
   const [open, setOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [appendMode, setAppendMode] = useState<MindmapSaveMode>("both");
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const defaultMode: MindmapSaveMode =
     hasMermaid && hasSummary ? "both" : hasMermaid ? "mindmap" : "summary";
 
   useEffect(() => {
-    setAppendMode(defaultMode);
-  }, [defaultMode]);
-
-  useEffect(() => {
     if (!open) return;
+    const close = () => {
+      setOpen(false);
+      setPickerOpen(false);
+    };
     const handlePointerDown = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false);
-        setPickerOpen(false);
-        setSearch("");
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        close();
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        setPickerOpen(false);
-        setSearch("");
-      }
+      if (e.key === "Escape") close();
     };
     document.addEventListener("mousedown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
@@ -82,19 +66,9 @@ export function MindmapSaveMenu({
     };
   }, [open]);
 
-  const filteredNotes = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const sorted = [...documentNotes].sort((a, b) => b.updatedAt - a.updatedAt);
-    if (!q) return sorted;
-    return sorted.filter((n) =>
-      `${n.title} ${n.unitLabel} ${n.tags.join(" ")}`.toLowerCase().includes(q)
-    );
-  }, [documentNotes, search]);
-
   const closeMenu = () => {
     setOpen(false);
     setPickerOpen(false);
-    setSearch("");
   };
 
   const handleTriggerSave = async (mode: MindmapSaveMode) => {
@@ -102,13 +76,19 @@ export function MindmapSaveMenu({
     await onSaveNew(mode);
   };
 
-  const handleTriggerAppend = async (note: NoteItem) => {
+  const handleTriggerAppend = async (note: NoteItem, mode: MindmapSaveMode) => {
     if (!onAppendExisting) return;
     closeMenu();
-    await onAppendExisting(note, appendMode);
+    await onAppendExisting(note, mode);
   };
 
   const isSavedHighlight = Boolean(justSavedLabel || savedNoteId);
+  const saveButtonTitle =
+    defaultMode === "both"
+      ? t("saveBothToNote")
+      : defaultMode === "mindmap"
+        ? t("saveMindmapOnly")
+        : t("saveSummaryOnly");
 
   return (
     <div ref={containerRef} className="relative flex items-center gap-1 shrink-0">
@@ -129,13 +109,7 @@ export function MindmapSaveMenu({
           disabled={saving || (!hasMermaid && !hasSummary)}
           onClick={() => void handleTriggerSave(defaultMode)}
           className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-50 hover:opacity-85"
-          title={
-            defaultMode === "both"
-              ? t("saveBothToNote")
-              : defaultMode === "mindmap"
-                ? t("saveMindmapOnly")
-                : t("saveSummaryOnly")
-          }
+          title={saveButtonTitle}
         >
           {saving ? (
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -195,191 +169,23 @@ export function MindmapSaveMenu({
           }}
         >
           {!pickerOpen ? (
-            <div className="space-y-0.5">
-              {hasMermaid && hasSummary && (
-                <button
-                  type="button"
-                  onClick={() => void handleTriggerSave("both")}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium cursor-pointer hover:bg-[var(--bg-secondary)]"
-                >
-                  <Layers
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: "var(--accent)" }}
-                  />
-                  <span>{t("saveBothToNote")}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={!hasMermaid}
-                onClick={() => void handleTriggerSave("mindmap")}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-40"
-              >
-                <Network
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: "var(--text-secondary)" }}
-                />
-                <span>{t("saveMindmapOnly")}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!hasSummary}
-                onClick={() => void handleTriggerSave("summary")}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-40"
-              >
-                <FileText
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: "var(--text-secondary)" }}
-                />
-                <span>{t("saveSummaryOnly")}</span>
-              </button>
-
-              {onAppendExisting && (
-                <>
-                  <div
-                    className="my-1 border-t"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPickerOpen(true)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left cursor-pointer hover:bg-[var(--bg-secondary)]"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <FilePlus2
-                        className="h-3.5 w-3.5 shrink-0"
-                        style={{ color: "var(--accent)" }}
-                      />
-                      <span>{t("appendToExistingNote")}</span>
-                    </span>
-                    <span
-                      className="rounded-full px-1.5 py-0.5 text-[10px]"
-                      style={{
-                        backgroundColor: "var(--bg-secondary)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {documentNotes.length}
-                    </span>
-                  </button>
-                </>
-              )}
-            </div>
+            <SaveModeMenuList
+              hasMermaid={hasMermaid}
+              hasSummary={hasSummary}
+              canAppend={Boolean(onAppendExisting)}
+              notesCount={documentNotes.length}
+              onSaveMode={(mode) => void handleTriggerSave(mode)}
+              onOpenPicker={() => setPickerOpen(true)}
+            />
           ) : (
-            <div className="space-y-2 p-0.5">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setSearch("");
-                  }}
-                  className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                </button>
-                <span className="font-semibold text-[11px] truncate">
-                  {t("selectNoteToAppend")}
-                </span>
-              </div>
-
-              {/* Mode selector for append */}
-              {hasMermaid && hasSummary && (
-                <div
-                  className="grid grid-cols-3 gap-0.5 rounded-lg border p-0.5 text-[10px]"
-                  style={{
-                    backgroundColor: "var(--bg-secondary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  {(
-                    [
-                      { id: "both", label: t("appendModeBoth") },
-                      { id: "mindmap", label: t("appendModeMindmap") },
-                      { id: "summary", label: t("appendModeSummary") },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setAppendMode(opt.id)}
-                      className="rounded-md py-1 font-medium cursor-pointer transition-colors"
-                      style={{
-                        backgroundColor:
-                          appendMode === opt.id
-                            ? "var(--accent)"
-                            : "transparent",
-                        color:
-                          appendMode === opt.id
-                            ? "var(--accent-foreground)"
-                            : "var(--text-secondary)",
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div
-                className="flex items-center gap-1.5 rounded-lg border px-2 py-1"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <Search
-                  className="h-3 w-3 shrink-0"
-                  style={{ color: "var(--text-muted)" }}
-                />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t("searchDocumentNotes")}
-                  className="w-full bg-transparent text-[11px] outline-none"
-                  autoFocus
-                />
-              </div>
-
-              <div className="max-h-48 overflow-y-auto space-y-0.5">
-                {filteredNotes.length === 0 ? (
-                  <p
-                    className="py-4 text-center text-[11px]"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {t("noDocumentNotesYet")}
-                  </p>
-                ) : (
-                  filteredNotes.map((note) => (
-                    <button
-                      key={note.id}
-                      type="button"
-                      onClick={() => void handleTriggerAppend(note)}
-                      className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left cursor-pointer hover:bg-[var(--bg-secondary)]"
-                    >
-                      <span className="font-medium text-[11.5px] truncate">
-                        {note.title ||
-                          (locale === "vi"
-                            ? "Ghi chú không tiêu đề"
-                            : "Untitled note")}
-                      </span>
-                      {note.unitLabel && (
-                        <span
-                          className="text-[10px] truncate"
-                          style={{ color: "var(--text-muted)" }}
-                        >
-                          {note.unitLabel}
-                        </span>
-                      )}
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
+            <AppendNotePicker
+              hasMermaid={hasMermaid}
+              hasSummary={hasSummary}
+              defaultMode={defaultMode}
+              documentNotes={documentNotes}
+              onBack={() => setPickerOpen(false)}
+              onSelectNote={(note, mode) => void handleTriggerAppend(note, mode)}
+            />
           )}
         </div>
       )}

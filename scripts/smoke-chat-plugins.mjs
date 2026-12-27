@@ -37,9 +37,15 @@ try {
   const api = "/api/chat/plugins";
   await page.goto("/chat");
   const click = name => page.getByRole("button", { name }).first().click();
+  const openPluginManager = async () => {
+    await click(/Plugin & thư viện|Plugins & gallery/);
+    await page.locator("summary").filter({ hasText: /Quản lý plugin v1|Manage v1 plugins/ }).click();
+    await page.getByRole("region", { name: /Plugin AI|AI plugins/ }).waitFor();
+  };
   const open = async () => {
     await click(/Tùy chỉnh Chat AI|AI Chat Preferences/);
-    await click(/Plugin AI|AI plugins/);
+    await click(/Extension Studio/);
+    await openPluginManager();
   };
   await open();
   await click(/Tạo từ mẫu|Start from example/);
@@ -85,6 +91,7 @@ try {
   for (const theme of ["light", "dark"]) {
     await page.evaluate(value => localStorage.setItem("pw_theme", value), theme);
     await page.goto(target);
+    await openPluginManager();
     await page.getByText("plugin_study_glossary", { exact: true }).waitFor();
     assert.deepEqual(errors, [], "Settings hydration with " + theme + " theme");
   }

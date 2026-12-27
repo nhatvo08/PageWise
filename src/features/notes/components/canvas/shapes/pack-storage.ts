@@ -27,7 +27,7 @@ interface LegacyStencilRecord extends CanvasCustomStencil {
   height?: number;
 }
 
-export function migrateLegacyStencilsToPack(
+function migrateLegacyStencilsToPack(
   legacyItems: LegacyStencilRecord[]
 ): ShapePackFile | null {
   const validEntries = legacyItems.filter(
@@ -77,7 +77,7 @@ export function migrateLegacyStencilsToPack(
   return parsed.success ? parsed.data : null;
 }
 
-export function createLocalStorageShapePackStorage(): ShapePackStorage {
+function createLocalStorageShapePackStorage(): ShapePackStorage {
   return {
     loadPacks(): ShapePackFile[] {
       if (typeof window === "undefined") return [];
@@ -133,13 +133,8 @@ export function createLocalStorageShapePackStorage(): ShapePackStorage {
   };
 }
 
-let activeStorage: ShapePackStorage = createLocalStorageShapePackStorage();
+const activeStorage: ShapePackStorage = createLocalStorageShapePackStorage();
 
 export function getShapePackStorage(): ShapePackStorage {
   return activeStorage;
-}
-
-/** Swap storage backend (e.g., SQLite API or Vault file sync) without modifying UI or registry. */
-export function setShapePackStorage(storage: ShapePackStorage): void {
-  activeStorage = storage;
 }

@@ -1,14 +1,7 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
-import { prepareTurn } from "@/features/chat-extensions/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
-import {
-  applyModelSystemPrefix, buildGenerationCallParams, createLanguageModelFromConfig,
-  getEffectiveMaxTokens, getEffectiveTimeoutMs, supportsVisionModel,
-} from "@/lib/ai/provider-factory";
-import { wrapModelForChat } from "@/lib/ai/native-tools";
-import { combineAbortSignals } from "@/lib/ai/abort";
+import { applyModelSystemPrefix } from "@/lib/ai/provider-factory";
 import { parseAndValidateImageDataUrl } from "@/lib/ai/vision-utils";
 import { ApiError } from "@/shared/api/route-handler";
 import {
@@ -17,12 +10,16 @@ import {
 } from "@/features/chat/server";
 import { createRunStreamResponse, registerStandaloneRun, type StandaloneTurnLock } from "./run-manager";
 import type { PrepareCompareTurnInput, StandaloneStreamRequestInput } from "./schemas";
-import { resolveBuiltInAssistant } from "./presets";
 import { getSyncedChatDefaults } from "./session-service";
 import { DEFAULT_TITLES, prepareSessionHistory } from "./prepareSessionHistory";
 import { resolveSessionSettings } from "./resolveSessionSettings";
 import { buildSessionMessages } from "./buildSessionMessages";
 import { prepareSessionPersistence } from "./prepareSessionPersistence";
+import {
+  commitStandaloneTurnState,
+  computeStandaloneCallConfig,
+  loadStandaloneTurnContext,
+} from "./stream-serviceHelpers";
 
 /**
  * Removes a compare-mode user turn that never produced an assistant reply.
@@ -137,7 +134,7 @@ export function prepareCompareTurn(input: PrepareCompareTurnInput): {
 }
 
 export async function streamStandaloneChatReply(
-  parsed: StandaloneStreamRequestInput,
+  parsedInput: StandaloneStreamRequestInput,
   turnLock?: StandaloneTurnLock
 ): Promise<Response> {
   ensureChatPluginsRegistered();
@@ -145,84 +142,29 @@ export async function streamStandaloneChatReply(
   const sqlite = getSqlite();
   const defaults = getSyncedChatDefaults();
 
-  const sessionRow = db
-    .select()
-    .from(schema.chatSessions)
-    .where(eq(schema.chatSessions.id, parsed.sessionId))
-    .get();
-  if (!sessionRow) {
-    throw new ApiError(404, "Chat session not found");
-  }
-  if (turnLock?.abortController.signal.aborted) {
-    throw new ApiError(409, "Generation was stopped before it started.");
-  }
-
-  const projectRow = sessionRow.projectId
-    ? db
-        .select()
-        .from(schema.chatProjects)
-        .where(eq(schema.chatProjects.id, sessionRow.projectId))
-        .get()
-    : null;
-
-  const activeAssistantId =
-    sessionRow.assistantId || defaults.chatDefaultAssistantId;
-  const builtInAssistant = resolveBuiltInAssistant(
+  const {
+    parsed,
+    sessionRow,
+    projectRow,
     activeAssistantId,
-    parsed.locale
-  );
-  const customAssistant =
-    !builtInAssistant && activeAssistantId
-      ? db
-          .select()
-          .from(schema.chatAssistants)
-          .where(eq(schema.chatAssistants.id, activeAssistantId))
-          .get()
-      : null;
-
-  const turn = await prepareTurn({ surface: "standalone", projectId: sessionRow.projectId, assistantId: activeAssistantId }, parsed.message);
-  parsed = { ...parsed, message: turn.message, providerId: turn.parsed?.providerId || parsed.providerId };
-  const requestedProviderId =
-    parsed.providerId ||
-    sessionRow.providerId ||
-    projectRow?.defaultProviderId ||
-    customAssistant?.defaultProviderId ||
-    defaults.chatDefaultProviderId ||
-    undefined;
-
-  const aiTask = resolveAiTaskRuntime("standaloneChat", { locale: parsed.locale, explicitProviderId: requestedProviderId, explicitModel: turn.parsed?.model });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng thêm API Key trong Cài đặt AI."
-        : "No AI Provider configured. Please add one in AI Settings."
-    );
-  }
-
-  const parsedImage = parsed.imageDataUrl
-    ? parseAndValidateImageDataUrl(parsed.imageDataUrl, parsed.locale)
-    : null;
-
-  if (
-    parsedImage &&
-    !supportsVisionModel(providerCfg.providerType, providerCfg.model, providerCfg)
-  ) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? `Model hiện tại (${providerCfg.name}: ${providerCfg.model}) chưa hỗ trợ nhận ảnh. Hãy chuyển sang model Vision.`
-        : `Current model (${providerCfg.name}: ${providerCfg.model}) does not support image inputs.`
-    );
-  }
+    builtInAssistant,
+    customAssistant,
+    turn,
+    aiTask,
+    providerCfg,
+    parsedImage,
+  } = await loadStandaloneTurnContext({
+    parsed: parsedInput,
+    turnLock,
+    db,
+    defaults,
+  });
 
   const {
     existingRows, effectiveAttachments, resolvedSessionTitle: initialSessionTitle, emptyAssistantIdsToDelete,
     deactivateSiblingsParentId, pendingUserRow, deactivateAssistantSiblingsParentId,
     assistantParentId, assistantBranchIndex, assistantIsActive, previousActiveUserSiblingId,
   } = prepareSessionHistory({ parsed, db, sessionRow, parsedImage, defaults });
-  let resolvedSessionTitle = initialSessionTitle;
   const {
     combinedTools, caps, workspaceFiles, runtimeOpts, priorityTools, extensions, systemPrompt,
     userRequest, nativeToolsResult,
@@ -234,43 +176,17 @@ export async function streamStandaloneChatReply(
     providerCfg, existingRows, combinedTools, parsed, caps, effectiveAttachments,
     workspaceFiles,
   });
-  // parameters) before committing the user message to the conversation tree.
-  const baseModel = createLanguageModelFromConfig(providerCfg);
-  const model = wrapModelForChat(baseModel, caps);
-  const timeoutMs =
-    aiTask.timeoutMs === 0
-      ? 0
-      : aiTask.fieldSources.timeoutMs !== "global"
-        ? aiTask.timeoutMs
-        : getEffectiveTimeoutMs(providerCfg, Math.max(aiTask.timeoutMs, 300_000));
-  // Detached AbortController: client disconnect / page reload will NOT abort the LLM stream.
-  // Only explicit stopStandaloneSessionRuns() or timeout aborts it.
-  const runAbortController =
-    turnLock?.abortController ?? new AbortController();
-  const combinedSignal = combineAbortSignals(
-    runAbortController.signal,
-    timeoutMs
-  );
 
-  const requestedMaxTokens =
-    runtimeOpts.maxTokens && runtimeOpts.maxTokens > 0
-      ? runtimeOpts.maxTokens
-      : Math.max(providerCfg.maxTokens, 4096);
-  const maxOutputTokens = getEffectiveMaxTokens(providerCfg, requestedMaxTokens);
-
-  const callParams = buildGenerationCallParams(providerCfg, {
-    temperature:
-      runtimeOpts.temperature !== null && runtimeOpts.temperature !== undefined
-        ? runtimeOpts.temperature
-        : undefined,
-    reasoningEffort: runtimeOpts.reasoningEffort,
-    thinkingBudget: runtimeOpts.thinkingBudget,
-    includeThoughts:
-      aiTask.includeThoughts??(caps.supportsReasoning && runtimeOpts.reasoningEffort !== "none"),
-  });
+  const { model, runAbortController, combinedSignal, maxOutputTokens, callParams } =
+    computeStandaloneCallConfig({
+      aiTask,
+      providerCfg,
+      runtimeOpts,
+      caps,
+      turnLock,
+    });
 
   const hasTools = Object.keys(combinedTools).length > 0;
-
   if (turnLock?.abortController.signal.aborted) {
     throw new ApiError(409, "Generation was stopped.");
   }
@@ -280,69 +196,18 @@ export async function streamStandaloneChatReply(
 
   // Persist the user message & session title IMMEDIATELY before streaming starts
   // so reloading or switching sessions mid-generation never loses the user's prompt.
-  const autoTitle = resolvedSessionTitle !== sessionRow.title ? resolvedSessionTitle : null;
-  const prepareTurnTx = sqlite.transaction(() => {
-    for (const emptyId of emptyAssistantIdsToDelete) {
-      db.delete(schema.chatMessages)
-        .where(eq(schema.chatMessages.id, emptyId))
-        .run();
-    }
-    if (deactivateSiblingsParentId !== undefined) {
-      if (deactivateSiblingsParentId === null) {
-        db.update(schema.chatMessages)
-          .set({ isActiveBranch: 0 })
-          .where(
-            and(
-              eq(schema.chatMessages.sessionId, parsed.sessionId),
-              isNull(schema.chatMessages.parentMessageId)
-            )
-          )
-          .run();
-      } else {
-        db.update(schema.chatMessages)
-          .set({ isActiveBranch: 0 })
-          .where(
-            and(
-              eq(schema.chatMessages.sessionId, parsed.sessionId),
-              eq(schema.chatMessages.parentMessageId, deactivateSiblingsParentId)
-            )
-          )
-          .run();
-      }
-    }
-    if (pendingUserRow) {
-      db.insert(schema.chatMessages).values(pendingUserRow).run();
-    }
-    const initialSessionPatch: Partial<typeof schema.chatSessions.$inferInsert> = {
-      updatedAt: Date.now(),
-    };
-    if (resolvedSessionTitle && resolvedSessionTitle !== sessionRow.title) {
-      const current = db
-        .select({ title: schema.chatSessions.title })
-        .from(schema.chatSessions)
-        .where(eq(schema.chatSessions.id, parsed.sessionId))
-        .get();
-      if (current?.title === sessionRow.title) {
-        initialSessionPatch.title = resolvedSessionTitle;
-      }
-    }
-    if (!parsed.compareGroupId && parsed.providerId && !turn.parsed?.providerId) {
-      initialSessionPatch.providerId = parsed.providerId;
-    }
-    db.update(schema.chatSessions)
-      .set(initialSessionPatch)
-      .where(eq(schema.chatSessions.id, parsed.sessionId))
-      .run();
+  const autoTitle = initialSessionTitle !== sessionRow.title ? initialSessionTitle : null;
+  const resolvedSessionTitle = commitStandaloneTurnState({
+    sqlite,
+    db,
+    parsed,
+    sessionRow,
+    turn,
+    emptyAssistantIdsToDelete,
+    deactivateSiblingsParentId,
+    pendingUserRow,
+    resolvedSessionTitle: initialSessionTitle,
   });
-  prepareTurnTx();
-
-  // Never send a stale title back to the client after a concurrent rename.
-  const latestTitle = db
-    .select({ title: schema.chatSessions.title })
-    .from(schema.chatSessions)
-    .where(eq(schema.chatSessions.id, parsed.sessionId))
-    .get()?.title;
-  if (latestTitle) resolvedSessionTitle = latestTitle;
 
   const { persistAssistantMessage, cleanupFailedUser } = prepareSessionPersistence({
     providerCfg, parsed, sqlite, db, deactivateAssistantSiblingsParentId, assistantId,

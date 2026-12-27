@@ -268,6 +268,6 @@ export async function extractWebFromStructuredClip(
   });
 }
 
-export { isMhtmlBuffer, parseMhtmlBuffer } from "./mhtml";
-export { normalizeCanonicalUrl, extractDomain } from "./types";
+export { isMhtmlBuffer } from "./mhtml";
+export { normalizeCanonicalUrl } from "./types";
 export type { ClientAssetInput, WebExtractOptions, ExtractedWebPayload } from "./types";

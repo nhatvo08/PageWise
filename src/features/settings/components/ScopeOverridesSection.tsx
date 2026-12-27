@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Layers, Loader2, RotateCcw, Save } from "lucide-react";
-import { settingsRegistry, type ResolvedSetting } from "@/core";
+import { settingsRegistry, type ResolvedSetting, type SettingDefinition } from "@/core";
 
 interface ScopeTargetOption {
   id: string;
@@ -21,6 +21,167 @@ const SOURCE_BADGE: Record<
 
 export interface ScopeOverridesSectionProps {
   locale: "vi" | "en";
+}
+
+function ScopeTargetSelector({
+  isVi,
+  scope,
+  targets,
+  targetId,
+  onScopeChange,
+  onTargetChange,
+}: {
+  isVi: boolean;
+  scope: "course" | "document";
+  targets: ScopeTargetOption[];
+  targetId: string;
+  onScopeChange: (next: "course" | "document") => void;
+  onTargetChange: (next: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-2.5">
+      <select
+        value={scope}
+        onChange={(e) => onScopeChange(e.target.value as "course" | "document")}
+        className="rounded-lg border px-3 py-2 text-xs font-medium outline-none"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+      >
+        <option value="course">{isVi ? "Phạm vi: Course" : "Scope: Course"}</option>
+        <option value="document">{isVi ? "Phạm vi: Document" : "Scope: Document"}</option>
+      </select>
+
+      <select
+        value={targetId}
+        onChange={(e) => onTargetChange(e.target.value)}
+        disabled={targets.length === 0}
+        className="rounded-lg border px-3 py-2 text-xs outline-none disabled:opacity-50"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+      >
+        {targets.length === 0 ? (
+          <option value="">
+            {isVi ? "Chưa có mục nào trong phạm vi này" : "No items found in this scope"}
+          </option>
+        ) : (
+          targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))
+        )}
+      </select>
+    </div>
+  );
+}
+
+function OverrideSettingRow({
+  def,
+  entry,
+  scope,
+  draft,
+  busy,
+  isVi,
+  onDraftChange,
+  onSave,
+  onRemove,
+}: {
+  def: SettingDefinition;
+  entry: ResolvedSetting<string> | undefined;
+  scope: "course" | "document";
+  draft: string | undefined;
+  busy: boolean;
+  isVi: boolean;
+  onDraftChange: (value: string) => void;
+  onSave: () => void;
+  onRemove: () => void;
+}) {
+  const source = entry?.source ?? "default";
+  const badge = SOURCE_BADGE[source];
+  const isOverriddenHere = source === scope;
+
+  return (
+    <div
+      className="rounded-lg border p-3 space-y-2"
+      style={{
+        backgroundColor: "var(--bg-primary)",
+        borderColor: isOverriddenHere ? "var(--accent)" : "var(--border-subtle)",
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="text-xs font-semibold">{isVi ? def.labelVi : def.labelEn}</span>
+          <code
+            className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+            style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-muted)" }}
+          >
+            {def.id}
+          </code>
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: badge.bg, color: badge.fg }}
+          >
+            {isVi ? badge.labelVi : badge.labelEn}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {isOverriddenHere && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onRemove}
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] cursor-pointer hover:bg-[var(--bg-secondary)]"
+              style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{isVi ? "Kế thừa" : "Inherit"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onSave}
+            className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer disabled:opacity-40"
+            style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+          >
+            <Save className="h-3 w-3" />
+            <span>{isVi ? "Ghi đè" : "Override"}</span>
+          </button>
+        </div>
+      </div>
+
+      {def.valueType === "enum" && def.enumOptions ? (
+        <select
+          value={draft ?? ""}
+          onChange={(e) => onDraftChange(e.target.value)}
+          className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          {def.enumOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {isVi ? opt.labelVi : opt.labelEn}
+            </option>
+          ))}
+        </select>
+      ) : def.valueType === "boolean" ? (
+        <select
+          value={draft ?? "false"}
+          onChange={(e) => onDraftChange(e.target.value)}
+          className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          <option value="true">true</option>
+          <option value="false">false</option>
+        </select>
+      ) : (
+        <input
+          value={draft ?? ""}
+          onChange={(e) => onDraftChange(e.target.value)}
+          className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs outline-none"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        />
+      )}
+    </div>
+  );
 }
 
 export function ScopeOverridesSection({ locale }: ScopeOverridesSectionProps) {
@@ -104,44 +265,32 @@ export function ScopeOverridesSection({ locale }: ScopeOverridesSectionProps) {
     void loadResolved();
   }, [loadResolved]);
 
-  const handleSave = async (key: string) => {
+  const mutateOverride = async (key: string, method: "PUT" | "DELETE") => {
     if (!targetId) return;
     setBusyKey(key);
     setError(null);
     try {
+      const body =
+        method === "PUT"
+          ? { scope, scopeId: targetId, key, value: drafts[key] ?? "" }
+          : { scope, scopeId: targetId, key };
       const res = await fetch("/api/settings/overrides", {
-        method: "PUT",
+        method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope,
-          scopeId: targetId,
-          key,
-          value: drafts[key] ?? "",
-        }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to save override");
+      if (!res.ok) {
+        throw new Error(method === "PUT" ? "Failed to save override" : "Failed to remove override");
+      }
       await loadResolved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save override");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleRemove = async (key: string) => {
-    if (!targetId) return;
-    setBusyKey(key);
-    setError(null);
-    try {
-      const res = await fetch("/api/settings/overrides", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope, scopeId: targetId, key }),
-      });
-      if (!res.ok) throw new Error("Failed to remove override");
-      await loadResolved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove override");
+      setError(
+        err instanceof Error
+          ? err.message
+          : method === "PUT"
+            ? "Failed to save override"
+            : "Failed to remove override"
+      );
     } finally {
       setBusyKey(null);
     }
@@ -166,38 +315,14 @@ export function ScopeOverridesSection({ locale }: ScopeOverridesSectionProps) {
         </div>
       </div>
 
-      {/* Scope & Target Selector */}
-      <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-2.5">
-        <select
-          value={scope}
-          onChange={(e) => setScope(e.target.value as "course" | "document")}
-          className="rounded-lg border px-3 py-2 text-xs font-medium outline-none"
-          style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
-        >
-          <option value="course">{isVi ? "Phạm vi: Course" : "Scope: Course"}</option>
-          <option value="document">{isVi ? "Phạm vi: Document" : "Scope: Document"}</option>
-        </select>
-
-        <select
-          value={targetId}
-          onChange={(e) => setTargetId(e.target.value)}
-          disabled={targets.length === 0}
-          className="rounded-lg border px-3 py-2 text-xs outline-none disabled:opacity-50"
-          style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
-        >
-          {targets.length === 0 ? (
-            <option value="">
-              {isVi ? "Chưa có mục nào trong phạm vi này" : "No items found in this scope"}
-            </option>
-          ) : (
-            targets.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))
-          )}
-        </select>
-      </div>
+      <ScopeTargetSelector
+        isVi={isVi}
+        scope={scope}
+        targets={targets}
+        targetId={targetId}
+        onScopeChange={setScope}
+        onTargetChange={setTargetId}
+      />
 
       {error && (
         <div
@@ -219,98 +344,20 @@ export function ScopeOverridesSection({ locale }: ScopeOverridesSectionProps) {
         </p>
       ) : (
         <div className="space-y-2">
-          {overridableDefs.map((def) => {
-            const entry = resolved[def.id];
-            const source = entry?.source ?? "default";
-            const badge = SOURCE_BADGE[source];
-            const isOverriddenHere = source === scope;
-            const busy = busyKey === def.id;
-
-            return (
-              <div
-                key={def.id}
-                className="rounded-lg border p-3 space-y-2"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: isOverriddenHere ? "var(--accent)" : "var(--border-subtle)",
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="text-xs font-semibold">
-                      {isVi ? def.labelVi : def.labelEn}
-                    </span>
-                    <code className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-muted)" }}>
-                      {def.id}
-                    </code>
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                      style={{ backgroundColor: badge.bg, color: badge.fg }}
-                    >
-                      {isVi ? badge.labelVi : badge.labelEn}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {isOverriddenHere && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleRemove(def.id)}
-                        className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] cursor-pointer hover:bg-[var(--bg-secondary)]"
-                        style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>{isVi ? "Kế thừa" : "Inherit"}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleSave(def.id)}
-                      className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer disabled:opacity-40"
-                      style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-                    >
-                      <Save className="h-3 w-3" />
-                      <span>{isVi ? "Ghi đè" : "Override"}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {def.valueType === "enum" && def.enumOptions ? (
-                  <select
-                    value={drafts[def.id] ?? ""}
-                    onChange={(e) => setDrafts((prev) => ({ ...prev, [def.id]: e.target.value }))}
-                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                    style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-                  >
-                    {def.enumOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {isVi ? opt.labelVi : opt.labelEn}
-                      </option>
-                    ))}
-                  </select>
-                ) : def.valueType === "boolean" ? (
-                  <select
-                    value={drafts[def.id] ?? "false"}
-                    onChange={(e) => setDrafts((prev) => ({ ...prev, [def.id]: e.target.value }))}
-                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                    style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                ) : (
-                  <input
-                    value={drafts[def.id] ?? ""}
-                    onChange={(e) => setDrafts((prev) => ({ ...prev, [def.id]: e.target.value }))}
-                    className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs outline-none"
-                    style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-                  />
-                )}
-              </div>
-            );
-          })}
+          {overridableDefs.map((def) => (
+            <OverrideSettingRow
+              key={def.id}
+              def={def}
+              entry={resolved[def.id]}
+              scope={scope}
+              draft={drafts[def.id]}
+              busy={busyKey === def.id}
+              isVi={isVi}
+              onDraftChange={(val) => setDrafts((prev) => ({ ...prev, [def.id]: val }))}
+              onSave={() => void mutateOverride(def.id, "PUT")}
+              onRemove={() => void mutateOverride(def.id, "DELETE")}
+            />
+          ))}
         </div>
       )}
     </section>

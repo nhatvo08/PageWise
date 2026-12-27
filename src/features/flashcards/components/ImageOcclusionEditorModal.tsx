@@ -1,10 +1,19 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { AlertCircle, Clipboard, ImagePlus, Layers, Loader2, Undo2, X } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { OcclusionHideMode, OcclusionMask } from "@/contracts";
 import { MAX_OCCLUSION_MASKS, OcclusionCanvas } from "./OcclusionCanvas";
+import {
+  buildNormalizedOcclusionMask,
+  createOcclusionCardsRequest,
+  OcclusionControlsRow,
+  OcclusionEmptyDropzone,
+  OcclusionModalFooter,
+  OcclusionModalHeader,
+  readImageFileAsDataUrl,
+} from "./ImageOcclusionEditorModalParts";
 
 export interface ImageOcclusionEditorModalProps {
   open: boolean;
@@ -50,6 +59,12 @@ export function ImageOcclusionEditorModal({
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const applyLoadedImage = (dataUrl: string) => {
+    setImageDataUrl(dataUrl);
+    setMasks([]);
+    setErrorMsg(null);
+  };
+
   useEffect(() => {
     if (!open) return;
     setImageDataUrl(initialImageDataUrl || null);
@@ -69,15 +84,7 @@ export function ImageOcclusionEditorModal({
         if (item.type.startsWith("image/")) {
           const file = item.getAsFile();
           if (!file) continue;
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === "string") {
-              setImageDataUrl(reader.result);
-              setMasks([]);
-              setErrorMsg(null);
-            }
-          };
-          reader.readAsDataURL(file);
+          readImageFileAsDataUrl(file, applyLoadedImage);
           break;
         }
       }
@@ -95,18 +102,15 @@ export function ImageOcclusionEditorModal({
 
   if (!open) return null;
 
+  const maxMasksMsg =
+    locale === "vi"
+      ? `Tối đa ${MAX_OCCLUSION_MASKS} vùng che cho mỗi ảnh.`
+      : `Maximum ${MAX_OCCLUSION_MASKS} masks per image.`;
+
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImageDataUrl(reader.result);
-        setMasks([]);
-        setErrorMsg(null);
-      }
-    };
-    reader.readAsDataURL(file);
+    readImageFileAsDataUrl(file, applyLoadedImage);
     e.target.value = "";
   };
 
@@ -114,11 +118,7 @@ export function ImageOcclusionEditorModal({
     if (!stageRef.current) return;
     e.preventDefault();
     if (masks.length >= MAX_OCCLUSION_MASKS) {
-      setErrorMsg(
-        locale === "vi"
-          ? `Tối đa ${MAX_OCCLUSION_MASKS} vùng che cho mỗi ảnh.`
-          : `Maximum ${MAX_OCCLUSION_MASKS} masks per image.`
-      );
+      setErrorMsg(maxMasksMsg);
       return;
     }
     const rect = stageRef.current.getBoundingClientRect();
@@ -152,42 +152,21 @@ export function ImageOcclusionEditorModal({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
-    const rect = stageRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-    const curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-    const boxX = Math.min(start.x, curX);
-    const boxY = Math.min(start.y, curY);
-    const boxW = Math.abs(curX - start.x);
-    const boxH = Math.abs(curY - start.y);
-    if (boxW < 10 || boxH < 10) return;
-
     if (masks.length >= MAX_OCCLUSION_MASKS) {
-      setErrorMsg(
-        locale === "vi"
-          ? `Tối đa ${MAX_OCCLUSION_MASKS} vùng che cho mỗi ảnh.`
-          : `Maximum ${MAX_OCCLUSION_MASKS} masks per image.`
-      );
+      setErrorMsg(maxMasksMsg);
       return;
     }
-
-    const normX = Math.max(0, Math.min(0.99, boxX / rect.width));
-    const normY = Math.max(0, Math.min(0.99, boxY / rect.height));
-    const normW = Math.max(0.01, Math.min(1 - normX, boxW / rect.width));
-    const normH = Math.max(0.01, Math.min(1 - normY, boxH / rect.height));
-
+    const rect = stageRef.current.getBoundingClientRect();
     setMasks((prev) => {
       if (prev.length >= MAX_OCCLUSION_MASKS) return prev;
-      const nextMask: OcclusionMask = {
-        id: `m_${Date.now()}_${prev.length + 1}`,
-        x: normX,
-        y: normY,
-        w: normW,
-        h: normH,
-        label: "",
-      };
-      return [...prev, nextMask];
+      const nextMask = buildNormalizedOcclusionMask(
+        start,
+        e.clientX,
+        e.clientY,
+        rect,
+        prev.length + 1
+      );
+      return nextMask ? [...prev, nextMask] : prev;
     });
   };
 
@@ -204,26 +183,17 @@ export function ImageOcclusionEditorModal({
     setSaving(true);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create-occlusion",
-          documentId,
-          unitIndex,
-          unitLabel,
-          title: title.trim(),
-          imageDataUrl,
-          hideMode,
-          masks,
-          locale,
-        }),
+      const createdCount = await createOcclusionCardsRequest({
+        documentId,
+        unitIndex,
+        unitLabel,
+        title: title.trim(),
+        imageDataUrl,
+        hideMode,
+        masks,
+        locale,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create Image Occlusion cards");
-      }
-      onCreated?.(Array.isArray(data.flashcards) ? data.flashcards.length : masks.length);
+      onCreated?.(createdCount);
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -249,27 +219,11 @@ export function ImageOcclusionEditorModal({
           borderColor: "var(--border-strong)",
         }}
       >
-        {/* Header */}
-        <div
-          className="flex items-center justify-between gap-3 border-b px-4 py-3"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Layers className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
-            <h2 className="text-sm font-bold truncate">
-              {t("occlusionEditorTitle")} · {unitLabel}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 cursor-pointer hover:opacity-80"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <OcclusionModalHeader
+          title={`${t("occlusionEditorTitle")} · ${unitLabel}`}
+          onClose={onClose}
+        />
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {errorMsg && (
             <div
@@ -284,147 +238,54 @@ export function ImageOcclusionEditorModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t("occlusionTitlePlaceholder")}
-              className="rounded-lg border px-3 py-1.5 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            />
-
-            <div className="flex items-center gap-2 text-xs">
-              <select
-                value={hideMode}
-                onChange={(e) =>
-                  setHideMode(e.target.value as OcclusionHideMode)
-                }
-                className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <option value="hide_all_guess_one">
-                  {t("occlusionHideAllGuessOne")}
-                </option>
-                <option value="hide_one_guess_one">
-                  {t("occlusionHideOneGuessOne")}
-                </option>
-              </select>
-
-              <button
-                type="button"
-                disabled={masks.length === 0}
-                onClick={() => setMasks((prev) => prev.slice(0, -1))}
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer disabled:opacity-40"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-                title={locale === "vi" ? "Hoàn tác hộp vừa vẽ" : "Undo last box"}
-              >
-                <Undo2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+          <OcclusionControlsRow
+            title={title}
+            titlePlaceholder={t("occlusionTitlePlaceholder")}
+            hideMode={hideMode}
+            hideAllLabel={t("occlusionHideAllGuessOne")}
+            hideOneLabel={t("occlusionHideOneGuessOne")}
+            canUndo={masks.length > 0}
+            undoTitle={locale === "vi" ? "Hoàn tác hộp vừa vẽ" : "Undo last box"}
+            onTitleChange={setTitle}
+            onHideModeChange={setHideMode}
+            onUndo={() => setMasks((prev) => prev.slice(0, -1))}
+          />
 
           {!imageDataUrl ? (
-            <div
-              className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed py-14 px-6 text-center space-y-3"
-              style={{
-                borderColor: "var(--border-strong)",
-                backgroundColor: "var(--bg-secondary)",
-              }}
-            >
-              <ImagePlus
-                className="h-9 w-9"
-                style={{ color: "var(--accent)" }}
-              />
-              <p className="text-xs max-w-md" style={{ color: "var(--text-secondary)" }}>
-                {t("occlusionDropHint")}
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-foreground)",
-                  }}
-                >
-                  <ImagePlus className="h-3.5 w-3.5" />
-                  <span>{t("occlusionPickImage")}</span>
-                </button>
-                <span
-                  className="inline-flex items-center gap-1 text-[11px]"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  <Clipboard className="h-3.5 w-3.5" />
-                  <span>Ctrl+V</span>
-                </span>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={handleFilePick}
-              />
-            </div>
+            <OcclusionEmptyDropzone
+              dropHint={t("occlusionDropHint")}
+              pickImageLabel={t("occlusionPickImage")}
+              fileInputRef={fileInputRef}
+              onFilePick={handleFilePick}
+            />
           ) : (
-            <OcclusionCanvas {...{
-              t, stageRef, handlePointerDown, handlePointerMove, handlePointerUp,
-              handlePointerCancel, imageDataUrl, masks, dragRect, fileInputRef, locale,
-              handleFilePick, setMasks,
-            }} />
+            <OcclusionCanvas
+              t={t}
+              stageRef={stageRef}
+              handlePointerDown={handlePointerDown}
+              handlePointerMove={handlePointerMove}
+              handlePointerUp={handlePointerUp}
+              handlePointerCancel={handlePointerCancel}
+              imageDataUrl={imageDataUrl}
+              masks={masks}
+              dragRect={dragRect}
+              fileInputRef={fileInputRef}
+              locale={locale}
+              handleFilePick={handleFilePick}
+              setMasks={setMasks}
+            />
           )}
         </div>
 
-        {/* Footer */}
-        <div
-          className="flex items-center justify-between gap-3 border-t px-4 py-3 text-xs"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <span style={{ color: "var(--text-muted)" }}>
-            {masks.length > 0
-              ? locale === "vi"
-                ? `Sẽ tạo ${masks.length} thẻ FSRS độc lập (tự nhóm Sibling).`
-                : `Will generate ${masks.length} independent FSRS cards (auto-grouped as siblings).`
-              : ""}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border px-3.5 py-2 font-medium cursor-pointer"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              {t("cancel")}
-            </button>
-            <button
-              type="button"
-              disabled={!imageDataUrl || masks.length === 0 || saving}
-              onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-semibold cursor-pointer disabled:opacity-40"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>
-                {locale === "vi"
-                  ? `Tạo ${masks.length} thẻ FSRS`
-                  : `Create ${masks.length} FSRS Card(s)`}
-              </span>
-            </button>
-          </div>
-        </div>
+        <OcclusionModalFooter
+          maskCount={masks.length}
+          hasImage={Boolean(imageDataUrl)}
+          saving={saving}
+          locale={locale}
+          cancelLabel={t("cancel")}
+          onClose={onClose}
+          onSave={() => void handleSave()}
+        />
       </div>
     </div>
   );

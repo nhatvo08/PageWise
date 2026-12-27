@@ -94,7 +94,7 @@ function segmentIntersectsRect(
 /**
  * Sample a point at normalized arc-length `t` in [0..1] along a polyline.
  */
-export function samplePointAlongPolyline(
+function samplePointAlongPolyline(
   pts: Point2D[],
   t = 0.5
 ): Point2D {

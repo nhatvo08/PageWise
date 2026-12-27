@@ -195,6 +195,75 @@ export function normalizeSlashCommandTrigger(raw: string): string {
   return cleaned ? `/${cleaned.slice(0, 24)}` : "";
 }
 
+const VALID_SLASH_CATEGORIES = new Set<
+  NonNullable<ChatCustomSlashCommand["category"]>
+>(["workflow", "file", "content", "system", "custom"]);
+
+const VALID_SLASH_SURFACES = new Set<
+  NonNullable<ChatCustomSlashCommand["surfaces"]>
+>(["both", "standalone", "reader"]);
+
+function readTrimmedField(raw: unknown, maxLen: number): string {
+  return typeof raw === "string" ? raw.trim().slice(0, maxLen) : "";
+}
+
+function parseSlashRuntimePatch(
+  raw: unknown
+): ChatCustomSlashCommand["runtimePatch"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const rp = raw as Record<string, unknown>;
+  const patch: NonNullable<ChatCustomSlashCommand["runtimePatch"]> = {};
+  if (rp.webSearch) patch.webSearch = true;
+  if (rp.urlContext) patch.urlContext = true;
+  if (rp.codeExecution) patch.codeExecution = true;
+  if (rp.workspaceTools) patch.workspaceTools = true;
+  return patch;
+}
+
+function parseSlashCommandItem(item: unknown): ChatCustomSlashCommand | null {
+  if (!item || typeof item !== "object") return null;
+  const rec = item as Record<string, unknown>;
+  const id = typeof rec.id === "string" ? rec.id.trim() : "";
+  const command =
+    typeof rec.command === "string"
+      ? normalizeSlashCommandTrigger(rec.command)
+      : "";
+  const promptTemplate = readTrimmedField(rec.promptTemplate, 3000);
+  if (!id || !command || !promptTemplate) return null;
+
+  const label = readTrimmedField(rec.label, 80);
+  const description = readTrimmedField(rec.description, 200);
+  const overridesBuiltInId = readTrimmedField(rec.overridesBuiltInId, 60);
+  const skillSlug = readTrimmedField(rec.skillSlug, 60);
+  const category =
+    typeof rec.category === "string" &&
+    VALID_SLASH_CATEGORIES.has(
+      rec.category as NonNullable<ChatCustomSlashCommand["category"]>
+    )
+      ? (rec.category as NonNullable<ChatCustomSlashCommand["category"]>)
+      : undefined;
+  const surfaces =
+    typeof rec.surfaces === "string" &&
+    VALID_SLASH_SURFACES.has(
+      rec.surfaces as NonNullable<ChatCustomSlashCommand["surfaces"]>
+    )
+      ? (rec.surfaces as NonNullable<ChatCustomSlashCommand["surfaces"]>)
+      : undefined;
+
+  return {
+    id,
+    command,
+    label: label || command,
+    description,
+    promptTemplate,
+    ...(overridesBuiltInId ? { overridesBuiltInId } : {}),
+    ...(skillSlug ? { skillSlug } : {}),
+    ...(category ? { category } : {}),
+    ...(surfaces ? { surfaces } : {}),
+    runtimePatch: parseSlashRuntimePatch(rec.runtimePatch),
+  };
+}
+
 export function parseChatCustomSlashCommands(
   raw: string | undefined
 ): ChatCustomSlashCommand[] {
@@ -204,61 +273,9 @@ export function parseChatCustomSlashCommands(
     if (!Array.isArray(parsed)) return [];
     const out: ChatCustomSlashCommand[] = [];
     for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      const id = typeof rec.id === "string" && rec.id.trim() ? rec.id.trim() : "";
-      const command =
-        typeof rec.command === "string"
-          ? normalizeSlashCommandTrigger(rec.command)
-          : "";
-      const label =
-        typeof rec.label === "string" ? rec.label.trim().slice(0, 80) : "";
-      const description =
-        typeof rec.description === "string"
-          ? rec.description.trim().slice(0, 200)
-          : "";
-      const promptTemplate =
-        typeof rec.promptTemplate === "string"
-          ? rec.promptTemplate.trim().slice(0, 3000)
-          : "";
-      if (!id || !command || !promptTemplate) continue;
-      const rp =
-        rec.runtimePatch && typeof rec.runtimePatch === "object"
-          ? (rec.runtimePatch as Record<string, unknown>)
-          : undefined;
-      out.push({
-        id,
-        command,
-        label: label || command,
-        description,
-        promptTemplate,
-        ...(typeof rec.overridesBuiltInId === "string" && rec.overridesBuiltInId.trim()
-          ? { overridesBuiltInId: rec.overridesBuiltInId.trim().slice(0, 60) }
-          : {}),
-        ...(typeof rec.skillSlug === "string" && rec.skillSlug.trim()
-          ? { skillSlug: rec.skillSlug.trim().slice(0, 60) }
-          : {}),
-        ...(rec.category === "workflow" ||
-        rec.category === "file" ||
-        rec.category === "content" ||
-        rec.category === "system" ||
-        rec.category === "custom"
-          ? { category: rec.category }
-          : {}),
-        ...(rec.surfaces === "both" ||
-        rec.surfaces === "standalone" ||
-        rec.surfaces === "reader"
-          ? { surfaces: rec.surfaces }
-          : {}),
-        runtimePatch: rp
-          ? {
-              ...(rp.webSearch ? { webSearch: true } : {}),
-              ...(rp.urlContext ? { urlContext: true } : {}),
-              ...(rp.codeExecution ? { codeExecution: true } : {}),
-              ...(rp.workspaceTools ? { workspaceTools: true } : {}),
-            }
-          : undefined,
-      });
+      const cmd = parseSlashCommandItem(item);
+      if (!cmd) continue;
+      out.push(cmd);
       if (out.length >= 60) break;
     }
     return out;

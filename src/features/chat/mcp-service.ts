@@ -24,7 +24,7 @@ export interface ChatMcpServerDTO {
 import { isLocalStdioMcpAllowed } from "@/lib/security/local-tools";
 export { isLocalStdioMcpAllowed };
 
-export function normalizeMcpSlug(raw: string): string {
+function normalizeMcpSlug(raw: string): string {
   const cleaned = raw
     .trim()
     .toLowerCase()

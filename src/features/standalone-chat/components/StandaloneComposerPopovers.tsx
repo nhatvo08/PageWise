@@ -211,7 +211,6 @@ export function StandaloneAttachmentChips({
           className="relative inline-flex items-center rounded-xl border overflow-hidden"
           style={{ borderColor: "var(--border-subtle)" }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={attachedImage}
             alt="Preview"

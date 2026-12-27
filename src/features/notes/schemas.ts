@@ -10,14 +10,11 @@ export {
   truncateUtf8Bytes,
 } from "./content-limits";
 export {
-  builtinCanvasShapeTypeSchema, canvasShapeTypeSchema, canvasShapeParamsSchema,
-  canvasArrowHeadSchema, canvasNodeStyleSchema, canvasManualGuideSchema,
-  canvasTableDataSchema, canvasCustomStencilSchema, canvasDiagramSettingsSchema,
-  canvasLayerSchema, canvasPointSchema, canvasPortSchema,
-} from "./canvas-styles";
-export {
-  jsonCanvasNodeSchema, jsonCanvasEdgeSchema, canvasPageSchema, jsonCanvasDataSchema,
-  createCanvasSchema, updateCanvasSchema,
+  jsonCanvasNodeSchema,
+  jsonCanvasEdgeSchema,
+  jsonCanvasDataSchema,
+  createCanvasSchema,
+  updateCanvasSchema,
 } from "./canvas-schemas";
 
 const propertyKeySchema = z
@@ -198,7 +195,7 @@ export const crossDocCardsSchema = z.array(
   })
 );
 
-export const canvasAiCardInputSchema = z.object({
+const canvasAiCardInputSchema = z.object({
   id: z.string().min(1),
   type: z.enum(["text", "file", "link", "group"]),
   title: z.string().max(300).optional().default(""),
@@ -207,7 +204,7 @@ export const canvasAiCardInputSchema = z.object({
   documentId: z.string().min(1).nullable().optional(),
 });
 
-export const canvasAiDiagramTypeSchema = z.enum([
+const canvasAiDiagramTypeSchema = z.enum([
   "flowchart",
   "architecture",
   "uml",

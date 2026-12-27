@@ -1,4 +1,5 @@
 export { useChatScroll } from "./hooks/useChatScroll";
+export { useNumericParamDrafts } from "./hooks/useNumericParamDrafts";
 export {
   chatRequestSchema,
   chatRuntimeOptionsSchema,

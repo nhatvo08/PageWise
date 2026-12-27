@@ -27,6 +27,18 @@ interface AddSourceModalProps {
   onUpdated: (next: CourseDetail, newlyAddedDocIds?: string[]) => void;
 }
 
+async function fetchLibraryDocOptions(signal: AbortSignal): Promise<LibraryDocOption[]> {
+  const res = await fetch("/api/documents", { signal });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(
+      (errData as { error?: string }).error || "Failed to load library documents"
+    );
+  }
+  const data = await res.json();
+  return (data.documents || []) as LibraryDocOption[];
+}
+
 export function AddSourceModal({
   open,
   course,
@@ -68,28 +80,14 @@ export function AddSourceModal({
 
     const controller = new AbortController();
     setLoadingLib(true);
-    fetch("/api/documents", { signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) {
-          const errData = await r.json().catch(() => ({}));
-          throw new Error(
-            (errData as { error?: string }).error ||
-              "Failed to load library documents"
-          );
-        }
-        return r.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setLibraryDocs((data.documents || []) as LibraryDocOption[]);
-        }
+    fetchLibraryDocOptions(controller.signal)
+      .then((docs) => {
+        if (!controller.signal.aborted) setLibraryDocs(docs);
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : "Failed to load library documents"
+            err instanceof Error ? err.message : "Failed to load library documents"
           );
         }
       })
@@ -184,9 +182,15 @@ export function AddSourceModal({
     setErrorMsg(null);
     try {
       const input = importUrlSchema.safeParse({
-        url: trimmed, renderMode, ...(videoId ? { videoMode: "auto", ...video, pastedText: transcript ?? undefined } : {}),
+        url: trimmed,
+        renderMode,
+        ...(videoId ? { videoMode: "auto", ...video, pastedText: transcript ?? undefined } : {}),
       });
-      if (!input.success) throw new Error(t(input.error.issues[0]?.path[0] === "pastedText" ? "importUrlPasteLimit" : "importUrlInvalid"));
+      if (!input.success) {
+        throw new Error(
+          t(input.error.issues[0]?.path[0] === "pastedText" ? "importUrlPasteLimit" : "importUrlInvalid")
+        );
+      }
       const data = await videoImport.run(input.data);
       const attached = await attachCourseSourceApi(course.id, {
         type: "document",
@@ -228,8 +232,6 @@ export function AddSourceModal({
     }
   };
 
-
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -245,83 +247,24 @@ export function AddSourceModal({
           borderColor: "var(--border-strong)",
         }}
       >
-        {/* Header */}
-        <div
-          className="flex items-center justify-between border-b px-4 py-3"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <div>
-            <h2 className="text-sm font-bold">{t("nbAddSources")}</h2>
-            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-              {course.title}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="rounded-lg p-1 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Source Type Tabs */}
-        <div
-          className="grid grid-cols-4 gap-1 border-b px-4 py-2 text-xs"
-          style={{
-            backgroundColor: "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
+        <AddSourceModalHeader title={t("nbAddSources")} courseTitle={course.title} busy={busy} onClose={onClose} />
+        <AddSourceModalTabBar
+          tab={tab}
+          busy={busy}
+          t={t}
+          onSelect={(nextTab) => {
+            setTab(nextTab);
+            setErrorMsg(null);
           }}
-        >
-          {(
-            [
-              { id: "library" as const, label: t("nbSourceTabLibrary"), icon: Library },
-              { id: "upload" as const, label: t("nbSourceTabUpload"), icon: Upload },
-              { id: "url" as const, label: t("nbSourceTabUrl"), icon: Globe },
-              { id: "text" as const, label: t("nbSourceTabText"), icon: FileText },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setTab(item.id);
-                  setErrorMsg(null);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: active
-                    ? "var(--bg-elevated)"
-                    : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                  boxShadow: active ? "0 1px 2px rgba(0,0,0,0.06)" : undefined,
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
+        />
         {errorMsg && (
           <div
             className="mx-4 mt-3 rounded-xl px-3 py-2 text-xs"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
+            style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
           >
             {errorMsg}
           </div>
         )}
-
-        {/* Tab Body */}
         <SourceTabs {...{
           tab, filter, setFilter, locale, loadingLib, filtered, selectedMap, toggleDoc,
           setSelectedMap, role, setRole, busy, fileInputRef, handleUploadFiles,
@@ -329,41 +272,137 @@ export function AddSourceModal({
           transcript, setTranscript, renderMode, setRenderMode, videoImport, handlePasteText,
           textTitle, setTextTitle, textBody, setTextBody,
         }} />
-
-        {/* Footer for Library Tab */}
         {tab === "library" && (
-          <div
-            className="flex items-center justify-between border-t px-4 py-3 text-xs"
-            style={{ borderColor: "var(--border-subtle)" }}
-          >
-            <span style={{ color: "var(--text-muted)" }}>
-              {selectedMap.size} {t("nbSourcesSelected")}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl border px-3.5 py-1.5 cursor-pointer"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                {t("cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleSaveLibrary()}
-                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 font-semibold cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent)",
-                  color: "var(--accent-foreground)",
-                }}
-              >
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>{t("save")}</span>
-              </button>
-            </div>
-          </div>
+          <AddSourceLibraryFooter
+            selectedCount={selectedMap.size}
+            busy={busy}
+            t={t}
+            onClose={onClose}
+            onSave={() => void handleSaveLibrary()}
+          />
         )}
+      </div>
+    </div>
+  );
+}
+
+function AddSourceModalHeader({
+  title,
+  courseTitle,
+  busy,
+  onClose,
+}: {
+  title: string;
+  courseTitle: string;
+  busy: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between border-b px-4 py-3"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      <div>
+        <h2 className="text-sm font-bold">{title}</h2>
+        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          {courseTitle}
+        </p>
+      </div>
+      <button type="button" disabled={busy} onClick={onClose} className="rounded-lg p-1 cursor-pointer">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function AddSourceModalTabBar({
+  tab,
+  busy,
+  t,
+  onSelect,
+}: {
+  tab: SourceTab;
+  busy: boolean;
+  t: ReturnType<typeof useApp>["t"];
+  onSelect: (nextTab: SourceTab) => void;
+}) {
+  const tabs = [
+    { id: "library" as const, label: t("nbSourceTabLibrary"), icon: Library },
+    { id: "upload" as const, label: t("nbSourceTabUpload"), icon: Upload },
+    { id: "url" as const, label: t("nbSourceTabUrl"), icon: Globe },
+    { id: "text" as const, label: t("nbSourceTabText"), icon: FileText },
+  ] as const;
+
+  return (
+    <div
+      className="grid grid-cols-4 gap-1 border-b px-4 py-2 text-xs"
+      style={{ backgroundColor: "var(--bg-secondary)", borderColor: "var(--border-subtle)" }}
+    >
+      {tabs.map((item) => {
+        const Icon = item.icon;
+        const active = tab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            disabled={busy}
+            onClick={() => onSelect(item.id)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 font-semibold cursor-pointer"
+            style={{
+              backgroundColor: active ? "var(--bg-elevated)" : "transparent",
+              color: active ? "var(--accent)" : "var(--text-secondary)",
+              boxShadow: active ? "0 1px 2px rgba(0,0,0,0.06)" : undefined,
+            }}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function AddSourceLibraryFooter({
+  selectedCount,
+  busy,
+  t,
+  onClose,
+  onSave,
+}: {
+  selectedCount: number;
+  busy: boolean;
+  t: ReturnType<typeof useApp>["t"];
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between border-t px-4 py-3 text-xs"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      <span style={{ color: "var(--text-muted)" }}>
+        {selectedCount} {t("nbSourcesSelected")}
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-xl border px-3.5 py-1.5 cursor-pointer"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          {t("cancel")}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onSave}
+          className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }}
+        >
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>{t("save")}</span>
+        </button>
       </div>
     </div>
   );

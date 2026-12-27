@@ -1,17 +1,12 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { z } from "zod";
 import { createFlashcard } from "@/features/flashcards/server";
-import {
-  buildGenerationCallParams,
-  createLanguageModelFromConfig,
-  getEffectiveMaxTokens,
-} from "@/lib/ai/provider-factory";
+import { getEffectiveMaxTokens } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { ApiError } from "@/shared/api/route-handler";
 import { buildCourseGenerationContext } from "./course-context-builder";
 import { buildCourseFlashcardsPrompt } from "./prompts";
 import type { CourseFlashcardDraft } from "./schemas";
-import { getCourseDetail } from "./service";
+import { getCourseDetail, resolveCourseAiProvider } from "./service";
 
 const generatedCardsSchema = z.object({
   cards: z
@@ -39,16 +34,12 @@ export async function previewCourseFlashcards(
     locale: "vi" | "en";
   }
 ): Promise<CourseFlashcardDraft[]> {
-  const aiTask = resolveAiTaskRuntime("flashcards", { courseId, locale: opts.locale, explicitProviderId: opts.providerId });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      opts.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
+  const { providerCfg, model, repairModel, temperature } = resolveCourseAiProvider(
+    "flashcards",
+    courseId,
+    opts.locale,
+    opts.providerId
+  );
 
   const course = getCourseDetail(courseId);
   const allDocIds = course.documents.map((d) => d.id);
@@ -74,13 +65,6 @@ export async function previewCourseFlashcards(
     includeWeakSpots: opts.focusWeakSpots,
   });
 
-  const fastCfg = aiTask.repairConfig;
-  const model = createLanguageModelFromConfig(providerCfg);
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
-  const callParams = providerCfg.model
-    ? buildGenerationCallParams(providerCfg, { temperature: 0.3 })
-    : {};
-
   const { data } = await generateStructuredJson({
     model,
     repairModel,
@@ -88,7 +72,7 @@ export async function previewCourseFlashcards(
     providerConfig: providerCfg,
     schema: generatedCardsSchema,
     expectedType: "object",
-    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.3,
+    temperature,
     maxOutputTokens: getEffectiveMaxTokens(providerCfg, Math.min(6000, 1800 + opts.count * 220)),
     prompt: buildCourseFlashcardsPrompt({
       courseTitle: course.title,

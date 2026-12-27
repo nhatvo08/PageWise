@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const builtinCanvasShapeTypeSchema = z.enum([
+const builtinCanvasShapeTypeSchema = z.enum([
   "rect",
   "rounded",
   "ellipse",

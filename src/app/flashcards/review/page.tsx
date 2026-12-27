@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useStudyTime } from "@/shared/useStudyTime";
 import { useApp } from "@/components/providers/AppProvider";
 import {
   MobileReviewDeck,
   useFlashcardReview,
+  useUnburyAllCards,
   useCardQueue,
 } from "@/features/flashcards";
 
@@ -16,34 +17,7 @@ export default function MobileFlashcardReviewPage() {
     moreNew, moreReview, nextReviewAt } = useCardQueue(typeof window==="undefined"?undefined:new URLSearchParams(window.location.search).get("documentId")||undefined);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleUnburyAll = useCallback(async () => {
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "unbury-all" }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(
-          d.error ||
-            (locale === "vi"
-              ? "Không thể mở lại các thẻ tạm ẩn."
-              : "Failed to unbury cards.")
-        );
-      }
-      await loadCards();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : locale === "vi"
-            ? "Không thể mở lại các thẻ tạm ẩn."
-            : "Failed to unbury cards."
-      );
-    }
-  }, [loadCards, locale]);
+  const handleUnburyAll = useUnburyAllCards(loadCards, locale, setErrorMsg);
 
   const review = useFlashcardReview({
     cards,

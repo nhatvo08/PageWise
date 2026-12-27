@@ -12,9 +12,7 @@ export const MAX_ZIP_ENTRIES = 2000;
 export const MAX_TOTAL_UNCOMPRESSED_BYTES = 200 * 1024 * 1024;
 export const MAX_TEXT_ENTRY_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_ENTRY_BYTES = 10 * 1024 * 1024;
-export const MAX_NOTE_CONTENT_CHARS = 5 * 1024 * 1024;
-
-export function sanitizePathSegment(name: string, fallback: string): string {
+function sanitizePathSegment(name: string, fallback: string): string {
   const cleaned = name
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, " ")
     .replace(/\s+/g, " ")

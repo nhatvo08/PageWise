@@ -12,7 +12,181 @@ import {
 import type { StandaloneChatState } from "./useStandaloneChatState";
 
 interface UseSessionNavigationArgs {
-  attachToActiveRuns: (sessionId: string, activeRuns: StandaloneActiveRunSummary[], baseMessages: StandaloneMessageItem[]) => Promise<void>;
+  attachToActiveRuns: (
+    sessionId: string,
+    activeRuns: StandaloneActiveRunSummary[],
+    baseMessages: StandaloneMessageItem[]
+  ) => Promise<void>;
+}
+
+type SessionResetDeps = Pick<
+  StandaloneChatState,
+  | "resetView"
+  | "setActiveSessionId"
+  | "activeSessionIdRef"
+  | "syncedMetaSessionIdRef"
+  | "syncLocation"
+  | "setErrorMsg"
+  | "setMessages"
+  | "setWorkspaceRefs"
+  | "setAttachments"
+  | "setAttachedImage"
+>;
+
+function resetSessionSelectionUI(deps: SessionResetDeps, sessionId: string | null) {
+  deps.resetView();
+  deps.setActiveSessionId(sessionId);
+  deps.activeSessionIdRef.current = sessionId;
+  deps.syncedMetaSessionIdRef.current = null;
+  persistActiveSessionLocation(sessionId, deps.syncLocation);
+  deps.setErrorMsg(null);
+  deps.setMessages([]);
+  deps.setWorkspaceRefs([]);
+  deps.setAttachments([]);
+  deps.setAttachedImage(null);
+}
+
+async function fetchAndHydrateSession(
+  params: Pick<
+    StandaloneChatState,
+    | "viewEpochRef"
+    | "setActiveSessionId"
+    | "activeSessionIdRef"
+    | "syncedMetaSessionIdRef"
+    | "syncLocation"
+    | "setErrorMsg"
+    | "setMessages"
+    | "setActiveSessionDetail"
+    | "setCustomSystemPrompt"
+    | "setSelectedAssistantId"
+    | "appSettings"
+    | "setRuntimeOptions"
+    | "setLoadingMessages"
+    | "edits"
+    | "sessions"
+    | "providers"
+    | "setSelectedProviderId"
+    | "locale"
+  > & {
+    sessionId: string;
+    epoch: number;
+    attachToActiveRuns: UseSessionNavigationArgs["attachToActiveRuns"];
+  }
+) {
+  params.setLoadingMessages(true);
+  let loadedMsgs: StandaloneMessageItem[] = [];
+  let activeRuns: StandaloneActiveRunSummary[] = [];
+  try {
+    await params.edits.flush(params.sessionId);
+    if (params.viewEpochRef.current !== params.epoch) return;
+    const detail = await fetchSessionDetailApi(params.sessionId);
+    if (params.viewEpochRef.current !== params.epoch) return;
+    loadedMsgs = detail.messages;
+    activeRuns = detail.activeRuns;
+    if (detail.session) params.setActiveSessionDetail(detail.session);
+    params.setMessages(loadedMsgs);
+    const found = detail.session ?? params.sessions.find((s) => s.id === params.sessionId);
+    if (found) {
+      params.syncedMetaSessionIdRef.current = params.providers.length ? params.sessionId : null;
+      params.setRuntimeOptions({
+        ...defaultRuntimeOptionsFrom(params.appSettings),
+        ...(found.settings ?? {}),
+      });
+      params.setCustomSystemPrompt(found.customSystemPrompt ?? "");
+      params.setSelectedAssistantId(
+        found.assistantId || params.appSettings.chatDefaultAssistantId || "general"
+      );
+      if (found.providerId && params.providers.some((p) => p.id === found.providerId)) {
+        params.setSelectedProviderId(found.providerId);
+      }
+    }
+  } catch (err) {
+    if (params.viewEpochRef.current === params.epoch) {
+      if (err instanceof StandaloneChatApiError && err.status === 404) {
+        // Session was deleted; gracefully reset to a new chat.
+        params.setActiveSessionId(null);
+        params.setActiveSessionDetail(null);
+        params.activeSessionIdRef.current = null;
+        persistActiveSessionLocation(null, params.syncLocation);
+        params.setMessages([]);
+      } else {
+        params.setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : params.locale === "vi"
+              ? "Không tải được cuộc trò chuyện"
+              : "Could not load the conversation"
+        );
+      }
+    }
+    return;
+  } finally {
+    if (params.viewEpochRef.current === params.epoch) params.setLoadingMessages(false);
+  }
+
+  if (activeRuns.length > 0 && params.activeSessionIdRef.current === params.sessionId) {
+    void params.attachToActiveRuns(params.sessionId, activeRuns, loadedMsgs);
+  }
+}
+
+async function createAndActivateSession(
+  params: Pick<
+    StandaloneChatState,
+    | "activeSessionIdRef"
+    | "runtimeOptions"
+    | "activeProjectFilter"
+    | "projects"
+    | "assistants"
+    | "selectedAssistantId"
+    | "providerTouchedRef"
+    | "compareMode"
+    | "selectedProviderId"
+    | "viewEpochRef"
+    | "customSystemPrompt"
+    | "locale"
+    | "setActiveSessionId"
+    | "setActiveSessionDetail"
+    | "syncedMetaSessionIdRef"
+    | "syncLocation"
+    | "setSessions"
+    | "setSelectedProviderId"
+  > & { overrideRuntime?: StandaloneRuntimeOptions }
+): Promise<string> {
+  if (params.activeSessionIdRef.current) return params.activeSessionIdRef.current;
+  const sanitizedSettings = sanitizeChatRuntimeOptions(
+    params.overrideRuntime ?? params.runtimeOptions
+  );
+  const activeProject = params.activeProjectFilter
+    ? params.projects.find((p) => p.id === params.activeProjectFilter)
+    : null;
+  const activeAssistant = params.assistants.find((a) => a.id === params.selectedAssistantId);
+  const providerId =
+    (params.providerTouchedRef.current || params.compareMode) && params.selectedProviderId
+      ? params.selectedProviderId
+      : activeProject?.defaultProviderId ??
+        activeAssistant?.defaultProviderId ??
+        params.selectedProviderId ??
+        null;
+  const epoch = params.viewEpochRef.current;
+  const created = await createStandaloneSessionApi({
+    projectId: params.activeProjectFilter,
+    assistantId: params.selectedAssistantId,
+    providerId,
+    customSystemPrompt: params.customSystemPrompt,
+    settings: sanitizedSettings,
+    locale: params.locale,
+  });
+  if (epoch !== params.viewEpochRef.current) {
+    throw new DOMException("Session changed", "AbortError");
+  }
+  params.setActiveSessionId(created.id);
+  params.setActiveSessionDetail(created);
+  params.activeSessionIdRef.current = created.id;
+  params.syncedMetaSessionIdRef.current = created.id;
+  persistActiveSessionLocation(created.id, params.syncLocation);
+  params.setSessions((prev) => [created, ...prev]);
+  if (created.providerId) params.setSelectedProviderId(created.providerId);
+  return created.id;
 }
 
 export function useSessionNavigation(
@@ -29,90 +203,28 @@ export function useSessionNavigation(
 ) {
   const selectSession = useCallback(
     async (sessionId: string | null) => {
-      resetView();
+      resetSessionSelectionUI(
+        {
+          resetView, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
+          syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
+        },
+        sessionId
+      );
       const epoch = viewEpochRef.current;
-      setActiveSessionId(sessionId);
-      activeSessionIdRef.current = sessionId;
-      syncedMetaSessionIdRef.current = null;
-      persistActiveSessionLocation(sessionId, syncLocation);
-      setErrorMsg(null);
-      setMessages([]);
-      setWorkspaceRefs([]);
-      setAttachments([]);
-      setAttachedImage(null);
       if (!sessionId) {
         setActiveSessionDetail(null);
         setCustomSystemPrompt("");
         setSelectedAssistantId(appSettings.chatDefaultAssistantId || "general");
-        setRuntimeOptions({
-          webSearch: appSettings.chatDefaultWebSearch,
-          urlContext: appSettings.chatDefaultUrlContext,
-          codeExecution: appSettings.chatDefaultCodeExecution,
-          workspaceTools: appSettings.chatDefaultWorkspaceTools,
-          reasoningEffort: appSettings.chatDefaultReasoningEffort,
-        });
+        setRuntimeOptions(defaultRuntimeOptionsFrom(appSettings));
         return;
       }
-      setLoadingMessages(true);
-      let loadedMsgs: StandaloneMessageItem[] = [];
-      let activeRuns: StandaloneActiveRunSummary[] = [];
-      try {
-        await edits.flush(sessionId);
-        if (viewEpochRef.current !== epoch) return;
-        const detail = await fetchSessionDetailApi(sessionId);
-        if (viewEpochRef.current !== epoch) return;
-        loadedMsgs = detail.messages;
-        activeRuns = detail.activeRuns;
-        if (detail.session) {
-          setActiveSessionDetail(detail.session);
-        }
-        setMessages(loadedMsgs);
-        const found = detail.session ?? sessions.find((s) => s.id === sessionId);
-        if (found) {
-          syncedMetaSessionIdRef.current = providers.length ? sessionId : null;
-          setRuntimeOptions({
-            ...defaultRuntimeOptionsFrom(appSettings),
-            ...(found.settings ?? {}),
-          });
-          setCustomSystemPrompt(found.customSystemPrompt ?? "");
-          setSelectedAssistantId(found.assistantId || appSettings.chatDefaultAssistantId || "general");
-          if (
-            found.providerId &&
-            providers.some((p) => p.id === found.providerId)
-          ) {
-            setSelectedProviderId(found.providerId);
-          }
-        }
-      } catch (err) {
-        if (viewEpochRef.current === epoch) {
-          if (
-            err instanceof StandaloneChatApiError &&
-            err.status === 404
-          ) {
-            // Session was deleted; gracefully reset to a new chat.
-            setActiveSessionId(null);
-            setActiveSessionDetail(null);
-            activeSessionIdRef.current = null;
-            persistActiveSessionLocation(null, syncLocation);
-            setMessages([]);
-          } else {
-            setErrorMsg(
-              err instanceof Error
-                ? err.message
-                : locale === "vi"
-                  ? "Không tải được cuộc trò chuyện"
-                  : "Could not load the conversation"
-            );
-          }
-        }
-        return;
-      } finally {
-        if (viewEpochRef.current === epoch) setLoadingMessages(false);
-      }
-
-      if (activeRuns.length > 0 && activeSessionIdRef.current === sessionId) {
-        void attachToActiveRuns(sessionId, activeRuns, loadedMsgs);
-      }
+      await fetchAndHydrateSession({
+        sessionId, epoch, attachToActiveRuns, viewEpochRef, setActiveSessionId,
+        activeSessionIdRef, syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages,
+        setActiveSessionDetail, setCustomSystemPrompt, setSelectedAssistantId, appSettings,
+        setRuntimeOptions, setLoadingMessages, edits, sessions, providers, setSelectedProviderId,
+        locale,
+      });
     },
     [
       resetView, viewEpochRef, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
@@ -125,22 +237,16 @@ export function useSessionNavigation(
 
   const startNewChat = useCallback(
     (opts?: { projectId?: string | null; assistantId?: string }) => {
-      resetView();
-      setActiveSessionId(null);
+      resetSessionSelectionUI(
+        {
+          resetView, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
+          syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
+        },
+        null
+      );
       setActiveSessionDetail(null);
-      activeSessionIdRef.current = null;
-      syncedMetaSessionIdRef.current = null;
-      persistActiveSessionLocation(null, syncLocation);
-      setMessages([]);
-      setErrorMsg(null);
-      setWorkspaceRefs([]);
-      setAttachments([]);
-      setAttachedImage(null);
-      if (opts?.projectId !== undefined) {
-        setActiveProjectFilter(opts.projectId);
-      }
-      const nextAsstId =
-        opts?.assistantId ?? appSettings.chatDefaultAssistantId ?? "general";
+      if (opts?.projectId !== undefined) setActiveProjectFilter(opts.projectId);
+      const nextAsstId = opts?.assistantId ?? appSettings.chatDefaultAssistantId ?? "general";
       setSelectedAssistantId(nextAsstId);
       const asst = assistants.find((a) => a.id === nextAsstId);
       setRuntimeOptions({
@@ -181,43 +287,13 @@ export function useSessionNavigation(
   }, [initialSessionId, selectSession, startNew, startNewChat, syncLocation]);
 
   const createSession = useCallback(
-    async (overrideRuntime?: StandaloneRuntimeOptions): Promise<string> => {
-      if (activeSessionIdRef.current) return activeSessionIdRef.current;
-      const sanitizedSettings = sanitizeChatRuntimeOptions(
-        overrideRuntime ?? runtimeOptions
-      );
-      const activeProject = activeProjectFilter
-        ? projects.find((p) => p.id === activeProjectFilter)
-        : null;
-      const activeAssistant = assistants.find(
-        (a) => a.id === selectedAssistantId
-      );
-      const providerId =
-        (providerTouchedRef.current || compareMode) && selectedProviderId
-          ? selectedProviderId
-          : activeProject?.defaultProviderId ??
-            activeAssistant?.defaultProviderId ??
-            selectedProviderId ??
-            null;
-      const epoch = viewEpochRef.current;
-      const created = await createStandaloneSessionApi({
-        projectId: activeProjectFilter,
-        assistantId: selectedAssistantId,
-        providerId,
-        customSystemPrompt,
-        settings: sanitizedSettings,
-        locale,
-      });
-      if (epoch !== viewEpochRef.current) throw new DOMException("Session changed", "AbortError");
-      setActiveSessionId(created.id);
-      setActiveSessionDetail(created);
-      activeSessionIdRef.current = created.id;
-      syncedMetaSessionIdRef.current = created.id;
-      persistActiveSessionLocation(created.id, syncLocation);
-      setSessions((prev) => [created, ...prev]);
-      if (created.providerId) setSelectedProviderId(created.providerId);
-      return created.id;
-    },
+    (overrideRuntime?: StandaloneRuntimeOptions) =>
+      createAndActivateSession({
+        activeSessionIdRef, runtimeOptions, activeProjectFilter, projects, assistants,
+        selectedAssistantId, providerTouchedRef, compareMode, selectedProviderId, viewEpochRef,
+        customSystemPrompt, locale, setActiveSessionId, setActiveSessionDetail,
+        syncedMetaSessionIdRef, syncLocation, setSessions, setSelectedProviderId, overrideRuntime,
+      }),
     [
       activeProjectFilter, activeSessionIdRef, assistants, compareMode, customSystemPrompt,
       locale, projects, providerTouchedRef, runtimeOptions, selectedAssistantId,
@@ -226,16 +302,19 @@ export function useSessionNavigation(
     ]
   );
 
-  const ensureSession = useCallback((overrideRuntime?: StandaloneRuntimeOptions) => {
-    if (activeSessionIdRef.current) return Promise.resolve(activeSessionIdRef.current);
-    if (!creatingRef.current) {
-      const pending = createSession(overrideRuntime).finally(() => {
-        if (creatingRef.current === pending) creatingRef.current = null;
-      });
-      creatingRef.current = pending;
-    }
-    return creatingRef.current;
-  }, [activeSessionIdRef, createSession, creatingRef]);
+  const ensureSession = useCallback(
+    (overrideRuntime?: StandaloneRuntimeOptions) => {
+      if (activeSessionIdRef.current) return Promise.resolve(activeSessionIdRef.current);
+      if (!creatingRef.current) {
+        const pending = createSession(overrideRuntime).finally(() => {
+          if (creatingRef.current === pending) creatingRef.current = null;
+        });
+        creatingRef.current = pending;
+      }
+      return creatingRef.current;
+    },
+    [activeSessionIdRef, createSession, creatingRef]
+  );
 
   return { ensureSession, startNewChat, selectSession };
 }

@@ -1,11 +1,9 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
 import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { getCourseAudioDir } from "@/db";
 import {
   buildGenerationCallParams,
-  createLanguageModelFromConfig,
   getEffectiveMaxTokens,
 } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
@@ -16,7 +14,7 @@ import type {
   AudioDialogueTurn, AudioOverviewPayload, CourseStudioItem,
   GenerateCourseAudioInput,
 } from "./schemas";
-import { getCourseDetail } from "./service";
+import { getCourseDetail, resolveCourseAiProvider } from "./service";
 import { getCourseStudioItem, insertCourseStudioItem } from "./studio-service";
 import { synthesizeHybridTts } from "./audio-synthesis";
 export { synthesizeHybridTts } from "./audio-synthesis";
@@ -47,16 +45,12 @@ export async function generateCourseAudioOverview(
   courseId: string,
   parsed: GenerateCourseAudioInput
 ): Promise<CourseStudioItem> {
-  const aiTask = resolveAiTaskRuntime("studioAudio", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
+  const { providerCfg, model, repairModel } = resolveCourseAiProvider(
+    "studioAudio",
+    courseId,
+    parsed.locale,
+    parsed.providerId
+  );
 
   const course = getCourseDetail(courseId);
   const allDocIds = course.documents.map((d) => d.id);
@@ -84,9 +78,6 @@ export async function generateCourseAudioOverview(
   });
   const citations = ctx.citations;
 
-  const fastCfg = aiTask.repairConfig;
-  const model = createLanguageModelFromConfig(providerCfg);
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
   const callParams = providerCfg.model
     ? buildGenerationCallParams(providerCfg, { temperature: 0.5 })
     : {};

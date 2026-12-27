@@ -28,7 +28,7 @@ export function isSecretSettingKey(key: string): boolean {
 }
 
 /** Allowed keys in `app_settings` defaults map (100% compatible with /api/settings/app). */
-export const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
+const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
   ...Object.fromEntries(Object.entries(parseFeatureValues({})).map(([key, v]) => [key, String(v)])),
   theme: "light",
   locale: "vi",
@@ -91,7 +91,7 @@ export const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
   keybindingsMap: "{}",
 };
 
-export function stringifySettingValue(value: unknown): string {
+function stringifySettingValue(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "boolean" || typeof value === "number") {
     return String(value);

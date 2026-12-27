@@ -44,7 +44,7 @@ function rowToSkillItem(
   };
 }
 
-export function ensureBuiltInSkillsSeeded(): void {
+function ensureBuiltInSkillsSeeded(): void {
   const db = getDb();
   const existingIds = new Set(
     db
@@ -116,20 +116,6 @@ export function getChatSkillById(id: string): ChatSkillItem | null {
     .get();
   return row ? rowToSkillItem(row) : null;
 }
-
-export function getChatSkillBySlug(
-  slug: string,
-  projectId?: string | null
-): ChatSkillItem | null {
-  const norm = normalizeSkillSlug(slug);
-  const list = listChatSkills({ projectId, includeDisabled: true });
-  return (
-    list.find((s) => s.slug === norm && s.scope === "project") ??
-    list.find((s) => s.slug === norm) ??
-    null
-  );
-}
-
 export interface CreateChatSkillInput {
   slug?: string;
   name: string;

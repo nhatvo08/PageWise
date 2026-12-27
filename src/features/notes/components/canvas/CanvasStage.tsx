@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightItem, NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 import { findShapeDropTarget, type DropHitTarget } from "./canvas-drop-helpers";
-import { buildStrokeSvgPath } from "./canvas-freehand";
-import { cullNodesToViewport, getPanViewport, getZoomLod } from "./canvas-viewport";
-import { getCollapsedHiddenNodeIds } from "./engine/container";
-import { isHiddenByTags } from "./engine/tags";
 import { CanvasEdgesLayer } from "./CanvasEdgesLayer";
 import { useEdgeHandlers } from "./useEdgeHandlers";
 import { CanvasGuidesWorldLayer } from "./CanvasGuidesOverlay";
@@ -21,6 +17,13 @@ import type { CanvasController } from "./useCanvasController";
 import { useCanvasStageGestures } from "./useCanvasStageGestures";
 import { useQuickConnect } from "./useQuickConnect";
 import { useCanvasDrop } from "./useCanvasDrop";
+import {
+  buildStageGridStyle,
+  CanvasStageDrawPreview,
+  CanvasStageHudNotices,
+  computeStageCursorClass,
+  useCanvasStageVisibility,
+} from "./CanvasStageParts";
 
 interface CanvasStageProps {
   boardRef: React.RefObject<HTMLDivElement | null>;
@@ -64,18 +67,20 @@ export function CanvasStage({
   const { t, locale, theme } = useApp();
   const isDarkTheme = theme === "dark";
 
+  const setBoardSizeRef = useRef(ctrl.setBoardSize);
+  setBoardSizeRef.current = ctrl.setBoardSize;
+
   useEffect(() => {
     const el = boardRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
       if (r && r.width > 0 && r.height > 0) {
-        ctrl.setBoardSize({ width: r.width, height: r.height });
+        setBoardSizeRef.current({ width: r.width, height: r.height });
       }
     });
     ro.observe(el);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardRef]);
 
   const g = useCanvasStageGestures({ boardRef, ctrl });
@@ -90,32 +95,31 @@ export function CanvasStage({
   const { handleQuickConnectShape } = useQuickConnect({ ctrl });
 
   const events = useStageEvents({
-    ctrl, g, boardRef, setQuickConnect, onOpenTableEditor, onSaveLinkedNote, onOpenContextMenu,
-    onOpenNote, onOpenNoteById, onOpenNoteByTitle, onJumpToPage, onOpenDocument,
+    ctrl,
+    g,
+    boardRef,
+    setQuickConnect,
+    onOpenTableEditor,
+    onSaveLinkedNote,
+    onOpenContextMenu,
+    onOpenNote,
+    onOpenNoteById,
+    onOpenNoteByTitle,
+    onJumpToPage,
+    onOpenDocument,
   });
   const edgeHandlers = useEdgeHandlers(events);
-  const { x, y, width, height } = getPanViewport(ctrl.cam, ctrl.boardSize);
-  const viewportRect = useMemo(() => ({ x, y, width, height }), [x, y, width, height]);
-  const lod = useMemo(() => getZoomLod(ctrl.cam.zoom), [ctrl.cam.zoom]);
 
-  const hiddenTags = useMemo(
-    () => new Set(ctrl.data.pwHiddenTags ?? []),
-    [ctrl.data.pwHiddenTags]
-  );
-  const collapsedHidden = useMemo(
-    () => getCollapsedHiddenNodeIds(ctrl.data.nodes),
-    [ctrl.data.nodes]
-  );
-  const hiddenNodeIds = useMemo(() => {
-    if (collapsedHidden.size === 0 && hiddenTags.size === 0) return undefined;
-    const set = new Set<string>(collapsedHidden);
-    if (hiddenTags.size > 0) {
-      for (const n of ctrl.data.nodes) {
-        if (isHiddenByTags(n, hiddenTags)) set.add(n.id);
-      }
-    }
-    return set;
-  }, [collapsedHidden, hiddenTags, ctrl.data.nodes]);
+  const { viewportRect, lod, hiddenTags, hiddenNodeIds, visibleNodes } =
+    useCanvasStageVisibility({
+      data: ctrl.data,
+      cam: ctrl.cam,
+      boardSize: ctrl.boardSize,
+      selectedNodeIds: ctrl.selectedNodeIds,
+      editingNodeId: ctrl.editingNodeId,
+      activeSearchNodeId,
+      hiddenLayerIds: ctrl.layerLookup.hiddenLayerIds,
+    });
 
   const activePageTitle = useMemo(
     () => ctrl.pages.find((p) => p.id === ctrl.activePageId)?.title || "Page 1",
@@ -125,26 +129,6 @@ export function CanvasStage({
     () => ctrl.layers.find((l) => l.id === ctrl.activeLayerId),
     [ctrl.layers, ctrl.activeLayerId]
   );
-
-  const visibleNodes = useMemo(() => {
-    const keepIds = new Set<string>(ctrl.selectedNodeIds);
-    if (ctrl.editingNodeId) keepIds.add(ctrl.editingNodeId);
-    if (activeSearchNodeId) keepIds.add(activeSearchNodeId);
-    const culled = cullNodesToViewport(ctrl.data.nodes, viewportRect, {
-      keepIds,
-      hiddenLayerIds: ctrl.layerLookup.hiddenLayerIds,
-    });
-    if (!hiddenNodeIds || hiddenNodeIds.size === 0) return culled;
-    return culled.filter((n) => !hiddenNodeIds.has(n.id));
-  }, [
-    ctrl.data.nodes,
-    ctrl.selectedNodeIds,
-    ctrl.editingNodeId,
-    activeSearchNodeId,
-    viewportRect,
-    ctrl.layerLookup.hiddenLayerIds,
-    hiddenNodeIds,
-  ]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -164,32 +148,18 @@ export function CanvasStage({
   };
 
   const { handleDrop } = useCanvasDrop({
-    setDropTarget, g, ctrl, hiddenNodeIds, noteMap, documents, highlightMap,
+    setDropTarget,
+    g,
+    ctrl,
+    hiddenNodeIds,
+    noteMap,
+    documents,
+    highlightMap,
     onUploadImageFile,
   });
 
   const diagram = ctrl.data.pwDiagram;
-  const gridStyle = diagram?.gridStyle ?? "dot";
-  const gridSizePx = (diagram?.gridSize ?? 20) * ctrl.cam.zoom;
-  const gridLineColor = diagram?.gridColor || "var(--border-subtle)";
-  const gridDotColor = diagram?.gridColor || "var(--border-strong)";
-  const gridBgImage =
-    gridStyle === "none"
-      ? "none"
-      : gridStyle === "line"
-        ? `linear-gradient(to right, ${gridLineColor} 1px, transparent 1px), linear-gradient(to bottom, ${gridLineColor} 1px, transparent 1px)`
-        : `radial-gradient(circle, ${gridDotColor} 1px, transparent 1px)`;
-
-  const cursorClass =
-    ctrl.effectiveToolMode === "pan"
-      ? g.isPanning
-        ? "cursor-grabbing"
-        : "cursor-grab"
-      : ctrl.effectiveToolMode === "pen" ||
-          ctrl.effectiveToolMode === "line" ||
-          ctrl.effectiveToolMode === "shape"
-        ? "cursor-crosshair"
-        : "cursor-default";
+  const cursorClass = computeStageCursorClass(ctrl.effectiveToolMode, g.isPanning);
 
   return (
     <div
@@ -222,14 +192,8 @@ export function CanvasStage({
       onDragLeave={() => setDropTarget(null)}
       onDrop={handleDrop}
       className={`relative flex-1 overflow-hidden select-none ${cursorClass}`}
-      style={{
-        backgroundColor: diagram?.backgroundColor || "var(--bg-primary)",
-        backgroundImage: gridBgImage,
-        backgroundSize: `${gridSizePx}px ${gridSizePx}px`,
-        backgroundPosition: `${ctrl.cam.x}px ${ctrl.cam.y}px`,
-      }}
+      style={buildStageGridStyle(diagram, ctrl.cam)}
     >
-      {/* Interactive Rulers */}
       <CanvasRulersBar
         visible={Boolean(diagram?.showRulers)}
         cam={ctrl.cam}
@@ -237,7 +201,6 @@ export function CanvasStage({
         onAddGuide={ctrl.addManualGuide}
       />
 
-      {/* World Coordinate Layer */}
       <div
         className="pointer-events-none absolute left-0 top-0 origin-top-left"
         style={{
@@ -265,7 +228,6 @@ export function CanvasStage({
           {...edgeHandlers}
         />
 
-        {/* Nodes */}
         <div className="pointer-events-auto">
           {visibleNodes.map((node) => {
             const linked = node.pwNoteId ? noteMap.get(node.pwNoteId) : null;
@@ -273,6 +235,15 @@ export function CanvasStage({
             const layerInfo = ctrl.layerLookup.layerById.get(
               node.pwLayerId || "layer_default"
             );
+            const hoverPort =
+              g.draftConn?.hoverTarget?.nodeId === node.id &&
+              g.draftConn.hoverTarget.mode === "port"
+                ? {
+                    side: g.draftConn.hoverTarget.side,
+                    offset: g.draftConn.hoverTarget.offset,
+                    rowIndex: g.draftConn.hoverTarget.rowIndex,
+                  }
+                : null;
             return (
               <CanvasStageCard
                 key={node.id}
@@ -285,16 +256,7 @@ export function CanvasStage({
                 isEditing={ctrl.editingNodeId === node.id}
                 isConnecting={Boolean(g.draftConn)}
                 isDropReplaceTarget={dropTarget?.kind === "node" && dropTarget.id === node.id}
-                activeHoverPort={
-                  g.draftConn?.hoverTarget?.nodeId === node.id &&
-                  g.draftConn.hoverTarget.mode === "port"
-                    ? {
-                        side: g.draftConn.hoverTarget.side,
-                        offset: g.draftConn.hoverTarget.offset,
-                        rowIndex: g.draftConn.hoverTarget.rowIndex,
-                      }
-                    : null
-                }
+                activeHoverPort={hoverPort}
                 isSearchMatch={searchMatchIds.has(node.id)}
                 isSearchActive={activeSearchNodeId === node.id}
                 toolMode={ctrl.effectiveToolMode}
@@ -315,39 +277,7 @@ export function CanvasStage({
           })}
         </div>
 
-        {/* Live Draw Preview (always on top: zIndex 99995) */}
-        {g.drawPreview && g.drawPreview.points.length >= 2 && (
-          <svg
-            className="pointer-events-none absolute inset-0 overflow-visible"
-            style={{ width: 1, height: 1, zIndex: 99995 }}
-          >
-            {g.drawPreview.kind === "shape" ? (
-              <rect
-                x={Math.min(g.drawPreview.points[0].x, g.drawPreview.points[1].x)}
-                y={Math.min(g.drawPreview.points[0].y, g.drawPreview.points[1].y)}
-                width={Math.abs(g.drawPreview.points[1].x - g.drawPreview.points[0].x)}
-                height={Math.abs(g.drawPreview.points[1].y - g.drawPreview.points[0].y)}
-                rx={8}
-                fill="var(--accent-soft)"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                strokeDasharray="6 4"
-              />
-            ) : (
-              <path
-                d={buildStrokeSvgPath(
-                  g.drawPreview.points,
-                  g.drawPreview.kind === "pen"
-                )}
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth={2.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            )}
-          </svg>
-        )}
+        <CanvasStageDrawPreview drawPreview={g.drawPreview} />
 
         <CanvasMultiSelectOverlay
           selectedNodes={selectedNodes}
@@ -363,55 +293,14 @@ export function CanvasStage({
         />
       </div>
 
-      {/* Active Layer Locked / Hidden Notice */}
-      {activeLayerObj && (!activeLayerObj.visible || activeLayerObj.locked) && (
-        <div
-          className="pointer-events-none absolute left-3 top-3 z-30 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold shadow-sm"
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--bg-elevated) 92%, transparent)",
-            borderColor: activeLayerObj.locked ? "#f59e0b" : "var(--border-strong)",
-            color: activeLayerObj.locked ? "#f59e0b" : "var(--text-muted)",
-          }}
-        >
-          {activeLayerObj.locked
-            ? locale === "vi"
-              ? `Lớp "${activeLayerObj.name}" đang bị khóa`
-              : `Layer "${activeLayerObj.name}" is locked`
-            : locale === "vi"
-              ? `Lớp "${activeLayerObj.name}" đang bị ẩn`
-              : `Layer "${activeLayerObj.name}" is hidden`}
-        </div>
-      )}
+      <CanvasStageHudNotices
+        activeLayerObj={activeLayerObj}
+        dropTarget={dropTarget}
+        isEmpty={ctrl.data.nodes.length === 0}
+        locale={locale}
+        t={t}
+      />
 
-      {/* Edge drop-to-split hint badge */}
-      {dropTarget?.kind === "edge" && (
-        <div
-          className="pointer-events-none absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-full border px-3 py-1 text-[11px] font-semibold shadow-lg"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "#10b981",
-            color: "#10b981",
-          }}
-        >
-          {t("canvasSplitEdge")}
-        </div>
-      )}
-
-      {/* Node drop-to-replace hint badge */}
-      {dropTarget?.kind === "node" && (
-        <div
-          className="pointer-events-none absolute left-1/2 top-4 z-40 -translate-x-1/2 rounded-full border px-3 py-1 text-[11px] font-semibold shadow-lg"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "#10b981",
-            color: "#10b981",
-          }}
-        >
-          {t("canvasReplaceShape")}
-        </div>
-      )}
-
-      {/* Draw.io Quick-Connect shape picker popover */}
       <CanvasQuickConnectPopover
         state={quickConnect}
         boardSize={ctrl.boardSize}
@@ -419,23 +308,6 @@ export function CanvasStage({
         onPickShape={handleQuickConnectShape}
         onCloneSame={(src, side) => ctrl.quickCloneFromNode(src, side)}
       />
-
-      {/* Empty Canvas Hint */}
-      {ctrl.data.nodes.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div
-            className="rounded-2xl border px-5 py-3 text-center text-xs shadow-sm"
-            style={{
-              backgroundColor:
-                "color-mix(in srgb, var(--bg-elevated) 90%, transparent)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-muted)",
-            }}
-          >
-            {t("canvasEmptyTitle")}
-          </div>
-        </div>
-      )}
 
       {children}
     </div>

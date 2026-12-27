@@ -15,18 +15,28 @@ import { ProviderList } from "./ProviderList";
 import { ScopeOverridesSection } from "./ScopeOverridesSection";
 import { SettingsJsonEditorSection } from "./SettingsJsonEditorSection";
 
-import { CanvasPreferencesPanel } from "@/features/notes";
+import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui";
-import { ChatSettingsPanels } from "./ChatSettingsPanels";
+import { ChatSettingsPanels, type ChatSettingsSlots } from "./ChatSettingsPanels";
 import { StudySettingsPanels } from "./StudySettingsPanels";
 
-export function SettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorkspace> }) {
+export interface SettingsWorkspaceSlots extends ChatSettingsSlots {
+  renderCanvasPanel?: () => ReactNode;
+}
+
+export function SettingsPanels({
+  ws,
+  slots,
+}: {
+  ws: ReturnType<typeof useSettingsWorkspace>;
+  slots?: SettingsWorkspaceSlots;
+}) {
   const legacyPrompt=useSearchParams().get("tab")==="prompt-templates"||ws.activeTab==="prompt-templates";
   const { t, locale } = useApp();
   return (
     <>
-      {ws.activeTab === "canvas" && <CanvasPreferencesPanel />}
+      {ws.activeTab === "canvas" && slots?.renderCanvasPanel?.()}
       {ws.activeTab === "ai" && (
         <>
           <div className="flex justify-end">
@@ -88,7 +98,7 @@ export function SettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorksp
         </>
       )}
 
-      <ChatSettingsPanels ws={ws} />
+      <ChatSettingsPanels ws={ws} slots={slots} />
       <StudySettingsPanels ws={ws} />
       {ws.activeTab === "appearance" && (
         <div className="space-y-5">

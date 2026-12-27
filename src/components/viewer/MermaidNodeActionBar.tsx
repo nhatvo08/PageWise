@@ -40,6 +40,137 @@ interface MermaidNodeActionBarProps {
   onClose: () => void;
 }
 
+function NodeTreeEditButtons({
+  node,
+  t,
+  onStartRename,
+  onStartAddChild,
+  onDeleteNode,
+  onClose,
+}: {
+  node: SelectedMapNode;
+  t: (key: TranslationKey) => string;
+  onStartRename: () => void;
+  onStartAddChild: () => void;
+  onDeleteNode?: (nodeId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onStartRename}
+        className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-primary)",
+        }}
+      >
+        <Pencil className="h-3 w-3" />
+        <span>{t("mapRenameNode")}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onStartAddChild}
+        className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-primary)",
+        }}
+      >
+        <Plus className="h-3 w-3" />
+        <span>{t("mapAddChildNode")}</span>
+      </button>
+
+      {node.level > 0 && onDeleteNode && node.id && (
+        <button
+          type="button"
+          onClick={() => {
+            onDeleteNode(node.id!);
+            onClose();
+          }}
+          className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--danger)",
+          }}
+          title={t("mapDeleteBranch")}
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
+      )}
+    </>
+  );
+}
+
+function NodeEditDraftForm({
+  draft,
+  t,
+  onChangeDraft,
+  onSubmit,
+  onCancel,
+}: {
+  draft: string;
+  t: (key: TranslationKey) => string;
+  onChangeDraft: (value: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        type="text"
+        value={draft}
+        onChange={(e) => onChangeDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onSubmit();
+          } else if (e.key === "Escape") {
+            onCancel();
+          }
+        }}
+        placeholder={t("mapNodeNamePlaceholder")}
+        className="flex-1 rounded-lg border px-2.5 py-1 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--accent)",
+          color: "var(--text-primary)",
+        }}
+        autoFocus
+      />
+      <button
+        type="button"
+        onClick={onSubmit}
+        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+        style={{
+          backgroundColor: "var(--accent)",
+          color: "var(--accent-foreground)",
+        }}
+      >
+        <Check className="h-3 w-3" />
+        <span>{t("save")}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="rounded-lg border px-2 py-1 text-[11px] cursor-pointer"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-secondary)",
+        }}
+      >
+        {t("cancel")}
+      </button>
+    </div>
+  );
+}
+
 export function MermaidNodeActionBar({
   node,
   locale,
@@ -98,60 +229,20 @@ export function MermaidNodeActionBar({
 
         <div className="flex flex-wrap items-center gap-1">
           {canEditTree && node.id && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMode("rename");
-                  setDraft(node.label);
-                }}
-                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <Pencil className="h-3 w-3" />
-                <span>{t("mapRenameNode")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMode("add_child");
-                  setDraft("");
-                }}
-                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <Plus className="h-3 w-3" />
-                <span>{t("mapAddChildNode")}</span>
-              </button>
-
-              {node.level > 0 && onDeleteNode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteNode(node.id!);
-                    onClose();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-85"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--danger)",
-                  }}
-                  title={t("mapDeleteBranch")}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              )}
-            </>
+            <NodeTreeEditButtons
+              node={node}
+              t={t}
+              onStartRename={() => {
+                setEditMode("rename");
+                setDraft(node.label);
+              }}
+              onStartAddChild={() => {
+                setEditMode("add_child");
+                setDraft("");
+              }}
+              onDeleteNode={onDeleteNode}
+              onClose={onClose}
+            />
           )}
 
           {onAiExpandNode && (
@@ -255,53 +346,13 @@ export function MermaidNodeActionBar({
       </div>
 
       {editMode !== "none" && (
-        <div className="flex items-center gap-1.5">
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                submitEdit();
-              } else if (e.key === "Escape") {
-                setEditMode("none");
-              }
-            }}
-            placeholder={t("mapNodeNamePlaceholder")}
-            className="flex-1 rounded-lg border px-2.5 py-1 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--accent)",
-              color: "var(--text-primary)",
-            }}
-            autoFocus
-          />
-          <button
-            type="button"
-            onClick={submitEdit}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
-          >
-            <Check className="h-3 w-3" />
-            <span>{t("save")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditMode("none")}
-            className="rounded-lg border px-2 py-1 text-[11px] cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            {t("cancel")}
-          </button>
-        </div>
+        <NodeEditDraftForm
+          draft={draft}
+          t={t}
+          onChangeDraft={setDraft}
+          onSubmit={submitEdit}
+          onCancel={() => setEditMode("none")}
+        />
       )}
     </div>
   );

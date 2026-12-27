@@ -10,7 +10,7 @@ export const SHAPE_PACK_FORMAT = "pagewise-shape-pack" as const;
 export const SHAPE_PACK_VERSION = 2 as const;
 export const MAX_PACK_SHAPES = 10000;
 export const MAX_SHAPE_PRIMITIVES = 250;
-export const MAX_SVG_BODY_LENGTH = 1_000_000;
+const MAX_SVG_BODY_LENGTH = 1_000_000;
 
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9._:-]{0,119}$/i;
 const SAFE_VIEWBOX_RE = /^-?\d+(?:\.\d+)?[\s,]+-?\d+(?:\.\d+)?[\s,]+-?\d+(?:\.\d+)?[\s,]+-?\d+(?:\.\d+)?$/;
@@ -42,7 +42,7 @@ const primitiveStyleShape = {
 const finiteCoord = z.number().finite().min(-50000).max(50000);
 const nonNegSize = z.number().finite().min(0).max(50000);
 
-export const shapePrimitiveSchema: z.ZodType<ShapePrimitive> = z.discriminatedUnion(
+const shapePrimitiveSchema: z.ZodType<ShapePrimitive> = z.discriminatedUnion(
   "type",
   [
     z.object({
@@ -89,7 +89,7 @@ export const shapePrimitiveSchema: z.ZodType<ShapePrimitive> = z.discriminatedUn
   ]
 );
 
-export const shapeAnchorSchema: z.ZodType<ShapeAnchor> = z.object({
+const shapeAnchorSchema: z.ZodType<ShapeAnchor> = z.object({
   id: z.string().trim().min(1).max(40).optional(),
   x: z.number().finite().min(0).max(1),
   y: z.number().finite().min(0).max(1),
@@ -97,14 +97,14 @@ export const shapeAnchorSchema: z.ZodType<ShapeAnchor> = z.object({
   perimeter: z.boolean().optional(),
 });
 
-export const shapeTextBoxSchema: z.ZodType<ShapeTextBox> = z.object({
+const shapeTextBoxSchema: z.ZodType<ShapeTextBox> = z.object({
   x: z.number().finite().min(0).max(1),
   y: z.number().finite().min(0).max(1),
   w: z.number().finite().min(0.05).max(1),
   h: z.number().finite().min(0.05).max(1),
 });
 
-export const shapePackShapeSchema = z
+const shapePackShapeSchema = z
   .object({
     id: z.string().trim().regex(SAFE_ID_RE, "Invalid shape ID"),
     labelVi: z.string().trim().min(1).max(120),

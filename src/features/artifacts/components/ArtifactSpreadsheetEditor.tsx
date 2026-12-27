@@ -1,29 +1,25 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
 import { translations, type Locale } from "@/lib/i18n/translations";
 import { visibleSpreadsheetRows } from "../spreadsheet-rows";
 import { colIndexToLetter, spreadsheetReader } from "../formula";
-import { parseWorkbookFromCode, serializeSheetToCsv, type SpreadsheetSheetData } from "../structured-types";
-import { pasteSheetCells, spreadsheetValue, sheetRange, type SheetPoint } from "../sheet-range";
+import { parseWorkbookFromCode } from "../structured-types";
+import { sheetRange, type SheetPoint } from "../sheet-range";
 import { buildMergeMaps, toggleMergeRange } from "../sheet-merges";
-import { editSheetStructure } from "../sheet-structure";
-import { changeRange, fillRight, removeSheetRow } from "../sheet-tools";
+import { changeRange } from "../sheet-tools";
 import { useSheetGraphics } from "./SheetGraphics";
 import { ArtifactSheetRibbon } from "./ArtifactSheetRibbon";
 import { extractFormulaRefs, SheetFormulaBar } from "./SheetFormulaBar";
-import {
-  SheetGridCell,
-  SheetGridHeader,
-  SheetRowHeader,
-  computeSheetColMax,
-  computeSheetRangeStats,
-  handleSheetGridKeyDown,
-} from "./SheetGridCell";
-import { SheetBottomBar, SheetOverlays, exportSpreadsheetFile } from "./SheetBottomBar";
-import { Tool } from "./ArtifactControls";
+import { computeSheetColMax, computeSheetRangeStats } from "./SheetGridCell";
+import { SheetBottomBar, SheetOverlays } from "./SheetBottomBar";
 import { useOfficeHistory } from "./office-ui/useOfficeHistory";
+import {
+  SheetGridViewport,
+  cellAddress,
+  computeFreezePatch,
+  useSpreadsheetActions,
+} from "./ArtifactSpreadsheetEditorParts";
 
 interface Props {
   title: string;
@@ -34,8 +30,7 @@ interface Props {
   onChangeCode: (code: string) => void;
 }
 
-const first = { row: 0, col: 0 };
-const address = ({ row, col }: SheetPoint) => colIndexToLetter(col) + (row + 1);
+const first: SheetPoint = { row: 0, col: 0 };
 const PAGE_LIMIT = 400;
 
 export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, locale, onChangeCode }: Props) {
@@ -93,96 +88,38 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
     [range.indices, range.left, range.right, read],
   );
 
-  function commit(next: SpreadsheetSheetData[], recordHistory = true) {
-    setError("");
-    const serialized = kind === "csv" ? serializeSheetToCsv(next[0].rows, delimiter) : JSON.stringify({ sheets: next }, null, 2);
-    if (recordHistory && serialized !== code) history.push(code, serialized);
-    onChangeCode(serialized);
-  }
+  const patchFromHook = (next: typeof sheet): void =>
+    actions.patch(next);
+  const visuals = useSheetGraphics(sheet, locale, point, range, read, patchFromHook, 6_000_000 - code.length, !!(sort || query.trim()));
 
-  function patch(next: SpreadsheetSheetData) {
-    commit(sheets.map((s, i) => (i === active ? next : s)));
-  }
-
-  const visuals = useSheetGraphics(sheet, locale, point, range, read, patch, 6_000_000 - code.length, !!(sort || query.trim()));
-
-  function restructure(axis: "row" | "col", at: number, delta: 1 | -1) {
-    commit(editSheetStructure(sheets, active, axis, at, delta));
-    setQuery(""); setSort(null); setPage(Math.floor(point.row / PAGE_LIMIT));
-    setSelected(point); setEnd(point);
-  }
-
-  function resizeCol(col: number, w: number) {
-    patch({ ...sheet, widths: { ...sheet.widths, [col]: Math.min(600, Math.max(48, Math.round(w))) } });
-  }
-
-  function resizeRow(row: number, h: number) {
-    patch({ ...sheet, rowHeights: { ...sheet.rowHeights, [row]: Math.min(300, Math.max(22, Math.round(h))) } });
-  }
-
-  function fitCol(i: number) {
-    const max = rows.reduce((n, r) => Math.max(n, String(r[i] ?? "").length), 5);
-    resizeCol(i, max * 8 + 28);
-  }
-
-  function update(next: SpreadsheetSheetData["rows"]) {
-    while (excel && next.length > sheet.rows.length && !next[next.length - 1].length) next.pop();
-    patch({ ...sheet, rows: next });
-  }
-
-  function writeCell(row: number, col: number, value: string) {
-    const next = [...rows];
-    const cells = [...(next[row] ?? [])];
-    while (cells.length < col) cells.push("");
-    cells[col] = kind === "xlsx" ? spreadsheetValue(value) : value;
-    next[row] = cells;
-    update(next);
-  }
-
-  function select(cell: SheetPoint, extend = false) {
-    if (!extend) setSelected(cell);
-    setEnd(cell);
-    requestAnimationFrame(() => {
-      const node = grid.current?.querySelector<HTMLInputElement>("input[data-cell]");
-      node?.focus({ preventScroll: true });
-      node?.select();
-      grid.current?.querySelector(`[data-address="${address(cell)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-  }
-
-  function changeSheet(i: number) {
-    visuals.reset(); setRenaming(null); setIndex(i);
-    setSelected(first); setEnd(first); setSort(null); setPage(0); setQuery("");
-  }
-
-  function addSheet(duplicate: boolean) {
-    let n = sheets.length + 1;
-    while (sheets.some(s => s.name.toLowerCase() === "sheet" + n)) n++;
-    commit([...sheets, { ...(duplicate ? sheet : {}), name: "Sheet" + n, rows: duplicate ? sheet.rows : [["", "", ""], ["", "", ""]] }]);
-    changeSheet(sheets.length);
-  }
-
-  function handleUndo() {
-    const prev = history.undo();
-    if (prev !== null) onChangeCode(prev);
-  }
-
-  function handleRedo() {
-    const next = history.redo();
-    if (next !== null) onChangeCode(next);
-  }
-
-  async function copy() {
-    try { await navigator.clipboard.writeText(serializeSheetToCsv(range.values, "\t")); }
-    catch { setError(t.studioCopyError); }
-  }
-
-  async function download(format: "xlsx" | "csv") {
-    setBusy(true); setError("");
-    try { await exportSpreadsheetFile(format, title.slice(0, 180), sheets, active); }
-    catch { setError(t.studioDownloadError); }
-    finally { setBusy(false); }
-  }
+  const actions = useSpreadsheetActions({
+    title,
+    kind,
+    delimiter,
+    code,
+    excel,
+    sheets,
+    active,
+    sheet,
+    rows,
+    point,
+    rangeValues: range.values,
+    pageLimit: PAGE_LIMIT,
+    t,
+    gridRef: grid,
+    history,
+    onChangeCode,
+    setError,
+    setBusy,
+    setQuery,
+    setSort,
+    setPage,
+    setSelected,
+    setEnd,
+    setRenaming,
+    setIndex,
+    resetVisuals: visuals.reset,
+  });
 
   const isRangeMerged = (sheet.merges ?? []).includes(`${colIndexToLetter(range.left)}${topRow + 1}:${colIndexToLetter(range.right)}${bottomRow + 1}`);
   const freezeRowCount = sheet.freezeRow ?? (sheet.freeze ? 1 : 0);
@@ -195,7 +132,7 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
           sheet={sheet}
           range={range}
           locale={locale}
-          address={address(point)}
+          address={cellAddress(point)}
           canUndo={history.canUndo}
           canRedo={history.canRedo}
           showFormulas={showFormulas}
@@ -205,45 +142,39 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
           query={query}
           visualTools={visuals.tools}
           onQueryChange={q => { setQuery(q); setPage(0); setSelected(first); setEnd(first); }}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
+          onUndo={actions.handleUndo}
+          onRedo={actions.handleRedo}
           onOpenFind={() => setFindOpen(true)}
           onOpenValidation={() => setValOpen(true)}
-          onToggleMerge={() => patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) })}
+          onToggleMerge={() => actions.patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) })}
           onToggleShowFormulas={() => setShowFormulas(v => !v)}
           onToggleGridlines={() => setShowGridlines(v => !v)}
           onInsertFunction={fn => {
             const col = colIndexToLetter(point.col);
-            const value = `=${fn}(${point.row ? `${col}1:${col}${point.row}` : ""})`;
-            writeCell(point.row, point.col, value);
+            actions.writeCell(point.row, point.col, `=${fn}(${point.row ? `${col}1:${col}${point.row}` : ""})`);
           }}
-          onFreezeMode={mode => {
-            if (mode === "none") patch({ ...sheet, freeze: false, freezeRow: 0, freezeCol: 0 });
-            else if (mode === "top-row") patch({ ...sheet, freeze: true, freezeRow: 1, freezeCol: 0 });
-            else if (mode === "first-col") patch({ ...sheet, freeze: false, freezeRow: 0, freezeCol: 1 });
-            else patch({ ...sheet, freeze: point.row > 0, freezeRow: point.row, freezeCol: point.col });
-          }}
+          onFreezeMode={mode => actions.patch(computeFreezePatch(mode, point, sheet))}
           onSortCol={dir => { setPage(0); setSort({ col: point.col, dir }); }}
           onAddRow={() => {
-            update([...sheet.rows, Array(width).fill("")]);
+            actions.update([...sheet.rows, Array(width).fill("")]);
             setQuery(""); setSort(null); setPage(Math.floor(sheet.rows.length / PAGE_LIMIT));
-            select({ row: sheet.rows.length, col: 0 });
+            actions.select({ row: sheet.rows.length, col: 0 });
           }}
-          onAddCol={() => update(sheet.rows.map(r => [...r, ...Array(width - r.length + 1).fill("")]))}
-          onRestructure={(axis, delta) => restructure(axis, axis === "row" ? point.row : point.col, delta)}
-          onCopy={copy}
-          onExport={download}
-          onFit={() => fitCol(point.col)}
-          onSheet={patch}
+          onAddCol={() => actions.update(sheet.rows.map(r => [...r, ...Array(width - r.length + 1).fill("")]))}
+          onRestructure={(axis, delta) => actions.restructure(axis, axis === "row" ? point.row : point.col, delta)}
+          onCopy={actions.copy}
+          onExport={actions.download}
+          onFit={() => actions.fitCol(point.col)}
+          onSheet={actions.patch}
         />
       )}
 
       <SheetFormulaBar
-        addressLabel={multiple ? `${address(point)}:${address(edge)}` : address(point)}
+        addressLabel={multiple ? `${cellAddress(point)}:${cellAddress(edge)}` : cellAddress(point)}
         raw={raw}
         locale={locale}
-        onChange={val => writeCell(point.row, point.col, val)}
-        onCommit={() => select({ row: Math.min(order.length - 1, point.row + 1), col: point.col })}
+        onChange={val => actions.writeCell(point.row, point.col, val)}
+        onCommit={() => actions.select({ row: Math.min(order.length - 1, point.row + 1), col: point.col })}
         onJump={(s, e) => {
           setSelected({ row: Math.min(rows.length - 1, s.row), col: Math.min(width - 1, s.col) });
           setEnd({ row: Math.min(rows.length - 1, (e ?? s).row), col: Math.min(width - 1, (e ?? s).col) });
@@ -253,179 +184,61 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
 
       {error && <p className="bg-red-500/10 px-3 py-1 text-red-500" role="alert">{error}</p>}
 
-      <div
-        ref={grid}
-        className="min-h-0 flex-1 overflow-auto bg-[var(--bg-primary)]"
-        onContextMenu={e => {
-          if (!excel) return;
-          e.preventDefault();
-          setCtxMenu({ open: true, x: e.clientX, y: e.clientY });
-        }}
-        onPaste={e => {
-          const text = e.clipboardData.getData("text/plain");
-          if (!/[\n\r\t]/.test(text)) return;
-          e.preventDefault();
-          const next = pasteSheetCells(rows, point, text, order, excel);
-          if (excel && next && (next.length > 10000 || next.some(r => r.length > 100))) setError(t.officeLimit);
-          else if (next) update(next);
-          else setError(t.studioPasteLimit);
-        }}
-        onCopy={e => {
-          if (!multiple) return;
-          e.preventDefault();
-          e.clipboardData.setData("text/plain", serializeSheetToCsv(range.values, "\t"));
-        }}
-        onKeyDown={e =>
-          handleSheetGridKeyDown(e, {
-            excel,
-            width,
-            pageLimit: PAGE_LIMIT,
-            point,
-            edge,
-            order,
-            raw,
-            multiple,
-            rangeIndices: range.indices,
-            rangeLeft: range.left,
-            rangeRight: range.right,
-            onUndo: handleUndo,
-            onRedo: handleRedo,
-            onOpenFind: () => setFindOpen(true),
-            onToggleFormulas: () => setShowFormulas(v => !v),
-            onFillRight: () => patch(fillRight(sheet, range.indices, range.left, range.right)),
-            onFillDown: () => patch(changeRange(sheet, range.indices, range.left, range.right, "fill")),
-            onClearSelection: () =>
-              update(rows.map((r, i) => (range.indices.has(i) ? r.map((v, c) => (c >= range.left && c <= range.right ? "" : v)) : r))),
-            onSetEnd: setEnd,
-            onSetPage: setPage,
-            onSelect: select,
-          })
-        }
-      >
-        <div style={{ zoom: zoom / 100 }}>
-          <table
-            className="table-fixed border-separate border-spacing-0 text-left tabular-nums"
-            style={{ width: 80 + Array.from({ length: width }, (_, i) => colWidth(i)).reduce((a, b) => a + b, 0) }}
-          >
-            <colgroup>
-              <col style={{ width: 42 }} />
-              {Array.from({ length: width }, (_, i) => <col key={i} style={{ width: colWidth(i) }} />)}
-              <col style={{ width: 34 }} />
-            </colgroup>
-            <SheetGridHeader
-              width={width}
-              locale={locale}
-              excel={excel}
-              rangeLeft={range.left}
-              rangeRight={range.right}
-              sort={sort}
-              colWidth={colWidth}
-              onToggleSort={col => {
-                setPage(0);
-                setSort(sort?.col !== col ? { col, dir: "asc" } : sort.dir === "asc" ? { col, dir: "desc" } : null);
-              }}
-              onFitCol={fitCol}
-              onResizeCol={resizeCol}
-            />
-            <tbody>
-              {order.slice(offset, offset + PAGE_LIMIT).map(row => (
-                <tr
-                  key={row}
-                  style={{ height: rowHeight(row) }}
-                  className={row < freezeRowCount ? "sticky z-10 bg-[var(--bg-primary)]" : ""}
-                >
-                  <SheetRowHeader
-                    row={row}
-                    active={range.indices.has(row)}
-                    excel={excel}
-                    height={rowHeight(row)}
-                    onResizeRow={resizeRow}
-                  />
-                  {Array.from({ length: width }, (_, col) => {
-                    const keyRC = `${row}:${col}`;
-                    if (mergeMaps.covered.has(keyRC)) return null;
-                    const span = mergeMaps.masters.get(keyRC);
-                    const cell = { row, col };
-                    const cellAddr = address(cell);
-                    const style = sheet.styles?.[cellAddr];
-                    const evaluated = read(row, col);
-                    const refHit = formulaRefs.find(r => row >= r.top && row <= r.bottom && col >= r.left && col <= r.right);
-                    const numVal = Number(evaluated);
-                    const barPct = style?.dataBar && Number.isFinite(numVal) && numVal > 0 && (colMax.get(col) ?? 0) > 0
-                      ? Math.min(100, Math.round((numVal / colMax.get(col)!) * 100))
-                      : 0;
-
-                    return (
-                      <SheetGridCell
-                        key={col}
-                        row={row}
-                        col={col}
-                        cellAddr={cellAddr}
-                        span={span}
-                        focus={row === point.row && col === point.col}
-                        marked={range.indices.has(row) && col >= range.left && col <= range.right}
-                        isBottomRight={row === bottomRow && col === range.right}
-                        style={style}
-                        validation={sheet.validations?.[cellAddr]}
-                        rawCell={rows[row]?.[col]}
-                        rawFocused={raw}
-                        evaluated={evaluated}
-                        showFormulas={showFormulas}
-                        showGridlines={showGridlines}
-                        frozen={col < freezeColCount}
-                        excel={excel}
-                        vi={vi}
-                        locale={locale}
-                        refColor={refHit?.color}
-                        barPct={barPct}
-                        graphic={visuals.objects.get(cellAddr)}
-                        onMouseDown={(e, c) => {
-                          if (e.button || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-                          e.preventDefault();
-                          drag.current = e.shiftKey ? point : c;
-                          if (!e.shiftKey) setSelected(c);
-                          setEnd(c);
-                        }}
-                        onMouseEnter={(e, c) => {
-                          if (e.buttons === 1 && (drag.current || fillDrag.current)) setEnd(c);
-                        }}
-                        onMouseUp={() => {
-                          if (fillDrag.current) {
-                            fillDrag.current = null;
-                            if (range.indices.size > 1) patch(changeRange(sheet, range.indices, range.left, range.right, "fill"));
-                            else if (range.left !== range.right) patch(fillRight(sheet, range.indices, range.left, range.right));
-                          }
-                          if (drag.current) {
-                            drag.current = null;
-                            const input = grid.current?.querySelector<HTMLInputElement>("input[data-cell]");
-                            input?.focus({ preventScroll: true });
-                            input?.select();
-                          }
-                        }}
-                        onClick={(e, c) => { if (e.detail === 0) select(c, e.shiftKey); }}
-                        onWrite={writeCell}
-                        onStartFillDrag={c => { fillDrag.current = c; }}
-                      />
-                    );
-                  })}
-                  <td className="border-b border-[var(--border-subtle)] text-center">
-                    <Tool
-                      title={t.studioRemoveRow}
-                      disabled={sheet.rows.length <= 1 || row >= sheet.rows.length}
-                      onClick={() => {
-                        if (excel) restructure("row", row, -1);
-                        else { patch(removeSheetRow(sheet, row)); setSelected(first); setEnd(first); }
-                      }}
-                    >
-                      <Trash2 />
-                    </Tool>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <SheetGridViewport
+        gridRef={grid}
+        dragRef={drag}
+        fillDragRef={fillDrag}
+        zoom={zoom}
+        excel={excel}
+        vi={vi}
+        locale={locale}
+        t={t}
+        sheet={sheet}
+        rows={rows}
+        width={width}
+        order={order}
+        offset={offset}
+        pageLimit={PAGE_LIMIT}
+        point={point}
+        edge={edge}
+        raw={raw}
+        multiple={multiple}
+        rangeIndices={range.indices}
+        rangeLeft={range.left}
+        rangeRight={range.right}
+        rangeValues={range.values}
+        bottomRow={bottomRow}
+        freezeRowCount={freezeRowCount}
+        freezeColCount={freezeColCount}
+        sort={sort}
+        showFormulas={showFormulas}
+        showGridlines={showGridlines}
+        mergeMaps={mergeMaps}
+        formulaRefs={formulaRefs}
+        colMax={colMax}
+        visualObjects={visuals.objects}
+        colWidth={colWidth}
+        rowHeight={rowHeight}
+        read={read}
+        onSetCtxMenu={setCtxMenu}
+        onSetError={setError}
+        onUpdate={actions.update}
+        onPatch={actions.patch}
+        onRestructure={actions.restructure}
+        onUndo={actions.handleUndo}
+        onRedo={actions.handleRedo}
+        onOpenFind={() => setFindOpen(true)}
+        onToggleFormulas={() => setShowFormulas(v => !v)}
+        onSetSelected={setSelected}
+        onSetEnd={setEnd}
+        onSetPage={setPage}
+        onSetSort={setSort}
+        onSelect={actions.select}
+        onFitCol={actions.fitCol}
+        onResizeCol={actions.resizeCol}
+        onResizeRow={actions.resizeRow}
+        onWriteCell={actions.writeCell}
+      />
 
       <SheetBottomBar
         locale={locale}
@@ -445,9 +258,9 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
         evaluated={read(point.row, point.col)}
         zoom={zoom}
         onSetRenaming={setRenaming}
-        onCommit={commit}
-        onChangeSheet={changeSheet}
-        onAddSheet={addSheet}
+        onCommit={actions.commit}
+        onChangeSheet={actions.changeSheet}
+        onAddSheet={actions.addSheet}
         onSetPage={setPage}
         onZoomChange={setZoom}
       />
@@ -466,12 +279,12 @@ export function ArtifactSpreadsheetEditor({ title, kind, delimiter = ",", code, 
         onCloseCtx={() => setCtxMenu(c => ({ ...c, open: false }))}
         onCloseFind={() => setFindOpen(false)}
         onCloseVal={() => setValOpen(false)}
-        onCopy={copy}
-        onClearFormatting={() => patch(changeRange(sheet, range.indices, range.left, range.right, "clear"))}
-        onRestructure={restructure}
-        onToggleMerge={() => patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) })}
-        onUpdateRows={update}
-        onPatchSheet={patch}
+        onCopy={actions.copy}
+        onClearFormatting={() => actions.patch(changeRange(sheet, range.indices, range.left, range.right, "clear"))}
+        onRestructure={actions.restructure}
+        onToggleMerge={() => actions.patch({ ...sheet, merges: toggleMergeRange(sheet.merges, topRow, bottomRow, range.left, range.right) })}
+        onUpdateRows={actions.update}
+        onPatchSheet={actions.patch}
       />
     </div>
   );

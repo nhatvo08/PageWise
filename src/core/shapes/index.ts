@@ -211,14 +211,6 @@ export function listShapeCategoriesSorted(
     return a.labelEn.localeCompare(b.labelEn);
   });
 }
-
-export function getRegisteredShapesByCategory(
-  categoryId: string,
-  registry = shapeRegistry
-): ShapeDefinition[] {
-  return [...registry.filter((s) => s.category === categoryId)];
-}
-
 export function searchRegisteredShapes(
   query: string,
   registry = shapeRegistry

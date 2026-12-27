@@ -81,68 +81,88 @@ function readValue(cell: ExcelJS.Cell): SpreadsheetCellValue {
   return cell.text;
 }
 
+function detectCellFormat(cell: ExcelJS.Cell, style: CellStyle) {
+  const fmt = cell.numFmt || "";
+  if (cell.value instanceof Date || /yy|dd/i.test(fmt)) style.format = "date";
+  else if (fmt.includes("%")) style.format = "percent";
+  else if (fmt.includes("₫")) style.format = "vnd";
+  else if (fmt.includes("$")) style.format = "currency";
+  else if (fmt.includes("#,##0") || fmt.includes("0.00")) style.format = "number";
+  if (style.format && style.format !== "date" && fmt !== formats[style.format]) {
+    style.digits = Math.min(6, fmt.match(/\.(0+)/)?.[1].length ?? 0);
+  }
+}
+
+function extractCellStyle(cell: ExcelJS.Cell): CellStyle | undefined {
+  const style: CellStyle = {};
+  if (cell.font?.name && wordFonts.includes(cell.font.name)) style.font = cell.font.name as CellStyle["font"];
+  const vertical = cell.alignment?.vertical;
+  if (vertical === "top" || vertical === "middle" || vertical === "bottom") style.vertical = vertical;
+  if (cell.font?.bold) style.bold = true;
+  if (cell.font?.underline) style.underline = true;
+  if (cell.font?.size && cell.font.size >= 6 && cell.font.size <= 72) style.size = cell.font.size;
+  if (cell.border?.top?.style && cell.border.bottom?.style && cell.border.left?.style && cell.border.right?.style) {
+    style.border = true;
+  }
+  if (cell.font?.italic) style.italic = true;
+  if (cell.font?.color) style.color = color(cell.font.color);
+  if (cell.fill?.type === "pattern" && cell.fill.pattern === "solid") style.fill = color(cell.fill.fgColor);
+  const align = cell.alignment?.horizontal;
+  if (align === "left" || align === "right" || align === "center") style.align = align;
+  if (cell.alignment?.wrapText) style.wrap = true;
+  detectCellFormat(cell, style);
+  return Object.values(style).some(Boolean) ? style : undefined;
+}
+
+function parseConditionalFormattings(ws: ExcelJS.Worksheet, styles: Record<string, CellStyle>) {
+  const groups = (ws as ExcelJS.Worksheet & { conditionalFormattings?: ExcelJS.ConditionalFormattingOptions[] })
+    .conditionalFormattings ?? [];
+  for (const group of groups) {
+    if (!/^[A-Z]{1,2}[1-9]\d{0,3}$/.test(group.ref)) continue;
+    const rule = group.rules[0];
+    if (rule?.type !== "cellIs") continue;
+    const op = rule.operator === "greaterThan" ? "gt" : rule.operator === "lessThan" ? "lt" : rule.operator === "equal" ? "eq" : null;
+    const threshold = Number(rule.formulae?.[0]);
+    const pattern = rule.style?.fill;
+    const fill = pattern?.type === "pattern" && (color(pattern.bgColor) || color(pattern.fgColor));
+    if (op && fill && Number.isFinite(threshold)) {
+      styles[group.ref] = { ...styles[group.ref], rule: { op, threshold, fill } };
+    }
+  }
+}
+
+function readWorksheet(ws: ExcelJS.Worksheet): Sheet {
+  if (ws.rowCount > 10000 || ws.columnCount > 100) throw new ApiError(422, "Sheet exceeds 10,000 rows or 100 columns.");
+  const rows: SpreadsheetCellValue[][] = Array.from({ length: Math.max(1, ws.rowCount) }, () => []);
+  const styles: Record<string, CellStyle> = {};
+  const widths: Record<string, number> = {};
+  ws.columns?.forEach((col, i) => {
+    if (col.width) widths[i] = Math.max(48, Math.min(600, Math.round(col.width * 7)));
+  });
+  ws.eachRow({ includeEmpty: true }, (row, r) => row.eachCell({ includeEmpty: true }, (cell, c) => {
+    rows[r - 1][c - 1] = cell.isMerged && cell.master !== cell ? "" : readValue(cell);
+    const style = extractCellStyle(cell);
+    if (style) styles[cell.address] = style;
+  }));
+  parseConditionalFormattings(ws, styles);
+  const frozenView = ws.views?.find(v => v.state === "frozen") as { ySplit?: number; xSplit?: number } | undefined;
+  const rawMerges = (ws as unknown as { model?: { merges?: string[] } }).model?.merges;
+  const merges = Array.isArray(rawMerges)
+    ? rawMerges.filter(m => /^[A-Z]{1,3}[1-9]\d{0,4}:[A-Z]{1,3}[1-9]\d{0,4}$/.test(m))
+    : undefined;
+  return {
+    name: ws.name, rows, widths, styles,
+    freeze: Boolean(frozenView?.ySplit),
+    ...(frozenView?.ySplit && { freezeRow: frozenView.ySplit }),
+    ...(frozenView?.xSplit && { freezeCol: frozenView.xSplit }),
+    ...(merges?.length && { merges }),
+  };
+}
+
 export async function readSpreadsheet(buffer: Buffer): Promise<Sheet[]> {
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(Uint8Array.from(buffer).buffer);
   if (book.worksheets.length > 20) throw new ApiError(422, "Up to 20 sheets per workbook.");
-  const sheets=book.worksheets.map(ws => {
-    if (ws.rowCount > 10000 || ws.columnCount > 100) throw new ApiError(422, "Sheet exceeds 10,000 rows or 100 columns.");
-    const rows: SpreadsheetCellValue[][] = Array.from({ length: Math.max(1,ws.rowCount) }, () => []);
-    const styles: Record<string, CellStyle> = {};
-    const widths: Record<string, number> = {};
-    ws.columns?.forEach((col,i) => {
-      if (col.width) widths[i] = Math.max(48,Math.min(600,Math.round(col.width*7)));
-    });
-    ws.eachRow({ includeEmpty: true },(row,r) => row.eachCell({ includeEmpty: true },(cell,c) => {
-      rows[r-1][c-1] = cell.isMerged && cell.master !== cell ? "" : readValue(cell);
-      const style: CellStyle = {};
-      if (cell.font?.name && wordFonts.includes(cell.font.name)) style.font=cell.font.name as CellStyle["font"];
-      const vertical=cell.alignment?.vertical;
-      if (vertical==="top" || vertical==="middle" || vertical==="bottom") style.vertical=vertical;
-      if (cell.font?.bold) style.bold = true;
-      if (cell.font?.underline) style.underline=true;
-      if (cell.font?.size && cell.font.size>=6 && cell.font.size<=72) style.size=cell.font.size;
-      if (cell.border?.top?.style && cell.border.bottom?.style && cell.border.left?.style && cell.border.right?.style) style.border=true;
-      if (cell.font?.italic) style.italic = true;
-      if (cell.font?.color) style.color = color(cell.font.color);
-      if (cell.fill?.type === "pattern" && cell.fill.pattern === "solid") style.fill = color(cell.fill.fgColor);
-      const align = cell.alignment?.horizontal;
-      if (align === "left" || align === "right" || align === "center") style.align = align;
-      if (cell.alignment?.wrapText) style.wrap = true;
-      const fmt = cell.numFmt || "";
-      if (cell.value instanceof Date || /yy|dd/i.test(fmt)) style.format = "date";
-      else if (fmt.includes("%")) style.format = "percent";
-      else if (fmt.includes("₫")) style.format="vnd";
-      else if (fmt.includes("$")) style.format = "currency";
-      else if (fmt.includes("#,##0") || fmt.includes("0.00")) style.format = "number";
-      if (style.format && style.format!=="date" && fmt!==formats[style.format]) {
-        style.digits=Math.min(6,fmt.match(/\.(0+)/)?.[1].length ?? 0);
-      }
-      if (Object.values(style).some(Boolean)) styles[cell.address] = style;
-    }));
-    for (const group of (ws as ExcelJS.Worksheet & {conditionalFormattings?:ExcelJS.ConditionalFormattingOptions[]}).conditionalFormattings ?? []) {
-      if (!/^[A-Z]{1,2}[1-9]\d{0,3}$/.test(group.ref)) continue;
-      const rule=group.rules[0];
-      if (rule?.type!=="cellIs") continue;
-      const op=rule.operator==="greaterThan" ? "gt" : rule.operator==="lessThan" ? "lt" : rule.operator==="equal" ? "eq" : null;
-      const threshold=Number(rule.formulae?.[0]);
-      const pattern=rule.style?.fill;
-      const fill=pattern?.type==="pattern" && (color(pattern.bgColor) || color(pattern.fgColor));
-      if (op && fill && Number.isFinite(threshold)) {
-        styles[group.ref]={...styles[group.ref],rule:{op,threshold,fill}};
-      }
-    }
-    const frozenView = ws.views?.find(v => v.state === "frozen") as { ySplit?: number; xSplit?: number } | undefined;
-    const merges = Array.isArray((ws as unknown as { model?: { merges?: string[] } }).model?.merges)
-      ? (ws as unknown as { model?: { merges?: string[] } }).model!.merges!.filter(m => /^[A-Z]{1,3}[1-9]\d{0,4}:[A-Z]{1,3}[1-9]\d{0,4}$/.test(m))
-      : undefined;
-    return {
-      name: ws.name, rows, widths, styles,
-      freeze: Boolean(frozenView?.ySplit),
-      ...(frozenView?.ySplit && { freezeRow: frozenView.ySplit }),
-      ...(frozenView?.xSplit && { freezeCol: frozenView.xSplit }),
-      ...(merges?.length && { merges }),
-    };
-  });
-  return readSheetGraphics(buffer,sheets);
+  const sheets = book.worksheets.map(readWorksheet);
+  return readSheetGraphics(buffer, sheets);
 }

@@ -1,17 +1,8 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { createInitialFsrsState } from "@/lib/learning/fsrs";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
-import {
-  createLanguageModelFromConfig,
-  getEffectiveMaxTokens,
-} from "@/lib/ai/provider-factory";
-import {
-  getStratifiedDocumentChunks,
-  truncateByBudget,
-} from "@/lib/ai/retrieval";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import {
   buildLearnerProfilePrompt,
@@ -31,214 +22,131 @@ import {
   buildCanvasFlashcardsPrompt,
   buildCanvasSynthesizePrompt,
 } from "./prompts";
+import {
+  collectCanvasCardContext,
+  resolveCanvasAiModels,
+  type CanvasAiDb,
+  type CanvasAiModel,
+  type CanvasAiProviderConfig,
+  type CanvasAiResponse,
+} from "./canvas-ai-serviceHelpers";
 
-export async function runCanvasAiAction(
-  parsed: CanvasAiInput,
-  abortSignal?: AbortSignal
-): Promise<{
-  status: number;
-  body: Record<string, unknown>;
-}> {
-  const db = getDb();
+interface CanvasAiActionContext {
+  db: CanvasAiDb;
+  parsed: CanvasAiInput;
+  cardsBlock: string;
+  profilePrompt: string;
+  allReferencedDocIds: Set<string>;
+  provider: CanvasAiProviderConfig;
+  model: CanvasAiModel;
+  repairModel: CanvasAiModel;
+  maxOutputTokens: number;
+  abortSignal?: AbortSignal;
+}
 
-  // Resolve fresh note contents and document snippets from DB when referenced
-  const noteIds = Array.from(
-    new Set(
-      parsed.cards
-        .map((c) => c.noteId)
-        .filter((id): id is string => Boolean(id))
-    )
-  );
-  const directDocIds = Array.from(
-    new Set(
-      parsed.cards
-        .map((c) => c.documentId)
-        .filter((id): id is string => Boolean(id))
-    )
-  );
+async function runSynthesizeAction(
+  ctx: CanvasAiActionContext
+): Promise<CanvasAiResponse> {
+  const { parsed, profilePrompt, cardsBlock, model, repairModel, provider, maxOutputTokens, abortSignal } = ctx;
+  const prompt = buildCanvasSynthesizePrompt({
+    locale: parsed.locale,
+    canvasTitle: parsed.canvasTitle,
+    focusPrompt: parsed.focusPrompt,
+    profilePrompt,
+    cardsBlock,
+  });
+  const result = await generateStructuredJson({
+    model,
+    repairModel,
+    providerConfig: provider,
+    prompt,
+    schema: canvasSynthesizeOutputSchema,
+    expectedType: "object",
+    maxOutputTokens,
+    abortSignal,
+  });
+  return {
+    status: 200,
+    body: {
+      action: "synthesize",
+      title: result.data.title,
+      markdown: result.data.markdown,
+      edgeLabel:
+        result.data.edgeLabel ||
+        (parsed.locale === "vi" ? "tổng hợp" : "synthesizes"),
+    },
+  };
+}
 
-  const dbNotes =
-    noteIds.length > 0
-      ? db
-          .select({
-            id: schema.notes.id,
-            title: schema.notes.title,
-            content: schema.notes.content,
-            documentId: schema.notes.documentId,
-          })
-          .from(schema.notes)
-          .where(inArray(schema.notes.id, noteIds))
-          .all()
-      : [];
-  const noteMap = new Map(dbNotes.map((n) => [n.id, n]));
+async function runExpandAction(
+  ctx: CanvasAiActionContext
+): Promise<CanvasAiResponse> {
+  const { parsed, profilePrompt, cardsBlock, model, repairModel, provider, maxOutputTokens, abortSignal } = ctx;
+  const prompt = buildCanvasExpandPrompt({
+    locale: parsed.locale,
+    canvasTitle: parsed.canvasTitle,
+    count: Math.min(4, Math.max(2, parsed.count)),
+    focusPrompt: parsed.focusPrompt,
+    profilePrompt,
+    cardsBlock,
+  });
+  const result = await generateStructuredJson({
+    model,
+    repairModel,
+    providerConfig: provider,
+    prompt,
+    schema: canvasExpandOutputSchema,
+    expectedType: "object",
+    maxOutputTokens,
+    abortSignal,
+  });
+  return {
+    status: 200,
+    body: {
+      action: "expand",
+      branches: result.data.branches,
+    },
+  };
+}
 
-  const allReferencedDocIds = new Set<string>(directDocIds);
-  for (const n of dbNotes) {
-    if (n.documentId) allReferencedDocIds.add(n.documentId);
-  }
-
-  const dbDocs =
-    allReferencedDocIds.size > 0
-      ? db
-          .select({
-            id: schema.documents.id,
-            title: schema.documents.title,
-          })
-          .from(schema.documents)
-          .where(inArray(schema.documents.id, Array.from(allReferencedDocIds)))
-          .all()
-      : [];
-  const docMap = new Map(dbDocs.map((d) => [d.id, d]));
-
-  const cardSections: string[] = [];
-  for (const card of parsed.cards) {
-    const linkedNote = card.noteId ? noteMap.get(card.noteId) : undefined;
-    const linkedDoc = card.documentId ? docMap.get(card.documentId) : undefined;
-    const title =
-      linkedNote?.title || linkedDoc?.title || card.title || `Card (${card.type})`;
-    let body = linkedNote?.content || card.content || "";
-    if (!body.trim() && linkedDoc) {
-      const chunks = getStratifiedDocumentChunks(linkedDoc.id, 4);
-      body = chunks.map((ch) => ch.content).join("\n\n");
-    }
-    if (!body.trim() && !title.trim()) continue;
-    cardSections.push(
-      `### [${card.type.toUpperCase()}] ${title}\n${truncateByBudget(body, 2200)}`
-    );
-  }
-
-  if (cardSections.length === 0 && parsed.action !== "generate_diagram") {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Các thẻ đã chọn chưa có nội dung để AI phân tích."
-        : "Selected cards have no content for AI to analyze."
-    );
-  }
-  if (
-    parsed.action === "generate_diagram" &&
-    cardSections.length === 0 &&
-    !parsed.focusPrompt.trim()
-  ) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Hãy nhập mô tả sơ đồ hoặc chọn thẻ nguồn."
-        : "Please enter a diagram prompt or select source cards."
-    );
-  }
-
-  const cardsBlock = truncateByBudget(cardSections.join("\n\n---\n\n"), 14000);
-  const profile = getLearnerProfile();
-  const profilePrompt = buildLearnerProfilePrompt(profile, parsed.locale);
-
-  const {config:provider,repairConfig:fastProvider}=resolveAiTaskRuntime("canvasAi", { documentId: directDocIds.length===1?directDocIds[0]: undefined, locale: parsed.locale });
-  if (!provider) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI provider. Hãy thiết lập API key trong phần Cài đặt."
-        : "No AI provider configured. Please configure an API key in Settings."
-    );
-  }
-  const model = createLanguageModelFromConfig(provider);
-  const repairModel =
-    fastProvider && fastProvider !== provider
-      ? createLanguageModelFromConfig(fastProvider)
-      : model;
-  const maxOutputTokens = getEffectiveMaxTokens(provider, 2048);
-
-  if (parsed.action === "synthesize") {
-    const prompt = buildCanvasSynthesizePrompt({
-      locale: parsed.locale,
-      canvasTitle: parsed.canvasTitle,
-      focusPrompt: parsed.focusPrompt,
-      profilePrompt,
-      cardsBlock,
-    });
-    const result = await generateStructuredJson({
-      model,
-      repairModel,
-      providerConfig: provider,
-      prompt,
-      schema: canvasSynthesizeOutputSchema,
-      expectedType: "object",
-      maxOutputTokens,
-      abortSignal,
-    });
-    return {
-      status: 200,
-      body: {
-        action: "synthesize",
-        title: result.data.title,
-        markdown: result.data.markdown,
-        edgeLabel:
-          result.data.edgeLabel ||
-          (parsed.locale === "vi" ? "tổng hợp" : "synthesizes"),
-      },
-    };
-  }
-
-  if (parsed.action === "expand") {
-    const prompt = buildCanvasExpandPrompt({
-      locale: parsed.locale,
-      canvasTitle: parsed.canvasTitle,
-      count: Math.min(4, Math.max(2, parsed.count)),
-      focusPrompt: parsed.focusPrompt,
-      profilePrompt,
-      cardsBlock,
-    });
-    const result = await generateStructuredJson({
-      model,
-      repairModel,
-      providerConfig: provider,
-      prompt,
-      schema: canvasExpandOutputSchema,
-      expectedType: "object",
-      maxOutputTokens,
-      abortSignal,
-    });
-    return {
-      status: 200,
-      body: {
-        action: "expand",
-        branches: result.data.branches,
-      },
-    };
-  }
-
-  if (parsed.action === "generate_diagram") {
-    const prompt = buildCanvasDiagramPrompt({
-      locale: parsed.locale,
-      canvasTitle: parsed.canvasTitle,
+async function runGenerateDiagramAction(
+  ctx: CanvasAiActionContext
+): Promise<CanvasAiResponse> {
+  const { parsed, profilePrompt, cardsBlock, model, repairModel, provider, maxOutputTokens, abortSignal } = ctx;
+  const prompt = buildCanvasDiagramPrompt({
+    locale: parsed.locale,
+    canvasTitle: parsed.canvasTitle,
+    diagramType: parsed.diagramType,
+    focusPrompt: parsed.focusPrompt,
+    profilePrompt,
+    cardsBlock,
+  });
+  const result = await generateStructuredJson({
+    model,
+    repairModel,
+    providerConfig: provider,
+    prompt,
+    schema: canvasDiagramOutputSchema,
+    expectedType: "object",
+    maxOutputTokens: Math.max(maxOutputTokens, 2500),
+    abortSignal,
+  });
+  return {
+    status: 200,
+    body: {
+      action: "generate_diagram",
       diagramType: parsed.diagramType,
-      focusPrompt: parsed.focusPrompt,
-      profilePrompt,
-      cardsBlock,
-    });
-    const result = await generateStructuredJson({
-      model,
-      repairModel,
-      providerConfig: provider,
-      prompt,
-      schema: canvasDiagramOutputSchema,
-      expectedType: "object",
-      maxOutputTokens: Math.max(maxOutputTokens, 2500),
-      abortSignal,
-    });
-    return {
-      status: 200,
-      body: {
-        action: "generate_diagram",
-        diagramType: parsed.diagramType,
-        direction: result.data.direction,
-        nodes: result.data.nodes,
-        edges: result.data.edges,
-      },
-    };
-  }
+      direction: result.data.direction,
+      nodes: result.data.nodes,
+      edges: result.data.edges,
+    },
+  };
+}
 
-  // generate_flashcards -> resolve targetDocumentId
+async function runGenerateFlashcardsAction(
+  ctx: CanvasAiActionContext
+): Promise<CanvasAiResponse> {
+  const { db, parsed, allReferencedDocIds, profilePrompt, cardsBlock, model, repairModel, provider, maxOutputTokens, abortSignal } = ctx;
   const resolvedDocId =
     parsed.targetDocumentId || Array.from(allReferencedDocIds)[0] || null;
   if (!resolvedDocId) {
@@ -335,4 +243,41 @@ export async function runCanvasAiAction(
       flashcards: created,
     },
   };
+}
+
+const CANVAS_AI_HANDLERS: Record<
+  CanvasAiInput["action"],
+  (ctx: CanvasAiActionContext) => Promise<CanvasAiResponse>
+> = {
+  synthesize: runSynthesizeAction,
+  expand: runExpandAction,
+  generate_diagram: runGenerateDiagramAction,
+  generate_flashcards: runGenerateFlashcardsAction,
+};
+
+export async function runCanvasAiAction(
+  parsed: CanvasAiInput,
+  abortSignal?: AbortSignal
+): Promise<CanvasAiResponse> {
+  const db = getDb();
+  const { cardsBlock, directDocIds, allReferencedDocIds } =
+    collectCanvasCardContext(db, parsed);
+  const profile = getLearnerProfile();
+  const profilePrompt = buildLearnerProfilePrompt(profile, parsed.locale);
+  const { provider, model, repairModel, maxOutputTokens } =
+    resolveCanvasAiModels(directDocIds, parsed.locale);
+
+  const handler = CANVAS_AI_HANDLERS[parsed.action];
+  return handler({
+    db,
+    parsed,
+    cardsBlock,
+    profilePrompt,
+    allReferencedDocIds,
+    provider,
+    model,
+    repairModel,
+    maxOutputTokens,
+    abortSignal,
+  });
 }

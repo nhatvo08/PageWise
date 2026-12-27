@@ -1,15 +1,9 @@
 export type { RetrievedChunk, EmbeddingStats } from "./types";
-export {
-  buildFtsQuery,
-  searchChunksFts,
-  searchChunksFtsAcrossDocs,
-} from "./fts";
+export { searchChunksFts, searchChunksFtsAcrossDocs } from "./fts";
 export {
   bufferToFloat32Array,
   cosineSimilarity,
   searchChunksByVectorBuffer,
-  searchChunksVectorAcrossDocs,
-  searchChunksVector,
   getDocumentEmbeddingStats,
   markDocumentEmbeddingsStale,
   reindexDocumentEmbeddings,
@@ -25,7 +19,6 @@ export {
   getChunksForUnitRange,
   getChunksMatchingSelection,
   getStratifiedDocumentChunks,
-  expandWithNeighborChunks,
   formatTocOutline,
   buildTocGuidedClusters,
   buildWholeDocumentContext,

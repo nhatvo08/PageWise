@@ -4,7 +4,7 @@ import {
   rememberEndpointCompatHints,
 } from "./endpoint-compat-cache";
 
-export const AUTO_PROTOCOL_CACHE_KEY = "openai-auto-protocol";
+const AUTO_PROTOCOL_CACHE_KEY = "openai-auto-protocol";
 
 export function isChatCompletionsDisabledError(errorText: string): boolean {
   const lower = errorText.toLowerCase();

@@ -2,8 +2,6 @@ export { CrossDocComparePopover } from "./components/CrossDocComparePopover";
 export {
   WorkspaceProvider,
   useWorkspace,
-  useWorkspaceReading,
-  useWorkspaceLayout,
   type WorkspaceProviderProps,
   type WorkspaceContextValue,
   type WorkspaceReadingContextValue,
@@ -11,4 +9,4 @@ export {
 } from "./workspace-store";
 export { WorkspaceHeader } from "./WorkspaceHeader";
 export { StudioPane } from "./StudioPane";
-export { STUDIO_TABS, type StudioTabConfig } from "./tab-registry";
+export { type StudioTabConfig } from "./tab-registry";

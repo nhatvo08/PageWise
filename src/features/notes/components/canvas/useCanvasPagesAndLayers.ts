@@ -47,12 +47,23 @@ interface UseCanvasPagesAndLayersOptions {
   ) => void;
 }
 
-export function useCanvasPagesAndLayers({
+type UseCanvasPageActionsOptions = Pick<
+  UseCanvasPagesAndLayersOptions,
+  | "rawData"
+  | "locale"
+  | "camRef"
+  | "setCam"
+  | "setActiveLayerId"
+  | "setSelectedNodeIds"
+  | "setSelectedEdgeId"
+  | "setEditingNodeId"
+  | "setEditingEdgeId"
+  | "mutateRawData"
+> & { defaultLayerName: string };
+
+function useCanvasPageActions({
   rawData,
-  data,
   locale,
-  activeLayerId,
-  selectedNodeIds,
   camRef,
   setCam,
   setActiveLayerId,
@@ -61,14 +72,8 @@ export function useCanvasPagesAndLayers({
   setEditingNodeId,
   setEditingEdgeId,
   mutateRawData,
-  mutateData,
-}: UseCanvasPagesAndLayersOptions) {
-  const defaultLayerName = locale === "vi" ? "Lớp 1" : "Layer 1";
-  const layers = useMemo(
-    () => getCanvasLayers({ pwLayers: data.pwLayers }, defaultLayerName),
-    [data.pwLayers, defaultLayerName]
-  );
-  const layerLookup = useMemo(() => buildLayerLookup(layers), [layers]);
+  defaultLayerName,
+}: UseCanvasPageActionsOptions) {
 
   const pages = useMemo(
     () => listCanvasPages(rawData, locale === "vi" ? "Trang 1" : "Page 1"),
@@ -199,6 +204,58 @@ export function useCanvasPagesAndLayers({
     [rawData, mutateRawData, setSelectedNodeIds, setSelectedEdgeId, syncLayerForTargetPage]
   );
 
+  return {
+    pages,
+    activePageId,
+    selectPage,
+    reorderPage,
+    addPage,
+    renamePage,
+    duplicatePage,
+    deletePage,
+  };
+}
+
+function useCanvasLayerActions(
+  options: Pick<
+    UseCanvasPagesAndLayersOptions,
+    | "data"
+    | "locale"
+    | "activeLayerId"
+    | "selectedNodeIds"
+    | "setActiveLayerId"
+    | "mutateData"
+  > & { defaultLayerName: string }
+) {
+  const {
+    data,
+    locale,
+    activeLayerId,
+    selectedNodeIds,
+    setActiveLayerId,
+    mutateData,
+    defaultLayerName,
+  } = options;
+
+  const layers = useMemo(
+    () => getCanvasLayers({ pwLayers: data.pwLayers }, defaultLayerName),
+    [data.pwLayers, defaultLayerName]
+  );
+  const layerLookup = useMemo(() => buildLayerLookup(layers), [layers]);
+
+  const mapLayerById = useCallback(
+    (layerId: string, updater: (layer: CanvasLayer) => CanvasLayer) => {
+      mutateData((prev) => {
+        const current = getCanvasLayers(prev, defaultLayerName);
+        return {
+          ...prev,
+          pwLayers: current.map((l) => (l.id === layerId ? updater(l) : l)),
+        };
+      });
+    },
+    [defaultLayerName, mutateData]
+  );
+
   const addLayer = useCallback(() => {
     const newId = makeCanvasId("layer");
     mutateData((prev) => {
@@ -223,17 +280,9 @@ export function useCanvasPagesAndLayers({
     (layerId: string, name: string) => {
       const clean = name.trim();
       if (!clean) return;
-      mutateData((prev) => {
-        const current = getCanvasLayers(prev, defaultLayerName);
-        return {
-          ...prev,
-          pwLayers: current.map((l) =>
-            l.id === layerId ? { ...l, name: clean } : l
-          ),
-        };
-      });
+      mapLayerById(layerId, (l) => ({ ...l, name: clean }));
     },
-    [defaultLayerName, mutateData]
+    [mapLayerById]
   );
 
   const deleteLayer = useCallback(
@@ -264,49 +313,21 @@ export function useCanvasPagesAndLayers({
   );
 
   const toggleLayerVisible = useCallback(
-    (layerId: string) => {
-      mutateData((prev) => {
-        const current = getCanvasLayers(prev, defaultLayerName);
-        return {
-          ...prev,
-          pwLayers: current.map((l) =>
-            l.id === layerId ? { ...l, visible: !l.visible } : l
-          ),
-        };
-      });
-    },
-    [defaultLayerName, mutateData]
+    (layerId: string) => mapLayerById(layerId, (l) => ({ ...l, visible: !l.visible })),
+    [mapLayerById]
   );
 
   const toggleLayerLocked = useCallback(
-    (layerId: string) => {
-      mutateData((prev) => {
-        const current = getCanvasLayers(prev, defaultLayerName);
-        return {
-          ...prev,
-          pwLayers: current.map((l) =>
-            l.id === layerId ? { ...l, locked: !l.locked } : l
-          ),
-        };
-      });
-    },
-    [defaultLayerName, mutateData]
+    (layerId: string) => mapLayerById(layerId, (l) => ({ ...l, locked: !l.locked })),
+    [mapLayerById]
   );
 
   const setLayerOpacity = useCallback(
     (layerId: string, opacity: number) => {
       const clamped = Math.max(0.05, Math.min(1, opacity));
-      mutateData((prev) => {
-        const current = getCanvasLayers(prev, defaultLayerName);
-        return {
-          ...prev,
-          pwLayers: current.map((l) =>
-            l.id === layerId ? { ...l, opacity: clamped } : l
-          ),
-        };
-      });
+      mapLayerById(layerId, (l) => ({ ...l, opacity: clamped }));
     },
-    [defaultLayerName, mutateData]
+    [mapLayerById]
   );
 
   const reorderLayers = useCallback(
@@ -341,14 +362,6 @@ export function useCanvasPagesAndLayers({
   return {
     layers,
     layerLookup,
-    pages,
-    activePageId,
-    selectPage,
-    reorderPage,
-    addPage,
-    renamePage,
-    duplicatePage,
-    deletePage,
     addLayer,
     renameLayer,
     deleteLayer,
@@ -357,5 +370,16 @@ export function useCanvasPagesAndLayers({
     setLayerOpacity,
     reorderLayers,
     moveSelectionToLayer,
+  };
+}
+
+export function useCanvasPagesAndLayers(options: UseCanvasPagesAndLayersOptions) {
+  const defaultLayerName = options.locale === "vi" ? "Lớp 1" : "Layer 1";
+  const layerActions = useCanvasLayerActions({ ...options, defaultLayerName });
+  const pageActions = useCanvasPageActions({ ...options, defaultLayerName });
+
+  return {
+    ...layerActions,
+    ...pageActions,
   };
 }

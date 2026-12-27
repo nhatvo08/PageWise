@@ -36,5 +36,6 @@ export {
   type ImageOcclusionEditorModalProps,
 } from "./components/ImageOcclusionEditorModal";
 export { useFlashcardReview } from "./hooks/useFlashcardReview";
+export { useUnburyAllCards } from "./hooks/useUnburyAllCards";
 export { useCardQueue } from "./hooks/useCardQueue";
 export { reviewQueue, nextWakeTime } from "./queue";

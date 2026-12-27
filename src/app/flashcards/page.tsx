@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   Layers,
@@ -19,46 +19,159 @@ import {
   FlashcardReviewSession,
   ImageOcclusionView,
   useFlashcardReview,
+  useUnburyAllCards,
   useCardQueue,
   type FlashcardItem,
 } from "@/features/flashcards";
 
+function FlashcardsHeaderActions({
+  locale,
+  t,
+}: {
+  locale: "vi" | "en";
+  t: ReturnType<typeof useApp>["t"];
+}) {
+  return (
+    <>
+      <Link
+        href="/flashcards/review"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent-hover transition-colors"
+      >
+        <Smartphone className="h-3.5 w-3.5" />
+        <span>{locale === "vi" ? "Ôn nhanh 1 tay" : "Focus Review"}</span>
+      </Link>
+      <a
+        href="/api/export?format=apkg"
+        download
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-accent/40 bg-bg-elevated px-3 text-xs font-medium text-accent hover:bg-accent-soft transition-colors"
+      >
+        <Download className="h-3.5 w-3.5" />
+        <span>{t("exportAnkiApkg")}</span>
+      </a>
+      <a
+        href="/api/export?format=anki"
+        download
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-bg-hover transition-colors"
+      >
+        <Download className="h-3.5 w-3.5" />
+        <span>{t("exportAnki")}</span>
+      </a>
+    </>
+  );
+}
+
+function FlashcardGridItem({
+  card,
+  locale,
+  deleteLabel,
+  onDelete,
+  onToggleSuspend,
+}: {
+  card: FlashcardItem;
+  locale: "vi" | "en";
+  deleteLabel: string;
+  onDelete: (id: string) => void;
+  onToggleSuspend: (card: FlashcardItem) => void;
+}) {
+  const isCloze = card.cardType === "cloze" || hasClozeSyntax(card.front);
+  return (
+    <div
+      className="rounded-xl border p-3.5 space-y-2"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: card.isDue ? "var(--accent)" : "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex-1 min-w-0 font-semibold text-sm space-y-1.5">
+          {card.cardType === "image_occlusion" && card.occlusionData && (
+            <ImageOcclusionView data={card.occlusionData} flipped={false} compact />
+          )}
+          <NoteMarkdown
+            content={isCloze ? formatClozeBack(card.front) : card.front}
+            compact
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => void onDelete(card.id)}
+          className="p-1 cursor-pointer shrink-0"
+          style={{ color: "var(--danger)" }}
+          title={deleteLabel}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
+        <NoteMarkdown content={card.back} compact />
+      </div>
+      <div
+        className="flex items-center justify-between pt-1 text-[11px]"
+        style={{ color: "var(--text-muted)" }}
+      >
+        <Link
+          href={`/reader/${card.documentId}?unit=${card.unitIndex}`}
+          className="truncate hover:underline"
+          style={{ color: "var(--accent)" }}
+        >
+          {card.documentTitle} · {card.unitLabel}
+        </Link>
+        <span className="shrink-0 ml-2 flex items-center gap-1.5">
+          {card.isLeech && (
+            <Badge variant="warning" className="text-[10px] px-1.5">
+              LEECH
+            </Badge>
+          )}
+          {card.isSuspended && (
+            <button
+              type="button"
+              onClick={() => void onToggleSuspend(card)}
+              className="rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--accent)",
+              }}
+            >
+              {locale === "vi" ? "Mở lại" : "Unsuspend"}
+            </button>
+          )}
+          {card.isBuried && !card.isSuspended && (
+            <span className="text-[10px] opacity-75">
+              {locale === "vi" ? "Ẩn hôm nay" : "Buried"}
+            </span>
+          )}
+          <span>
+            {card.isDue
+              ? locale === "vi"
+                ? "Đến hạn"
+                : "Due"
+              : `Reps: ${card.reps}`}
+            {card.lapses > 0 ? ` · Lapses: ${card.lapses}` : ""}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function GlobalFlashcardsPage() {
   const { t, locale } = useApp();
-  const { cards, setCards, loading, loadCards, dailyStats, loadError,
-    moreNew, moreReview, nextReviewAt } = useCardQueue();
+  const {
+    cards,
+    setCards,
+    loading,
+    loadCards,
+    dailyStats,
+    loadError,
+    moreNew,
+    moreReview,
+    nextReviewAt,
+  } = useCardQueue();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const handleUnburyAll = useCallback(async () => {
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "unbury-all" }),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(
-          d.error ||
-            (locale === "vi"
-              ? "Không thể mở lại các thẻ tạm ẩn."
-              : "Failed to unbury cards.")
-        );
-      }
-      await loadCards();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : locale === "vi"
-            ? "Không thể mở lại các thẻ tạm ẩn."
-            : "Failed to unbury cards."
-      );
-    }
-  }, [loadCards, locale]);
+  const handleUnburyAll = useUnburyAllCards(loadCards, locale, setErrorMsg);
 
   const review = useFlashcardReview({
     cards,
@@ -166,35 +279,7 @@ export default function GlobalFlashcardsPage() {
           title={t("navFlashcards")}
           count={review.dueCount}
           subtitle={subtitleText}
-          actions={
-            <>
-              <Link
-                href="/flashcards/review"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:bg-accent-hover transition-colors"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span>
-                  {locale === "vi" ? "Ôn nhanh 1 tay" : "Focus Review"}
-                </span>
-              </Link>
-              <a
-                href="/api/export?format=apkg"
-                download
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-accent/40 bg-bg-elevated px-3 text-xs font-medium text-accent hover:bg-accent-soft transition-colors"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t("exportAnkiApkg")}</span>
-              </a>
-              <a
-                href="/api/export?format=anki"
-                download
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-bg-hover transition-colors"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t("exportAnki")}</span>
-              </a>
-            </>
-          }
+          actions={<FlashcardsHeaderActions locale={locale} t={t} />}
         />
 
         {(loadError || errorMsg) && (
@@ -210,7 +295,6 @@ export default function GlobalFlashcardsPage() {
           </div>
         )}
 
-        {/* Shared FSRS Review Session */}
         <section className="mx-auto w-full max-w-3xl">
           {loading ? (
             <div
@@ -247,114 +331,29 @@ export default function GlobalFlashcardsPage() {
               onApplyLeechDraft={() => void review.handleApplyLeechDraft()}
               onDismissLeechDraft={() => review.setLeechDraft(null)}
               onStudyMoreNew={moreNew}
-            onStudyMoreReview={moreReview}
-            nextReviewAt={nextReviewAt}
+              onStudyMoreReview={moreReview}
+              nextReviewAt={nextReviewAt}
               onUnburyAll={() => void handleUnburyAll()}
             />
           )}
         </section>
 
-        {/* All Cards List */}
         {cards.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-sm font-semibold">
               {locale === "vi" ? "Tất cả thẻ nhớ" : "All Flashcards"} ({cards.length})
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {cards.map((card) => {
-                const isCloze =
-                  card.cardType === "cloze" || hasClozeSyntax(card.front);
-                return (
-                  <div
-                    key={card.id}
-                    className="rounded-xl border p-3.5 space-y-2"
-                    style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      borderColor: card.isDue
-                        ? "var(--accent)"
-                        : "var(--border-subtle)",
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0 font-semibold text-sm space-y-1.5">
-                        {card.cardType === "image_occlusion" && card.occlusionData && (
-                          <ImageOcclusionView
-                            data={card.occlusionData}
-                            flipped={false}
-                            compact
-                          />
-                        )}
-                        <NoteMarkdown
-                          content={
-                            isCloze ? formatClozeBack(card.front) : card.front
-                          }
-                          compact
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(card.id)}
-                        className="p-1 cursor-pointer shrink-0"
-                        style={{ color: "var(--danger)" }}
-                        title={t("delete")}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div
-                      className="text-xs"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      <NoteMarkdown content={card.back} compact />
-                    </div>
-                    <div
-                      className="flex items-center justify-between pt-1 text-[11px]"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      <Link
-                        href={`/reader/${card.documentId}?unit=${card.unitIndex}`}
-                        className="truncate hover:underline"
-                        style={{ color: "var(--accent)" }}
-                      >
-                        {card.documentTitle} · {card.unitLabel}
-                      </Link>
-                      <span className="shrink-0 ml-2 flex items-center gap-1.5">
-                        {card.isLeech && (
-                          <Badge variant="warning" className="text-[10px] px-1.5">
-                            LEECH
-                          </Badge>
-                        )}
-                        {card.isSuspended && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSuspend(card)}
-                            className="rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer"
-                            style={{
-                              borderColor: "var(--border-subtle)",
-                              color: "var(--accent)",
-                            }}
-                          >
-                            {locale === "vi" ? "Mở lại" : "Unsuspend"}
-                          </button>
-                        )}
-                        {card.isBuried && !card.isSuspended && (
-                          <span className="text-[10px] opacity-75">
-                            {locale === "vi" ? "Ẩn hôm nay" : "Buried"}
-                          </span>
-                        )}
-                        <span>
-                          {card.isDue
-                            ? locale === "vi"
-                              ? "Đến hạn"
-                              : "Due"
-                            : `Reps: ${card.reps}`}
-                          {card.lapses > 0 ? ` · Lapses: ${card.lapses}` : ""}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+              {cards.map((card) => (
+                <FlashcardGridItem
+                  key={card.id}
+                  card={card}
+                  locale={locale}
+                  deleteLabel={t("delete")}
+                  onDelete={handleDelete}
+                  onToggleSuspend={handleToggleSuspend}
+                />
+              ))}
             </div>
           </section>
         )}
@@ -362,9 +361,7 @@ export default function GlobalFlashcardsPage() {
 
       <ConfirmDialog
         open={pendingDeleteId !== null}
-        title={
-          locale === "vi" ? "Xóa thẻ nhớ này?" : "Delete this flashcard?"
-        }
+        title={locale === "vi" ? "Xóa thẻ nhớ này?" : "Delete this flashcard?"}
         confirmLabel={t("delete")}
         cancelLabel={t("cancel")}
         loading={deleting}

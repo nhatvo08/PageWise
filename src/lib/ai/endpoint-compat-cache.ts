@@ -26,11 +26,6 @@ function getStore(): Map<string, CacheEntry> {
   }
   return globalThis.__pwEndpointCompatCache;
 }
-
-export function clearEndpointCompatCache(): void {
-  globalThis.__pwEndpointCompatCache?.clear();
-}
-
 export function extractModelFromBody(body: BodyInit | null | undefined): string {
   if (typeof body !== "string" || !body.trim().startsWith("{")) return "";
   try {

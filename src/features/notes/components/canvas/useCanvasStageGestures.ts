@@ -1,20 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasPathPoint } from "@/contracts";
-import {
-  getNodeRect, rectsIntersect, type ResizeHandle, type SnapGuideLine, type WorldRect,
-} from "./canvas-geometry";
-import {
-  applyDragGestureStep, applyResizeGestureStep, applyRotateGestureStep, commitDrawGesture,
-} from "./canvas-gesture-helpers";
-import {
-  applyGroupResizeStep, applyGroupRotateStep, applyParamDragStep, applySegmentDragStep,
-  type GroupResizeState, type GroupRotateState, type ParamDragState, type SegmentDragState,
-} from "./canvas-drawio-gestures";
-import { reparentMovedNodes, getCollapsedHiddenNodeIds } from "./engine/container";
-import { isHiddenByTags } from "./engine/tags";
-import { isNodeEffectivelyVisible } from "./canvas-layers";
+import type { SnapGuideLine, WorldRect } from "./canvas-geometry";
 import { useCanvasConnections } from "./useCanvasConnections";
 import type { CanvasController } from "./useCanvasController";
+import {
+  finalizePointerUp,
+  hasActiveGesture,
+  processPointerMoveStep,
+  useGestureStateRefs,
+  type GestureLoopContext,
+} from "./useCanvasStageGesturesHelpers";
 import { useCanvasViewportInput } from "./useCanvasViewportInput";
 import { usePointerRelease } from "./usePointerRelease";
 
@@ -55,284 +50,39 @@ export function useCanvasStageGestures({
 
   const conn = useCanvasConnections({ ctrlRef, clientToWorld });
   const { draftConnRef, updateDraftCursor, finishDraftOnEmptyCanvas } = conn;
-
-  const panStateRef = useRef<{
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
-  } | null>(null);
-
-  const dragStateRef = useRef<{
-    startX: number;
-    startY: number;
-    origins: Map<string, { x: number; y: number }>;
-    moved: boolean;
-    historyPushed: boolean;
-  } | null>(null);
-
-  const resizeStateRef = useRef<{
-    nodeId: string;
-    handle: ResizeHandle;
-    startX: number;
-    startY: number;
-    orig: WorldRect;
-    historyPushed: boolean;
-  } | null>(null);
-
-  const rotateStateRef = useRef<{
-    nodeId: string;
-    cx: number;
-    cy: number;
-    startAngle: number;
-    origRotation: number;
-    historyPushed: boolean;
-  } | null>(null);
-
-  const waypointDragRef = useRef<{
-    edgeId: string;
-    idx: number;
-    historyPushed: boolean;
-  } | null>(null);
-
-  const segmentDragRef = useRef<SegmentDragState | null>(null);
-  const paramDragRef = useRef<ParamDragState | null>(null);
-  const groupResizeRef = useRef<GroupResizeState | null>(null);
-  const groupRotateRef = useRef<GroupRotateState | null>(null);
-
-  const marqueeStateRef = useRef<{
-    startWorldX: number;
-    startWorldY: number;
-    additive: boolean;
-    baseSelected: Set<string>;
-  } | null>(null);
-
-  const drawStateRef = useRef<{
-    kind: "pen" | "line" | "shape";
-    points: CanvasPathPoint[];
-  } | null>(null);
-
-  const latestPointerRef = useRef<{
-    clientX: number;
-    clientY: number;
-    shiftKey: boolean;
-    altKey: boolean;
-  } | null>(null);
-  const rafIdRef = useRef<number | null>(null);
+  const refs = useGestureStateRefs();
 
   // Global RAF pointer move / pointer up
   useEffect(() => {
-    const processMove = () => {
-      rafIdRef.current = null;
-      const ev = latestPointerRef.current;
-      if (!ev) return;
-      const c = ctrlRef.current;
-
-      if (panStateRef.current) {
-        const p = panStateRef.current;
-        c.setCam((prev) => ({
-          ...prev,
-          x: p.origX + (ev.clientX - p.startX),
-          y: p.origY + (ev.clientY - p.startY),
-        }));
-        return;
-      }
-
-      if (drawStateRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        const ds = drawStateRef.current;
-        if (ds.kind === "pen") {
-          const last = ds.points[ds.points.length - 1];
-          if (!last || Math.hypot(w.x - last.x, w.y - last.y) >= 3) {
-            ds.points.push(w);
-          }
-        } else {
-          ds.points = [ds.points[0], w];
-        }
-        setDrawPreview({ kind: ds.kind, points: [...ds.points] });
-        return;
-      }
-
-      if (waypointDragRef.current) {
-        const wd = waypointDragRef.current;
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        if (!wd.historyPushed) {
-          wd.historyPushed = true;
-          c.pushHistorySnapshot();
-        }
-        c.mutateData(
-          (prev) => ({
-            ...prev,
-            edges: prev.edges.map((ed) => {
-              if (ed.id !== wd.edgeId) return ed;
-              const next = (ed.pwWaypoints || []).map((pt, i) =>
-                i === wd.idx ? { x: Math.round(w.x), y: Math.round(w.y) } : pt
-              );
-              return { ...ed, pwWaypoints: next };
-            }),
-          }),
-          { recordHistory: false }
-        );
-        return;
-      }
-
-      if (segmentDragRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        applySegmentDragStep(segmentDragRef.current, w, c);
-        return;
-      }
-
-      if (paramDragRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        applyParamDragStep(paramDragRef.current, w, c);
-        return;
-      }
-
-      if (groupResizeRef.current) {
-        applyGroupResizeStep(groupResizeRef.current, ev.clientX, ev.clientY, c);
-        return;
-      }
-
-      if (groupRotateRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        applyGroupRotateStep(groupRotateRef.current, w, ev.shiftKey, c);
-        return;
-      }
-
-      if (rotateStateRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        applyRotateGestureStep(rotateStateRef.current, w, ev.shiftKey, c);
-        return;
-      }
-
-      if (dragStateRef.current) {
-        const guides = applyDragGestureStep(dragStateRef.current, ev, c);
-        if (guides !== null) setSnapGuides(guides);
-        return;
-      }
-
-      if (resizeStateRef.current) {
-        applyResizeGestureStep(resizeStateRef.current, ev, c);
-        return;
-      }
-
-      if (marqueeStateRef.current) {
-        const ms = marqueeStateRef.current;
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        const rect: WorldRect = {
-          x: Math.min(ms.startWorldX, w.x),
-          y: Math.min(ms.startWorldY, w.y),
-          width: Math.abs(w.x - ms.startWorldX),
-          height: Math.abs(w.y - ms.startWorldY),
-        };
-        setMarqueeRect(rect);
-        const nextSelected = ms.additive
-          ? new Set(ms.baseSelected)
-          : new Set<string>();
-        const collapsedHidden = getCollapsedHiddenNodeIds(c.latestRef.current.data.nodes);
-        const hiddenTags = new Set(c.latestRef.current.data.pwHiddenTags ?? []);
-        for (const n of c.latestRef.current.data.nodes) {
-          if (!isNodeEffectivelyVisible(n, c.layerLookup.hiddenLayerIds)) continue;
-          if (collapsedHidden.has(n.id) || isHiddenByTags(n, hiddenTags)) continue;
-          const nr = getNodeRect(n);
-          if (n.type === "group") {
-            const enclosed =
-              rect.x <= nr.x &&
-              rect.y <= nr.y &&
-              rect.x + rect.width >= nr.x + nr.width &&
-              rect.y + rect.height >= nr.y + nr.height;
-            if (enclosed) nextSelected.add(n.id);
-          } else if (rectsIntersect(rect, nr)) {
-            nextSelected.add(n.id);
-          }
-        }
-        c.setSelectedNodeIds(nextSelected);
-        return;
-      }
-
-      if (draftConnRef.current) {
-        const w = clientToWorld(ev.clientX, ev.clientY);
-        updateDraftCursor(w.x, w.y, ev.altKey);
-      }
+    const loopCtx: GestureLoopContext = {
+      ctrlRef,
+      refs,
+      draftConnRef,
+      clientToWorld,
+      updateDraftCursor,
+      finishDraftOnEmptyCanvas,
+      setIsPanning,
+      setSnapGuides,
+      setMarqueeRect,
+      setDrawPreview,
     };
 
+    const processMove = () => processPointerMoveStep(loopCtx);
+
     const onMove = (e: PointerEvent) => {
-      if (
-        !panStateRef.current &&
-        !dragStateRef.current &&
-        !resizeStateRef.current &&
-        !rotateStateRef.current &&
-        !waypointDragRef.current &&
-        !segmentDragRef.current &&
-        !paramDragRef.current &&
-        !groupResizeRef.current &&
-        !groupRotateRef.current &&
-        !marqueeStateRef.current &&
-        !draftConnRef.current &&
-        !drawStateRef.current
-      ) {
-        return;
-      }
-      latestPointerRef.current = {
+      if (!hasActiveGesture(refs, draftConnRef)) return;
+      refs.latestPointerRef.current = {
         clientX: e.clientX,
         clientY: e.clientY,
         shiftKey: e.shiftKey,
         altKey: e.altKey,
       };
-      if (rafIdRef.current === null) {
-        rafIdRef.current = window.requestAnimationFrame(processMove);
+      if (refs.rafIdRef.current === null) {
+        refs.rafIdRef.current = window.requestAnimationFrame(processMove);
       }
     };
 
-    const onUp = () => {
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        // Commit the last sampled position even if pointerup beats the next frame.
-        processMove();
-      }
-      if (panStateRef.current) {
-        panStateRef.current = null;
-        setIsPanning(false);
-      }
-      if (drawStateRef.current) {
-        const ds = drawStateRef.current;
-        drawStateRef.current = null;
-        setDrawPreview(null);
-        commitDrawGesture(ds, ctrlRef.current);
-      }
-      if (dragStateRef.current) {
-        const movedIds = new Set(dragStateRef.current.origins.keys());
-        const moved = dragStateRef.current.moved;
-        dragStateRef.current = null;
-        setSnapGuides([]);
-        if (moved && movedIds.size > 0) {
-          ctrlRef.current.mutateData(
-            (prev) => {
-              const nextNodes = reparentMovedNodes(prev.nodes, movedIds);
-              const changed = nextNodes.some(
-                (n, i) => n.pwParentId !== prev.nodes[i]?.pwParentId
-              );
-              return changed ? { ...prev, nodes: nextNodes } : prev;
-            },
-            { recordHistory: false }
-          );
-        }
-      }
-      if (resizeStateRef.current) resizeStateRef.current = null;
-      if (rotateStateRef.current) rotateStateRef.current = null;
-      if (waypointDragRef.current) waypointDragRef.current = null;
-      if (segmentDragRef.current) segmentDragRef.current = null;
-      if (paramDragRef.current) paramDragRef.current = null;
-      if (groupResizeRef.current) groupResizeRef.current = null;
-      if (groupRotateRef.current) groupRotateRef.current = null;
-      if (marqueeStateRef.current) {
-        marqueeStateRef.current = null;
-        setMarqueeRect(null);
-      }
-      if (draftConnRef.current) {
-        finishDraftOnEmptyCanvas(draftConnRef.current);
-      }
-    };
+    const onUp = () => finalizePointerUp(loopCtx);
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -341,10 +91,12 @@ export function useCanvasStageGestures({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-      if (rafIdRef.current !== null) window.cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
+      if (refs.rafIdRef.current !== null) {
+        window.cancelAnimationFrame(refs.rafIdRef.current);
+      }
+      refs.rafIdRef.current = null;
     };
-  }, [clientToWorld, draftConnRef, finishDraftOnEmptyCanvas, updateDraftCursor]);
+  }, [clientToWorld, draftConnRef, finishDraftOnEmptyCanvas, refs, updateDraftCursor]);
 
   useCanvasViewportInput({ boardRef, ctrlRef });
 
@@ -353,10 +105,23 @@ export function useCanvasStageGestures({
     startDragWaypoint, startDragSegment, startDragShapeParam, startGroupResize,
     startGroupRotate, startInsertAndDragWaypoint,
   } = usePointerRelease({
-    ctrlRef, panStateRef, setIsPanning, clientToWorld, drawStateRef, setDrawPreview,
-    marqueeStateRef, dragStateRef, resizeStateRef, rotateStateRef, waypointDragRef,
-    segmentDragRef, paramDragRef, groupResizeRef, groupRotateRef,
+    ctrlRef,
+    panStateRef: refs.panStateRef,
+    setIsPanning,
+    clientToWorld,
+    drawStateRef: refs.drawStateRef,
+    setDrawPreview,
+    marqueeStateRef: refs.marqueeStateRef,
+    dragStateRef: refs.dragStateRef,
+    resizeStateRef: refs.resizeStateRef,
+    rotateStateRef: refs.rotateStateRef,
+    waypointDragRef: refs.waypointDragRef,
+    segmentDragRef: refs.segmentDragRef,
+    paramDragRef: refs.paramDragRef,
+    groupResizeRef: refs.groupResizeRef,
+    groupRotateRef: refs.groupRotateRef,
   });
+
   return {
     isPanning,
     snapGuides,

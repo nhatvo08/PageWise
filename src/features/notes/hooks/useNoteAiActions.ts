@@ -25,6 +25,127 @@ export interface UseNoteAiActionsOptions {
   onFeynmanCompleted?: () => void;
 }
 
+async function executeSelectionAiRequest(params: {
+  action: SelectionNoteAiAction;
+  documentId: string | null;
+  noteId?: string | null;
+  title: string;
+  content: string;
+  selectedText: string;
+  selectionStart: number;
+  locale: Locale;
+}): Promise<NoteAiResultState> {
+  const data = await runNoteAiApi({
+    action: params.action,
+    documentId: params.documentId,
+    noteId: params.noteId ?? undefined,
+    title: params.title,
+    content: params.content,
+    selectedText: params.selectedText,
+    locale: params.locale,
+  });
+  return {
+    action: params.action,
+    selectedText: params.selectedText,
+    selectionStart: params.selectionStart,
+    sourceContent: params.content,
+    markdown: data.markdown || "",
+  };
+}
+
+async function executeFullNoteAiRequest(params: {
+  action: NoteAiAction;
+  documentId: string | null;
+  noteId?: string | null;
+  title: string;
+  content: string;
+  unitIndex: number | null;
+  unitLabel: string;
+  fallbackUnitIndex: number | null;
+  fallbackUnitLabel: string;
+  locale: Locale;
+}): Promise<
+  | { kind: "flashcards"; count: number; message: string }
+  | { kind: "result"; result: NoteAiResultState }
+> {
+  const effectiveUnitIndex =
+    params.action === "draft_from_unit"
+      ? (params.unitIndex ?? params.fallbackUnitIndex)
+      : params.unitIndex;
+  const effectiveUnitLabel =
+    effectiveUnitIndex !== null
+      ? params.unitLabel || params.fallbackUnitLabel
+      : "";
+
+  const data = await runNoteAiApi({
+    action: params.action,
+    documentId: params.documentId,
+    noteId: params.noteId ?? undefined,
+    title: params.title,
+    content: params.content,
+    unitIndex: effectiveUnitIndex,
+    unitLabel: effectiveUnitLabel,
+    count: 4,
+    locale: params.locale,
+  });
+
+  if (params.action === "generate_flashcards") {
+    const count = data.flashcards?.length || 0;
+    const message =
+      params.locale === "vi"
+        ? `Đã tạo ${count} Flashcards từ ghi chú này!`
+        : `Created ${count} flashcards from this note!`;
+    return { kind: "flashcards", count, message };
+  }
+
+  return {
+    kind: "result",
+    result: {
+      action: params.action,
+      sourceContent: params.content,
+      markdown: data.markdown || "",
+      score: data.score ?? null,
+      verdict: data.verdict || "",
+    },
+  };
+}
+
+async function executeGapFlashcardsRequest(params: {
+  documentId: string | null;
+  fallbackDocumentId?: string | null;
+  noteId?: string | null;
+  title: string;
+  unitIndex: number | null;
+  unitLabel: string;
+  fallbackUnitIndex: number | null;
+  fallbackUnitLabel: string;
+  gapTitleFallback: string;
+  feedbackMarkdown: string;
+  locale: Locale;
+}): Promise<{ count: number; message: string }> {
+  const targetUnit = params.unitIndex ?? params.fallbackUnitIndex;
+  const data = await runNoteAiApi({
+    action: "generate_flashcards",
+    documentId: params.documentId ?? params.fallbackDocumentId ?? null,
+    noteId: params.noteId ?? undefined,
+    title:
+      params.locale === "vi"
+        ? `Lỗ hổng Feynman — ${params.title || params.unitLabel || params.gapTitleFallback}`
+        : `Feynman Gaps — ${params.title || params.unitLabel || params.gapTitleFallback}`,
+    content: params.feedbackMarkdown,
+    unitIndex: targetUnit,
+    unitLabel: params.unitLabel || params.fallbackUnitLabel,
+    count: 4,
+    locale: params.locale,
+  });
+  const count = data.flashcards?.length || 0;
+  const message =
+    params.locale === "vi"
+      ? `Đã tạo ${count} Flashcards từ lỗ hổng Feynman!`
+      : `Created ${count} flashcards from Feynman gaps!`;
+  return { count, message };
+}
+
 export function useNoteAiActions({
   documentId,
   fallbackDocumentId,
@@ -46,9 +167,7 @@ export function useNoteAiActions({
   const [aiResult, setAiResult] = useState<NoteAiResultState | null>(null);
   const [aiFlashcardMsg, setAiFlashcardMsg] = useState<string | null>(null);
   const [creatingGapCards, setCreatingGapCards] = useState(false);
-  const [undoReplaceBackup, setUndoReplaceBackup] = useState<string | null>(
-    null
-  );
+  const [undoReplaceBackup, setUndoReplaceBackup] = useState<string | null>(null);
 
   const resetAiState = useCallback(() => {
     setAiResult(null);
@@ -65,22 +184,10 @@ export function useNoteAiActions({
       setAiFlashcardMsg(null);
       setAiResult(null);
       try {
-        const data = await runNoteAiApi({
-          action,
-          documentId,
-          noteId: noteId ?? undefined,
-          title,
-          content,
-          selectedText,
-          locale,
+        const result = await executeSelectionAiRequest({
+          action, documentId, noteId, title, content, selectedText, selectionStart, locale,
         });
-        setAiResult({
-          action,
-          selectedText,
-          selectionStart,
-          sourceContent: content,
-          markdown: data.markdown || "",
-        });
+        setAiResult(result);
       } catch (err) {
         setAiError(err instanceof Error ? err.message : "AI action failed");
       } finally {
@@ -109,43 +216,15 @@ export function useNoteAiActions({
       if (action !== "generate_flashcards") setAiResult(null);
 
       try {
-        const effectiveUnitIndex =
-          action === "draft_from_unit"
-            ? (unitIndex ?? fallbackUnitIndex)
-            : unitIndex;
-        const effectiveUnitLabel =
-          effectiveUnitIndex !== null
-            ? unitLabel || fallbackUnitLabel
-            : "";
-
-        const data = await runNoteAiApi({
-          action,
-          documentId,
-          noteId: noteId ?? undefined,
-          title,
-          content,
-          unitIndex: effectiveUnitIndex,
-          unitLabel: effectiveUnitLabel,
-          count: 4,
-          locale,
+        const outcome = await executeFullNoteAiRequest({
+          action, documentId, noteId, title, content, unitIndex, unitLabel,
+          fallbackUnitIndex, fallbackUnitLabel, locale,
         });
-
-        if (action === "generate_flashcards") {
-          const count = data.flashcards?.length || 0;
-          setAiFlashcardMsg(
-            locale === "vi"
-              ? `Đã tạo ${count} Flashcards từ ghi chú này!`
-              : `Created ${count} flashcards from this note!`
-          );
-          onFlashcardsGenerated?.(count);
+        if (outcome.kind === "flashcards") {
+          setAiFlashcardMsg(outcome.message);
+          onFlashcardsGenerated?.(outcome.count);
         } else {
-          setAiResult({
-            action,
-            sourceContent: content,
-            markdown: data.markdown || "",
-            score: data.score ?? null,
-            verdict: data.verdict || "",
-          });
+          setAiResult(outcome.result);
           if (action === "feynman_check") onFeynmanCompleted?.();
         }
       } catch (err) {
@@ -155,18 +234,8 @@ export function useNoteAiActions({
       }
     },
     [
-      aiLoading,
-      content,
-      documentId,
-      fallbackUnitIndex,
-      fallbackUnitLabel,
-      locale,
-      noteId,
-      onFeynmanCompleted,
-      onFlashcardsGenerated,
-      title,
-      unitIndex,
-      unitLabel,
+      aiLoading, content, documentId, fallbackUnitIndex, fallbackUnitLabel,
+      locale, noteId, onFeynmanCompleted, onFlashcardsGenerated, title, unitIndex, unitLabel,
     ]
   );
 
@@ -176,68 +245,28 @@ export function useNoteAiActions({
       setCreatingGapCards(true);
       setAiError(null);
       try {
-        const targetUnit = unitIndex ?? fallbackUnitIndex;
-        const data = await runNoteAiApi({
-          action: "generate_flashcards",
-          documentId: documentId ?? fallbackDocumentId ?? null,
-          noteId: noteId ?? undefined,
-          title:
-            locale === "vi"
-              ? `Lỗ hổng Feynman — ${title || unitLabel || gapTitleFallback}`
-              : `Feynman Gaps — ${title || unitLabel || gapTitleFallback}`,
-          content: feedbackMarkdown,
-          unitIndex: targetUnit,
-          unitLabel: unitLabel || fallbackUnitLabel,
-          count: 4,
-          locale,
+        const { count, message } = await executeGapFlashcardsRequest({
+          documentId, fallbackDocumentId, noteId, title, unitIndex, unitLabel,
+          fallbackUnitIndex, fallbackUnitLabel, gapTitleFallback, feedbackMarkdown, locale,
         });
-        const count = data.flashcards?.length || 0;
-        setAiFlashcardMsg(
-          locale === "vi"
-            ? `Đã tạo ${count} Flashcards từ lỗ hổng Feynman!`
-            : `Created ${count} flashcards from Feynman gaps!`
-        );
+        setAiFlashcardMsg(message);
         onFlashcardsGenerated?.(count);
       } catch (err) {
-        setAiError(
-          err instanceof Error ? err.message : "Failed to create cards"
-        );
+        setAiError(err instanceof Error ? err.message : "Failed to create cards");
       } finally {
         setCreatingGapCards(false);
       }
     },
     [
-      creatingGapCards,
-      documentId,
-      fallbackDocumentId,
-      fallbackUnitIndex,
-      fallbackUnitLabel,
-      gapTitleFallback,
-      locale,
-      noteId,
-      onFlashcardsGenerated,
-      title,
-      unitIndex,
-      unitLabel,
+      creatingGapCards, documentId, fallbackDocumentId, fallbackUnitIndex, fallbackUnitLabel,
+      gapTitleFallback, locale, noteId, onFlashcardsGenerated, title, unitIndex, unitLabel,
     ]
   );
 
   return {
-    showAiMenu,
-    setShowAiMenu,
-    aiLoading,
-    aiError,
-    setAiError,
-    aiResult,
-    setAiResult,
-    aiFlashcardMsg,
-    setAiFlashcardMsg,
-    creatingGapCards,
-    undoReplaceBackup,
-    setUndoReplaceBackup,
-    resetAiState,
-    handleSelectionAiAction,
-    handleRunAi,
+    showAiMenu, setShowAiMenu, aiLoading, aiError, setAiError, aiResult, setAiResult,
+    aiFlashcardMsg, setAiFlashcardMsg, creatingGapCards, undoReplaceBackup,
+    setUndoReplaceBackup, resetAiState, handleSelectionAiAction, handleRunAi,
     handleCreateGapFlashcards,
   };
 }

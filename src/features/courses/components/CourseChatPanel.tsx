@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useEventCallback } from "@/shared/useEventCallback";
 import type { TutorMode } from "@/contracts";
@@ -10,15 +10,15 @@ import {
   type ChatRuntimeOptions,
   type WorkspaceUiAction,
 } from "@/features/chat";
+import { listCourseChatSessionsApi, updateCourseChatSessionApi } from "../api";
 import {
-  createCourseChatSessionApi,
-  deleteCourseChatSessionApi,
-  getCourseChatSessionApi,
-  listCourseChatActiveRunsApi,
-  listCourseChatSessionsApi,
-  switchCourseChatBranchApi,
-  updateCourseChatSessionApi,
-} from "../api";
+  createNewCourseChatSession,
+  loadCourseChatSession,
+  reconnectCourseChatRun,
+  removeCourseChatSession,
+  switchSessionBranch,
+  useCourseChatLifecycleEffects,
+} from "./CourseChatPanelHelpers";
 import type {
   CourseChatMessage,
   CourseChatSessionSummary,
@@ -26,7 +26,7 @@ import type {
   CourseOverview,
   CrossDocCitation,
 } from "../schemas";
-import { CourseChatComposer } from "./CourseChatComposer";
+import { CourseChatComposer, type TurnOptions } from "./CourseChatComposer";
 import { CourseChatHeader } from "./CourseChatHeader";
 import { CourseConversation } from "./CourseConversation";
 import { useCourseSend } from "./useCourseSend";
@@ -86,41 +86,6 @@ export function CourseChatPanel({
 
   const hasDocuments = course.documents.length > 0;
 
-  // Load configured AI providers for model selector popover
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/settings/providers")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && Array.isArray(data?.providers)) {
-          setProviders(data.providers as ChatProviderOption[]);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-    },
-    []
-  );
-
-  const prevActiveRef = useRef(active);
-  useEffect(() => {
-    const wasActive = prevActiveRef.current;
-    prevActiveRef.current = active;
-    if (!active) {
-      abortRef.current?.abort();
-    } else if (!wasActive && activeSessionIdRef.current && !sendingRef.current) {
-      const seq = sessionLoadSeqRef.current;
-      void reconnectActiveRunRef.current(activeSessionIdRef.current, seq);
-    }
-  }, [active]);
-
   const { sendMessage, stopGeneration, consumeResponseIntoMessage } = useCourseSend({
     input,
     streaming,
@@ -151,51 +116,18 @@ export function CourseChatPanel({
   });
 
   const reconnectActiveRun = useCallback(
-    async (sessionId: string, seq: number) => {
-      try {
-        const { runs } = await listCourseChatActiveRunsApi(course.id, sessionId);
-        if (seq !== sessionLoadSeqRef.current || runs.length === 0) return;
-        const activeRun = runs[0];
-        setReconnecting(true);
-        setStreaming(true);
-        const controller = new AbortController();
-        abortRef.current = controller;
-
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === activeRun.assistantId)) return prev;
-          return [
-            ...prev,
-            {
-              id: activeRun.assistantId,
-              role: "assistant",
-              content: "",
-              citations: [],
-              parts: [],
-            },
-          ];
-        });
-
-        const res = await fetch(
-          `/api/courses/${encodeURIComponent(course.id)}/sessions/${encodeURIComponent(sessionId)}/runs?runId=${encodeURIComponent(activeRun.runId)}`,
-          { method: "POST", signal: controller.signal }
-        );
-        if (res.ok && seq === sessionLoadSeqRef.current) {
-          await consumeResponseIntoMessage(
-            res,
-            activeRun.assistantId,
-            sessionId,
-            controller,
-            false
-          );
-        }
-      } catch {
-        // non-fatal on reconnect
-      } finally {
-        setReconnecting(false);
-        setStreaming(false);
-        abortRef.current = null;
-      }
-    },
+    (sessionId: string, seq: number) =>
+      reconnectCourseChatRun({
+        courseId: course.id,
+        sessionId,
+        seq,
+        sessionLoadSeqRef,
+        abortRef,
+        setReconnecting,
+        setStreaming,
+        setMessages,
+        consumeResponseIntoMessage,
+      }),
     [consumeResponseIntoMessage, course.id]
   );
 
@@ -203,28 +135,22 @@ export function CourseChatPanel({
   reconnectActiveRunRef.current = reconnectActiveRun;
 
   const loadSessionDetail = useCallback(
-    async (sessionId: string) => {
-      const seq = ++sessionLoadSeqRef.current;
-      try {
-        const res = await getCourseChatSessionApi(course.id, sessionId);
-        if (seq !== sessionLoadSeqRef.current) return;
-        activeSessionIdRef.current = res.session.id;
-        setActiveSessionId(res.session.id);
-        setMode(res.session.mode);
-        setSelectedProviderId(res.session.providerId ?? "");
-        setRuntimeOptions({
-          ...DEFAULT_CHAT_RUNTIME_OPTIONS,
-          ...(res.session.settings ?? {}),
-        });
-        setMessages(res.session.messages);
-        void reconnectActiveRun(res.session.id, seq);
-      } catch (err) {
-        if (seq !== sessionLoadSeqRef.current) return;
-        setErrorMsg(
-          err instanceof Error ? err.message : "Failed to load chat session"
-        );
-      }
-    },
+    (sessionId: string) =>
+      loadCourseChatSession({
+        courseId: course.id,
+        sessionId,
+        sessionLoadSeqRef,
+        activeSessionIdRef,
+        setActiveSessionId,
+        setMode,
+        setSelectedProviderId,
+        setRuntimeOptions,
+        setMessages,
+        setErrorMsg,
+        onReconnect: (id, seq) => {
+          void reconnectActiveRun(id, seq);
+        },
+      }),
     [course.id, reconnectActiveRun]
   );
 
@@ -233,11 +159,7 @@ export function CourseChatPanel({
       try {
         const res = await listCourseChatSessionsApi(course.id);
         setSessions(res.sessions);
-        if (
-          selectFirst &&
-          res.sessions.length > 0 &&
-          !activeSessionIdRef.current
-        ) {
+        if (selectFirst && res.sessions.length > 0 && !activeSessionIdRef.current) {
           await loadSessionDetail(res.sessions[0].id);
         }
       } catch {
@@ -252,170 +174,86 @@ export function CourseChatPanel({
   const refreshSessionsRef = useRef(refreshSessions);
   refreshSessionsRef.current = refreshSessions;
 
-  useEffect(() => {
-    sessionLoadSeqRef.current += 1;
-    activeSessionIdRef.current = null;
-    setLoadingSessions(true);
-    setMessages([]);
-    setActiveSessionId(null);
-    void refreshSessionsRef.current(true);
-  }, [course.id]);
+  useCourseChatLifecycleEffects({
+    courseId: course.id,
+    active,
+    loadingSessions,
+    streaming,
+    pendingPrompt,
+    onPendingPromptConsumed,
+    abortRef,
+    sendingRef,
+    activeSessionIdRef,
+    sessionLoadSeqRef,
+    reconnectActiveRunRef,
+    refreshSessionsRef,
+    setProviders,
+    setLoadingSessions,
+    setMessages,
+    setActiveSessionId,
+    setInput,
+  });
 
-  const handleNewChat = async () => {
+  const handleNewChat = () => {
     if (streaming || sendingRef.current) return;
-    setErrorMsg(null);
-    try {
-      const res = await createCourseChatSessionApi(course.id, {
-        title: locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat",
-        mode,
-        selectedDocIds,
-        providerId: selectedProviderId || null,
-        settings: runtimeOptions,
-      });
-      sessionLoadSeqRef.current += 1;
-      activeSessionIdRef.current = res.session.id;
-      setActiveSessionId(res.session.id);
-      setMessages([]);
-      setSessions((prev) =>
-        prev.some((s) => s.id === res.session.id) ? prev : [res.session, ...prev]
-      );
-      await refreshSessions(false);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to create chat session"
-      );
-    }
+    void createNewCourseChatSession({
+      courseId: course.id,
+      locale,
+      mode,
+      selectedDocIds,
+      selectedProviderId,
+      runtimeOptions,
+      sessionLoadSeqRef,
+      activeSessionIdRef,
+      setActiveSessionId,
+      setMessages,
+      setSessions,
+      setErrorMsg,
+      refreshSessions,
+    });
   };
 
-  const handleDeleteSession = async () => {
+  const handleDeleteSession = () => {
     if (!activeSessionId || streaming || sendingRef.current) return;
-    try {
-      await deleteCourseChatSessionApi(course.id, activeSessionId);
-      const next = sessions.filter((s) => s.id !== activeSessionId);
-      setSessions(next);
-      if (next.length > 0) {
-        await loadSessionDetail(next[0].id);
-      } else {
-        sessionLoadSeqRef.current += 1;
-        activeSessionIdRef.current = null;
-        setActiveSessionId(null);
-        setMessages([]);
-      }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to delete session"
-      );
-    }
-  };
-
-  const consumedPromptIdRef = useRef<number>(0);
-  useEffect(() => {
-    if (
-      pendingPrompt &&
-      pendingPrompt.id !== consumedPromptIdRef.current &&
-      !loadingSessions &&
-      !streaming &&
-      !sendingRef.current
-    ) {
-      consumedPromptIdRef.current = pendingPrompt.id;
-      onPendingPromptConsumed?.();
-      setInput(pendingPrompt.text);
-    }
-  }, [pendingPrompt, loadingSessions, streaming, onPendingPromptConsumed]);
-
-  const handleModeChange = (nextMode: TutorMode) => {
-    setMode(nextMode);
-    if (activeSessionId) {
-      void updateCourseChatSessionApi(course.id, activeSessionId, {
-        mode: nextMode,
-      }).catch(() => {});
-    }
-  };
-
-  const handleChangeProvider = (providerId: string) => {
-    setSelectedProviderId(providerId);
-    if (activeSessionId) {
-      void updateCourseChatSessionApi(course.id, activeSessionId, {
-        providerId: providerId || null,
-      }).catch(() => {});
-    }
-  };
-
-  const handleChangeRuntime = (patch: Partial<ChatRuntimeOptions>) => {
-    setRuntimeOptions((prev) => {
-      const next = { ...prev, ...patch };
-      if (activeSessionId) {
-        void updateCourseChatSessionApi(course.id, activeSessionId, {
-          settings: next,
-        }).catch(() => {});
-      }
-      return next;
+    void removeCourseChatSession({
+      courseId: course.id,
+      activeSessionId,
+      sessions,
+      sessionLoadSeqRef,
+      activeSessionIdRef,
+      setSessions,
+      setActiveSessionId,
+      setMessages,
+      setErrorMsg,
+      loadSessionDetail,
     });
   };
 
-  const handleSwitchBranch = useEventCallback(async (targetMessageId: string) => {
-    if (!activeSessionId || streaming) return;
-    try {
-      const res = await switchCourseChatBranchApi(
-        course.id,
-        activeSessionId,
-        targetMessageId
-      );
-      setMessages(res.session.messages);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to switch branch");
-    }
+  const {
+    handleModeChange,
+    handleChangeProvider,
+    handleChangeRuntime,
+    handlePinMessage,
+    handleRegenerate,
+    handleEditMessage,
+    handleSwitchBranchStable,
+    latestContextBudget,
+  } = useCourseChatTurnActions({
+    courseId: course.id,
+    courseTitle: course.title,
+    activeSessionId,
+    streaming,
+    runtimeOptions,
+    messages,
+    setMode,
+    setSelectedProviderId,
+    setRuntimeOptions,
+    setMessages,
+    setErrorMsg,
+    setPinnedIds,
+    onPinToStudio,
+    sendMessage,
   });
-
-  const handlePinMessage = useEventCallback(async (msg: CourseChatMessage, msgIdx: number) => {
-    const prevUser =
-      msgIdx > 0 && messages[msgIdx - 1]?.role === "user"
-        ? messages[msgIdx - 1].content
-        : "";
-    const fallbackTitle = prevUser ? prevUser.slice(0, 72) : `${course.title} Note`;
-    try {
-      await onPinToStudio({
-        title: fallbackTitle,
-        contentMarkdown: msg.content,
-        citations: msg.citations ?? [],
-      });
-      setPinnedIds((prev) => new Set(prev).add(msg.id));
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to pin note to Studio"
-      );
-    }
-  });
-
-  const handleRegenerate = useEventCallback(() => {
-    void sendMessage(undefined, {
-      deep: false,
-      web: Boolean(runtimeOptions.webSearch),
-      save: false,
-      regenerate: true,
-    });
-  });
-
-  const handleEditMessage = useEventCallback((messageId: string, newContent: string) => {
-    void sendMessage(newContent, {
-      deep: false,
-      web: Boolean(runtimeOptions.webSearch),
-      save: false,
-      editMessageId: messageId,
-    });
-  });
-
-  const handleSwitchBranchStable = useEventCallback((id: string) => {
-    void handleSwitchBranch(id);
-  });
-
-  const latestContextBudget = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const b = messages[i].meta?.contextBudget;
-      if (b) return b;
-    }
-    return undefined;
-  }, [messages]);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -472,4 +310,123 @@ export function CourseChatPanel({
       />
     </div>
   );
+}
+
+function useCourseChatTurnActions(params: {
+  courseId: string;
+  courseTitle: string;
+  activeSessionId: string | null;
+  streaming: boolean;
+  runtimeOptions: ChatRuntimeOptions;
+  messages: CourseChatMessage[];
+  setMode: React.Dispatch<React.SetStateAction<TutorMode>>;
+  setSelectedProviderId: React.Dispatch<React.SetStateAction<string>>;
+  setRuntimeOptions: React.Dispatch<React.SetStateAction<ChatRuntimeOptions>>;
+  setMessages: React.Dispatch<React.SetStateAction<CourseChatMessage[]>>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string | null>>;
+  setPinnedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+  onPinToStudio: (payload: {
+    title: string;
+    contentMarkdown: string;
+    citations: CrossDocCitation[];
+  }) => Promise<void>;
+  sendMessage: (
+    override?: string,
+    options?: TurnOptions & { regenerate?: boolean; editMessageId?: string }
+  ) => Promise<void>;
+}) {
+  const {
+    courseId, courseTitle, activeSessionId, streaming, runtimeOptions, messages,
+    setMode, setSelectedProviderId, setRuntimeOptions, setMessages, setErrorMsg,
+    setPinnedIds, onPinToStudio, sendMessage,
+  } = params;
+
+  const handleModeChange = (nextMode: TutorMode) => {
+    setMode(nextMode);
+    if (activeSessionId) {
+      void updateCourseChatSessionApi(courseId, activeSessionId, { mode: nextMode }).catch(() => {});
+    }
+  };
+
+  const handleChangeProvider = (providerId: string) => {
+    setSelectedProviderId(providerId);
+    if (activeSessionId) {
+      void updateCourseChatSessionApi(courseId, activeSessionId, {
+        providerId: providerId || null,
+      }).catch(() => {});
+    }
+  };
+
+  const handleChangeRuntime = (patch: Partial<ChatRuntimeOptions>) => {
+    setRuntimeOptions((prev) => {
+      const next = { ...prev, ...patch };
+      if (activeSessionId) {
+        void updateCourseChatSessionApi(courseId, activeSessionId, { settings: next }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleSwitchBranch = useEventCallback((targetMessageId: string) => {
+    if (!activeSessionId || streaming) return;
+    void switchSessionBranch({
+      courseId,
+      sessionId: activeSessionId,
+      targetMessageId,
+      setMessages,
+      setErrorMsg,
+    });
+  });
+
+  const handlePinMessage = useEventCallback(async (msg: CourseChatMessage, msgIdx: number) => {
+    const prevUser = msgIdx > 0 && messages[msgIdx - 1]?.role === "user" ? messages[msgIdx - 1].content : "";
+    const fallbackTitle = prevUser ? prevUser.slice(0, 72) : `${courseTitle} Note`;
+    try {
+      await onPinToStudio({ title: fallbackTitle, contentMarkdown: msg.content, citations: msg.citations ?? [] });
+      setPinnedIds((prev) => new Set(prev).add(msg.id));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to pin note to Studio");
+    }
+  });
+
+  const handleRegenerate = useEventCallback(() => {
+    void sendMessage(undefined, {
+      deep: false,
+      web: Boolean(runtimeOptions.webSearch),
+      save: false,
+      regenerate: true,
+    });
+  });
+
+  const handleEditMessage = useEventCallback((messageId: string, newContent: string) => {
+    void sendMessage(newContent, {
+      deep: false,
+      web: Boolean(runtimeOptions.webSearch),
+      save: false,
+      editMessageId: messageId,
+    });
+  });
+
+  const handleSwitchBranchStable = useEventCallback((id: string) => {
+    void handleSwitchBranch(id);
+  });
+
+  const latestContextBudget = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const b = messages[i].meta?.contextBudget;
+      if (b) return b;
+    }
+    return undefined;
+  }, [messages]);
+
+  return {
+    handleModeChange,
+    handleChangeProvider,
+    handleChangeRuntime,
+    handlePinMessage,
+    handleRegenerate,
+    handleEditMessage,
+    handleSwitchBranchStable,
+    latestContextBudget,
+  };
 }

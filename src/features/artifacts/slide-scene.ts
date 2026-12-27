@@ -10,76 +10,64 @@ export const SLIDE_THEMES: Record<SlideThemeId, [string, string, string, string]
   executive_gold: ["#1c1917", "#fafaf9", "#d97706", "#d6d3d1"],
 };
 
-export function sceneForSlide(slide: SlideItemData, theme: SlideThemeId): Scene {
-  if (slide.scene) return slide.scene;
-  const [background, color, accent, sub] = SLIDE_THEMES[theme] ?? SLIDE_THEMES.corporate;
+type LayoutLayerBuilder = (slide: SlideItemData, color: string, accent: string, sub: string) => Layer[];
 
-  if (slide.layout === "blank") {
-    return { width: 960, height: 540, background, layers: [] };
+const sectionHeaderLayers: LayoutLayerBuilder = (slide, color, accent, sub) => {
+  const layers: Layer[] = [
+    makeLayer("rect", 60, 180, { role: "accent", w: 96, h: 8, fill: accent, radius: 4 }),
+    makeLayer("text", 60, 206, { role: "title", w: 840, h: 84, color, text: slide.title, bold: true, size: 52, align: "left" }),
+  ];
+  if (slide.subtitle || slide.body) {
+    layers.push(makeLayer("text", 60, 298, { role: "subtitle", w: 760, h: 68, color: sub, text: slide.subtitle ?? slide.body ?? "", size: 24, align: "left" }));
   }
+  return layers;
+};
 
-  if (slide.layout === "section_header") {
-    const layers: Layer[] = [
-      makeLayer("rect", 60, 180, { role: "accent", w: 96, h: 8, fill: accent, radius: 4 }),
-      makeLayer("text", 60, 206, { role: "title", w: 840, h: 84, color, text: slide.title, bold: true, size: 52, align: "left" }),
-    ];
-    if (slide.subtitle || slide.body) {
-      layers.push(makeLayer("text", 60, 298, { role: "subtitle", w: 760, h: 68, color: sub, text: slide.subtitle ?? slide.body ?? "", size: 24, align: "left" }));
-    }
-    return { width: 960, height: 540, background, layers };
+const bigStatLayers: LayoutLayerBuilder = (slide, color, accent, sub) => {
+  const stat = slide.subtitle || slide.bullets?.[0] || "95%";
+  const desc = slide.body || slide.bullets?.slice(1).join("\n") || "";
+  const layers: Layer[] = [
+    makeLayer("rect", 60, 44, { role: "accent", w: 64, h: 6, fill: accent, radius: 3 }),
+    makeLayer("text", 60, 62, { role: "title", w: 840, h: 56, color, text: slide.title, bold: true, size: 34, align: "left" }),
+    makeLayer("text", 60, 160, { role: "subtitle", w: 840, h: 130, color: accent, text: stat, bold: true, size: 96, align: "center" }),
+  ];
+  if (desc) {
+    layers.push(makeLayer("text", 120, 320, { role: "body", w: 720, h: 140, color: sub, text: desc, size: 24, align: "center" }));
   }
+  return layers;
+};
 
-  if (slide.layout === "big_stat") {
-    const stat = slide.subtitle || slide.bullets?.[0] || "95%";
-    const desc = slide.body || slide.bullets?.slice(1).join("\n") || "";
-    const layers: Layer[] = [
-      makeLayer("rect", 60, 44, { role: "accent", w: 64, h: 6, fill: accent, radius: 3 }),
-      makeLayer("text", 60, 62, { role: "title", w: 840, h: 56, color, text: slide.title, bold: true, size: 34, align: "left" }),
-      makeLayer("text", 60, 160, { role: "subtitle", w: 840, h: 130, color: accent, text: stat, bold: true, size: 96, align: "center" }),
-    ];
-    if (desc) {
-      layers.push(makeLayer("text", 120, 320, { role: "body", w: 720, h: 140, color: sub, text: desc, size: 24, align: "center" }));
-    }
-    return { width: 960, height: 540, background, layers };
+const comparisonLayers: LayoutLayerBuilder = (slide, color, accent, sub) => {
+  const bullets = slide.bullets ?? [];
+  const half = Math.ceil(bullets.length / 2);
+  const leftList = bullets.slice(0, half);
+  const rightList = bullets.slice(half);
+  const layers: Layer[] = [
+    makeLayer("rect", 60, 36, { role: "accent", w: 72, h: 6, fill: accent, radius: 3 }),
+    makeLayer("text", 60, 54, { role: "title", w: 840, h: 58, color, text: slide.title, bold: true, size: 38, align: "left" }),
+    makeLayer("rect", 60, 134, { w: 404, h: 356, fill: "none", stroke: accent, weight: 2, radius: 12 }),
+    makeLayer("rect", 496, 134, { w: 404, h: 356, fill: "none", stroke: sub, weight: 2, radius: 12 }),
+  ];
+  if (leftList.length) {
+    layers.push(makeLayer("text", 80, 156, { role: "bullets", w: 364, h: 316, color, text: leftList.map(b => "•  " + b).join("\n"), size: 20, align: "left" }));
   }
-
-  if (slide.layout === "comparison") {
-    const bullets = slide.bullets ?? [];
-    const half = Math.ceil(bullets.length / 2);
-    const leftList = bullets.slice(0, half);
-    const rightList = bullets.slice(half);
-    const layers: Layer[] = [
-      makeLayer("rect", 60, 36, { role: "accent", w: 72, h: 6, fill: accent, radius: 3 }),
-      makeLayer("text", 60, 54, { role: "title", w: 840, h: 58, color, text: slide.title, bold: true, size: 38, align: "left" }),
-      makeLayer("rect", 60, 134, { w: 404, h: 356, fill: "none", stroke: accent, weight: 2, radius: 12 }),
-      makeLayer("rect", 496, 134, { w: 404, h: 356, fill: "none", stroke: sub, weight: 2, radius: 12 }),
-    ];
-    if (leftList.length) {
-      layers.push(makeLayer("text", 80, 156, { role: "bullets", w: 364, h: 316, color, text: leftList.map(b => "•  " + b).join("\n"), size: 20, align: "left" }));
-    }
-    if (rightList.length) {
-      layers.push(makeLayer("text", 516, 156, { role: "bullets", w: 364, h: 316, color, text: rightList.map(b => "•  " + b).join("\n"), size: 20, align: "left" }));
-    }
-    return { width: 960, height: 540, background, layers };
+  if (rightList.length) {
+    layers.push(makeLayer("text", 516, 156, { role: "bullets", w: 364, h: 316, color, text: rightList.map(b => "•  " + b).join("\n"), size: 20, align: "left" }));
   }
+  return layers;
+};
 
-  if (slide.layout === "picture_caption") {
-    const layers: Layer[] = [
-      makeLayer("rect", 60, 60, { role: "accent", w: 420, h: 420, fill: accent, opacity: 0.18, radius: 16 }),
-      makeLayer("text", 516, 86, { role: "title", w: 384, h: 86, color, text: slide.title, bold: true, size: 36, align: "left" }),
-      makeLayer("text", 516, 186, {
-        role: "body",
-        w: 384,
-        h: 270,
-        color: sub,
-        text: slide.body || (slide.bullets ?? []).map(b => "•  " + b).join("\n") || slide.subtitle || "",
-        size: 21,
-        align: "left",
-      }),
-    ];
-    return { width: 960, height: 540, background, layers };
-  }
+const pictureCaptionLayers: LayoutLayerBuilder = (slide, color, accent, sub) => [
+  makeLayer("rect", 60, 60, { role: "accent", w: 420, h: 420, fill: accent, opacity: 0.18, radius: 16 }),
+  makeLayer("text", 516, 86, { role: "title", w: 384, h: 86, color, text: slide.title, bold: true, size: 36, align: "left" }),
+  makeLayer("text", 516, 186, {
+    role: "body", w: 384, h: 270, color: sub,
+    text: slide.body || (slide.bullets ?? []).map(b => "•  " + b).join("\n") || slide.subtitle || "",
+    size: 21, align: "left",
+  }),
+];
 
+const defaultLayoutLayers: LayoutLayerBuilder = (slide, color, accent, sub) => {
   const centered = slide.layout === "title";
   const columns = slide.layout === "two_column";
   const align = centered ? "center" : "left";
@@ -110,17 +98,28 @@ export function sceneForSlide(slide: SlideItemData, theme: SlideThemeId): Scene 
     if (!group.length) return;
     layers.push(
       makeLayer("text", narrow && (i || slide.body) ? 502 : 60, start, {
-        role: "bullets",
-        w,
-        h: Math.max(32, 508 - start),
-        color,
-        align,
+        role: "bullets", w, h: Math.max(32, 508 - start), color, align,
         text: group.map(line => "•  " + line).join("\n"),
         size: Math.max(15, Math.min(26, Math.floor((508 - start) / (1.35 * group.length)))),
       })
     );
   });
-  return { width: 960, height: 540, background, layers };
+  return layers;
+};
+
+const LAYOUT_BUILDERS: Partial<Record<SlideLayoutId, LayoutLayerBuilder>> = {
+  blank: () => [],
+  section_header: sectionHeaderLayers,
+  big_stat: bigStatLayers,
+  comparison: comparisonLayers,
+  picture_caption: pictureCaptionLayers,
+};
+
+export function sceneForSlide(slide: SlideItemData, theme: SlideThemeId): Scene {
+  if (slide.scene) return slide.scene;
+  const [background, color, accent, sub] = SLIDE_THEMES[theme] ?? SLIDE_THEMES.corporate;
+  const builder = (slide.layout && LAYOUT_BUILDERS[slide.layout]) || defaultLayoutLayers;
+  return { width: 960, height: 540, background, layers: builder(slide, color, accent, sub) };
 }
 
 export function slideFromScene(slide: SlideItemData, scene: Scene): SlideItemData {

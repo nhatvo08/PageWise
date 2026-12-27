@@ -23,7 +23,6 @@ export const ImageOcclusionView = React.memo(function ImageOcclusionView({
           maxWidth: "100%",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={data.imageAssetUrl}
           alt="Image occlusion diagram"

@@ -98,7 +98,6 @@ export function ComposerSuggestions({
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={pageSnapshot}
               alt="Page snapshot"
@@ -171,7 +170,6 @@ export function ComposerSuggestions({
               }}
             >
               {att.kind === "image" ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={att.url}
                   alt={att.name}
@@ -207,7 +205,6 @@ export function ComposerSuggestions({
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={attachedImage}
               alt="Attached"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   createArtifactRevisionApi,
   fetchArtifactRevisionsApi,
@@ -48,23 +48,11 @@ interface UseArtifactStudioOptions {
   ensureSession?: () => Promise<string | null>;
 }
 
-export function useArtifactStudio({
-  sessionId,
-  messages,
-  streaming,
-  autoOpen = true,
-  ensureSession,
-}: UseArtifactStudioOptions) {
-  // Each session owns its own private cache, released on session change.
-  const draftStore = useMemo(() => {
-    return sessionId ? createDraftStore() : undefined;
-  }, [sessionId]);
+function useStudioSessionState(sessionId: string | null) {
   const [open, setOpen] = useState(false);
   const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<ArtifactRevisionItem[]>([]);
-  const [inspectedArtifacts, setInspectedArtifacts] = useState<StudioArtifact[]>(
-    []
-  );
+  const [inspectedArtifacts, setInspectedArtifacts] = useState<StudioArtifact[]>([]);
   const [loadingFile, setLoadingFile] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const currentSession = useRef(sessionId);
@@ -99,27 +87,176 @@ export function useArtifactStudio({
     };
   }, [sessionId]);
 
-  const [readArtifacts] = useState(createMessageArtifactReader);
-  const aiArtifacts = useMemo<StudioArtifact[]>(() => {
-    const out: StudioArtifact[] = [];
-    for (let i = 0; i < messages.length; i++) {
-      const msg = messages[i];
-      if (msg.role !== "assistant") continue;
-      const isLastStreaming = streaming && i === messages.length - 1;
+  return {
+    open, setOpen, activeArtifactId, setActiveArtifactId,
+    revisions, setRevisions, inspectedArtifacts, setInspectedArtifacts,
+    loadingFile, setLoadingFile, inspectError, setInspectError,
+    currentSession, prevSessionRef,
+  };
+}
 
-      out.push(...readArtifacts(msg, isLastStreaming));
-    }
-    if (!inspectedArtifacts.length) return out;
-    const inspectedById = new Map(inspectedArtifacts.map((a) => [a.id, a]));
-    const merged: StudioArtifact[] = out.map((a) => inspectedById.get(a.id) ?? a);
-    const existingIds = new Set(merged.map((a) => a.id));
-    for (const extra of inspectedArtifacts) {
-      if (!existingIds.has(extra.id)) {
-        merged.push(extra);
+function mergeStudioArtifacts(
+  messages: ArtifactMessageLike[],
+  streaming: boolean,
+  inspectedArtifacts: StudioArtifact[],
+  readArtifacts: (msg: ArtifactMessageLike, isLastStreaming: boolean) => StudioArtifact[],
+): StudioArtifact[] {
+  const out: StudioArtifact[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role !== "assistant") continue;
+    out.push(...readArtifacts(msg, streaming && i === messages.length - 1));
+  }
+  if (!inspectedArtifacts.length) return out;
+  const inspectedById = new Map(inspectedArtifacts.map((a) => [a.id, a]));
+  const merged: StudioArtifact[] = out.map((a) => inspectedById.get(a.id) ?? a);
+  const existingIds = new Set(merged.map((a) => a.id));
+  for (const extra of inspectedArtifacts) {
+    if (!existingIds.has(extra.id)) merged.push(extra);
+  }
+  return merged;
+}
+
+function useArtifactOpeners(
+  artifacts: VersionedStudioArtifact[],
+  setOpen: (open: boolean) => void,
+  setLoadingFile: (loading: boolean) => void,
+  setInspectError: (err: string | null) => void,
+  setInspectedArtifacts: Dispatch<SetStateAction<StudioArtifact[]>>,
+  setActiveArtifactId: (id: string | null) => void,
+) {
+  const openInspectedFile = useCallback(
+    async (
+      source: "generated" | "workspace" | "attachment",
+      ref: string,
+      opts?: { displayName?: string; preferredId?: string }
+    ) => {
+      setOpen(true);
+      setLoadingFile(true);
+      setInspectError(null);
+      try {
+        const fetched = await inspectStoredArtifactApi(source, ref, opts?.displayName);
+        const artifact: StudioArtifact = opts?.preferredId
+          ? { ...fetched, id: opts.preferredId }
+          : fetched;
+        setInspectedArtifacts((prev) => {
+          const exists = prev.some((a) => a.id === artifact.id);
+          return exists ? prev.map((a) => (a.id === artifact.id ? artifact : a)) : [...prev, artifact];
+        });
+        setActiveArtifactId(artifact.id);
+      } catch (err) {
+        setInspectError(err instanceof Error ? err.message : "Failed to load file preview");
+      } finally {
+        setLoadingFile(false);
       }
-    }
-    return merged;
-  }, [inspectedArtifacts, messages, streaming, readArtifacts]);
+    },
+    [setOpen, setLoadingFile, setInspectError, setInspectedArtifacts, setActiveArtifactId]
+  );
+
+  const openArtifactById = useCallback(
+    (id: string) => {
+      setInspectError(null);
+      setActiveArtifactId(id);
+      setOpen(true);
+      const found = artifacts.find((a) => a.id === id);
+      if (
+        found &&
+        found.metadata?.origin === "generated_file" &&
+        !found.code &&
+        !["pdf", "image", "audio"].includes(found.kind)
+      ) {
+        const ref = found.metadata.storedFileName || found.metadata.fileUrl?.split("/").pop();
+        if (ref) {
+          void openInspectedFile("generated", ref, { displayName: found.title, preferredId: found.id });
+        }
+      }
+    },
+    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+  );
+
+  const openGeneratedFile = useCallback(
+    (part: {
+      id: string;
+      fileName: string;
+      storedFileName?: string;
+      url?: string;
+      previewContent?: string;
+    }) => {
+      const targetId = `gen:${part.id}`;
+      const existing = artifacts.find((a) => a.id === targetId);
+      const needsInspect =
+        !part.previewContent &&
+        (!existing || (!existing.code && !["pdf", "image", "audio"].includes(existing.kind)));
+      const ref = part.storedFileName || part.url?.split("/").pop();
+      if (needsInspect && ref) {
+        void openInspectedFile("generated", ref, { displayName: part.fileName, preferredId: targetId });
+        return;
+      }
+      if (existing) {
+        openArtifactById(existing.id);
+        return;
+      }
+      if (ref) {
+        void openInspectedFile("generated", ref, { displayName: part.fileName, preferredId: targetId });
+      }
+    },
+    [artifacts, openArtifactById, openInspectedFile]
+  );
+
+  const openWorkspaceFile = useCallback(
+    (fileId: string, displayName?: string) => {
+      const existing = artifacts.find((a) => a.id === `ws:${fileId}`);
+      if (existing) {
+        setInspectError(null);
+        setActiveArtifactId(existing.id);
+        setOpen(true);
+        return;
+      }
+      void openInspectedFile("workspace", fileId, { displayName });
+    },
+    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+  );
+
+  const openAttachmentFile = useCallback(
+    (urlOrFileName: string, displayName?: string) => {
+      const storedName = decodeURIComponent(urlOrFileName.split("/").pop() || urlOrFileName);
+      const existing = artifacts.find((a) => a.id === `att:${storedName}`);
+      if (existing) {
+        setInspectError(null);
+        setActiveArtifactId(existing.id);
+        setOpen(true);
+        return;
+      }
+      void openInspectedFile("attachment", storedName, { displayName });
+    },
+    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+  );
+
+  return { openInspectedFile, openArtifactById, openGeneratedFile, openWorkspaceFile, openAttachmentFile };
+}
+
+export function useArtifactStudio({
+  sessionId,
+  messages,
+  streaming,
+  autoOpen = true,
+  ensureSession,
+}: UseArtifactStudioOptions) {
+  // Each session owns its own private cache, released on session change.
+  const draftStore = useMemo(() => (sessionId ? createDraftStore() : undefined), [sessionId]);
+  const state = useStudioSessionState(sessionId);
+  const {
+    open, setOpen, activeArtifactId, setActiveArtifactId,
+    revisions, setRevisions, inspectedArtifacts, setInspectedArtifacts,
+    loadingFile, setLoadingFile, inspectError, setInspectError,
+    currentSession, prevSessionRef,
+  } = state;
+
+  const [readArtifacts] = useState(createMessageArtifactReader);
+  const aiArtifacts = useMemo<StudioArtifact[]>(
+    () => mergeStudioArtifacts(messages, streaming, inspectedArtifacts, readArtifacts),
+    [inspectedArtifacts, messages, streaming, readArtifacts]
+  );
 
   const artifacts = useMemo<VersionedStudioArtifact[]>(
     () => buildVersionedStudioArtifacts(aiArtifacts, revisions),
@@ -143,7 +280,7 @@ export function useArtifactStudio({
     setRevisions(prev => prev.some(r => r.id === created.id) ? prev : [...prev, created]);
     setActiveArtifactId("rev:" + created.id);
     setInspectError(null);
-  }, [sessionId, ensureSession]);
+  }, [sessionId, ensureSession, currentSession, setRevisions, setActiveArtifactId, setInspectError]);
 
   const prevCountRef = useRef(0);
   useEffect(() => {
@@ -152,144 +289,15 @@ export function useArtifactStudio({
       prevCountRef.current = aiArtifacts.length;
       return;
     }
-    if (
-      autoOpen &&
-      aiArtifacts.length > prevCountRef.current
-    ) {
+    if (autoOpen && aiArtifacts.length > prevCountRef.current) {
       setActiveArtifactId(aiArtifacts[aiArtifacts.length - 1].id);
       setOpen(true);
     }
     prevCountRef.current = aiArtifacts.length;
-  }, [aiArtifacts, autoOpen, sessionId]);
+  }, [aiArtifacts, autoOpen, sessionId, prevSessionRef, setActiveArtifactId, setOpen]);
 
-  const openInspectedFile = useCallback(
-    async (
-      source: "generated" | "workspace" | "attachment",
-      ref: string,
-      opts?: { displayName?: string; preferredId?: string }
-    ) => {
-      setOpen(true);
-      setLoadingFile(true);
-      setInspectError(null);
-      try {
-        const fetched = await inspectStoredArtifactApi(
-          source,
-          ref,
-          opts?.displayName
-        );
-        const artifact: StudioArtifact = opts?.preferredId
-          ? { ...fetched, id: opts.preferredId }
-          : fetched;
-        setInspectedArtifacts((prev) => {
-          const exists = prev.some((a) => a.id === artifact.id);
-          return exists
-            ? prev.map((a) => (a.id === artifact.id ? artifact : a))
-            : [...prev, artifact];
-        });
-        setActiveArtifactId(artifact.id);
-      } catch (err) {
-        setInspectError(
-          err instanceof Error ? err.message : "Failed to load file preview"
-        );
-      } finally {
-        setLoadingFile(false);
-      }
-    },
-    []
-  );
-
-  const openArtifactById = useCallback(
-    (id: string) => {
-      setInspectError(null);
-      setActiveArtifactId(id);
-      setOpen(true);
-      const found = artifacts.find((a) => a.id === id);
-      if (
-        found &&
-        found.metadata?.origin === "generated_file" &&
-        !found.code &&
-        !["pdf", "image", "audio"].includes(found.kind)
-      ) {
-        const ref =
-          found.metadata.storedFileName ||
-          found.metadata.fileUrl?.split("/").pop();
-        if (ref) {
-          void openInspectedFile("generated", ref, {
-            displayName: found.title,
-            preferredId: found.id,
-          });
-        }
-      }
-    },
-    [artifacts, openInspectedFile]
-  );
-
-  const openGeneratedFile = useCallback(
-    (part: {
-      id: string;
-      fileName: string;
-      storedFileName?: string;
-      url?: string;
-      previewContent?: string;
-    }) => {
-      const targetId = `gen:${part.id}`;
-      const existing = artifacts.find((a) => a.id === targetId);
-      const needsInspect =
-        !part.previewContent &&
-        (!existing ||
-          (!existing.code &&
-            !["pdf", "image", "audio"].includes(existing.kind)));
-      const ref = part.storedFileName || part.url?.split("/").pop();
-      if (needsInspect && ref) {
-        void openInspectedFile("generated", ref, {
-          displayName: part.fileName,
-          preferredId: targetId,
-        });
-        return;
-      }
-      if (existing) {
-        openArtifactById(existing.id);
-        return;
-      }
-      if (ref) {
-        void openInspectedFile("generated", ref, {
-          displayName: part.fileName,
-          preferredId: targetId,
-        });
-      }
-    },
-    [artifacts, openArtifactById, openInspectedFile]
-  );
-
-  const openWorkspaceFile = useCallback(
-    (fileId: string, displayName?: string) => {
-      const existing = artifacts.find((a) => a.id === `ws:${fileId}`);
-      if (existing) {
-        setInspectError(null);
-        setActiveArtifactId(existing.id);
-        setOpen(true);
-        return;
-      }
-      void openInspectedFile("workspace", fileId, { displayName });
-    },
-    [artifacts, openInspectedFile]
-  );
-
-  const openAttachmentFile = useCallback(
-    (urlOrFileName: string, displayName?: string) => {
-      const storedName = decodeURIComponent(
-        urlOrFileName.split("/").pop() || urlOrFileName
-      );
-      const existing = artifacts.find((a) => a.id === `att:${storedName}`);
-      if (existing) {
-        setInspectError(null);
-        setActiveArtifactId(existing.id);
-        setOpen(true);
-        return;
-      }
-      void openInspectedFile("attachment", storedName, { displayName });
-    },
-    [artifacts, openInspectedFile]
+  const openers = useArtifactOpeners(
+    artifacts, setOpen, setLoadingFile, setInspectError, setInspectedArtifacts, setActiveArtifactId
   );
 
   const saveUserRevision = useCallback(
@@ -326,7 +334,7 @@ export function useArtifactStudio({
         totalVersions: artifact.totalVersions + 1,
       };
     },
-    [sessionId, aiArtifacts]
+    [sessionId, aiArtifacts, currentSession, setRevisions, setActiveArtifactId]
   );
 
   return {
@@ -339,11 +347,7 @@ export function useArtifactStudio({
     revisions,
     loadingFile,
     inspectError,
-    openArtifactById,
-    openInspectedFile,
-    openGeneratedFile,
-    openWorkspaceFile,
-    openAttachmentFile,
+    ...openers,
     createArtifact,
     saveUserRevision,
   };

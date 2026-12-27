@@ -210,7 +210,6 @@ export const CodeBlock = React.memo(function CodeBlock({
           className={expanded ? "min-h-0 flex-1 p-4" : "p-5 overflow-auto flex justify-center"}
           style={{ backgroundColor: "var(--bg-elevated)" }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={svgPreviewSrc}
             alt="SVG preview"

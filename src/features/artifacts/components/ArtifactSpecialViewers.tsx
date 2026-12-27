@@ -92,7 +92,6 @@ export const ArtifactImageViewer = React.memo(function ArtifactImageViewer({
       </ToolRow>
       <div className="min-h-0 flex-1 overflow-auto bg-[var(--bg-primary)]">
         <div className="relative m-auto" style={{ width: zoom*100+"%", height: zoom*100+"%", containerType: "size" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={fileUrl} alt={title}
             onLoad={e => setSize(e.currentTarget.naturalWidth+" × "+e.currentTarget.naturalHeight)}
             onDoubleClick={() => setZoom(zoom === 1 ? 2 : 1)}

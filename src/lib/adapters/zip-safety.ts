@@ -6,7 +6,7 @@ export interface ZipSafetyLimits {
   maxEntryBytes?: number;
 }
 
-export const DEFAULT_ZIP_LIMITS: Required<ZipSafetyLimits> = {
+const DEFAULT_ZIP_LIMITS: Required<ZipSafetyLimits> = {
   maxEntries: 6000,
   maxTotalBytes: 200 * 1024 * 1024,
   maxEntryBytes: 80 * 1024 * 1024,

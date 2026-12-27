@@ -1,7 +1,6 @@
 import {
   registerShapePack,
   shapeCategoryRegistry,
-  shapePackRegistry,
   shapeRegistry,
   type ShapeDefinition,
   type ShapeParamsRecord,
@@ -42,7 +41,7 @@ function notifyShapeLibraryChanged(): void {
  * Legacy adapter: registers all ~100 existing built-in Canvas shapes and categories
  * into `shapeCategoryRegistry` and `shapeRegistry` without changing any legacy behavior.
  */
-export function ensureBuiltinShapesRegistered(): void {
+function ensureBuiltinShapesRegistered(): void {
   if (builtinsRegistered && shapeRegistry.size() > 0) return;
 
   CANVAS_SHAPE_CATEGORIES.forEach((cat, idx) => {
@@ -99,29 +98,7 @@ export function ensureBuiltinShapesRegistered(): void {
 
   shapeRegistry.registerMany(defs);
   builtinsRegistered = true;
-}
-
-export function registerRuntimeShapePack(pack: ShapePackFile): void {
-  ensureBuiltinShapesRegistered();
-  const prev = packDisposers.get(pack.id);
-  if (prev) prev();
-  const dispose = registerShapePack(shapePackFileToDescriptor(pack));
-  packDisposers.set(pack.id, dispose);
-  notifyShapeLibraryChanged();
-}
-
-export function unregisterRuntimeShapePack(packId: string): void {
-  const dispose = packDisposers.get(packId);
-  if (dispose) {
-    dispose();
-    packDisposers.delete(packId);
-  } else {
-    shapePackRegistry.unregister(packId);
-  }
-  notifyShapeLibraryChanged();
-}
-
-export function syncRuntimeShapePacks(packs: ShapePackFile[]): void {
+}export function syncRuntimeShapePacks(packs: ShapePackFile[]): void {
   ensureBuiltinShapesRegistered();
   const keepIds = new Set(packs.map((p) => p.id));
   for (const [id, dispose] of packDisposers.entries()) {
@@ -154,14 +131,4 @@ export function ensureCustomPacksHydrated(): ShapePackFile[] {
     syncRuntimeShapePacks(loaded);
   }
   return loaded;
-}
-
-export function resetShapeLibraryForTests(): void {
-  builtinsRegistered = false;
-  packsHydrated = false;
-  packDisposers.clear();
-  listeners.clear();
-  shapePackRegistry.clear();
-  shapeRegistry.clear();
-  shapeCategoryRegistry.clear();
 }

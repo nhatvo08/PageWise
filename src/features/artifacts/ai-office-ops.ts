@@ -6,7 +6,7 @@ import {
   wordOpSchema,
   type OfficeOp,
 } from "./ai-office-schemas";
-import { colIndexToLetter, letterToColIndex, parseCellRef } from "./formula";
+import { letterToColIndex, parseCellRef } from "./formula";
 import { layerSchema, makeLayer } from "./scene";
 import { editSheetStructure } from "./sheet-structure";
 import { changeRange, validSheetName, type CellStyle } from "./sheet-tools";
@@ -21,7 +21,7 @@ import {
 } from "./structured-types";
 import { pageSetup, wordArticle, wordHtml } from "./word-source";
 
-export { officeOpSchema, sheetOpSchema, slideOpSchema, wordOpSchema, type OfficeOp };
+export { officeOpSchema, type OfficeOp };
 
 function resolveSheetIndex(wb: SpreadsheetWorkbookData, ref?: string | number): number {
   if (ref === undefined) return 0;
@@ -340,4 +340,3 @@ export function applyOfficeOps(language: string, currentContent: string, ops: Of
   throw new Error(`officeOps is only supported for xlsx, pptx, and docx (got "${language}").`);
 }
 
-export { colIndexToLetter };

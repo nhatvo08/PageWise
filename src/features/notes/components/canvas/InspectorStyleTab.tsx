@@ -4,37 +4,20 @@ import { useEffect, useState } from "react";
 import { shapeRegistry } from "@/core/shapes";
 import { useApp } from "@/components/providers/AppProvider";
 import type {
-  CanvasEdgeLineStyle,
-  CanvasNodeStyle,
-  CanvasShapeType,
-  JsonCanvasEdge,
-  JsonCanvasNode,
+  CanvasEdgeLineStyle, CanvasNodeStyle, CanvasShapeType, JsonCanvasEdge, JsonCanvasNode,
 } from "@/contracts";
 import { CANVAS_SHAPE_CATALOG } from "./canvas-shapes";
-import {
-  ensureCustomPacksHydrated,
-  subscribeShapeLibraryChanges,
-} from "./shapes";
+import { ensureCustomPacksHydrated, subscribeShapeLibraryChanges } from "./shapes";
 import { CANVAS_STYLE_PRESETS } from "./canvas-style-presets";
 import { InspectorAdvancedStyleSection } from "./InspectorAdvancedStyleSection";
 import { InspectorEdgeStyleSection } from "./InspectorEdgeStyleSection";
 
 const COLOR_SWATCHES = [
-  "transparent",
-  "#ffffff",
-  "#fef3c7",
-  "#dcfce7",
-  "#dbeafe",
-  "#f3e8ff",
-  "#fee2e2",
-  "#e0f2fe",
-  "#1e293b",
-  "#2563eb",
-  "#16a34a",
-  "#d97706",
-  "#dc2626",
-  "#7c3aed",
+  "transparent", "#ffffff", "#fef3c7", "#dcfce7", "#dbeafe", "#f3e8ff", "#fee2e2",
+  "#e0f2fe", "#1e293b", "#2563eb", "#16a34a", "#d97706", "#dc2626", "#7c3aed",
 ];
+
+type TranslateFn = ReturnType<typeof useApp>["t"];
 
 interface InspectorStyleTabProps {
   selectedNodes: JsonCanvasNode[];
@@ -46,180 +29,136 @@ interface InspectorStyleTabProps {
   onUpdateEdge: (patch: Partial<JsonCanvasEdge>) => void;
 }
 
-export function InspectorStyleTab({
-  selectedNodes,
-  selectedEdge,
-  onUpdateNodeStyle,
-  onUpdateNodeShape,
-  onUpdateNode,
-  onAutosize,
-  onUpdateEdge,
-}: InspectorStyleTabProps) {
-  const { t, locale } = useApp();
-  const [, setShapeVer] = useState(0);
-
-  useEffect(() => {
-    ensureCustomPacksHydrated();
-    return subscribeShapeLibraryChanges(() => setShapeVer((v) => v + 1));
-  }, []);
-
-  const firstNode = selectedNodes[0] ?? null;
-  const style = firstNode?.pwStyle ?? {};
-
-  if (selectedEdge) {
-    return (
-      <InspectorEdgeStyleSection
-        selectedEdge={selectedEdge}
-        onUpdateEdge={onUpdateEdge}
-      />
-    );
-  }
-
-  if (!firstNode) {
-    return (
-      <div className="py-8 text-center text-[11px]" style={{ color: "var(--text-muted)" }}>
-        {t("canvasNoSelectionHint")}
-      </div>
-    );
-  }
+function ShapeTypeSelector({
+  firstNode, locale, t, onUpdateNodeShape,
+}: {
+  firstNode: JsonCanvasNode;
+  locale: string;
+  t: TranslateFn;
+  onUpdateNodeShape: (shape: CanvasShapeType) => void;
+}) {
+  ensureCustomPacksHydrated();
+  const registered = shapeRegistry.list();
+  const options =
+    registered.length > 0
+      ? registered.map((s) => ({ id: s.id, label: locale === "vi" ? s.labelVi : s.labelEn }))
+      : CANVAS_SHAPE_CATALOG.map((s) => ({ id: s.type, label: locale === "vi" ? s.labelVi : s.labelEn }));
+  const hasCurrent = !firstNode.pwShape || options.some((o) => o.id === firstNode.pwShape);
 
   return (
-    <div className="space-y-3">
-      <div className="space-y-1">
-        <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
-          {locale === "vi" ? "Mẫu màu nhanh (Presets)" : "Style Presets"}
-        </label>
-        <div className="grid grid-cols-5 gap-1">
-          {CANVAS_STYLE_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onUpdateNodeStyle(preset.style)}
-              title={locale === "vi" ? preset.labelVi : preset.labelEn}
-              className="h-6 rounded-md border text-[9px] font-bold cursor-pointer transition-transform hover:scale-105"
-              style={{
-                background: preset.style.fillGradient
-                  ? `linear-gradient(180deg, ${preset.style.fill}, ${preset.style.fillGradient})`
-                  : preset.style.fill,
-                borderColor: preset.style.stroke,
-                borderWidth: 1.5,
-                color: preset.style.textColor,
-              }}
-            >
-              Aa
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="space-y-1">
+      <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
+        {t("canvasStyleShapeType")}
+      </label>
+      <select
+        value={firstNode.pwShape || "rounded"}
+        onChange={(e) => onUpdateNodeShape(e.target.value as CanvasShapeType)}
+        className="w-full rounded-lg border px-2 py-1 text-[11px]"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+      >
+        {!hasCurrent && firstNode.pwShape && (
+          <option value={firstNode.pwShape}>
+            {firstNode.pwCustomStencil?.name || firstNode.pwShape}
+          </option>
+        )}
+        {options.map((s) => (
+          <option key={s.id} value={s.id}>{s.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
-      {firstNode.type === "text" && firstNode.pwKind !== "freehand" && firstNode.pwKind !== "line" && (
-        <div className="space-y-1">
-          <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
-            {t("canvasStyleShapeType")}
-          </label>
+function FillAndGradientSection({
+  style, locale, t, onUpdateNodeStyle,
+}: {
+  style: CanvasNodeStyle;
+  locale: string;
+  t: TranslateFn;
+  onUpdateNodeStyle: (patch: Partial<CanvasNodeStyle>) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
+          {t("canvasStyleFill")}
+        </label>
+        <label className="flex items-center gap-1 text-[10px] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(style.fillGradient)}
+            onChange={(e) =>
+              onUpdateNodeStyle({ fillGradient: e.target.checked ? "#ffffff" : undefined })
+            }
+          />
+          <span>Gradient</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        {COLOR_SWATCHES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onUpdateNodeStyle({ fill: c })}
+            title={c}
+            className="h-5 w-5 rounded border cursor-pointer"
+            style={{
+              backgroundColor: c === "transparent" ? "var(--bg-primary)" : c,
+              borderColor: style.fill === c ? "var(--accent)" : "var(--border-subtle)",
+            }}
+          />
+        ))}
+        <input
+          type="color"
+          value={style.fill?.startsWith("#") ? style.fill : "#dbeafe"}
+          onChange={(e) => onUpdateNodeStyle({ fill: e.target.value })}
+          title={locale === "vi" ? "Màu nền tùy chỉnh" : "Custom fill color"}
+          className="h-5 w-6 cursor-pointer rounded border"
+        />
+      </div>
+      {style.fillGradient && (
+        <div className="flex items-center gap-1.5 pt-1">
+          <input
+            type="color"
+            value={style.fillGradient.startsWith("#") ? style.fillGradient : "#ffffff"}
+            onChange={(e) => onUpdateNodeStyle({ fillGradient: e.target.value })}
+            className="h-6 w-8 cursor-pointer rounded border"
+          />
           <select
-            value={firstNode.pwShape || "rounded"}
-            onChange={(e) => onUpdateNodeShape(e.target.value as CanvasShapeType)}
-            className="w-full rounded-lg border px-2 py-1 text-[11px]"
+            value={style.gradientDir ?? "vertical"}
+            onChange={(e) =>
+              onUpdateNodeStyle({ gradientDir: e.target.value as CanvasNodeStyle["gradientDir"] })
+            }
+            className="flex-1 rounded border px-1.5 py-0.5 text-[10px]"
             style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
           >
-            {(() => {
-              ensureCustomPacksHydrated();
-              const registered = shapeRegistry.list();
-              const options =
-                registered.length > 0
-                  ? registered.map((s) => ({
-                      id: s.id,
-                      label: locale === "vi" ? s.labelVi : s.labelEn,
-                    }))
-                  : CANVAS_SHAPE_CATALOG.map((s) => ({
-                      id: s.type,
-                      label: locale === "vi" ? s.labelVi : s.labelEn,
-                    }));
-              const hasCurrent =
-                !firstNode.pwShape ||
-                options.some((o) => o.id === firstNode.pwShape);
-              return (
-                <>
-                  {!hasCurrent && firstNode.pwShape && (
-                    <option value={firstNode.pwShape}>
-                      {firstNode.pwCustomStencil?.name || firstNode.pwShape}
-                    </option>
-                  )}
-                  {options.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </>
-              );
-            })()}
+            <option value="vertical">Vertical</option>
+            <option value="horizontal">Horizontal</option>
+            <option value="diagonal">Diagonal</option>
           </select>
         </div>
       )}
+    </div>
+  );
+}
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
-            {t("canvasStyleFill")}
-          </label>
-          <label className="flex items-center gap-1 text-[10px] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(style.fillGradient)}
-              onChange={(e) =>
-                onUpdateNodeStyle({ fillGradient: e.target.checked ? "#ffffff" : undefined })
-              }
-            />
-            <span>Gradient</span>
-          </label>
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
-          {COLOR_SWATCHES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => onUpdateNodeStyle({ fill: c })}
-              title={c}
-              className="h-5 w-5 rounded border cursor-pointer"
-              style={{
-                backgroundColor: c === "transparent" ? "var(--bg-primary)" : c,
-                borderColor: style.fill === c ? "var(--accent)" : "var(--border-subtle)",
-              }}
-            />
-          ))}
-          <input
-            type="color"
-            value={style.fill?.startsWith("#") ? style.fill : "#dbeafe"}
-            onChange={(e) => onUpdateNodeStyle({ fill: e.target.value })}
-            title={locale === "vi" ? "Màu nền tùy chỉnh" : "Custom fill color"}
-            className="h-5 w-6 cursor-pointer rounded border"
-          />
-        </div>
-        {style.fillGradient && (
-          <div className="flex items-center gap-1.5 pt-1">
-            <input
-              type="color"
-              value={style.fillGradient.startsWith("#") ? style.fillGradient : "#ffffff"}
-              onChange={(e) => onUpdateNodeStyle({ fillGradient: e.target.value })}
-              className="h-6 w-8 cursor-pointer rounded border"
-            />
-            <select
-              value={style.gradientDir ?? "vertical"}
-              onChange={(e) =>
-                onUpdateNodeStyle({ gradientDir: e.target.value as CanvasNodeStyle["gradientDir"] })
-              }
-              className="flex-1 rounded border px-1.5 py-0.5 text-[10px]"
-              style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
-            >
-              <option value="vertical">Vertical</option>
-              <option value="horizontal">Horizontal</option>
-              <option value="diagonal">Diagonal</option>
-            </select>
-          </div>
-        )}
-      </div>
+function StrokeAndEffectsSection({
+  style, locale, t, onUpdateNodeStyle,
+}: {
+  style: CanvasNodeStyle;
+  locale: string;
+  t: TranslateFn;
+  onUpdateNodeStyle: (patch: Partial<CanvasNodeStyle>) => void;
+}) {
+  const strokeDash = style.strokeDash || "solid";
+  const effectToggles = [
+    { key: "shadow", label: t("canvasStyleShadow"), checked: Boolean(style.shadow) },
+    { key: "glass", label: "Glass", checked: Boolean(style.glass) },
+    { key: "sketch", label: "Sketch", checked: Boolean(style.sketch) },
+  ] as const;
 
+  return (
+    <>
       <div className="space-y-1">
         <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
           {t("canvasStyleStroke")}
@@ -286,14 +225,8 @@ export function InspectorStyleTab({
             onClick={() => onUpdateNodeStyle({ strokeDash: ls })}
             className="rounded-lg border px-1.5 py-1 text-[10px] capitalize cursor-pointer"
             style={{
-              borderColor:
-                (style.strokeDash || "solid") === ls
-                  ? "var(--accent)"
-                  : "var(--border-subtle)",
-              backgroundColor:
-                (style.strokeDash || "solid") === ls
-                  ? "var(--accent-soft)"
-                  : "transparent",
+              borderColor: strokeDash === ls ? "var(--accent)" : "var(--border-subtle)",
+              backgroundColor: strokeDash === ls ? "var(--accent-soft)" : "transparent",
             }}
           >
             {ls}
@@ -302,32 +235,91 @@ export function InspectorStyleTab({
       </div>
 
       <div className="grid grid-cols-3 gap-1 pt-0.5">
-        <label className="flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] cursor-pointer" style={{ borderColor: "var(--border-subtle)" }}>
-          <input
-            type="checkbox"
-            checked={Boolean(style.shadow)}
-            onChange={(e) => onUpdateNodeStyle({ shadow: e.target.checked })}
-          />
-          <span>{t("canvasStyleShadow")}</span>
+        {effectToggles.map((fx) => (
+          <label
+            key={fx.key}
+            className="flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] cursor-pointer"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <input
+              type="checkbox"
+              checked={fx.checked}
+              onChange={(e) => onUpdateNodeStyle({ [fx.key]: e.target.checked })}
+            />
+            <span>{fx.label}</span>
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function InspectorStyleTab({
+  selectedNodes, selectedEdge, onUpdateNodeStyle, onUpdateNodeShape,
+  onUpdateNode, onAutosize, onUpdateEdge,
+}: InspectorStyleTabProps) {
+  const { t, locale } = useApp();
+  const [, setShapeVer] = useState(0);
+
+  useEffect(() => {
+    ensureCustomPacksHydrated();
+    return subscribeShapeLibraryChanges(() => setShapeVer((v) => v + 1));
+  }, []);
+
+  const firstNode = selectedNodes[0] ?? null;
+  const style = firstNode?.pwStyle ?? {};
+
+  if (selectedEdge) {
+    return <InspectorEdgeStyleSection selectedEdge={selectedEdge} onUpdateEdge={onUpdateEdge} />;
+  }
+
+  if (!firstNode) {
+    return (
+      <div className="py-8 text-center text-[11px]" style={{ color: "var(--text-muted)" }}>
+        {t("canvasNoSelectionHint")}
+      </div>
+    );
+  }
+
+  const showShapeSelect =
+    firstNode.type === "text" &&
+    firstNode.pwKind !== "freehand" &&
+    firstNode.pwKind !== "line";
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <label className="text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
+          {locale === "vi" ? "Mẫu màu nhanh (Presets)" : "Style Presets"}
         </label>
-        <label className="flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] cursor-pointer" style={{ borderColor: "var(--border-subtle)" }}>
-          <input
-            type="checkbox"
-            checked={Boolean(style.glass)}
-            onChange={(e) => onUpdateNodeStyle({ glass: e.target.checked })}
-          />
-          <span>Glass</span>
-        </label>
-        <label className="flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] cursor-pointer" style={{ borderColor: "var(--border-subtle)" }}>
-          <input
-            type="checkbox"
-            checked={Boolean(style.sketch)}
-            onChange={(e) => onUpdateNodeStyle({ sketch: e.target.checked })}
-          />
-          <span>Sketch</span>
-        </label>
+        <div className="grid grid-cols-5 gap-1">
+          {CANVAS_STYLE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onUpdateNodeStyle(preset.style)}
+              title={locale === "vi" ? preset.labelVi : preset.labelEn}
+              className="h-6 rounded-md border text-[9px] font-bold cursor-pointer transition-transform hover:scale-105"
+              style={{
+                background: preset.style.fillGradient
+                  ? `linear-gradient(180deg, ${preset.style.fill}, ${preset.style.fillGradient})`
+                  : preset.style.fill,
+                borderColor: preset.style.stroke,
+                borderWidth: 1.5,
+                color: preset.style.textColor,
+              }}
+            >
+              Aa
+            </button>
+          ))}
+        </div>
       </div>
 
+      {showShapeSelect && (
+        <ShapeTypeSelector firstNode={firstNode} locale={locale} t={t} onUpdateNodeShape={onUpdateNodeShape} />
+      )}
+      <FillAndGradientSection style={style} locale={locale} t={t} onUpdateNodeStyle={onUpdateNodeStyle} />
+      <StrokeAndEffectsSection style={style} locale={locale} t={t} onUpdateNodeStyle={onUpdateNodeStyle} />
       <InspectorAdvancedStyleSection
         node={firstNode}
         onUpdateNodeStyle={onUpdateNodeStyle}

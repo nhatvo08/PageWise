@@ -1,17 +1,22 @@
 import { useCallback } from "react";
-import { resolveShapeDefinition } from "@/core/shapes";
 import type {
-  CanvasArrowHead, CanvasNodeStyle, CanvasPathPoint, CanvasShapeType, JsonCanvasData,
-  JsonCanvasEdge, JsonCanvasNode, JsonCanvasSide,
+  CanvasShapeType, JsonCanvasData, JsonCanvasNode, JsonCanvasSide,
 } from "@/contracts";
-import { getEffectiveNodeHeight } from "./canvas-geometry";
 import { makeCanvasId } from "./canvas-prefs";
-import { buildCustomStencilSnapshot, cloneCustomStencil } from "./shapes/stencil-renderer";
-import { getShapeMeta } from "./canvas-shape-catalog";
 import type { ScratchpadItem } from "./canvas-scratchpad";
 import type { CustomLibraryStencil } from "./engine/custom-stencils";
 import { createDefaultTableNode } from "./engine/geometry-helpers";
 import { useCanvasInsert } from "./useCanvasInsert";
+import {
+  buildCustomStencilNode,
+  buildGroupNode,
+  buildQuickClonePair,
+  buildScratchpadNodes,
+  buildShapeNode,
+  buildStrokeNode,
+  buildTextNode,
+  type StrokeNodePayload,
+} from "./useCanvasNodeCreatorsHelpers";
 
 interface UseCanvasNodeCreatorsOptions {
   locale: "vi" | "en";
@@ -48,17 +53,7 @@ export function useCanvasNodeCreators({
 
   const addTextNodeAt = useCallback(
     (pos?: { x: number; y: number }, initialText = "") => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("node"),
-        type: "text",
-        x: Math.round(c.x - 140),
-        y: Math.round(c.y - 80),
-        width: 280,
-        height: 160,
-        text: initialText,
-        pwLayerId: activeLayerId,
-      };
+      const node = buildTextNode(pos ?? getViewportCenter(), initialText, activeLayerId);
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
       selectCreated(node.id, true);
       return node;
@@ -72,35 +67,14 @@ export function useCanvasNodeCreators({
       pos?: { x: number; y: number },
       customSize?: { width: number; height: number }
     ) => {
-      const meta = getShapeMeta(shape);
-      const regDef = resolveShapeDefinition(shape);
-      const w = Math.max(40, Math.round(customSize?.width ?? meta?.defaultW ?? 200));
-      const h = Math.max(32, Math.round(customSize?.height ?? meta?.defaultH ?? 100));
-      const c = pos ?? getViewportCenter();
-      // Embed portable stencil snapshot when inserting a declarative/pack shape
-      const snapshot = buildCustomStencilSnapshot(regDef);
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("shp"),
-        type: "text",
-        x: Math.round(c.x - w / 2),
-        y: Math.round(c.y - h / 2),
-        width: w,
-        height: h,
-        text: meta?.defaultText ?? "",
-        pwShape: shape,
-        pwKind: "shape",
-        pwLayerId: activeLayerId,
-        pwTableRows: meta?.defaultTableRows ? [...meta.defaultTableRows] : undefined,
-        pwCustomStencil: snapshot,
-        pwStyle: {
-          textAlign: "center",
-          verticalAlign: "middle",
-          strokeWidth: 2,
-          ...(meta?.defaultStyle ?? {}),
-        },
-      };
+      const { node, shouldEdit } = buildShapeNode(
+        shape,
+        pos ?? getViewportCenter(),
+        customSize,
+        activeLayerId
+      );
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, !meta?.defaultText);
+      selectCreated(node.id, shouldEdit);
       return node;
     },
     [activeLayerId, getViewportCenter, mutateData, selectCreated]
@@ -108,75 +82,26 @@ export function useCanvasNodeCreators({
 
   const addScratchpadItemAt = useCallback(
     (item: ScratchpadItem, pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      if (item.groupNodes && item.groupNodes.length > 0) {
-        const originX = Math.round(c.x - item.width / 2);
-        const originY = Math.round(c.y - item.height / 2);
-        const groupId = makeCanvasId("lgrp");
-        const createdNodes: JsonCanvasNode[] = item.groupNodes.map((tpl) => ({
-          ...tpl,
-          id: makeCanvasId("shp"),
-          x: originX + tpl.x,
-          y: originY + tpl.y,
-          pwGroupId: groupId,
-          pwLayerId: activeLayerId,
-          pwStyle: tpl.pwStyle ? { ...tpl.pwStyle } : undefined,
-          pwShapeParams: tpl.pwShapeParams ? { ...tpl.pwShapeParams } : undefined,
-          pwTableRows: tpl.pwTableRows ? [...tpl.pwTableRows] : undefined,
-        }));
-        mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, ...createdNodes] }));
-        setSelectedNodeIds(new Set(createdNodes.map((n) => n.id)));
+      const { nodes, isGroup } = buildScratchpadNodes(
+        item,
+        pos ?? getViewportCenter(),
+        activeLayerId
+      );
+      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, ...nodes] }));
+      if (isGroup) {
+        setSelectedNodeIds(new Set(nodes.map((n) => n.id)));
         setSelectedEdgeId(null);
-        return createdNodes[0];
+      } else {
+        selectCreated(nodes[0].id, false);
       }
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("shp"),
-        type: "text",
-        x: Math.round(c.x - item.width / 2),
-        y: Math.round(c.y - item.height / 2),
-        width: item.width,
-        height: item.height,
-        text: item.text ?? item.label,
-        pwShape: item.shape,
-        pwShapeParams: item.shapeParams ? { ...item.shapeParams } : undefined,
-        pwKind: "shape",
-        pwLayerId: activeLayerId,
-        pwStyle: item.style ? { ...item.style } : undefined,
-        pwTableRows: item.tableRows ? [...item.tableRows] : undefined,
-      };
-      mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
-      selectCreated(node.id, false);
-      return node;
+      return nodes[0];
     },
     [activeLayerId, getViewportCenter, mutateData, selectCreated, setSelectedEdgeId, setSelectedNodeIds]
   );
 
   const addStrokeNode = useCallback(
-    (payload: {
-      kind: "freehand" | "line";
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      points: CanvasPathPoint[];
-      style?: CanvasNodeStyle;
-      startArrow?: CanvasArrowHead;
-      endArrow?: CanvasArrowHead;
-    }) => {
-      const node: JsonCanvasNode = {
-        id: makeCanvasId(payload.kind === "line" ? "line" : "pen"),
-        type: "text",
-        x: payload.x,
-        y: payload.y,
-        width: payload.width,
-        height: payload.height,
-        pwKind: payload.kind,
-        pwPathPoints: payload.points,
-        pwStyle: payload.style,
-        pwStartArrow: payload.startArrow,
-        pwEndArrow: payload.endArrow,
-        pwLayerId: activeLayerId,
-      };
+    (payload: StrokeNodePayload) => {
+      const node = buildStrokeNode(payload, activeLayerId);
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
       selectCreated(node.id, false);
       return node;
@@ -186,18 +111,7 @@ export function useCanvasNodeCreators({
 
   const addGroupNodeAt = useCallback(
     (pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("grp"),
-        type: "group",
-        x: Math.round(c.x - 240),
-        y: Math.round(c.y - 160),
-        width: 480,
-        height: 320,
-        label: locale === "vi" ? "Nhóm mới" : "New Group",
-        color: "5",
-        pwLayerId: activeLayerId,
-      };
+      const node = buildGroupNode(pos ?? getViewportCenter(), activeLayerId, locale);
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
       selectCreated(node.id, false);
       return node;
@@ -215,60 +129,12 @@ export function useCanvasNodeCreators({
    */
   const quickCloneFromNode = useCallback(
     (source: JsonCanvasNode, side: JsonCanvasSide) => {
-      const gap = 84;
-      const h = getEffectiveNodeHeight(source);
-      const x =
-        side === "right"
-          ? source.x + source.width + gap
-          : side === "left"
-            ? source.x - source.width - gap
-            : source.x;
-      const y =
-        side === "bottom"
-          ? source.y + h + gap
-          : side === "top"
-            ? source.y - h - gap
-            : source.y;
-      const opposite: Record<JsonCanvasSide, JsonCanvasSide> = {
-        top: "bottom",
-        bottom: "top",
-        left: "right",
-        right: "left",
-      };
-      const newNode: JsonCanvasNode = {
-        id: makeCanvasId(source.pwShape ? "shp" : "node"),
-        type: "text",
-        x: Math.round(x),
-        y: Math.round(y),
-        width: source.width,
-        height: h,
-        text: "",
-        color: source.color,
-        pwShape: source.pwShape,
-        pwShapeParams: source.pwShapeParams ? { ...source.pwShapeParams } : undefined,
-        pwKind: source.pwShape || source.pwCustomStencil ? "shape" : undefined,
-        pwStyle: source.pwStyle ? { ...source.pwStyle } : undefined,
-        pwTableRows: source.pwTableRows ? [...source.pwTableRows] : undefined,
-        pwTableData: source.pwTableData
-          ? {
-              ...source.pwTableData,
-              rows: source.pwTableData.rows.map((r) => [...r]),
-              colWidths: source.pwTableData.colWidths ? [...source.pwTableData.colWidths] : undefined,
-            }
-          : undefined,
-        pwCustomStencil: cloneCustomStencil(source.pwCustomStencil),
-        pwLayerId: source.pwLayerId || activeLayerId,
-      };
-      const newEdge: JsonCanvasEdge = {
-        id: makeCanvasId("edge"),
-        fromNode: source.id,
-        fromSide: side,
-        toNode: newNode.id,
-        toSide: opposite[side],
-        toEnd: "arrow",
-        pwPathStyle: source.pwShape ? defaultEdgeStyle : "bezier",
-        pwRounded: true,
-      };
+      const { newNode, newEdge } = buildQuickClonePair(
+        source,
+        side,
+        activeLayerId,
+        defaultEdgeStyle
+      );
       mutateData((prev) => ({
         ...prev,
         nodes: [...prev.nodes, newNode],
@@ -282,39 +148,11 @@ export function useCanvasNodeCreators({
 
   const addCustomStencilAt = useCallback(
     (stencil: CustomLibraryStencil, pos?: { x: number; y: number }) => {
-      const c = pos ?? getViewportCenter();
-      const node: JsonCanvasNode = {
-        id: makeCanvasId("cst"),
-        type: "text",
-        x: Math.round(c.x - stencil.width / 2),
-        y: Math.round(c.y - stencil.height / 2),
-        width: stencil.width,
-        height: stencil.height,
-        text: stencil.name || "",
-        pwShape: stencil.shapeId,
-        pwKind: "shape",
-        pwLayerId: activeLayerId,
-        pwCustomStencil: {
-          svgPath: stencil.svgPath,
-          svgBody: stencil.svgBody,
-          colorMode: stencil.colorMode,
-          viewBox: stencil.viewBox,
-          name: stencil.name,
-          packId: stencil.packId,
-          shapeId: stencil.shapeId,
-          primitives: stencil.primitives ? [...stencil.primitives] : undefined,
-          anchors: stencil.anchors ? [...stencil.anchors] : undefined,
-          textBox: stencil.textBox ? { ...stencil.textBox } : undefined,
-          keepAspect: stencil.keepAspect,
-        },
-        pwStyle: {
-          fill: "var(--bg-elevated)",
-          stroke: "var(--accent)",
-          strokeWidth: 1.8,
-          textColor: "var(--text-primary)",
-          labelPosition: "bottom",
-        },
-      };
+      const node = buildCustomStencilNode(
+        stencil,
+        pos ?? getViewportCenter(),
+        activeLayerId
+      );
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
       selectCreated(node.id, false);
       return node;
@@ -325,12 +163,7 @@ export function useCanvasNodeCreators({
   const addTableNodeAt = useCallback(
     (pos?: { x: number; y: number }) => {
       const c = pos ?? getViewportCenter();
-      const node = createDefaultTableNode(
-        makeCanvasId("tbl"),
-        c,
-        activeLayerId,
-        locale
-      );
+      const node = createDefaultTableNode(makeCanvasId("tbl"), c, activeLayerId, locale);
       mutateData((prev) => ({ ...prev, nodes: [...prev.nodes, node] }));
       selectCreated(node.id, false);
       return node;

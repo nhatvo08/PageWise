@@ -77,25 +77,32 @@ function prepareImages(document: Document, base: string) {
   }
 }
 
-export function prepareWebPage(document: Document, sourceUrl: string) {
-  const base = webLink(document.querySelector("base[href]")?.getAttribute("href") || "", sourceUrl) || sourceUrl;
-  const structured = structuredArticle(document);
-  const embedded = embeddedPost(document);
-  const meta = (selector: string) => document.querySelector(selector)?.getAttribute("content")?.trim();
-  const title = meta('meta[property="og:title"]') || meta('meta[name="twitter:title"]')
-    || structured.title || document.querySelector("title")?.textContent?.trim();
-  const author = meta('meta[name="author"]') || structured.author ||
-    document.querySelector('[rel="author"], [itemprop="author"], .byline')?.textContent?.trim();
-  const password = document.querySelector('input[type="password"]');
-  const noScript = document.querySelector("noscript")?.innerHTML || "";
-  for (const noise of document.querySelectorAll(
-    'script, style, noscript, template, nav, [role="navigation"], [role="dialog"], [hidden], ' +
-    'iframe, form, button, .cookie-banner, #cookie-banner, .advertisement, .social-share, ' +
-    'body > footer, body > aside, body > header:not(:has(h1)), [role="complementary"], ' +
-    '.article-footer, .layout__right-sidebar, .breadcrumbs, [aria-label="Breadcrumb"], ' +
-    '#nd-toc, .mw-editsection, .mw-jump-link, .navbox, .mw-empty-elt, .noprint'
-  )) noise.remove();
+const NOISE_SELECTOR =
+  'script, style, noscript, template, nav, [role="navigation"], [role="dialog"], [hidden], ' +
+  'iframe, form, button, .cookie-banner, #cookie-banner, .advertisement, .social-share, ' +
+  'body > footer, body > aside, body > header:not(:has(h1)), [role="complementary"], ' +
+  '.article-footer, .layout__right-sidebar, .breadcrumbs, [aria-label="Breadcrumb"], ' +
+  '#nd-toc, .mw-editsection, .mw-jump-link, .navbox, .mw-empty-elt, .noprint';
 
+function extractPageMetadata(
+  document: Document,
+  structured: { title: string; author: string }
+) {
+  const meta = (selector: string) =>
+    document.querySelector(selector)?.getAttribute("content")?.trim();
+  const title =
+    meta('meta[property="og:title"]') ||
+    meta('meta[name="twitter:title"]') ||
+    structured.title ||
+    document.querySelector("title")?.textContent?.trim();
+  const author =
+    meta('meta[name="author"]') ||
+    structured.author ||
+    document.querySelector('[rel="author"], [itemprop="author"], .byline')?.textContent?.trim();
+  return { title, author };
+}
+
+function findPrimaryContainer(document: Document): Element | null {
   const main = document.querySelector('main, [role="main"]');
   const articles = document.querySelectorAll("article");
   const wiki = document.querySelector(".mw-body #mw-content-text .mw-parser-output");
@@ -105,32 +112,86 @@ export function prepareWebPage(document: Document, sourceUrl: string) {
     if (heading) wiki.prepend(heading.cloneNode(true));
   }
   if (!primary && articles.length > 1) primary = document.body;
-  primary ??= document.querySelector('[itemprop="articleBody"], .entry-content, .post-content');
-  const visible = (primary || document.body)?.textContent?.trim() || "";
-  const empty = !visible || /^(loading|đang tải|please wait)[\s.…!]*$/i.test(visible)
-    || visible === primary?.querySelector("h1")?.textContent?.trim();
-  if (password && visible.length < 300 && !primary?.querySelector("p")) {
-    throw new WebPageAccessError("Sign-in required");
+  return primary ?? document.querySelector('[itemprop="articleBody"], .entry-content, .post-content');
+}
+
+function isEmptyPageContent(visible: string, primary: Element | null): boolean {
+  if (!visible || /^(loading|đang tải|please wait)[\s.…!]*$/i.test(visible)) {
+    return true;
   }
-  if (structured.body && (empty || (visible.length < 300 && structured.body.length > visible.length * 1.5))) {
+  return visible === primary?.querySelector("h1")?.textContent?.trim();
+}
+
+function resolvePrimaryFallback(
+  document: Document,
+  primary: Element | null,
+  ctx: {
+    structured: { body: string };
+    embedded: { article: Element } | null;
+    noScript: string;
+    visible: string;
+    empty: boolean;
+  }
+): Element | null {
+  const { structured, embedded, noScript, visible, empty } = ctx;
+  const shouldUseStructured =
+    structured.body &&
+    (empty || (visible.length < 300 && structured.body.length > visible.length * 1.5));
+
+  if (shouldUseStructured) {
     // JSON-LD is plain text. Never treat embedded markup as executable HTML.
-    primary = document.createElement("article");
+    const article = document.createElement("article");
     for (const line of structured.body.split(/\r?\n+/)) {
       const p = document.createElement("p");
       p.textContent = line;
-      primary.append(p);
+      article.append(p);
     }
-  } else if (empty && embedded) {
-    primary = embedded.article;
-    document.body?.append(primary);
-  } else if (empty && noScript && !/enable javascript|bật javascript/i.test(noScript)) {
-    primary = document.createElement("article");
-    primary.innerHTML = noScript;
-    document.body?.append(primary);
+    return article;
   }
+  if (empty && embedded) {
+    document.body?.append(embedded.article);
+    return embedded.article;
+  }
+  if (empty && noScript && !/enable javascript|bật javascript/i.test(noScript)) {
+    const article = document.createElement("article");
+    article.innerHTML = noScript;
+    document.body?.append(article);
+    return article;
+  }
+  return primary;
+}
+
+export function prepareWebPage(document: Document, sourceUrl: string) {
+  const base = webLink(document.querySelector("base[href]")?.getAttribute("href") || "", sourceUrl) || sourceUrl;
+  const structured = structuredArticle(document);
+  const embedded = embeddedPost(document);
+  const { title, author } = extractPageMetadata(document, structured);
+  const password = document.querySelector('input[type="password"]');
+  const noScript = document.querySelector("noscript")?.innerHTML || "";
+
+  for (const noise of document.querySelectorAll(NOISE_SELECTOR)) {
+    noise.remove();
+  }
+
+  let primary = findPrimaryContainer(document);
+  const visible = (primary || document.body)?.textContent?.trim() || "";
+  const empty = isEmptyPageContent(visible, primary);
+  if (password && visible.length < 300 && !primary?.querySelector("p")) {
+    throw new WebPageAccessError("Sign-in required");
+  }
+
+  primary = resolvePrimaryFallback(document, primary, {
+    structured,
+    embedded,
+    noScript,
+    visible,
+    empty,
+  });
   prepareImages(document, base);
+
   return {
-    primary, base,
+    primary,
+    base,
     author: author || (empty && embedded?.author) || "",
     title: (empty && embedded?.title) || title || (primary || document).querySelector("h1")?.textContent?.trim(),
   };

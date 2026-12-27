@@ -29,6 +29,203 @@ interface SideNavProps {
   onOpenPalette: () => void;
 }
 
+type AppContextValue = ReturnType<typeof useApp>;
+
+function SideNavItemLink({
+  item,
+  pathname,
+  collapsed,
+  label,
+}: {
+  item: typeof SETTINGS_NAV_ITEM;
+  pathname: string;
+  collapsed: boolean;
+  label: string;
+}) {
+  const active = isNavItemActive(pathname, item);
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+      title={collapsed ? label : undefined}
+      className={cn(
+        "flex items-center rounded-lg text-[13.5px] font-medium transition-colors duration-150",
+        collapsed ? "h-9 w-full justify-center px-0" : "h-9 gap-2.5 px-2.5",
+        active
+          ? "bg-nav-active text-text-primary"
+          : "text-text-secondary hover:bg-bg-hover/65 hover:text-text-primary"
+      )}
+    >
+      <Icon
+        className={cn(
+          "h-4 w-4 shrink-0",
+          active ? "text-text-primary" : "text-text-muted"
+        )}
+      />
+      {!collapsed && <span className="truncate">{label}</span>}
+    </Link>
+  );
+}
+
+function QuickCreatePopover({
+  collapsed,
+  createOpen,
+  setCreateOpen,
+  createRef,
+  t,
+}: {
+  collapsed: boolean;
+  createOpen: boolean;
+  setCreateOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  createRef: React.RefObject<HTMLDivElement | null>;
+  t: AppContextValue["t"];
+}) {
+  return (
+    <div ref={createRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setCreateOpen((prev) => !prev)}
+        aria-expanded={createOpen}
+        aria-haspopup="menu"
+        aria-label={t("navQuickCreate")}
+        title={t("navQuickCreate")}
+        className={cn(
+          "flex h-9 w-full items-center rounded-lg text-[13px] font-medium transition-colors cursor-pointer",
+          collapsed ? "justify-center" : "gap-2.5 px-2.5",
+          createOpen
+            ? "bg-bg-hover text-text-primary"
+            : "text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary"
+        )}
+      >
+        <Plus className="h-4 w-4 shrink-0 text-accent" />
+        {!collapsed && <span className="truncate">{t("navQuickCreate")}</span>}
+      </button>
+
+      {createOpen && (
+        <div
+          role="menu"
+          className="absolute left-0 bottom-full mb-1.5 w-64 rounded-xl border border-border-strong bg-bg-elevated p-1.5 shadow-xl z-50"
+        >
+          <div className="px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-text-muted">
+            {t("navQuickCreate")}
+          </div>
+          <div className="space-y-0.5">
+            {QUICK_CREATE_ACTIONS.map((action) => {
+              const Icon = action.icon;
+              return (
+                <Link
+                  key={action.id}
+                  href={action.href}
+                  role="menuitem"
+                  onClick={() => setCreateOpen(false)}
+                  className="flex items-start gap-2.5 rounded-lg p-2 text-text-primary transition-colors hover:bg-bg-hover"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                    <Icon className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium leading-tight">
+                      {t(action.labelKey)}
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                      {t(action.descriptionKey)}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SideNavUtilityCluster({
+  collapsed,
+  paletteShortcut,
+  onOpenPalette,
+  createOpen,
+  setCreateOpen,
+  createRef,
+  locale,
+  setLocale,
+  t,
+}: {
+  collapsed: boolean;
+  paletteShortcut: string;
+  onOpenPalette: () => void;
+  createOpen: boolean;
+  setCreateOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  createRef: React.RefObject<HTMLDivElement | null>;
+  locale: AppContextValue["locale"];
+  setLocale: AppContextValue["setLocale"];
+  t: AppContextValue["t"];
+}) {
+  return (
+    <div className="shrink-0 px-2 pb-2.5 pt-2 space-y-0.5 border-t border-border-subtle/70">
+      <button
+        type="button"
+        onClick={onOpenPalette}
+        aria-label={collapsed ? t("navSearchTrigger") : undefined}
+        aria-keyshortcuts="Control+K"
+        title={`${t("navSearchTrigger")} (${paletteShortcut})`}
+        className={cn(
+          "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
+          collapsed ? "justify-center" : "justify-between px-2.5"
+        )}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Search className="h-4 w-4 shrink-0 text-text-muted" />
+          {!collapsed && <span className="truncate">{t("navSearchTrigger")}</span>}
+        </span>
+        {!collapsed && (
+          <kbd className="rounded border border-border-subtle bg-bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+            {paletteShortcut.replaceAll("+", " ")}
+          </kbd>
+        )}
+      </button>
+
+      <QuickCreatePopover
+        collapsed={collapsed}
+        createOpen={createOpen}
+        setCreateOpen={setCreateOpen}
+        createRef={createRef}
+        t={t}
+      />
+
+      <button
+        type="button"
+        onClick={() => setLocale(locale === "vi" ? "en" : "vi")}
+        aria-label={collapsed ? t("navSwitchLanguage") : undefined}
+        title={t("navSwitchLanguage")}
+        className={cn(
+          "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
+          collapsed ? "justify-center" : "justify-between px-2.5"
+        )}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Languages className="h-4 w-4 shrink-0 text-text-muted" />
+          {!collapsed && <span className="truncate">{t("languageLabel")}</span>}
+        </span>
+        {!collapsed && (
+          <span className="text-[11px] font-mono text-text-muted">
+            {" "}
+            {locale.toUpperCase()}
+          </span>
+        )}
+        {!collapsed && (
+          <span className="sr-only"> — {t("navSwitchLanguage")}</span>
+        )}
+      </button>
+
+      <ThemeMenu variant="sidebar" collapsed={collapsed} />
+    </div>
+  );
+}
+
 export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavProps) {
   const pathname = usePathname() || "/";
   const { locale, setLocale, t } = useApp();
@@ -89,37 +286,6 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
   }, [handleToggleCollapse]);
 
   const navItems = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS];
-  const renderNavLink = (item: typeof SETTINGS_NAV_ITEM) => {
-    const active = isNavItemActive(pathname, item);
-    const Icon = item.icon;
-    const label = t(item.labelKey);
-    return (
-      <Link
-        key={item.id}
-        href={item.href}
-        aria-label={label}
-        aria-current={active ? "page" : undefined}
-        title={collapsed ? label : undefined}
-        className={cn(
-          "flex items-center rounded-lg text-[13.5px] font-medium transition-colors duration-150",
-          collapsed
-            ? "h-9 w-full justify-center px-0"
-            : "h-9 gap-2.5 px-2.5",
-          active
-            ? "bg-nav-active text-text-primary"
-            : "text-text-secondary hover:bg-bg-hover/65 hover:text-text-primary"
-        )}
-      >
-        <Icon
-          className={cn(
-            "h-4 w-4 shrink-0",
-            active ? "text-text-primary" : "text-text-muted"
-          )}
-        />
-        {!collapsed && <span className="truncate">{label}</span>}
-      </Link>
-    );
-  };
   const isHome = pathname === "/";
 
   return (
@@ -131,7 +297,6 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
         collapsed ? "w-[58px]" : "w-[238px]"
       )}
     >
-      {/* Top Brand (also acts as Home / Overview link) + Collapse Control */}
       <div
         className={cn(
           "flex h-14 shrink-0 items-center",
@@ -173,130 +338,38 @@ export function SideNav({ onOpenPalette, paletteShortcut = "Ctrl+K" }: SideNavPr
         </button>
       </div>
 
-      {/* Main Navigation Rail */}
       <nav className="flex-1 overflow-y-auto px-2 py-1.5 space-y-0.5">
-        {navItems.map(renderNavLink)}
+        {navItems.map((item) => (
+          <SideNavItemLink
+            key={item.id}
+            item={item}
+            pathname={pathname}
+            collapsed={collapsed}
+            label={t(item.labelKey)}
+          />
+        ))}
       </nav>
 
-      <div className="shrink-0 px-2 py-2">{renderNavLink(SETTINGS_NAV_ITEM)}</div>
-
-      {/* Bottom Utility Cluster */}
-      <div className="shrink-0 px-2 pb-2.5 pt-2 space-y-0.5 border-t border-border-subtle/70">
-        {/* Search / Command Palette */}
-        <button
-          type="button"
-          onClick={onOpenPalette}
-          aria-label={collapsed ? t("navSearchTrigger") : undefined}
-          aria-keyshortcuts="Control+K"
-          title={`${t("navSearchTrigger")} (${paletteShortcut})`}
-          className={cn(
-            "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
-            collapsed ? "justify-center" : "justify-between px-2.5"
-          )}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <Search className="h-4 w-4 shrink-0 text-text-muted" />
-            {!collapsed && (
-              <span className="truncate">{t("navSearchTrigger")}</span>
-            )}
-          </span>
-          {!collapsed && (
-            <kbd className="rounded border border-border-subtle bg-bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
-              {paletteShortcut.replaceAll("+", " ")}
-            </kbd>
-          )}
-        </button>
-
-        {/* Quick Create (+) Popover */}
-        <div ref={createRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setCreateOpen((prev) => !prev)}
-            aria-expanded={createOpen}
-            aria-haspopup="menu"
-            aria-label={t("navQuickCreate")}
-            title={t("navQuickCreate")}
-            className={cn(
-              "flex h-9 w-full items-center rounded-lg text-[13px] font-medium transition-colors cursor-pointer",
-              collapsed ? "justify-center" : "gap-2.5 px-2.5",
-              createOpen
-                ? "bg-bg-hover text-text-primary"
-                : "text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary"
-            )}
-          >
-            <Plus className="h-4 w-4 shrink-0 text-accent" />
-            {!collapsed && (
-              <span className="truncate">{t("navQuickCreate")}</span>
-            )}
-          </button>
-
-          {createOpen && (
-            <div
-              role="menu"
-              className="absolute left-0 bottom-full mb-1.5 w-64 rounded-xl border border-border-strong bg-bg-elevated p-1.5 shadow-xl z-50"
-            >
-              <div className="px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                {t("navQuickCreate")}
-              </div>
-              <div className="space-y-0.5">
-                {QUICK_CREATE_ACTIONS.map((action) => {
-                  const Icon = action.icon;
-                  return (
-                    <Link
-                      key={action.id}
-                      href={action.href}
-                      role="menuitem"
-                      onClick={() => setCreateOpen(false)}
-                      className="flex items-start gap-2.5 rounded-lg p-2 text-text-primary transition-colors hover:bg-bg-hover"
-                    >
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-                        <Icon className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-medium leading-tight">
-                          {t(action.labelKey)}
-                        </div>
-                        <div className="mt-0.5 text-[11px] leading-snug text-text-muted">
-                          {t(action.descriptionKey)}
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Language Toggle */}
-        <button
-          type="button"
-          onClick={() => setLocale(locale === "vi" ? "en" : "vi")}
-          aria-label={collapsed ? t("navSwitchLanguage") : undefined}
-          title={t("navSwitchLanguage")}
-          className={cn(
-            "flex h-9 w-full items-center rounded-lg text-[13px] font-medium text-text-secondary hover:bg-bg-hover/70 hover:text-text-primary transition-colors cursor-pointer",
-            collapsed ? "justify-center" : "justify-between px-2.5"
-          )}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <Languages className="h-4 w-4 shrink-0 text-text-muted" />
-            {!collapsed && <span className="truncate">{t("languageLabel")}</span>}
-          </span>
-          {!collapsed && (
-            <span className="text-[11px] font-mono text-text-muted">
-              {" "}
-              {locale.toUpperCase()}
-            </span>
-          )}
-          {!collapsed && (
-            <span className="sr-only"> — {t("navSwitchLanguage")}</span>
-          )}
-        </button>
-
-        {/* Theme Switcher */}
-        <ThemeMenu variant="sidebar" collapsed={collapsed} />
+      <div className="shrink-0 px-2 py-2">
+        <SideNavItemLink
+          item={SETTINGS_NAV_ITEM}
+          pathname={pathname}
+          collapsed={collapsed}
+          label={t(SETTINGS_NAV_ITEM.labelKey)}
+        />
       </div>
+
+      <SideNavUtilityCluster
+        collapsed={collapsed}
+        paletteShortcut={paletteShortcut}
+        onOpenPalette={onOpenPalette}
+        createOpen={createOpen}
+        setCreateOpen={setCreateOpen}
+        createRef={createRef}
+        locale={locale}
+        setLocale={setLocale}
+        t={t}
+      />
     </aside>
   );
 }

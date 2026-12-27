@@ -42,7 +42,6 @@ export default function ImageStudyViewer(props: AttachmentProps) {
         }}
         onLostPointerCapture={() => (drag.current = null)}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           draggable={false}
           alt={doc.title}

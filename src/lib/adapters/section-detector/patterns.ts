@@ -1,4 +1,4 @@
-import type { PatternMatchResult } from "./types";
+import type { DocumentGenre, PatternCategory, PatternMatchResult } from "./types";
 
 const MAX_HEADING_LENGTH = 140;
 
@@ -117,6 +117,127 @@ export function isAllCapsHeading(line: string): boolean {
   return ratio >= 0.85 && words.length <= 12 && !/[;,]/.test(cleaned);
 }
 
+interface StaticHeadingRule {
+  regex: RegExp;
+  category: PatternCategory;
+  genreHint: DocumentGenre;
+  rank: number;
+  confidence: number;
+  maxLength?: number;
+}
+
+const STATIC_HEADING_RULES: StaticHeadingRule[] = [
+  { regex: LEGAL_PART_RE, category: "legal_part", genreHint: "legal_vn", rank: 1, confidence: 0.96 },
+  { regex: LEGAL_CHAPTER_RE, category: "legal_chapter", genreHint: "legal_vn", rank: 1, confidence: 0.95 },
+  { regex: LEGAL_SECTION_RE, category: "legal_section", genreHint: "legal_vn", rank: 2, confidence: 0.92 },
+  { regex: LEGAL_SUBSECTION_RE, category: "legal_subsection", genreHint: "legal_vn", rank: 3, confidence: 0.9 },
+  { regex: LEGAL_ARTICLE_RE, category: "legal_article", genreHint: "legal_vn", rank: 3, confidence: 0.92, maxLength: 120 },
+  { regex: PART_RE, category: "part", genreHint: "academic", rank: 1, confidence: 0.93 },
+  { regex: CHAPTER_RE, category: "chapter", genreHint: "academic", rank: 1, confidence: 0.94 },
+  { regex: APPENDIX_RE, category: "appendix", genreHint: "academic", rank: 1, confidence: 0.9 },
+  { regex: ACADEMIC_MAJOR_RE, category: "academic_major", genreHint: "academic", rank: 1, confidence: 0.9 },
+  { regex: TECHNICAL_MAJOR_RE, category: "technical_major", genreHint: "technical", rank: 1, confidence: 0.85 },
+  { regex: LITERARY_MAJOR_RE, category: "literary_major", genreHint: "literary", rank: 1, confidence: 0.88 },
+  { regex: ACADEMIC_SUB_RE, category: "academic_sub", genreHint: "academic", rank: 3, confidence: 0.78, maxLength: 100 },
+];
+
+function matchDecimalHeading(
+  cleaned: string,
+  hasStrongVisual?: boolean
+): PatternMatchResult | null {
+  const decMulti = DECIMAL_MULTI_RE.exec(cleaned);
+  if (decMulti) {
+    const parts = decMulti[1].split(".");
+    const body = decMulti[2].trim();
+    const firstNum = parseInt(parts[0], 10);
+    // Guard against dates/versions/floats like "3.14 is pi" or "2024.05 report"
+    if (
+      firstNum >= 1 &&
+      firstNum <= 40 &&
+      parts.every((p) => parseInt(p, 10) <= 50) &&
+      body.length >= 2 &&
+      body.length <= 115 &&
+      !/^(?:%|triệu|tỷ|million|billion|usd|vnd|kg|cm|mm|mb|gb)\b/i.test(body)
+    ) {
+      return {
+        matched: true,
+        category: "decimal_numbered",
+        genreHint: "technical",
+        rank: Math.min(4, parts.length),
+        confidence: hasStrongVisual ? 0.93 : 0.86,
+        cleanTitle: cleaned,
+      };
+    }
+  }
+
+  const decSingle = DECIMAL_SINGLE_RE.exec(cleaned);
+  if (!decSingle) return null;
+  const num = parseInt(decSingle[1], 10);
+  const body = decSingle[2].trim();
+  const wordCount = body.split(/\s+/).length;
+  const looksLikeHeading =
+    num >= 1 &&
+    num <= 30 &&
+    /^\p{Lu}/u.test(body) &&
+    body.length >= 3 &&
+    body.length <= 85 &&
+    wordCount <= 12 &&
+    !body.endsWith(".") &&
+    !body.endsWith(";");
+
+  if (looksLikeHeading && (hasStrongVisual || wordCount <= 9)) {
+    return {
+      matched: true,
+      category: "decimal_numbered",
+      genreHint: "academic",
+      rank: 1,
+      confidence: hasStrongVisual ? 0.88 : 0.72,
+      cleanTitle: cleaned,
+    };
+  }
+  return null;
+}
+
+function matchPrefixHeading(
+  cleaned: string,
+  hasStrongVisual?: boolean
+): PatternMatchResult | null {
+  const romanPrefix = ROMAN_PREFIX_RE.exec(cleaned);
+  if (romanPrefix) {
+    const body = romanPrefix[2].trim();
+    if (body.length >= 2 && body.length <= 100 && /^\p{Lu}/u.test(body)) {
+      return {
+        matched: true,
+        category: "roman_numbered",
+        genreHint: "academic",
+        rank: 1,
+        confidence: hasStrongVisual ? 0.92 : 0.82,
+        cleanTitle: cleaned,
+      };
+    }
+  }
+
+  const decimalMatch = matchDecimalHeading(cleaned, hasStrongVisual);
+  if (decimalMatch) return decimalMatch;
+
+  const alphaPrefix = ALPHA_PREFIX_RE.exec(cleaned);
+  if (alphaPrefix) {
+    const body = alphaPrefix[2].trim();
+    const wordCount = body.split(/\s+/).length;
+    if (body.length <= 85 && wordCount <= 10 && !body.endsWith(".")) {
+      return {
+        matched: true,
+        category: "alpha_numbered",
+        genreHint: "technical",
+        rank: 2,
+        confidence: hasStrongVisual ? 0.84 : 0.68,
+        cleanTitle: cleaned,
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * Classifies a single candidate line against multi-genre heading patterns.
  * Works across Academic, Legal/VN Administrative, Technical/Report, and Literary/General docs.
@@ -164,223 +285,23 @@ export function matchHeadingPattern(
     return { matched: false, rank: 4, confidence: 0, cleanTitle: cleaned };
   }
 
-  // 1. Vietnamese Legal & Administrative hierarchy (highest specificity)
-  if (LEGAL_PART_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "legal_part",
-      genreHint: "legal_vn",
-      rank: 1,
-      confidence: 0.96,
-      cleanTitle: cleaned,
-    };
-  }
-  if (LEGAL_CHAPTER_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "legal_chapter",
-      genreHint: "legal_vn",
-      rank: 1,
-      confidence: 0.95,
-      cleanTitle: cleaned,
-    };
-  }
-  if (LEGAL_SECTION_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "legal_section",
-      genreHint: "legal_vn",
-      rank: 2,
-      confidence: 0.92,
-      cleanTitle: cleaned,
-    };
-  }
-  if (LEGAL_SUBSECTION_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "legal_subsection",
-      genreHint: "legal_vn",
-      rank: 3,
-      confidence: 0.9,
-      cleanTitle: cleaned,
-    };
-  }
-  if (LEGAL_ARTICLE_RE.test(cleaned) && cleaned.length <= 120) {
-    return {
-      matched: true,
-      category: "legal_article",
-      genreHint: "legal_vn",
-      rank: 3,
-      confidence: 0.92,
-      cleanTitle: cleaned,
-    };
-  }
-
-  // 2. General Chapter / Part / Appendix
-  if (PART_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "part",
-      genreHint: "academic",
-      rank: 1,
-      confidence: 0.93,
-      cleanTitle: cleaned,
-    };
-  }
-  if (CHAPTER_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "chapter",
-      genreHint: "academic",
-      rank: 1,
-      confidence: 0.94,
-      cleanTitle: cleaned,
-    };
-  }
-  if (APPENDIX_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "appendix",
-      genreHint: "academic",
-      rank: 1,
-      confidence: 0.9,
-      cleanTitle: cleaned,
-    };
-  }
-
-  // 3. Academic & Technical canonical section headings
-  if (ACADEMIC_MAJOR_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "academic_major",
-      genreHint: "academic",
-      rank: 1,
-      confidence: 0.9,
-      cleanTitle: cleaned,
-    };
-  }
-  if (TECHNICAL_MAJOR_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "technical_major",
-      genreHint: "technical",
-      rank: 1,
-      confidence: 0.85,
-      cleanTitle: cleaned,
-    };
-  }
-  if (LITERARY_MAJOR_RE.test(cleaned)) {
-    return {
-      matched: true,
-      category: "literary_major",
-      genreHint: "literary",
-      rank: 1,
-      confidence: 0.88,
-      cleanTitle: cleaned,
-    };
-  }
-  if (ACADEMIC_SUB_RE.test(cleaned) && cleaned.length <= 100) {
-    return {
-      matched: true,
-      category: "academic_sub",
-      genreHint: "academic",
-      rank: 3,
-      confidence: 0.78,
-      cleanTitle: cleaned,
-    };
-  }
-
-  // 4. Multi-level decimal numbering (e.g., 1.1, 2.3.1, 1.2.3.4)
-  const decMulti = DECIMAL_MULTI_RE.exec(cleaned);
-  if (decMulti) {
-    const numStr = decMulti[1];
-    const body = decMulti[2].trim();
-    const parts = numStr.split(".");
-    const firstNum = parseInt(parts[0], 10);
-    // Guard against dates/versions/floats like "3.14 is pi" or "2024.05 report"
-    if (
-      firstNum >= 1 &&
-      firstNum <= 40 &&
-      parts.every((p) => parseInt(p, 10) <= 50) &&
-      body.length >= 2 &&
-      body.length <= 115 &&
-      !/^(?:%|triệu|tỷ|million|billion|usd|vnd|kg|cm|mm|mb|gb)\b/i.test(body)
-    ) {
-      const depth = Math.min(4, parts.length);
+  for (const rule of STATIC_HEADING_RULES) {
+    if (rule.maxLength && cleaned.length > rule.maxLength) continue;
+    if (rule.regex.test(cleaned)) {
       return {
         matched: true,
-        category: "decimal_numbered",
-        genreHint: "technical",
-        rank: depth,
-        confidence: options?.hasStrongVisual ? 0.93 : 0.86,
+        category: rule.category,
+        genreHint: rule.genreHint,
+        rank: rule.rank,
+        confidence: rule.confidence,
         cleanTitle: cleaned,
       };
     }
   }
 
-  // 5. Roman numeral prefix (I. Overview, II. Architecture)
-  const romanPrefix = ROMAN_PREFIX_RE.exec(cleaned);
-  if (romanPrefix) {
-    const body = romanPrefix[2].trim();
-    if (body.length >= 2 && body.length <= 100 && /^\p{Lu}/u.test(body)) {
-      return {
-        matched: true,
-        category: "roman_numbered",
-        genreHint: "academic",
-        rank: 1,
-        confidence: options?.hasStrongVisual ? 0.92 : 0.82,
-        cleanTitle: cleaned,
-      };
-    }
-  }
+  const numbered = matchPrefixHeading(cleaned, options?.hasStrongVisual);
+  if (numbered) return numbered;
 
-  // 6. Single-level decimal heading (1. Introduction) — stricter to filter numbered prose lists
-  const decSingle = DECIMAL_SINGLE_RE.exec(cleaned);
-  if (decSingle) {
-    const num = parseInt(decSingle[1], 10);
-    const body = decSingle[2].trim();
-    const startsUpper = /^\p{Lu}/u.test(body);
-    const wordCount = body.split(/\s+/).length;
-    const looksLikeHeading =
-      num >= 1 &&
-      num <= 30 &&
-      startsUpper &&
-      body.length >= 3 &&
-      body.length <= 85 &&
-      wordCount <= 12 &&
-      !body.endsWith(".") &&
-      !body.endsWith(";");
-
-    if (looksLikeHeading && (options?.hasStrongVisual || wordCount <= 9)) {
-      return {
-        matched: true,
-        category: "decimal_numbered",
-        genreHint: "academic",
-        rank: 1,
-        confidence: options?.hasStrongVisual ? 0.88 : 0.72,
-        cleanTitle: cleaned,
-      };
-    }
-  }
-
-  // 7. Alpha prefix (A. Background, B. Implementation)
-  const alphaPrefix = ALPHA_PREFIX_RE.exec(cleaned);
-  if (alphaPrefix) {
-    const body = alphaPrefix[2].trim();
-    const wordCount = body.split(/\s+/).length;
-    if (body.length <= 85 && wordCount <= 10 && !body.endsWith(".")) {
-      return {
-        matched: true,
-        category: "alpha_numbered",
-        genreHint: "technical",
-        rank: 2,
-        confidence: options?.hasStrongVisual ? 0.84 : 0.68,
-        cleanTitle: cleaned,
-      };
-    }
-  }
-
-  // 9. Standalone ALL-CAPS heading
   if (options?.allowAllCaps && isAllCapsHeading(cleaned)) {
     return {
       matched: true,

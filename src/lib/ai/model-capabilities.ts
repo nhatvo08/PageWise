@@ -86,6 +86,38 @@ function isCompatReasoningModel(modelLower: string): boolean {
   );
 }
 
+export function isVisionModelName(providerType: string, model: string): boolean {
+  const m = model.trim().toLowerCase();
+  if (providerType === "google") return m.includes("gemini");
+  if (providerType === "anthropic") return m.includes("claude");
+  if (providerType === "openai") {
+    return (
+      m.includes("gpt-4") ||
+      m.includes("gpt-5") ||
+      m.includes("gpt-6") ||
+      m.includes("o1") ||
+      m.includes("o3") ||
+      m.includes("o4")
+    );
+  }
+  return (
+    m.includes("vision") ||
+    m.includes("vl") ||
+    m.includes("gpt-4") ||
+    m.includes("gpt-5") ||
+    m.includes("gpt-6") ||
+    m.includes("o1") ||
+    m.includes("o3") ||
+    m.includes("o4") ||
+    m.includes("gemini") ||
+    m.includes("claude") ||
+    m.includes("llava") ||
+    m.includes("pixtral") ||
+    m.includes("gemma3") ||
+    m.includes("gemma-3")
+  );
+}
+
 export function resolveModelCapabilities(
   input: CapabilityInput
 ): ModelCapabilities {
@@ -101,40 +133,12 @@ export function resolveModelCapabilities(
 
   // Vision
   const visionOverride = options?.supportsVisionOverride ?? "auto";
-  let supportsVision = false;
-  if (visionOverride === "enabled") {
-    supportsVision = true;
-  } else if (visionOverride === "disabled") {
-    supportsVision = false;
-  } else if (providerType === "google") {
-    supportsVision = m.includes("gemini");
-  } else if (providerType === "anthropic") {
-    supportsVision = m.includes("claude");
-  } else if (providerType === "openai") {
-    supportsVision =
-      m.includes("gpt-4") ||
-      m.includes("gpt-5") ||
-      m.includes("gpt-6") ||
-      m.includes("o1") ||
-      m.includes("o3") ||
-      m.includes("o4");
-  } else {
-    supportsVision =
-      m.includes("vision") ||
-      m.includes("vl") ||
-      m.includes("gpt-4") ||
-      m.includes("gpt-5") ||
-      m.includes("gpt-6") ||
-      m.includes("o1") ||
-      m.includes("o3") ||
-      m.includes("o4") ||
-      m.includes("gemini") ||
-      m.includes("claude") ||
-      m.includes("llava") ||
-      m.includes("pixtral") ||
-      m.includes("gemma3") ||
-      m.includes("gemma-3");
-  }
+  const supportsVision =
+    visionOverride === "enabled"
+      ? true
+      : visionOverride === "disabled"
+        ? false
+        : isVisionModelName(providerType, m);
 
   // Reasoning
   const reasoningOverride = options?.isReasoningModelOverride ?? "auto";

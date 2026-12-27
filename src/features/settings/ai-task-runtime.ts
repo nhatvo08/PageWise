@@ -151,37 +151,25 @@ function readLayeredTaskOverrides(taskId: AiTaskId, context: AiTaskContext) {
   };
 }
 
-/**
- * Resolves the complete effective AI provider, model, sampling, reasoning,
- * fallback chain, repair model, prompt template, and feature taskParams for
- * any registered AI task across Global -> Course -> Document -> Explicit layers,
- * and binds AI SDK model middleware (`taskBinding`) onto `config`.
- */
-export function resolveAiTaskRuntime(
+function combinePromptLayer(
+  routing?: AiTaskConfigOverride,
+  legacyPrompt?: string
+): AiTaskConfigOverride | undefined {
+  if (!routing && !legacyPrompt) return undefined;
+  if (routing?.promptTemplate || !legacyPrompt) return routing;
+  return { ...(routing ?? {}), promptTemplate: legacyPrompt };
+}
+
+function mergeTaskRuntimeLayers(
   taskId: AiTaskId,
-  rawContext?: AiTaskContext,
-  options?: { skipRepairRecursion?: boolean }
-): ResolvedAiTaskRuntime {
-  ensureBuiltinAiTasksRegistered();
-  const context = normalizeContext(rawContext);
-  const descriptor = aiTaskRegistry.get(taskId) ?? getFallbackDescriptor(taskId);
-  const layers = readLayeredTaskOverrides(taskId, context);
-
-  const combinePromptLayer = (
-    routing?: AiTaskConfigOverride,
-    legacyPrompt?: string
-  ): AiTaskConfigOverride | undefined => {
-    if (!routing && !legacyPrompt) return undefined;
-    if (routing?.promptTemplate || !legacyPrompt) return routing;
-    return { ...(routing ?? {}), promptTemplate: legacyPrompt };
-  };
-
+  context: AiTaskContext,
+  layers: ReturnType<typeof readLayeredTaskOverrides>
+) {
   const baseMerge = mergeTaskOverrideLayers({
     global: combinePromptLayer(layers.global, layers.legacyPrompt.global),
     course: combinePromptLayer(layers.course, layers.legacyPrompt.course),
     document: combinePromptLayer(layers.document, layers.legacyPrompt.document),
   });
-
   const merged: AiTaskConfigOverride = { ...baseMerge.merged };
   const fieldSources: Record<string, AiTaskFieldSource> = { ...baseMerge.fieldSources };
 
@@ -197,65 +185,61 @@ export function resolveAiTaskRuntime(
       }
     }
   }
+  return { merged, fieldSources, hasAnyOverride: baseMerge.hasAnyOverride };
+}
 
-  const globalSettings = parseAppSettingsRecord(getRawGlobalSettingsMap());
-  const locale = context.locale ?? "vi";
-
-  let base: ResolvedProviderConfig | null = null;
-  let providerSource: AiTaskFieldSource = "role";
+function resolveBaseProvider(
+  context: AiTaskContext,
+  descriptor: AiTaskDescriptor,
+  merged: AiTaskConfigOverride,
+  fieldSources: Record<string, AiTaskFieldSource>
+): { base: ResolvedProviderConfig | null; providerSource: AiTaskFieldSource } {
   if (context.explicitProviderId) {
     const specific = getProviderById(context.explicitProviderId);
     if (specific && !specific.decryptError) {
-      base = adjustProviderModelForRole(specific, descriptor.defaultRole);
-      providerSource = "explicit";
+      fieldSources.providerId = "explicit";
+      return {
+        base: adjustProviderModelForRole(specific, descriptor.defaultRole),
+        providerSource: "explicit",
+      };
     }
   }
-  if (!base && merged.providerId) {
+  if (merged.providerId) {
     const specific = getProviderById(merged.providerId);
     if (specific && !specific.decryptError) {
-      base = adjustProviderModelForRole(specific, descriptor.defaultRole);
-      providerSource = fieldSources.providerId ?? "global";
+      const providerSource = fieldSources.providerId ?? "global";
+      fieldSources.providerId = providerSource;
+      return {
+        base: adjustProviderModelForRole(specific, descriptor.defaultRole),
+        providerSource,
+      };
     }
   }
-  if (!base) {
-    base = resolveRoleDefaultProvider(descriptor.defaultRole);
-    providerSource = "role";
-  }
-  fieldSources.providerId = providerSource;
+  fieldSources.providerId = "role";
+  return {
+    base: resolveRoleDefaultProvider(descriptor.defaultRole),
+    providerSource: "role",
+  };
+}
 
-  let effectiveConfig = base
-    ? patchEffectiveProviderConfig({
-        base,
-        descriptor,
-        merged,
-        fieldSources,
-        providerSource,
-        explicitModel: context.explicitModel,
-      })
-    : null;
-
-  const globalFallbackIds = parseAiFallbackChain(resolveSetting("aiFallbackChain").value);
-  const combinedFallbackIds = [...(merged.fallbackChain ?? []), ...globalFallbackIds];
-  if (!fieldSources.fallbackChain) {
-    fieldSources.fallbackChain = globalFallbackIds.length > 0 ? "global" : "default";
-  }
-  const fallbackProviders =
-    descriptor.capabilities.supportsFallback === false
-      ? []
-      : resolveFallbackChainFromIds(combinedFallbackIds, effectiveConfig?.id);
-
-  let repairConfig: ResolvedProviderConfig | null = null;
+function resolveRepairConfig(
+  taskId: AiTaskId,
+  descriptor: AiTaskDescriptor,
+  merged: AiTaskConfigOverride,
+  effectiveConfig: ResolvedProviderConfig | null,
+  options?: { skipRepairRecursion?: boolean }
+): ResolvedProviderConfig | null {
   if (merged.repairProviderId || merged.repairModel) {
     const repBase = merged.repairProviderId
       ? getProviderById(merged.repairProviderId)
       : getActiveFastProvider(effectiveConfig?.id) ?? effectiveConfig;
-    if (repBase && !repBase.decryptError) {
-      repairConfig = {
-        ...repBase,
-        ...(merged.repairModel ? { model: merged.repairModel } : {}),
-      };
-    }
-  } else if (
+    if (!repBase || repBase.decryptError) return null;
+    return {
+      ...repBase,
+      ...(merged.repairModel ? { model: merged.repairModel } : {}),
+    };
+  }
+  if (
     !options?.skipRepairRecursion &&
     taskId !== "structuredRepair" &&
     descriptor.capabilities.supportsRepairModel
@@ -263,16 +247,18 @@ export function resolveAiTaskRuntime(
     const specialist = resolveAiTaskRuntime("structuredRepair", undefined, {
       skipRepairRecursion: true,
     });
-    repairConfig =
-      specialist.config ?? getActiveFastProvider(effectiveConfig?.id) ?? effectiveConfig;
-  } else {
-    repairConfig = getActiveFastProvider(effectiveConfig?.id) ?? effectiveConfig;
+    return specialist.config ?? getActiveFastProvider(effectiveConfig?.id) ?? effectiveConfig;
   }
+  return getActiveFastProvider(effectiveConfig?.id) ?? effectiveConfig;
+}
 
-  const maxRetries =
-    typeof merged.maxRetries === "number" ? merged.maxRetries : globalSettings.aiMaxRetries;
-  if (!fieldSources.maxRetries) fieldSources.maxRetries = "global";
-
+function resolveEffectiveTimeoutMs(
+  descriptor: AiTaskDescriptor,
+  merged: AiTaskConfigOverride,
+  effectiveConfig: ResolvedProviderConfig | null,
+  globalSettings: ReturnType<typeof parseAppSettingsRecord>,
+  fieldSources: Record<string, AiTaskFieldSource>
+): number {
   const recTimeoutMs =
     descriptor.recommendedDefaults?.timeoutMs ??
     (descriptor.recommendedDefaults?.timeoutSec
@@ -295,27 +281,133 @@ export function resolveAiTaskRuntime(
         ? "provider"
         : "global";
   }
+  return timeoutMs;
+}
 
+function applyExtendedTimeout(
+  timeoutMs: number,
+  effectiveConfig: ResolvedProviderConfig | null,
+  fallbackProviders: ResolvedProviderConfig[]
+): ResolvedProviderConfig | null {
+  if (timeoutMs !== 0 && timeoutMs <= 300_000) return effectiveConfig;
+  const nextConfig =
+    effectiveConfig && effectiveConfig.options.timeoutMs !== timeoutMs
+      ? {
+          ...effectiveConfig,
+          options: { ...effectiveConfig.options, timeoutMs },
+        }
+      : effectiveConfig;
+  for (let i = 0; i < fallbackProviders.length; i++) {
+    const fb = fallbackProviders[i];
+    if (fb.options.timeoutMs == null) {
+      fallbackProviders[i] = {
+        ...fb,
+        options: { ...fb.options, timeoutMs },
+      };
+    }
+  }
+  return nextConfig;
+}
+
+function buildResolvedPromptTemplate(
+  taskId: AiTaskId,
+  descriptor: AiTaskDescriptor,
+  merged: AiTaskConfigOverride,
+  fieldSources: Record<string, AiTaskFieldSource>,
+  globalSettings: ReturnType<typeof parseAppSettingsRecord>,
+  locale: "vi" | "en"
+): ResolvedAiTaskPrompt {
+  const baseVars = defaultTemplateVars(globalSettings, locale);
+  const promptRaw =
+    merged.promptTemplate ??
+    (descriptor.promptTemplate ? getDefaultPromptTemplate(taskId, locale) : "");
+  const isPromptOverridden = Boolean(merged.promptTemplate);
+  const promptSource: AiTaskFieldSource = isPromptOverridden
+    ? fieldSources.promptTemplate ?? "global"
+    : "default";
+  fieldSources.promptTemplate = promptSource;
+  return {
+    raw: promptRaw,
+    isOverridden: isPromptOverridden,
+    source: promptSource,
+    render: (variables) =>
+      promptRaw ? renderPromptTemplate(promptRaw, { ...baseVars, ...(variables ?? {}) }) : "",
+  };
+}
+
+/**
+ * Resolves the complete effective AI provider, model, sampling, reasoning,
+ * fallback chain, repair model, prompt template, and feature taskParams for
+ * any registered AI task across Global -> Course -> Document -> Explicit layers,
+ * and binds AI SDK model middleware (`taskBinding`) onto `config`.
+ */
+export function resolveAiTaskRuntime(
+  taskId: AiTaskId,
+  rawContext?: AiTaskContext,
+  options?: { skipRepairRecursion?: boolean }
+): ResolvedAiTaskRuntime {
+  ensureBuiltinAiTasksRegistered();
+  const context = normalizeContext(rawContext);
+  const descriptor = aiTaskRegistry.get(taskId) ?? getFallbackDescriptor(taskId);
+  const layers = readLayeredTaskOverrides(taskId, context);
+  const { merged, fieldSources, hasAnyOverride } = mergeTaskRuntimeLayers(
+    taskId,
+    context,
+    layers
+  );
+
+  const globalSettings = parseAppSettingsRecord(getRawGlobalSettingsMap());
+  const locale = context.locale ?? "vi";
+  const { base, providerSource } = resolveBaseProvider(
+    context,
+    descriptor,
+    merged,
+    fieldSources
+  );
+
+  let effectiveConfig = base
+    ? patchEffectiveProviderConfig({
+        base,
+        descriptor,
+        merged,
+        fieldSources,
+        providerSource,
+        explicitModel: context.explicitModel,
+      })
+    : null;
+
+  const globalFallbackIds = parseAiFallbackChain(resolveSetting("aiFallbackChain").value);
+  const combinedFallbackIds = [...(merged.fallbackChain ?? []), ...globalFallbackIds];
+  if (!fieldSources.fallbackChain) {
+    fieldSources.fallbackChain = globalFallbackIds.length > 0 ? "global" : "default";
+  }
+  const fallbackProviders =
+    descriptor.capabilities.supportsFallback === false
+      ? []
+      : resolveFallbackChainFromIds(combinedFallbackIds, effectiveConfig?.id);
+
+  const repairConfig = resolveRepairConfig(
+    taskId,
+    descriptor,
+    merged,
+    effectiveConfig,
+    options
+  );
+  const maxRetries =
+    typeof merged.maxRetries === "number" ? merged.maxRetries : globalSettings.aiMaxRetries;
+  if (!fieldSources.maxRetries) fieldSources.maxRetries = "global";
+
+  const timeoutMs = resolveEffectiveTimeoutMs(
+    descriptor,
+    merged,
+    effectiveConfig,
+    globalSettings,
+    fieldSources
+  );
   // Propagate unlimited (0) or extended (>300s) timeout onto effective provider
   // configs so createLanguageModelFromConfig activates the long-timeout HTTP
   // transport and direct callers of getEffectiveTimeoutMs inherit it.
-  if (timeoutMs === 0 || timeoutMs > 300_000) {
-    if (effectiveConfig && effectiveConfig.options.timeoutMs !== timeoutMs) {
-      effectiveConfig = {
-        ...effectiveConfig,
-        options: { ...effectiveConfig.options, timeoutMs },
-      };
-    }
-    for (let i = 0; i < fallbackProviders.length; i++) {
-      const fb = fallbackProviders[i];
-      if (fb.options.timeoutMs == null) {
-        fallbackProviders[i] = {
-          ...fb,
-          options: { ...fb.options, timeoutMs },
-        };
-      }
-    }
-  }
+  effectiveConfig = applyExtendedTimeout(timeoutMs, effectiveConfig, fallbackProviders);
 
   const defaultParams = getTaskDefaultParams(descriptor);
   const taskParams: Record<string, AiTaskParamValue> = {
@@ -326,28 +418,18 @@ export function resolveAiTaskRuntime(
     if (!fieldSources[`taskParams.${key}`]) fieldSources[`taskParams.${key}`] = "default";
   }
 
-  const baseVars = defaultTemplateVars(globalSettings, locale);
-  const promptRaw =
-    merged.promptTemplate ??
-    (descriptor.promptTemplate ? getDefaultPromptTemplate(taskId, locale) : "");
-  const isPromptOverridden = Boolean(merged.promptTemplate);
-  const promptSource: AiTaskFieldSource = isPromptOverridden
-    ? fieldSources.promptTemplate ?? "global"
-    : "default";
-  fieldSources.promptTemplate = promptSource;
-
-  const promptTemplate: ResolvedAiTaskPrompt = {
-    raw: promptRaw,
-    isOverridden: isPromptOverridden,
-    source: promptSource,
-    render: (variables) =>
-      promptRaw ? renderPromptTemplate(promptRaw, { ...baseVars, ...(variables ?? {}) }) : "",
-  };
-
+  const promptTemplate = buildResolvedPromptTemplate(
+    taskId,
+    descriptor,
+    merged,
+    fieldSources,
+    globalSettings,
+    locale
+  );
   const source: ResolvedAiTaskRuntime["source"] =
     providerSource === "explicit" || fieldSources.model === "explicit"
       ? "explicit"
-      : baseMerge.hasAnyOverride
+      : hasAnyOverride
         ? "task-override"
         : "role-default";
 
@@ -374,7 +456,6 @@ export function resolveAiTaskRuntime(
   if (runtime.config) {
     runtime.config = { ...runtime.config, taskBinding: bindTaskModels(runtime) };
   }
-
   return runtime;
 }
 

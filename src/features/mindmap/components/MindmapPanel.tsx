@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { Loader2, Network, AlertCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { NoteItem, SummaryFormat } from "@/contracts";
 import { findSavedNoteForSummary, type MindmapSaveMode } from "../note-export";
-import { MindmapDiagramView } from "./MindmapDiagramView";
 import { useMindmapSave } from "./useMindmapSave";
 import { MindmapToolbar } from "./MindmapToolbar";
+import { MindmapPanelBody } from "./MindmapPanelParts";
 
 export interface SummaryRecord {
   id: string;
@@ -51,6 +49,38 @@ export interface MindmapPanelProps {
     properties?: Record<string, string>;
   }) => Promise<NoteItem | null>;
   onOpenNote?: (noteId: string) => void;
+}
+
+function buildGenerateSummaryPayload(opts: {
+  documentId: string;
+  scope: "book" | "unit";
+  format: SummaryFormat;
+  currentUnit: number;
+  locale: string;
+  forceRegenerate: boolean;
+  active: SummaryRecord | null;
+}) {
+  const { forceRegenerate, active } = opts;
+  const targetScope =
+    forceRegenerate && active
+      ? active.scopeKey.startsWith("book")
+        ? "book"
+        : "unit"
+      : opts.scope;
+  const targetFormat =
+    forceRegenerate && active?.format ? active.format : opts.format;
+  const unitMatch =
+    forceRegenerate && active ? active.scopeKey.match(/^unit-(\d+)/) : null;
+  const targetUnit = unitMatch ? Number(unitMatch[1]) : opts.currentUnit;
+
+  return {
+    documentId: opts.documentId,
+    scope: targetScope,
+    format: targetFormat,
+    unitIndex: targetUnit,
+    forceRegenerate,
+    locale: opts.locale,
+  };
 }
 
 export function MindmapPanel({
@@ -121,13 +151,13 @@ export function MindmapPanel({
       if (loadVersionRef.current !== version) return;
       const list: SummaryRecord[] = data.summaries || [];
       setSummaries(list);
-      if (list.length > 0) {
-        setActiveId((prev) =>
-          list.some((s) => s.id === prev) ? prev : list[0].id
-        );
-      } else {
-        setActiveId("");
-      }
+      setActiveId((prev) =>
+        list.length > 0
+          ? list.some((s) => s.id === prev)
+            ? prev
+            : list[0].id
+          : ""
+      );
     } catch (err) {
       if (loadVersionRef.current === version) {
         setErrorMsg(
@@ -196,31 +226,19 @@ export function MindmapPanel({
     setGenerating(true);
     setErrorMsg(null);
     try {
-      const targetScope =
-        forceRegenerate && active
-          ? active.scopeKey.startsWith("book")
-            ? "book"
-            : "unit"
-          : scope;
-      const targetFormat =
-        forceRegenerate && active?.format ? active.format : format;
-      const unitMatch =
-        forceRegenerate && active
-          ? active.scopeKey.match(/^unit-(\d+)/)
-          : null;
-      const targetUnit = unitMatch ? Number(unitMatch[1]) : currentUnit;
-
+      const payload = buildGenerateSummaryPayload({
+        documentId,
+        scope,
+        format,
+        currentUnit,
+        locale,
+        forceRegenerate,
+        active,
+      });
       const res = await fetch("/api/summaries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentId,
-          scope: targetScope,
-          format: targetFormat,
-          unitIndex: targetUnit,
-          forceRegenerate,
-          locale,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Summary generation failed");
@@ -290,7 +308,6 @@ export function MindmapPanel({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Toolbar */}
       <MindmapToolbar {...{
         scope, setScope, t, currentUnitLabel, currentUnit, format, setFormat, locale,
         generating, handleGenerate, summaries, activeId, handleSelectSummary, active,
@@ -300,76 +317,20 @@ export function MindmapPanel({
         handleSaveAndRegenerate,
       }} />
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-        {errorMsg && (
-          <div
-            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {loadingList && summaries.length === 0 ? (
-          <div className="py-12 flex justify-center">
-            <Loader2
-              className="h-5 w-5 animate-spin"
-              style={{ color: "var(--text-muted)" }}
-            />
-          </div>
-        ) : !active ? (
-          <div className="py-12 text-center space-y-2">
-            <Network
-              className="mx-auto h-7 w-7"
-              style={{ color: "var(--text-muted)" }}
-            />
-            <p
-              className="text-xs max-w-xs mx-auto"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              {locale === "vi"
-                ? "Tạo bản tóm tắt có trích dẫn và Mindmap tương tác (hỗ trợ chế độ Ẩn nhãn tự nhớ) cho toàn bộ tài liệu hoặc mục đang đọc."
-                : "Generate a cited study summary and interactive Mindmap (with Occlusion Self-Test mode) for the whole book or current unit."}
-            </p>
-          </div>
-        ) : (
-          <>
-            <MindmapDiagramView
-              documentId={documentId}
-              mermaidCode={active.mermaidCode}
-              scopeKey={active.scopeKey}
-              scopeLabel={active.scopeLabel}
-              currentUnit={currentUnit}
-              repairing={repairing}
-              onRepair={(err) => void handleRepairMermaid(err)}
-              onNavigate={onNavigate}
-              onAskTutor={onAskTutor}
-              onCreateFlashcardFromText={onCreateFlashcardFromText}
-            />
-
-            <div
-              className="rounded-xl border p-3.5 space-y-2.5"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold">{active.scopeLabel}</span>
-              </div>
-              <NoteMarkdown
-                content={active.summaryMarkdown}
-                onNavigate={onNavigate}
-              />
-            </div>
-          </>
-        )}
-      </div>
+      <MindmapPanelBody
+        documentId={documentId}
+        currentUnit={currentUnit}
+        locale={locale}
+        errorMsg={errorMsg}
+        loadingList={loadingList}
+        summariesCount={summaries.length}
+        active={active}
+        repairing={repairing}
+        onRepair={(err) => void handleRepairMermaid(err)}
+        onNavigate={onNavigate}
+        onAskTutor={onAskTutor}
+        onCreateFlashcardFromText={onCreateFlashcardFromText}
+      />
     </div>
   );
 }

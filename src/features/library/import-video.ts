@@ -54,6 +54,43 @@ function studySections(cues: VideoCue[], windowSeconds: number): RenderedSection
 
 type Locale = "vi" | "en";
 
+async function resolveYouTubeSource(
+  input: MediaInput,
+  sourceUrl: string,
+  tags: Set<string>,
+  locale: Locale,
+  messages: typeof viCommon | typeof enCommon,
+  signal?: AbortSignal
+): Promise<{ plan: SpeechPlan } | { title?: string; author: string; cues: VideoCue[] }> {
+  const automatic = input.videoMode === "auto";
+  const forceSpeech = input.videoMode === "speech";
+  const chapters = automatic || input.videoMode === "free";
+  const language = input.videoMode === "captions" || !input.videoMode ? input.captionLanguage : "auto";
+  const source = await fetchYouTubeTranscript(sourceUrl, locale, language, signal, chapters, { metadata: true, skipCaptions: forceSpeech })
+    .catch(() => { throw new ApiError(signal?.aborted ? 408 : 422, signal?.aborted ? messages.videoCancelled : messages.importUrlCaptions); });
+  let cues: VideoCue[] = source.chaptersOnly || forceSpeech ? [] : source.cues;
+  const original = typeof source.originalLanguage === "string" ? source.originalLanguage.split("-")[0] : null;
+  // The public panel only guarantees the original language. Never silently substitute a different language.
+  if (!forceSpeech && !cues.length && source.panelAvailable && (!language || language === "auto" || language === original)) {
+    cues = await readPublicTranscript(source.videoId, signal);
+    if (cues.length) tags.add("youtube-panel");
+  }
+  if (!cues.length && (automatic || forceSpeech)) {
+    const plan = makeSpeechPlan({ title: input.videoTitle || input.title || source.title, author: source.author, duration: source.duration }, locale, forceSpeech || !source.chaptersOnly);
+    if (plan) return { plan };
+  }
+  if (cues.length) {
+    tags.add("transcript");
+    if (source.auto) tags.add("auto-captions");
+    if (source.language) tags.add("cc:" + source.language);
+  } else if (source.chaptersOnly && chapters) {
+    cues = source.cues.map(c => ({ ...c, heading: c.text }));
+    tags.add("youtube-chapters");
+  } else throw new ApiError(422, messages.importUrlCaptions);
+
+  return { title: source.title, author: source.author, cues };
+}
+
 async function resolveMedia(input: MediaInput, locale: Locale, signal?: AbortSignal) {
   const messages = locale === "vi" ? viCommon : enCommon;
   const videoId = extractYouTubeVideoId(input.youtubeUrl ?? "");
@@ -74,33 +111,11 @@ async function resolveMedia(input: MediaInput, locale: Locale, signal?: AbortSig
     cues = analysis.cues;
     tags.add("gemini-video");
   } else if (sourceUrl) {
-    const automatic = input.videoMode === "auto";
-    const forceSpeech = input.videoMode === "speech";
-    const chapters = automatic || input.videoMode === "free";
-    const language = input.videoMode === "captions" || !input.videoMode ? input.captionLanguage : "auto";
-    const source = await fetchYouTubeTranscript(sourceUrl, locale, language, signal, chapters, { metadata: true, skipCaptions: forceSpeech })
-      .catch(() => { throw new ApiError(signal?.aborted ? 408 : 422, signal?.aborted ? messages.videoCancelled : messages.importUrlCaptions); });
-    title ||= source.title;
-    author = source.author;
-    cues = source.chaptersOnly || forceSpeech ? [] : source.cues;
-    const original = typeof source.originalLanguage === "string" ? source.originalLanguage.split("-")[0] : null;
-    // The public panel only guarantees the original language. Never silently substitute a different language.
-    if (!forceSpeech && !cues.length && source.panelAvailable && (!language || language === "auto" || language === original)) {
-      cues = await readPublicTranscript(source.videoId, signal);
-      if (cues.length) tags.add("youtube-panel");
-    }
-    if (!cues.length && (automatic || forceSpeech)) {
-      const plan = makeSpeechPlan({ title, author, duration: source.duration }, locale, forceSpeech || !source.chaptersOnly);
-      if (plan) return { plan };
-    }
-    if (cues.length) {
-      tags.add("transcript");
-      if (source.auto) tags.add("auto-captions");
-      if (source.language) tags.add("cc:" + source.language);
-    } else if (source.chaptersOnly && chapters) {
-      cues = source.cues.map(c => ({ ...c, heading: c.text }));
-      tags.add("youtube-chapters");
-    } else throw new ApiError(422, messages.importUrlCaptions);
+    const yt = await resolveYouTubeSource(input, sourceUrl, tags, locale, messages, signal);
+    if ("plan" in yt) return yt;
+    title ||= yt.title;
+    author = yt.author;
+    cues = yt.cues;
   } else throw new ApiError(400, messages.videoInvalid);
 
   signal?.throwIfAborted();
@@ -155,7 +170,7 @@ function saveSpeech(input: MediaInput, plan: SpeechPlan, parts: TranscriptCue[][
 // workspace lock between clips and can retry a failed clip without redoing earlier ones.
 export async function importMedia(input: MediaInput, locale: Locale, signal?: AbortSignal) {
   const result = await resolveMedia(input, locale, signal);
-  if (!result.plan) return saveMedia(input, result, signal);
+  if (!("plan" in result)) return saveMedia(input, result, signal);
   const parts: TranscriptCue[][] = [];
   for (const clip of result.plan.clips) {
     parts.push(await transcribeClip(input.youtubeUrl!, clip, locale, signal));
@@ -168,6 +183,6 @@ export async function runSpeechStep(request: SpeechRequest, locale: Locale, sign
   const input = { ...request.input, youtubeUrl: request.input.url, windowSeconds: 75 };
   if (request.action === "finish") return saveSpeech(input, request.plan, request.parts, locale, signal);
   const resolved = await resolveMedia(input, locale, signal);
-  if (resolved.plan) return { plan: resolved.plan };
+  if ("plan" in resolved) return { plan: resolved.plan };
   return saveMedia(input, resolved, signal);
 }

@@ -35,76 +35,61 @@ export interface PreparedCourseTurn {
   };
 }
 
-export async function prepareCourseChatTurn(opts: {
-  courseId: string;
-  parsed: CourseChatRequestInput;
-  providerCfg: ResolvedProviderConfig;
-  caps: ModelCapabilities;
-  parsedImage: ParsedImageDataUrl | null;
-}): Promise<PreparedCourseTurn> {
-  const { courseId, parsed, providerCfg, caps, parsedImage } = opts;
-  const db = getDb();
-  const sqlite = getSqlite();
-  const assistantId = createId("ccm");
+type CourseMessageRow = typeof schema.courseChatMessages.$inferSelect;
+type CourseSessionRow = typeof schema.courseChatSessions.$inferSelect;
 
-  const sessionRow = parsed.sessionId
-    ? db
-        .select()
-        .from(schema.courseChatSessions)
-        .where(
-          and(
-            eq(schema.courseChatSessions.id, parsed.sessionId),
-            eq(schema.courseChatSessions.courseId, courseId)
-          )
-        )
-        .get()
-    : null;
+async function buildStatelessCourseTurn(
+  assistantId: string,
+  parsed: CourseChatRequestInput,
+  parsedImage: ParsedImageDataUrl | null,
+  attachments: ChatAttachmentItem[],
+  caps: ModelCapabilities
+): Promise<PreparedCourseTurn> {
+  const baseHistory: ModelMessage[] = parsed.history.slice(-14).map((m) => ({
+    role: m.role,
+    content: m.content.slice(0, 6000),
+  }));
+  const userContent = await buildUserModelContent(
+    parsed.message,
+    parsedImage,
+    attachments,
+    caps,
+    parsed.locale
+  );
+  return {
+    assistantId,
+    resolvedSessionTitle: "",
+    effectiveMessage: parsed.message,
+    effectiveImage: parsedImage,
+    effectiveAttachments: attachments,
+    effectiveHistory: parsed.history.slice(-14),
+    historyMessages: [...baseHistory, { role: "user", content: userContent }],
+    rollingSummaryBlock: "",
+    commitUserTurn: () => {},
+    cleanupFailedUser: () => {},
+    prepareAssistantBranch: () => ({
+      parentMessageId: null,
+      branchIndex: 0,
+      deactivateSiblings: () => {},
+    }),
+  };
+}
 
-  const attachments: ChatAttachmentItem[] = parsed.attachments ?? [];
-
-  if (!sessionRow) {
-    // Stateless course chat (no sessionId)
-    const baseHistory: ModelMessage[] = parsed.history.slice(-14).map((m) => ({
-      role: m.role,
-      content: m.content.slice(0, 6000),
-    }));
-    const userContent = await buildUserModelContent(parsed.message, parsedImage, attachments, caps, parsed.locale);
-    return {
-      assistantId,
-      resolvedSessionTitle: "",
-      effectiveMessage: parsed.message,
-      effectiveImage: parsedImage,
-      effectiveAttachments: attachments,
-      effectiveHistory: parsed.history.slice(-14),
-      historyMessages: [...baseHistory, { role: "user", content: userContent }],
-      rollingSummaryBlock: "",
-      commitUserTurn: () => {},
-      cleanupFailedUser: () => {},
-      prepareAssistantBranch: () => ({
-        parentMessageId: null,
-        branchIndex: 0,
-        deactivateSiblings: () => {},
-      }),
-    };
-  }
-
-  repairLegacyCourseMessageParents(sessionRow.id);
-  const allRows = db
-    .select()
-    .from(schema.courseChatMessages)
-    .where(eq(schema.courseChatMessages.sessionId, sessionRow.id))
-    .orderBy(asc(schema.courseChatMessages.createdAt))
-    .all();
-
-  const activeChain = resolveActiveCourseMessageChain(allRows);
+function resolveCourseTurnBranching(
+  allRows: CourseMessageRow[],
+  activeChain: CourseMessageRow[],
+  parsed: CourseChatRequestInput,
+  parsedImage: ParsedImageDataUrl | null,
+  attachments: ChatAttachmentItem[]
+) {
   let historyRows = activeChain;
   let userParentId: string | null = activeChain.length > 0 ? activeChain[activeChain.length - 1].id : null;
   let userBranchIndex = 0;
-  let deactivateUserSiblingsParentId: string | null | undefined = undefined;
+  let deactivateUserSiblingsParentId: string | null | undefined;
   let previousActiveUserSiblingId: string | null = null;
   let assistantParentId: string | null = null;
   let assistantBranchIndex = 0;
-  let deactivateAssistantSiblingsParentId: string | null | undefined = undefined;
+  let deactivateAssistantSiblingsParentId: string | null | undefined;
 
   let pendingUserId: string | undefined;
   let userMessageText = parsed.message;
@@ -119,8 +104,7 @@ export async function prepareCourseChatTurn(opts: {
       historyRows = activeChain.slice(0, lastUserIdx);
       userMessageText = lastUser.content;
       assistantParentId = lastUser.id;
-      const existingReplies = allRows.filter((r) => r.parentMessageId === lastUser.id);
-      assistantBranchIndex = existingReplies.length;
+      assistantBranchIndex = allRows.filter((r) => r.parentMessageId === lastUser.id).length;
       deactivateAssistantSiblingsParentId = lastUser.id;
       if (!effectiveImage && lastUser.imageDataUrl) {
         effectiveImageDataUrl = lastUser.imageDataUrl;
@@ -152,21 +136,34 @@ export async function prepareCourseChatTurn(opts: {
     assistantParentId = pendingUserId;
   }
 
-  let resolvedSessionTitle = sessionRow.title;
-  const shouldAutoTitle =
-    !parsed.regenerate &&
-    activeChain.length === 0 &&
-    (sessionRow.title === "New Chat" || sessionRow.title === "Cuộc trò chuyện mới");
-  if (shouldAutoTitle) {
-    const cleaned = userMessageText.replace(/\s+/g, " ").trim();
-    resolvedSessionTitle = cleaned.length > 60 ? `${cleaned.slice(0, 57)}...` : cleaned;
-  }
+  return {
+    historyRows,
+    userParentId,
+    userBranchIndex,
+    deactivateUserSiblingsParentId,
+    previousActiveUserSiblingId,
+    assistantParentId,
+    assistantBranchIndex,
+    deactivateAssistantSiblingsParentId,
+    pendingUserId,
+    userMessageText,
+    effectiveImage,
+    effectiveImageDataUrl,
+    effectiveAttachments,
+  };
+}
 
+async function compactCourseSessionHistory(
+  sessionRow: CourseSessionRow,
+  historyRows: CourseMessageRow[],
+  providerCfg: ResolvedProviderConfig,
+  locale: "vi" | "en"
+) {
+  const db = getDb();
   const rawHistory: ModelMessage[] = historyRows.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
   }));
-
   const maxHistoryTokens = Math.min(
     24_000,
     Math.max(4_000, Math.floor((providerCfg.options?.contextWindow ?? 64_000) * 0.25))
@@ -175,7 +172,7 @@ export async function prepareCourseChatTurn(opts: {
     messages: rawHistory,
     maxHistoryTokens,
     existingSummary: sessionRow.rollingSummary || undefined,
-    locale: parsed.locale,
+    locale,
   });
 
   if (compacted.didCompact && compacted.compactedSummary) {
@@ -189,65 +186,116 @@ export async function prepareCourseChatTurn(opts: {
     }
   }
 
-  const rollingSummaryBlock = compacted.compactedSummary
-    ? `\n\nCONVERSATION SUMMARY:\n${compacted.compactedSummary}`
-    : "";
+  return {
+    compactedMessages: compacted.messages,
+    rollingSummaryBlock: compacted.compactedSummary
+      ? `\n\nCONVERSATION SUMMARY:\n${compacted.compactedSummary}`
+      : "",
+  };
+}
+
+function deactivateCourseBranchSiblings(sessionId: string, parentId: string | null | undefined) {
+  if (parentId === undefined) return;
+  const db = getDb();
+  db.update(schema.courseChatMessages)
+    .set({ isActiveBranch: 0 })
+    .where(
+      and(
+        eq(schema.courseChatMessages.sessionId, sessionId),
+        parentId === null
+          ? isNull(schema.courseChatMessages.parentMessageId)
+          : eq(schema.courseChatMessages.parentMessageId, parentId)
+      )
+    )
+    .run();
+}
+
+export async function prepareCourseChatTurn(opts: {
+  courseId: string;
+  parsed: CourseChatRequestInput;
+  providerCfg: ResolvedProviderConfig;
+  caps: ModelCapabilities;
+  parsedImage: ParsedImageDataUrl | null;
+}): Promise<PreparedCourseTurn> {
+  const { courseId, parsed, providerCfg, caps, parsedImage } = opts;
+  const db = getDb();
+  const sqlite = getSqlite();
+  const assistantId = createId("ccm");
+
+  const sessionRow = parsed.sessionId
+    ? db
+        .select()
+        .from(schema.courseChatSessions)
+        .where(
+          and(
+            eq(schema.courseChatSessions.id, parsed.sessionId),
+            eq(schema.courseChatSessions.courseId, courseId)
+          )
+        )
+        .get()
+    : null;
+
+  const attachments: ChatAttachmentItem[] = parsed.attachments ?? [];
+  if (!sessionRow) {
+    return buildStatelessCourseTurn(assistantId, parsed, parsedImage, attachments, caps);
+  }
+
+  repairLegacyCourseMessageParents(sessionRow.id);
+  const allRows = db
+    .select()
+    .from(schema.courseChatMessages)
+    .where(eq(schema.courseChatMessages.sessionId, sessionRow.id))
+    .orderBy(asc(schema.courseChatMessages.createdAt))
+    .all();
+
+  const activeChain = resolveActiveCourseMessageChain(allRows);
+  const branch = resolveCourseTurnBranching(allRows, activeChain, parsed, parsedImage, attachments);
+
+  let resolvedSessionTitle = sessionRow.title;
+  const shouldAutoTitle =
+    !parsed.regenerate &&
+    activeChain.length === 0 &&
+    (sessionRow.title === "New Chat" || sessionRow.title === "Cuộc trò chuyện mới");
+  if (shouldAutoTitle) {
+    const cleaned = branch.userMessageText.replace(/\s+/g, " ").trim();
+    resolvedSessionTitle = cleaned.length > 60 ? `${cleaned.slice(0, 57)}...` : cleaned;
+  }
+
+  const { compactedMessages, rollingSummaryBlock } = await compactCourseSessionHistory(
+    sessionRow,
+    branch.historyRows,
+    providerCfg,
+    parsed.locale
+  );
 
   const userContent = await buildUserModelContent(
-    userMessageText,
-    effectiveImage,
-    effectiveAttachments,
+    branch.userMessageText,
+    branch.effectiveImage,
+    branch.effectiveAttachments,
     caps,
     parsed.locale
   );
 
-  const historyMessages: ModelMessage[] = [
-    ...compacted.messages,
-    { role: "user", content: userContent },
-  ];
-
   let committedUser = false;
   const commitUserTurn = () => {
-    if (parsed.regenerate || !pendingUserId) return;
+    if (parsed.regenerate || !branch.pendingUserId) return;
     const now = Date.now();
     sqlite.transaction(() => {
-      if (deactivateUserSiblingsParentId !== undefined) {
-        if (deactivateUserSiblingsParentId === null) {
-          db.update(schema.courseChatMessages)
-            .set({ isActiveBranch: 0 })
-            .where(
-              and(
-                eq(schema.courseChatMessages.sessionId, sessionRow.id),
-                isNull(schema.courseChatMessages.parentMessageId)
-              )
-            )
-            .run();
-        } else {
-          db.update(schema.courseChatMessages)
-            .set({ isActiveBranch: 0 })
-            .where(
-              and(
-                eq(schema.courseChatMessages.sessionId, sessionRow.id),
-                eq(schema.courseChatMessages.parentMessageId, deactivateUserSiblingsParentId)
-              )
-            )
-            .run();
-        }
-      }
+      deactivateCourseBranchSiblings(sessionRow.id, branch.deactivateUserSiblingsParentId);
       db.insert(schema.courseChatMessages)
         .values({
-          id: pendingUserId!,
+          id: branch.pendingUserId!,
           sessionId: sessionRow.id,
           role: "user",
-          content: userMessageText,
+          content: branch.userMessageText,
           citationsJson: "[]",
           followupsJson: "[]",
           partsJson: "[]",
           metaJson: "{}",
-          attachmentsJson: JSON.stringify(effectiveAttachments),
-          imageDataUrl: effectiveImageDataUrl,
-          parentMessageId: userParentId,
-          branchIndex: userBranchIndex,
+          attachmentsJson: JSON.stringify(branch.effectiveAttachments),
+          imageDataUrl: branch.effectiveImageDataUrl,
+          parentMessageId: branch.userParentId,
+          branchIndex: branch.userBranchIndex,
           isActiveBranch: 1,
           createdAt: now,
         })
@@ -268,15 +316,15 @@ export async function prepareCourseChatTurn(opts: {
   };
 
   const cleanupFailedUser = () => {
-    if (!committedUser || !pendingUserId) return;
+    if (!committedUser || !branch.pendingUserId) return;
     try {
       db.delete(schema.courseChatMessages)
-        .where(eq(schema.courseChatMessages.id, pendingUserId))
+        .where(eq(schema.courseChatMessages.id, branch.pendingUserId))
         .run();
-      if (previousActiveUserSiblingId) {
+      if (branch.previousActiveUserSiblingId) {
         db.update(schema.courseChatMessages)
           .set({ isActiveBranch: 1 })
-          .where(eq(schema.courseChatMessages.id, previousActiveUserSiblingId))
+          .where(eq(schema.courseChatMessages.id, branch.previousActiveUserSiblingId))
           .run();
       }
     } catch {
@@ -284,51 +332,27 @@ export async function prepareCourseChatTurn(opts: {
     }
   };
 
-  const prepareAssistantBranch = () => ({
-    parentMessageId: assistantParentId,
-    branchIndex: assistantBranchIndex,
-    deactivateSiblings: () => {
-      if (deactivateAssistantSiblingsParentId === undefined) return;
-      if (deactivateAssistantSiblingsParentId === null) {
-        db.update(schema.courseChatMessages)
-          .set({ isActiveBranch: 0 })
-          .where(
-            and(
-              eq(schema.courseChatMessages.sessionId, sessionRow.id),
-              isNull(schema.courseChatMessages.parentMessageId)
-            )
-          )
-          .run();
-      } else {
-        db.update(schema.courseChatMessages)
-          .set({ isActiveBranch: 0 })
-          .where(
-            and(
-              eq(schema.courseChatMessages.sessionId, sessionRow.id),
-              eq(schema.courseChatMessages.parentMessageId, deactivateAssistantSiblingsParentId)
-            )
-          )
-          .run();
-      }
-    },
-  });
-
   return {
-    userMessageId: pendingUserId,
+    userMessageId: branch.pendingUserId,
     assistantId,
     resolvedSessionTitle,
-    effectiveMessage: userMessageText,
-    effectiveImage,
-    effectiveAttachments,
-    effectiveHistory: historyRows.slice(-14).map((m) => ({
+    effectiveMessage: branch.userMessageText,
+    effectiveImage: branch.effectiveImage,
+    effectiveAttachments: branch.effectiveAttachments,
+    effectiveHistory: branch.historyRows.slice(-14).map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content.slice(0, 6000),
     })),
-    historyMessages,
+    historyMessages: [...compactedMessages, { role: "user", content: userContent }],
     rollingSummaryBlock,
     commitUserTurn,
     cleanupFailedUser,
-    prepareAssistantBranch,
+    prepareAssistantBranch: () => ({
+      parentMessageId: branch.assistantParentId,
+      branchIndex: branch.assistantBranchIndex,
+      deactivateSiblings: () =>
+        deactivateCourseBranchSiblings(sessionRow.id, branch.deactivateAssistantSiblingsParentId),
+    }),
   };
 }
 
@@ -343,12 +367,9 @@ async function buildUserModelContent(
     return text;
   }
   const attachmentParts =
-    attachments.length > 0
-      ? await buildAttachmentModelParts(attachments, caps, locale)
-      : [];
+    attachments.length > 0 ? await buildAttachmentModelParts(attachments, caps, locale) : [];
 
   const contentParts: Exclude<UserContent, string> = [];
-
   if (parsedImage) {
     contentParts.push({
       type: "image",

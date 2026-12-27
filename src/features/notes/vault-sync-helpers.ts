@@ -5,14 +5,14 @@ import { eq } from "drizzle-orm";
 import { getDataDir, getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
-import { extractInlineTags } from "./wikilink-parser";
+import { mergeNoteTags } from "@/lib/notes/wikilink-parser";
 
 export const SYNC_MANIFEST_FILE = ".pagewise-sync.json";
 export const SYNC_TRASH_DIR = ".pagewise-trash";
-export const SYNC_DIR_SETTING_KEY = "vaultSyncDir";
+const SYNC_DIR_SETTING_KEY = "vaultSyncDir";
 export const MAX_SYNC_FILES = 3000;
-export const SAFE_PROP_KEY_RE = /^[A-Za-z0-9_-]{1,60}$/;
-export const RESERVED_FRONTMATTER_KEYS = new Set([
+const SAFE_PROP_KEY_RE = /^[A-Za-z0-9_-]{1,60}$/;
+const RESERVED_FRONTMATTER_KEYS = new Set([
   "pw_id",
   "title",
   "category",
@@ -102,25 +102,12 @@ export function buildDesiredNoteRelPath(folderPath: string, title: string): stri
   return folderPath ? `${folderPath}/${safeTitle}.md` : `${safeTitle}.md`;
 }
 
-export function escapeYaml(val: string): string {
+function escapeYaml(val: string): string {
   return `"${val.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, " ")}"`;
 }
 
 export function normalizeSyncTags(fmTags: string[], body: string): string[] {
-  const inlineTags = extractInlineTags(body);
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of [...fmTags, ...inlineTags]) {
-    const clean = raw.trim().replace(/^#/, "").slice(0, 60);
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(clean);
-    }
-    if (out.length >= 50) break;
-  }
-  return out;
+  return mergeNoteTags(fmTags, body, 60);
 }
 
 export function normalizeSyncAliases(rawAliases: string[]): string[] {
@@ -129,7 +116,7 @@ export function normalizeSyncAliases(rawAliases: string[]): string[] {
   ).slice(0, 30);
 }
 
-export function resolvePathThroughExistingAncestor(
+function resolvePathThroughExistingAncestor(
   targetPath: string,
   depth = 0
 ): string {

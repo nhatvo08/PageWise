@@ -3,23 +3,35 @@ import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { encryptSecret, maskApiKey } from "@/lib/crypto";
 import {
-  clampTemperature, normalizeProviderBaseUrl, parseProviderOptionsJson,
-  serializeProviderOptions, type ProviderType,
+  clampTemperature,
+  normalizeProviderBaseUrl,
+  serializeProviderOptions,
+  type ProviderType,
 } from "@/lib/ai/provider-factory";
 import { requiresApiKeyReentry } from "@/lib/ai/provider-endpoint-security";
 import { optionsForEndpoint } from "@/lib/ai/provider-options";
 import { makeUniqueProviderKey, slugifyProviderKey } from "@/lib/ai/provider-key";
 import {
-  getPrimaryChatModel, getPrimaryEmbeddingModel, normalizeProviderModels,
-  parseProviderModelsJson, serializeProviderModels, type ProviderModelEntry,
+  getPrimaryChatModel,
+  getPrimaryEmbeddingModel,
+  parseProviderModelsJson,
+  serializeProviderModels,
 } from "@/lib/ai/provider-models";
 import { ApiError } from "@/shared/api/route-handler";
 import type { CloneProviderInput, CreateProviderInput, UpdateProviderInput } from "./schemas";
 import {
-  resolveModelsForCreate, resolveRequestedProviderKey, replacePrimaryEmbeddingModel,
-  replacePrimaryChatModel, modelsForProviderType, takenProviderIdentifiers,
+  resolveModelsForCreate,
+  resolveRequestedProviderKey,
+  replacePrimaryChatModel,
+  takenProviderIdentifiers,
 } from "./provider-models";
 import { type SerializedProviderRow, serializeProviderRow } from "./provider-serialization";
+import {
+  buildProviderUpdateValues,
+  clearProviderDefaultFlags,
+  promoteFallbackEmbeddingDefault,
+  resolveUpdatedModels,
+} from "./serviceHelpers";
 export { type SerializedProviderRow, listProviders } from "./provider-serialization";
 
 export function createProvider(parsed: CreateProviderInput): { id: string } {
@@ -60,30 +72,12 @@ export function createProvider(parsed: CreateProviderInput): { id: string } {
     const shouldBeDefaultFast = parsed.isDefaultFast;
     const shouldBeDefaultVision = parsed.isDefaultVision;
 
-    if (shouldBeDefaultChat) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultChat: 0 })
-        .where(eq(schema.aiProviders.isDefaultChat, 1))
-        .run();
-    }
-    if (shouldBeDefaultFast) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultFast: 0 })
-        .where(eq(schema.aiProviders.isDefaultFast, 1))
-        .run();
-    }
-    if (shouldBeDefaultEmbedding) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultEmbedding: 0 })
-        .where(eq(schema.aiProviders.isDefaultEmbedding, 1))
-        .run();
-    }
-    if (shouldBeDefaultVision) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultVision: 0 })
-        .where(eq(schema.aiProviders.isDefaultVision, 1))
-        .run();
-    }
+    clearProviderDefaultFlags(db, {
+      chat: shouldBeDefaultChat,
+      fast: shouldBeDefaultFast,
+      embedding: shouldBeDefaultEmbedding,
+      vision: shouldBeDefaultVision,
+    });
 
     db.insert(schema.aiProviders)
       .values({
@@ -156,44 +150,8 @@ export function updateProvider(
     );
   }
 
-  const existingModels = parseProviderModelsJson(existing.modelsJson, {
-    fallbackChatModel: existing.model,
-    fallbackEmbeddingModel: existing.embeddingModel,
-  });
-  let nextModels: ProviderModelEntry[];
-  if (parsed.models !== undefined) {
-    nextModels = normalizeProviderModels(parsed.models, {
-      fallbackChatModel: parsed.model,
-      fallbackEmbeddingModel: parsed.embeddingModel,
-    });
-    if (parsed.embeddingModel !== undefined) {
-      nextModels = replacePrimaryEmbeddingModel(
-        nextModels,
-        parsed.embeddingModel
-      );
-    }
-  } else {
-    nextModels = existingModels;
-    if (parsed.model !== undefined) {
-      nextModels = replacePrimaryChatModel(nextModels, parsed.model);
-    }
-    if (parsed.embeddingModel !== undefined) {
-      nextModels = replacePrimaryEmbeddingModel(
-        nextModels,
-        parsed.embeddingModel
-      );
-    }
-  }
-  nextModels = modelsForProviderType(nextModels, nextProviderType);
-
-  const primaryChatModel = getPrimaryChatModel(nextModels);
-  if (!primaryChatModel) {
-    throw new ApiError(400, "At least one chat model is required.");
-  }
-  const nextEmbeddingModel =
-    nextProviderType === "anthropic"
-      ? ""
-      : getPrimaryEmbeddingModel(nextModels);
+  const { nextModels, primaryChatModel, nextEmbeddingModel } =
+    resolveUpdatedModels(existing, parsed, nextProviderType);
 
   const canBeDefaultEmbedding =
     nextProviderType !== "anthropic" && Boolean(nextEmbeddingModel);
@@ -204,96 +162,25 @@ export function updateProvider(
       ? parsed.isDefaultEmbedding && canBeDefaultEmbedding
       : existing.isDefaultEmbedding === 1 && canBeDefaultEmbedding;
 
-  const updateValues: Partial<typeof schema.aiProviders.$inferInsert> = {
-    updatedAt: Date.now(),
-  };
-
-  if (parsed.name !== undefined) updateValues.name = parsed.name;
-  if (parsed.providerType !== undefined) {
-    updateValues.providerType = parsed.providerType;
-  }
-  if (parsed.baseUrl !== undefined) updateValues.baseUrl = nextBaseUrl;
-  updateValues.model = primaryChatModel;
-  updateValues.embeddingModel = nextEmbeddingModel;
-  updateValues.modelsJson = serializeProviderModels(nextModels);
-  if (parsed.temperature !== undefined || parsed.providerType !== undefined) {
-    updateValues.temperature = clampTemperature(
-      nextProviderType,
-      parsed.temperature ?? existing.temperature
-    );
-  }
-  if (parsed.maxTokens !== undefined) updateValues.maxTokens = parsed.maxTokens;
-  if (parsed.isDefaultChat !== undefined) {
-    updateValues.isDefaultChat = parsed.isDefaultChat ? 1 : 0;
-  }
-  if (parsed.isDefaultFast !== undefined) {
-    updateValues.isDefaultFast = parsed.isDefaultFast ? 1 : 0;
-  }
-  if (parsed.isDefaultVision !== undefined) {
-    updateValues.isDefaultVision = parsed.isDefaultVision ? 1 : 0;
-  }
-  updateValues.isDefaultEmbedding = nextIsDefaultEmbedding ? 1 : 0;
-
-  if (parsed.providerKey !== undefined) {
-    updateValues.providerKey = resolveRequestedProviderKey({
-      requestedKey: parsed.providerKey,
-      name: parsed.name ?? existing.name,
-      excludeId: id,
-      existingKey: existing.providerKey || undefined,
-    });
-  }
-
-  if (
-    parsed.options !== undefined ||
-    parsed.baseUrl !== undefined ||
-    parsed.providerType !== undefined
-  ) {
-    const merged = {
-      ...parseProviderOptionsJson(existing.optionsJson),
-      ...parsed.options,
-    };
-    updateValues.optionsJson = serializeProviderOptions(optionsForEndpoint({
-      providerType: nextProviderType,
-      // Use the raw submitted URL so a trailing /responses still selects the
-      // Responses protocol before the base URL is normalized.
-      baseUrl: parsed.baseUrl !== undefined ? parsed.baseUrl : existing.baseUrl,
-      options: merged,
-    }));
-  }
-
-  if (parsed.clearApiKey) {
-    updateValues.apiKeyEncrypted = "";
-    updateValues.apiKeyMasked = "";
-  } else if (parsed.apiKey && parsed.apiKey.trim().length > 0) {
-    updateValues.apiKeyEncrypted = encryptSecret(parsed.apiKey.trim());
-    updateValues.apiKeyMasked = maskApiKey(parsed.apiKey.trim());
-  }
+  const updateValues = buildProviderUpdateValues({
+    id,
+    existing,
+    parsed,
+    nextProviderType,
+    nextBaseUrl,
+    nextModels,
+    primaryChatModel,
+    nextEmbeddingModel,
+    nextIsDefaultEmbedding,
+  });
 
   const runTx = sqlite.transaction(() => {
-    if (parsed.isDefaultChat) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultChat: 0 })
-        .where(eq(schema.aiProviders.isDefaultChat, 1))
-        .run();
-    }
-    if (parsed.isDefaultFast) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultFast: 0 })
-        .where(eq(schema.aiProviders.isDefaultFast, 1))
-        .run();
-    }
-    if (parsed.isDefaultVision) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultVision: 0 })
-        .where(eq(schema.aiProviders.isDefaultVision, 1))
-        .run();
-    }
-    if (nextIsDefaultEmbedding) {
-      db.update(schema.aiProviders)
-        .set({ isDefaultEmbedding: 0 })
-        .where(eq(schema.aiProviders.isDefaultEmbedding, 1))
-        .run();
-    }
+    clearProviderDefaultFlags(db, {
+      chat: Boolean(parsed.isDefaultChat),
+      fast: Boolean(parsed.isDefaultFast),
+      vision: Boolean(parsed.isDefaultVision),
+      embedding: nextIsDefaultEmbedding,
+    });
 
     db.update(schema.aiProviders)
       .set(updateValues)
@@ -301,23 +188,7 @@ export function updateProvider(
       .run();
 
     if (lostEmbeddingDefault) {
-      const replacement = db
-        .select()
-        .from(schema.aiProviders)
-        .orderBy(desc(schema.aiProviders.updatedAt))
-        .all()
-        .find(
-          (candidate) =>
-            candidate.id !== id &&
-            candidate.providerType !== "anthropic" &&
-            candidate.embeddingModel.trim().length > 0
-        );
-      if (replacement) {
-        db.update(schema.aiProviders)
-          .set({ isDefaultEmbedding: 1 })
-          .where(eq(schema.aiProviders.id, replacement.id))
-          .run();
-      }
+      promoteFallbackEmbeddingDefault(db, id);
     }
   });
 
@@ -356,22 +227,7 @@ export function deleteProvider(id: string): { ok: true } {
     }
 
     if (existing.isDefaultEmbedding === 1) {
-      const replacement = db
-        .select()
-        .from(schema.aiProviders)
-        .orderBy(desc(schema.aiProviders.updatedAt))
-        .all()
-        .find(
-          (candidate) =>
-            candidate.providerType !== "anthropic" &&
-            candidate.embeddingModel.trim().length > 0
-        );
-      if (replacement) {
-        db.update(schema.aiProviders)
-          .set({ isDefaultEmbedding: 1 })
-          .where(eq(schema.aiProviders.id, replacement.id))
-          .run();
-      }
+      promoteFallbackEmbeddingDefault(db);
     }
   });
 

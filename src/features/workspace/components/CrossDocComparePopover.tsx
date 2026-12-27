@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BookOpenCheck } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { apiFetch } from "@/shared/api/http-client";
 import type { RelatedConceptHit } from "@/features/courses";
 
 interface Props { documentId: string; text: string; unit: number; above: boolean }
@@ -17,8 +18,10 @@ export function CrossDocComparePopover({ documentId, text, unit, above }: Props)
     if (open || hits) return;
     setError(false);
     try {
-      const { getRelatedConceptsApi } = await import("@/features/courses");
-      const result = await getRelatedConceptsApi(documentId, text.trim().slice(0, 500), 3);
+      const q = text.trim().slice(0, 500);
+      const result = await apiFetch<{ related: RelatedConceptHit[] }>(
+        `/api/documents/${encodeURIComponent(documentId)}/related?q=${encodeURIComponent(q)}&limit=3`
+      );
       setHits(result.related.filter(hit => hit.documentId !== documentId).slice(0, 3));
     } catch { setError(true); }
   }

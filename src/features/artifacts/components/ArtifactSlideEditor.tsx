@@ -1,38 +1,34 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronLeft, ChevronRight, Clock, Copy, EyeOff, Grid, LayoutPanelLeft,
-  MonitorPlay, NotebookPen, Presentation, RotateCcw, Trash2, X,
-} from "lucide-react";
+import { Grid, LayoutPanelLeft, NotebookPen, Presentation } from "lucide-react";
 import type { Layer } from "../scene";
 import { translations } from "@/lib/i18n/translations";
-import { Tool, fieldStyle } from "./ArtifactControls";
-import { ArtifactSceneEditor } from "./ArtifactSceneEditor";
-import { SceneThumbnail } from "./ArtifactSceneStage";
+import { Tool } from "./ArtifactControls";
 import { ArtifactSlideRibbon, type SlideViewMode } from "./ArtifactSlideRibbon";
 import { OfficeStatusBar } from "./office-ui/OfficeShell";
 import { useOfficeHistory } from "./office-ui/useOfficeHistory";
-import { applySlideTheme, relayoutSlide, sceneForSlide, slideFromScene } from "../slide-scene";
-import { exportArtifactBinaryApi } from "../api";
+import { applySlideTheme, relayoutSlide, sceneForSlide } from "../slide-scene";
 import {
   parseSlideDeckFromCode,
   type SlideDeckData,
   type SlideItemData,
   type SlideLayoutId,
 } from "../structured-types";
+import {
+  SlideNormalWorkspace,
+  SlidePresenterDialog,
+  SlideSorterGrid,
+  createNewSlideItem,
+  exportSlideDeckPptx,
+  handleSlideEditorKeyDown,
+} from "./ArtifactSlideEditorParts";
 
 interface ArtifactSlideEditorProps {
   title: string;
   code: string;
   locale: "vi" | "en";
   onChangeCode: (nextCode: string) => void;
-}
-
-function formatTimer(sec: number) {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
@@ -112,16 +108,7 @@ export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
   };
 
   const addSlide = (layout: SlideLayoutId = "content") => {
-    const blank = layout === "blank";
-    const nextSlides = [
-      ...deck.slides,
-      {
-        title: blank ? "" : `Slide ${deck.slides.length + 1}`,
-        ...(blank && { scene: { ...scene, layers: [] } }),
-        bullets: blank ? [] : [isVi ? "Ý chính 1" : "Key point 1"],
-        layout,
-      },
-    ];
+    const nextSlides = [...deck.slides, createNewSlideItem(deck.slides.length, layout, scene, isVi)];
     commitDeck({ ...deck, slides: nextSlides });
     setIdx(nextSlides.length - 1);
   };
@@ -143,24 +130,9 @@ export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
   const handleExportPptx = async () => {
     setFailed(false);
     setExporting(true);
-    try {
-      const blob = await exportArtifactBinaryApi({
-        format: "pptx",
-        title,
-        fileName: title,
-        content: JSON.stringify(deck),
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${title.replace(/\.[^.]+$/, "") || "presentation"}.pptx`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setFailed(true);
-    } finally {
-      setExporting(false);
-    }
+    try { await exportSlideDeckPptx(title, deck); }
+    catch { setFailed(true); }
+    finally { setExporting(false); }
   };
 
   const shown = deck.slides.flatMap((s, i) => (s.hidden ? [] : [i]));
@@ -180,25 +152,13 @@ export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
   }
 
   function advancePresent() {
-    if (animStep < totalAnimSteps) {
-      setAnimStep(s => s + 1);
-      return;
-    }
-    if (at < order.length - 1) {
-      setIdx(order[at + 1]);
-      setAnimStep(0);
-    }
+    if (animStep < totalAnimSteps) { setAnimStep(s => s + 1); return; }
+    if (at < order.length - 1) { setIdx(order[at + 1]); setAnimStep(0); }
   }
 
   function retreatPresent() {
-    if (animStep > 0) {
-      setAnimStep(s => s - 1);
-      return;
-    }
-    if (at > 0) {
-      setIdx(order[at - 1]);
-      setAnimStep(0);
-    }
+    if (animStep > 0) { setAnimStep(s => s - 1); return; }
+    if (at > 0) { setIdx(order[at - 1]); setAnimStep(0); }
   }
 
   const presentedScene = useMemo(() => {
@@ -214,37 +174,21 @@ export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
     <div
       tabIndex={0}
       className="flex h-full flex-col overflow-hidden"
-      onKeyDown={e => {
-        if ((e.target as HTMLElement).matches("input,textarea,select")) return;
-        const mod = e.ctrlKey || e.metaKey;
-        if (mod && e.key.toLowerCase() === "z") {
-          e.preventDefault();
-          const val = e.shiftKey ? history.redo() : history.undo();
-          if (val !== null) onChangeCode(val);
-          return;
-        }
-        if (mod && e.key.toLowerCase() === "y") {
-          e.preventDefault();
-          const val = history.redo();
-          if (val !== null) onChangeCode(val);
-          return;
-        }
-        if (e.key === "Escape" && screen.current?.open) {
-          e.preventDefault();
-          e.stopPropagation();
-          screen.current.close();
-        }
-        if (e.key === "ArrowRight" || e.key === "PageDown" || (presenting && e.key === " ")) {
-          e.preventDefault();
-          if (presenting) advancePresent();
-          else setIdx(order[at + 1] ?? safeIdx);
-        }
-        if (e.key === "ArrowLeft" || e.key === "PageUp") {
-          e.preventDefault();
-          if (presenting) retreatPresent();
-          else setIdx(order[at - 1] ?? safeIdx);
-        }
-      }}
+      onKeyDown={e =>
+        handleSlideEditorKeyDown(e, {
+          presenting,
+          screenEl: screen.current,
+          canGoNext: order[at + 1] !== undefined,
+          nextIdx: order[at + 1] ?? safeIdx,
+          prevIdx: order[at - 1] ?? safeIdx,
+          undo: history.undo,
+          redo: history.redo,
+          onChangeCode,
+          onAdvancePresent: advancePresent,
+          onRetreatPresent: retreatPresent,
+          onSelectSlide: setIdx,
+        })
+      }
     >
       <ArtifactSlideRibbon
         locale={locale}
@@ -285,163 +229,60 @@ export const ArtifactSlideEditor = React.memo(function ArtifactSlideEditor({
 
       {failed && <p className="bg-red-500/10 px-3 py-1 text-xs text-red-500" role="alert">{t.studioDownloadError}</p>}
 
-      {/* Fullscreen Slide Show + Presenter View Dialog */}
-      <dialog
-        tabIndex={-1}
-        ref={screen}
+      <SlidePresenterDialog
+        screenRef={screen}
+        frameRef={frame}
+        presenterView={presenterView}
+        presentedScene={presentedScene}
+        nextSlideScene={nextSlideScene}
+        slideNotes={slide.notes}
+        elapsedSec={elapsedSec}
+        safeIdx={safeIdx}
+        slideCount={deck.slides.length}
+        at={at}
+        orderLength={order.length}
+        animStep={animStep}
+        totalAnimSteps={totalAnimSteps}
+        isVi={isVi}
+        t={t}
         onClose={() => setPresenting(false)}
-        className="m-auto h-dvh max-h-none w-screen max-w-none bg-zinc-950 text-white backdrop:bg-black"
-      >
-        <div className="flex h-full flex-col">
-          {presenterView ? (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-3">
-              <div className="flex flex-col items-center justify-center md:col-span-2">
-                <div ref={frame} className="w-full max-w-4xl cursor-pointer overflow-hidden rounded-lg shadow-2xl" onClick={advancePresent}>
-                  <SceneThumbnail scene={presentedScene} />
-                </div>
-              </div>
-              <div className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2 text-xs">
-                  <span className="flex items-center gap-1.5 font-mono text-sm font-semibold text-[#f97316]">
-                    <Clock className="size-4" />{formatTimer(elapsedSec)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setElapsedSec(0)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                  >
-                    <RotateCcw className="size-3" />Reset
-                  </button>
-                </div>
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                    {isVi ? "Slide kế tiếp" : "Next Slide"}
-                  </div>
-                  <div className="overflow-hidden rounded border border-zinc-800 bg-black">
-                    {nextSlideScene ? (
-                      <SceneThumbnail scene={nextSlideScene} />
-                    ) : (
-                      <div className="grid aspect-video place-items-center text-xs text-zinc-500">
-                        {isVi ? "Hết bài trình chiếu" : "End of presentation"}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                    {t.studioNotes}
-                  </div>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">
-                    {slide.notes || (isVi ? "(Không có ghi chú diễn giả cho slide này)" : "(No speaker notes for this slide)")}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-              <div ref={frame} className="w-[min(100vw,calc(177.78dvh-96px))] cursor-pointer" onClick={advancePresent}>
-                <SceneThumbnail scene={presentedScene} />
-              </div>
-            </div>
-          )}
+        onResetTimer={() => setElapsedSec(0)}
+        onAdvance={advancePresent}
+        onRetreat={retreatPresent}
+        onTogglePresenterView={() => setPresenterView(v => !v)}
+      />
 
-          <div className="flex items-center justify-center gap-3 border-t border-zinc-800 bg-zinc-900 px-4 py-2 text-xs">
-            <Tool title={t.studioPrevious} disabled={at <= 0 && animStep === 0} onClick={retreatPresent}><ChevronLeft /></Tool>
-            <span className="font-mono">{safeIdx + 1} / {deck.slides.length}{totalAnimSteps > 0 ? ` · Step ${animStep}/${totalAnimSteps}` : ""}</span>
-            <Tool title={t.studioNextItem} disabled={at >= order.length - 1 && animStep >= totalAnimSteps} onClick={advancePresent}><ChevronRight /></Tool>
-            <Tool title={isVi ? "Bật/tắt chế độ Diễn giả" : "Toggle Presenter View"} aria-pressed={presenterView} onClick={() => setPresenterView(v => !v)}>
-              <MonitorPlay />{isVi ? "Diễn giả" : "Presenter"}
-            </Tool>
-            <Tool title={t.studioClose} onClick={() => screen.current?.close()}><X /></Tool>
-          </div>
-        </div>
-      </dialog>
-
-      {/* Main Workspace: Slide Sorter Grid OR Normal Scene Editor */}
       {viewMode === "sorter" ? (
-        <div className="min-h-0 flex-1 overflow-auto bg-[var(--bg-secondary)] p-4">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {deck.slides.map((s, i) => (
-              <div
-                key={i}
-                draggable
-                onDragStart={e => e.dataTransfer.setData("application/x-pagewise-slide", String(i))}
-                onDragOver={e => e.preventDefault()}
-                onDrop={e => {
-                  e.preventDefault();
-                  const from = e.dataTransfer.getData("application/x-pagewise-slide");
-                  if (/^\d+$/.test(from)) moveSlide(Number(from), i);
-                }}
-                onClick={() => setIdx(i)}
-                onDoubleClick={() => { setIdx(i); setViewMode("normal"); }}
-                className={`group relative cursor-pointer overflow-hidden rounded-lg border bg-[var(--bg-primary)] shadow-xs transition-all ${
-                  i === safeIdx ? "border-[#D24726] ring-2 ring-[#D24726]/40" : "border-[var(--border-subtle)] hover:border-[#D24726]/60"
-                }`}
-              >
-                <SceneThumbnail scene={sceneForSlide(s, deck.theme)} />
-                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-2 py-1 text-[11px]">
-                  <span className="truncate font-medium">{i + 1}. {s.title || "Untitled"}</span>
-                  <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button type="button" onClick={e => { e.stopPropagation(); setIdx(i); rearrange(0); }} className="rounded p-0.5 hover:bg-[var(--bg-elevated)]"><Copy className="size-3" /></button>
-                    <button type="button" disabled={deck.slides.length <= 1} onClick={e => { e.stopPropagation(); deleteSlide(i); }} className="rounded p-0.5 text-red-500 hover:bg-[var(--bg-elevated)] disabled:opacity-30"><Trash2 className="size-3" /></button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <SlideSorterGrid
+          slides={deck.slides}
+          theme={deck.theme}
+          safeIdx={safeIdx}
+          onSelect={setIdx}
+          onOpenNormal={i => { setIdx(i); setViewMode("normal"); }}
+          onMoveSlide={moveSlide}
+          onDuplicate={i => { setIdx(i); rearrange(0); }}
+          onDelete={deleteSlide}
+        />
       ) : (
-        <>
-          <div className="min-h-0 flex-1">
-            <ArtifactSceneEditor
-              key={safeIdx}
-              variant="slides"
-              scene={scene}
-              budget={6_000_000 - code.length}
-              clipboard={clipboard}
-              copyLayers={setClipboard}
-              locale={locale}
-              title={title + "-" + (safeIdx + 1)}
-              onChange={value => updateSlide(slideFromScene(slide, value))}
-            />
-          </div>
-
-          {notes && (
-            <textarea
-              aria-label={t.studioNotes}
-              placeholder={isVi ? "Nhập ghi chú diễn giả cho slide này..." : "Add speaker notes for this slide..."}
-              className={fieldStyle + " mx-2 mb-1 min-h-14 shrink-0 resize-y"}
-              rows={2}
-              value={slide.notes ?? ""}
-              onChange={e => updateSlide({ notes: e.target.value })}
-            />
-          )}
-
-          <div ref={strip} className="flex shrink-0 gap-2.5 overflow-x-auto border-t border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2">
-            {deck.slides.map((s, i) => (
-              <button
-                key={i}
-                type="button"
-                draggable
-                aria-label={`${i + 1} ${s.title}`}
-                aria-current={i === safeIdx}
-                className="relative w-24 shrink-0 cursor-pointer overflow-hidden rounded border border-[var(--border-subtle)] aria-current:ring-2 aria-current:ring-[#D24726]"
-                onDragStart={e => e.dataTransfer.setData("application/x-pagewise-slide", String(i))}
-                onDragOver={e => e.preventDefault()}
-                onDrop={e => {
-                  e.preventDefault();
-                  const from = e.dataTransfer.getData("application/x-pagewise-slide");
-                  if (/^\d+$/.test(from)) moveSlide(Number(from), i);
-                }}
-                onClick={() => setIdx(i)}
-              >
-                <SceneThumbnail scene={sceneForSlide(s, deck.theme)} />
-                {s.hidden && <span title={t.officeHideSlide} className="absolute inset-0 grid place-items-center bg-black/60 text-white"><EyeOff size={16} /></span>}
-                <span className="absolute bottom-0 left-0 rounded-tr bg-black/70 px-1.5 text-[10px] text-white">{i + 1}</span>
-              </button>
-            ))}
-          </div>
-        </>
+        <SlideNormalWorkspace
+          stripRef={strip}
+          slides={deck.slides}
+          theme={deck.theme}
+          slide={slide}
+          scene={scene}
+          safeIdx={safeIdx}
+          budget={6_000_000 - code.length}
+          clipboard={clipboard}
+          locale={locale}
+          title={title}
+          notes={notes}
+          isVi={isVi}
+          t={t}
+          onCopyLayers={setClipboard}
+          onUpdateSlide={updateSlide}
+          onMoveSlide={moveSlide}
+          onSelectSlide={setIdx}
+        />
       )}
 
       <OfficeStatusBar

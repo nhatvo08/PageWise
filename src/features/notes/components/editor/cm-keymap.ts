@@ -305,7 +305,7 @@ export function smartListEnter(view: EditorView): boolean {
 }
 
 /** Indent / outdent list and checklist lines by two spaces. */
-export function indentList(view: EditorView, direction: 1 | -1): boolean {
+function indentList(view: EditorView, direction: 1 | -1): boolean {
   if (view.composing) return false;
   const changes: Array<{ from: number; to: number; insert: string }> = [];
   let foundList = false;
@@ -338,7 +338,7 @@ const PAIR_OPENERS: Record<string, string> = {
  * Smart auto-pairing for `[[`, `**`, backticks, and inline math. Disabled while
  * an IME composition is active so Vietnamese Telex/VNI input stays untouched.
  */
-export function createObsidianInputHandlersExtension(): Extension {
+function createObsidianInputHandlersExtension(): Extension {
   return EditorView.inputHandler.of((view, from, to, text) => {
     if (view.composing) return false;
     if (from !== to) return false;

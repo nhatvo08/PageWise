@@ -19,6 +19,16 @@ import { optionsForEndpoint } from "@/lib/ai/provider-options";
 import { ApiError } from "@/shared/api/route-handler";
 import type { TestProviderInput } from "./schemas";
 
+type TestConnectionResult =
+  | {
+      ok: true;
+      latencyMs: number;
+      reply: string;
+      embeddingDim?: number;
+      detectedApiMode?: "responses";
+    }
+  | { ok: false; error: string };
+
 function extractResponseBodyDetail(cause: Error): string {
   if (
     !("responseBody" in cause) ||
@@ -87,78 +97,12 @@ async function runTextConnectivityCheck(
   return result.text.trim().slice(0, 100) || "OK";
 }
 
-export async function testProviderConnection(parsed: TestProviderInput): Promise<
-  | {
-      ok: true;
-      latencyMs: number;
-      reply: string;
-      embeddingDim?: number;
-      detectedApiMode?: "responses";
-    }
-  | { ok: false; error: string }
-> {
-  let config: ResolvedProviderConfig | null = null;
-
-  if (parsed.providerId) {
-    const saved = getProviderById(parsed.providerId);
-    if (!saved) {
-      throw new ApiError(404, "Provider not found");
-    }
-    const nextType = (parsed.providerType ?? saved.providerType) as ProviderType;
-    const nextBaseUrl =
-      parsed.baseUrl !== undefined
-        ? normalizeProviderBaseUrl(parsed.baseUrl)
-        : saved.baseUrl;
-    const explicitApiKey =
-      parsed.apiKey && parsed.apiKey.trim().length > 0 ? parsed.apiKey.trim() : "";
-
-    if (
-      requiresApiKeyReentry({
-        savedProviderType: saved.providerType,
-        savedBaseUrl: saved.baseUrl,
-        nextProviderType: nextType,
-        nextBaseUrl,
-        hasStoredKey: Boolean(saved.apiKey),
-        hasNewKey: Boolean(explicitApiKey),
-        clearApiKey: parsed.clearApiKey,
-      })
-    ) {
-      throw new ApiError(
-        400,
-        "Changing the provider type or base URL requires re-entering the API key. The stored key is never sent to a different endpoint."
-      );
-    }
-
-    config = {
-      ...saved,
-      name: parsed.name?.trim() || saved.name,
-      providerType: nextType,
-      baseUrl: nextBaseUrl,
-      apiKey: parsed.clearApiKey
-        ? ""
-        : explicitApiKey
-          ? explicitApiKey
-          : saved.apiKey,
-      decryptError:
-        parsed.clearApiKey || Boolean(explicitApiKey)
-          ? false
-          : saved.decryptError,
-      model: parsed.model?.trim() || saved.model,
-      embeddingModel:
-        parsed.embeddingModel !== undefined
-          ? parsed.embeddingModel.trim()
-          : saved.embeddingModel,
-      options: optionsForEndpoint({
-        providerType: nextType,
-        baseUrl: parsed.baseUrl,
-        options: { ...saved.options, ...parsed.options },
-      }),
-    };
-  } else {
+function resolveTestConfig(parsed: TestProviderInput): ResolvedProviderConfig {
+  if (!parsed.providerId) {
     if (!parsed.providerType || !parsed.model?.trim()) {
       throw new ApiError(400, "Provider type and model are required");
     }
-    config = {
+    return {
       id: "test",
       name: parsed.name?.trim() || "test",
       providerType: parsed.providerType as ProviderType,
@@ -172,35 +116,90 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
     };
   }
 
-  const start = Date.now();
+  const saved = getProviderById(parsed.providerId);
+  if (!saved) {
+    throw new ApiError(404, "Provider not found");
+  }
+  const nextType = (parsed.providerType ?? saved.providerType) as ProviderType;
+  const nextBaseUrl =
+    parsed.baseUrl !== undefined
+      ? normalizeProviderBaseUrl(parsed.baseUrl)
+      : saved.baseUrl;
+  const explicitApiKey =
+    parsed.apiKey && parsed.apiKey.trim().length > 0 ? parsed.apiKey.trim() : "";
 
-  if (parsed.testEmbedding) {
-    const embedModel = createEmbeddingModelFromConfig(config);
-    if (!embedModel) {
-      throw new ApiError(
-        400,
-        "No valid embedding model configured for this provider"
-      );
-    }
-    try {
-      const embedTimeoutMs = getEffectiveTimeoutMs(config, 20_000);
-      const embedSignal = combineAbortSignals(undefined, embedTimeoutMs);
-      const { embedding } = await embed({
-        model: embedModel,
-        value: "PageWise embedding connectivity check",
-        ...(embedSignal ? { abortSignal: embedSignal } : {}),
-      });
-      return {
-        ok: true,
-        latencyMs: Date.now() - start,
-        embeddingDim: embedding.length,
-        reply: `Embedding OK (${embedding.length}d)`,
-      };
-    } catch (err) {
-      return { ok: false, error: connectionError(err) };
-    }
+  if (
+    requiresApiKeyReentry({
+      savedProviderType: saved.providerType,
+      savedBaseUrl: saved.baseUrl,
+      nextProviderType: nextType,
+      nextBaseUrl,
+      hasStoredKey: Boolean(saved.apiKey),
+      hasNewKey: Boolean(explicitApiKey),
+      clearApiKey: parsed.clearApiKey,
+    })
+  ) {
+    throw new ApiError(
+      400,
+      "Changing the provider type or base URL requires re-entering the API key. The stored key is never sent to a different endpoint."
+    );
   }
 
+  return {
+    ...saved,
+    name: parsed.name?.trim() || saved.name,
+    providerType: nextType,
+    baseUrl: nextBaseUrl,
+    apiKey: parsed.clearApiKey ? "" : explicitApiKey || saved.apiKey,
+    decryptError:
+      parsed.clearApiKey || Boolean(explicitApiKey) ? false : saved.decryptError,
+    model: parsed.model?.trim() || saved.model,
+    embeddingModel:
+      parsed.embeddingModel !== undefined
+        ? parsed.embeddingModel.trim()
+        : saved.embeddingModel,
+    options: optionsForEndpoint({
+      providerType: nextType,
+      baseUrl: parsed.baseUrl,
+      options: { ...saved.options, ...parsed.options },
+    }),
+  };
+}
+
+async function runEmbeddingConnectivityCheck(
+  config: ResolvedProviderConfig,
+  start: number
+): Promise<TestConnectionResult> {
+  const embedModel = createEmbeddingModelFromConfig(config);
+  if (!embedModel) {
+    throw new ApiError(
+      400,
+      "No valid embedding model configured for this provider"
+    );
+  }
+  try {
+    const embedTimeoutMs = getEffectiveTimeoutMs(config, 20_000);
+    const embedSignal = combineAbortSignals(undefined, embedTimeoutMs);
+    const { embedding } = await embed({
+      model: embedModel,
+      value: "PageWise embedding connectivity check",
+      ...(embedSignal ? { abortSignal: embedSignal } : {}),
+    });
+    return {
+      ok: true,
+      latencyMs: Date.now() - start,
+      embeddingDim: embedding.length,
+      reply: `Embedding OK (${embedding.length}d)`,
+    };
+  } catch (err) {
+    return { ok: false, error: connectionError(err) };
+  }
+}
+
+async function runChatConnectivityCheckWithFallback(
+  config: ResolvedProviderConfig,
+  start: number
+): Promise<TestConnectionResult> {
   try {
     const reply = await runTextConnectivityCheck(config);
     const detectedResponses =
@@ -244,4 +243,15 @@ export async function testProviderConnection(parsed: TestProviderInput): Promise
     }
     return { ok: false, error: primaryError };
   }
+}
+
+export async function testProviderConnection(
+  parsed: TestProviderInput
+): Promise<TestConnectionResult> {
+  const config = resolveTestConfig(parsed);
+  const start = Date.now();
+  if (parsed.testEmbedding) {
+    return runEmbeddingConnectivityCheck(config, start);
+  }
+  return runChatConnectivityCheckWithFallback(config, start);
 }

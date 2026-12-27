@@ -1,4 +1,4 @@
-export const PROVIDER_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
+const PROVIDER_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
 
 export function isValidProviderKey(value: string): boolean {
   return PROVIDER_KEY_PATTERN.test(value.trim());

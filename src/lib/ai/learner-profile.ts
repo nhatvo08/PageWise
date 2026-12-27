@@ -10,7 +10,7 @@ export interface LearnerProfile {
   customInstructions: string;
 }
 
-export const DEFAULT_LEARNER_PROFILE: LearnerProfile = {
+const DEFAULT_LEARNER_PROFILE: LearnerProfile = {
   level: "intermediate",
   style: "balanced",
   preserveEnglishTerms: true,

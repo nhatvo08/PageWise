@@ -71,64 +71,35 @@ export async function repairSummaryMermaid(parsed: RepairMermaidInput) {
   return { ...existing, mermaidCode: fixedCode, updatedAt: now };
 }
 
-export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
-  status: number;
-  summary: typeof schema.summaries.$inferSelect;
-}> {
-  const db = getDb();
-  const doc = db
-    .select()
-    .from(schema.documents)
-    .where(eq(schema.documents.id, parsed.documentId))
-    .get();
-  if (!doc) {
-    throw new ApiError(404, "Document not found");
-  }
+const SUMMARY_FORMAT_LABELS: Record<SummaryFormat, { vi: string; en: string }> = {
+  overview: { vi: "Tổng quan", en: "Overview" },
+  study_guide: { vi: "Study Guide", en: "Study Guide" },
+  glossary: { vi: "Thuật ngữ", en: "Glossary" },
+  cheatsheet: { vi: "Cheat Sheet", en: "Cheat Sheet" },
+};
 
+function buildSummaryScopeInfo(parsed: GenerateSummaryInput): {
+  scopeKey: string;
+  scopeLabel: string;
+} {
   const baseScopeKey =
     parsed.scope === "book" ? "book" : `unit-${parsed.unitIndex}`;
   const scopeKey = `${baseScopeKey}:${parsed.format}:${parsed.locale}`;
-
-  const formatLabels: Record<SummaryFormat, { vi: string; en: string }> = {
-    overview: { vi: "Tổng quan", en: "Overview" },
-    study_guide: { vi: "Study Guide", en: "Study Guide" },
-    glossary: { vi: "Thuật ngữ", en: "Glossary" },
-    cheatsheet: { vi: "Cheat Sheet", en: "Cheat Sheet" },
-  };
-
   const unitWord = parsed.locale === "vi" ? "Mục" : "Unit";
+  const formatLabel = SUMMARY_FORMAT_LABELS[parsed.format][parsed.locale];
   const scopeLabel =
     parsed.scope === "book"
-      ? `${parsed.locale === "vi" ? "Toàn bộ tài liệu" : "Whole Document"} · ${formatLabels[parsed.format][parsed.locale]}`
-      : `${unitWord} ${parsed.unitIndex} · ${formatLabels[parsed.format][parsed.locale]}`;
+      ? `${parsed.locale === "vi" ? "Toàn bộ tài liệu" : "Whole Document"} · ${formatLabel}`
+      : `${unitWord} ${parsed.unitIndex} · ${formatLabel}`;
+  return { scopeKey, scopeLabel };
+}
 
-  if (!parsed.forceRegenerate) {
-    const cached = db
-      .select()
-      .from(schema.summaries)
-      .where(
-        and(
-          eq(schema.summaries.documentId, doc.id),
-          eq(schema.summaries.scopeKey, scopeKey)
-        )
-      )
-      .get();
-    if (cached) return { status: 200, summary: cached };
-  }
-
-  const aiTask = resolveAiTaskRuntime("mindmap", { documentId: parsed.documentId, locale: parsed.locale });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      "No AI Provider configured. Please add one in Settings."
-    );
-  }
-
-  const fastCfg = aiTask.repairConfig;
-  const model = createLanguageModelFromConfig(providerCfg);
-  const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
-
+async function resolveSummaryContextText(params: {
+  doc: typeof schema.documents.$inferSelect;
+  parsed: GenerateSummaryInput;
+  model: ReturnType<typeof createLanguageModelFromConfig>;
+}): Promise<string> {
+  const { doc, parsed, model } = params;
   let contextText = "";
   if (parsed.scope === "unit") {
     let chunks = getChunksForUnit(doc.id, parsed.unitIndex);
@@ -160,6 +131,106 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
         : "No extractable text found in the selected scope to generate a summary."
     );
   }
+  return contextText;
+}
+
+function saveGeneratedSummary(params: {
+  documentId: string;
+  scopeKey: string;
+  scopeLabel: string;
+  format: SummaryFormat;
+  summaryMarkdown: string;
+  mermaidCode: string;
+}): {
+  status: number;
+  summary: typeof schema.summaries.$inferSelect;
+} {
+  const db = getDb();
+  const { documentId, scopeKey, scopeLabel, format, summaryMarkdown, mermaidCode } = params;
+  const now = Date.now();
+
+  const existing = db
+    .select()
+    .from(schema.summaries)
+    .where(
+      and(
+        eq(schema.summaries.documentId, documentId),
+        eq(schema.summaries.scopeKey, scopeKey)
+      )
+    )
+    .get();
+
+  if (existing) {
+    db.update(schema.summaries)
+      .set({ scopeLabel, format, summaryMarkdown, mermaidCode, updatedAt: now })
+      .where(eq(schema.summaries.id, existing.id))
+      .run();
+    return {
+      status: 200,
+      summary: { ...existing, scopeLabel, format, summaryMarkdown, mermaidCode, updatedAt: now },
+    };
+  }
+
+  const record = {
+    id: createId("sum"),
+    documentId,
+    scopeKey,
+    scopeLabel,
+    format,
+    summaryMarkdown,
+    mermaidCode,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.insert(schema.summaries).values(record).run();
+  return { status: 201, summary: record };
+}
+
+export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
+  status: number;
+  summary: typeof schema.summaries.$inferSelect;
+}> {
+  const db = getDb();
+  const doc = db
+    .select()
+    .from(schema.documents)
+    .where(eq(schema.documents.id, parsed.documentId))
+    .get();
+  if (!doc) {
+    throw new ApiError(404, "Document not found");
+  }
+
+  const { scopeKey, scopeLabel } = buildSummaryScopeInfo(parsed);
+
+  if (!parsed.forceRegenerate) {
+    const cached = db
+      .select()
+      .from(schema.summaries)
+      .where(
+        and(
+          eq(schema.summaries.documentId, doc.id),
+          eq(schema.summaries.scopeKey, scopeKey)
+        )
+      )
+      .get();
+    if (cached) return { status: 200, summary: cached };
+  }
+
+  const aiTask = resolveAiTaskRuntime("mindmap", { documentId: parsed.documentId, locale: parsed.locale });
+  const providerCfg = aiTask.config;
+  if (!providerCfg) {
+    throw new ApiError(
+      400,
+      "No AI Provider configured. Please add one in Settings."
+    );
+  }
+
+  const fastCfg = aiTask.repairConfig;
+  const model = createLanguageModelFromConfig(providerCfg);
+  const fastModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
+
+  const contextText = await resolveSummaryContextText({ doc, parsed, model });
 
   const tocOutline =
     parsed.scope === "book"
@@ -190,55 +261,12 @@ export async function generateSummary(parsed: GenerateSummaryInput): Promise<{
   });
 
   const mermaidCode = sanitizeMermaidDiagram(parsedOut.mermaidCode, doc.title);
-  const now = Date.now();
-
-  const existing = db
-    .select()
-    .from(schema.summaries)
-    .where(
-      and(
-        eq(schema.summaries.documentId, doc.id),
-        eq(schema.summaries.scopeKey, scopeKey)
-      )
-    )
-    .get();
-
-  if (existing) {
-    db.update(schema.summaries)
-      .set({
-        scopeLabel,
-        format: parsed.format,
-        summaryMarkdown: parsedOut.summaryMarkdown,
-        mermaidCode,
-        updatedAt: now,
-      })
-      .where(eq(schema.summaries.id, existing.id))
-      .run();
-    return {
-      status: 200,
-      summary: {
-        ...existing,
-        scopeLabel,
-        format: parsed.format,
-        summaryMarkdown: parsedOut.summaryMarkdown,
-        mermaidCode,
-        updatedAt: now,
-      },
-    };
-  }
-
-  const record = {
-    id: createId("sum"),
+  return saveGeneratedSummary({
     documentId: doc.id,
     scopeKey,
     scopeLabel,
     format: parsed.format,
     summaryMarkdown: parsedOut.summaryMarkdown,
     mermaidCode,
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  db.insert(schema.summaries).values(record).run();
-  return { status: 201, summary: record };
+  });
 }

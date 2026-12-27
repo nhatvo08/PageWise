@@ -39,7 +39,7 @@ const TIER_PRIORITY: Record<string, number> = {
   verified: 4,
 };
 
-export function clampScaffoldLevel(raw: number): ScaffoldLevel {
+function clampScaffoldLevel(raw: number): ScaffoldLevel {
   if (raw <= 1) return 1;
   if (raw === 2) return 2;
   if (raw === 3) return 3;

@@ -1,14 +1,8 @@
 import { ApiError } from "@/shared/api/route-handler";
 
-export const ALLOWED_VISION_MIME_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
+export type AllowedVisionMimeType = "image/png" | "image/jpeg" | "image/webp";
 
-export type AllowedVisionMimeType = (typeof ALLOWED_VISION_MIME_TYPES)[number];
-
-export const MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded binary limit
+const MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB decoded binary limit
 
 export interface ParsedImageDataUrl {
   mediaType: AllowedVisionMimeType;

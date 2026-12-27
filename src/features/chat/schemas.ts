@@ -33,7 +33,7 @@ export type {
 } from "./types";
 export { DEFAULT_CHAT_RUNTIME_OPTIONS } from "./types";
 
-export const pinnedContextSchema = z.object({
+const pinnedContextSchema = z.object({
   id: z.string().min(1).max(120),
   kind: z.enum(["unit", "toc", "note", "highlight"]),
   label: z.string().min(1).max(200),
@@ -115,7 +115,7 @@ export function sanitizeChatRuntimeOptions<T extends ChatRuntimeOptions>(
   return next as T;
 }
 
-export const chatAttachmentSchema = z.object({
+const chatAttachmentSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().min(1).max(260),
   mediaType: z.string().min(1).max(120),

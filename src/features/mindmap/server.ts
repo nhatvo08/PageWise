@@ -1,7 +1,6 @@
 export {
   generateSummarySchema,
   repairMermaidSchema,
-  summaryOutSchema,
   type GenerateSummaryInput,
   type RepairMermaidInput,
 } from "./schemas";

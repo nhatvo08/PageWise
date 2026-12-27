@@ -18,6 +18,7 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "eval": "tsx evals/cli.ts",
     "eval:quick": "tsx evals/cli.ts --tier=quick",
+    "eval:codebase": "tsx evals/cli.ts --tier=quick --suite=codebase-audit --verbose",
     "eval:standard": "tsx evals/cli.ts --tier=standard",
     "eval:deep": "tsx evals/cli.ts --tier=deep",
     "eval:compare": "tsx evals/cli.ts compare",

@@ -85,12 +85,7 @@ function extractArticleBody(article: Element): string {
   return cleanFacebookText(article.textContent || "");
 }
 
-export function extractFacebookFromHtml(
-  html: string,
-  url: string,
-  maxComments: number
-): ExtractedWebPayload | null {
-  const { document } = parseHTML(html);
+function extractFacebookMeta(document: Document, url: string) {
   const ogTitle =
     document.querySelector('meta[property="og:title"]')?.getAttribute("content")?.trim() || "";
   const ogDesc =
@@ -100,6 +95,116 @@ export function extractFacebookFromHtml(
     url
   );
   const docTitle = document.querySelector("title")?.textContent?.trim() || "";
+  return { ogTitle, ogDesc, ogImage, docTitle };
+}
+
+function buildFacebookOpItem(
+  primary: Element,
+  url: string,
+  mainAuthor: string,
+  opText: string
+): StructuredWebItem | null {
+  const opImages = extractImagesFromElement(primary, url);
+  const opTime =
+    primary.querySelector("abbr, time, a[aria-label*='giờ'], a[aria-label*='phút'], a[aria-label*='ngày']")
+      ?.textContent?.trim() || undefined;
+  if (!opText && opImages.length === 0) return null;
+  const imgHtml = opImages
+    .map((src) => `<figure><img src="${src}" alt="Facebook post image" /></figure>`)
+    .join("\n");
+  return {
+    id: "fb-op",
+    role: "op",
+    depth: 0,
+    author: mainAuthor || undefined,
+    isOp: true,
+    timestamp: opTime,
+    html: `${plainTextToHtml(opText)}\n${imgHtml}`.trim(),
+    mediaUrls: opImages,
+  };
+}
+
+function buildFacebookCommentItem(
+  node: Element,
+  index: number,
+  url: string,
+  opText: string,
+  mainAuthor: string
+): StructuredWebItem | null {
+  const author = extractArticleAuthor(node);
+  const body = extractArticleBody(node);
+  const imgs = extractImagesFromElement(node, url);
+  if (!body && imgs.length === 0) return null;
+  if (body === opText) return null;
+
+  const label = (node.getAttribute("aria-label") || "").toLowerCase();
+  const isReply =
+    /reply|phản hồi|trả lời/.test(label) || Boolean(node.parentElement?.closest('[role="article"]'));
+  const isOp = Boolean(mainAuthor && author && author.toLowerCase() === mainAuthor.toLowerCase());
+
+  return {
+    id: `fb-c-${index + 1}`,
+    role: isReply ? "reply" : "comment",
+    depth: isReply ? 1 : 0,
+    author: author || undefined,
+    authorBadge: isOp ? "OP" : undefined,
+    isOp,
+    html: `${plainTextToHtml(body)}${imgs.map((s) => `<figure><img src="${s}" alt="Comment image" /></figure>`).join("")}`,
+    mediaUrls: imgs.length > 0 ? imgs : undefined,
+  };
+}
+
+function extractFacebookArticles(
+  articles: Element[],
+  url: string,
+  maxComments: number
+): { items: StructuredWebItem[]; mainAuthor: string } {
+  const items: StructuredWebItem[] = [];
+  if (articles.length === 0) return { items, mainAuthor: "" };
+
+  // First top-level article is the OP; nested or subsequent articles are comments
+  const primary = articles[0];
+  const mainAuthor = extractArticleAuthor(primary);
+  const opText = extractArticleBody(primary);
+  const opItem = buildFacebookOpItem(primary, url, mainAuthor, opText);
+  if (opItem) items.push(opItem);
+
+  const commentNodes = articles.slice(1);
+  for (let i = 0; i < commentNodes.length && items.length - 1 < maxComments; i++) {
+    const comment = buildFacebookCommentItem(commentNodes[i], i, url, opText, mainAuthor);
+    if (comment) items.push(comment);
+  }
+  return { items, mainAuthor };
+}
+
+function resolveFacebookTitle(
+  ogTitle: string,
+  docTitle: string,
+  mainAuthor: string,
+  firstItemHtml: string
+): string {
+  const firstLine = firstItemHtml
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 90);
+  return (
+    (ogTitle && !/^facebook$/i.test(ogTitle) ? ogTitle : "") ||
+    (docTitle && !/^(?:\(\d+\)\s*)?facebook$/i.test(docTitle)
+      ? docTitle.replace(/\s*\|\s*Facebook$/i, "").trim()
+      : "") ||
+    (mainAuthor ? `${mainAuthor}: ${firstLine}` : firstLine) ||
+    "Facebook Post"
+  );
+}
+
+function extractFacebookFromHtml(
+  html: string,
+  url: string,
+  maxComments: number
+): ExtractedWebPayload | null {
+  const { document } = parseHTML(html);
+  const { ogTitle, ogDesc, ogImage, docTitle } = extractFacebookMeta(document, url);
 
   // Remove chrome/navigation/forms before reading articles
   for (const el of Array.from(
@@ -108,67 +213,14 @@ export function extractFacebookFromHtml(
     el.remove();
   }
 
-  const articles = Array.from(document.querySelectorAll('[role="article"], article'));
-  const items: StructuredWebItem[] = [];
-  let mainAuthor = "";
-  let groupName = "";
-
   const groupHeading = document.querySelector("h1")?.textContent?.trim() || "";
-  if (groupHeading && groupHeading.length <= 120 && !/^facebook$/i.test(groupHeading)) {
-    groupName = groupHeading;
-  }
+  const groupName =
+    groupHeading && groupHeading.length <= 120 && !/^facebook$/i.test(groupHeading)
+      ? groupHeading
+      : "";
 
-  if (articles.length > 0) {
-    // First top-level article is the OP; nested or subsequent articles are comments
-    const primary = articles[0];
-    mainAuthor = extractArticleAuthor(primary);
-    const opText = extractArticleBody(primary);
-    const opImages = extractImagesFromElement(primary, url);
-    const opTime =
-      primary.querySelector("abbr, time, a[aria-label*='giờ'], a[aria-label*='phút'], a[aria-label*='ngày']")
-        ?.textContent?.trim() || undefined;
-
-    if (opText || opImages.length > 0) {
-      const imgHtml = opImages
-        .map((src) => `<figure><img src="${src}" alt="Facebook post image" /></figure>`)
-        .join("\n");
-      items.push({
-        id: "fb-op",
-        role: "op",
-        depth: 0,
-        author: mainAuthor || undefined,
-        isOp: true,
-        timestamp: opTime,
-        html: `${plainTextToHtml(opText)}\n${imgHtml}`.trim(),
-        mediaUrls: opImages,
-      });
-    }
-
-    const commentNodes = articles.slice(1);
-    for (let i = 0; i < commentNodes.length && items.length - 1 < maxComments; i++) {
-      const node = commentNodes[i];
-      const author = extractArticleAuthor(node);
-      const body = extractArticleBody(node);
-      const imgs = extractImagesFromElement(node, url);
-      if (!body && imgs.length === 0) continue;
-      if (body === opText) continue;
-
-      const label = (node.getAttribute("aria-label") || "").toLowerCase();
-      const isReply = /reply|phản hồi|trả lời/.test(label) || Boolean(node.parentElement?.closest('[role="article"]'));
-      const isOp = Boolean(mainAuthor && author && author.toLowerCase() === mainAuthor.toLowerCase());
-
-      items.push({
-        id: `fb-c-${i + 1}`,
-        role: isReply ? "reply" : "comment",
-        depth: isReply ? 1 : 0,
-        author: author || undefined,
-        authorBadge: isOp ? "OP" : undefined,
-        isOp,
-        html: `${plainTextToHtml(body)}${imgs.map((s) => `<figure><img src="${s}" alt="Comment image" /></figure>`).join("")}`,
-        mediaUrls: imgs.length > 0 ? imgs : undefined,
-      });
-    }
-  }
+  const articles = Array.from(document.querySelectorAll('[role="article"], article'));
+  const { items, mainAuthor } = extractFacebookArticles(articles, url, maxComments);
 
   // Fallback to og:description when server fetched a public preview shell
   if (items.length === 0 && (ogDesc.length >= 25 || ogTitle.length >= 25)) {
@@ -187,23 +239,10 @@ export function extractFacebookFromHtml(
 
   if (items.length === 0) return null;
 
-  const firstLine = items[0].html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 90);
-  const title =
-    (ogTitle && !/^facebook$/i.test(ogTitle) ? ogTitle : "") ||
-    (docTitle && !/^(?:\(\d+\)\s*)?facebook$/i.test(docTitle)
-      ? docTitle.replace(/\s*\|\s*Facebook$/i, "").trim()
-      : "") ||
-    (mainAuthor ? `${mainAuthor}: ${firstLine}` : firstLine) ||
-    "Facebook Post";
-
   return {
     kind: "social",
     platform: "facebook",
-    title,
+    title: resolveFacebookTitle(ogTitle, docTitle, mainAuthor, items[0].html),
     author: mainAuthor,
     siteName: groupName ? `Facebook · ${groupName}` : "Facebook",
     domain: extractDomain(url) || "facebook.com",

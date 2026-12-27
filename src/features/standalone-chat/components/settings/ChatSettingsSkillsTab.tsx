@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Copy, Download, Loader2, Pencil, Plus, RotateCcw, Sparkles, Trash2, Upload, X,
-} from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import type { ChatSkillItem, ChatSkillReference } from "@/features/chat";
+import { SkillItemCard, SkillsHeaderBar } from "./ChatSettingsSkillsTabParts";
 import { SkillEditor } from "./SkillEditor";
 
 interface ChatSettingsSkillsTabProps {
@@ -23,7 +22,6 @@ export function ChatSettingsSkillsTab({
   const [notice, setNotice] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Editor state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [name, setName] = useState("");
@@ -52,6 +50,11 @@ export function ChatSettingsSkillsTab({
     void loadSkills();
   }, [loadSkills]);
 
+  const reloadAndNotify = async () => {
+    await loadSkills();
+    onSkillsChanged?.();
+  };
+
   const resetEditor = () => {
     setEditingId(null);
     setEditorOpen(false);
@@ -65,11 +68,6 @@ export function ChatSettingsSkillsTab({
     setEnableUrl(false);
     setEnableCode(false);
     setEnableWorkspace(true);
-  };
-
-  const openCreate = () => {
-    resetEditor();
-    setEditorOpen(true);
   };
 
   const openEdit = (s: ChatSkillItem) => {
@@ -118,41 +116,22 @@ export function ChatSettingsSkillsTab({
         return;
       }
       resetEditor();
-      await loadSkills();
-      onSkillsChanged?.();
+      await reloadAndNotify();
     } finally {
       setSaving(false);
     }
   };
 
-  const handleToggle = async (s: ChatSkillItem) => {
+  const runSkillJsonAction = async (
+    method: "PATCH" | "POST",
+    body: Record<string, unknown>
+  ) => {
     await fetch("/api/chat/skills", {
-      method: "PATCH",
+      method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: s.id, enabled: !s.enabled }),
+      body: JSON.stringify(body),
     });
-    await loadSkills();
-    onSkillsChanged?.();
-  };
-
-  const handleDuplicate = async (s: ChatSkillItem) => {
-    await fetch("/api/chat/skills", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "duplicate", sourceId: s.id }),
-    });
-    await loadSkills();
-    onSkillsChanged?.();
-  };
-
-  const handleReset = async (s: ChatSkillItem) => {
-    await fetch("/api/chat/skills", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "reset", sourceId: s.id }),
-    });
-    await loadSkills();
-    onSkillsChanged?.();
+    await reloadAndNotify();
   };
 
   const handleDelete = async (s: ChatSkillItem) => {
@@ -160,8 +139,7 @@ export function ChatSettingsSkillsTab({
       method: "DELETE",
     });
     if (editingId === s.id) resetEditor();
-    await loadSkills();
-    onSkillsChanged?.();
+    await reloadAndNotify();
   };
 
   const handleImportFile = async (file: File) => {
@@ -187,8 +165,7 @@ export function ChatSettingsSkillsTab({
           ? `Đã nhập Skill: ${data.skill?.name || file.name}`
           : `Imported Skill: ${data.skill?.name || file.name}`
       );
-      await loadSkills();
-      onSkillsChanged?.();
+      await reloadAndNotify();
     } finally {
       setSaving(false);
     }
@@ -208,40 +185,15 @@ export function ChatSettingsSkillsTab({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-          <span
-            className="text-[11px] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {isVi ? `Kỹ năng AI · Skills (${skills.length})` : `AI Skills (${skills.length})`}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => importInputRef.current?.click()}
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-secondary)]"
-            style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-          >
-            <Upload className="h-3 w-3" />
-            <span>{isVi ? "Nhập SKILL.md / ZIP" : "Import .md / .zip"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
-          >
-            <Plus className="h-3 w-3" />
-            <span>{isVi ? "Tạo Skill mới" : "New Skill"}</span>
-          </button>
-        </div>
-      </div>
+      <SkillsHeaderBar
+        isVi={isVi}
+        count={skills.length}
+        onImportClick={() => importInputRef.current?.click()}
+        onCreateClick={() => {
+          resetEditor();
+          setEditorOpen(true);
+        }}
+      />
 
       {notice && (
         <div
@@ -276,117 +228,22 @@ export function ChatSettingsSkillsTab({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {skills.map((s) => (
-            <div
+            <SkillItemCard
               key={s.id}
-              className="rounded-2xl border p-3 flex flex-col justify-between gap-2"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: s.enabled ? "var(--border-subtle)" : "var(--border-subtle)",
-                opacity: s.enabled ? 1 : 0.6,
-              }}
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-xs font-semibold truncate">{s.name}</span>
-                    <span
-                      className="rounded-full px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
-                      style={{
-                        backgroundColor: s.isCustomized
-                          ? "var(--accent-soft)"
-                          : "var(--bg-secondary)",
-                        color: s.isCustomized ? "var(--accent)" : "var(--text-muted)",
-                      }}
-                    >
-                      {s.isBuiltIn
-                        ? s.isCustomized
-                          ? isVi
-                            ? "Đã tùy chỉnh"
-                            : "Customized"
-                          : isVi
-                            ? "Mặc định"
-                            : "Built-in"
-                        : isVi
-                          ? "Tự tạo"
-                          : "Custom"}
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={s.enabled}
-                    onChange={() => void handleToggle(s)}
-                    className="cursor-pointer accent-[var(--accent)]"
-                    title={isVi ? "Bật / Tắt Skill" : "Toggle Skill"}
-                  />
-                </div>
-                <div className="font-mono text-[10.5px]" style={{ color: "var(--accent)" }}>
-                  /{s.slug}
-                  {s.references.length > 0 && (
-                    <span className="ml-2" style={{ color: "var(--text-muted)" }}>
-                      · {s.references.length} ref(s)
-                    </span>
-                  )}
-                </div>
-                {s.description && (
-                  <p className="text-[11px] line-clamp-2" style={{ color: "var(--text-muted)" }}>
-                    {s.description}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(s)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] cursor-pointer hover:bg-[var(--bg-secondary)]"
-                    title={isVi ? "Chỉnh sửa Skill" : "Edit Skill"}
-                  >
-                    <Pencil className="h-3 w-3" />
-                    <span>{isVi ? "Sửa" : "Edit"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDuplicate(s)}
-                    className="p-1 rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)]"
-                    title={isVi ? "Nhân bản" : "Duplicate"}
-                  >
-                    <Copy className="h-3 w-3" />
-                  </button>
-                  {s.isBuiltIn && s.isCustomized && (
-                    <button
-                      type="button"
-                      onClick={() => void handleReset(s)}
-                      className="p-1 rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)]"
-                      style={{ color: "var(--accent)" }}
-                      title={isVi ? "Khôi phục mặc định" : "Reset to default"}
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-1">
-                  <a
-                    href={`/api/chat/skills/${encodeURIComponent(s.id)}/export?format=${s.references.length > 0 ? "zip" : "md"}`}
-                    className="p-1 rounded-lg hover:bg-[var(--bg-secondary)]"
-                    title={isVi ? "Xuất SKILL.md / ZIP" : "Export SKILL.md / ZIP"}
-                  >
-                    <Download className="h-3 w-3" />
-                  </a>
-                  {!s.isBuiltIn && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(s)}
-                      className="p-1 rounded-lg cursor-pointer hover:bg-[var(--bg-secondary)]"
-                      style={{ color: "var(--danger)" }}
-                      title={isVi ? "Xóa Skill" : "Delete Skill"}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+              skill={s}
+              isVi={isVi}
+              onToggle={() =>
+                void runSkillJsonAction("PATCH", { id: s.id, enabled: !s.enabled })
+              }
+              onEdit={() => openEdit(s)}
+              onDuplicate={() =>
+                void runSkillJsonAction("POST", { action: "duplicate", sourceId: s.id })
+              }
+              onReset={() =>
+                void runSkillJsonAction("POST", { action: "reset", sourceId: s.id })
+              }
+              onDelete={() => void handleDelete(s)}
+            />
           ))}
         </div>
       )}

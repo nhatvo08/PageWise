@@ -4,6 +4,9 @@ import { enChatStudio } from "./chat-studio";
 import { enVisuals } from "./visuals";
 
 export const enChat = {
+  workspaceAddFile: "+ File / ZIP",
+  workspaceAddFolder: "+ Folder",
+  assistantCopySuffix: "Copy",
   chunkCited: "Cited",
   chunkRelated: "Related",
   chatPromptNavigation: "Jump to prompt",

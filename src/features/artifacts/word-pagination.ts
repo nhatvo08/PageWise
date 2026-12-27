@@ -43,7 +43,7 @@ export interface WordPaginationPlan {
   blockPages: { from: number; to: number; page: number }[];
 }
 
-export const WORD_PAGE_GAP = 20;
+const WORD_PAGE_GAP = 20;
 
 export function wordPageMetrics(
   paperWidthPx: number,

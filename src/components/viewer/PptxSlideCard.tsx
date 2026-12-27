@@ -65,6 +65,186 @@ const PptxSpeakerNotesBody = React.memo(function PptxSpeakerNotesBody({
   return <p className="whitespace-pre-wrap leading-relaxed">{notes}</p>;
 });
 
+function inspectSlideHighlightClick(
+  e: React.MouseEvent<HTMLDivElement>,
+  slideHighlights?: HighlightItem[],
+  onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void
+) {
+  if (!onInspectHighlight || !slideHighlights?.length) return;
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+  const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+    "mark[data-hl-id]"
+  );
+  if (!target) return;
+  const hlId = target.getAttribute("data-hl-id");
+  const found = slideHighlights.find((h) => h.id === hlId);
+  if (!found) return;
+  e.stopPropagation();
+  const box = target.getBoundingClientRect();
+  onInspectHighlight(found, {
+    top: box.top,
+    left: box.left,
+    width: box.width,
+    height: box.height,
+  });
+}
+
+const PptxSlideHeader = React.memo(function PptxSlideHeader({
+  unitIndex,
+  unitLabel,
+  hasOriginal,
+  noteCount,
+  hlCount,
+  pptxNoteLabel,
+  onQuickNoteForUnit,
+}: {
+  unitIndex: number;
+  unitLabel: string;
+  hasOriginal: boolean;
+  noteCount: number;
+  hlCount: number;
+  pptxNoteLabel: string;
+  onQuickNoteForUnit?: (unitIndex: number) => void;
+}) {
+  return (
+    <div
+      data-pw-no-decorate="true"
+      className={`${hasOriginal ? "px-4 py-2" : "mb-3"} flex items-center justify-between text-[11px] font-mono select-none`}
+    >
+      <span
+        className="rounded-md px-2 py-0.5 font-semibold"
+        style={{
+          backgroundColor: "var(--accent-soft)",
+          color: "var(--accent)",
+        }}
+      >
+        {unitLabel}
+      </span>
+      <div className="flex items-center gap-2">
+        {noteCount > 0 && (
+          <span
+            className="inline-flex items-center gap-0.5 font-medium"
+            style={{ color: "var(--accent)" }}
+          >
+            <StickyNote className="h-3 w-3" />
+            <span>{noteCount}</span>
+          </span>
+        )}
+        {hlCount > 0 && (
+          <span style={{ color: "var(--accent)" }}>{hlCount} hl</span>
+        )}
+        {onQuickNoteForUnit && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickNoteForUnit(unitIndex);
+            }}
+            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-sans font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <StickyNote className="h-2.5 w-2.5" />
+            <span>+ {pptxNoteLabel}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const PptxSlideImages = React.memo(function PptxSlideImages({
+  documentId,
+  unitIndex,
+  unitLabel,
+  images,
+  locale,
+  loadingImageKey,
+  onAnalyzeImage,
+  onSetLoadingImageKey,
+}: {
+  documentId: string;
+  unitIndex: number;
+  unitLabel: string;
+  images: Array<{ file: string; alt?: string }>;
+  locale: "vi" | "en";
+  loadingImageKey: string | null;
+  onAnalyzeImage?: (capture: VisionCaptureRequest) => void;
+  onSetLoadingImageKey: (key: string | null) => void;
+}) {
+  return (
+    <div
+      data-pw-no-decorate="true"
+      className={`mt-4 grid gap-3 ${
+        images.length === 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"
+      }`}
+    >
+      {images.map((img) => {
+        const mediaUrl = `/api/documents/${documentId}/media/${encodeURIComponent(img.file)}`;
+        const imgKey = `${unitIndex}:${img.file}`;
+        const busy = loadingImageKey === imgKey;
+        return (
+          <div
+            key={img.file}
+            className="group relative rounded-xl border overflow-hidden"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <img
+              src={mediaUrl}
+              alt={img.alt || unitLabel}
+              loading="lazy"
+              className="max-h-72 w-full object-contain"
+            />
+            {onAnalyzeImage && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  onSetLoadingImageKey(imgKey);
+                  try {
+                    const dataUrl = await fetchMediaAsDataUrl(mediaUrl);
+                    onAnalyzeImage({
+                      imageDataUrl: dataUrl,
+                      unitIndex,
+                      unitLabel,
+                    });
+                  } catch {
+                    // ignore fetch error
+                  } finally {
+                    onSetLoadingImageKey(null);
+                  }
+                }}
+                className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold shadow-sm cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--accent)",
+                  color: "var(--accent-foreground)",
+                }}
+              >
+                {busy ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                <span>
+                  {locale === "vi" ? "Phân tích hình với AI" : "Analyze with AI"}
+                </span>
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
 export const PptxSlideCard = React.memo(function PptxSlideCard({
   documentId,
   sec,
@@ -138,27 +318,6 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
     activeSearchIndex,
   ]);
 
-  const handleTextClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onInspectHighlight || !slideHighlights?.length) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-      "mark[data-hl-id]"
-    );
-    if (!target) return;
-    const hlId = target.getAttribute("data-hl-id");
-    const found = slideHighlights.find((h) => h.id === hlId);
-    if (!found) return;
-    e.stopPropagation();
-    const box = target.getBoundingClientRect();
-    onInspectHighlight(found, {
-      top: box.top,
-      left: box.left,
-      width: box.width,
-      height: box.height,
-    });
-  };
-
   const hlCount = slideHighlights?.length || 0;
 
   return (
@@ -176,55 +335,23 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
         boxShadow: isFlashed ? "0 0 0 2px var(--accent)" : undefined,
       }}
     >
-      <div ref={textWrapRef} onClick={handleTextClick}>
+      <div
+        ref={textWrapRef}
+        onClick={(e) =>
+          inspectSlideHighlightClick(e, slideHighlights, onInspectHighlight)
+        }
+      >
         <div className={original ? "" : "p-6 sm:p-8 min-h-[260px]"}>
           <div>
-            <div
-              data-pw-no-decorate="true"
-              className={`${original ? "px-4 py-2" : "mb-3"} flex items-center justify-between text-[11px] font-mono select-none`}
-            >
-              <span
-                className="rounded-md px-2 py-0.5 font-semibold"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent)",
-                }}
-              >
-                {sec.unitLabel}
-              </span>
-              <div className="flex items-center gap-2">
-                {noteCount > 0 && (
-                  <span
-                    className="inline-flex items-center gap-0.5 font-medium"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    <StickyNote className="h-3 w-3" />
-                    <span>{noteCount}</span>
-                  </span>
-                )}
-                {hlCount > 0 && (
-                  <span style={{ color: "var(--accent)" }}>{hlCount} hl</span>
-                )}
-                {onQuickNoteForUnit && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onQuickNoteForUnit(sec.unitIndex);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-sans font-medium cursor-pointer hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                    style={{
-                      backgroundColor: "var(--bg-primary)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    <StickyNote className="h-2.5 w-2.5" />
-                    <span>+ {t("pptxNote")}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+            <PptxSlideHeader
+              unitIndex={sec.unitIndex}
+              unitLabel={sec.unitLabel}
+              hasOriginal={Boolean(original)}
+              noteCount={noteCount}
+              hlCount={hlCount}
+              pptxNoteLabel={t("pptxNote")}
+              onQuickNoteForUnit={onQuickNoteForUnit}
+            />
 
             {original ? (
               <PptxOriginal
@@ -235,83 +362,29 @@ export const PptxSlideCard = React.memo(function PptxSlideCard({
               />
             ) : (
               <>
-                {failed && deck && <p role="status" className="mb-2 text-xs">{t("pptxFallback")}</p>}
+                {failed && deck && (
+                  <p role="status" className="mb-2 text-xs">
+                    {t("pptxFallback")}
+                  </p>
+                )}
                 <PptxSlideTextBody title={slide.title} bullets={slide.bullets} />
               </>
             )}
 
-            {!original && Array.isArray(slide.images) && slide.images.length > 0 && (
-              <div
-                data-pw-no-decorate="true"
-                className={`mt-4 grid gap-3 ${
-                  slide.images.length === 1
-                    ? "grid-cols-1"
-                    : "grid-cols-1 sm:grid-cols-2"
-                }`}
-              >
-                {slide.images.map((img) => {
-                  const mediaUrl = `/api/documents/${documentId}/media/${encodeURIComponent(img.file)}`;
-                  const imgKey = `${sec.unitIndex}:${img.file}`;
-                  const busy = loadingImageKey === imgKey;
-                  return (
-                    <div
-                      key={img.file}
-                      className="group relative rounded-xl border overflow-hidden"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={mediaUrl}
-                        alt={img.alt || sec.unitLabel}
-                        loading="lazy"
-                        className="max-h-72 w-full object-contain"
-                      />
-                      {onAnalyzeImage && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            onSetLoadingImageKey(imgKey);
-                            try {
-                              const dataUrl = await fetchMediaAsDataUrl(mediaUrl);
-                              onAnalyzeImage({
-                                imageDataUrl: dataUrl,
-                                unitIndex: sec.unitIndex,
-                                unitLabel: sec.unitLabel,
-                              });
-                            } catch {
-                              // ignore fetch error
-                            } finally {
-                              onSetLoadingImageKey(null);
-                            }
-                          }}
-                          className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold shadow-sm cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-60"
-                          style={{
-                            backgroundColor: "var(--accent)",
-                            color: "var(--accent-foreground)",
-                          }}
-                        >
-                          {busy ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Sparkles className="h-3 w-3" />
-                          )}
-                          <span>
-                            {locale === "vi"
-                              ? "Phân tích hình với AI"
-                              : "Analyze with AI"}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            {!original &&
+              Array.isArray(slide.images) &&
+              slide.images.length > 0 && (
+                <PptxSlideImages
+                  documentId={documentId}
+                  unitIndex={sec.unitIndex}
+                  unitLabel={sec.unitLabel}
+                  images={slide.images}
+                  locale={locale}
+                  loadingImageKey={loadingImageKey}
+                  onAnalyzeImage={onAnalyzeImage}
+                  onSetLoadingImageKey={onSetLoadingImageKey}
+                />
+              )}
           </div>
         </div>
 

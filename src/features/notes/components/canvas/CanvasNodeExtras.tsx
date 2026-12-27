@@ -148,59 +148,6 @@ export function CanvasStrokeNode({
   );
 }
 
-interface StructuredTableBodyProps {
-  title: string;
-  rows: string[];
-  textColor?: string;
-  strokeColor: string;
-  fontSize: number;
-}
-
-export function StructuredTableBody({
-  title,
-  rows,
-  textColor,
-  strokeColor,
-  fontSize,
-}: StructuredTableBodyProps) {
-  return (
-    <div
-      className="flex h-full w-full flex-col overflow-hidden text-left"
-      style={{ color: textColor }}
-    >
-      <div
-        className="border-b px-2.5 py-1.5 text-center font-bold whitespace-pre-line"
-        style={{
-          borderColor: strokeColor,
-          fontSize,
-          backgroundColor: "rgba(99, 102, 241, 0.08)",
-        }}
-      >
-        {title || "Entity"}
-      </div>
-      <div className="flex-1 overflow-y-auto px-2 py-1 font-mono space-y-0.5">
-        {rows.map((row, idx) =>
-          row.trim() === "---" ? (
-            <div
-              key={idx}
-              className="my-1 border-t"
-              style={{ borderColor: strokeColor, opacity: 0.6 }}
-            />
-          ) : (
-            <div
-              key={idx}
-              className="truncate leading-snug"
-              style={{ fontSize: Math.max(10, fontSize - 2) }}
-            >
-              {row}
-            </div>
-          )
-        )}
-      </div>
-    </div>
-  );
-}
-
 interface QuickCloneArrowsProps {
   visible: boolean;
   onQuickClone: (side: JsonCanvasSide, anchorEl?: HTMLElement | null) => void;

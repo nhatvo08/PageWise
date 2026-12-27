@@ -37,7 +37,7 @@ function makeReport(issues: OfficeQaIssue[]): OfficeQaReport {
   return { ok, errorCount, warningCount, issues: issues.slice(0, 30), summary };
 }
 
-export function auditSpreadsheet(workbook: SpreadsheetWorkbookData): OfficeQaReport {
+function auditSpreadsheet(workbook: SpreadsheetWorkbookData): OfficeQaReport {
   const issues: OfficeQaIssue[] = [];
   for (let sIdx = 0; sIdx < workbook.sheets.length; sIdx++) {
     const sheet = workbook.sheets[sIdx];
@@ -97,7 +97,7 @@ function overlapArea(a: Layer, b: Layer): number {
   return x * y;
 }
 
-export function auditSlideDeck(deck: SlideDeckData): OfficeQaReport {
+function auditSlideDeck(deck: SlideDeckData): OfficeQaReport {
   const issues: OfficeQaIssue[] = [];
   for (let i = 0; i < deck.slides.length; i++) {
     const slide = deck.slides[i];
@@ -173,7 +173,7 @@ export function auditSlideDeck(deck: SlideDeckData): OfficeQaReport {
   return makeReport(issues);
 }
 
-export function auditWordDocument(source: string): OfficeQaReport {
+function auditWordDocument(source: string): OfficeQaReport {
   const issues: OfficeQaIssue[] = [];
   const html = wordHtml(source);
   const headings = [...html.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi)].map(m => ({

@@ -1,18 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { BookmarkPlus, Layers, Plus, Upload } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { JsonCanvasNode } from "@/contracts";
 import type { CustomLibraryStencil } from "./engine/custom-stencils";
 import { CanvasDrawioLibraryModal } from "./CanvasDrawioLibraryModal";
-import {
-  buildShapeEntryFromCanvasNodes, createEmptyCustomPack, deleteCustomShapePackApi,
-  fetchCompiledPack, fetchCustomShapePacks, loadEnabledCompiledPackIds,
-  parseShapePackImportAsync, saveCustomShapePack, saveEnabledCompiledPackIds,
-  syncRuntimeShapePacks, type ShapePackFile,
-} from "./shapes";
 import { LibraryPacks } from "./LibraryPacks";
+import { useCustomLibraryPacks } from "./CanvasCustomLibrarySectionHelpers";
 
 export function CanvasCustomLibrarySection({
   selectedNodes = [],
@@ -22,210 +17,28 @@ export function CanvasCustomLibrarySection({
   onInsertCustomStencil?: (stencil: CustomLibraryStencil) => void;
 }) {
   const { locale } = useApp();
-  const [customPacks, setCustomPacks] = useState<ShapePackFile[]>([]);
-  const [enabledCompiledIds, setEnabledCompiledIds] = useState<Set<string>>(() => new Set());
   const [visibleLimit, setVisibleLimit] = useState<Record<string, number>>({});
   const [browserOpen, setBrowserOpen] = useState(false);
-  const [creatingPack, setCreatingPack] = useState(false);
-  const [newPackName, setNewPackName] = useState("");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const customPacksRef = useRef<ShapePackFile[]>([]);
-  const compiledPacksRef = useRef<ShapePackFile[]>([]);
-  const enabledCompiledIdsRef = useRef<Set<string>>(new Set());
 
-  const commitPacks = (nextCustom: ShapePackFile[], nextCompiled: ShapePackFile[]) => {
-    customPacksRef.current = nextCustom;
-    compiledPacksRef.current = nextCompiled;
-    setCustomPacks(nextCustom);
-    syncRuntimeShapePacks([...nextCustom, ...nextCompiled]);
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    const enabledIds = loadEnabledCompiledPackIds();
-    const initialEnabled = new Set(enabledIds);
-    enabledCompiledIdsRef.current = initialEnabled;
-    setEnabledCompiledIds(initialEnabled);
-
-    void (async () => {
-      try {
-        const [loadedCustom, loadedCompiled] = await Promise.all([
-          fetchCustomShapePacks().catch(() => [] as ShapePackFile[]),
-          Promise.all(
-            enabledIds.map((id) => fetchCompiledPack(id).catch(() => null))
-          ).then((list) => list.filter((p): p is ShapePackFile => p !== null)),
-        ]);
-        if (cancelled) return;
-        // Merge with any packs added/toggled while initial fetch was in-flight
-        const existingCustomIds = new Set(customPacksRef.current.map((p) => p.id));
-        const mergedCustom = [
-          ...customPacksRef.current,
-          ...loadedCustom.filter((p) => !existingCustomIds.has(p.id)),
-        ];
-        const currentEnabled = enabledCompiledIdsRef.current;
-        const existingCompiledIds = new Set(compiledPacksRef.current.map((p) => p.id));
-        const mergedCompiled = [
-          ...compiledPacksRef.current.filter((p) => currentEnabled.has(p.id)),
-          ...loadedCompiled.filter(
-            (p) => currentEnabled.has(p.id) && !existingCompiledIds.has(p.id)
-          ),
-        ];
-        commitPacks(mergedCustom, mergedCompiled);
-      } catch {
-        // non-fatal
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleToggleCompiledPack = async (packId: string, enable: boolean) => {
-    const pack = enable ? await fetchCompiledPack(packId) : null;
-    const nextIds = new Set(enabledCompiledIdsRef.current);
-    let nextCompiled = compiledPacksRef.current;
-    if (enable && pack) {
-      nextIds.add(packId);
-      nextCompiled = [pack, ...nextCompiled.filter((p) => p.id !== packId)];
-    } else {
-      nextIds.delete(packId);
-      nextCompiled = nextCompiled.filter((p) => p.id !== packId);
-    }
-    enabledCompiledIdsRef.current = nextIds;
-    setEnabledCompiledIds(nextIds);
-    saveEnabledCompiledPackIds([...nextIds]);
-    commitPacks(customPacksRef.current, nextCompiled);
-  };
-
-  const upsertCustomPack = async (pack: ShapePackFile) => {
-    const saved = await saveCustomShapePack(pack);
-    const cur = customPacksRef.current;
-    const exists = cur.some((p) => p.id === saved.id);
-    const next = exists
-      ? cur.map((p) => (p.id === saved.id ? saved : p))
-      : [saved, ...cur];
-    commitPacks(next, compiledPacksRef.current);
-    return saved;
-  };
-
-  const handleImport = async (file: File) => {
-    setErrorMsg(null);
-    setNoticeMsg(null);
-    try {
-      const { result, error } = await parseShapePackImportAsync(
-        await file.text(),
-        file.name
-      );
-      if (!result) {
-        setErrorMsg(
-          error ||
-            (locale === "vi"
-              ? "Không tìm thấy định dạng hình khối hợp lệ trong file."
-              : "No valid shape library definition found in file.")
-        );
-        return;
-      }
-      const saved = await upsertCustomPack(result.pack);
-      setNoticeMsg(
-        locale === "vi"
-          ? `Đã nhập "${saved.name}" (${saved.shapes.length} khối).`
-          : `Imported "${saved.name}" (${saved.shapes.length} shapes).`
-      );
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : locale === "vi"
-            ? "Không thể đọc file thư viện."
-            : "Failed to read library file."
-      );
-    }
-  };
-
-  const handleCreateCustomPack = async () => {
-    const name = newPackName.trim();
-    if (!name) return;
-    setErrorMsg(null);
-    try {
-      const draft = createEmptyCustomPack(name);
-      await upsertCustomPack(draft);
-      setNewPackName("");
-      setCreatingPack(false);
-      setNoticeMsg(
-        locale === "vi" ? `Đã tạo thư viện "${name}".` : `Created pack "${name}".`
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to create pack.");
-    }
-  };
-
-  const handleSaveSelectionToPack = async (packId?: string) => {
-    if (selectedNodes.length === 0) return;
-    setErrorMsg(null);
-    setNoticeMsg(null);
-    try {
-      const curPacks = customPacksRef.current;
-      const targetPack =
-        (packId ? curPacks.find((p) => p.id === packId) : curPacks[0]) ??
-        createEmptyCustomPack(locale === "vi" ? "Thư viện riêng" : "My Shapes");
-      const defaultLabel =
-        selectedNodes.length === 1
-          ? selectedNodes[0].text?.trim().slice(0, 40) ||
-            selectedNodes[0].pwCustomStencil?.name ||
-            "Shape"
-          : `Group (${selectedNodes.length})`;
-      const entry = buildShapeEntryFromCanvasNodes(
-        selectedNodes,
-        defaultLabel,
-        targetPack.id
-      );
-      if (!entry) {
-        setErrorMsg(
-          locale === "vi"
-            ? "Không thể chuyển vùng chọn thành hình khối."
-            : "Could not convert selection to shape."
-        );
-        return;
-      }
-      const updated: ShapePackFile = {
-        ...targetPack,
-        shapes: [entry, ...targetPack.shapes],
-      };
-      await upsertCustomPack(updated);
-      setNoticeMsg(
-        locale === "vi"
-          ? `Đã lưu "${entry.labelVi}" vào "${updated.name}".`
-          : `Saved "${entry.labelEn}" to "${updated.name}".`
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save selection.");
-    }
-  };
-
-  const handleRemoveCustomPack = async (packId: string) => {
-    await deleteCustomShapePackApi(packId);
-    const next = customPacksRef.current.filter((p) => p.id !== packId);
-    commitPacks(next, compiledPacksRef.current);
-  };
-
-  const handleRemoveShape = async (packId: string, shapeId: string) => {
-    const target = customPacksRef.current.find((p) => p.id === packId);
-    if (!target) return;
-    const remaining = target.shapes.filter((s) => s.id !== shapeId);
-    if (remaining.length === 0) {
-      await handleRemoveCustomPack(packId);
-      return;
-    }
-    await upsertCustomPack({ ...target, shapes: remaining });
-  };
-
-  const totalCustomShapes = useMemo(
-    () => customPacks.reduce((sum, p) => sum + p.shapes.length, 0),
-    [customPacks]
-  );
+  const {
+    customPacks,
+    enabledCompiledIds,
+    creatingPack,
+    setCreatingPack,
+    newPackName,
+    setNewPackName,
+    errorMsg,
+    noticeMsg,
+    totalCustomShapes,
+    handleToggleCompiledPack,
+    upsertCustomPack,
+    handleImport,
+    handleCreateCustomPack,
+    handleSaveSelectionToPack,
+    handleRemoveCustomPack,
+    handleRemoveShape,
+  } = useCustomLibraryPacks(locale, selectedNodes);
 
   return (
     <div
@@ -362,10 +175,17 @@ export function CanvasCustomLibrarySection({
         </p>
       )}
 
-      <LibraryPacks {...{
-        customPacks, visibleLimit, locale, handleRemoveCustomPack, onInsertCustomStencil,
-        handleRemoveShape, setVisibleLimit,
-      }} />
+      <LibraryPacks
+        {...{
+          customPacks,
+          visibleLimit,
+          locale,
+          handleRemoveCustomPack,
+          onInsertCustomStencil,
+          handleRemoveShape,
+          setVisibleLimit,
+        }}
+      />
     </div>
   );
 }

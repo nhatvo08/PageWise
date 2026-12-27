@@ -6,6 +6,8 @@ import type { NoteCategory, NoteItem } from "@/contracts";
 import { createNoteApi, updateNoteApi } from "../api";
 import { useNoteState } from "./useNoteState";
 
+type LatestNoteState = ReturnType<typeof useNoteState>["latestStateRef"]["current"];
+
 interface UseNotePersistenceArgs {
   deletedRef: React.RefObject<boolean>;
   latestStateRef: ReturnType<typeof useNoteState>["latestStateRef"];
@@ -13,7 +15,7 @@ interface UseNotePersistenceArgs {
   inFlightSaveRef: React.RefObject<Promise<NoteItem | null> | null>;
   editVersionRef: React.RefObject<number>;
   savedVersionRef: React.RefObject<number>;
-  setSaveState: React.Dispatch<React.SetStateAction<'saved' | 'saving' | 'error' | 'idle'>>;
+  setSaveState: React.Dispatch<React.SetStateAction<"saved" | "saving" | "error" | "idle">>;
   effectiveDocId: string | null;
   setNoteId: React.Dispatch<React.SetStateAction<string | null>>;
   setTags: React.Dispatch<React.SetStateAction<string[]>>;
@@ -38,6 +40,189 @@ interface UseNotePersistenceArgs {
   onSavedRef: React.RefObject<(note: NoteItem, isNew: boolean) => void>;
 }
 
+interface PersistContext {
+  deletedRef: React.RefObject<boolean>;
+  latestStateRef: ReturnType<typeof useNoteState>["latestStateRef"];
+  committedTitleRef: React.RefObject<string>;
+  inFlightSaveRef: React.RefObject<Promise<NoteItem | null> | null>;
+  editVersionRef: React.RefObject<number>;
+  savedVersionRef: React.RefObject<number>;
+  setSaveState: React.Dispatch<React.SetStateAction<"saved" | "saving" | "error" | "idle">>;
+  effectiveDocId: string | null;
+  setNoteId: React.Dispatch<React.SetStateAction<string | null>>;
+  setTags: React.Dispatch<React.SetStateAction<string[]>>;
+  setSavedCount: React.Dispatch<React.SetStateAction<number>>;
+  lastSaved: React.RefObject<NoteItem | null>;
+  onSaved: (note: NoteItem, isNew: boolean) => void;
+  setVaultNotes: React.Dispatch<React.SetStateAction<NoteItem[]>>;
+}
+
+function buildUnitFields(s: LatestNoteState, effectiveDocId: string | null) {
+  return {
+    unitIndex: effectiveDocId ? s.unitIndex : null,
+    unitLabel: effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
+  };
+}
+
+async function saveCreatedNote(
+  s: LatestNoteState,
+  leaving: boolean,
+  capturedVersion: number,
+  ctx: PersistContext
+): Promise<NoteItem> {
+  const { note: created } = await createNoteApi(
+    {
+      documentId: ctx.effectiveDocId,
+      folderId: s.folderId,
+      title: s.title,
+      content: s.content,
+      category: s.category,
+      tags: s.tags,
+      aliases: s.aliases,
+      isPinned: s.isPinned,
+      ...buildUnitFields(s, ctx.effectiveDocId),
+      sourceType: "manual",
+    },
+    leaving
+  );
+  ctx.setNoteId(created.id);
+  ctx.latestStateRef.current.noteId = created.id;
+  ctx.committedTitleRef.current = created.title.trim();
+  ctx.savedVersionRef.current = capturedVersion;
+  if (ctx.editVersionRef.current === capturedVersion) {
+    ctx.setSaveState("saved");
+    ctx.setTags(created.tags);
+  }
+  ctx.setSavedCount((c) => c + 1);
+  ctx.lastSaved.current = created;
+  ctx.onSaved(created, true);
+  return created;
+}
+
+async function saveUpdatedNote(
+  s: LatestNoteState & { noteId: string },
+  leaving: boolean,
+  capturedVersion: number,
+  wantsRenameRefactor: boolean,
+  ctx: PersistContext
+): Promise<NoteItem> {
+  const { note: updated, updatedLinkedNotes } = await updateNoteApi(
+    s.noteId,
+    {
+      folderId: s.folderId,
+      title: s.title,
+      content: s.content,
+      category: s.category,
+      tags: s.tags,
+      aliases: s.aliases,
+      isPinned: s.isPinned,
+      ...buildUnitFields(s, ctx.effectiveDocId),
+      updateIncomingLinks: true,
+    },
+    leaving
+  );
+  if (wantsRenameRefactor || (!ctx.committedTitleRef.current && updated.title.trim())) {
+    ctx.committedTitleRef.current = updated.title.trim();
+  }
+  ctx.savedVersionRef.current = capturedVersion;
+  if (ctx.editVersionRef.current === capturedVersion) {
+    ctx.setSaveState("saved");
+    ctx.setTags(updated.tags);
+  }
+  if (updatedLinkedNotes && updatedLinkedNotes.length > 0) {
+    const map = new Map(updatedLinkedNotes.map((n) => [n.id, n]));
+    ctx.setVaultNotes((prev) => prev.map((n) => map.get(n.id) ?? n));
+  }
+  ctx.setSavedCount((c) => c + 1);
+  ctx.lastSaved.current = updated;
+  ctx.onSaved(updated, false);
+  return updated;
+}
+
+async function executePersistNote(
+  leaving: boolean,
+  ctx: PersistContext
+): Promise<NoteItem | null> {
+  if (ctx.deletedRef.current) return null;
+  const wantsRenameRefactor =
+    Boolean(ctx.latestStateRef.current.noteId) &&
+    Boolean(ctx.latestStateRef.current.title.trim()) &&
+    Boolean(ctx.committedTitleRef.current) &&
+    ctx.latestStateRef.current.title.trim() !== ctx.committedTitleRef.current;
+
+  if (ctx.inFlightSaveRef.current) {
+    const prev = await ctx.inFlightSaveRef.current;
+    if (
+      prev !== null &&
+      (ctx.editVersionRef.current > ctx.savedVersionRef.current || wantsRenameRefactor)
+    ) {
+      return executePersistNote(leaving, ctx);
+    }
+    return prev;
+  }
+
+  const s = { ...ctx.latestStateRef.current };
+  if (!s.noteId && !s.title.trim() && !s.content.trim()) return null;
+  if (ctx.editVersionRef.current <= ctx.savedVersionRef.current && !wantsRenameRefactor) {
+    return null;
+  }
+  const capturedVersion = ctx.editVersionRef.current;
+  let saveFailed = false;
+
+  const run = (async (): Promise<NoteItem | null> => {
+    ctx.setSaveState("saving");
+    try {
+      if (!s.noteId) {
+        return await saveCreatedNote(s, leaving, capturedVersion, ctx);
+      }
+      return await saveUpdatedNote(
+        { ...s, noteId: s.noteId },
+        leaving,
+        capturedVersion,
+        wantsRenameRefactor,
+        ctx
+      );
+    } catch {
+      saveFailed = true;
+      ctx.setSaveState("error");
+      return null;
+    } finally {
+      ctx.inFlightSaveRef.current = null;
+    }
+  })();
+
+  ctx.inFlightSaveRef.current = run;
+  const res = await run;
+  if (
+    !saveFailed &&
+    !ctx.deletedRef.current &&
+    ctx.editVersionRef.current > ctx.savedVersionRef.current
+  ) {
+    return executePersistNote(false, ctx);
+  }
+  return res;
+}
+
+function buildOptimisticUpdatedNote(
+  initialNote: NoteItem,
+  s: LatestNoteState & { noteId: string },
+  effectiveDocId: string | null
+): NoteItem {
+  return {
+    ...initialNote,
+    id: s.noteId,
+    folderId: s.folderId,
+    title: s.title.trim(),
+    content: s.content,
+    category: s.category,
+    tags: s.tags,
+    aliases: s.aliases,
+    isPinned: s.isPinned,
+    ...buildUnitFields(s, effectiveDocId),
+    updatedAt: Date.now(),
+  };
+}
+
 export function useNotePersistence({
   deletedRef, latestStateRef, committedTitleRef, inFlightSaveRef, editVersionRef,
   savedVersionRef, setSaveState, effectiveDocId, setNoteId, setTags, setSavedCount, lastSaved,
@@ -46,125 +231,23 @@ export function useNotePersistence({
   onSavedRef,
 }: UseNotePersistenceArgs) {
   const persistNote = useCallback(
-    async (leaving = false): Promise<NoteItem | null> => {
-      if (deletedRef.current) return null;
-      const wantsRenameRefactor =
-        Boolean(latestStateRef.current.noteId) &&
-        Boolean(latestStateRef.current.title.trim()) &&
-        Boolean(committedTitleRef.current) &&
-        latestStateRef.current.title.trim() !== committedTitleRef.current;
-
-      if (inFlightSaveRef.current) {
-        const prev = await inFlightSaveRef.current;
-        if (
-          prev !== null &&
-          (editVersionRef.current > savedVersionRef.current ||
-            wantsRenameRefactor)
-        ) {
-          return persistNote(leaving);
-        }
-        return prev;
-      }
-
-      const s = { ...latestStateRef.current };
-      if (!s.noteId && !s.title.trim() && !s.content.trim()) return null;
-      if (
-        editVersionRef.current <= savedVersionRef.current &&
-        !wantsRenameRefactor
-      ) {
-        return null;
-      }
-      const capturedVersion = editVersionRef.current;
-      let saveFailed = false;
-
-      const run = (async (): Promise<NoteItem | null> => {
-        setSaveState("saving");
-        try {
-          if (!s.noteId) {
-            const { note: created } = await createNoteApi({
-              documentId: effectiveDocId,
-              folderId: s.folderId,
-              title: s.title,
-              content: s.content,
-              category: s.category,
-              tags: s.tags,
-              aliases: s.aliases,
-              isPinned: s.isPinned,
-              unitIndex: effectiveDocId ? s.unitIndex : null,
-              unitLabel:
-                effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-              sourceType: "manual",
-            }, leaving);
-            setNoteId(created.id);
-            latestStateRef.current.noteId = created.id;
-            committedTitleRef.current = created.title.trim();
-            savedVersionRef.current = capturedVersion;
-            if (editVersionRef.current === capturedVersion) {
-              setSaveState("saved");
-              setTags(created.tags);
-            }
-            setSavedCount((c) => c + 1);
-            lastSaved.current = created;
-            onSaved(created, true);
-            return created;
-          } else {
-            const { note: updated, updatedLinkedNotes } = await updateNoteApi(
-              s.noteId,
-              {
-                folderId: s.folderId,
-                title: s.title,
-                content: s.content,
-                category: s.category,
-                tags: s.tags,
-                aliases: s.aliases,
-                isPinned: s.isPinned,
-                unitIndex: effectiveDocId ? s.unitIndex : null,
-                unitLabel:
-                  effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-                updateIncomingLinks: true,
-              },
-              leaving
-            );
-            if (
-              wantsRenameRefactor ||
-              (!committedTitleRef.current && updated.title.trim())
-            ) {
-              committedTitleRef.current = updated.title.trim();
-            }
-            savedVersionRef.current = capturedVersion;
-            if (editVersionRef.current === capturedVersion) {
-              setSaveState("saved");
-              setTags(updated.tags);
-            }
-            if (updatedLinkedNotes && updatedLinkedNotes.length > 0) {
-              const map = new Map(updatedLinkedNotes.map((n) => [n.id, n]));
-              setVaultNotes((prev) => prev.map((n) => map.get(n.id) ?? n));
-            }
-            setSavedCount((c) => c + 1);
-            lastSaved.current = updated;
-            onSaved(updated, false);
-            return updated;
-          }
-        } catch {
-          saveFailed = true;
-          setSaveState("error");
-          return null;
-        } finally {
-          inFlightSaveRef.current = null;
-        }
-      })();
-
-      inFlightSaveRef.current = run;
-      const res = await run;
-      if (
-        !saveFailed &&
-        !deletedRef.current &&
-        editVersionRef.current > savedVersionRef.current
-      ) {
-        return persistNote();
-      }
-      return res;
-    },
+    (leaving = false) =>
+      executePersistNote(leaving, {
+        deletedRef,
+        latestStateRef,
+        committedTitleRef,
+        inFlightSaveRef,
+        editVersionRef,
+        savedVersionRef,
+        setSaveState,
+        effectiveDocId,
+        setNoteId,
+        setTags,
+        setSavedCount,
+        lastSaved,
+        onSaved,
+        setVaultNotes,
+      }),
     [
       committedTitleRef, deletedRef, editVersionRef, effectiveDocId, inFlightSaveRef, lastSaved,
       latestStateRef, onSaved, savedVersionRef, setNoteId, setSaveState, setSavedCount, setTags,
@@ -245,27 +328,11 @@ export function useNotePersistence({
       }
       const s = latestStateRef.current;
       if (!s.noteId && !s.title.trim() && !s.content.trim()) return;
-      if (s.noteId) {
-        if (initialNoteRef.current) {
-          onSavedRef.current(
-            {
-              ...initialNoteRef.current,
-              id: s.noteId,
-              folderId: s.folderId,
-              title: s.title.trim(),
-              content: s.content,
-              category: s.category,
-              tags: s.tags,
-              aliases: s.aliases,
-              isPinned: s.isPinned,
-              unitIndex: effectiveDocId ? s.unitIndex : null,
-              unitLabel:
-                effectiveDocId && s.unitIndex !== null ? s.unitLabel : "",
-              updatedAt: Date.now(),
-            },
-            false
-          );
-        }
+      if (s.noteId && initialNoteRef.current) {
+        onSavedRef.current(
+          buildOptimisticUpdatedNote(initialNoteRef.current, { ...s, noteId: s.noteId }, effectiveDocId),
+          false
+        );
       }
       void persistRef.current(true);
     };

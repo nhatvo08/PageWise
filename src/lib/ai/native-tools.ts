@@ -72,7 +72,7 @@ export function wrapModelForChat(
  * native URL Context / Web Fetch (e.g. OpenAI, OpenRouter, DeepSeek, Ollama).
  * Uses PageWise's SSRF-protected pinned-DNS fetcher + Mozilla Readability.
  */
-export function createSafeUrlFetchTool(locale: "vi" | "en") {
+function createSafeUrlFetchTool(locale: "vi" | "en") {
   return tool({
     description:
       locale === "vi"
@@ -141,6 +141,138 @@ export function createSafeUrlFetchTool(locale: "vi" | "en") {
   });
 }
 
+interface ProviderToolContext {
+  tools: ToolSet;
+  cfg: ResolvedProviderConfig;
+  caps: ModelCapabilities;
+  flags: NativeToolFlags;
+  locale: "vi" | "en";
+  allowProviderDefined: boolean;
+  cleanBaseUrl: string | undefined;
+  headersOption: Record<string, string> | undefined;
+}
+
+function addGoogleProviderTools(ctx: ProviderToolContext): boolean {
+  const { tools, cfg, caps, flags, locale, allowProviderDefined } = ctx;
+  const google = createGoogleGenerativeAI({
+    apiKey: cfg.apiKey || undefined,
+    baseURL: ctx.cleanBaseUrl || undefined,
+    headers: ctx.headersOption,
+  });
+  let hasProviderDefined = false;
+
+  if (flags.webSearch) {
+    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+      tools.google_search = google.tools.googleSearch({});
+      hasProviderDefined = true;
+    } else {
+      tools.web_search = createSafeWebSearchTool(locale);
+    }
+  }
+  if (flags.urlContext) {
+    if (caps.supportsNativeUrlContext && allowProviderDefined) {
+      tools.url_context = google.tools.urlContext({});
+      hasProviderDefined = true;
+    } else {
+      tools.fetch_web_url = createSafeUrlFetchTool(locale);
+    }
+  }
+  if (flags.codeExecution) {
+    if (caps.supportsNativeCodeExecution && allowProviderDefined) {
+      tools.code_execution = google.tools.codeExecution({});
+      hasProviderDefined = true;
+    } else {
+      tools.code_execution = createSafeCodeExecutionTool(locale);
+    }
+  }
+  return hasProviderDefined;
+}
+
+function addOpenAiProviderTools(ctx: ProviderToolContext): boolean {
+  const { tools, cfg, caps, flags, locale, allowProviderDefined } = ctx;
+  const openai = createOpenAI({
+    apiKey: cfg.apiKey || undefined,
+    baseURL: ctx.cleanBaseUrl || undefined,
+    headers: ctx.headersOption,
+  });
+  let hasProviderDefined = false;
+
+  if (flags.webSearch) {
+    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+      tools.web_search = openai.tools.webSearch({});
+      hasProviderDefined = true;
+    } else {
+      tools.web_search = createSafeWebSearchTool(locale);
+    }
+  }
+  if (flags.codeExecution) {
+    if (caps.supportsNativeCodeExecution && allowProviderDefined) {
+      tools.code_interpreter = openai.tools.codeInterpreter({});
+      hasProviderDefined = true;
+    } else {
+      tools.code_execution = createSafeCodeExecutionTool(locale);
+    }
+  }
+  if (flags.urlContext) {
+    tools.fetch_web_url = createSafeUrlFetchTool(locale);
+  }
+  return hasProviderDefined;
+}
+
+function addAnthropicProviderTools(ctx: ProviderToolContext): boolean {
+  const { tools, cfg, caps, flags, locale, allowProviderDefined } = ctx;
+  const anthropic = createAnthropic({
+    apiKey: cfg.apiKey || undefined,
+    baseURL: ctx.cleanBaseUrl || undefined,
+    headers: ctx.headersOption,
+  });
+  let hasProviderDefined = false;
+
+  if (flags.webSearch) {
+    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+      tools.web_search = anthropic.tools.webSearch_20250305({});
+      hasProviderDefined = true;
+    } else {
+      tools.web_search = createSafeWebSearchTool(locale);
+    }
+  }
+  if (flags.urlContext) {
+    if (caps.supportsNativeUrlContext && allowProviderDefined) {
+      tools.web_fetch = anthropic.tools.webFetch_20250910({});
+      hasProviderDefined = true;
+    } else {
+      tools.fetch_web_url = createSafeUrlFetchTool(locale);
+    }
+  }
+  if (flags.codeExecution) {
+    if (caps.supportsNativeCodeExecution && allowProviderDefined) {
+      tools.code_execution = anthropic.tools.codeExecution_20250522({});
+      hasProviderDefined = true;
+    } else {
+      tools.code_execution = createSafeCodeExecutionTool(locale);
+    }
+  }
+  return hasProviderDefined;
+}
+
+function addFallbackProviderTools(
+  tools: ToolSet,
+  flags: NativeToolFlags,
+  locale: "vi" | "en"
+): void {
+  // OpenAI-compatible (OpenRouter, DeepSeek, Groq, xAI, Ollama, LM Studio, etc.)
+  // Use PageWise safe server-side fallback tools for Web Search, URL Fetch, and Code Execution.
+  if (flags.webSearch) {
+    tools.web_search = createSafeWebSearchTool(locale);
+  }
+  if (flags.urlContext) {
+    tools.fetch_web_url = createSafeUrlFetchTool(locale);
+  }
+  if (flags.codeExecution) {
+    tools.code_execution = createSafeCodeExecutionTool(locale);
+  }
+}
+
 /**
  * Builds provider-native tools (Web Search, URL Context, Code Execution)
  * for Google Gemini, OpenAI Responses API, and Anthropic Claude, plus
@@ -160,114 +292,32 @@ export function buildNativeProviderTools(
 
   const tools: ToolSet = {};
   const warnings: string[] = [];
-  let hasProviderDefinedTools = false;
   const allowProviderDefined = flags.allowProviderDefined !== false;
-
   const cleanBaseUrl = normalizeProviderBaseUrl(cfg.baseUrl);
   const customHeaders = sanitizeCustomHeaders(cfg.options?.customHeaders);
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
+  const ctx: ProviderToolContext = {
+    tools,
+    cfg,
+    caps,
+    flags,
+    locale,
+    allowProviderDefined,
+    cleanBaseUrl,
+    headersOption,
+  };
+
+  let hasProviderDefinedTools = false;
   if (cfg.providerType === "google") {
-    const google = createGoogleGenerativeAI({
-      apiKey: cfg.apiKey || undefined,
-      baseURL: cleanBaseUrl || undefined,
-      headers: headersOption,
-    });
-
-    if (flags.webSearch) {
-      if (caps.supportsNativeWebSearch && allowProviderDefined) {
-        tools.google_search = google.tools.googleSearch({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.web_search = createSafeWebSearchTool(locale);
-      }
-    }
-    if (flags.urlContext) {
-      if (caps.supportsNativeUrlContext && allowProviderDefined) {
-        tools.url_context = google.tools.urlContext({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.fetch_web_url = createSafeUrlFetchTool(locale);
-      }
-    }
-    if (flags.codeExecution) {
-      if (caps.supportsNativeCodeExecution && allowProviderDefined) {
-        tools.code_execution = google.tools.codeExecution({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.code_execution = createSafeCodeExecutionTool(locale);
-      }
-    }
+    hasProviderDefinedTools = addGoogleProviderTools(ctx);
   } else if (cfg.providerType === "openai") {
-    const openai = createOpenAI({
-      apiKey: cfg.apiKey || undefined,
-      baseURL: cleanBaseUrl || undefined,
-      headers: headersOption,
-    });
-
-    if (flags.webSearch) {
-      if (caps.supportsNativeWebSearch && allowProviderDefined) {
-        tools.web_search = openai.tools.webSearch({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.web_search = createSafeWebSearchTool(locale);
-      }
-    }
-    if (flags.codeExecution) {
-      if (caps.supportsNativeCodeExecution && allowProviderDefined) {
-        tools.code_interpreter = openai.tools.codeInterpreter({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.code_execution = createSafeCodeExecutionTool(locale);
-      }
-    }
-    if (flags.urlContext) {
-      tools.fetch_web_url = createSafeUrlFetchTool(locale);
-    }
+    hasProviderDefinedTools = addOpenAiProviderTools(ctx);
   } else if (cfg.providerType === "anthropic") {
-    const anthropic = createAnthropic({
-      apiKey: cfg.apiKey || undefined,
-      baseURL: cleanBaseUrl || undefined,
-      headers: headersOption,
-    });
-
-    if (flags.webSearch) {
-      if (caps.supportsNativeWebSearch && allowProviderDefined) {
-        tools.web_search = anthropic.tools.webSearch_20250305({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.web_search = createSafeWebSearchTool(locale);
-      }
-    }
-    if (flags.urlContext) {
-      if (caps.supportsNativeUrlContext && allowProviderDefined) {
-        tools.web_fetch = anthropic.tools.webFetch_20250910({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.fetch_web_url = createSafeUrlFetchTool(locale);
-      }
-    }
-    if (flags.codeExecution) {
-      if (caps.supportsNativeCodeExecution && allowProviderDefined) {
-        tools.code_execution = anthropic.tools.codeExecution_20250522({});
-        hasProviderDefinedTools = true;
-      } else {
-        tools.code_execution = createSafeCodeExecutionTool(locale);
-      }
-    }
+    hasProviderDefinedTools = addAnthropicProviderTools(ctx);
   } else {
-    // OpenAI-compatible (OpenRouter, DeepSeek, Groq, xAI, Ollama, LM Studio, etc.)
-    // Use PageWise safe server-side fallback tools for Web Search, URL Fetch, and Code Execution.
-    if (flags.webSearch) {
-      tools.web_search = createSafeWebSearchTool(locale);
-    }
-    if (flags.urlContext) {
-      tools.fetch_web_url = createSafeUrlFetchTool(locale);
-    }
-    if (flags.codeExecution) {
-      tools.code_execution = createSafeCodeExecutionTool(locale);
-    }
+    addFallbackProviderTools(tools, flags, locale);
   }
 
   return { tools, hasProviderDefinedTools, warnings };

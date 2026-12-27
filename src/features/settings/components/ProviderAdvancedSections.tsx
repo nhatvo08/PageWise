@@ -14,7 +14,7 @@ export interface ProviderHeaderRow {
   value: string;
 }
 
-export function TriStateToggle({
+function TriStateToggle({
   label,
   value,
   onChange,

@@ -18,7 +18,7 @@ export interface JumpCrossing {
 /**
  * Extract straight segments from a routed edge polyline.
  */
-export function polylineToSegments(
+function polylineToSegments(
   edgeId: string,
   points: SegPt[]
 ): LineSegment[] {

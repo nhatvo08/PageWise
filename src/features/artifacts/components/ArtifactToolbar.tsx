@@ -63,6 +63,220 @@ export interface ArtifactToolbarProps {
   onClose: () => void;
 }
 
+function ArtifactHeaderInfo({
+  artifacts,
+  active,
+  dirtyIds,
+  isVi,
+  onSelectArtifact,
+}: {
+  artifacts: VersionedStudioArtifact[];
+  active: VersionedStudioArtifact;
+  dirtyIds: Set<string>;
+  isVi: boolean;
+  onSelectArtifact: (id: string) => void;
+}) {
+  const badgeLabel =
+    active.kind === "code" || active.kind === "csv" ? active.codeLang : active.kind;
+  const versionTitle =
+    active.source === "user"
+      ? isVi
+        ? "Bản chỉnh sửa của bạn"
+        : "Your edited revision"
+      : isVi
+        ? "Bản do AI tạo"
+        : "AI generated";
+
+  return (
+    <div className="flex items-center gap-1.5 min-w-0 basis-full @min-[580px]:basis-32 grow">
+      <span
+        className="rounded-md px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase shrink-0"
+        style={{
+          backgroundColor: "var(--accent-soft)",
+          color: "var(--accent)",
+        }}
+      >
+        {badgeLabel}
+      </span>
+
+      {active.isStreaming && (
+        <Loader2
+          className="h-3.5 w-3.5 animate-spin shrink-0"
+          style={{ color: "var(--accent)" }}
+        />
+      )}
+
+      {artifacts.length > 1 ? (
+        <select
+          value={active.id}
+          onChange={(e) => onSelectArtifact(e.target.value)}
+          className="min-w-0 max-w-[260px] truncate rounded-lg border px-2 py-1 text-xs font-semibold outline-none cursor-pointer"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-primary)",
+          }}
+          title={active.title}
+        >
+          {artifacts.map((art, i) => (
+            <option key={art.id} value={art.id}>
+              {dirtyIds.has(art.id) ? "● " : ""}#{i + 1} · {art.title}
+              {art.totalVersions > 1
+                ? ` (v${art.version}${art.source === "user" ? " ✎" : ""})`
+                : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span
+          className="text-xs font-semibold truncate"
+          style={{ color: "var(--text-primary)" }}
+          title={active.title}
+        >
+          {active.title}
+        </span>
+      )}
+
+      {active.totalVersions > 1 && (
+        <span
+          className="rounded-md px-1.5 py-0.5 text-[10px] font-mono shrink-0"
+          style={{
+            backgroundColor: "var(--bg-secondary)",
+            color: "var(--text-secondary)",
+          }}
+          title={versionTitle}
+        >
+          v{active.version}/{active.totalVersions}
+          {active.source === "user" ? " ✎" : ""}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ArtifactTabSwitcher({
+  activeKind,
+  siblingCount,
+  tab,
+  isDirty,
+  isVi,
+  onChangeTab,
+}: {
+  activeKind: VersionedStudioArtifact["kind"];
+  siblingCount: number;
+  tab: "preview" | "edit" | "diff";
+  isDirty: boolean;
+  isVi: boolean;
+  onChangeTab: (tab: "preview" | "edit" | "diff") => void;
+}) {
+  const tabStyle = (selected: boolean) => ({
+    backgroundColor: selected ? "var(--accent-soft)" : "transparent",
+    color: selected ? "var(--accent)" : "var(--text-muted)",
+  });
+
+  return (
+    <div
+      className="inline-flex rounded-xl border p-0.5 shrink-0"
+      style={{
+        backgroundColor: "var(--bg-primary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      {activeKind !== "code" && (
+        <button
+          type="button"
+          title={isVi ? "Xem" : "Preview"}
+          onClick={() => onChangeTab("preview")}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+          style={tabStyle(tab === "preview")}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span className="hidden @min-[690px]:inline">{isVi ? "Xem" : "Preview"}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        title={isVi ? "Mã" : "Code"}
+        onClick={() => onChangeTab("edit")}
+        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+        style={tabStyle(tab === "edit")}
+      >
+        <Code2 className="h-3.5 w-3.5" />
+        <span className="hidden @min-[690px]:inline">{isVi ? "Mã" : "Code"}</span>
+        {isDirty && (
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: "var(--accent)" }}
+          />
+        )}
+      </button>
+      {(siblingCount > 1 || isDirty) && (
+        <button
+          type="button"
+          title="Diff"
+          onClick={() => onChangeTab("diff")}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+          style={tabStyle(tab === "diff")}
+        >
+          <GitCompare className="h-3.5 w-3.5" />
+          <span className="hidden @min-[690px]:inline">Diff</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ArtifactRevisionActions({
+  savingRevision,
+  savedRevisionOk,
+  isVi,
+  onSaveRevision,
+  onDiscardDraft,
+}: {
+  savingRevision: boolean;
+  savedRevisionOk: boolean;
+  isVi: boolean;
+  onSaveRevision: () => void;
+  onDiscardDraft: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onSaveRevision}
+        disabled={savingRevision}
+        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-60"
+        style={{
+          backgroundColor: "var(--accent)",
+          color: "var(--accent-foreground)",
+        }}
+        title={
+          isVi
+            ? "Lưu thành phiên bản mới (Ctrl+S)"
+            : "Save new revision (Ctrl+S)"
+        }
+      >
+        {savingRevision ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : savedRevisionOk ? (
+          <Check className="h-3 w-3" />
+        ) : (
+          <Save className="h-3 w-3" />
+        )}
+        <span>{isVi ? "Lưu" : "Save"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onDiscardDraft}
+        className="rounded-lg p-1.5 cursor-pointer opacity-75 hover:opacity-100 hover:bg-[var(--bg-secondary)]"
+        title={isVi ? "Hoàn tác thay đổi" : "Discard changes"}
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+      </button>
+    </>
+  );
+}
+
 export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: ArtifactToolbarProps) {
   const {
     artifacts,
@@ -87,6 +301,10 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
   } = props;
   const isVi = locale === "vi";
   const isBinaryOnly = ["pdf", "image", "audio", "zip"].includes(active.kind);
+  const fullscreenTitle = fullscreen
+    ? isVi ? "Thu nhỏ" : "Collapse"
+    : isVi ? "Mở rộng" : "Expand";
+  const copyLabel = copied ? (isVi ? "Đã chép" : "Copied") : "Copy";
 
   return (
     <div
@@ -96,187 +314,56 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
         backgroundColor: "var(--bg-elevated)",
       }}
     >
-      {/* Left: Kind badge + Artifact selector / title + version pill */}
-      <div className="flex items-center gap-1.5 min-w-0 basis-full @min-[580px]:basis-32 grow">
-        <span
-          className="rounded-md px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase shrink-0"
-          style={{
-            backgroundColor: "var(--accent-soft)",
-            color: "var(--accent)",
-          }}
-        >
-          {active.kind === "code" || active.kind === "csv" ? active.codeLang : active.kind}
-        </span>
+      <ArtifactHeaderInfo
+        artifacts={artifacts}
+        active={active}
+        dirtyIds={props.dirtyIds}
+        isVi={isVi}
+        onSelectArtifact={onSelectArtifact}
+      />
 
-        {active.isStreaming && (
-          <Loader2
-            className="h-3.5 w-3.5 animate-spin shrink-0"
-            style={{ color: "var(--accent)" }}
-          />
-        )}
-
-        {artifacts.length > 1 ? (
-          <select
-            value={active.id}
-            onChange={(e) => onSelectArtifact(e.target.value)}
-            className="min-w-0 max-w-[260px] truncate rounded-lg border px-2 py-1 text-xs font-semibold outline-none cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-primary)",
-            }}
-            title={active.title}
-          >
-            {artifacts.map((art, i) => (
-              <option key={art.id} value={art.id}>
-                {props.dirtyIds.has(art.id) ? "● " : ""}#{i + 1} · {art.title}
-                {art.totalVersions > 1
-                  ? ` (v${art.version}${art.source === "user" ? " ✎" : ""})`
-                  : ""}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span
-            className="text-xs font-semibold truncate"
-            style={{ color: "var(--text-primary)" }}
-            title={active.title}
-          >
-            {active.title}
-          </span>
-        )}
-
-        {active.totalVersions > 1 && (
-          <span
-            className="rounded-md px-1.5 py-0.5 text-[10px] font-mono shrink-0"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              color: "var(--text-secondary)",
-            }}
-            title={
-              active.source === "user"
-                ? isVi
-                  ? "Bản chỉnh sửa của bạn"
-                  : "Your edited revision"
-                : isVi
-                  ? "Bản do AI tạo"
-                  : "AI generated"
-            }
-          >
-            v{active.version}/{active.totalVersions}
-            {active.source === "user" ? " ✎" : ""}
-          </span>
-        )}
-      </div>
-
-      {/* Center: Segmented Preview / Code / Diff switch */}
       {!isBinaryOnly && (
-        <div
-          className="inline-flex rounded-xl border p-0.5 shrink-0"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          {active.kind !== "code" && (
-            <button
-              type="button"
-              title={isVi ? "Xem" : "Preview"}
-              onClick={() => onChangeTab("preview")}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  tab === "preview" ? "var(--accent-soft)" : "transparent",
-                color:
-                  tab === "preview" ? "var(--accent)" : "var(--text-muted)",
-              }}
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span className="hidden @min-[690px]:inline">{isVi ? "Xem" : "Preview"}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            title={isVi ? "Mã" : "Code"}
-            onClick={() => onChangeTab("edit")}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
-            style={{
-              backgroundColor:
-                tab === "edit" ? "var(--accent-soft)" : "transparent",
-              color: tab === "edit" ? "var(--accent)" : "var(--text-muted)",
-            }}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            <span className="hidden @min-[690px]:inline">{isVi ? "Mã" : "Code"}</span>
-            {isDirty && (
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: "var(--accent)" }}
-              />
-            )}
-          </button>
-          {(siblingCount > 1 || isDirty) && (
-            <button
-              type="button"
-              title="Diff"
-              onClick={() => onChangeTab("diff")}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
-              style={{
-                backgroundColor:
-                  tab === "diff" ? "var(--accent-soft)" : "transparent",
-                color: tab === "diff" ? "var(--accent)" : "var(--text-muted)",
-              }}
-            >
-              <GitCompare className="h-3.5 w-3.5" />
-              <span className="hidden @min-[690px]:inline">Diff</span>
-            </button>
-          )}
-        </div>
+        <ArtifactTabSwitcher
+          activeKind={active.kind}
+          siblingCount={siblingCount}
+          tab={tab}
+          isDirty={isDirty}
+          isVi={isVi}
+          onChangeTab={onChangeTab}
+        />
       )}
 
-      {/* Right: Primary actions + overflow popover */}
       <div className="flex flex-wrap items-center gap-0.5">
-        {!isBinaryOnly && <>
-          <button type="button" className="cursor-pointer rounded-lg p-1.5 hover:bg-[var(--bg-secondary)] disabled:opacity-30"
-            title={translations[locale].studioUndo} disabled={!props.onUndo} onClick={props.onUndo}><Undo2 className="size-3.5"/></button>
-          <button type="button" className="cursor-pointer rounded-lg p-1.5 hover:bg-[var(--bg-secondary)] disabled:opacity-30"
-            title={translations[locale].studioRedo} disabled={!props.onRedo} onClick={props.onRedo}><Redo2 className="size-3.5"/></button>
-        </>}
-        {isDirty && canSaveRevision && (
+        {!isBinaryOnly && (
           <>
             <button
               type="button"
-              onClick={onSaveRevision}
-              disabled={savingRevision}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-60"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-              title={
-                isVi
-                  ? "Lưu thành phiên bản mới (Ctrl+S)"
-                  : "Save new revision (Ctrl+S)"
-              }
+              className="cursor-pointer rounded-lg p-1.5 hover:bg-[var(--bg-secondary)] disabled:opacity-30"
+              title={translations[locale].studioUndo}
+              disabled={!props.onUndo}
+              onClick={props.onUndo}
             >
-              {savingRevision ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : savedRevisionOk ? (
-                <Check className="h-3 w-3" />
-              ) : (
-                <Save className="h-3 w-3" />
-              )}
-              <span>{isVi ? "Lưu" : "Save"}</span>
+              <Undo2 className="size-3.5" />
             </button>
             <button
               type="button"
-              onClick={onDiscardDraft}
-              className="rounded-lg p-1.5 cursor-pointer opacity-75 hover:opacity-100 hover:bg-[var(--bg-secondary)]"
-              title={isVi ? "Hoàn tác thay đổi" : "Discard changes"}
+              className="cursor-pointer rounded-lg p-1.5 hover:bg-[var(--bg-secondary)] disabled:opacity-30"
+              title={translations[locale].studioRedo}
+              disabled={!props.onRedo}
+              onClick={props.onRedo}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <Redo2 className="size-3.5" />
             </button>
           </>
+        )}
+        {isDirty && canSaveRevision && (
+          <ArtifactRevisionActions
+            savingRevision={savingRevision}
+            savedRevisionOk={savedRevisionOk}
+            isVi={isVi}
+            onSaveRevision={onSaveRevision}
+            onDiscardDraft={onDiscardDraft}
+          />
         )}
 
         {!isBinaryOnly && (
@@ -286,14 +373,8 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium cursor-pointer opacity-80 hover:opacity-100 hover:bg-[var(--bg-secondary)]"
             title="Copy"
           >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-500" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden @min-[780px]:inline">
-              {copied ? (isVi ? "Đã chép" : "Copied") : "Copy"}
-            </span>
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+            <span className="hidden @min-[780px]:inline">{copyLabel}</span>
           </button>
         )}
 
@@ -312,21 +393,9 @@ export const ArtifactToolbar = React.memo(function ArtifactToolbar(props: Artifa
           type="button"
           onClick={onToggleFullscreen}
           className="rounded-lg p-1.5 cursor-pointer opacity-80 hover:opacity-100 hover:bg-[var(--bg-secondary)]"
-          title={
-            fullscreen
-              ? isVi
-                ? "Thu nhỏ"
-                : "Collapse"
-              : isVi
-                ? "Mở rộng"
-                : "Expand"
-          }
+          title={fullscreenTitle}
         >
-          {fullscreen ? (
-            <Minimize2 className="h-3.5 w-3.5" />
-          ) : (
-            <Maximize2 className="h-3.5 w-3.5" />
-          )}
+          {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
         </button>
 
         <button

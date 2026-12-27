@@ -27,7 +27,26 @@ interface FlashcardAiGeneratorProps {
   onClose: () => void;
 }
 
-export function FlashcardAiGenerator({
+interface AiGeneratorControlsProps {
+  currentUnit: number;
+  totalUnits: number;
+  aiSource: "unit" | "range" | "highlights" | "notes";
+  aiStartUnit: number;
+  aiEndUnit: number;
+  aiStyle: "mixed" | "qa" | "cloze";
+  aiCount: number;
+  generating: boolean;
+  locale: "vi" | "en";
+  cardsCountLabel: string;
+  onSourceChange: (v: "unit" | "range" | "highlights" | "notes") => void;
+  onStartUnitChange: (v: number) => void;
+  onEndUnitChange: (v: number) => void;
+  onStyleChange: (v: "mixed" | "qa" | "cloze") => void;
+  onCountChange: (v: number) => void;
+  onGenerate: () => void;
+}
+
+function AiGeneratorControls({
   currentUnit,
   totalUnits,
   aiSource,
@@ -36,50 +55,17 @@ export function FlashcardAiGenerator({
   aiStyle,
   aiCount,
   generating,
-  drafts,
-  savingDrafts,
+  locale,
+  cardsCountLabel,
   onSourceChange,
   onStartUnitChange,
   onEndUnitChange,
   onStyleChange,
   onCountChange,
   onGenerate,
-  onDraftsChange,
-  onSaveDrafts,
-  onClose,
-}: FlashcardAiGeneratorProps) {
-  const { t, locale } = useApp();
-  const selectedDraftCount = drafts.filter((d) => d.selected).length;
-
+}: AiGeneratorControlsProps) {
   return (
-    <div
-      className="rounded-xl border p-3.5 space-y-3"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--accent)",
-      }}
-    >
-      <div className="flex items-center justify-between">
-        <span
-          className="text-xs font-semibold flex items-center gap-1.5"
-          style={{ color: "var(--accent)" }}
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>
-            {locale === "vi"
-              ? "Sinh thẻ thông minh (Xem trước & Chọn lọc)"
-              : "Smart AI Flashcard Generator (Preview & Select)"}
-          </span>
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-0.5 cursor-pointer opacity-70 hover:opacity-100"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
+    <>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <select
           value={aiSource}
@@ -143,7 +129,7 @@ export function FlashcardAiGenerator({
         >
           {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
-              {n} {t("cardsCount")}
+              {n} {cardsCountLabel}
             </option>
           ))}
         </select>
@@ -210,6 +196,163 @@ export function FlashcardAiGenerator({
           />
         </div>
       )}
+    </>
+  );
+}
+
+function AiDraftCardItem({
+  draft,
+  idx,
+  locale,
+  onUpdate,
+}: {
+  draft: DraftCard;
+  idx: number;
+  locale: "vi" | "en";
+  onUpdate: (idx: number, patch: Partial<DraftCard>) => void;
+}) {
+  return (
+    <div
+      className="rounded-lg border p-2.5 space-y-1.5 text-xs"
+      style={{
+        backgroundColor: "var(--bg-primary)",
+        borderColor: draft.selected ? "var(--accent)" : "var(--border-subtle)",
+        opacity: draft.selected ? 1 : 0.6,
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+          <input
+            type="checkbox"
+            checked={draft.selected}
+            onChange={(e) => onUpdate(idx, { selected: e.target.checked })}
+            className="accent-[var(--accent)]"
+          />
+          <span
+            className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent)",
+            }}
+          >
+            {draft.cardType === "cloze" ? "Cloze" : "Q&A"}
+          </span>
+          <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+            {draft.unitLabel}
+          </span>
+        </label>
+        {draft.isDuplicate && (
+          <span
+            className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{
+              backgroundColor: "var(--danger-soft)",
+              color: "var(--danger)",
+            }}
+          >
+            {locale === "vi" ? "Có thể trùng thẻ cũ" : "Possible duplicate"}
+          </span>
+        )}
+      </div>
+      <input
+        value={draft.front}
+        onChange={(e) => onUpdate(idx, { front: e.target.value })}
+        className="w-full rounded border px-2 py-1 text-xs font-semibold outline-none"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+      <textarea
+        rows={2}
+        value={draft.back}
+        onChange={(e) => onUpdate(idx, { back: e.target.value })}
+        className="w-full rounded border px-2 py-1 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-elevated)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+    </div>
+  );
+}
+
+export function FlashcardAiGenerator({
+  currentUnit,
+  totalUnits,
+  aiSource,
+  aiStartUnit,
+  aiEndUnit,
+  aiStyle,
+  aiCount,
+  generating,
+  drafts,
+  savingDrafts,
+  onSourceChange,
+  onStartUnitChange,
+  onEndUnitChange,
+  onStyleChange,
+  onCountChange,
+  onGenerate,
+  onDraftsChange,
+  onSaveDrafts,
+  onClose,
+}: FlashcardAiGeneratorProps) {
+  const { t, locale } = useApp();
+  const selectedDraftCount = drafts.filter((d) => d.selected).length;
+
+  const updateDraft = (idx: number, patch: Partial<DraftCard>) => {
+    onDraftsChange((prev) =>
+      prev.map((d, i) => (i === idx ? { ...d, ...patch } : d))
+    );
+  };
+
+  return (
+    <div
+      className="rounded-xl border p-3.5 space-y-3"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: "var(--accent)",
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <span
+          className="text-xs font-semibold flex items-center gap-1.5"
+          style={{ color: "var(--accent)" }}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>
+            {locale === "vi"
+              ? "Sinh thẻ thông minh (Xem trước & Chọn lọc)"
+              : "Smart AI Flashcard Generator (Preview & Select)"}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-0.5 cursor-pointer opacity-70 hover:opacity-100"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <AiGeneratorControls
+        currentUnit={currentUnit}
+        totalUnits={totalUnits}
+        aiSource={aiSource}
+        aiStartUnit={aiStartUnit}
+        aiEndUnit={aiEndUnit}
+        aiStyle={aiStyle}
+        aiCount={aiCount}
+        generating={generating}
+        locale={locale}
+        cardsCountLabel={t("cardsCount")}
+        onSourceChange={onSourceChange}
+        onStartUnitChange={onStartUnitChange}
+        onEndUnitChange={onEndUnitChange}
+        onStyleChange={onStyleChange}
+        onCountChange={onCountChange}
+        onGenerate={onGenerate}
+      />
 
       {drafts.length > 0 && (
         <div
@@ -246,93 +389,13 @@ export function FlashcardAiGenerator({
           </div>
 
           {drafts.map((draft, idx) => (
-            <div
+            <AiDraftCardItem
               key={idx}
-              className="rounded-lg border p-2.5 space-y-1.5 text-xs"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: draft.selected
-                  ? "var(--accent)"
-                  : "var(--border-subtle)",
-                opacity: draft.selected ? 1 : 0.6,
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
-                  <input
-                    type="checkbox"
-                    checked={draft.selected}
-                    onChange={(e) =>
-                      onDraftsChange((prev) =>
-                        prev.map((d, i) =>
-                          i === idx ? { ...d, selected: e.target.checked } : d
-                        )
-                      )
-                    }
-                    className="accent-[var(--accent)]"
-                  />
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    {draft.cardType === "cloze" ? "Cloze" : "Q&A"}
-                  </span>
-                  <span
-                    className="text-[10px]"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {draft.unitLabel}
-                  </span>
-                </label>
-                {draft.isDuplicate && (
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                    style={{
-                      backgroundColor: "var(--danger-soft)",
-                      color: "var(--danger)",
-                    }}
-                  >
-                    {locale === "vi"
-                      ? "Có thể trùng thẻ cũ"
-                      : "Possible duplicate"}
-                  </span>
-                )}
-              </div>
-              <input
-                value={draft.front}
-                onChange={(e) =>
-                  onDraftsChange((prev) =>
-                    prev.map((d, i) =>
-                      i === idx ? { ...d, front: e.target.value } : d
-                    )
-                  )
-                }
-                className="w-full rounded border px-2 py-1 text-xs font-semibold outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-              <textarea
-                rows={2}
-                value={draft.back}
-                onChange={(e) =>
-                  onDraftsChange((prev) =>
-                    prev.map((d, i) =>
-                      i === idx ? { ...d, back: e.target.value } : d
-                    )
-                  )
-                }
-                className="w-full rounded border px-2 py-1 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-            </div>
+              draft={draft}
+              idx={idx}
+              locale={locale}
+              onUpdate={updateDraft}
+            />
           ))}
         </div>
       )}

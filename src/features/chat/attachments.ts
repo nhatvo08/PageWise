@@ -2,13 +2,20 @@ import fs from "fs";
 import path from "path";
 import mammoth from "mammoth";
 import { eq, ne } from "drizzle-orm";
-import { getDataDir, getDb, schema } from "@/db";
+import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
+import {
+  ATTACHMENT_EXT_FALLBACK_MIME,
+  getChatAttachmentsDir,
+  resolveChatAttachmentFile,
+} from "@/lib/chat-files/resolvers";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ChatAttachmentItem } from "./types";
 
+export { resolveChatAttachmentFile };
+
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
-export const MAX_ATTACHMENTS_PER_TURN = 5;
+const MAX_ATTACHMENTS_PER_TURN = 5;
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/;
 
 const ALLOWED_MIME_MAP: Record<
@@ -35,50 +42,6 @@ const ALLOWED_MIME_MAP: Record<
   },
 };
 
-const EXT_FALLBACK_MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".pdf": "application/pdf",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".webm": "audio/webm",
-  ".ogg": "audio/ogg",
-  ".txt": "text/plain",
-  ".md": "text/markdown",
-  ".csv": "text/csv",
-  ".json": "application/json",
-  ".docx":
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-};
-
-export function getChatAttachmentsDir(): string {
-  const dir = path.join(getDataDir(), "chat-attachments");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-export function resolveChatAttachmentFile(
-  storedFileName: string
-): { filePath: string; mediaType: string } | null {
-  const clean = storedFileName.trim();
-  if (!SAFE_FILENAME_RE.test(clean)) return null;
-  const dir = getChatAttachmentsDir();
-  const full = path.resolve(dir, clean);
-  const rel = path.relative(dir, full);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  try {
-    if (!fs.statSync(full).isFile()) return null;
-  } catch {
-    return null;
-  }
-  const ext = path.extname(clean).toLowerCase();
-  const mediaType = EXT_FALLBACK_MIME[ext] || "application/octet-stream";
-  return { filePath: full, mediaType };
-}
-
 export function saveChatAttachmentBuffer(opts: {
   buffer: Buffer;
   originalName: string;
@@ -95,7 +58,7 @@ export function saveChatAttachmentBuffer(opts: {
   const normalizedMime =
     (opts.mimeType && ALLOWED_MIME_MAP[opts.mimeType.toLowerCase()]
       ? opts.mimeType.toLowerCase()
-      : EXT_FALLBACK_MIME[extLower]) || "";
+      : ATTACHMENT_EXT_FALLBACK_MIME[extLower]) || "";
 
   const meta = ALLOWED_MIME_MAP[normalizedMime];
   if (!meta) {

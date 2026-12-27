@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 
 interface OfficeModalProps {
   open: boolean;
@@ -20,14 +21,7 @@ export function OfficeModal({
   footer,
   widthClass = "max-w-md",
 }: OfficeModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 

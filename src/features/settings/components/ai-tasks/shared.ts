@@ -24,7 +24,7 @@ export const grid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,175px),1fr)
 export function compatible(p: ProviderRow, task: AiTaskDescriptor) {
   return task.kind !== "embedding" || p.providerType !== "anthropic";
 }
-export function roleProvider(task: AiTaskDescriptor, providers: ProviderRow[]) {
+function roleProvider(task: AiTaskDescriptor, providers: ProviderRow[]) {
   const byRole = providers.find((p) =>
     task.defaultRole === "embedding"
       ? p.isDefaultEmbedding

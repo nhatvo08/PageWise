@@ -1,7 +1,5 @@
 export {
   chatRequestSchema,
-  chatRuntimeOptionsSchema,
-  chatAttachmentSchema,
   type ChatRequestInput,
   type ChatRuntimeOptions,
   type ChatAttachmentItem,
@@ -9,19 +7,13 @@ export {
   type ChatMessageMeta,
   type ChatMessagePart,
 } from "./schemas";
-export { buildTutorModeInstruction, buildChatSystemPrompt } from "./prompts";
+export { buildChatSystemPrompt } from "./prompts";
 export { videoTask } from "./video-lesson";
 export { streamChatReply } from "./service";
-export {
-  DEFAULT_CHAT_SESSION_TITLES,
-  hasVisibleAssistantResult,
-  extractCitedUnitsFromText,
-  buildCompactHeaderCitations,
-} from "./service-helpers";
+export { DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult } from "./service-helpers";
 export { runChatStream } from "./stream-runner";
 export {
   MAX_ATTACHMENT_BYTES,
-  MAX_ATTACHMENTS_PER_TURN,
   saveChatAttachmentBuffer,
   resolveChatAttachmentFile,
   buildAttachmentModelParts,
@@ -31,14 +23,13 @@ export {
   resolveActiveMessageChain,
   repairLegacyMessageParents,
   switchActiveBranch,
+  resolveEditBranchPosition,
 } from "./branching";
 export { buildNoteTools } from "./note-tools";
 export { ensureChatPluginsRegistered } from "./register-plugins";
 export { buildStudyAgentTools } from "./study-tools";
 export { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 export {
-  MAX_WORKSPACE_FILE_BYTES,
-  MAX_WORKSPACE_FILES_PER_SCOPE,
   ingestWorkspaceFiles,
   listWorkspaceFilesForContext,
   getWorkspaceFileRowById,
@@ -52,20 +43,7 @@ export {
 } from "./workspace-files";
 export { buildWorkspaceFileTools } from "./workspace-file-tools";
 export { parseXlsxBuffer } from "./workspace-file-parsers";
-export {
-  buildDocxBufferFromMarkdown,
-  buildEpubBufferFromChapters,
-  buildIcsCalendarBuffer,
-  buildLatexDocument,
-  buildPdfBufferFromMarkdown,
-  buildPptxBufferFromSlides,
-  buildRtfBufferFromMarkdown,
-  buildXlsxBufferFromSheets,
-  buildZipBufferFromEntries,
-  parseMarkdownToSlides,
-  resolveGeneratedFile,
-  saveGeneratedFileBuffer,
-} from "./file-generation";
+export { buildZipBufferFromEntries, resolveGeneratedFile } from "./file-generation";
 export { buildFileGenerationTools } from "./file-generation-tools";
 export { buildArtifactTools, registeredArtifactTools } from "./artifact-tools";
 export { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
@@ -80,13 +58,10 @@ export {
   createChatSkill,
   deleteChatSkill,
   duplicateChatSkill,
-  ensureBuiltInSkillsSeeded,
   exportSkillToZip,
   getChatSkillById,
-  getChatSkillBySlug,
   importSkillFromZip,
   listChatSkills,
-  normalizeSkillSlug,
   parseSkillMarkdown,
   resetBuiltInSkill,
   serializeSkillMarkdown,
@@ -99,17 +74,14 @@ export {
 export {
   createMcpServer,
   deleteMcpServer,
-  getMcpServerRowById,
   isLocalStdioMcpAllowed,
   listMcpServers,
-  normalizeMcpSlug,
   updateMcpServer,
   type ChatMcpServerDTO,
   type McpTransportType,
 } from "./mcp-service";
 export {
   buildExternalMcpTools,
-  discoverMcpToolsForRow,
   testMcpServerConnection,
   type DiscoveredMcpTool,
 } from "./mcp-client";
@@ -120,14 +92,12 @@ export type {
 export {
   approveWorkspaceAction,
   approveWorkspaceActionSchema,
-  isWorkspaceProposal,
   type WorkspaceActionResult,
 } from "./approve-workspace-action";
 export {
   approveNoteAction,
   approveNoteActionSchema,
   dismissActionCard,
-  dismissActionCardSchema,
   markActionCardSaved,
   markActionCardSavedSchema,
   recordSavedNote,
@@ -157,6 +127,18 @@ export {
   type ActiveChatRunSummary,
   type ChatTurnLock,
 } from "./run-manager";
+export {
+  quickAiRequestSchema,
+  runQuickAiRequest,
+} from "./quick-ai-service";
+export {
+  createChatSessionSchema,
+  updateChatSessionSchema,
+  listChatSessionsOrMessages,
+  createDocumentChatSession,
+  updateDocumentChatSession,
+  deleteDocumentChatSession,
+} from "./sessions-service";
 export { tryExtractCodeExecution } from "./stream-event-helpers";
 export {
   DoomLoopGuard,
@@ -164,8 +146,6 @@ export {
   wrapToolsWithHarness,
   createHarnessLoopController,
   resolveDynamicStepBudget,
-  estimateTokens,
-  estimateMessageTokens,
   computeContextBudget,
   ToolOutputOffloadStore,
   buildReadToolOutputTool,
@@ -173,11 +153,9 @@ export {
   extractXmlAndFencedToolCalls,
   repairToolArgsObject,
   shapeToolsForModel,
-  runBoundedAutoContinue,
   saveRunCheckpoint,
   getRunCheckpoint,
   listPendingApprovalsForSession,
-  addSessionAlwaysAllowTool,
   resolveRunApprovalDecision,
   buildSubAgentTool,
   filterSafeSubAgentTools,

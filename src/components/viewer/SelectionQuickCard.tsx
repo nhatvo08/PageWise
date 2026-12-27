@@ -40,6 +40,113 @@ interface SelectionQuickCardProps {
   onFlashcardSaved?: () => void;
 }
 
+const ACTION_NAMES: Record<QuickCardAction, { vi: string; en: string }> = {
+  explain: { vi: "Giải thích", en: "Explanation" },
+  summarize: { vi: "Tóm tắt", en: "Summary" },
+  translate: { vi: "Bản dịch", en: "Translation" },
+  ask: { vi: "Hỏi AI", en: "Ask AI" },
+  flashcard: { vi: "Flashcards", en: "Flashcards" },
+};
+
+function formatQuickExportText(
+  effectiveAction: QuickCardAction,
+  cards: GeneratedQuickCard[],
+  askHistory: QuickAskTurn[],
+  content: string
+): string {
+  if (effectiveAction === "flashcard") {
+    return cards.map((c) => `Q: ${c.front}\nA: ${c.back}`).join("\n\n");
+  }
+  if (effectiveAction === "ask") {
+    return askHistory
+      .map((m) => `${m.role === "user" ? "Q" : "A"}: ${m.content}`)
+      .join("\n\n");
+  }
+  return content;
+}
+
+function MinimizedQuickCard({
+  layout,
+  zIndex,
+  cardBg,
+  pinned,
+  bgBlur,
+  selection,
+  locale,
+  startDrag,
+  onFocus,
+  onTogglePin,
+  onExpand,
+  onClose,
+}: {
+  layout: { x: number; y: number };
+  zIndex: number;
+  cardBg: string;
+  pinned: boolean;
+  bgBlur: boolean;
+  selection: TextSelectionInfo;
+  locale: "vi" | "en";
+  startDrag: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onFocus?: () => void;
+  onTogglePin?: () => void;
+  onExpand: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      data-selection-popover="true"
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        onFocus?.();
+      }}
+      onPointerDown={startDrag}
+      className="fixed flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-lg cursor-grab active:cursor-grabbing select-none"
+      style={{
+        top: `${layout.y}px`,
+        left: `${layout.x}px`,
+        zIndex,
+        backgroundColor: cardBg,
+        borderColor: pinned ? "var(--accent)" : "var(--border-strong)",
+        backdropFilter: bgBlur ? "blur(12px)" : undefined,
+      }}
+    >
+      <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+      <span className="max-w-[160px] truncate text-xs font-medium">
+        {selection.unitLabel} · “{selection.text.slice(0, 28)}”
+      </span>
+      {onTogglePin && (
+        <button
+          type="button"
+          onClick={onTogglePin}
+          className="rounded p-0.5 cursor-pointer hover:opacity-75"
+          style={{ color: pinned ? "var(--accent)" : "var(--text-muted)" }}
+          title={pinned ? (locale === "vi" ? "Bỏ ghim" : "Unpin") : (locale === "vi" ? "Ghim" : "Pin")}
+        >
+          {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onExpand}
+        className="rounded p-0.5 cursor-pointer hover:opacity-75"
+        style={{ color: "var(--text-secondary)" }}
+        title={locale === "vi" ? "Mở rộng" : "Expand"}
+      >
+        <Maximize2 className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="rounded p-0.5 cursor-pointer hover:opacity-75"
+        style={{ color: "var(--text-muted)" }}
+        title={locale === "vi" ? "Đóng" : "Close"}
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
 export function SelectionQuickCard({
   documentId,
   selection,
@@ -158,27 +265,18 @@ export function SelectionQuickCard({
     }
   };
 
-  const activeTextForExport =
-    effectiveAction === "flashcard"
-      ? cards.map((c) => `Q: ${c.front}\nA: ${c.back}`).join("\n\n")
-      : effectiveAction === "ask"
-        ? askHistory
-            .map((m) => `${m.role === "user" ? "Q" : "A"}: ${m.content}`)
-            .join("\n\n")
-        : content;
+  const activeTextForExport = formatQuickExportText(
+    effectiveAction,
+    cards,
+    askHistory,
+    content
+  );
 
   const handleSaveNote = async () => {
     if (!onSaveToNote || !activeTextForExport.trim()) return;
-    const actionNames: Record<QuickCardAction, string> = {
-      explain: locale === "vi" ? "Giải thích" : "Explanation",
-      summarize: locale === "vi" ? "Tóm tắt" : "Summary",
-      translate: locale === "vi" ? "Bản dịch" : "Translation",
-      ask: locale === "vi" ? "Hỏi AI" : "Ask AI",
-      flashcard: "Flashcards",
-    };
     const md = `> ${selection.text.slice(0, 400)}${selection.text.length > 400 ? "..." : ""}\n\n${activeTextForExport}`;
     const created = await onSaveToNote({
-      title: `${actionNames[effectiveAction]} · ${selection.unitLabel}`,
+      title: `${ACTION_NAMES[effectiveAction][locale]} · ${selection.unitLabel}`,
       content: md,
       unitIndex: selection.unitIndex,
       sourceType: "ai_chat",
@@ -212,57 +310,20 @@ export function SelectionQuickCard({
 
   if (minimized) {
     return (
-      <div
-        data-selection-popover="true"
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          onFocus?.();
-        }}
-        onPointerDown={startDrag}
-        className="fixed flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-lg cursor-grab active:cursor-grabbing select-none"
-        style={{
-          top: `${layout.y}px`,
-          left: `${layout.x}px`,
-          zIndex,
-          backgroundColor: cardBg,
-          borderColor: pinned ? "var(--accent)" : "var(--border-strong)",
-          backdropFilter: quickSettings.bgBlur ? "blur(12px)" : undefined,
-        }}
-      >
-        <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-        <span className="max-w-[160px] truncate text-xs font-medium">
-          {selection.unitLabel} · “{selection.text.slice(0, 28)}”
-        </span>
-        {onTogglePin && (
-          <button
-            type="button"
-            onClick={onTogglePin}
-            className="rounded p-0.5 cursor-pointer hover:opacity-75"
-            style={{ color: pinned ? "var(--accent)" : "var(--text-muted)" }}
-            title={pinned ? (locale === "vi" ? "Bỏ ghim" : "Unpin") : (locale === "vi" ? "Ghim" : "Pin")}
-          >
-            {pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setMinimized(false)}
-          className="rounded p-0.5 cursor-pointer hover:opacity-75"
-          style={{ color: "var(--text-secondary)" }}
-          title={locale === "vi" ? "Mở rộng" : "Expand"}
-        >
-          <Maximize2 className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded p-0.5 cursor-pointer hover:opacity-75"
-          style={{ color: "var(--text-muted)" }}
-          title={locale === "vi" ? "Đóng" : "Close"}
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </div>
+      <MinimizedQuickCard
+        layout={layout}
+        zIndex={zIndex}
+        cardBg={cardBg}
+        pinned={pinned}
+        bgBlur={quickSettings.bgBlur}
+        selection={selection}
+        locale={locale}
+        startDrag={startDrag}
+        onFocus={onFocus}
+        onTogglePin={onTogglePin}
+        onExpand={() => setMinimized(false)}
+        onClose={onClose}
+      />
     );
   }
 

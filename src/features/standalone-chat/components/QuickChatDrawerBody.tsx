@@ -1,25 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import {
-  AlertCircle,
-  Maximize2,
-  MessageSquarePlus,
-  SlidersHorizontal,
-  Sparkles,
-  X,
-} from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { ChatHistory, useChatScroll } from "@/features/chat";
-import { getChatAccentCssVars, ProviderDrawer } from "@/features/settings";
+import { getChatAccentCssVars } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useVoiceIO } from "../hooks/useVoiceIO";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
-import { AssistantModal } from "./AssistantModal";
-import { ProjectModal } from "./ProjectModal";
-import { ChatSettingsModal } from "./settings/ChatSettingsModal";
+import {
+  QuickChatEmptyState,
+  QuickChatErrorBar,
+  QuickChatHeader,
+  QuickChatOverlays,
+} from "./QuickChatDrawerBodyParts";
 import { StandaloneComposer } from "./StandaloneComposer";
 import { StandaloneMessageList } from "./StandaloneMessageList";
 
@@ -61,17 +55,13 @@ export function QuickChatDrawerBody({
     useState<ChatAssistantItem | null>(null);
 
   useEffect(() => {
+    const anyModalOpen =
+      settingsOpen ||
+      providerDrawer.open ||
+      projectModalOpen ||
+      assistantModalOpen;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (
-        settingsOpen ||
-        providerDrawer.open ||
-        projectModalOpen ||
-        assistantModalOpen
-      ) {
-        return;
-      }
-      onClose();
+      if (e.key === "Escape" && !anyModalOpen) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -102,125 +92,25 @@ export function QuickChatDrawerBody({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Drawer Header */}
-        <div
-          className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5 shrink-0"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles
-              className="h-4 w-4 shrink-0"
-              style={{ color: "var(--accent)" }}
-            />
-            {chat.providers.length > 0 ? (
-              <select
-                value={chat.selectedProviderId}
-                onChange={(e) => chat.handleSelectProvider(e.target.value)}
-                className="max-w-[200px] rounded-lg border px-2 py-1 text-xs font-semibold outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                {chat.providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.model}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <button
-                type="button"
-                onClick={providerDrawer.openCreate}
-                className="rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer hover:opacity-85"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  borderColor: "var(--accent)",
-                  color: "var(--accent)",
-                }}
-              >
-                {locale === "vi" ? "+ Thêm AI Provider" : "+ Add AI Provider"}
-              </button>
-            )}
-          </div>
+        <QuickChatHeader
+          locale={locale}
+          chat={chat}
+          providerDrawer={providerDrawer}
+          fullStudioHref={fullStudioHref}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onClose={onClose}
+        />
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => chat.startNewChat()}
-              className="rounded-lg p-1.5 cursor-pointer hover:opacity-80"
-              style={{ color: "var(--text-secondary)" }}
-              title={locale === "vi" ? "Cuộc trò chuyện mới" : "New chat"}
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="rounded-lg p-1.5 cursor-pointer hover:opacity-80"
-              style={{ color: "var(--text-secondary)" }}
-              title={locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"}
-              aria-label={
-                locale === "vi" ? "Tùy chỉnh Chat AI" : "AI Chat Preferences"
-              }
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-            </button>
-            <Link
-              href={fullStudioHref}
-              onClick={onClose}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium hover:opacity-80"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--accent)",
-              }}
-              title={
-                locale === "vi"
-                  ? "Mở toàn màn hình (/chat)"
-                  : "Open full studio (/chat)"
-              }
-            >
-              <Maximize2 className="h-3 w-3" />
-              <span>Studio</span>
-            </Link>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 cursor-pointer hover:opacity-80"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Messages */}
         <ChatHistory
-          sessionId={chat.activeSessionId} messages={chat.messages} locale={locale}
-          scrollRef={scrollRef} stickToBottomRef={stickToBottomRef} onScroll={handleScroll}
+          sessionId={chat.activeSessionId}
+          messages={chat.messages}
+          locale={locale}
+          scrollRef={scrollRef}
+          stickToBottomRef={stickToBottomRef}
+          onScroll={handleScroll}
         >
           {chat.messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-2">
-              <Sparkles
-                className="h-6 w-6"
-                style={{ color: "var(--accent)" }}
-              />
-              <p className="text-sm font-semibold">
-                {locale === "vi" ? "Hỏi nhanh AI bất kỳ lúc nào" : "Quick AI Chat"}
-              </p>
-              <p
-                className="text-xs max-w-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {locale === "vi"
-                  ? "Hội thoại được lưu tự động và có thể mở rộng sang trang /chat toàn màn hình bất cứ lúc nào."
-                  : "Conversations are saved automatically and can be expanded to the full /chat studio anytime."}
-              </p>
-            </div>
+            <QuickChatEmptyState locale={locale} />
           ) : (
             <StandaloneMessageList
               messages={chat.messages}
@@ -252,37 +142,14 @@ export function QuickChatDrawerBody({
         </ChatHistory>
 
         {chat.errorMsg && (
-          <div
-            className="flex items-center gap-2 border-t px-3.5 py-2 text-xs shrink-0"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 break-words">{chat.errorMsg}</span>
-            {chat.retryFailedTurn && (
-              <button
-                type="button"
-                onClick={() => void chat.retryFailedTurn?.()}
-                className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                style={{ borderColor: "var(--danger)" }}
-              >
-                {locale === "vi" ? "Thử lại" : "Retry"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => chat.setErrorMsg(null)}
-              className="shrink-0 cursor-pointer"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
+          <QuickChatErrorBar
+            locale={locale}
+            errorMsg={chat.errorMsg}
+            retryFailedTurn={chat.retryFailedTurn}
+            onDismiss={() => chat.setErrorMsg(null)}
+          />
         )}
 
-        {/* Composer */}
         <StandaloneComposer
           input={chat.input}
           loadingMessages={chat.loadingMessages}
@@ -338,93 +205,20 @@ export function QuickChatDrawerBody({
         />
       </div>
 
-      <ChatSettingsModal
-        open={settingsOpen}
-        suspendEscape={
-          providerDrawer.open || projectModalOpen || assistantModalOpen
-        }
+      <QuickChatOverlays
         locale={locale}
-        appSettings={chat.appSettings}
-        saveStatus={chat.settingsSaveStatus}
-        providers={chat.providers}
-        assistants={chat.assistants}
-        projects={chat.projects}
-        onClose={() => setSettingsOpen(false)}
-        onUpdateSettings={chat.updateChatSettings}
-        onAddProvider={providerDrawer.openCreate}
-        onEditProvider={providerDrawer.openEdit}
-        onCloneProvider={chat.handleCloneProvider}
-        onDeleteProvider={chat.handleDeleteProvider}
-        onSetDefaultProvider={chat.handleSetDefaultProvider}
-        onCreateAssistant={() => {
-          setEditingAssistant(null);
-          setAssistantModalOpen(true);
-        }}
-        onEditAssistant={(asst) => {
-          setEditingAssistant(asst);
-          setAssistantModalOpen(true);
-        }}
-        onDuplicateAssistant={async (asst) => {
-          await chat.handleSaveAssistant({
-            name: `${asst.name} (${locale === "vi" ? "Bản sao" : "Copy"})`,
-            description: asst.description,
-            icon: asst.icon,
-            systemPrompt: asst.systemPrompt,
-            defaultProviderId: asst.defaultProviderId,
-            defaultRuntime: asst.defaultRuntime,
-            starterPrompts: asst.starterPrompts,
-          });
-        }}
-        onDeleteAssistant={chat.handleDeleteAssistant}
-        onCreateProject={() => {
-          setEditingProject(null);
-          setProjectModalOpen(true);
-        }}
-        onEditProject={(proj) => {
-          setEditingProject(proj);
-          setProjectModalOpen(true);
-        }}
-        onDeleteProject={chat.handleDeleteProject}
-        onExportAllChats={chat.handleExportAllChats}
-        onBulkDeleteSessions={chat.handleBulkDeleteSessions}
-      />
-
-      <ProviderDrawer
-        open={providerDrawer.open}
-        form={providerDrawer.form}
-        saving={providerDrawer.saving}
-        testingKey={providerDrawer.testingKey}
-        testResult={providerDrawer.testResult}
-        discoveringModels={providerDrawer.discoveringModels}
-        discoveredModels={providerDrawer.discoveredModels}
-        discoverError={providerDrawer.discoverError}
-        onChange={providerDrawer.setForm}
-        onApplyPreset={providerDrawer.applyPreset}
-        onDiscoverModels={() => void providerDrawer.handleDiscover()}
-        onTestChat={() => void providerDrawer.handleTest(false)}
-        onTestEmbedding={() => void providerDrawer.handleTest(true)}
-        onClose={providerDrawer.close}
-        onSubmit={providerDrawer.handleSubmit}
-      />
-
-      <ProjectModal
-        open={projectModalOpen}
-        editing={editingProject}
-        providers={chat.providers}
-        locale={locale}
-        onClose={() => setProjectModalOpen(false)}
-        onSave={chat.handleSaveProject}
-        onDelete={chat.handleDeleteProject}
-      />
-
-      <AssistantModal
-        open={assistantModalOpen}
-        editing={editingAssistant}
-        providers={chat.providers}
-        locale={locale}
-        onClose={() => setAssistantModalOpen(false)}
-        onSave={chat.handleSaveAssistant}
-        onDelete={chat.handleDeleteAssistant}
+        chat={chat}
+        providerDrawer={providerDrawer}
+        settingsOpen={settingsOpen}
+        setSettingsOpen={setSettingsOpen}
+        projectModalOpen={projectModalOpen}
+        setProjectModalOpen={setProjectModalOpen}
+        editingProject={editingProject}
+        setEditingProject={setEditingProject}
+        assistantModalOpen={assistantModalOpen}
+        setAssistantModalOpen={setAssistantModalOpen}
+        editingAssistant={editingAssistant}
+        setEditingAssistant={setEditingAssistant}
       />
     </div>
   );

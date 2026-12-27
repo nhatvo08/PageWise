@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Table2, Trash2, X } from "lucide-react";
+import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
+import { CanvasModalDialog } from "./CanvasModalDialog";
+import { Plus, Table2, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { CanvasTableData, JsonCanvasNode } from "@/contracts";
 
@@ -48,14 +50,7 @@ export function CanvasTableEditor({
     }
   }, [open, node]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open || !node) return null;
 
@@ -82,38 +77,12 @@ export function CanvasTableEditor({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-modal,80)] flex items-center justify-center bg-black/45 p-4"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <CanvasModalDialog
+      onClose={onClose}
+      icon={<Table2 className="h-4 w-4" style={{ color: "var(--accent)" }} />}
+      title={locale === "vi" ? "Trình sửa Bảng tương tác" : "Interactive Table Editor"}
+      titleClassName="text-xs font-bold"
     >
-      <div
-        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <div
-          className="flex items-center justify-between border-b px-4 py-3"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <div className="flex items-center gap-2 text-xs font-bold">
-            <Table2 className="h-4 w-4" style={{ color: "var(--accent)" }} />
-            <span>
-              {locale === "vi" ? "Trình sửa Bảng tương tác" : "Interactive Table Editor"}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         <div className="p-4 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -276,7 +245,6 @@ export function CanvasTableEditor({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </CanvasModalDialog>
   );
 }

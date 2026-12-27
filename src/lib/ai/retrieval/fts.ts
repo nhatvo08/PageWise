@@ -32,7 +32,7 @@ function expandVietnameseDToken(token: string): string {
   return `"${safe}"*`;
 }
 
-export function buildFtsQuery(rawQuery: string): string {
+function buildFtsQuery(rawQuery: string): string {
   const allTokens = rawQuery
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, " ")

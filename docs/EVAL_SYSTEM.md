@@ -6,7 +6,7 @@ PageWise uses a single, metric-driven evaluation harness (`evals/`) to verify pr
 
 | Pillar (`pillarId`) | Weight | What It Measures |
 | :--- | :---: | :--- |
-| **Engineering & Architecture** (`engineering`) | 20% | `tsc --noEmit`, ESLint errors/warnings, feature & core import boundaries, Vitest unit/integration suite, file size health (>450 LOC), i18n `vi`/`en` parity |
+| **Engineering & Architecture** (`engineering`) | 20% | `tsc --noEmit`, ESLint errors/warnings, feature & core import boundaries, Vitest unit/integration suite, file size health (>450 LOC), i18n `vi`/`en` parity, plus **Codebase Cleanliness & Anti-Bloat Audit** (`codebase-audit`: dead files, unused exports, code duplication, runtime circular dependencies, function complexity, bloated API routes, `any`/`@ts-*` escape hatches, unused npm deps) |
 | **Functional & E2E Reliability** (`functional`) | 25% | Production `next build`, isolated SQLite/API/Clipper/Upload/Reader/XLSX smoke (`smoke:local`), Playwright end-to-end user journeys (`test:e2e`), Office Studio smoke (`smoke:office` in `deep`) |
 | **AI, RAG & Artifact Quality** (`ai_quality`) | 25% | **Offline (Quick)**: Bilingual RAG Recall@5, MRR, Grounded Citation Anchor Rate, Negative Abstention, LLM JSON repair, Mermaid sanitizer, Office QA (`xlsx`/`pptx`/`docx`). **Live LLM (Deep)**: Bilingual golden cases via Vercel AI SDK + LLM-as-a-Judge rubric |
 | **Performance & Budgets** (`performance`) | 15% | **Micro (Quick)**: Notes Canvas 2k-node group scan & 120-frame pan culling, RAG query p95 latency, FSRS 500-review batch. **Runtime (Standard)**: `.next/static` JS/CSS footprint, production cold-start time, local API TTFB p95 |
@@ -16,15 +16,17 @@ PageWise uses a single, metric-driven evaluation harness (`evals/`) to verify pr
 
 | Command | Tier | Typical Runtime | Suites Executed | When to Run |
 | :--- | :--- | :--- | :--- | :--- |
-| `npm run eval:quick` | `quick` | ~30–60s | `engineering`, `ai-quality-offline`, `performance-micro` | After every code change |
+| `npm run eval:quick` | `quick` | ~30–60s | `engineering-health`, `codebase-audit`, `ai-quality-offline`, `learning-efficacy`, `performance-micro` | After every code change |
+| `npm run eval:codebase` | `quick` (single suite) | ~10s | `codebase-audit` (writes `.eval-results/codebase-audit.md` hotspot report) | Auditing / pruning AI-induced code bloat |
 | `npm run eval:standard` | `standard` | ~2–5m | Everything in `quick` + `functional-e2e`, `performance-runtime`, `ux-a11y` | Route/UI/DB/build changes, new features, PRs, CI |
 | `npm run eval:deep` | `deep` | ~4–8m | Everything in `standard` + `ai-live-llm`, expanded viewport matrix, `smoke:office` | Prompt/model changes, pre-release |
 
 ### Utility Commands
 
 ```bash
-# Run a specific pillar only
+# Run a specific pillar or suite only
 npm run eval -- --tier=quick --pillar=ai_quality,performance --verbose
+npm run eval -- --tier=quick --suite=codebase-audit --verbose
 
 # Output raw JSON report to stdout
 npm run eval -- --tier=quick --json

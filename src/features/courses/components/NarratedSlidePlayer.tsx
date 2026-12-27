@@ -99,7 +99,6 @@ export function NarratedSlidePlayer({
   }
   return (
     <div className="space-y-2 text-xs">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="w-full rounded-lg" alt={slide.title} src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)} />
       <div className="flex flex-wrap items-center gap-2">
         <button className={primary} onClick={() => play(!playing)}>

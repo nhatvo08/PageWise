@@ -409,12 +409,3 @@ export {
   updateChatAssistant,
   deleteChatAssistant,
 } from "./projects-assistants-service";
-
-export {
-  searchWorkspaceRefs,
-  getStandaloneChatStats,
-  exportAllStandaloneSessions,
-  bulkDeleteStandaloneSessions,
-  type StandaloneChatStats,
-  type ExportedStandaloneSession,
-} from "./workspace-ops-service";

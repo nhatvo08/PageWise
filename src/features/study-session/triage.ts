@@ -87,6 +87,201 @@ export function computeForgettingZoneWeight(retrievability: number | null): {
   return { weight: 0.55, isDeepBacklog: false, isGoldenZone: false };
 }
 
+type RetrievalCandidate = StudySessionPlanItem & { isDeepBacklog: boolean };
+
+const SEVERITY_WEIGHT: Record<TriageMisconceptionCandidate["severity"], number> = {
+  high: 1.6,
+  medium: 1.25,
+  low: 1.0,
+};
+
+function buildMisconceptionPool(
+  misconceptions: TriageMisconceptionCandidate[],
+  learningMode: LearningMode
+): StudySessionPlanItem[] {
+  return misconceptions.map((m) => {
+    const sevWeight = SEVERITY_WEIGHT[m.severity];
+    const modeBoost = learningMode === "exam_cram" && m.isExamUrgent ? 1.35 : 1.15;
+    const occBoost = Math.min(1.4, 1 + (m.occurrences - 1) * 0.15);
+    return {
+      id: `misc-${m.id}`,
+      kind: "misconception_repair",
+      estimatedSeconds: SECONDS_PER_REPAIR,
+      priorityScore: Number((100 * sevWeight * modeBoost * occBoost).toFixed(2)),
+      reasonTag: "misconception",
+      documentId: m.documentId,
+      documentTitle: m.documentTitle,
+      unitIndex: m.unitIndex,
+      unitLabel: m.unitLabel,
+      conceptId: m.conceptId,
+      conceptTitle: m.conceptTitle,
+      misconceptionId: m.id,
+      patternSummary: m.patternSummary,
+      correctModel: m.correctModel,
+    };
+  });
+}
+
+function buildLeechRepairItem(c: TriageCardCandidate): StudySessionPlanItem {
+  return {
+    id: `leech-${c.id}`,
+    kind: "leech_repair",
+    estimatedSeconds: SECONDS_PER_REPAIR,
+    priorityScore: Number((95 * Math.max(0.8, c.importanceWeight)).toFixed(2)),
+    reasonTag: "leech_diverted",
+    documentId: c.documentId,
+    documentTitle: c.documentTitle,
+    unitIndex: c.unitIndex,
+    unitLabel: c.unitLabel,
+    conceptId: c.conceptId,
+    conceptTitle: c.conceptTitle,
+    flashcardId: c.id,
+    front: c.front,
+    back: c.back,
+    cardType: c.cardType,
+    lapses: c.lapses,
+    patternSummary: c.front.slice(0, 180),
+    correctModel: c.back.slice(0, 320),
+  };
+}
+
+function resolveCardReasonTag(
+  zone: { isGoldenZone: boolean; isDeepBacklog: boolean },
+  isExamUrgent: boolean
+): StudySessionPlanItem["reasonTag"] {
+  if (zone.isGoldenZone) return "golden_zone";
+  if (zone.isDeepBacklog) return "backlog_recovery";
+  return isExamUrgent ? "exam_priority" : "golden_zone";
+}
+
+function buildFlashcardItem(
+  c: TriageCardCandidate,
+  learningMode: LearningMode
+): RetrievalCandidate {
+  const zone = computeForgettingZoneWeight(c.retrievability);
+  const modeBoost = learningMode === "exam_cram" && c.isExamUrgent ? 1.45 : 1.0;
+  const centrality = Math.max(0.6, Math.min(2.5, c.importanceWeight));
+  return {
+    id: `card-${c.id}`,
+    kind: "flashcard",
+    estimatedSeconds: SECONDS_PER_FLASHCARD,
+    priorityScore: Number((70 * zone.weight * modeBoost * centrality).toFixed(2)),
+    reasonTag: resolveCardReasonTag(zone, c.isExamUrgent),
+    documentId: c.documentId,
+    documentTitle: c.documentTitle,
+    unitIndex: c.unitIndex,
+    unitLabel: c.unitLabel,
+    conceptId: c.conceptId,
+    conceptTitle: c.conceptTitle,
+    flashcardId: c.id,
+    front: c.front,
+    back: c.back,
+    cardType: c.cardType,
+    lapses: c.lapses,
+    shouldPromptConfidence: shouldPromptReviewConfidence({
+      cardId: c.id,
+      state: c.state,
+      scheduledDays: c.scheduledDays,
+      lapses: c.lapses,
+      reps: c.reps,
+    }),
+    isDeepBacklog: zone.isDeepBacklog,
+  };
+}
+
+function buildTransferPool(
+  candidates: TriageTransferCandidate[],
+  learningMode: LearningMode
+): StudySessionPlanItem[] {
+  const modeBoost = learningMode === "deep_mastery" ? 1.2 : 1.05;
+  return candidates.map((t) => {
+    const readyBoost =
+      learningMode === "exam_cram"
+        ? t.daysSinceLastUnassisted >= 1
+          ? 1.4
+          : 1.0
+        : t.daysSinceLastUnassisted >= 6
+          ? 1.5
+          : 1.0;
+    return {
+      id: `xfer-${t.conceptId}`,
+      kind: "transfer_probe",
+      estimatedSeconds: SECONDS_PER_TRANSFER,
+      priorityScore: Number(
+        (85 * readyBoost * modeBoost * Math.max(0.8, t.importanceWeight)).toFixed(2)
+      ),
+      reasonTag: "transfer_verify",
+      documentId: t.documentId,
+      documentTitle: t.documentTitle,
+      unitIndex: t.unitIndex,
+      unitLabel: t.unitLabel,
+      conceptId: t.conceptId,
+      conceptTitle: t.conceptTitle,
+    };
+  });
+}
+
+function selectCappedItems(
+  pool: StudySessionPlanItem[],
+  capSeconds: number,
+  budgetSeconds: number,
+  usedSeconds: number,
+  selected: StudySessionPlanItem[]
+): number {
+  let poolUsed = 0;
+  let totalUsed = usedSeconds;
+  for (const item of pool) {
+    if (
+      (poolUsed + item.estimatedSeconds <= capSeconds || poolUsed === 0) &&
+      totalUsed + item.estimatedSeconds <= budgetSeconds
+    ) {
+      selected.push(item);
+      totalUsed += item.estimatedSeconds;
+      poolUsed += item.estimatedSeconds;
+    }
+  }
+  return totalUsed;
+}
+
+function selectRetrievalItems(
+  pool: RetrievalCandidate[],
+  budgetSeconds: number,
+  maxDeepBacklogSeconds: number,
+  usedSeconds: number,
+  selected: StudySessionPlanItem[]
+): number {
+  let totalUsed = usedSeconds;
+  let usedDeepBacklogSeconds = 0;
+  for (const rawItem of pool) {
+    if (totalUsed + rawItem.estimatedSeconds > budgetSeconds) continue;
+    if (
+      rawItem.isDeepBacklog &&
+      usedDeepBacklogSeconds + rawItem.estimatedSeconds > maxDeepBacklogSeconds &&
+      selected.length > 0
+    ) {
+      continue;
+    }
+    const { isDeepBacklog, ...cleanItem } = rawItem;
+    selected.push(cleanItem);
+    totalUsed += cleanItem.estimatedSeconds;
+    if (isDeepBacklog) usedDeepBacklogSeconds += cleanItem.estimatedSeconds;
+  }
+  return totalUsed;
+}
+
+function pickFallbackItem(
+  repairPool: StudySessionPlanItem[],
+  transferPool: StudySessionPlanItem[],
+  retrievalPool: RetrievalCandidate[]
+): StudySessionPlanItem | null {
+  const topPriority = repairPool[0] ?? transferPool[0] ?? null;
+  if (topPriority) return topPriority;
+  if (!retrievalPool[0]) return null;
+  const cleanFirst: StudySessionPlanItem & { isDeepBacklog?: boolean } = { ...retrievalPool[0] };
+  delete cleanFirst.isDeepBacklog;
+  return cleanFirst;
+}
+
 /**
  * Pure Anti-Review-Debt Triage Algorithm:
  * - Strictly caps selected items to `budgetMinutes * 60` seconds (always allowing >=1 item if non-empty).
@@ -106,140 +301,25 @@ export function triageStudySessionItems(opts: {
   const leechThreshold = opts.leechThreshold ?? 5;
   const maxDeepBacklogSeconds = Math.floor(budgetSeconds * 0.25);
 
-  const repairPool: StudySessionPlanItem[] = [];
-  const transferPool: StudySessionPlanItem[] = [];
-  const retrievalPool: Array<StudySessionPlanItem & { isDeepBacklog: boolean }> = [];
-
+  const repairPool = buildMisconceptionPool(opts.misconceptions, opts.learningMode);
+  const retrievalPool: RetrievalCandidate[] = [];
   let divertedLeechCount = 0;
 
-  // 1. Active Misconceptions -> high-priority diagnostic repair
-  for (const m of opts.misconceptions) {
-    const sevWeight = m.severity === "high" ? 1.6 : m.severity === "medium" ? 1.25 : 1.0;
-    const modeBoost = opts.learningMode === "exam_cram" && m.isExamUrgent ? 1.35 : 1.15;
-    const occBoost = Math.min(1.4, 1 + (m.occurrences - 1) * 0.15);
-    repairPool.push({
-      id: `misc-${m.id}`,
-      kind: "misconception_repair",
-      estimatedSeconds: SECONDS_PER_REPAIR,
-      priorityScore: Number((100 * sevWeight * modeBoost * occBoost).toFixed(2)),
-      reasonTag: "misconception",
-      documentId: m.documentId,
-      documentTitle: m.documentTitle,
-      unitIndex: m.unitIndex,
-      unitLabel: m.unitLabel,
-      conceptId: m.conceptId,
-      conceptTitle: m.conceptTitle,
-      misconceptionId: m.id,
-      patternSummary: m.patternSummary,
-      correctModel: m.correctModel,
-    });
-  }
-
-  // 2. Cards -> Divert leeches into `leech_repair`, score remaining cards by Golden Zone
   for (const c of opts.cards) {
-    const isLeech = c.isLeech || c.lapses >= leechThreshold;
-    if (isLeech) {
+    if (c.isLeech || c.lapses >= leechThreshold) {
       divertedLeechCount += 1;
-      repairPool.push({
-        id: `leech-${c.id}`,
-        kind: "leech_repair",
-        estimatedSeconds: SECONDS_PER_REPAIR,
-        priorityScore: Number((95 * Math.max(0.8, c.importanceWeight)).toFixed(2)),
-        reasonTag: "leech_diverted",
-        documentId: c.documentId,
-        documentTitle: c.documentTitle,
-        unitIndex: c.unitIndex,
-        unitLabel: c.unitLabel,
-        conceptId: c.conceptId,
-        conceptTitle: c.conceptTitle,
-        flashcardId: c.id,
-        front: c.front,
-        back: c.back,
-        cardType: c.cardType,
-        lapses: c.lapses,
-        patternSummary: c.front.slice(0, 180),
-        correctModel: c.back.slice(0, 320),
-      });
-      continue;
+      repairPool.push(buildLeechRepairItem(c));
+    } else {
+      retrievalPool.push(buildFlashcardItem(c, opts.learningMode));
     }
-
-    const zone = computeForgettingZoneWeight(c.retrievability);
-    const modeBoost =
-      opts.learningMode === "exam_cram" && c.isExamUrgent ? 1.45 : 1.0;
-    const centrality = Math.max(0.6, Math.min(2.5, c.importanceWeight));
-    const priorityScore = Number((70 * zone.weight * modeBoost * centrality).toFixed(2));
-
-    retrievalPool.push({
-      id: `card-${c.id}`,
-      kind: "flashcard",
-      estimatedSeconds: SECONDS_PER_FLASHCARD,
-      priorityScore,
-      reasonTag: zone.isGoldenZone
-        ? "golden_zone"
-        : zone.isDeepBacklog
-          ? "backlog_recovery"
-          : c.isExamUrgent
-            ? "exam_priority"
-            : "golden_zone",
-      documentId: c.documentId,
-      documentTitle: c.documentTitle,
-      unitIndex: c.unitIndex,
-      unitLabel: c.unitLabel,
-      conceptId: c.conceptId,
-      conceptTitle: c.conceptTitle,
-      flashcardId: c.id,
-      front: c.front,
-      back: c.back,
-      cardType: c.cardType,
-      lapses: c.lapses,
-      shouldPromptConfidence: shouldPromptReviewConfidence({
-        cardId: c.id,
-        state: c.state,
-        scheduledDays: c.scheduledDays,
-        lapses: c.lapses,
-        reps: c.reps,
-      }),
-      isDeepBacklog: zone.isDeepBacklog,
-    });
   }
 
-  // 3. Novel Transfer Probes (verify concepts ready for 7d or 24h transfer proof)
-  for (const t of opts.transferCandidates) {
-    const readyBoost =
-      opts.learningMode === "exam_cram"
-        ? t.daysSinceLastUnassisted >= 1
-          ? 1.4
-          : 1.0
-        : t.daysSinceLastUnassisted >= 6
-          ? 1.5
-          : 1.0;
-    const modeBoost = opts.learningMode === "deep_mastery" ? 1.2 : 1.05;
-    transferPool.push({
-      id: `xfer-${t.conceptId}`,
-      kind: "transfer_probe",
-      estimatedSeconds: SECONDS_PER_TRANSFER,
-      priorityScore: Number(
-        (85 * readyBoost * modeBoost * Math.max(0.8, t.importanceWeight)).toFixed(2)
-      ),
-      reasonTag: "transfer_verify",
-      documentId: t.documentId,
-      documentTitle: t.documentTitle,
-      unitIndex: t.unitIndex,
-      unitLabel: t.unitLabel,
-      conceptId: t.conceptId,
-      conceptTitle: t.conceptTitle,
-    });
-  }
+  const transferPool = buildTransferPool(opts.transferCandidates, opts.learningMode);
 
   repairPool.sort((a, b) => b.priorityScore - a.priorityScore);
   transferPool.sort((a, b) => b.priorityScore - a.priorityScore);
   retrievalPool.sort((a, b) => b.priorityScore - a.priorityScore);
 
-  const selected: StudySessionPlanItem[] = [];
-  let usedSeconds = 0;
-  let usedDeepBacklogSeconds = 0;
-
-  // Budget quotas by learning mode
   const repairCap = Math.floor(
     budgetSeconds * (opts.learningMode === "exam_cram" ? 0.35 : 0.3)
   );
@@ -247,63 +327,39 @@ export function triageStudySessionItems(opts: {
     budgetSeconds * (opts.learningMode === "deep_mastery" ? 0.28 : 0.22)
   );
 
-  // Pick top repairs (at least 1 if available and fits)
-  let repairUsed = 0;
-  for (const item of repairPool) {
-    if (
-      (repairUsed + item.estimatedSeconds <= repairCap || repairUsed === 0) &&
-      usedSeconds + item.estimatedSeconds <= budgetSeconds
-    ) {
-      selected.push(item);
-      usedSeconds += item.estimatedSeconds;
-      repairUsed += item.estimatedSeconds;
-    }
-  }
+  const selected: StudySessionPlanItem[] = [];
+  let usedSeconds = selectCappedItems(
+    repairPool,
+    repairCap,
+    budgetSeconds,
+    0,
+    selected
+  );
+  usedSeconds = selectCappedItems(
+    transferPool,
+    transferCap,
+    budgetSeconds,
+    usedSeconds,
+    selected
+  );
+  usedSeconds = selectRetrievalItems(
+    retrievalPool,
+    budgetSeconds,
+    maxDeepBacklogSeconds,
+    usedSeconds,
+    selected
+  );
 
-  // Pick top transfer probes (at least 1 if available and fits)
-  let transferUsed = 0;
-  for (const item of transferPool) {
-    if (
-      (transferUsed + item.estimatedSeconds <= transferCap || transferUsed === 0) &&
-      usedSeconds + item.estimatedSeconds <= budgetSeconds
-    ) {
-      selected.push(item);
-      usedSeconds += item.estimatedSeconds;
-      transferUsed += item.estimatedSeconds;
-    }
-  }
-
-  // Fill remaining time budget with Golden-Zone retrieval cards (respecting deep-backlog cap)
-  for (const rawItem of retrievalPool) {
-    if (usedSeconds + rawItem.estimatedSeconds > budgetSeconds) continue;
-    if (
-      rawItem.isDeepBacklog &&
-      usedDeepBacklogSeconds + rawItem.estimatedSeconds > maxDeepBacklogSeconds &&
-      selected.length > 0
-    ) {
-      continue;
-    }
-    const { isDeepBacklog, ...cleanItem } = rawItem;
-    selected.push(cleanItem);
-    usedSeconds += cleanItem.estimatedSeconds;
-    if (isDeepBacklog) usedDeepBacklogSeconds += cleanItem.estimatedSeconds;
-  }
-
-  // Fallback: if budget was tiny and nothing fit yet, still include the top 1 candidate
   if (selected.length === 0) {
-    let first: StudySessionPlanItem | null = repairPool[0] ?? transferPool[0] ?? null;
-    if (!first && retrievalPool[0]) {
-      const candidate = { ...retrievalPool[0] };
-      delete (candidate as { isDeepBacklog?: boolean }).isDeepBacklog;
-      first = candidate;
-    }
-    if (first) {
-      selected.push(first);
-      usedSeconds = first.estimatedSeconds;
+    const fallback = pickFallbackItem(repairPool, transferPool, retrievalPool);
+    if (fallback) {
+      selected.push(fallback);
+      usedSeconds = fallback.estimatedSeconds;
     }
   }
 
-  const totalCandidates = repairPool.length + transferPool.length + retrievalPool.length;
+  const totalCandidates =
+    repairPool.length + transferPool.length + retrievalPool.length;
   const deferredCount = Math.max(0, totalCandidates - selected.length);
 
   return {

@@ -73,7 +73,7 @@ const practice = section("practice", "learning", 43,
 });
 
 const extensions = Object.values(modules) as (typeof modules)[keyof typeof modules][];
-export const featureSections = [workspace, library, notes, practice, ...extensions] as const;
+const featureSections = [workspace, library, notes, practice, ...extensions] as const;
 
 
 type ValuesFor<F> = {

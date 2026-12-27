@@ -21,12 +21,3 @@ export function section<const T extends Record<string, Field>>(
 ) {
   return { id, category, order, ...text, fields };
 }
-
-export function featureShortcut(name: string) {
-  return {
-    ...labels("Ghim " + name, "Pin " + name,
-      "Hiển thị mục này trong Truy cập nhanh của Cài đặt.",
-      "Show this section in Settings quick access."),
-    valueType: "boolean", defaultValue: false,
-  } as const;
-}

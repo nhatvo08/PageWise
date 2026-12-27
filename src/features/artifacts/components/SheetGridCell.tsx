@@ -321,51 +321,68 @@ export interface SheetKeyDownContext {
   onSelect: (cell: SheetPoint, extend: boolean) => void;
 }
 
-export function handleSheetGridKeyDown(e: React.KeyboardEvent, ctx: SheetKeyDownContext) {
-  const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) ctx.onRedo(); else ctx.onUndo(); return; }
-  if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); ctx.onRedo(); return; }
-  if (mod && e.key.toLowerCase() === "h") { e.preventDefault(); ctx.onOpenFind(); return; }
-  if (mod && e.key === "`") { e.preventDefault(); ctx.onToggleFormulas(); return; }
-  if (ctx.excel && mod && e.key.toLowerCase() === "r" && ctx.rangeLeft !== ctx.rangeRight) {
-    e.preventDefault(); ctx.onFillRight(); return;
+function handleSheetShortcut(e: React.KeyboardEvent, ctx: SheetKeyDownContext): boolean {
+  const key = e.key.toLowerCase();
+  if (key === "z") { e.preventDefault(); if (e.shiftKey) ctx.onRedo(); else ctx.onUndo(); return true; }
+  if (key === "y") { e.preventDefault(); ctx.onRedo(); return true; }
+  if (key === "h") { e.preventDefault(); ctx.onOpenFind(); return true; }
+  if (e.key === "`") { e.preventDefault(); ctx.onToggleFormulas(); return true; }
+  if (ctx.excel && key === "r" && ctx.rangeLeft !== ctx.rangeRight) {
+    e.preventDefault(); ctx.onFillRight(); return true;
   }
-  if (ctx.excel && mod && e.key.toLowerCase() === "d") {
+  if (ctx.excel && key === "d") {
     e.preventDefault();
     if (ctx.rangeIndices.size > 1) ctx.onFillDown();
-    return;
+    return true;
   }
+  return false;
+}
+
+function computeNextSheetPosition(
+  e: React.KeyboardEvent,
+  pos: number,
+  col: number,
+  input: HTMLInputElement,
+  ctx: SheetKeyDownContext,
+): { pos: number; col: number } | null {
+  switch (e.key) {
+    case "ArrowUp": return { pos: pos - 1, col };
+    case "ArrowDown": return { pos: pos + 1, col };
+    case "Enter": return { pos: pos + (e.shiftKey ? -1 : 1), col };
+    case "ArrowRight":
+      if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionEnd !== ctx.raw.length) return null;
+      return { pos, col: col + 1 };
+    case "ArrowLeft":
+      if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionStart !== 0) return null;
+      return { pos, col: col - 1 };
+    case "Tab": {
+      const nextCol = col + (e.shiftKey ? -1 : 1);
+      if (nextCol === ctx.width) return { pos: pos + 1, col: 0 };
+      if (nextCol < 0) return { pos: pos - 1, col: ctx.width - 1 };
+      return { pos, col: nextCol };
+    }
+    default: return null;
+  }
+}
+
+export function handleSheetGridKeyDown(e: React.KeyboardEvent, ctx: SheetKeyDownContext) {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && handleSheetShortcut(e, ctx)) return;
   if (e.nativeEvent.isComposing || e.altKey || mod) return;
-  const current = e.shiftKey && e.key.startsWith("Arrow") ? ctx.edge : ctx.point;
-  let pos = ctx.order.indexOf(current.row);
-  let col = current.col;
   const input = e.target as HTMLInputElement;
   if (!input.dataset.cell) return;
-  switch (e.key) {
-    case "Escape": ctx.onSetEnd(ctx.point); return;
-    case "ArrowUp": pos--; break;
-    case "ArrowDown": pos++; break;
-    case "Enter": pos += e.shiftKey ? -1 : 1; break;
-    case "ArrowRight":
-      if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionEnd !== ctx.raw.length) return;
-      col++; break;
-    case "ArrowLeft":
-      if (!e.shiftKey && input.selectionStart === input.selectionEnd && input.selectionStart !== 0) return;
-      col--; break;
-    case "Tab":
-      col += e.shiftKey ? -1 : 1;
-      if (col === ctx.width) { pos++; col = 0; }
-      if (col < 0) { pos--; col = ctx.width - 1; }
-      break;
-    case "Delete":
-      if (!ctx.multiple) return;
-      e.preventDefault();
-      ctx.onClearSelection();
-      return;
-    default: return;
+  if (e.key === "Escape") { ctx.onSetEnd(ctx.point); return; }
+  if (e.key === "Delete") {
+    if (!ctx.multiple) return;
+    e.preventDefault();
+    ctx.onClearSelection();
+    return;
   }
-  if (pos < 0 || pos >= ctx.order.length || col < 0 || col >= ctx.width) return;
+  const extend = e.shiftKey && e.key.startsWith("Arrow");
+  const current = extend ? ctx.edge : ctx.point;
+  const next = computeNextSheetPosition(e, ctx.order.indexOf(current.row), current.col, input, ctx);
+  if (!next || next.pos < 0 || next.pos >= ctx.order.length || next.col < 0 || next.col >= ctx.width) return;
   e.preventDefault();
-  ctx.onSetPage(Math.floor(pos / ctx.pageLimit));
-  ctx.onSelect({ row: ctx.order[pos], col }, e.shiftKey && e.key.startsWith("Arrow"));
+  ctx.onSetPage(Math.floor(next.pos / ctx.pageLimit));
+  ctx.onSelect({ row: ctx.order[next.pos], col: next.col }, extend);
 }

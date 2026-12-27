@@ -159,7 +159,7 @@ export function listPendingApprovalsForSession(
  * Persists a session-level "always allow tool" rule into `chat_sessions.settings_json`
  * so subsequent steps and turns auto-approve that tool cleanly.
  */
-export function addSessionAlwaysAllowTool(
+function addSessionAlwaysAllowTool(
   sessionId: string,
   toolName: string,
   surface: ChatSurface = "reader"

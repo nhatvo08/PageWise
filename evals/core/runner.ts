@@ -18,6 +18,7 @@ export interface RunEvalsOptions {
   tier: EvalTier;
   suites: EvalSuite[];
   selectedPillars?: Set<PillarId>;
+  selectedSuites?: Set<string>;
   verbose?: boolean;
   noBaseline?: boolean;
   writeOutputs?: boolean;
@@ -40,6 +41,7 @@ export async function runEvalSuites(opts: RunEvalsOptions): Promise<{
     outDir,
     verbose: opts.verbose ?? false,
     selectedPillars: opts.selectedPillars,
+    selectedSuites: opts.selectedSuites,
     noBaseline: opts.noBaseline ?? false,
   };
 
@@ -47,6 +49,9 @@ export async function runEvalSuites(opts: RunEvalsOptions): Promise<{
 
   for (const suite of opts.suites) {
     if (ctx.selectedPillars && !ctx.selectedPillars.has(suite.pillar)) {
+      continue;
+    }
+    if (ctx.selectedSuites && !ctx.selectedSuites.has(suite.id)) {
       continue;
     }
 

@@ -32,14 +32,16 @@ export {
   createChatAssistant,
   updateChatAssistant,
   deleteChatAssistant,
+  type SyncedChatDefaults,
+} from "./session-service";
+export {
   searchWorkspaceRefs,
   getStandaloneChatStats,
   exportAllStandaloneSessions,
   bulkDeleteStandaloneSessions,
-  type SyncedChatDefaults,
   type StandaloneChatStats,
   type ExportedStandaloneSession,
-} from "./session-service";
+} from "./workspace-ops-service";
 export { buildStandaloneSystemPrompt } from "./prompts";
 export { buildWorkspaceAgentTools } from "./workspace-tools";
 export {

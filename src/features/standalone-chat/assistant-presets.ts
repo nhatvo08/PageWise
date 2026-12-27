@@ -14,7 +14,7 @@ export interface BuiltInAssistantPreset {
   starterPromptsEn: string[];
 }
 
-export const BUILTIN_ASSISTANTS: readonly BuiltInAssistantPreset[] = [
+const BUILTIN_ASSISTANTS: readonly BuiltInAssistantPreset[] = [
   {
     id: "general",
     nameVi: "Trợ lý Đa năng",

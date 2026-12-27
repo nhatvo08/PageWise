@@ -1,16 +1,21 @@
 "use client";
 
-import { McpServersSection, ChatSettingsSkillsTab, ChatSettingsDataTab, bulkDeleteStandaloneSessionsApi, exportAllChats } from "@/features/standalone-chat";
+import type { ReactNode } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { useSettingsWorkspace } from "../hooks/useSettingsWorkspace";
 import { SaveStatusBadge } from "./SaveStatusBadge";
 import { ChatAppearanceSettingsSection } from "./chat/ChatAppearanceSettingsSection";
 import { ChatGeneralSettingsSection } from "./chat/ChatGeneralSettingsSection";
 import { ChatRulesSettingsSection } from "./chat/ChatRulesSettingsSection";
-import { ChatPluginsPanel } from "@/features/chat";
-import { ExtensionStudio } from "@/features/chat-extensions";
 import { ChatToolsSettingsSection } from "./chat/ChatToolsSettingsSection";
 import { ChatWorkflowsSettingsSection } from "./chat/ChatWorkflowsSettingsSection";
+import type { Locale } from "@/lib/i18n/translations";
+
+export interface ChatSettingsSlots {
+  renderChatSkillsTab?: (locale: Locale) => ReactNode;
+  renderChatDataTab?: (locale: Locale) => ReactNode;
+  renderChatToolsExtras?: (locale: Locale) => ReactNode;
+}
 
 function ChatSectionShell({
   title,
@@ -45,14 +50,19 @@ function ChatSectionShell({
   );
 }
 
-export function ChatSettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWorkspace> }) {
+export function ChatSettingsPanels({
+  ws,
+  slots,
+}: {
+  ws: ReturnType<typeof useSettingsWorkspace>;
+  slots?: ChatSettingsSlots;
+}) {
   const { locale } = useApp();
   const isVi = locale === "vi";
   return (
     <>
-      {ws.activeTab === "chat-skills" && <ChatSettingsSkillsTab locale={locale} />}
-      {ws.activeTab === "chat-data" && <ChatSettingsDataTab locale={locale}
-        onBulkDelete={bulkDeleteStandaloneSessionsApi} onExportAll={async format => { await exportAllChats(format); }} />}
+      {ws.activeTab === "chat-skills" && slots?.renderChatSkillsTab?.(locale)}
+      {ws.activeTab === "chat-data" && slots?.renderChatDataTab?.(locale)}
       {ws.activeTab === "chat-general" && (
         <ChatSectionShell
           title={isVi ? "Chat Studio · Chung & Giọng nói" : "Chat Studio · General & Voice"}
@@ -110,8 +120,7 @@ export function ChatSettingsPanels({ ws }: { ws: ReturnType<typeof useSettingsWo
               ws.updateAppField("chatDefaults", patch, options)
             }
           />
-          <McpServersSection locale={locale} />
-          <ExtensionStudio locale={locale}><ChatPluginsPanel locale={locale} /></ExtensionStudio>
+          {slots?.renderChatToolsExtras?.(locale)}
         </ChatSectionShell>
       )}
 

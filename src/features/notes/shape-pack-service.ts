@@ -25,11 +25,6 @@ const EMPTY_CATALOG: ShapeLibraryCatalog = {
   totalShapes: 0,
   packs: [],
 };
-
-export function getCompiledShapePacksDir(): string {
-  return COMPILED_DIR;
-}
-
 export function getCompiledShapeCatalog(): ShapeLibraryCatalog {
   const catalogPath = path.join(COMPILED_DIR, "catalog.json");
   if (!fs.existsSync(catalogPath)) return EMPTY_CATALOG;

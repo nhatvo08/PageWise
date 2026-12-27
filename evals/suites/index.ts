@@ -1,6 +1,7 @@
 import type { EvalSuite } from "../core";
 import { aiLiveLlmSuite } from "./ai-live-llm";
 import { aiQualityOfflineSuite } from "./ai-quality";
+import { codebaseAuditSuite } from "./codebase-audit";
 import { learningEfficacySuite } from "./learning-efficacy";
 import { engineeringSuite } from "./engineering";
 import { functionalSuite } from "./functional";
@@ -14,6 +15,7 @@ import { uxA11ySuite } from "./ux-a11y";
  */
 export const EVAL_SUITES: EvalSuite[] = [
   engineeringSuite,
+  codebaseAuditSuite,
   aiQualityOfflineSuite,
   learningEfficacySuite,
   performanceMicroSuite,

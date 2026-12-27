@@ -15,6 +15,42 @@ interface CommandAction {
   run: () => void;
 }
 
+interface ActionSpec {
+  id: string;
+  group: string;
+  vi: string;
+  en: string;
+  shortcut?: string;
+  run?: () => void;
+}
+
+const LAYOUT_SPECS: ReadonlyArray<{
+  id: string;
+  vi: string;
+  en: string;
+  kind: "tree-tb" | "tree-lr" | "grid";
+}> = [
+  { id: "lay_tb", vi: "Tự sắp xếp dạng cây (Trên → Dưới)", en: "Auto Layout Tree (Top → Bottom)", kind: "tree-tb" },
+  { id: "lay_lr", vi: "Tự sắp xếp dạng cây (Trái → Phải)", en: "Auto Layout Tree (Left → Right)", kind: "tree-lr" },
+  { id: "lay_grid", vi: "Tự sắp xếp dạng lưới", en: "Auto Layout Grid", kind: "grid" },
+];
+
+const TEMPLATE_SPECS: ReadonlyArray<{
+  id: string;
+  label: string;
+  tpl: ExtendedCanvasTemplateId;
+}> = [
+  { id: "tpl_flow", label: "Template: Flowchart", tpl: "flowchart" },
+  { id: "tpl_arch", label: "Template: Architecture", tpl: "architecture" },
+  { id: "tpl_uml", label: "Template: UML Class Diagram", tpl: "uml_class_diagram" },
+  { id: "tpl_erd", label: "Template: ERD Schema", tpl: "erd_schema" },
+  { id: "tpl_mm", label: "Template: Mindmap", tpl: "mindmap" },
+  { id: "tpl_swim", label: "Template: Swimlane", tpl: "swimlane" },
+  { id: "tpl_cmap", label: "Template: Concept Map", tpl: "concept_map" },
+  { id: "tpl_cmp", label: "Template: Comparison", tpl: "comparison" },
+  { id: "tpl_corn", label: "Template: Cornell Notes", tpl: "cornell" },
+];
+
 interface CanvasCommandBarProps {
   open: boolean;
   onInsertShape: (shape: CanvasShapeType) => void;
@@ -46,6 +82,74 @@ interface CanvasCommandBarProps {
   onTogglePageView: () => void;
   onToggleAdaptiveColors: () => void;
   onClose: () => void;
+}
+
+function buildCommandActions(
+  props: Omit<CanvasCommandBarProps, "open" | "onClose">,
+  vi: boolean
+): CommandAction[] {
+  const specs: ActionSpec[] = [
+    { id: "ins_text", group: "Insert", vi: "Thêm thẻ văn bản", en: "Add Text Card", shortcut: "T", run: props.onInsertText },
+    { id: "ins_grp", group: "Insert", vi: "Thêm khung nhóm (Group)", en: "Add Group Container", run: props.onInsertGroup },
+    { id: "ins_tbl", group: "Insert", vi: "Chèn bảng tương tác", en: "Insert Interactive Table", run: props.onInsertTable },
+    { id: "act_page", group: "Page", vi: "Thêm trang mới", en: "Add New Page", run: props.onAddPage },
+    { id: "act_find", group: "Tools", vi: "Tìm kiếm trên Canvas", en: "Find on Canvas", shortcut: "Ctrl+F", run: props.onOpenSearch },
+    { id: "act_ai", group: "Tools", vi: "Mở AI Studio", en: "Open AI Studio", run: props.onOpenAi },
+    { id: "act_mermaid", group: "Tools", vi: "Mở trình chuyển đổi Mermaid / SQL / CSV / PlantUML", en: "Open Mermaid / SQL / CSV / PlantUML Importer", run: props.onOpenMermaid },
+    { id: "act_meta", group: "Tools", vi: "Sửa dữ liệu & Tags", en: "Edit Data & Tags", shortcut: "Ctrl+M", run: props.onOpenMetadata },
+    { id: "act_present", group: "View", vi: "Bắt đầu trình chiếu", en: "Start Presentation", run: props.onStartPresentation },
+    { id: "act_undo", group: "Edit", vi: "Hoàn tác (Undo)", en: "Undo", shortcut: "Ctrl+Z", run: props.onUndo },
+    { id: "act_redo", group: "Edit", vi: "Làm lại (Redo)", en: "Redo", shortcut: "Ctrl+Y", run: props.onRedo },
+    { id: "view_fit", group: "View", vi: "Vừa khung hình (Fit View)", en: "Fit View", shortcut: "Shift+1", run: props.onFitView },
+    { id: "view_100", group: "View", vi: "Zoom 100%", en: "Reset Zoom 100%", shortcut: "Ctrl+0", run: props.onResetZoom },
+    { id: "view_zen", group: "View", vi: "Chế độ tập trung (Focus Mode)", en: "Toggle Focus Mode", shortcut: "F11", run: props.onToggleFocusMode },
+    { id: "view_map", group: "View", vi: "Bật / Tắt Minimap", en: "Toggle Minimap", run: props.onToggleMinimap },
+    { id: "act_rulers", group: "View", vi: "Bật / Tắt thước kẻ (Rulers)", en: "Toggle Rulers", run: props.onToggleRulers },
+    { id: "act_pageview", group: "View", vi: "Bật / Tắt khung trang in (Page View)", en: "Toggle Page View", run: props.onTogglePageView },
+    { id: "act_adapt", group: "View", vi: "Bật / Tắt màu thích nghi Dark Mode", en: "Toggle Adaptive Colors (Dark Mode)", run: props.onToggleAdaptiveColors },
+    { id: "act_html", group: "Export", vi: "Xuất HTML Viewer tương tác", en: "Export Interactive HTML Viewer", run: props.onExportHtml },
+    { id: "exp_svg", group: "Export", vi: "Xuất .drawio.svg (vector)", en: "Export .drawio.svg (Vector)", run: props.onExportSvg },
+    { id: "exp_png", group: "Export", vi: "Xuất .drawio.png (lossless)", en: "Export .drawio.png (Lossless)", run: props.onExportPng },
+    { id: "exp_pdf", group: "Export", vi: "In / Xuất PDF", en: "Print / Export PDF", run: props.onExportPdf },
+    { id: "exp_dio", group: "Export", vi: "Xuất .drawio XML", en: "Export .drawio XML", run: props.onExportDrawio },
+    { id: "exp_json", group: "Export", vi: "Xuất JSON Canvas (.canvas)", en: "Export JSON Canvas (.canvas)", run: props.onExportJson },
+    { id: "exp_md", group: "Export", vi: "Xuất dàn ý Markdown (.md)", en: "Export Markdown Outline (.md)", run: props.onExportMarkdown },
+  ];
+
+  const baseActions: CommandAction[] = [];
+  for (const s of specs) {
+    if (!s.run) continue;
+    baseActions.push({
+      id: s.id,
+      group: s.group,
+      label: vi ? s.vi : s.en,
+      shortcut: s.shortcut,
+      run: s.run,
+    });
+  }
+
+  const layoutActions: CommandAction[] = LAYOUT_SPECS.map((s) => ({
+    id: s.id,
+    group: "Layout",
+    label: vi ? s.vi : s.en,
+    run: () => props.onAutoLayout(s.kind),
+  }));
+
+  const templateActions: CommandAction[] = TEMPLATE_SPECS.map((s) => ({
+    id: s.id,
+    group: "Template",
+    label: s.label,
+    run: () => props.onApplyTemplate(s.tpl),
+  }));
+
+  const shapes: CommandAction[] = CANVAS_SHAPE_CATALOG.map((s) => ({
+    id: `shp_${s.type}`,
+    group: "Shape",
+    label: `${vi ? "Chèn" : "Insert"}: ${vi ? s.labelVi : s.labelEn}`,
+    run: () => props.onInsertShape(s.type),
+  }));
+
+  return [...baseActions, ...layoutActions, ...templateActions, ...shapes];
 }
 
 export function CanvasCommandBar({
@@ -91,85 +195,73 @@ export function CanvasCommandBar({
     }
   }, [open]);
 
-  const actions = useMemo<CommandAction[]>(() => {
-    const vi = locale === "vi";
-    const builtIn: CommandAction[] = [
-      ...(onInsertText ? [{ id: "ins_text", group: "Insert", label: vi ? "Thêm thẻ văn bản" : "Add Text Card", shortcut: "T", run: onInsertText }] : []),
-      ...(onInsertGroup ? [{ id: "ins_grp", group: "Insert", label: vi ? "Thêm khung nhóm (Group)" : "Add Group Container", run: onInsertGroup }] : []),
-      ...(onInsertTable ? [{ id: "ins_tbl", group: "Insert", label: vi ? "Chèn bảng tương tác" : "Insert Interactive Table", run: onInsertTable }] : []),
-      ...(onAddPage ? [{ id: "act_page", group: "Page", label: vi ? "Thêm trang mới" : "Add New Page", run: onAddPage }] : []),
-      ...(onOpenSearch ? [{ id: "act_find", group: "Tools", label: vi ? "Tìm kiếm trên Canvas" : "Find on Canvas", shortcut: "Ctrl+F", run: onOpenSearch }] : []),
-      ...(onOpenAi ? [{ id: "act_ai", group: "Tools", label: vi ? "Mở AI Studio" : "Open AI Studio", run: onOpenAi }] : []),
-      { id: "act_mermaid", group: "Tools", label: vi ? "Mở trình chuyển đổi Mermaid / SQL / CSV / PlantUML" : "Open Mermaid / SQL / CSV / PlantUML Importer", run: onOpenMermaid },
-      { id: "act_meta", group: "Tools", label: vi ? "Sửa dữ liệu & Tags" : "Edit Data & Tags", shortcut: "Ctrl+M", run: onOpenMetadata },
-      ...(onStartPresentation ? [{ id: "act_present", group: "View", label: vi ? "Bắt đầu trình chiếu" : "Start Presentation", run: onStartPresentation }] : []),
-      ...(onUndo ? [{ id: "act_undo", group: "Edit", label: vi ? "Hoàn tác (Undo)" : "Undo", shortcut: "Ctrl+Z", run: onUndo }] : []),
-      ...(onRedo ? [{ id: "act_redo", group: "Edit", label: vi ? "Làm lại (Redo)" : "Redo", shortcut: "Ctrl+Y", run: onRedo }] : []),
-      ...(onFitView ? [{ id: "view_fit", group: "View", label: vi ? "Vừa khung hình (Fit View)" : "Fit View", shortcut: "Shift+1", run: onFitView }] : []),
-      ...(onResetZoom ? [{ id: "view_100", group: "View", label: vi ? "Zoom 100%" : "Reset Zoom 100%", shortcut: "Ctrl+0", run: onResetZoom }] : []),
-      ...(onToggleFocusMode ? [{ id: "view_zen", group: "View", label: vi ? "Chế độ tập trung (Focus Mode)" : "Toggle Focus Mode", shortcut: "F11", run: onToggleFocusMode }] : []),
-      ...(onToggleMinimap ? [{ id: "view_map", group: "View", label: vi ? "Bật / Tắt Minimap" : "Toggle Minimap", run: onToggleMinimap }] : []),
-      { id: "act_rulers", group: "View", label: vi ? "Bật / Tắt thước kẻ (Rulers)" : "Toggle Rulers", run: onToggleRulers },
-      { id: "act_pageview", group: "View", label: vi ? "Bật / Tắt khung trang in (Page View)" : "Toggle Page View", run: onTogglePageView },
-      { id: "act_adapt", group: "View", label: vi ? "Bật / Tắt màu thích nghi Dark Mode" : "Toggle Adaptive Colors (Dark Mode)", run: onToggleAdaptiveColors },
-      { id: "act_html", group: "Export", label: vi ? "Xuất HTML Viewer tương tác" : "Export Interactive HTML Viewer", run: onExportHtml },
-      ...(onExportSvg ? [{ id: "exp_svg", group: "Export", label: vi ? "Xuất .drawio.svg (vector)" : "Export .drawio.svg (Vector)", run: onExportSvg }] : []),
-      ...(onExportPng ? [{ id: "exp_png", group: "Export", label: vi ? "Xuất .drawio.png (lossless)" : "Export .drawio.png (Lossless)", run: onExportPng }] : []),
-      ...(onExportPdf ? [{ id: "exp_pdf", group: "Export", label: vi ? "In / Xuất PDF" : "Print / Export PDF", run: onExportPdf }] : []),
-      ...(onExportDrawio ? [{ id: "exp_dio", group: "Export", label: vi ? "Xuất .drawio XML" : "Export .drawio XML", run: onExportDrawio }] : []),
-      ...(onExportJson ? [{ id: "exp_json", group: "Export", label: vi ? "Xuất JSON Canvas (.canvas)" : "Export JSON Canvas (.canvas)", run: onExportJson }] : []),
-      ...(onExportMarkdown ? [{ id: "exp_md", group: "Export", label: vi ? "Xuất dàn ý Markdown (.md)" : "Export Markdown Outline (.md)", run: onExportMarkdown }] : []),
-      { id: "lay_tb", group: "Layout", label: vi ? "Tự sắp xếp dạng cây (Trên → Dưới)" : "Auto Layout Tree (Top → Bottom)", run: () => onAutoLayout("tree-tb") },
-      { id: "lay_lr", group: "Layout", label: vi ? "Tự sắp xếp dạng cây (Trái → Phải)" : "Auto Layout Tree (Left → Right)", run: () => onAutoLayout("tree-lr") },
-      { id: "lay_grid", group: "Layout", label: vi ? "Tự sắp xếp dạng lưới" : "Auto Layout Grid", run: () => onAutoLayout("grid") },
-      { id: "tpl_flow", group: "Template", label: "Template: Flowchart", run: () => onApplyTemplate("flowchart") },
-      { id: "tpl_arch", group: "Template", label: "Template: Architecture", run: () => onApplyTemplate("architecture") },
-      { id: "tpl_uml", group: "Template", label: "Template: UML Class Diagram", run: () => onApplyTemplate("uml_class_diagram") },
-      { id: "tpl_erd", group: "Template", label: "Template: ERD Schema", run: () => onApplyTemplate("erd_schema") },
-      { id: "tpl_mm", group: "Template", label: "Template: Mindmap", run: () => onApplyTemplate("mindmap") },
-      { id: "tpl_swim", group: "Template", label: "Template: Swimlane", run: () => onApplyTemplate("swimlane") },
-      { id: "tpl_cmap", group: "Template", label: "Template: Concept Map", run: () => onApplyTemplate("concept_map") },
-      { id: "tpl_cmp", group: "Template", label: "Template: Comparison", run: () => onApplyTemplate("comparison") },
-      { id: "tpl_corn", group: "Template", label: "Template: Cornell Notes", run: () => onApplyTemplate("cornell") },
-    ];
-    const shapes: CommandAction[] = CANVAS_SHAPE_CATALOG.map((s) => ({
-      id: `shp_${s.type}`,
-      group: "Shape",
-      label: `${vi ? "Chèn" : "Insert"}: ${vi ? s.labelVi : s.labelEn}`,
-      run: () => onInsertShape(s.type),
-    }));
-    return [...builtIn, ...shapes];
-  }, [
-    locale,
-    onInsertShape,
-    onInsertText,
-    onInsertGroup,
-    onInsertTable,
-    onApplyTemplate,
-    onAutoLayout,
-    onOpenMermaid,
-    onOpenMetadata,
-    onOpenSearch,
-    onOpenAi,
-    onStartPresentation,
-    onFitView,
-    onResetZoom,
-    onToggleFocusMode,
-    onAddPage,
-    onToggleMinimap,
-    onUndo,
-    onRedo,
-    onExportHtml,
-    onExportSvg,
-    onExportPng,
-    onExportPdf,
-    onExportDrawio,
-    onExportJson,
-    onExportMarkdown,
-    onToggleRulers,
-    onTogglePageView,
-    onToggleAdaptiveColors,
-  ]);
+  const actions = useMemo<CommandAction[]>(
+    () =>
+      buildCommandActions(
+        {
+          onInsertShape,
+          onInsertText,
+          onInsertGroup,
+          onInsertTable,
+          onApplyTemplate,
+          onAutoLayout,
+          onOpenMermaid,
+          onOpenMetadata,
+          onOpenSearch,
+          onOpenAi,
+          onStartPresentation,
+          onFitView,
+          onResetZoom,
+          onToggleFocusMode,
+          onAddPage,
+          onToggleMinimap,
+          onUndo,
+          onRedo,
+          onExportHtml,
+          onExportSvg,
+          onExportPng,
+          onExportPdf,
+          onExportDrawio,
+          onExportJson,
+          onExportMarkdown,
+          onToggleRulers,
+          onTogglePageView,
+          onToggleAdaptiveColors,
+        },
+        locale === "vi"
+      ),
+    [
+      locale,
+      onInsertShape,
+      onInsertText,
+      onInsertGroup,
+      onInsertTable,
+      onApplyTemplate,
+      onAutoLayout,
+      onOpenMermaid,
+      onOpenMetadata,
+      onOpenSearch,
+      onOpenAi,
+      onStartPresentation,
+      onFitView,
+      onResetZoom,
+      onToggleFocusMode,
+      onAddPage,
+      onToggleMinimap,
+      onUndo,
+      onRedo,
+      onExportHtml,
+      onExportSvg,
+      onExportPng,
+      onExportPdf,
+      onExportDrawio,
+      onExportJson,
+      onExportMarkdown,
+      onToggleRulers,
+      onTogglePageView,
+      onToggleAdaptiveColors,
+    ]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

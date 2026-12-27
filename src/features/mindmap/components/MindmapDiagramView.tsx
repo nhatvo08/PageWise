@@ -16,43 +16,7 @@ const MermaidBlock = dynamic(
   }
 );
 
-/**
- * Transforms a Mermaid flowchart so non-root node labels are masked (`? #1`, `? #2`...)
- * unless their 1-based index is present in `revealedIndices` (Occlusion Self-Test mode).
- */
-export function buildOccludedMermaid(
-  code: string,
-  revealedIndices: Set<number>
-): { occludedCode: string; totalMasks: number } {
-  let maskIdx = 0;
-  let rootId: string | null = null;
-  const nodeMaskMap = new Map<string, number>();
-
-  const occludedCode = code.replace(
-    /(\b[A-Za-z0-9_-]+)\s*\["([^"\n]+)"\]/g,
-    (full, nodeId: string, label: string) => {
-      if (rootId === null) {
-        // Keep all occurrences of the Root node visible as the memory anchor
-        rootId = nodeId;
-        return full;
-      }
-      if (nodeId === rootId) {
-        return full;
-      }
-      let idx = nodeMaskMap.get(nodeId);
-      if (idx === undefined) {
-        idx = ++maskIdx;
-        nodeMaskMap.set(nodeId, idx);
-      }
-      if (revealedIndices.has(idx)) {
-        return `${nodeId}["✓ ${label}"]`;
-      }
-      return `${nodeId}["? #${idx}"]`;
-    }
-  );
-
-  return { occludedCode, totalMasks: maskIdx };
-}
+export { buildOccludedMermaid } from "@/lib/mindmap/mindmap-tree-ops";
 
 interface MindmapDiagramViewProps {
   documentId?: string | null;

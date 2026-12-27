@@ -26,7 +26,6 @@ export function VisionActions({
     <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
       {/* Captured Thumbnail + Action Tabs */}
       <div className="flex flex-col sm:flex-row gap-3 items-start">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={capture.imageDataUrl}
           alt={capture.unitLabel}

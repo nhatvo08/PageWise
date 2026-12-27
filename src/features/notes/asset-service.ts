@@ -19,7 +19,7 @@ const SAFE_ASSET_NAME_RE = /^[A-Za-z0-9_-]{4,120}\.(png|jpg|jpeg|webp|gif)$/i;
 /**
  * Inspect file header magic bytes to determine image type safely.
  */
-export function detectImageFormat(
+function detectImageFormat(
   buffer: Buffer
 ): { ext: ".png" | ".jpg" | ".webp" | ".gif"; contentType: string } | null {
   if (buffer.length < 12) return null;

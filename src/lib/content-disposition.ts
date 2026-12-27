@@ -6,7 +6,7 @@
  * fallback plus the RFC 5987 `filename*=UTF-8''...` form so browsers still show
  * the original name.
  */
-export function sanitizeDownloadFileName(rawName: string): string {
+function sanitizeDownloadFileName(rawName: string): string {
   const cleaned = (rawName || "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/["\\/]/g, "_")

@@ -14,14 +14,77 @@ interface UseVaultTabsArgs {
   navHistory: NavHistoryState;
 }
 
+function getStaticTabLabels(locale: "vi" | "en") {
+  return {
+    graphLabel: locale === "vi" ? "Đồ thị tri thức" : "Knowledge Graph",
+    synthLabel: locale === "vi" ? "Tổng hợp liên tài liệu" : "Cross-Doc AI",
+  };
+}
+
+function appendNavHistory(prev: NavHistoryState, tabKey: string): NavHistoryState {
+  const sliced = prev.stack.slice(0, prev.index + 1);
+  if (sliced[sliced.length - 1] === tabKey) return prev;
+  const next = [...sliced, tabKey].slice(-40);
+  return { stack: next, index: next.length - 1 };
+}
+
+function upsertVaultTab(prev: VaultTab[], tab: VaultTab): VaultTab[] {
+  const exists = prev.find((t) => t.key === tab.key);
+  if (exists) {
+    return prev.map((t) => (t.key === tab.key ? { ...t, title: tab.title } : t));
+  }
+  return [...prev, tab];
+}
+
+function removeKeyFromNavHistory(
+  prev: NavHistoryState,
+  key: string
+): NavHistoryState {
+  const nextStack: string[] = [];
+  let nextIndex = -1;
+  for (let i = 0; i < prev.stack.length; i++) {
+    const item = prev.stack[i];
+    if (item === key) continue;
+    // Collapse adjacent duplicate entries created by removing an intermediate tab
+    if (nextStack.length > 0 && nextStack[nextStack.length - 1] === item) {
+      if (i <= prev.index) nextIndex = nextStack.length - 1;
+      continue;
+    }
+    nextStack.push(item);
+    if (i <= prev.index) {
+      nextIndex = nextStack.length - 1;
+    }
+  }
+  return {
+    stack: nextStack,
+    index: nextStack.length === 0 ? -1 : Math.max(0, nextIndex),
+  };
+}
+
+function findAdjacentHistoryTarget(
+  navHistory: NavHistoryState,
+  tabs: VaultTab[],
+  step: -1 | 1
+): { targetIdx: number; targetKey: string } | null {
+  const openKeySet = new Set(tabs.map((t) => t.key));
+  let targetIdx = navHistory.index + step;
+  while (
+    targetIdx >= 0 &&
+    targetIdx < navHistory.stack.length &&
+    !openKeySet.has(navHistory.stack[targetIdx])
+  ) {
+    targetIdx += step;
+  }
+  if (targetIdx < 0 || targetIdx >= navHistory.stack.length) return null;
+  return { targetIdx, targetKey: navHistory.stack[targetIdx] };
+}
+
 export function useVaultTabs({
   locale, setTabs, setNavHistory, setActiveTabKeyState, setSplitTabKey, tabs, activeTabKey,
   splitTabKey, navHistory,
 }: UseVaultTabsArgs) {
   useEffect(() => {
-    const graphLabel = locale === "vi" ? "Đồ thị tri thức" : "Knowledge Graph";
-    const synthLabel =
-      locale === "vi" ? "Tổng hợp liên tài liệu" : "Cross-Doc AI";
+    const { graphLabel, synthLabel } = getStaticTabLabels(locale);
     setTabs((prev) =>
       prev.map((t) => {
         if (t.key === "graph:global") return { ...t, title: graphLabel };
@@ -31,14 +94,10 @@ export function useVaultTabs({
     );
   }, [locale, setTabs]);
 
-  const pushHistory = useCallback((tabKey: string) => {
-    setNavHistory((prev) => {
-      const sliced = prev.stack.slice(0, prev.index + 1);
-      if (sliced[sliced.length - 1] === tabKey) return prev;
-      const next = [...sliced, tabKey].slice(-40);
-      return { stack: next, index: next.length - 1 };
-    });
-  }, [setNavHistory]);
+  const pushHistory = useCallback(
+    (tabKey: string) => setNavHistory((prev) => appendNavHistory(prev, tabKey)),
+    [setNavHistory]
+  );
 
   const selectTab = useCallback(
     (key: string | null) => {
@@ -50,15 +109,7 @@ export function useVaultTabs({
 
   const openTab = useCallback(
     (tab: VaultTab, options?: { inSplit?: boolean }) => {
-      setTabs((prev) => {
-        const exists = prev.find((t) => t.key === tab.key);
-        if (exists) {
-          return prev.map((t) =>
-            t.key === tab.key ? { ...t, title: tab.title } : t
-          );
-        }
-        return [...prev, tab];
-      });
+      setTabs((prev) => upsertVaultTab(prev, tab));
       if (options?.inSplit) {
         setSplitTabKey(tab.key);
       } else {
@@ -86,26 +137,17 @@ export function useVaultTabs({
 
   const openGraphTab = useCallback(
     (options?: { inSplit?: boolean }) => {
-      openTab(
-        {
-          key: "graph:global",
-          kind: "graph",
-          title: locale === "vi" ? "Đồ thị tri thức" : "Knowledge Graph",
-        },
-        options
-      );
+      const { graphLabel } = getStaticTabLabels(locale);
+      openTab({ key: "graph:global", kind: "graph", title: graphLabel }, options);
     },
     [openTab, locale]
   );
 
   const openSynthesisTab = useCallback(
     (options?: { inSplit?: boolean }) => {
+      const { synthLabel } = getStaticTabLabels(locale);
       openTab(
-        {
-          key: "synthesis:crossdoc",
-          kind: "synthesis",
-          title: locale === "vi" ? "Tổng hợp liên tài liệu" : "Cross-Doc AI",
-        },
+        { key: "synthesis:crossdoc", kind: "synthesis", title: synthLabel },
         options
       );
     },
@@ -133,33 +175,10 @@ export function useVaultTabs({
       const nextTabs = tabs.filter((t) => t.key !== key);
       setTabs(nextTabs);
       if (activeTabKey === key) {
-        const fallback = nextTabs[Math.max(0, idx - 1)]?.key ?? null;
-        setActiveTabKeyState(fallback);
+        setActiveTabKeyState(nextTabs[Math.max(0, idx - 1)]?.key ?? null);
       }
-      if (splitTabKey === key) {
-        setSplitTabKey(null);
-      }
-      setNavHistory((prev) => {
-        const nextStack: string[] = [];
-        let nextIndex = -1;
-        for (let i = 0; i < prev.stack.length; i++) {
-          const item = prev.stack[i];
-          if (item === key) continue;
-          // Collapse adjacent duplicate entries created by removing an intermediate tab
-          if (nextStack.length > 0 && nextStack[nextStack.length - 1] === item) {
-            if (i <= prev.index) nextIndex = nextStack.length - 1;
-            continue;
-          }
-          nextStack.push(item);
-          if (i <= prev.index) {
-            nextIndex = nextStack.length - 1;
-          }
-        }
-        return {
-          stack: nextStack,
-          index: nextStack.length === 0 ? -1 : Math.max(0, nextIndex),
-        };
-      });
+      if (splitTabKey === key) setSplitTabKey(null);
+      setNavHistory((prev) => removeKeyFromNavHistory(prev, key));
     },
     [
       tabs, setTabs, activeTabKey, splitTabKey, setNavHistory, setActiveTabKeyState,
@@ -167,32 +186,18 @@ export function useVaultTabs({
     ]
   );
 
-  const navigateBack = useCallback(() => {
-    const openKeySet = new Set(tabs.map((t) => t.key));
-    let targetIdx = navHistory.index - 1;
-    while (targetIdx >= 0 && !openKeySet.has(navHistory.stack[targetIdx])) {
-      targetIdx--;
-    }
-    if (targetIdx < 0) return;
-    const targetKey = navHistory.stack[targetIdx];
-    setNavHistory((prev) => ({ ...prev, index: targetIdx }));
-    setActiveTabKeyState(targetKey);
-  }, [navHistory.index, navHistory.stack, setActiveTabKeyState, setNavHistory, tabs]);
+  const navigateHistory = useCallback(
+    (step: -1 | 1) => {
+      const found = findAdjacentHistoryTarget(navHistory, tabs, step);
+      if (!found) return;
+      setNavHistory((prev) => ({ ...prev, index: found.targetIdx }));
+      setActiveTabKeyState(found.targetKey);
+    },
+    [navHistory, setActiveTabKeyState, setNavHistory, tabs]
+  );
 
-  const navigateForward = useCallback(() => {
-    const openKeySet = new Set(tabs.map((t) => t.key));
-    let targetIdx = navHistory.index + 1;
-    while (
-      targetIdx < navHistory.stack.length &&
-      !openKeySet.has(navHistory.stack[targetIdx])
-    ) {
-      targetIdx++;
-    }
-    if (targetIdx >= navHistory.stack.length) return;
-    const targetKey = navHistory.stack[targetIdx];
-    setNavHistory((prev) => ({ ...prev, index: targetIdx }));
-    setActiveTabKeyState(targetKey);
-  }, [navHistory.index, navHistory.stack, setActiveTabKeyState, setNavHistory, tabs]);
+  const navigateBack = useCallback(() => navigateHistory(-1), [navigateHistory]);
+  const navigateForward = useCallback(() => navigateHistory(1), [navigateHistory]);
 
   return {
     openNoteTab, closeTab, openCanvasTab, selectTab, openGraphTab, openSynthesisTab,

@@ -108,12 +108,11 @@ export function useFloatingCardLayout(args: {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const startDrag = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
-      if ((e.target as HTMLElement | null)?.closest("button, a, input, textarea")) {
-        return;
-      }
-      e.preventDefault();
+  const startPointerTransform = useCallback(
+    (
+      e: React.PointerEvent<HTMLElement>,
+      computeNext: (origin: FloatingCardLayout, dx: number, dy: number) => FloatingCardLayout
+    ) => {
       const startX = e.clientX;
       const startY = e.clientY;
       const origin = layout;
@@ -127,11 +126,7 @@ export function useFloatingCardLayout(args: {
           rafId = 0;
           if (!latestEv) return;
           setLayout(
-            clampLayout({
-              ...origin,
-              x: origin.x + (latestEv.clientX - startX),
-              y: origin.y + (latestEv.clientY - startY),
-            })
+            clampLayout(computeNext(origin, latestEv.clientX - startX, latestEv.clientY - startY))
           );
         });
       };
@@ -139,11 +134,7 @@ export function useFloatingCardLayout(args: {
         if (rafId) cancelAnimationFrame(rafId);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        const next = clampLayout({
-          ...origin,
-          x: origin.x + (ev.clientX - startX),
-          y: origin.y + (ev.clientY - startY),
-        });
+        const next = clampLayout(computeNext(origin, ev.clientX - startX, ev.clientY - startY));
         setLayout(next);
         saveStoredLayout(next);
       };
@@ -153,47 +144,32 @@ export function useFloatingCardLayout(args: {
     [layout]
   );
 
+  const startDrag = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if ((e.target as HTMLElement | null)?.closest("button, a, input, textarea")) {
+        return;
+      }
+      e.preventDefault();
+      startPointerTransform(e, (origin, dx, dy) => ({
+        ...origin,
+        x: origin.x + dx,
+        y: origin.y + dy,
+      }));
+    },
+    [startPointerTransform]
+  );
+
   const startResize = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       e.preventDefault();
       e.stopPropagation();
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const origin = layout;
-      let rafId = 0;
-      let latestEv: PointerEvent | null = null;
-
-      const onMove = (ev: PointerEvent) => {
-        latestEv = ev;
-        if (rafId) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = 0;
-          if (!latestEv) return;
-          setLayout(
-            clampLayout({
-              ...origin,
-              width: origin.width + (latestEv.clientX - startX),
-              height: origin.height + (latestEv.clientY - startY),
-            })
-          );
-        });
-      };
-      const onUp = (ev: PointerEvent) => {
-        if (rafId) cancelAnimationFrame(rafId);
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        const next = clampLayout({
-          ...origin,
-          width: origin.width + (ev.clientX - startX),
-          height: origin.height + (ev.clientY - startY),
-        });
-        setLayout(next);
-        saveStoredLayout(next);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      startPointerTransform(e, (origin, dx, dy) => ({
+        ...origin,
+        width: origin.width + dx,
+        height: origin.height + dy,
+      }));
     },
-    [layout]
+    [startPointerTransform]
   );
 
   return { layout, startDrag, startResize };

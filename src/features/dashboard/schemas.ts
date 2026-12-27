@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CardLimits } from "@/contracts/card-limits";
 
-export const cardLimitsSchema = z.object({
+const cardLimitsSchema = z.object({
   newStudiedToday: z.number().int().min(0),
   newLimit: z.number().int().min(0),
   reviewsDoneToday: z.number().int().min(0),
@@ -10,7 +10,7 @@ export const cardLimitsSchema = z.object({
   waitingReview: z.number().int().min(0),
 }) satisfies z.ZodType<CardLimits>;
 
-export const dashboardKpisSchema = z.object({
+const dashboardKpisSchema = z.object({
   todaySeconds: z.number().int().min(0),
   dailyGoalMinutes: z.number().int().min(5).max(480),
   streakDays: z.number().int().min(0),
@@ -26,14 +26,14 @@ export const dashboardKpisSchema = z.object({
   hasAiProvider: z.boolean(),
 });
 
-export const activityDayPointSchema = z.object({
+const activityDayPointSchema = z.object({
   dateKey: z.string(),
   readingSeconds: z.number().int().min(0),
   reviewsCount: z.number().int().min(0),
   goalMet: z.boolean(),
 });
 
-export const recentDocumentItemSchema = z.object({
+const recentDocumentItemSchema = z.object({
   id: z.string(),
   title: z.string(),
   author: z.string(),
@@ -46,9 +46,9 @@ export const recentDocumentItemSchema = z.object({
   lastOpenedAt: z.number().int(),
 });
 
-export const weakSpotReasonSchema = z.enum(["quiz", "flashcards", "feynman"]);
+const weakSpotReasonSchema = z.enum(["quiz", "flashcards", "feynman"]);
 
-export const dashboardWeakSpotSchema = z.object({
+const dashboardWeakSpotSchema = z.object({
   documentId: z.string(),
   documentTitle: z.string(),
   unitIndex: z.number().int().min(1),
@@ -58,7 +58,7 @@ export const dashboardWeakSpotSchema = z.object({
   topicPreview: z.string(),
 });
 
-export const dashboardCourseItemSchema = z.object({
+const dashboardCourseItemSchema = z.object({
   id: z.string(),
   title: z.string(),
   color: z.string(),
@@ -68,7 +68,7 @@ export const dashboardCourseItemSchema = z.object({
   avgReadingProgress: z.number().int().min(0).max(100),
 });
 
-export const recentNoteItemSchema = z.object({
+const recentNoteItemSchema = z.object({
   id: z.string(),
   title: z.string(),
   category: z.string(),
@@ -78,14 +78,14 @@ export const recentNoteItemSchema = z.object({
   updatedAt: z.number().int(),
 });
 
-export const delayedRetentionMetricSchema = z.object({
+const delayedRetentionMetricSchema = z.object({
   rate: z.number().int().min(0).max(100).nullable(),
   passed: z.number().int().min(0),
   eligible: z.number().int().min(0),
   minDelayDays: z.number().int().min(1),
 });
 
-export const calibrationSummarySchema = z.object({
+const calibrationSummarySchema = z.object({
   kappa: z.number().min(0).max(1).nullable(),
   brierScore: z.number().min(0).max(1).nullable(),
   overconfidenceBias: z.number(),
@@ -93,7 +93,7 @@ export const calibrationSummarySchema = z.object({
   status: z.enum(["insufficient", "calibrated", "overconfident", "underconfident"]),
 });
 
-export const northStarMetricsSchema = z.object({
+const northStarMetricsSchema = z.object({
   verifiedConceptsCount: z.number().int().min(0),
   cramReadyConceptsCount: z.number().int().min(0),
   totalConceptsCount: z.number().int().min(0),

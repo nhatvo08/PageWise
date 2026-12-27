@@ -123,166 +123,183 @@ function runs(node: Node, ctx: ExportContext, inherited: IRunOptions = {}): Para
   return children(node).flatMap(child => runs(child, ctx, next));
 }
 
+function buildCalloutBlock(el: HTMLElement, ctx: ExportContext, depth: number): Table {
+  const kind = el.getAttribute("data-word-callout") || "note";
+  const theme = CALLOUT_DOCX_STYLES[kind] ?? CALLOUT_DOCX_STYLES.note;
+  const inner = blocks(el, ctx, depth);
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { fill: theme.fill },
+            borders: {
+              top: { style: BorderStyle.NONE, size: 0, color: theme.fill },
+              bottom: { style: BorderStyle.NONE, size: 0, color: theme.fill },
+              right: { style: BorderStyle.NONE, size: 0, color: theme.fill },
+              left: { style: BorderStyle.SINGLE, size: 24, color: theme.border },
+            },
+            margins: { top: 120, bottom: 120, left: 180, right: 160 },
+            children: inner.length ? inner : [new Paragraph("")],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function buildTocBlocks(ctx: ExportContext): Paragraph[] {
+  return [
+    new Paragraph({
+      spacing: { before: 120, after: 80 },
+      children: [new TextRun({ text: "Table of Contents", bold: true, color: "173F70", size: 24 })],
+    }),
+    ...ctx.headings.map(
+      h =>
+        new Paragraph({
+          indent: { left: (h.level - 1) * 280 },
+          spacing: { after: 40 },
+          children: [new TextRun({ text: h.text, size: 20, color: "334155" })],
+        }),
+    ),
+  ];
+}
+
+function buildTableCell(cell: Element, borderStyle: string, ctx: ExportContext, depth: number): TableCell {
+  const cellEl = cell as HTMLElement;
+  const content = blocks(cell, ctx, depth);
+  const vAlign = valignMap[cellEl.style.verticalAlign as keyof typeof valignMap];
+  const cellBorders =
+    borderStyle === "none"
+      ? DOCX_NO_BORDERS
+      : borderStyle === "minimal"
+        ? { ...DOCX_NO_BORDERS, bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" } }
+        : undefined;
+  const bg = wordColor(cellEl.style.backgroundColor ?? "");
+  return new TableCell({
+    children: content.length ? content : [new Paragraph("")],
+    ...(vAlign && { verticalAlign: vAlign }),
+    ...(cellBorders && { borders: cellBorders }),
+    ...((tag(cell) === "th" || bg) && { shading: { fill: bg?.slice(1) ?? "E7EFFB" } }),
+    rowSpan: Math.max(1, Math.min(100, Number(cell.getAttribute("rowspan")) || 1)),
+    columnSpan: Math.max(1, Math.min(100, Number(cell.getAttribute("colspan")) || 1)),
+  });
+}
+
+function buildTableBlock(el: HTMLElement, ctx: ExportContext, depth: number): Table | null {
+  const borderStyle = el.getAttribute("data-border") || "default";
+  const rows = Array.from(el.querySelectorAll("tr"))
+    .filter(tr => tr.closest("table") === el)
+    .map(tr => {
+      const cells = Array.from(tr.children).map(cell => buildTableCell(cell, borderStyle, ctx, depth));
+      const isHeader = tr.children.length > 0 && Array.from(tr.children).every(c => tag(c) === "th");
+      return new TableRow({ children: cells, ...(isHeader && { tableHeader: true }) });
+    });
+  return rows.length ? new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }) : null;
+}
+
+function buildListBlocks(el: HTMLElement, name: string, ctx: ExportContext, depth: number): (Paragraph | Table)[] {
+  const out: (Paragraph | Table)[] = [];
+  const isTaskList = el.getAttribute("data-type") === "taskList";
+  let index = Math.max(1, Number(el.getAttribute("start")) || 1);
+  const nested = (child: Node) => ["ol", "ul"].includes(tag(child));
+  for (const item of Array.from(el.children)) {
+    const itemEl = item as HTMLElement;
+    const parts = children(item);
+    const checked = itemEl.getAttribute("data-checked") === "true";
+    const listIndent = isTaskList
+      ? { indent: { left: (depth + 1) * 360 } }
+      : name === "ul"
+        ? { bullet: { level: Math.min(depth, 8) } }
+        : { indent: { left: (depth + 1) * 480 } };
+    const prefix = isTaskList
+      ? [new TextRun({ text: checked ? "☑ " : "☐ ", font: "Segoe UI Symbol" })]
+      : name === "ol"
+        ? [new TextRun(index++ + ". ")]
+        : [];
+    out.push(
+      new Paragraph({
+        ...listIndent,
+        children: [...prefix, ...parts.filter(c => !nested(c)).flatMap(c => runs(c, ctx))],
+      }),
+    );
+    for (const child of parts.filter(nested)) {
+      const wrapper = el.ownerDocument.createElement("div");
+      wrapper.appendChild(child.cloneNode(true));
+      out.push(...blocks(wrapper, ctx, depth + 1));
+    }
+  }
+  return out;
+}
+
+function buildParagraphBlock(node: Node, el: HTMLElement, name: string, ctx: ExportContext): Paragraph {
+  const level = /^h[1-6]$/.test(name) ? +name[1] : 0;
+  const alignment = el.style?.textAlign;
+  const line = Number(el.style?.lineHeight);
+  const before = parseFloat(el.style?.marginTop);
+  const gap = parseFloat(el.style?.marginBottom);
+  const indent = Math.min(108, Math.max(0, parseFloat(el.style?.marginLeft) || 0));
+  const firstLine = parseFloat(el.style?.textIndent) || 0;
+  const hasIndent = indent > 0 || (firstLine > 0 && firstLineOptions.includes(firstLine));
+  return new Paragraph({
+    ...(level > 0 && { heading: headings[level - 1], keepNext: true }),
+    alignment: WORD_ALIGN_MAP[alignment as keyof typeof WORD_ALIGN_MAP] ?? AlignmentType.LEFT,
+    spacing: {
+      ...(gapOptions.includes(before) && { before: before * 20 }),
+      after: gapOptions.includes(gap) ? gap * 20 : 140,
+      line: lineOptions.includes(line) ? Math.round(line * 240) : 340,
+    },
+    ...(hasIndent && {
+      indent: {
+        ...(indent > 0 && { left: Math.round(indent * 20) }),
+        ...(firstLine > 0 && firstLineOptions.includes(firstLine) && { firstLine: Math.round(firstLine * 20) }),
+      },
+    }),
+    ...(name === "blockquote" && { indent: { left: 480 } }),
+    ...(name === "pre" && { shading: { fill: "F1F5F9" } }),
+    children:
+      name === "hr"
+        ? [new TextRun({ text: "─".repeat(42), color: "B2BBCA" })]
+        : name === "pre"
+          ? (node.textContent ?? "").split("\n").map((text, i) => new TextRun({ text, font: "Courier New", break: i ? 1 : 0 }))
+          : runs(node, ctx, level ? { bold: true, color: "173F70", size: [52, 36, 28, 24, 22, 22][level - 1] } : {}),
+  });
+}
+
+function nodeToBlocks(node: Node, ctx: ExportContext, depth: number): (Paragraph | Table)[] {
+  const name = tag(node);
+  const el = node as HTMLElement;
+  if (name === "div" && el.hasAttribute("data-page-break")) {
+    return [new Paragraph({ children: [new PageBreak()] })];
+  }
+  if (name === "div" && el.getAttribute("data-word-math") === "block") {
+    const latex = el.getAttribute("data-latex") || el.textContent || "";
+    return [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 120, after: 120 },
+        children: [new TextRun({ text: latex, font: "Cambria Math", italics: true, size: 24 })],
+      }),
+    ];
+  }
+  if (name === "div" && el.hasAttribute("data-word-callout")) return [buildCalloutBlock(el, ctx, depth)];
+  if (name === "div" && el.hasAttribute("data-word-toc")) return buildTocBlocks(ctx);
+  if (name === "figure" && el.hasAttribute("data-word-image")) return buildImageParagraphs(el, ctx.maxWidthPx);
+  if (["div", "article", "section"].includes(name)) return blocks(el, ctx, depth);
+  if (name === "table") {
+    const tbl = buildTableBlock(el, ctx, depth);
+    return tbl ? [tbl] : [];
+  }
+  if (name === "ol" || name === "ul") return buildListBlocks(el, name, ctx, depth);
+  return [buildParagraphBlock(node, el, name, ctx)];
+}
+
 function blocks(root: Element, ctx: ExportContext, depth = 0): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   for (const node of children(root)) {
-    const name = tag(node);
-    const el = node as HTMLElement;
     if (node.nodeType === 3 && !node.textContent?.trim()) continue;
-    if (name === "div" && el.hasAttribute("data-page-break")) {
-      out.push(new Paragraph({ children: [new PageBreak()] }));
-    } else if (name === "div" && el.getAttribute("data-word-math") === "block") {
-      const latex = el.getAttribute("data-latex") || el.textContent || "";
-      out.push(
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          spacing: { before: 120, after: 120 },
-          children: [new TextRun({ text: latex, font: "Cambria Math", italics: true, size: 24 })],
-        }),
-      );
-    } else if (name === "div" && el.hasAttribute("data-word-callout")) {
-      const kind = el.getAttribute("data-word-callout") || "note";
-      const theme = CALLOUT_DOCX_STYLES[kind] ?? CALLOUT_DOCX_STYLES.note;
-      const inner = blocks(el, ctx, depth);
-      out.push(
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                new TableCell({
-                  shading: { fill: theme.fill },
-                  borders: {
-                    top: { style: BorderStyle.NONE, size: 0, color: theme.fill },
-                    bottom: { style: BorderStyle.NONE, size: 0, color: theme.fill },
-                    right: { style: BorderStyle.NONE, size: 0, color: theme.fill },
-                    left: { style: BorderStyle.SINGLE, size: 24, color: theme.border },
-                  },
-                  margins: { top: 120, bottom: 120, left: 180, right: 160 },
-                  children: inner.length ? inner : [new Paragraph("")],
-                }),
-              ],
-            }),
-          ],
-        }),
-      );
-    } else if (name === "div" && el.hasAttribute("data-word-toc")) {
-      out.push(
-        new Paragraph({
-          spacing: { before: 120, after: 80 },
-          children: [new TextRun({ text: "Table of Contents", bold: true, color: "173F70", size: 24 })],
-        }),
-      );
-      for (const h of ctx.headings) {
-        out.push(
-          new Paragraph({
-            indent: { left: (h.level - 1) * 280 },
-            spacing: { after: 40 },
-            children: [new TextRun({ text: h.text, size: 20, color: "334155" })],
-          }),
-        );
-      }
-    } else if (name === "figure" && el.hasAttribute("data-word-image")) {
-      out.push(...buildImageParagraphs(el, ctx.maxWidthPx));
-    } else if (["div", "article", "section"].includes(name)) {
-      out.push(...blocks(el, ctx, depth));
-    } else if (name === "table") {
-      const borderStyle = el.getAttribute("data-border") || "default";
-      const rows = Array.from(el.querySelectorAll("tr"))
-        .filter(tr => tr.closest("table") === el)
-        .map(tr => {
-          const cells = Array.from(tr.children).map(cell => {
-            const cellEl = cell as HTMLElement;
-            const content = blocks(cell, ctx, depth);
-            const vAlign = valignMap[cellEl.style.verticalAlign as keyof typeof valignMap];
-            const cellBorders =
-              borderStyle === "none"
-                ? DOCX_NO_BORDERS
-                : borderStyle === "minimal"
-                  ? { ...DOCX_NO_BORDERS, bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" } }
-                  : undefined;
-            return new TableCell({
-              children: content.length ? content : [new Paragraph("")],
-              ...(vAlign && { verticalAlign: vAlign }),
-              ...(cellBorders && { borders: cellBorders }),
-              ...((tag(cell) === "th" || wordColor(cellEl.style.backgroundColor ?? "")) && {
-                shading: { fill: wordColor(cellEl.style.backgroundColor ?? "")?.slice(1) ?? "E7EFFB" },
-              }),
-              rowSpan: Math.max(1, Math.min(100, Number(cell.getAttribute("rowspan")) || 1)),
-              columnSpan: Math.max(1, Math.min(100, Number(cell.getAttribute("colspan")) || 1)),
-            });
-          });
-          return new TableRow({
-            children: cells,
-            ...(tr.children.length > 0 && Array.from(tr.children).every(c => tag(c) === "th") && { tableHeader: true }),
-          });
-        });
-      if (rows.length) out.push(new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }));
-    } else if (name === "ol" || name === "ul") {
-      const isTaskList = el.getAttribute("data-type") === "taskList";
-      let index = Math.max(1, Number(el.getAttribute("start")) || 1);
-      for (const item of Array.from(el.children)) {
-        const itemEl = item as HTMLElement;
-        const parts = children(item);
-        const nested = (child: Node) => ["ol", "ul"].includes(tag(child));
-        const checked = itemEl.getAttribute("data-checked") === "true";
-        out.push(
-          new Paragraph({
-            ...(isTaskList
-              ? { indent: { left: (depth + 1) * 360 } }
-              : name === "ul"
-                ? { bullet: { level: Math.min(depth, 8) } }
-                : { indent: { left: (depth + 1) * 480 } }),
-            children: [
-              ...(isTaskList
-                ? [new TextRun({ text: checked ? "☑ " : "☐ ", font: "Segoe UI Symbol" })]
-                : name === "ol"
-                  ? [new TextRun(index++ + ". ")]
-                  : []),
-              ...parts.filter(c => !nested(c)).flatMap(c => runs(c, ctx)),
-            ],
-          }),
-        );
-        for (const child of parts.filter(nested)) {
-          const wrapper = el.ownerDocument.createElement("div");
-          wrapper.appendChild(child.cloneNode(true));
-          out.push(...blocks(wrapper, ctx, depth + 1));
-        }
-      }
-    } else {
-      const level = /^h[1-6]$/.test(name) ? +name[1] : 0;
-      const alignment = el.style?.textAlign;
-      const line = Number(el.style?.lineHeight);
-      const before = parseFloat(el.style?.marginTop);
-      const gap = parseFloat(el.style?.marginBottom);
-      const indent = Math.min(108, Math.max(0, parseFloat(el.style?.marginLeft) || 0));
-      const firstLine = parseFloat(el.style?.textIndent) || 0;
-      out.push(
-        new Paragraph({
-          ...(level > 0 && { heading: headings[level - 1], keepNext: true }),
-          alignment: WORD_ALIGN_MAP[alignment as keyof typeof WORD_ALIGN_MAP] ?? AlignmentType.LEFT,
-          spacing: {
-            ...(gapOptions.includes(before) && { before: before * 20 }),
-            after: gapOptions.includes(gap) ? gap * 20 : 140,
-            line: lineOptions.includes(line) ? Math.round(line * 240) : 340,
-          },
-          ...((indent > 0 || (firstLine > 0 && firstLineOptions.includes(firstLine))) && {
-            indent: {
-              ...(indent > 0 && { left: Math.round(indent * 20) }),
-              ...(firstLine > 0 && firstLineOptions.includes(firstLine) && { firstLine: Math.round(firstLine * 20) }),
-            },
-          }),
-          ...(name === "blockquote" && { indent: { left: 480 } }),
-          ...(name === "pre" && { shading: { fill: "F1F5F9" } }),
-          children:
-            name === "hr"
-              ? [new TextRun({ text: "─".repeat(42), color: "B2BBCA" })]
-              : name === "pre"
-                ? (node.textContent ?? "").split("\n").map((text, i) => new TextRun({ text, font: "Courier New", break: i ? 1 : 0 }))
-                : runs(node, ctx, level ? { bold: true, color: "173F70", size: [52, 36, 28, 24, 22, 22][level - 1] } : {}),
-        }),
-      );
-    }
+    out.push(...nodeToBlocks(node, ctx, depth));
   }
   return out;
 }

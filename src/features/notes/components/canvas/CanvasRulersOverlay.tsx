@@ -3,7 +3,7 @@
 import type { CanvasDiagramSettings, CanvasManualGuide } from "@/contracts";
 import type { CanvasCamera } from "./canvas-geometry";
 
-export function getPageSheetDimensions(
+function getPageSheetDimensions(
   format: NonNullable<CanvasDiagramSettings["pageFormat"]> = "a4",
   orientation: NonNullable<CanvasDiagramSettings["pageOrientation"]> = "landscape"
 ): { width: number; height: number } {

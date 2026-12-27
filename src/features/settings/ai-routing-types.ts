@@ -144,25 +144,29 @@ function sanitizeTaskParams(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function sanitizeTaskOverrideEntry(
-  raw: unknown,
-  descriptor: AiTaskDescriptor
-): AiTaskConfigOverride | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const rec = raw as Record<string, unknown>;
-  const entry: AiTaskConfigOverride = {};
+function sanitizeTrimmedString(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : undefined;
+}
 
-  if (typeof rec.providerId === "string" && rec.providerId.trim()) {
-    entry.providerId = rec.providerId.trim().slice(0, 120);
+function sanitizeCapabilityOverride(
+  raw: unknown
+): AiTaskCapabilityOverride | undefined {
+  if (
+    typeof raw === "string" &&
+    VALID_CAPABILITY_OVERRIDES.has(raw as AiTaskCapabilityOverride) &&
+    raw !== "auto"
+  ) {
+    return raw as AiTaskCapabilityOverride;
   }
-  if (typeof rec.model === "string" && rec.model.trim()) {
-    entry.model = rec.model.trim().slice(0, 200);
-  }
-  if (typeof rec.presetId === "string" && rec.presetId.trim()) {
-    entry.presetId = rec.presetId.trim().slice(0, 64);
-  }
+  return undefined;
+}
 
-  // Sampling
+function applySamplingOverrides(
+  rec: Record<string, unknown>,
+  entry: AiTaskConfigOverride
+): void {
   const temp = clampNumber(rec.temperature, 0, 2, { roundDecimals: 2 });
   if (temp !== undefined) entry.temperature = temp;
 
@@ -199,8 +203,12 @@ export function sanitizeTaskOverrideEntry(
     ).slice(0, 8);
     if (cleanStops.length > 0) entry.stopSequences = cleanStops;
   }
+}
 
-  // Reasoning
+function applyReasoningAndReliabilityOverrides(
+  rec: Record<string, unknown>,
+  entry: AiTaskConfigOverride
+): void {
   if (
     typeof rec.reasoningEffort === "string" &&
     VALID_REASONING_EFFORTS.has(rec.reasoningEffort as AiTaskReasoningEffort)
@@ -219,7 +227,6 @@ export function sanitizeTaskOverrideEntry(
     entry.includeThoughts = rec.includeThoughts;
   }
 
-  // Reliability & Fallback & Repair
   if (rec.timeoutMs === 0 || rec.timeoutMs === "0") {
     entry.timeoutMs = 0;
   } else {
@@ -244,48 +251,26 @@ export function sanitizeTaskOverrideEntry(
     if (chain.length > 0) entry.fallbackChain = chain;
   }
 
-  if (typeof rec.repairProviderId === "string" && rec.repairProviderId.trim()) {
-    entry.repairProviderId = rec.repairProviderId.trim().slice(0, 120);
-  }
-  if (typeof rec.repairModel === "string" && rec.repairModel.trim()) {
-    entry.repairModel = rec.repairModel.trim().slice(0, 200);
-  }
+  const repairProviderId = sanitizeTrimmedString(rec.repairProviderId, 120);
+  if (repairProviderId) entry.repairProviderId = repairProviderId;
+  const repairModel = sanitizeTrimmedString(rec.repairModel, 200);
+  if (repairModel) entry.repairModel = repairModel;
+}
 
-  // Prompt & Feature params
-  if (typeof rec.systemPromptPrefix === "string" && rec.systemPromptPrefix.trim()) {
-    entry.systemPromptPrefix = rec.systemPromptPrefix.trim().slice(0, 2000);
-  }
-  if (typeof rec.promptTemplate === "string" && rec.promptTemplate.trim()) {
-    entry.promptTemplate = rec.promptTemplate.trim().slice(0, 6000);
-  }
-  const taskParams = sanitizeTaskParams(rec.taskParams, descriptor);
-  if (taskParams) entry.taskParams = taskParams;
+function applyExpertOverrides(
+  rec: Record<string, unknown>,
+  entry: AiTaskConfigOverride
+): void {
+  const visionOverride = sanitizeCapabilityOverride(rec.supportsVisionOverride);
+  if (visionOverride) entry.supportsVisionOverride = visionOverride;
 
-  // Expert — Capabilities, Protocol & Raw Request Overrides
-  if (
-    typeof rec.supportsVisionOverride === "string" &&
-    VALID_CAPABILITY_OVERRIDES.has(rec.supportsVisionOverride as AiTaskCapabilityOverride) &&
-    rec.supportsVisionOverride !== "auto"
-  ) {
-    entry.supportsVisionOverride = rec.supportsVisionOverride as AiTaskCapabilityOverride;
-  }
-  if (
-    typeof rec.supportsStructuredOutputOverride === "string" &&
-    VALID_CAPABILITY_OVERRIDES.has(
-      rec.supportsStructuredOutputOverride as AiTaskCapabilityOverride
-    ) &&
-    rec.supportsStructuredOutputOverride !== "auto"
-  ) {
-    entry.supportsStructuredOutputOverride =
-      rec.supportsStructuredOutputOverride as AiTaskCapabilityOverride;
-  }
-  if (
-    typeof rec.isReasoningModelOverride === "string" &&
-    VALID_CAPABILITY_OVERRIDES.has(rec.isReasoningModelOverride as AiTaskCapabilityOverride) &&
-    rec.isReasoningModelOverride !== "auto"
-  ) {
-    entry.isReasoningModelOverride = rec.isReasoningModelOverride as AiTaskCapabilityOverride;
-  }
+  const structuredOverride = sanitizeCapabilityOverride(
+    rec.supportsStructuredOutputOverride
+  );
+  if (structuredOverride) entry.supportsStructuredOutputOverride = structuredOverride;
+
+  const reasoningOverride = sanitizeCapabilityOverride(rec.isReasoningModelOverride);
+  if (reasoningOverride) entry.isReasoningModelOverride = reasoningOverride;
 
   const contextWindow = clampNumber(
     rec.contextWindow,
@@ -317,6 +302,34 @@ export function sanitizeTaskOverrideEntry(
     );
     if (Object.keys(cleanQuery).length > 0) entry.customQueryParams = cleanQuery;
   }
+}
+
+function sanitizeTaskOverrideEntry(
+  raw: unknown,
+  descriptor: AiTaskDescriptor
+): AiTaskConfigOverride | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const entry: AiTaskConfigOverride = {};
+
+  const providerId = sanitizeTrimmedString(rec.providerId, 120);
+  if (providerId) entry.providerId = providerId;
+  const model = sanitizeTrimmedString(rec.model, 200);
+  if (model) entry.model = model;
+  const presetId = sanitizeTrimmedString(rec.presetId, 64);
+  if (presetId) entry.presetId = presetId;
+
+  applySamplingOverrides(rec, entry);
+  applyReasoningAndReliabilityOverrides(rec, entry);
+
+  const systemPromptPrefix = sanitizeTrimmedString(rec.systemPromptPrefix, 2000);
+  if (systemPromptPrefix) entry.systemPromptPrefix = systemPromptPrefix;
+  const promptTemplate = sanitizeTrimmedString(rec.promptTemplate, 6000);
+  if (promptTemplate) entry.promptTemplate = promptTemplate;
+  const taskParams = sanitizeTaskParams(rec.taskParams, descriptor);
+  if (taskParams) entry.taskParams = taskParams;
+
+  applyExpertOverrides(rec, entry);
 
   return Object.keys(entry).length > 0 ? entry : null;
 }

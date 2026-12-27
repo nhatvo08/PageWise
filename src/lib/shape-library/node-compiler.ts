@@ -302,7 +302,7 @@ export function compileAllLibsToDir(libsDir: string, outDir: string): CompileAll
   };
 }
 
-export function loadCompiledPackFromDir(outDir: string, packId: string): ShapePackFile | null {
+function loadCompiledPackFromDir(outDir: string, packId: string): ShapePackFile | null {
   const safeId = sanitizeShapeId(packId, "");
   if (!safeId) return null;
   const gzPath = path.join(path.resolve(outDir), `${safeId}.pack.json.gz`);

@@ -18,43 +18,144 @@ import {
   type DocumentAdapter,
   type ParsedDocument,
 } from "./types";
+import { createDocumentSanitizeOptions } from "./sanitize-html-options";
 
-const SANITIZE_OPTS: sanitizeHtml.IOptions = {
-  allowedTags: [
-    "h1", "h2", "h3", "h4", "h5", "h6",
-    "p", "br", "hr", "blockquote", "pre", "code",
-    "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup",
-    "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
-    "dl", "dt", "dd", "details", "summary", "kbd", "mark",
-    "a", "img", "figure", "figcaption", "span", "div", "article", "section", "main",
-  ],
-  allowedAttributes: {
+const SANITIZE_OPTS = createDocumentSanitizeOptions({
+  extraTags: ["caption", "tfoot", "dl", "dt", "dd", "details", "summary", "kbd", "mark", "article", "main"],
+  extraAttributes: {
     a: ["href", "title", "target", "rel"],
-    img: ["src", "alt", "title"],
     ol: ["start"],
-    th: ["colspan", "rowspan"],
-    td: ["colspan", "rowspan"],
   },
-  allowedClasses: {
-    code: ["mermaid", /^language-[a-z0-9_+-]+$/i],
-    pre: ["mermaid", /^language-[a-z0-9_+-]+$/i],
-    div: ["mermaid"],
-  },
-  allowedSchemes: ["http", "https", "mailto"],
-  allowedSchemesByTag: {
-    img: ["http", "https", "data"],
-  },
-  transformTags: {
-    img: (tagName, attribs) => {
-      if (attribs.src && /^data:image\/svg\+xml/i.test(attribs.src.trim())) {
-        const rest = { ...attribs };
-        delete rest.src;
-        return { tagName, attribs: rest };
+});
+
+interface PrimaryContainerStats {
+  html: string;
+  textLen: number;
+  headingCount: number;
+  initialArticleHtml: string;
+}
+
+function inspectPrimaryContainer(
+  document: Document,
+  web: ReturnType<typeof prepareWebPage> | null
+): PrimaryContainerStats {
+  const primaryContainer = web
+    ? web.primary
+    : document.querySelector("article") || document.querySelector("main");
+
+  if (web && primaryContainer?.textContent?.trim()) {
+    return {
+      html: "",
+      textLen: 0,
+      headingCount: 0,
+      initialArticleHtml: primaryContainer.innerHTML,
+    };
+  }
+  if (!primaryContainer || web) {
+    return { html: "", textLen: 0, headingCount: 0, initialArticleHtml: "" };
+  }
+
+  const cloned = primaryContainer.cloneNode(true) as Element;
+  for (const noise of Array.from(
+    cloned.querySelectorAll("nav, footer, aside, script, style, noscript")
+  )) {
+    noise.remove();
+  }
+  return {
+    html: cloned.innerHTML || "",
+    textLen: (cloned.textContent || "").replace(/\s+/g, " ").trim().length,
+    headingCount: cloned.querySelectorAll("h1, h2, h3, h4").length,
+    initialArticleHtml: "",
+  };
+}
+
+function extractWithReadability(document: Document) {
+  try {
+    const readableDoc = document.cloneNode(true) as unknown as Document;
+    // Preserve Mermaid blocks when Readability unwraps div elements.
+    for (const el of Array.from(readableDoc.querySelectorAll("div.mermaid"))) {
+      const pre = readableDoc.createElement("pre");
+      pre.setAttribute("class", "mermaid");
+      pre.textContent = el.textContent || "";
+      el.replaceWith(pre);
+    }
+    return new Readability(readableDoc, { keepClasses: true }).parse();
+  } catch {
+    return null;
+  }
+}
+
+function shouldPreferPrimaryContainer(
+  articleHtml: string,
+  stats: PrimaryContainerStats
+): boolean {
+  const { document: rDoc } = parseHTML(`<div id="r">${articleHtml}</div>`);
+  const rRoot = rDoc.getElementById("r");
+  const rTextLen = (rRoot?.textContent || "").replace(/\s+/g, " ").trim().length;
+  const rHeadingCount = rRoot?.querySelectorAll("h1, h2, h3, h4").length || 0;
+  const droppedHeadings =
+    stats.headingCount >= 2 && rHeadingCount < stats.headingCount;
+  const droppedSubstantialBody =
+    stats.textLen > 120 && rTextLen < stats.textLen * 0.7;
+  return droppedHeadings || droppedSubstantialBody;
+}
+
+function resolveWebLinks(root: Element, baseUrl: string) {
+  for (const el of Array.from(root.querySelectorAll("a[href], img[src]"))) {
+    const attr = el.tagName.toLowerCase() === "a" ? "href" : "src";
+    const rel = el.getAttribute(attr)?.trim();
+    if (!rel || /^(?:#|[a-z][a-z\d+.-]*:)/i.test(rel)) continue;
+    try {
+      const resolved = new URL(rel, baseUrl);
+      if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+        el.setAttribute(attr, resolved.href);
       }
-      return { tagName, attribs };
-    },
-  },
-};
+    } catch {
+      el.removeAttribute(attr);
+    }
+  }
+}
+
+function detectHtmlElementHeading(el: Element, text: string): FlowBlock["heading"] {
+  if (!text) return undefined;
+  const tag = el.tagName.toLowerCase();
+  if (/^h[1-6]$/.test(tag)) {
+    const pat = matchHeadingPattern(text, { hasStrongVisual: true });
+    return {
+      title: cleanHeadingTitle(text),
+      rawLevel: Math.min(4, Number(tag.slice(1))),
+      source: "native",
+      pattern: pat.matched ? pat : undefined,
+    };
+  }
+  if (tag === "p" && text.length <= 125) {
+    const isBold = isBoldStandaloneParagraph(el);
+    const pat = matchHeadingPattern(text, {
+      hasStrongVisual: isBold,
+      allowAllCaps: isBold,
+    });
+    if (pat.matched && (isBold || pat.confidence >= 0.86)) {
+      return {
+        title: cleanHeadingTitle(text),
+        rawLevel: pat.rank,
+        source: "structure",
+        pattern: pat,
+      };
+    }
+  }
+  return undefined;
+}
+
+function buildHtmlFlowBlocks(root: Element): FlowBlock[] {
+  return collectHtmlBlocks(root).map((el) => {
+    const text = readBlockText(el).replace(/\s+/g, " ").trim();
+    return {
+      html: el.outerHTML,
+      text,
+      heading: detectHtmlElementHeading(el, text),
+    };
+  });
+}
 
 export const htmlAdapter: DocumentAdapter = {
   supportedTypes: ["html"],
@@ -71,71 +172,29 @@ export const htmlAdapter: DocumentAdapter = {
 
     let title = cleanFileTitle(fileName);
     let author = "";
-    let articleHtml = "";
 
     // Compute cleaned primary semantic container (<article> or <main>) as a safety net
     // against Readability aggressively pruning short sibling <section> blocks.
-    const primaryContainer = web
-      ? web.primary
-      : document.querySelector("article") || document.querySelector("main");
-    let primaryContainerHtml = "";
-    let primaryContainerTextLen = 0;
-    let primaryContainerHeadingCount = 0;
-    if (web && primaryContainer?.textContent?.trim()) {
-      articleHtml = primaryContainer.innerHTML;
-    } else if (primaryContainer && !web) {
-      const cloned = primaryContainer.cloneNode(true) as Element;
-      for (const noise of Array.from(
-        cloned.querySelectorAll("nav, footer, aside, script, style, noscript")
-      )) {
-        noise.remove();
-      }
-      primaryContainerHtml = cloned.innerHTML || "";
-      primaryContainerTextLen = (cloned.textContent || "").replace(/\s+/g, " ").trim().length;
-      primaryContainerHeadingCount = cloned.querySelectorAll("h1, h2, h3, h4").length;
-    }
+    const primaryStats = inspectPrimaryContainer(document, web);
+    let articleHtml = primaryStats.initialArticleHtml;
 
     if (!articleHtml) {
-      try {
-        const readableDoc = document.cloneNode(true) as unknown as Document;
-        // Preserve Mermaid blocks when Readability unwraps div elements.
-        for (const el of Array.from(readableDoc.querySelectorAll("div.mermaid"))) {
-          const pre = readableDoc.createElement("pre");
-          pre.setAttribute("class", "mermaid");
-          pre.textContent = el.textContent || "";
-          el.replaceWith(pre);
-        }
-        const parsed = new Readability(readableDoc, { keepClasses: true }).parse();
-        if (parsed) {
-          if (parsed.title) title = parsed.title.trim();
-          if (parsed.byline) author = parsed.byline.trim();
-          articleHtml = parsed.content || "";
-        }
-      } catch {
-        // Fall back to the cleaned body.
+      const parsed = extractWithReadability(document);
+      if (parsed) {
+        if (parsed.title) title = parsed.title.trim();
+        if (parsed.byline) author = parsed.byline.trim();
+        articleHtml = parsed.content || "";
       }
     }
 
-    if (articleHtml && primaryContainerHtml) {
-      const { document: rDoc } = parseHTML(`<div id="r">${articleHtml}</div>`);
-      const rRoot = rDoc.getElementById("r");
-      const rTextLen = (rRoot?.textContent || "").replace(/\s+/g, " ").trim().length;
-      const rHeadingCount = rRoot?.querySelectorAll("h1, h2, h3, h4").length || 0;
-      const droppedHeadings =
-        primaryContainerHeadingCount >= 2 &&
-        rHeadingCount < primaryContainerHeadingCount;
-      const droppedSubstantialBody =
-        primaryContainerTextLen > 120 && rTextLen < primaryContainerTextLen * 0.7;
-
-      if (droppedHeadings || droppedSubstantialBody) {
-        articleHtml = primaryContainerHtml;
-      }
+    if (articleHtml && primaryStats.html && shouldPreferPrimaryContainer(articleHtml, primaryStats)) {
+      articleHtml = primaryStats.html;
     }
 
     if (!articleHtml) {
       const titleTag = document.querySelector("title")?.textContent?.trim();
       if (titleTag) title = titleTag;
-      articleHtml = primaryContainerHtml || document.body?.innerHTML || (web ? "" : rawHtml);
+      articleHtml = primaryStats.html || document.body?.innerHTML || (web ? "" : rawHtml);
     }
     title = web?.title || title;
     author = web?.author || author;
@@ -146,65 +205,10 @@ export const htmlAdapter: DocumentAdapter = {
 
     // Resolve web links on sanitized elements without rewriting text or local anchors.
     if (sourceUrl && root) {
-      for (const el of Array.from(root.querySelectorAll("a[href], img[src]"))) {
-        const attr = el.tagName.toLowerCase() === "a" ? "href" : "src";
-        const rel = el.getAttribute(attr)?.trim();
-        if (!rel || /^(?:#|[a-z][a-z\d+.-]*:)/i.test(rel)) continue;
-        try {
-          const resolved = new URL(rel, web?.base || sourceUrl);
-          if (resolved.protocol === "http:" || resolved.protocol === "https:") {
-            el.setAttribute(attr, resolved.href);
-          }
-        } catch {
-          el.removeAttribute(attr);
-        }
-      }
+      resolveWebLinks(root, web?.base || sourceUrl);
     }
 
-    const flowBlocks: FlowBlock[] = [];
-
-    if (root) {
-      const elements = collectHtmlBlocks(root);
-
-      for (const el of elements) {
-        const tag = el.tagName.toLowerCase();
-        const text = readBlockText(el).replace(/\s+/g, " ").trim();
-        let heading: FlowBlock["heading"];
-
-        if (text) {
-          if (/^h[1-6]$/.test(tag)) {
-            const pat = matchHeadingPattern(text, { hasStrongVisual: true });
-            heading = {
-              title: cleanHeadingTitle(text),
-              rawLevel: Math.min(4, Number(tag.slice(1))),
-              source: "native",
-              pattern: pat.matched ? pat : undefined,
-            };
-          } else if (tag === "p" && text.length <= 125) {
-            const isBold = isBoldStandaloneParagraph(el);
-            const pat = matchHeadingPattern(text, {
-              hasStrongVisual: isBold,
-              allowAllCaps: isBold,
-            });
-            if (pat.matched && (isBold || pat.confidence >= 0.86)) {
-              heading = {
-                title: cleanHeadingTitle(text),
-                rawLevel: pat.rank,
-                source: "structure",
-                pattern: pat,
-              };
-            }
-          }
-        }
-
-        flowBlocks.push({
-          html: el.outerHTML,
-          text,
-          heading,
-        });
-      }
-    }
-
+    const flowBlocks = root ? buildHtmlFlowBlocks(root) : [];
     const split = smartSplitFlowBlocks({
       blocks: flowBlocks,
       fallbackTitle: title,

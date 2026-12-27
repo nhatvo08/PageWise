@@ -1,7 +1,7 @@
 import type { JsonCanvasData } from "@/contracts";
 
-export const CANVAS_HISTORY_MAX_STEPS = 80;
-export const CANVAS_HISTORY_MAX_BYTES = 20 * 1024 * 1024; // 20 MiB estimated budget
+const CANVAS_HISTORY_MAX_STEPS = 80;
+const CANVAS_HISTORY_MAX_BYTES = 20 * 1024 * 1024; // 20 MiB estimated budget
 
 export interface HistoryEntry {
   data: JsonCanvasData;

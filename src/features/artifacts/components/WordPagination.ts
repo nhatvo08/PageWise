@@ -18,7 +18,7 @@ interface PaginationPluginState {
   signature: string;
 }
 
-export const wordPaginationKey = new PluginKey<PaginationPluginState>("wordPagination");
+const wordPaginationKey = new PluginKey<PaginationPluginState>("wordPagination");
 
 function createSpacerDom(height: number, kind: WordSpacerKind = "block") {
   if (kind === "table-row") {

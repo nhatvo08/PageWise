@@ -109,6 +109,127 @@ function resolveHoverTarget(
   return null;
 }
 
+type TargetConnectionResolution =
+  | { floating: true; side: JsonCanvasSide }
+  | { floating: false; port: CanvasPort };
+
+const OPPOSITE_SIDE: Record<JsonCanvasSide, JsonCanvasSide> = {
+  top: "bottom",
+  bottom: "top",
+  left: "right",
+  right: "left",
+};
+
+function resolveHoverTargetConnection(hoverTarget: DraftHoverTarget): TargetConnectionResolution {
+  if (hoverTarget.mode === "floating") {
+    return { floating: true, side: hoverTarget.side };
+  }
+  return {
+    floating: false,
+    port: {
+      side: hoverTarget.side,
+      offset: hoverTarget.offset,
+      rowIndex: hoverTarget.rowIndex,
+    },
+  };
+}
+
+function createConnectedNodeAndEdge(
+  src: JsonCanvasNode | undefined,
+  dc: DraftConnection,
+  activeLayerId: string
+): { newNode: JsonCanvasNode; newEdge: JsonCanvasEdge } {
+  const w = src?.pwCustomStencil ? src.width : 200;
+  const h = src?.pwCustomStencil ? getEffectiveNodeHeight(src) : 100;
+  const newNode: JsonCanvasNode = {
+    id: makeCanvasId("node"),
+    type: "text",
+    x: Math.round(dc.cursorX - w / 2),
+    y: Math.round(dc.cursorY - h / 2),
+    width: w,
+    height: h,
+    text: "",
+    pwShape: src?.pwShape && src.pwShape !== "plain_text" ? src.pwShape : "rounded",
+    pwShapeParams: src?.pwShapeParams ? { ...src.pwShapeParams } : undefined,
+    pwCustomStencil: cloneCustomStencil(src?.pwCustomStencil),
+    pwStyle: src?.pwStyle ? { ...src.pwStyle } : undefined,
+    pwKind: "shape",
+    pwLayerId: activeLayerId,
+  };
+  const fromPort: CanvasPort = {
+    side: dc.anchorSide,
+    offset: dc.anchorOffset ?? 0.5,
+    rowIndex: dc.anchorRowIndex,
+  };
+  const newEdge: JsonCanvasEdge = {
+    id: makeCanvasId("edge"),
+    fromNode: dc.anchorNodeId,
+    fromSide: dc.anchorSide,
+    pwFromPort: fromPort,
+    toNode: newNode.id,
+    toSide: OPPOSITE_SIDE[dc.anchorSide],
+    pwToPort: { side: OPPOSITE_SIDE[dc.anchorSide], offset: 0.5 },
+    toEnd: "arrow",
+    pwPathStyle: dc.pathStyle,
+    pwRounded: true,
+  };
+  return { newNode, newEdge };
+}
+
+function buildReconnectDraft(
+  edge: JsonCanvasEdge,
+  end: "from" | "to",
+  w: { x: number; y: number },
+  freeAlt: boolean
+): DraftConnection {
+  const anchorPort = end === "from" ? edge.pwToPort : edge.pwFromPort;
+  return {
+    mode: end === "from" ? "reconnect-from" : "reconnect-to",
+    edgeId: edge.id,
+    anchorNodeId: end === "from" ? edge.toNode : edge.fromNode,
+    anchorSide:
+      anchorPort?.side ||
+      (end === "from" ? edge.toSide || "left" : edge.fromSide || "right"),
+    anchorOffset: anchorPort?.offset ?? 0.5,
+    anchorRowIndex: anchorPort?.rowIndex,
+    pathStyle: edge.pwPathStyle || "orthogonal",
+    cursorX: w.x,
+    cursorY: w.y,
+    freeAlt,
+    hoverTarget: null,
+  };
+}
+
+function resolveTargetNodeConnection(
+  dc: DraftConnection,
+  targetNode: JsonCanvasNode,
+  side?: JsonCanvasSide,
+  offset?: number,
+  rowIndex?: number
+): TargetConnectionResolution {
+  if (side) {
+    return { floating: false, port: { side, offset: offset ?? 0.5, rowIndex } };
+  }
+  if (dc.hoverTarget && dc.hoverTarget.nodeId === targetNode.id) {
+    return resolveHoverTargetConnection(dc.hoverTarget);
+  }
+  const nearest = findNearestConnectionPort(
+    targetNode,
+    dc.cursorX,
+    dc.cursorY,
+    "12",
+    { includeRows: true, freeAlt: dc.freeAlt }
+  );
+  return {
+    floating: false,
+    port: {
+      side: nearest.side,
+      offset: nearest.offset ?? 0.5,
+      rowIndex: nearest.rowIndex,
+    },
+  };
+}
+
 export function useCanvasConnections({
   ctrlRef,
   clientToWorld,
@@ -117,10 +238,10 @@ export function useCanvasConnections({
   const draftConnRef = useRef<DraftConnection | null>(null);
   draftConnRef.current = draftConn;
 
-  const getDefaultPathStyle = (): CanvasEdgePathStyle => {
+  const getDefaultPathStyle = useCallback((): CanvasEdgePathStyle => {
     const c = ctrlRef.current;
     return c.data.pwDiagram?.defaultEdgeStyle ?? "orthogonal";
-  };
+  }, [ctrlRef]);
 
   const updateDraftCursor = useCallback(
     (cursorX: number, cursorY: number, freeAlt = false) => {
@@ -151,21 +272,7 @@ export function useCanvasConnections({
       if (dc.hoverTarget) {
         const targetNode = c.data.nodes.find((n) => n.id === dc.hoverTarget?.nodeId);
         if (targetNode) {
-          completeConnectWithPort(
-            c,
-            dc,
-            targetNode,
-            dc.hoverTarget.mode === "floating"
-              ? { floating: true, side: dc.hoverTarget.side }
-              : {
-                  floating: false,
-                  port: {
-                    side: dc.hoverTarget.side,
-                    offset: dc.hoverTarget.offset,
-                    rowIndex: dc.hoverTarget.rowIndex,
-                  },
-                }
-          );
+          completeConnectWithPort(c, dc, targetNode, resolveHoverTargetConnection(dc.hoverTarget));
           setDraftConn(null);
           return;
         }
@@ -173,46 +280,7 @@ export function useCanvasConnections({
 
       if (dc.mode === "create") {
         const src = c.data.nodes.find((n) => n.id === dc.anchorNodeId);
-        const w = src?.pwCustomStencil ? src.width : 200;
-        const h = src?.pwCustomStencil ? getEffectiveNodeHeight(src) : 100;
-        const newNode: JsonCanvasNode = {
-          id: makeCanvasId("node"),
-          type: "text",
-          x: Math.round(dc.cursorX - w / 2),
-          y: Math.round(dc.cursorY - h / 2),
-          width: w,
-          height: h,
-          text: "",
-          pwShape: src?.pwShape && src.pwShape !== "plain_text" ? src.pwShape : "rounded",
-          pwShapeParams: src?.pwShapeParams ? { ...src.pwShapeParams } : undefined,
-          pwCustomStencil: cloneCustomStencil(src?.pwCustomStencil),
-          pwStyle: src?.pwStyle ? { ...src.pwStyle } : undefined,
-          pwKind: "shape",
-          pwLayerId: c.activeLayerId,
-        };
-        const opposite: Record<JsonCanvasSide, JsonCanvasSide> = {
-          top: "bottom",
-          bottom: "top",
-          left: "right",
-          right: "left",
-        };
-        const fromPort: CanvasPort = {
-          side: dc.anchorSide,
-          offset: dc.anchorOffset ?? 0.5,
-          rowIndex: dc.anchorRowIndex,
-        };
-        const newEdge: JsonCanvasEdge = {
-          id: makeCanvasId("edge"),
-          fromNode: dc.anchorNodeId,
-          fromSide: dc.anchorSide,
-          pwFromPort: fromPort,
-          toNode: newNode.id,
-          toSide: opposite[dc.anchorSide],
-          pwToPort: { side: opposite[dc.anchorSide], offset: 0.5 },
-          toEnd: "arrow",
-          pwPathStyle: dc.pathStyle,
-          pwRounded: true,
-        };
+        const { newNode, newEdge } = createConnectedNodeAndEdge(src, dc, c.activeLayerId);
         c.mutateData((prev) => ({
           ...prev,
           nodes: [...prev.nodes, newNode],
@@ -249,29 +317,12 @@ export function useCanvasConnections({
         hoverTarget: null,
       });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clientToWorld]
+    [clientToWorld, getDefaultPathStyle]
   );
 
   const startReconnectEdge = useCallback(
     (edge: JsonCanvasEdge, end: "from" | "to", e: React.PointerEvent) => {
-      const w = clientToWorld(e.clientX, e.clientY);
-      const anchorPort = end === "from" ? edge.pwToPort : edge.pwFromPort;
-      setDraftConn({
-        mode: end === "from" ? "reconnect-from" : "reconnect-to",
-        edgeId: edge.id,
-        anchorNodeId: end === "from" ? edge.toNode : edge.fromNode,
-        anchorSide:
-          anchorPort?.side ||
-          (end === "from" ? edge.toSide || "left" : edge.fromSide || "right"),
-        anchorOffset: anchorPort?.offset ?? 0.5,
-        anchorRowIndex: anchorPort?.rowIndex,
-        pathStyle: edge.pwPathStyle || "orthogonal",
-        cursorX: w.x,
-        cursorY: w.y,
-        freeAlt: e.altKey,
-        hoverTarget: null,
-      });
+      setDraftConn(buildReconnectDraft(edge, end, clientToWorld(e.clientX, e.clientY), e.altKey));
     },
     [clientToWorld]
   );
@@ -288,50 +339,8 @@ export function useCanvasConnections({
         setDraftConn(null);
         return;
       }
-      const c = ctrlRef.current;
-
-      if (side) {
-        completeConnectWithPort(c, dc, targetNode, {
-          floating: false,
-          port: {
-            side,
-            offset: offset ?? 0.5,
-            rowIndex,
-          },
-        });
-      } else if (dc.hoverTarget && dc.hoverTarget.nodeId === targetNode.id) {
-        completeConnectWithPort(
-          c,
-          dc,
-          targetNode,
-          dc.hoverTarget.mode === "floating"
-            ? { floating: true, side: dc.hoverTarget.side }
-            : {
-                floating: false,
-                port: {
-                  side: dc.hoverTarget.side,
-                  offset: dc.hoverTarget.offset,
-                  rowIndex: dc.hoverTarget.rowIndex,
-                },
-              }
-        );
-      } else {
-        const nearest = findNearestConnectionPort(
-          targetNode,
-          dc.cursorX,
-          dc.cursorY,
-          "12",
-          { includeRows: true, freeAlt: dc.freeAlt }
-        );
-        completeConnectWithPort(c, dc, targetNode, {
-          floating: false,
-          port: {
-            side: nearest.side,
-            offset: nearest.offset ?? 0.5,
-            rowIndex: nearest.rowIndex,
-          },
-        });
-      }
+      const resolution = resolveTargetNodeConnection(dc, targetNode, side, offset, rowIndex);
+      completeConnectWithPort(ctrlRef.current, dc, targetNode, resolution);
       setDraftConn(null);
     },
     [ctrlRef]
@@ -352,9 +361,7 @@ function completeConnectWithPort(
   c: CanvasController,
   dc: DraftConnection,
   targetNode: JsonCanvasNode,
-  resolution:
-    | { floating: true; side: JsonCanvasSide }
-    | { floating: false; port: CanvasPort }
+  resolution: TargetConnectionResolution
 ) {
   const fromPort: CanvasPort = {
     side: dc.anchorSide,

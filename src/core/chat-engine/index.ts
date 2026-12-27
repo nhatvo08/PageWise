@@ -47,9 +47,5 @@ export interface ToolCallRecoveryHook {
     calls: RecoveredToolCall[];
     cleanedText: string;
   };
-}
-
-export const chatEngineRegistry =
-  createRegistry<ChatEngineAdapter>("chat-engines");
-export const toolCallRecoveryRegistry =
+}export const toolCallRecoveryRegistry =
   createRegistry<ToolCallRecoveryHook>("tool-call-recovery");

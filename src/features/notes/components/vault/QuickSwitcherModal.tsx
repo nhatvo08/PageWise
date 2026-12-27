@@ -46,6 +46,156 @@ function foldVietnamese(text: string): string {
     .toLowerCase();
 }
 
+interface BuildSwitcherItemsArgs {
+  query: string;
+  notes: NoteItem[];
+  canvases: NoteCanvasItem[];
+  documents: VaultDocSummary[];
+  t: ReturnType<typeof useApp>["t"];
+  locale: "vi" | "en";
+  onOpenNote: (note: NoteItem) => void;
+  onCreateNoteWithTitle: (title: string) => void;
+  onOpenCanvas: (canvas: NoteCanvasItem) => void;
+  onOpenDocument: (docId: string) => void;
+  onOpenDailyNote: () => void;
+  onOpenGraph: () => void;
+  onCreateCanvas: () => void;
+  onOpenImportExport: () => void;
+}
+
+function buildSwitcherItems({
+  query,
+  notes,
+  canvases,
+  documents,
+  t,
+  locale,
+  onOpenNote,
+  onCreateNoteWithTitle,
+  onOpenCanvas,
+  onOpenDocument,
+  onOpenDailyNote,
+  onOpenGraph,
+  onCreateCanvas,
+  onOpenImportExport,
+}: BuildSwitcherItemsArgs): { items: SwitcherItem[]; hiddenCount: number } {
+  const qRaw = query.trim();
+  const qFolded = foldVietnamese(qRaw);
+  const qTokens = qFolded.split(/\s+/).filter(Boolean);
+  const matchesQuery = (haystack: string) => {
+    if (qTokens.length === 0) return true;
+    const folded = foldVietnamese(haystack);
+    return qTokens.every((tok) => folded.includes(tok));
+  };
+
+  const list: SwitcherItem[] = [];
+  let hidden = 0;
+  const limit = 20;
+
+  const commands: SwitcherItem[] = [
+    {
+      id: "cmd-daily",
+      label: t("vaultDailyNote"),
+      detail: "Command",
+      icon: CalendarDays,
+      run: onOpenDailyNote,
+    },
+    {
+      id: "cmd-graph",
+      label: t("vaultGraph"),
+      detail: "Command",
+      icon: Share2,
+      run: onOpenGraph,
+    },
+    {
+      id: "cmd-canvas",
+      label: t("vaultNewCanvas"),
+      detail: "Command",
+      icon: LayoutDashboard,
+      run: onCreateCanvas,
+    },
+    {
+      id: "cmd-io",
+      label: t("vaultImportExport"),
+      detail: "Command",
+      icon: Archive,
+      run: onOpenImportExport,
+    },
+  ];
+
+  for (const n of notes) {
+    const title = n.title.trim() || "Untitled";
+    if (!qRaw && list.length >= limit) {
+      hidden++;
+      continue;
+    }
+    const hay = `${title} ${n.aliases.join(" ")} ${n.tags.join(" ")}`;
+    if (!matchesQuery(hay)) continue;
+    if (list.length >= limit) {
+      hidden++;
+      continue;
+    }
+    list.push({
+      id: `note-${n.id}`,
+      label: title,
+      detail: n.documentTitle ? `📖 ${n.documentTitle}` : t("editorDetailNote"),
+      icon: FileText,
+      run: () => onOpenNote(n),
+    });
+  }
+
+  for (const c of canvases) {
+    if (!matchesQuery(c.title)) continue;
+    if (list.length >= limit) {
+      hidden++;
+      continue;
+    }
+    list.push({
+      id: `canvas-${c.id}`,
+      label: `${c.title}.canvas`,
+      detail: "Canvas",
+      icon: LayoutDashboard,
+      run: () => onOpenCanvas(c),
+    });
+  }
+
+  for (const d of documents) {
+    if (!matchesQuery(d.title)) continue;
+    if (list.length >= limit) {
+      hidden++;
+      continue;
+    }
+    list.push({
+      id: `doc-${d.id}`,
+      label: d.title,
+      detail: locale === "vi" ? "Tài liệu PageWise" : "PageWise Document",
+      icon: BookOpen,
+      run: () => onOpenDocument(d.id),
+    });
+  }
+
+  for (const cmd of commands) {
+    if (matchesQuery(cmd.label)) {
+      if (list.length < limit) list.push(cmd);
+      else hidden++;
+    }
+  }
+
+  // Append "Create new note" at the END so pressing Enter opens the best existing match first!
+  // (Only becomes index 0 automatically when zero items match.)
+  if (qRaw && !notes.some((n) => foldVietnamese(n.title.trim()) === qFolded)) {
+    list.push({
+      id: "cmd-create-new",
+      label: `${locale === "vi" ? "Tạo ghi chú mới" : "Create note"}: "${qRaw}"`,
+      detail: locale === "vi" ? "Tạo mới" : "Create",
+      icon: Plus,
+      run: () => onCreateNoteWithTitle(qRaw),
+    });
+  }
+
+  return { items: list, hiddenCount: hidden };
+}
+
 type SwitcherProps = Omit<QuickSwitcherModalProps, "onClose"> & {
   switcherRef: React.Ref<React.Dispatch<React.SetStateAction<boolean>>>;
 };
@@ -87,144 +237,41 @@ function QuickSwitcher({
     itemRefs.current[selectedIdx]?.scrollIntoView({ block: "nearest" });
   }, [selectedIdx]);
 
-  const { items, hiddenCount } = useMemo<{
-    items: SwitcherItem[];
-    hiddenCount: number;
-  }>(() => {
-    const qRaw = query.trim();
-    const qFolded = foldVietnamese(qRaw);
-    const qTokens = qFolded.split(/\s+/).filter(Boolean);
-    const matchesQuery = (haystack: string) => {
-      if (qTokens.length === 0) return true;
-      const folded = foldVietnamese(haystack);
-      return qTokens.every((tok) => folded.includes(tok));
-    };
-
-    const list: SwitcherItem[] = [];
-    let hidden = 0;
-    const limit = 20;
-
-    const commands: SwitcherItem[] = [
-      {
-        id: "cmd-daily",
-        label: t("vaultDailyNote"),
-        detail: "Command",
-        icon: CalendarDays,
-        run: onOpenDailyNote,
-      },
-      {
-        id: "cmd-graph",
-        label: t("vaultGraph"),
-        detail: "Command",
-        icon: Share2,
-        run: onOpenGraph,
-      },
-      {
-        id: "cmd-canvas",
-        label: t("vaultNewCanvas"),
-        detail: "Command",
-        icon: LayoutDashboard,
-        run: onCreateCanvas,
-      },
-      {
-        id: "cmd-io",
-        label: t("vaultImportExport"),
-        detail: "Command",
-        icon: Archive,
-        run: onOpenImportExport,
-      },
-    ];
-
-    for (const n of notes) {
-      const title = n.title.trim() || "Untitled";
-      if (!qRaw && list.length >= limit) {
-        hidden++;
-        continue;
-      }
-      const hay = `${title} ${n.aliases.join(" ")} ${n.tags.join(" ")}`;
-      if (!matchesQuery(hay)) continue;
-      if (list.length >= limit) {
-        hidden++;
-        continue;
-      }
-      list.push({
-        id: `note-${n.id}`,
-        label: title,
-        detail: n.documentTitle ? `📖 ${n.documentTitle}` : t("editorDetailNote"),
-        icon: FileText,
-        run: () => onOpenNote(n),
-      });
-    }
-
-    for (const c of canvases) {
-      if (!matchesQuery(c.title)) continue;
-      if (list.length >= limit) {
-        hidden++;
-        continue;
-      }
-      list.push({
-        id: `canvas-${c.id}`,
-        label: `${c.title}.canvas`,
-        detail: "Canvas",
-        icon: LayoutDashboard,
-        run: () => onOpenCanvas(c),
-      });
-    }
-
-    for (const d of documents) {
-      if (!matchesQuery(d.title)) continue;
-      if (list.length >= limit) {
-        hidden++;
-        continue;
-      }
-      list.push({
-        id: `doc-${d.id}`,
-        label: d.title,
-        detail: locale === "vi" ? "Tài liệu PageWise" : "PageWise Document",
-        icon: BookOpen,
-        run: () => onOpenDocument(d.id),
-      });
-    }
-
-    for (const cmd of commands) {
-      if (matchesQuery(cmd.label)) {
-        if (list.length < limit) list.push(cmd);
-        else hidden++;
-      }
-    }
-
-    // Append "Create new note" at the END so pressing Enter opens the best existing match first!
-    // (Only becomes index 0 automatically when zero items match.)
-    if (
-      qRaw &&
-      !notes.some((n) => foldVietnamese(n.title.trim()) === qFolded)
-    ) {
-      list.push({
-        id: "cmd-create-new",
-        label: `${locale === "vi" ? "Tạo ghi chú mới" : "Create note"}: "${qRaw}"`,
-        detail: locale === "vi" ? "Tạo mới" : "Create",
-        icon: Plus,
-        run: () => onCreateNoteWithTitle(qRaw),
-      });
-    }
-
-    return { items: list, hiddenCount: hidden };
-  }, [
-    query,
-    notes,
-    canvases,
-    documents,
-    t,
-    locale,
-    onOpenNote,
-    onCreateNoteWithTitle,
-    onOpenCanvas,
-    onOpenDocument,
-    onOpenDailyNote,
-    onOpenGraph,
-    onCreateCanvas,
-    onOpenImportExport,
-  ]);
+  const { items, hiddenCount } = useMemo(
+    () =>
+      buildSwitcherItems({
+        query,
+        notes,
+        canvases,
+        documents,
+        t,
+        locale,
+        onOpenNote,
+        onCreateNoteWithTitle,
+        onOpenCanvas,
+        onOpenDocument,
+        onOpenDailyNote,
+        onOpenGraph,
+        onCreateCanvas,
+        onOpenImportExport,
+      }),
+    [
+      query,
+      notes,
+      canvases,
+      documents,
+      t,
+      locale,
+      onOpenNote,
+      onCreateNoteWithTitle,
+      onOpenCanvas,
+      onOpenDocument,
+      onOpenDailyNote,
+      onOpenGraph,
+      onCreateCanvas,
+      onOpenImportExport,
+    ]
+  );
 
   const runSelected = (item?: SwitcherItem) => {
     if (!item) return;

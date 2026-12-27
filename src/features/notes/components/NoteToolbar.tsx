@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  ArrowLeft, Maximize2, Minimize2, Pin, Check, Copy, Layers, Trash2, FileText, ExternalLink,
-  AlertCircle, MoreHorizontal,
-} from "lucide-react";
+import { ArrowLeft, Check, FileText } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { type NoteTemplate } from "@/lib/learning/note-templates";
 import type { NoteCategory, NoteItem } from "@/contracts";
@@ -11,6 +8,10 @@ import { AnchoredMenu } from "./AnchoredMenu";
 import { NoteAiMenu } from "./NoteAiMenu";
 import { NoteDownloadMenu } from "./NoteDownloadMenu";
 import type { NoteAiAction } from "../schemas";
+import {
+  NoteToolbarMoreMenu,
+  NoteToolbarSaveStatus,
+} from "./NoteToolbarParts";
 
 interface NoteToolbarProps {
   handleBack: () => Promise<void>;
@@ -92,40 +93,15 @@ export function NoteToolbar({
           <span className="truncate">{backLabel || t("backToList")}</span>
         </button>
 
-        {saveState === "error" ? (
-          <button
-            type="button"
-            onClick={() => void persistNote()}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer shrink-0"
-            style={{
-              backgroundColor: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
-            title={
-              locale === "vi"
-                ? "Lưu thất bại — bấm thử lại"
-                : "Save failed — click to retry"
-            }
-          >
-            <AlertCircle className="h-3 w-3" />
-            <span>{locale === "vi" ? "Thử lại" : "Retry"}</span>
-          </button>
-        ) : (
-          <span
-            className="text-[10px] font-medium px-1 truncate"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {saveState === "saving"
-              ? t("autoSaving")
-              : saveState === "saved"
-                ? t("autoSaved")
-                : ""}
-          </span>
-        )}
+        <NoteToolbarSaveStatus
+          saveState={saveState}
+          locale={locale}
+          t={t}
+          onRetry={() => void persistNote()}
+        />
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        {/* Templates Menu (AnchoredMenu) */}
         <button
           ref={templatesBtnRef}
           type="button"
@@ -171,7 +147,6 @@ export function NoteToolbar({
           ))}
         </AnchoredMenu>
 
-        {/* AI Assist Menu */}
         <NoteAiMenu
           open={showAiMenu}
           loadingAction={aiLoading}
@@ -187,153 +162,62 @@ export function NoteToolbar({
           className="relative"
         />
 
-        <NoteDownloadMenu note={{
-          ...initialNote, id: noteId ?? undefined, documentId: effectiveDocId,
-          title, content, folderId, category, tags, aliases, isPinned, unitIndex, unitLabel,
-        }} />
+        <NoteDownloadMenu
+          note={{
+            ...initialNote,
+            id: noteId ?? undefined,
+            documentId: effectiveDocId,
+            title,
+            content,
+            folderId,
+            category,
+            tags,
+            aliases,
+            isPinned,
+            unitIndex,
+            unitLabel,
+          }}
+        />
 
-        {/* More Actions Menu (AnchoredMenu) */}
-        <button
-          ref={moreBtnRef}
-          type="button"
-          onClick={() => {
+        <NoteToolbarMoreMenu
+          t={t}
+          moreBtnRef={moreBtnRef}
+          showMoreMenu={showMoreMenu}
+          onToggleMoreMenu={() => {
             setShowMoreMenu((v) => !v);
             setShowTemplates(false);
             setShowAiMenu(false);
           }}
-          className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-          title={t("moreActions")}
-          aria-label={t("moreActions")}
-        >
-          <MoreHorizontal className="h-3.5 w-3.5" />
-        </button>
-        <AnchoredMenu
-          open={showMoreMenu}
-          anchorRef={moreBtnRef}
-          onClose={() => setShowMoreMenu(false)}
-          align="right"
-          width={216}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setShowMoreMenu(false);
-              markDirty();
-              setIsPinned((p) => !p);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            <Pin
-              className="h-3.5 w-3.5"
-              style={{ color: isPinned ? "var(--accent)" : undefined }}
-            />
-            <span>{isPinned ? t("unpinNote") : t("pinNote")}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setShowMoreMenu(false);
-              handleCopyMarkdown();
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-green-600" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
-            )}
-            <span>{copied ? t("copied") : t("copyMarkdown")}</span>
-          </button>
-          {onCreateFlashcardFromNote && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => void handleManualFlashcard()}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>{t("actionFlashcard")}</span>
-            </button>
-          )}
-          {noteId && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => void handleOpenInVault()}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-              style={{ color: "var(--accent)" }}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{t("vaultOpenInVault")}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setShowMoreMenu(false);
-              setExpanded((e) => !e);
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-          >
-            {expanded ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-            <span>{expanded ? t("collapseEditor") : t("expandEditor")}</span>
-          </button>
-          {noteId && onDelete && (
-            <>
-              <div
-                className="my-1 border-t"
-                style={{ borderColor: "var(--border-subtle)" }}
-              />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setShowMoreMenu(false);
-                  if (editVersionRef.current > savedVersionRef.current) void persistNote(true);
-                  deletedRef.current = true;
-                  onDelete({
-                    id: noteId,
-                    documentId: effectiveDocId,
-                    folderId,
-                    title,
-                    content,
-                    category,
-                    tags,
-                    aliases,
-                    properties: initialNote?.properties ?? {},
-                    dailyDate: initialNote?.dailyDate ?? null,
-                    unitIndex,
-                    unitLabel,
-                    isPinned,
-                    sourceType: initialNote?.sourceType ?? "manual",
-                    createdAt: initialNote?.createdAt ?? Date.now(),
-                    updatedAt: Date.now(),
-                  });
-                  onBack(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-secondary)] cursor-pointer"
-                style={{ color: "var(--danger)" }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>{t("delete")}</span>
-              </button>
-            </>
-          )}
-        </AnchoredMenu>
+          onCloseMoreMenu={() => setShowMoreMenu(false)}
+          markDirty={markDirty}
+          isPinned={isPinned}
+          setIsPinned={setIsPinned}
+          handleCopyMarkdown={handleCopyMarkdown}
+          copied={copied}
+          onCreateFlashcardFromNote={onCreateFlashcardFromNote}
+          handleManualFlashcard={handleManualFlashcard}
+          noteId={noteId}
+          handleOpenInVault={handleOpenInVault}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          onDelete={onDelete}
+          editVersionRef={editVersionRef}
+          savedVersionRef={savedVersionRef}
+          deletedRef={deletedRef}
+          persistNote={persistNote}
+          onBack={onBack}
+          initialNote={initialNote}
+          effectiveDocId={effectiveDocId}
+          folderId={folderId}
+          title={title}
+          content={content}
+          category={category}
+          tags={tags}
+          aliases={aliases}
+          unitIndex={unitIndex}
+          unitLabel={unitLabel}
+        />
 
-        {/* Save Button */}
         <button
           type="button"
           onClick={() => void persistNote()}

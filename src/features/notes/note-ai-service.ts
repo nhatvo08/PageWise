@@ -16,21 +16,30 @@ import {
 import { synthesizeHighlights } from "./synthesizeHighlights";
 import { checkFeynman } from "./checkFeynman";
 
-export async function runNoteAiAction(
-  parsed: NoteAiInput,
-  abortSignal?: AbortSignal
-): Promise<{
+type NoteAiResult = {
   status: number;
   body: Record<string, unknown>;
-}> {
-  const isMermaidAction =
-    parsed.action === "expand_mermaid_node" ||
-    parsed.action === "simplify_mermaid" ||
-    parsed.action === "repair_mermaid";
-  const isSelectionAction =
-    parsed.action === "rewrite_selection" ||
-    parsed.action === "explain_selection" ||
-    parsed.action === "summarize_selection";
+};
+
+type NoteAiDb = ReturnType<typeof getDb>;
+type NoteAiDoc = typeof schema.documents.$inferSelect;
+type NoteAiGen = ReturnType<typeof createNoteAiGenerator>;
+
+const MERMAID_ACTIONS = new Set<NoteAiInput["action"]>([
+  "expand_mermaid_node",
+  "simplify_mermaid",
+  "repair_mermaid",
+]);
+
+const SELECTION_ACTIONS = new Set<NoteAiInput["action"]>([
+  "rewrite_selection",
+  "explain_selection",
+  "summarize_selection",
+]);
+
+function validateNoteAiInput(parsed: NoteAiInput): void {
+  const isMermaidAction = MERMAID_ACTIONS.has(parsed.action);
+  const isSelectionAction = SELECTION_ACTIONS.has(parsed.action);
 
   if (isMermaidAction && !parsed.mermaidCode.trim()) {
     throw new ApiError(
@@ -64,10 +73,9 @@ export async function runNoteAiAction(
         : "Write some note content before running this action."
     );
   }
+}
 
-  const ai = createNoteAiGenerator(parsed, abortSignal);
-
-  const db = getDb();
+function resolveNoteAiDocument(db: NoteAiDb, parsed: NoteAiInput): NoteAiDoc | null {
   const effectiveDocId = parsed.documentId || parsed.targetDocumentId || null;
   const doc = effectiveDocId
     ? db
@@ -78,8 +86,7 @@ export async function runNoteAiAction(
     : null;
 
   if (
-    (parsed.action === "synthesize_highlights" ||
-      parsed.action === "draft_from_unit") &&
+    (parsed.action === "synthesize_highlights" || parsed.action === "draft_from_unit") &&
     !doc
   ) {
     throw new ApiError(
@@ -89,186 +96,154 @@ export async function runNoteAiAction(
         : "This action requires the note to be linked to a PageWise document."
     );
   }
+  return doc;
+}
 
-  const profilePrompt = buildLearnerProfilePrompt(
-    getLearnerProfile(),
-    parsed.locale
-  );
-  const noteText = truncateByBudget(
-    `${parsed.title ? `# ${parsed.title}\n\n` : ""}${parsed.content}`.trim(),
-    24_000
-  );
-  const docDisplayTitle =
-    doc?.title ||
-    (parsed.locale === "vi" ? "PageWise Vault" : "PageWise Vault");
+async function runSelectionAiAction(args: {
+  action: "rewrite_selection" | "explain_selection" | "summarize_selection";
+  parsed: NoteAiInput;
+  docDisplayTitle: string;
+  profilePrompt: string;
+  noteText: string;
+  ai: NoteAiGen;
+}): Promise<NoteAiResult> {
+  const { action, parsed, docDisplayTitle, profilePrompt, noteText, ai } = args;
+  const prompt = buildSelectionAiPrompt({
+    action,
+    locale: parsed.locale,
+    docTitle: docDisplayTitle,
+    profilePrompt,
+    selectedText: truncateByBudget(parsed.selectedText.trim(), 8_000),
+    noteContext: truncateByBudget(noteText, 3_000),
+  });
+  const markdown = await ai.text(prompt, 1600, 0.35);
+  return { status: 200, body: { action, markdown } };
+}
 
-  if (
-    parsed.action === "rewrite_selection" ||
-    parsed.action === "explain_selection" ||
-    parsed.action === "summarize_selection"
-  ) {
-    const prompt = buildSelectionAiPrompt({
-      action: parsed.action,
-      locale: parsed.locale,
-      docTitle: docDisplayTitle,
-      profilePrompt,
-      selectedText: truncateByBudget(parsed.selectedText.trim(), 8_000),
-      noteContext: truncateByBudget(noteText, 3_000),
-    });
-    const markdown = await ai.text(prompt, 1600, 0.35);
-    return {
-      status: 200,
-      body: {
-        action: parsed.action,
-        markdown,
-      },
-    };
-  }
-
-  if (parsed.action === "repair_mermaid") {
-    const fixed = await ai.repairMermaid(parsed.title || docDisplayTitle);
-    return {
-      status: 200,
-      body: { action: "repair_mermaid", mermaidCode: fixed },
-    };
-  }
-
-  if (
-    parsed.action === "expand_mermaid_node" ||
-    parsed.action === "simplify_mermaid"
-  ) {
-    let contextBlock = truncateByBudget(noteText, 4000);
-    if (doc && parsed.action === "expand_mermaid_node") {
-      try {
-        const query = parsed.nodeLabel.trim() || parsed.title || doc.title;
-        const chunks = await hybridRetrieve(doc.id, query, 3);
-        if (chunks.length > 0) {
-          const docSnippets = chunks
-            .map((c) => `[${c.unitLabel} | unitIndex=${c.unitIndex}]\n${c.content.slice(0, 700)}`)
-            .join("\n\n");
-          contextBlock = truncateByBudget(
-            `${docSnippets}${contextBlock ? `\n\nNOTE:\n${contextBlock}` : ""}`,
-            6500
-          );
-        }
-      } catch {
-        // non-fatal fallback to note text
-      }
-    }
-
-    const prompt =
-      parsed.action === "expand_mermaid_node"
-        ? buildExpandMermaidNodePrompt({
-            locale: parsed.locale,
-            docTitle: parsed.title || docDisplayTitle,
-            nodeLabel: parsed.nodeLabel.trim() || parsed.title || "Main Topic",
-            mermaidCode: parsed.mermaidCode,
-            contextBlock,
-            profilePrompt,
-          })
-        : buildSimplifyMermaidPrompt({
-            locale: parsed.locale,
-            docTitle: parsed.title || docDisplayTitle,
-            mermaidCode: parsed.mermaidCode,
-            profilePrompt,
-          });
-
-    const diagram = await ai.text(prompt, 2200);
-
-    const mermaidCode = sanitizeMermaidDiagram(
-      diagram,
-      parsed.title || docDisplayTitle
+async function buildMermaidContextBlock(
+  doc: NoteAiDoc | null,
+  parsed: NoteAiInput,
+  noteText: string
+): Promise<string> {
+  const baseContext = truncateByBudget(noteText, 4000);
+  if (!doc || parsed.action !== "expand_mermaid_node") return baseContext;
+  try {
+    const query = parsed.nodeLabel.trim() || parsed.title || doc.title;
+    const chunks = await hybridRetrieve(doc.id, query, 3);
+    if (chunks.length === 0) return baseContext;
+    const docSnippets = chunks
+      .map((c) => `[${c.unitLabel} | unitIndex=${c.unitIndex}]\n${c.content.slice(0, 700)}`)
+      .join("\n\n");
+    return truncateByBudget(
+      `${docSnippets}${baseContext ? `\n\nNOTE:\n${baseContext}` : ""}`,
+      6500
     );
-    return {
-      status: 200,
-      body: { action: parsed.action, mermaidCode },
-    };
+  } catch {
+    return baseContext;
   }
+}
 
-  if (parsed.action === "synthesize_highlights" && doc) {
-    return await synthesizeHighlights({ doc, parsed, db, profilePrompt, ai });
+async function runMermaidTransformAction(args: {
+  action: "expand_mermaid_node" | "simplify_mermaid";
+  doc: NoteAiDoc | null;
+  parsed: NoteAiInput;
+  docDisplayTitle: string;
+  profilePrompt: string;
+  noteText: string;
+  ai: NoteAiGen;
+}): Promise<NoteAiResult> {
+  const { action, doc, parsed, docDisplayTitle, profilePrompt, noteText, ai } = args;
+  const contextBlock = await buildMermaidContextBlock(doc, parsed, noteText);
+  const prompt =
+    action === "expand_mermaid_node"
+      ? buildExpandMermaidNodePrompt({
+          locale: parsed.locale,
+          docTitle: parsed.title || docDisplayTitle,
+          nodeLabel: parsed.nodeLabel.trim() || parsed.title || "Main Topic",
+          mermaidCode: parsed.mermaidCode,
+          contextBlock,
+          profilePrompt,
+        })
+      : buildSimplifyMermaidPrompt({
+          locale: parsed.locale,
+          docTitle: parsed.title || docDisplayTitle,
+          mermaidCode: parsed.mermaidCode,
+          profilePrompt,
+        });
+
+  const diagram = await ai.text(prompt, 2200);
+  const mermaidCode = sanitizeMermaidDiagram(diagram, parsed.title || docDisplayTitle);
+  return { status: 200, body: { action, mermaidCode } };
+}
+
+async function runDraftFromUnitAction(args: {
+  doc: NoteAiDoc;
+  parsed: NoteAiInput;
+  db: NoteAiDb;
+  profilePrompt: string;
+  ai: NoteAiGen;
+}): Promise<NoteAiResult> {
+  const { doc, parsed, db, profilePrompt, ai } = args;
+  const targetUnit = parsed.unitIndex ?? 1;
+  let chunks = getChunksForUnit(doc.id, targetUnit);
+  if (chunks.length === 0) {
+    chunks = await hybridRetrieve(doc.id, doc.title, 4);
   }
-
-  if (parsed.action === "draft_from_unit" && doc) {
-    const targetUnit = parsed.unitIndex ?? 1;
-    let chunks = getChunksForUnit(doc.id, targetUnit);
-    if (chunks.length === 0) {
-      chunks = await hybridRetrieve(doc.id, doc.title, 4);
-    }
-    const unitHighlights = db
-      .select()
-      .from(schema.highlights)
-      .where(
-        and(
-          eq(schema.highlights.documentId, doc.id),
-          eq(schema.highlights.unitIndex, targetUnit)
-        )
+  const unitHighlights = db
+    .select()
+    .from(schema.highlights)
+    .where(
+      and(
+        eq(schema.highlights.documentId, doc.id),
+        eq(schema.highlights.unitIndex, targetUnit)
       )
-      .orderBy(desc(schema.highlights.updatedAt))
-      .all()
-      .slice(0, 10);
+    )
+    .orderBy(desc(schema.highlights.updatedAt))
+    .all()
+    .slice(0, 10);
 
-    const sourceBlock = chunks
-      .map(
-        (c) =>
-          `[${c.unitLabel} | unitIndex=${c.unitIndex}${c.heading ? ` | ${c.heading}` : ""}]\n${c.content}`
-      )
-      .join("\n\n")
-      .slice(0, 10000);
+  const sourceBlock = chunks
+    .map(
+      (c) =>
+        `[${c.unitLabel} | unitIndex=${c.unitIndex}${c.heading ? ` | ${c.heading}` : ""}]\n${c.content}`
+    )
+    .join("\n\n")
+    .slice(0, 10000);
 
-    const hlBlock =
-      unitHighlights.length > 0
-        ? `\nHIGHLIGHTS CỦA NGƯỜI HỌC TẠI MỤC NÀY:\n${unitHighlights
-            .map(
-              (h) =>
-                `- "${h.selectedText.slice(0, 220)}"${h.note ? ` (Ghi chú: ${h.note})` : ""}`
-            )
-            .join("\n")}`
-        : "";
+  const hlBlock =
+    unitHighlights.length > 0
+      ? `\nHIGHLIGHTS CỦA NGƯỜI HỌC TẠI MỤC NÀY:\n${unitHighlights
+          .map(
+            (h) =>
+              `- "${h.selectedText.slice(0, 220)}"${h.note ? ` (Ghi chú: ${h.note})` : ""}`
+          )
+          .join("\n")}`
+      : "";
 
-    const prompt = buildDraftFromUnitPrompt({
-      locale: parsed.locale,
-      docTitle: doc.title,
-      unitDisplay:
-        parsed.unitLabel ||
-        (parsed.locale === "vi" ? `Mục ${targetUnit}` : `Section ${targetUnit}`),
-      profilePrompt,
-      sourceBlock,
-      hlBlock,
-    });
+  const prompt = buildDraftFromUnitPrompt({
+    locale: parsed.locale,
+    docTitle: doc.title,
+    unitDisplay:
+      parsed.unitLabel ||
+      (parsed.locale === "vi" ? `Mục ${targetUnit}` : `Section ${targetUnit}`),
+    profilePrompt,
+    sourceBlock,
+    hlBlock,
+  });
 
-    const markdown = await ai.text(prompt, 2048);
+  const markdown = await ai.text(prompt, 2048);
+  return { status: 200, body: { action: "draft_from_unit", markdown } };
+}
 
-    return {
-      status: 200,
-      body: { action: "draft_from_unit", markdown },
-    };
-  }
-
-  if (parsed.action === "refine" || parsed.action === "summarize") {
-    const prompt = buildRefineOrSummarizePrompt({
-      action: parsed.action,
-      locale: parsed.locale,
-      docTitle: docDisplayTitle,
-      profilePrompt,
-      noteText,
-    });
-
-    const markdown = await ai.text(prompt, 2048);
-
-    return {
-      status: 200,
-      body: { action: parsed.action, markdown },
-    };
-  }
-
-  if (parsed.action === "feynman_check") {
-    return await checkFeynman({
-      doc, parsed, db, docDisplayTitle, profilePrompt, noteText, ai,
-    });
-  }
-
-  // action === "generate_flashcards"
+async function runGenerateFlashcardsAction(args: {
+  doc: NoteAiDoc | null;
+  parsed: NoteAiInput;
+  db: NoteAiDb;
+  profilePrompt: string;
+  noteText: string;
+  ai: NoteAiGen;
+}): Promise<NoteAiResult> {
+  const { doc, parsed, db, profilePrompt, noteText, ai } = args;
   if (!doc) {
     throw new ApiError(
       400,
@@ -284,21 +259,19 @@ export async function runNoteAiAction(
     profilePrompt,
     noteText,
   });
-
   const { data: generated } = await ai.structured(prompt, noteCardsSchema, 1600, "array");
 
   const now = Date.now();
   const initialFsrs = createInitialFsrsState(new Date(now));
   const unitIndex = parsed.unitIndex ?? 1;
-  const unitLabel =
-    parsed.unitLabel ||
-    (parsed.unitIndex
-      ? parsed.locale === "vi"
-        ? `Mục ${parsed.unitIndex}`
-        : `Section ${parsed.unitIndex}`
-      : parsed.locale === "vi"
-        ? "Ghi chú Vault"
-        : "Vault Note");
+  const fallbackLabel = parsed.unitIndex
+    ? parsed.locale === "vi"
+      ? `Mục ${parsed.unitIndex}`
+      : `Section ${parsed.unitIndex}`
+    : parsed.locale === "vi"
+      ? "Ghi chú Vault"
+      : "Vault Note";
+  const unitLabel = parsed.unitLabel || fallbackLabel;
 
   const inserted = [];
   const seenFronts = new Set<string>();
@@ -310,8 +283,7 @@ export async function runNoteAiAction(
     if (seenFronts.has(normFront)) continue;
     seenFronts.add(normFront);
 
-    const cardType =
-      item.cardType === "cloze" || hasClozeSyntax(front) ? "cloze" : "qa";
+    const cardType = item.cardType === "cloze" || hasClozeSyntax(front) ? "cloze" : "qa";
     const record = {
       id: createId("card"),
       documentId: doc.id,
@@ -328,8 +300,77 @@ export async function runNoteAiAction(
     inserted.push(record);
   }
 
-  return {
-    status: 201,
-    body: { action: "generate_flashcards", flashcards: inserted },
-  };
+  return { status: 201, body: { action: "generate_flashcards", flashcards: inserted } };
+}
+
+export async function runNoteAiAction(
+  parsed: NoteAiInput,
+  abortSignal?: AbortSignal
+): Promise<NoteAiResult> {
+  validateNoteAiInput(parsed);
+  const ai = createNoteAiGenerator(parsed, abortSignal);
+  const db = getDb();
+  const doc = resolveNoteAiDocument(db, parsed);
+  const profilePrompt = buildLearnerProfilePrompt(getLearnerProfile(), parsed.locale);
+  const noteText = truncateByBudget(
+    `${parsed.title ? `# ${parsed.title}\n\n` : ""}${parsed.content}`.trim(),
+    24_000
+  );
+  const docDisplayTitle = doc?.title || "PageWise Vault";
+
+  switch (parsed.action) {
+    case "rewrite_selection":
+    case "explain_selection":
+    case "summarize_selection":
+      return runSelectionAiAction({
+        action: parsed.action,
+        parsed,
+        docDisplayTitle,
+        profilePrompt,
+        noteText,
+        ai,
+      });
+
+    case "repair_mermaid": {
+      const fixed = await ai.repairMermaid(parsed.title || docDisplayTitle);
+      return { status: 200, body: { action: "repair_mermaid", mermaidCode: fixed } };
+    }
+
+    case "expand_mermaid_node":
+    case "simplify_mermaid":
+      return runMermaidTransformAction({
+        action: parsed.action,
+        doc,
+        parsed,
+        docDisplayTitle,
+        profilePrompt,
+        noteText,
+        ai,
+      });
+
+    case "synthesize_highlights":
+      return synthesizeHighlights({ doc: doc!, parsed, db, profilePrompt, ai });
+
+    case "draft_from_unit":
+      return runDraftFromUnitAction({ doc: doc!, parsed, db, profilePrompt, ai });
+
+    case "refine":
+    case "summarize": {
+      const prompt = buildRefineOrSummarizePrompt({
+        action: parsed.action,
+        locale: parsed.locale,
+        docTitle: docDisplayTitle,
+        profilePrompt,
+        noteText,
+      });
+      const markdown = await ai.text(prompt, 2048);
+      return { status: 200, body: { action: parsed.action, markdown } };
+    }
+
+    case "feynman_check":
+      return checkFeynman({ doc, parsed, db, docDisplayTitle, profilePrompt, noteText, ai });
+
+    case "generate_flashcards":
+      return runGenerateFlashcardsAction({ doc, parsed, db, profilePrompt, noteText, ai });
+  }
 }

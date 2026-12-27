@@ -18,8 +18,6 @@ export {
 } from "./loop-controller";
 
 export {
-  estimateTokens,
-  estimateMessageTokens,
   computeContextBudget,
   ToolOutputOffloadStore,
   buildReadToolOutputTool,
@@ -40,7 +38,6 @@ export {
   saveRunCheckpoint,
   getRunCheckpoint,
   listPendingApprovalsForSession,
-  addSessionAlwaysAllowTool,
   resolveRunApprovalDecision,
   type RunCheckpointStatus,
   type RunCheckpointRecord,

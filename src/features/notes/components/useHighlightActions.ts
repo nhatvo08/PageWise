@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { countItemsByUnit } from "@/lib/utils";
 import type { UnitOption } from "@/lib/learning/units";
 import { mergeHighlightsToMarkdown } from "@/lib/learning/note-templates";
 import type { HighlightColor, HighlightItem, NoteItem } from "@/contracts";
@@ -15,7 +16,7 @@ interface UseHighlightActionsArgs {
   setEditingNote: React.Dispatch<React.SetStateAction<NoteItem | null>>;
   setEditorSessionId: React.Dispatch<React.SetStateAction<number>>;
   setEditorActive: React.Dispatch<React.SetStateAction<boolean>>;
-  unitFilterMode: number | 'all' | 'current';
+  unitFilterMode: number | "all" | "current";
   currentUnit: number;
   notes: NoteItem[];
   highlights: HighlightItem[];
@@ -28,11 +29,69 @@ interface UseHighlightActionsArgs {
   setSynthesizing: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
+function filterTargetHighlights(
+  highlights: HighlightItem[],
+  activeFilterUnit: number | null,
+  colorFilter: string
+): HighlightItem[] {
+  return highlights.filter((h) => {
+    if (activeFilterUnit !== null && h.unitIndex !== activeFilterUnit) return false;
+    if (colorFilter !== "all" && h.color !== colorFilter) return false;
+    return true;
+  });
+}
+
+function resolveUnitFilterLabel(
+  units: UnitOption[],
+  activeFilterUnit: number | null,
+  currentUnitLabel: string
+): string {
+  const filterUnitObj =
+    activeFilterUnit !== null
+      ? units.find((u) => u.unitIndex === activeFilterUnit)
+      : null;
+  return filterUnitObj?.displayLabel || currentUnitLabel;
+}
+
+function buildMergedHighlightsTitle(
+  locale: "vi" | "en",
+  activeFilterUnit: number | null,
+  filterLabel: string,
+  count: number
+): string {
+  if (activeFilterUnit !== null) {
+    return locale === "vi"
+      ? `Tổng hợp Highlight — ${filterLabel}`
+      : `Merged Highlights — ${filterLabel}`;
+  }
+  return locale === "vi"
+    ? `Tổng hợp Highlight (${count} đoạn)`
+    : `Merged Highlights (${count} passages)`;
+}
+
+function formatHighlightError(
+  err: unknown,
+  locale: "vi" | "en",
+  viFallback: string,
+  enFallback: string
+): string {
+  if (err instanceof Error) return err.message;
+  return locale === "vi" ? viFallback : enFallback;
+}
+
 export function useHighlightActions({
   setActionError, locale, documentId, onLocalNotesChange, setNoteNavStack, setEditingNote,
   setEditorSessionId, setEditorActive, unitFilterMode, currentUnit, notes, highlights,
   colorFilter, merging, setMerging, units, currentUnitLabel, synthesizing, setSynthesizing,
 }: UseHighlightActionsArgs) {
+  const openCreatedNote = (note: NoteItem) => {
+    onLocalNotesChange((prev) => [note, ...prev]);
+    setNoteNavStack([]);
+    setEditingNote(note);
+    setEditorSessionId((s) => s + 1);
+    setEditorActive(true);
+  };
+
   const handleConvertHighlightToNote = async (hl: HighlightItem) => {
     setActionError(null);
     const md = mergeHighlightsToMarkdown([hl], locale);
@@ -50,18 +109,15 @@ export function useHighlightActions({
         unitLabel: hl.unitLabel,
         sourceType: "merged_highlights",
       });
-      onLocalNotesChange((prev) => [note, ...prev]);
-      setNoteNavStack([]);
-      setEditingNote(note);
-      setEditorSessionId((s) => s + 1);
-      setEditorActive(true);
+      openCreatedNote(note);
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : locale === "vi"
-            ? "Không thể chuyển highlight thành ghi chú."
-            : "Failed to convert highlight to note."
+        formatHighlightError(
+          err,
+          locale,
+          "Không thể chuyển highlight thành ghi chú.",
+          "Failed to convert highlight to note."
+        )
       );
     }
   };
@@ -73,52 +129,19 @@ export function useHighlightActions({
         ? unitFilterMode
         : null;
 
-  const noteCountsByUnit = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const n of notes) {
-      if (n.unitIndex !== null) {
-        map.set(n.unitIndex, (map.get(n.unitIndex) || 0) + 1);
-      }
-    }
-    return map;
-  }, [notes]);
-
-  const highlightCountsByUnit = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const h of highlights) {
-      map.set(h.unitIndex, (map.get(h.unitIndex) || 0) + 1);
-    }
-    return map;
-  }, [highlights]);
+  const noteCountsByUnit = useMemo(() => countItemsByUnit(notes), [notes]);
+  const highlightCountsByUnit = useMemo(() => countItemsByUnit(highlights), [highlights]);
 
   const handleMergeHighlights = async () => {
-    const targets = highlights.filter((h) => {
-      if (activeFilterUnit !== null && h.unitIndex !== activeFilterUnit) {
-        return false;
-      }
-      if (colorFilter !== "all" && h.color !== colorFilter) return false;
-      return true;
-    });
+    const targets = filterTargetHighlights(highlights, activeFilterUnit, colorFilter);
     if (targets.length === 0 || merging) return;
 
     setMerging(true);
     setActionError(null);
     try {
       const md = mergeHighlightsToMarkdown(targets, locale);
-      const filterUnitObj =
-        activeFilterUnit !== null
-          ? units.find((u) => u.unitIndex === activeFilterUnit)
-          : null;
-      const filterLabel = filterUnitObj?.displayLabel || currentUnitLabel;
-      const title =
-        activeFilterUnit !== null
-          ? locale === "vi"
-            ? `Tổng hợp Highlight — ${filterLabel}`
-            : `Merged Highlights — ${filterLabel}`
-          : locale === "vi"
-            ? `Tổng hợp Highlight (${targets.length} đoạn)`
-            : `Merged Highlights (${targets.length} passages)`;
-
+      const filterLabel = resolveUnitFilterLabel(units, activeFilterUnit, currentUnitLabel);
+      const title = buildMergedHighlightsTitle(locale, activeFilterUnit, filterLabel, targets.length);
       const { note } = await createNoteApi({
         documentId,
         title,
@@ -129,18 +152,10 @@ export function useHighlightActions({
         unitLabel: activeFilterUnit !== null ? filterLabel : "",
         sourceType: "merged_highlights",
       });
-      onLocalNotesChange((prev) => [note, ...prev]);
-      setNoteNavStack([]);
-      setEditingNote(note);
-      setEditorSessionId((s) => s + 1);
-      setEditorActive(true);
+      openCreatedNote(note);
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : locale === "vi"
-            ? "Không thể gộp highlight."
-            : "Failed to merge highlights."
+        formatHighlightError(err, locale, "Không thể gộp highlight.", "Failed to merge highlights.")
       );
     } finally {
       setMerging(false);
@@ -148,32 +163,19 @@ export function useHighlightActions({
   };
 
   const handleAiSynthesizeHighlights = async () => {
-    const targets = highlights.filter((h) => {
-      if (activeFilterUnit !== null && h.unitIndex !== activeFilterUnit)
-        return false;
-      if (colorFilter !== "all" && h.color !== colorFilter) return false;
-      return true;
-    });
+    const targets = filterTargetHighlights(highlights, activeFilterUnit, colorFilter);
     if (targets.length === 0 || synthesizing) return;
 
     setSynthesizing(true);
     setActionError(null);
     try {
-      const filterUnitObj =
-        activeFilterUnit !== null
-          ? units.find((u) => u.unitIndex === activeFilterUnit)
-          : null;
-      const filterLabel = filterUnitObj?.displayLabel || currentUnitLabel;
-
+      const filterLabel = resolveUnitFilterLabel(units, activeFilterUnit, currentUnitLabel);
       const data = await runNoteAiApi({
         action: "synthesize_highlights",
         documentId,
         unitIndex: activeFilterUnit,
         unitLabel: activeFilterUnit !== null ? filterLabel : "",
-        highlightColor:
-          colorFilter !== "all"
-            ? (colorFilter as HighlightColor)
-            : "all",
+        highlightColor: colorFilter !== "all" ? (colorFilter as HighlightColor) : "all",
         locale,
       });
 
@@ -193,15 +195,9 @@ export function useHighlightActions({
         unitLabel: activeFilterUnit !== null ? filterLabel : "",
         sourceType: "merged_highlights",
       });
-      onLocalNotesChange((prev) => [note, ...prev]);
-      setNoteNavStack([]);
-      setEditingNote(note);
-      setEditorSessionId((s) => s + 1);
-      setEditorActive(true);
+      openCreatedNote(note);
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "AI synthesis failed"
-      );
+      setActionError(err instanceof Error ? err.message : "AI synthesis failed");
     } finally {
       setSynthesizing(false);
     }

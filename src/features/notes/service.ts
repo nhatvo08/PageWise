@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
-import { createId, safeJsonParse } from "@/lib/utils";
+import { createId } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
 import { ApiError } from "@/shared/api/route-handler";
 import type {
@@ -11,7 +11,7 @@ import type {
   NoteItem,
 } from "@/contracts";
 import type { CreateNoteInput, UpdateNoteInput } from "./schemas";
-import { extractInlineTags } from "./wikilink-parser";
+import { mergeNoteTags } from "@/lib/notes/wikilink-parser";
 import {
   getLinkCountsByNote,
   syncNoteLinksForNote,
@@ -19,6 +19,7 @@ import {
 } from "./link-index-service";
 import { listNoteFolders } from "./folder-service";
 import { listNoteCanvases } from "./canvas-service";
+import { assertNoteRelationsExist, buildNoteUpdatePatch } from "./serviceHelpers";
 
 export { runNoteAiAction } from "./note-ai-service";
 
@@ -65,20 +66,7 @@ function searchNoteIdsViaFts(query: string): Set<string> | null {
 }
 
 function mergeTags(explicitTags: string[], content: string): string[] {
-  const inlineTags = extractInlineTags(content);
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of [...explicitTags, ...inlineTags]) {
-    const clean = raw.trim().replace(/^#/, "");
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(clean);
-    }
-    if (out.length >= 50) break;
-  }
-  return out;
+  return mergeNoteTags(explicitTags, content);
 }
 
 export function listNotesAndHighlights(filter: ListNotesFilter): {
@@ -312,111 +300,23 @@ export function updateNoteWithDetails(
     throw new ApiError(404, "Note not found");
   }
 
-  if (input.documentId !== undefined && input.documentId !== null) {
-    const doc = db
-      .select({ id: schema.documents.id })
-      .from(schema.documents)
-      .where(eq(schema.documents.id, input.documentId))
-      .get();
-    if (!doc) {
-      throw new ApiError(404, "Document not found");
-    }
-  }
-
-  if (input.folderId !== undefined && input.folderId !== null) {
-    const folder = db
-      .select({ id: schema.noteFolders.id })
-      .from(schema.noteFolders)
-      .where(eq(schema.noteFolders.id, input.folderId))
-      .get();
-    if (!folder) {
-      throw new ApiError(404, "Folder not found");
-    }
-  }
-
-  const updates: Partial<typeof schema.notes.$inferInsert> = {
-    // A pending AI edit must see a different version even for same-millisecond changes.
-    updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
-  };
-
-  const effectiveDocId =
-    input.documentId !== undefined ? input.documentId : existing.documentId;
-  const documentChanged =
-    input.documentId !== undefined && input.documentId !== existing.documentId;
-
-  if (input.documentId !== undefined) {
-    updates.documentId = input.documentId;
-  }
-  if (input.folderId !== undefined) updates.folderId = input.folderId;
-  if (input.title !== undefined) updates.title = input.title.trim();
-  if (input.content !== undefined) updates.content = input.content;
-  if (input.category !== undefined) updates.category = input.category;
-
-  const nextContent = input.content ?? existing.content;
-  if (input.tags !== undefined) {
-    updates.tagsJson = JSON.stringify(mergeTags(input.tags, nextContent));
-  } else if (input.content !== undefined) {
-    const prevInlineLower = new Set(
-      extractInlineTags(existing.content).map((t) => t.toLowerCase())
-    );
-    const existingExplicit = safeJsonParse<string[]>(existing.tagsJson, []).filter(
-      (t) => !prevInlineLower.has(t.toLowerCase())
-    );
-    updates.tagsJson = JSON.stringify(mergeTags(existingExplicit, nextContent));
-  }
-
-  if (input.aliases !== undefined) {
-    const uniqueAliases = Array.from(
-      new Set(input.aliases.map((a) => a.trim()).filter(Boolean))
-    );
-    updates.aliasesJson = JSON.stringify(uniqueAliases);
-  }
-  if (input.properties !== undefined) {
-    updates.propertiesJson = JSON.stringify(input.properties);
-  }
-  if (input.dailyDate !== undefined) {
-    updates.dailyDate = input.dailyDate;
-  }
-
-  if (effectiveDocId === null) {
-    updates.unitIndex = null;
-    updates.unitLabel = "";
-  } else if (input.unitIndex !== undefined) {
-    updates.unitIndex = input.unitIndex;
-    if (input.unitIndex === null) {
-      updates.unitLabel = "";
-    } else if (input.unitLabel !== undefined) {
-      updates.unitLabel = input.unitLabel || `Unit ${input.unitIndex}`;
-    } else if (!existing.unitLabel || documentChanged) {
-      updates.unitLabel = `Unit ${input.unitIndex}`;
-    }
-  } else if (documentChanged) {
-    // Switching to another document clears stale unitIndex/unitLabel from the previous document
-    updates.unitIndex = null;
-    updates.unitLabel = "";
-  } else if (input.unitLabel !== undefined) {
-    updates.unitLabel = input.unitLabel;
-  }
-  if (input.isPinned !== undefined) {
-    updates.isPinned = input.isPinned ? 1 : 0;
-  }
+  assertNoteRelationsExist(db, input);
+  const updates = buildNoteUpdatePatch(existing, input);
 
   db.update(schema.notes).set(updates).where(eq(schema.notes.id, id)).run();
 
   // If title changed and caller wants automatic wikilink refactoring
   let updatedLinkedNoteIds: string[] = [];
+  const prevTitle = existing.title.trim();
+  const nextTitle = input.title?.trim() ?? "";
   if (
     input.title !== undefined &&
     input.updateIncomingLinks !== false &&
-    existing.title.trim() &&
-    input.title.trim() &&
-    existing.title.trim() !== input.title.trim()
+    prevTitle &&
+    nextTitle &&
+    prevTitle !== nextTitle
   ) {
-    const res = updateIncomingLinksOnRenameDetailed(
-      id,
-      existing.title.trim(),
-      input.title.trim()
-    );
+    const res = updateIncomingLinksOnRenameDetailed(id, prevTitle, nextTitle);
     updatedLinkedNoteIds = res.updatedNoteIds;
   }
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { NOTE_TEMPLATES, type NoteTemplate } from "@/lib/learning/note-templates";
 import type { NoteCategory, NoteItem } from "@/contracts";
 import { useNotePreview } from "../hooks/useNotePreview";
-import { extractInlineTags, removeInlineTagFromMarkdown } from "../wikilink-parser";
+import { extractInlineTags, removeInlineTagFromMarkdown } from "@/lib/notes/wikilink-parser";
 import { type ObsidianEditorHandle } from "./editor/LazyObsidianEditor";
 import type { NoteAiResultState } from "../schemas";
 import { useNoteState } from "./useNoteState";

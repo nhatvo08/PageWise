@@ -1,36 +1,14 @@
+import { AI_PARAM_LIMITS, AI_TIMEOUT_MAX_MS, AI_TIMEOUT_MIN_MS, DEFAULT_PROVIDER_OPTIONS, normalizeProviderOptions, parseProviderOptionsJson, sanitizeCustomBody, sanitizeCustomHeaders, sanitizeCustomQueryParams, serializeProviderOptions, aiProviderOptionsSchema, aiProviderOptionsPatchSchema, type AiProviderOptions, type AiSdkProviderOptions, type CapabilityOverride, type OpenAiApiMode, type ReasoningEffortOption } from "./provider-options-schema";
 import {
-  AI_GLOBAL_TIMEOUT_MAX_SEC,
-  AI_GLOBAL_TIMEOUT_MIN_SEC,
-  AI_PARAM_LIMITS,
-  AI_TIMEOUT_MAX_MS,
-  AI_TIMEOUT_MIN_MS,
-  AI_TIMEOUT_UNLIMITED,
-  DEFAULT_PROVIDER_OPTIONS,
-  normalizeProviderOptions,
-  parseProviderOptionsJson,
-  sanitizeCustomBody,
-  sanitizeCustomHeaders,
-  sanitizeCustomQueryParams,
-  serializeProviderOptions,
-  aiProviderOptionsSchema,
-  aiProviderOptionsPatchSchema,
-  MAX_CUSTOM_BODY_BYTES,
-  MAX_CUSTOM_BODY_KEYS,
-  MAX_CUSTOM_QUERY_PARAMS,
-  type AiProviderOptions,
-  type AiSdkProviderOptions,
-  type CapabilityOverride,
-  type OpenAiApiMode,
-  type ReasoningEffortOption,
-} from "./provider-options-schema";
+  buildAnthropicProviderOptions,
+  buildGoogleProviderOptions,
+  buildOpenAiProviderOptions,
+  isStrictOpenAiReasoningModel,
+  type ProviderOptionsBuildContext,
+} from "./provider-optionsHelpers";
 
 export {
-  AI_GLOBAL_TIMEOUT_MAX_SEC,
-  AI_GLOBAL_TIMEOUT_MIN_SEC,
   AI_PARAM_LIMITS,
-  AI_TIMEOUT_MAX_MS,
-  AI_TIMEOUT_MIN_MS,
-  AI_TIMEOUT_UNLIMITED,
   DEFAULT_PROVIDER_OPTIONS,
   normalizeProviderOptions,
   parseProviderOptionsJson,
@@ -40,9 +18,6 @@ export {
   serializeProviderOptions,
   aiProviderOptionsSchema,
   aiProviderOptionsPatchSchema,
-  MAX_CUSTOM_BODY_BYTES,
-  MAX_CUSTOM_BODY_KEYS,
-  MAX_CUSTOM_QUERY_PARAMS,
   type AiProviderOptions,
   type AiSdkProviderOptions,
   type CapabilityOverride,
@@ -102,21 +77,6 @@ export function resolveOpenAiApiMode(
   return "chat";
 }
 
-function mapEffortToAnthropicBudget(effort: ReasoningEffortOption): number {
-  switch (effort) {
-    case "minimal":
-      return 1024;
-    case "low":
-      return 2048;
-    case "medium":
-      return 8192;
-    case "high":
-      return 65536;
-    default:
-      return 4096;
-  }
-}
-
 export function getOpenAICompatibleProviderKey(name: string): string {
   const parts = name
     .trim()
@@ -129,21 +89,6 @@ export function getOpenAICompatibleProviderKey(name: string): string {
       return idx === 0 ? lower : lower[0].toUpperCase() + lower.slice(1);
     })
     .join("");
-}
-
-function mapEffortToGeminiBudget(effort: ReasoningEffortOption): number {
-  switch (effort) {
-    case "minimal":
-      return 512;
-    case "low":
-      return 2048;
-    case "medium":
-      return 8192;
-    case "high":
-      return 24576;
-    default:
-      return 4096;
-  }
 }
 
 export function buildAiSdkProviderOptions(
@@ -165,9 +110,14 @@ export function buildAiSdkProviderOptions(
     runtimeOverrides.thinkingBudget !== null
       ? runtimeOverrides.thinkingBudget
       : opts.thinkingBudget;
-  const hasEffort = reasoningEffort !== "auto";
-  const hasBudget = thinkingBudget !== null && thinkingBudget !== undefined;
-  const wantThoughts = runtimeOverrides?.includeThoughts === true;
+  const ctx: ProviderOptionsBuildContext = {
+    model: cfg.model,
+    reasoningEffort,
+    thinkingBudget,
+    hasEffort: reasoningEffort !== "auto",
+    hasBudget: thinkingBudget !== null && thinkingBudget !== undefined,
+    wantThoughts: runtimeOverrides?.includeThoughts === true,
+  };
   const resolvedOpenAiMode = resolveOpenAiApiMode({
     providerType: cfg.providerType,
     options: cfg.options,
@@ -184,141 +134,22 @@ export function buildAiSdkProviderOptions(
       !/^https?:\/\/api\.openai\.com(\/|$)/i.test(cfg.baseUrl!.trim()));
 
   if (cfg.providerType === "openai" || usesOpenAiResponses) {
-    const m = cfg.model.toLowerCase();
-    const isStrictReasoning = isStrictOpenAiReasoningModel(cfg.model);
-    const supportsNoneEffort = /gpt-5\.[1-9]|gpt-6/.test(m);
-    if (!hasEffort && !isStrictReasoning && !usesCustomOpenAiResponses) {
-      return undefined;
-    }
-    const mappedEffort =
-      reasoningEffort === "minimal" ? "low" : reasoningEffort;
-    const openaiOpts: Record<string, string | boolean | number> = {};
-    if (
-      hasEffort &&
-      (mappedEffort !== "none" || supportsNoneEffort) &&
-      (isStrictReasoning || usesCustomOpenAiResponses)
-    ) {
-      openaiOpts.reasoningEffort = mappedEffort;
-    }
-    if (wantThoughts && isStrictReasoning && reasoningEffort !== "none") {
-      openaiOpts.reasoningSummary = "auto";
-    }
-    if (usesCustomOpenAiResponses) {
-      // Custom Responses gateways generally cannot chain stored responses.
-      openaiOpts.store = false;
-    }
-    if (Object.keys(openaiOpts).length === 0) return undefined;
-    return { openai: openaiOpts };
+    return buildOpenAiProviderOptions(ctx, usesCustomOpenAiResponses);
   }
-
-  switch (cfg.providerType) {
-    case "google": {
-      const m = cfg.model.toLowerCase();
-      const isGemini3OrNewer = /gemini-[3-9]/.test(m);
-      const isGemini25Pro = /gemini-2\.5-pro/.test(m);
-      const isGemini25OrNewer =
-        /gemini-(2\.5|[3-9])/.test(m) || m.includes("thinking");
-      if (reasoningEffort === "none" || thinkingBudget === 0) {
-        if (!isGemini25OrNewer) return undefined;
-        return {
-          google: {
-            thinkingConfig: isGemini25Pro
-              ? { includeThoughts: false }
-              : {
-                  thinkingBudget: 0,
-                  includeThoughts: false,
-                },
-          },
-        };
-      }
-      if (hasBudget) {
-        if (!isGemini25OrNewer) return undefined;
-        return {
-          google: {
-            thinkingConfig: {
-              thinkingBudget,
-              ...(wantThoughts ? { includeThoughts: true } : {}),
-            },
-          },
-        };
-      }
-      if (hasEffort) {
-        if (!isGemini25OrNewer) return undefined;
-        if (isGemini3OrNewer) {
-          return {
-            google: {
-              thinkingConfig: {
-                thinkingLevel: reasoningEffort,
-                ...(wantThoughts ? { includeThoughts: true } : {}),
-              },
-            },
-          };
-        }
-        return {
-          google: {
-            thinkingConfig: {
-              thinkingBudget: mapEffortToGeminiBudget(reasoningEffort),
-              ...(wantThoughts ? { includeThoughts: true } : {}),
-            },
-          },
-        };
-      }
-      if (wantThoughts && isGemini25OrNewer) {
-        return {
-          google: {
-            thinkingConfig: {
-              includeThoughts: true,
-            },
-          },
-        };
-      }
-      return undefined;
-    }
-    case "anthropic": {
-      if (!hasEffort && !hasBudget) return undefined;
-      if (reasoningEffort === "none" || thinkingBudget === 0) {
-        return {
-          anthropic: {
-            thinking: {
-              type: "disabled",
-            },
-          },
-        };
-      }
-      const budgetTokens = Math.max(
-        1024,
-        hasBudget ? thinkingBudget : mapEffortToAnthropicBudget(reasoningEffort)
-      );
-      return {
-        anthropic: {
-          thinking: {
-            type: "enabled",
-            budgetTokens,
-          },
-        },
-      };
-    }
-    case "openai-compatible":
-    default: {
-      if (!hasEffort || reasoningEffort === "none") return undefined;
-      const key = getOpenAICompatibleProviderKey(cfg.providerKey || cfg.name);
-      return {
-        [key]: {
-          reasoningEffort:
-            reasoningEffort === "minimal" ? "low" : reasoningEffort,
-        },
-      };
-    }
+  if (cfg.providerType === "google") {
+    return buildGoogleProviderOptions(ctx);
   }
-}
-
-function isStrictOpenAiReasoningModel(model: string): boolean {
-  const m = model.toLowerCase();
-  return (
-    /\b(o1|o3|o4)(-|\b)/.test(m) ||
-    m.includes("gpt-5") ||
-    m.includes("gpt-6")
-  );
+  if (cfg.providerType === "anthropic") {
+    return buildAnthropicProviderOptions(ctx);
+  }
+  if (!ctx.hasEffort || reasoningEffort === "none") return undefined;
+  const key = getOpenAICompatibleProviderKey(cfg.providerKey || cfg.name);
+  return {
+    [key]: {
+      reasoningEffort:
+        reasoningEffort === "minimal" ? "low" : reasoningEffort,
+    },
+  };
 }
 
 export function buildGenerationCallParams(

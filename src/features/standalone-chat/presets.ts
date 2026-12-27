@@ -1,7 +1,8 @@
 import type { ChatCustomSlashCommand } from "@/features/settings";
 import type { StandaloneRuntimeOptions } from "./types";
 export {
-  type BuiltInAssistantPreset, BUILTIN_ASSISTANTS, resolveBuiltInAssistant,
+  type BuiltInAssistantPreset,
+  resolveBuiltInAssistant,
   listBuiltInAssistants,
 } from "./assistant-presets";
 

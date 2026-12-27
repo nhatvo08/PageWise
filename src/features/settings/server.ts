@@ -14,7 +14,6 @@ export {
   type SerializedProviderRow,
 } from "./service";
 export {
-  DEFAULT_APP_SETTINGS_RECORD,
   applySettingsJson,
   applySettingsProfile,
   createSettingsProfile,
@@ -22,13 +21,11 @@ export {
   deleteSettingsProfile,
   getRawGlobalSettingsMap,
   getScopeOverridesMap,
-  getStoredGlobalOverridesMap,
   isSecretSettingKey,
   listSettingsProfiles,
   resetGlobalSettingsKeys,
   resolveAllSettings,
   resolveSetting,
-  stringifySettingValue,
   stripSecretsFromSettings,
   updateSettingsProfile,
   upsertScopeOverride,
@@ -40,8 +37,6 @@ export {
   type DiscoveredModel,
 } from "./discover-models";
 export {
-  DEFAULT_QUICK_AI_SETTINGS,
-  QUICK_AI_LIMITS,
   parseQuickAiSettings,
   resolveQuickAiMaxTokens,
   type QuickAiActionMaxTokens,
@@ -57,7 +52,6 @@ export {
   type TaskProviderResolution,
 } from "./routing-service";
 export {
-  createAiTaskStreamTelemetry,
   resolveAiTaskRuntime,
   runAiTaskWithFallback,
   type AiTaskAttempt,

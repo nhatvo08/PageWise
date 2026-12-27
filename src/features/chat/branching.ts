@@ -218,3 +218,39 @@ export function switchActiveBranch(
 
   return resolveActiveMessageChain(allRows);
 }
+
+export function resolveEditBranchPosition<
+  TRow extends { id: string; role: string; parentMessageId: string | null; branchIndex: number },
+>(
+  existingRows: TRow[],
+  allSessionRows: TRow[],
+  editMessageId: string,
+  locale: "vi" | "en"
+): { targetIdx: number; targetRow: TRow; branchParentId: string | null; nextBranchIdx: number } {
+  const targetIdx = existingRows.findIndex(
+    (m) => m.id === editMessageId && m.role === "user"
+  );
+  if (targetIdx < 0) {
+    throw new ApiError(
+      409,
+      locale === "vi"
+        ? "Tin nhắn cần sửa không còn trong nhánh hiện tại. Hãy tải lại cuộc trò chuyện."
+        : "The message being edited is no longer on the active branch. Reload the conversation."
+    );
+  }
+  const targetRow = existingRows[targetIdx];
+  const branchParentId =
+    targetRow.parentMessageId !== null
+      ? targetRow.parentMessageId
+      : targetIdx > 0
+        ? existingRows[targetIdx - 1].id
+        : null;
+  const siblings = allSessionRows.filter((r) =>
+    branchParentId === null
+      ? r.parentMessageId === null
+      : r.parentMessageId === branchParentId
+  );
+  const nextBranchIdx =
+    siblings.reduce((acc, s) => Math.max(acc, s.branchIndex), -1) + 1;
+  return { targetIdx, targetRow, branchParentId, nextBranchIdx };
+}

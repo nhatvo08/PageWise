@@ -85,125 +85,75 @@ function inferMarkdownTitle(code: string): string {
   return h1?.[1]?.trim().slice(0, 80) || "Markdown Document";
 }
 
+type ClassifiedBlock = { kind: ArtifactKind; title: string; codeLang: string };
+type BlockClassifier = (meta: ParsedFenceMeta, code: string, isStreaming: boolean) => ClassifiedBlock | null;
+
+const reactRule: BlockClassifier = ({ lang, title, explicitArtifact }, code, isStreaming) =>
+  code.length >= (isStreaming ? 20 : 40) || explicitArtifact
+    ? { kind: "react", codeLang: lang === "react" ? "tsx" : lang, title: title || inferReactTitle(code) }
+    : null;
+
+const markdownRule: BlockClassifier = ({ title, explicitArtifact }, code) =>
+  explicitArtifact || code.split("\n").length >= 14
+    ? { kind: "markdown", codeLang: "markdown", title: title || inferMarkdownTitle(code) }
+    : null;
+
+const csvRule: BlockClassifier = ({ lang, title }, code) =>
+  code.split("\n").length >= 2
+    ? { kind: "csv", codeLang: lang, title: title || (lang === "tsv" ? "TSV Table" : "CSV Table") }
+    : null;
+
+const mermaidRule: BlockClassifier = ({ title, explicitArtifact }, code) =>
+  explicitArtifact || code.length >= 12 ? { kind: "mermaid", codeLang: "mermaid", title: title || "Mermaid Diagram" } : null;
+
+const yamlRule: BlockClassifier = ({ title, explicitArtifact }, code) =>
+  code.split("\n").length >= 4 || explicitArtifact ? { kind: "yaml", codeLang: "yaml", title: title || "YAML Config" } : null;
+
+const LANG_CLASSIFIERS: Record<string, BlockClassifier> = {
+  html: ({ title, explicitArtifact }, code, isStreaming) => {
+    if (!explicitArtifact && code.length < (isStreaming ? 18 : 40)) return null;
+    const titleMatch = /<title>([^<]+)<\/title>/i.exec(code);
+    return { kind: "html", codeLang: "html", title: title || titleMatch?.[1]?.trim() || "HTML Preview" };
+  },
+  jsx: reactRule,
+  tsx: reactRule,
+  react: reactRule,
+  svg: ({ title }, code, isStreaming) =>
+    code.includes("<svg") || isStreaming ? { kind: "svg", codeLang: "svg", title: title || "SVG Graphic" } : null,
+  mermaid: mermaidRule,
+  mmd: mermaidRule,
+  markdown: markdownRule,
+  md: markdownRule,
+  csv: csvRule,
+  tsv: csvRule,
+  json: ({ title, explicitArtifact }, code, isStreaming) =>
+    code.length >= (isStreaming ? 20 : 40) || explicitArtifact ? { kind: "json", codeLang: "json", title: title || "JSON Data" } : null,
+  yaml: yamlRule,
+  yml: yamlRule,
+  xml: ({ title, explicitArtifact }, code) =>
+    code.length >= 40 || explicitArtifact ? { kind: "xml", codeLang: "xml", title: title || "XML Document" } : null,
+  ics: ({ title }, code) =>
+    code.includes("BEGIN:VCALENDAR") ? { kind: "ics", codeLang: "ics", title: title || "Calendar Schedule" } : null,
+};
+
 function classifyBlock(
   meta: ParsedFenceMeta,
   code: string,
   isStreaming: boolean
-): { kind: ArtifactKind; title: string; codeLang: string } | null {
+): ClassifiedBlock | null {
   const { lang, title: explicitTitle, explicitArtifact } = meta;
-  const minHtmlLen = isStreaming ? 18 : 40;
-  const minJsonLen = isStreaming ? 20 : 40;
-  const minCodeLines = explicitArtifact ? 1 : isStreaming ? 8 : 12;
+  if (lang === "design") return { kind: "svg", codeLang: "svg", title: explicitTitle || "Design" };
   const format = studioFences.get(lang);
-  if (lang === "design") return { kind:"svg", codeLang:"svg", title:explicitTitle || "Design" };
   if (format) {
     const [kind, title] = format;
     return { kind, codeLang: kind, title: explicitTitle || title };
   }
-
-  if (lang === "html" && (explicitArtifact || code.length >= minHtmlLen)) {
-    const titleMatch = /<title>([^<]+)<\/title>/i.exec(code);
-    return {
-      kind: "html",
-      codeLang: "html",
-      title: explicitTitle || titleMatch?.[1]?.trim() || "HTML Preview",
-    };
+  const classifier = LANG_CLASSIFIERS[lang];
+  if (classifier) return classifier(meta, code, isStreaming);
+  const minCodeLines = explicitArtifact ? 1 : isStreaming ? 8 : 12;
+  if (lang && lang !== "text" && lang !== "txt" && code.split("\n").length >= minCodeLines) {
+    return { kind: "code", codeLang: lang, title: explicitTitle || `${lang.toUpperCase()} Snippet` };
   }
-
-  if (
-    (lang === "jsx" || lang === "tsx" || lang === "react") &&
-    (code.length >= (isStreaming ? 20 : 40) || explicitArtifact)
-  ) {
-    return {
-      kind: "react",
-      codeLang: lang === "react" ? "tsx" : lang,
-      title: explicitTitle || inferReactTitle(code),
-    };
-  }
-
-  if (lang === "svg" && (code.includes("<svg") || isStreaming)) {
-    return {
-      kind: "svg",
-      codeLang: "svg",
-      title: explicitTitle || "SVG Graphic",
-    };
-  }
-
-  if ((lang === "mermaid" || lang === "mmd") && (explicitArtifact || code.length >= 12)) {
-    return {
-      kind: "mermaid",
-      codeLang: "mermaid",
-      title: explicitTitle || "Mermaid Diagram",
-    };
-  }
-
-  if (
-    (lang === "markdown" || lang === "md") &&
-    (explicitArtifact || code.split("\n").length >= 14)
-  ) {
-    return {
-      kind: "markdown",
-      codeLang: "markdown",
-      title: explicitTitle || inferMarkdownTitle(code),
-    };
-  }
-
-  if ((lang === "csv" || lang === "tsv") && code.split("\n").length >= 2) {
-    return {
-      kind: "csv",
-      codeLang: lang,
-      title: explicitTitle || (lang === "tsv" ? "TSV Table" : "CSV Table"),
-    };
-  }
-
-  if (lang === "json" && (code.length >= minJsonLen || explicitArtifact)) {
-    return {
-      kind: "json",
-      codeLang: "json",
-      title: explicitTitle || "JSON Data",
-    };
-  }
-
-  if (
-    (lang === "yaml" || lang === "yml") &&
-    (code.split("\n").length >= 4 || explicitArtifact)
-  ) {
-    return {
-      kind: "yaml",
-      codeLang: "yaml",
-      title: explicitTitle || "YAML Config",
-    };
-  }
-
-  if (lang === "xml" && (code.length >= 40 || explicitArtifact)) {
-    return {
-      kind: "xml",
-      codeLang: "xml",
-      title: explicitTitle || "XML Document",
-    };
-  }
-
-  if (lang === "ics" && code.includes("BEGIN:VCALENDAR")) {
-    return {
-      kind: "ics",
-      codeLang: "ics",
-      title: explicitTitle || "Calendar Schedule",
-    };
-  }
-
-  if (
-    lang &&
-    lang !== "text" &&
-    lang !== "txt" &&
-    code.split("\n").length >= minCodeLines
-  ) {
-    return {
-      kind: "code",
-      codeLang: lang,
-      title: explicitTitle || `${lang.toUpperCase()} Snippet`,
-    };
-  }
-
   return null;
 }
 

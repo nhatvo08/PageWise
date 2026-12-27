@@ -1,7 +1,7 @@
 "use client";
 
 import { usePreferences, usePreferenceDefault } from "@/features/settings";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { MarkdownViewerProps } from "./MarkdownViewer";
 import { localVideoPlayer } from "./local-video-player";
 import { loadPlayer, type VideoPlayer } from "./youtube-player";
@@ -11,74 +11,39 @@ import {
 
 type PlaybackProps = Pick<MarkdownViewerProps, "sections" | "navigationRequest" | "currentUnit" | "onUnitChange">;
 
-export function useVideoPlayback(videoId: string, {
-  currentUnit = 1, sections, navigationRequest, onUnitChange,
-}: PlaybackProps) {
-  const timeline = useMemo(() => videoTimeline(sections), [sections]);
-  const container = useRef<HTMLDivElement>(null);
-  const transcript = useRef<HTMLDivElement>(null);
-  const player = useRef<VideoPlayer | null>(null);
-  const pending = useRef<PendingSeek | null>(null);
-  const position = useRef(timeline[currentUnit - 1]?.start ?? 0);
-  const playOnReady = useRef(false);
-  const sync = useRef<() => void>(() => {});
-  const previous = useRef<number | undefined>(undefined);
-  const heldAt = useRef<number | null>(null);
-  const loopUnit = useRef(currentUnit);
-  const retried = useRef(false);
-  const [open, setOpen] = useState(true);
-  const [ready, setReady] = useState(false);
-  const [mode, setMode] = usePreferenceDefault<PlaybackMode>(usePreferences().videoMode);
-  const [practice, setPractice] = useState<number | null>(null);
-  const [retryAt, setRetryAt] = useState<number | null>(null);
-  const [buffering, setBuffering] = useState(false);
-  const [follow, setFollow] = usePreferenceDefault(usePreferences().videoFollow);
-  const [playbackNav, setPlaybackNav] = useState<typeof navigationRequest>(null);
-  const [recovering, setRecovering] = useState(false);
+interface CueSyncState {
+  active: HTMLElement | undefined;
+  loadingUnit: number | undefined;
+  lastRenderedTime: number | undefined;
+}
 
-  const requestSeek = useCallback((time: number) => {
-    retried.current = false;
-    setRecovering(false);
-    position.current = time;
-    setRetryAt(null);
-    pending.current = { time, issuedAt: performance.now() };
-    previous.current = undefined;
-    heldAt.current = null;
-    loopUnit.current = sectionAt(timeline, time) + 1;
-    player.current?.seekTo(time, true);
-  }, [timeline]);
-
-  const seek = useCallback((time: number) => {
-    playOnReady.current = true;
-    requestSeek(time);
-    if (currentUnit !== loopUnit.current) onUnitChange(loopUnit.current);
-    setFollow(true);
-    setOpen(true);
-    player.current?.playVideo();
-    sync.current();
-  }, [currentUnit, onUnitChange, requestSeek, setFollow]);
-
-  function pause() {
-    playOnReady.current = false;
-    player.current?.pauseVideo();
-  }
-
-  const [localFile, setLocalFile] = useState<File | null>(null);
-  const [generation, setGeneration] = useState(0);
-  const [standardEmbed, setStandardEmbed] = useState(false);
-  const [failure, setFailure] = useState<number | null>(null);
-  const initialStart = useRef(timeline[currentUnit - 1]?.start ?? 0);
-
-  function changeEmbed(time: number) {
-    setStandardEmbed(value => !value);
-    switchSource(null, time);
-  }
-
-  function switchSource(file: File | null, time: number) {
-    player.current = null;
-    setLocalFile(file);
-    seek(time);
-  }
+function usePlayerSessionEffect(params: {
+  open: boolean;
+  videoId: string;
+  generation: number;
+  localFile: File | null;
+  standardEmbed: boolean;
+  container: RefObject<HTMLDivElement | null>;
+  player: RefObject<VideoPlayer | null>;
+  pending: RefObject<PendingSeek | null>;
+  position: RefObject<number>;
+  playOnReady: RefObject<boolean>;
+  sync: RefObject<() => void>;
+  retried: RefObject<boolean>;
+  initialStart: RefObject<number>;
+  setReady: (v: boolean) => void;
+  setFailure: (v: number | null) => void;
+  setBuffering: (v: boolean) => void;
+  setRecovering: (v: boolean) => void;
+  setRetryAt: (v: number | null) => void;
+  setOpen: (v: boolean) => void;
+  setGeneration: React.Dispatch<React.SetStateAction<number>>;
+}) {
+  const {
+    open, videoId, generation, localFile, standardEmbed, container, player, pending, position,
+    playOnReady, sync, retried, initialStart, setReady, setFailure, setBuffering, setRecovering,
+    setRetryAt, setOpen, setGeneration,
+  } = params;
 
   useEffect(() => {
     if (!open || !container.current) return;
@@ -166,7 +131,163 @@ export function useVideoPlayback(videoId: string, {
       instance?.destroy();
       root.replaceChildren();
     };
-  }, [open, videoId, generation, localFile, standardEmbed]);
+  }, [
+    open, videoId, generation, localFile, standardEmbed, container, player, pending, position,
+    playOnReady, sync, retried, initialStart, setReady, setFailure, setBuffering, setRecovering,
+    setRetryAt, setOpen, setGeneration,
+  ]);
+}
+
+function checkPlaybackBoundary(params: {
+  video: VideoPlayer | null;
+  state: number | undefined;
+  playing: boolean;
+  waiting: boolean;
+  time: number;
+  timeline: ReturnType<typeof videoTimeline>;
+  mode: PlaybackMode;
+  target: number;
+  inPractice: boolean;
+  previous: RefObject<number | undefined>;
+  heldAt: RefObject<number | null>;
+  requestSeek: (time: number) => void;
+}): boolean {
+  const { video, state, playing, waiting, time, timeline, mode, target, inPractice, previous, heldAt, requestSeek } = params;
+  if (!video || waiting || (!playing && state !== 0)) {
+    previous.current = undefined;
+    return false;
+  }
+  const action = playbackBoundary(timeline, mode, target, inPractice, previous.current, time);
+  previous.current = time;
+  // A pasted transcript can estimate its final cue past the actual video duration.
+  if (action === "loop" || (state === 0 && mode === "repeat" && timeline[target])) {
+    requestSeek(timeline[target].start);
+    if (state === 0) video.playVideo();
+    return true;
+  }
+  if (action === "pause") {
+    heldAt.current = time;
+    video.pauseVideo();
+    return true;
+  }
+  return false;
+}
+
+function syncTranscriptCue(params: {
+  root: HTMLElement;
+  time: number;
+  requested: PendingSeek | null;
+  timeline: ReturnType<typeof videoTimeline>;
+  sections: PlaybackProps["sections"];
+  currentUnit: number;
+  cueState: CueSyncState;
+  onUnitChange: PlaybackProps["onUnitChange"];
+  setPlaybackNav: (nav: PlaybackProps["navigationRequest"]) => void;
+}) {
+  const { root, time, requested, timeline, sections, currentUnit, cueState, onUnitChange, setPlaybackNav } = params;
+  if (time === cueState.lastRenderedTime && cueState.active?.isConnected) return;
+  cueState.lastRenderedTime = time;
+  const index = sectionAt(timeline, time);
+  const unit = sections[index].unitIndex;
+  if (unit !== currentUnit) onUnitChange(unit);
+  const section = root.querySelector<HTMLElement>('[data-unit-index="' + unit + '"]');
+  if (!section && cueState.loadingUnit !== unit) {
+    cueState.loadingUnit = unit;
+    setPlaybackNav({ unitIndex: unit, nonce: Date.now() });
+  }
+  if (section) cueState.loadingUnit = undefined;
+  const rows = section?.querySelectorAll<HTMLElement>("[data-cue]");
+  const next = rows && Array.from(rows).findLast(row => Number(row.dataset.cue) <= time);
+  if (next === cueState.active) return;
+  cueState.active?.removeAttribute("aria-current");
+  cueState.active = next;
+  cueState.active?.setAttribute("aria-current", "true");
+  if (cueState.active && root.clientHeight) {
+    const bounds = root.getBoundingClientRect();
+    const row = cueState.active.getBoundingClientRect();
+    // Unit navigation may already have positioned this cue. Do not start
+    // a competing scroll or recenter a visible row on every clock tick.
+    if (row.top < bounds.top - 1 || row.bottom > bounds.bottom - 8) {
+      const instant = requested || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      cueState.active.scrollIntoView({ block: "center", behavior: instant ? "instant" : "smooth" });
+    }
+  }
+}
+
+export function useVideoPlayback(videoId: string, {
+  currentUnit = 1, sections, navigationRequest, onUnitChange,
+}: PlaybackProps) {
+  const timeline = useMemo(() => videoTimeline(sections), [sections]);
+  const container = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  const player = useRef<VideoPlayer | null>(null);
+  const pending = useRef<PendingSeek | null>(null);
+  const position = useRef(timeline[currentUnit - 1]?.start ?? 0);
+  const playOnReady = useRef(false);
+  const sync = useRef<() => void>(() => {});
+  const previous = useRef<number | undefined>(undefined);
+  const heldAt = useRef<number | null>(null);
+  const loopUnit = useRef(currentUnit);
+  const retried = useRef(false);
+  const [open, setOpen] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [mode, setMode] = usePreferenceDefault<PlaybackMode>(usePreferences().videoMode);
+  const [practice, setPractice] = useState<number | null>(null);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [buffering, setBuffering] = useState(false);
+  const [follow, setFollow] = usePreferenceDefault(usePreferences().videoFollow);
+  const [playbackNav, setPlaybackNav] = useState<typeof navigationRequest>(null);
+  const [recovering, setRecovering] = useState(false);
+
+  const requestSeek = useCallback((time: number) => {
+    retried.current = false;
+    setRecovering(false);
+    position.current = time;
+    setRetryAt(null);
+    pending.current = { time, issuedAt: performance.now() };
+    previous.current = undefined;
+    heldAt.current = null;
+    loopUnit.current = sectionAt(timeline, time) + 1;
+    player.current?.seekTo(time, true);
+  }, [timeline]);
+
+  const seek = useCallback((time: number) => {
+    playOnReady.current = true;
+    requestSeek(time);
+    if (currentUnit !== loopUnit.current) onUnitChange(loopUnit.current);
+    setFollow(true);
+    setOpen(true);
+    player.current?.playVideo();
+    sync.current();
+  }, [currentUnit, onUnitChange, requestSeek, setFollow]);
+
+  function pause() {
+    playOnReady.current = false;
+    player.current?.pauseVideo();
+  }
+
+  const [localFile, setLocalFile] = useState<File | null>(null);
+  const [generation, setGeneration] = useState(0);
+  const [standardEmbed, setStandardEmbed] = useState(false);
+  const [failure, setFailure] = useState<number | null>(null);
+  const initialStart = useRef(timeline[currentUnit - 1]?.start ?? 0);
+
+  function changeEmbed(time: number) {
+    setStandardEmbed(value => !value);
+    switchSource(null, time);
+  }
+
+  function switchSource(file: File | null, time: number) {
+    player.current = null;
+    setLocalFile(file);
+    seek(time);
+  }
+
+  usePlayerSessionEffect({
+    open, videoId, generation, localFile, standardEmbed, container, player, pending, position,
+    playOnReady, sync, retried, initialStart, setReady, setFailure, setBuffering, setRecovering,
+    setRetryAt, setOpen, setGeneration,
+  });
 
   useEffect(() => {
     setPlaybackNav(null);
@@ -178,9 +299,7 @@ export function useVideoPlayback(videoId: string, {
   useEffect(() => {
     if (!open || !timeline.length) return;
     const root = transcript.current;
-    let active: HTMLElement | undefined;
-    let loadingUnit: number | undefined;
-    let lastRenderedTime: number | undefined;
+    const cueState: CueSyncState = { active: undefined, loadingUnit: undefined, lastRenderedTime: undefined };
     const update = () => {
       const video = player.current;
       const state = video?.getPlayerState();
@@ -199,50 +318,16 @@ export function useVideoPlayback(videoId: string, {
         heldAt.current = null;
       }
       const target = (practice ?? loopUnit.current) - 1;
-      if (video && !waiting && (playing || state === 0)) {
-        const action = playbackBoundary(timeline, mode, target, practice !== null, previous.current, time);
-        previous.current = time;
-        // A pasted transcript can estimate its final cue past the actual video duration.
-        if (action === "loop" || (state === 0 && mode === "repeat" && timeline[target])) {
-          requestSeek(timeline[target].start);
-          if (state === 0) video.playVideo();
-          return;
-        }
-        if (action === "pause") {
-          heldAt.current = time;
-          video.pauseVideo();
-          return;
-        }
-      } else previous.current = undefined;
+      const stopped = checkPlaybackBoundary({
+        video, state, playing, waiting, time, timeline, mode, target,
+        inPractice: practice !== null, previous, heldAt, requestSeek,
+      });
+      if (stopped) return;
 
       if (practice !== null || !follow || !root || window.getSelection()?.isCollapsed === false) return;
-      if (time === lastRenderedTime && active?.isConnected) return;
-      lastRenderedTime = time;
-      const index = sectionAt(timeline, time);
-      const unit = sections[index].unitIndex;
-      if (unit !== currentUnit) onUnitChange(unit);
-      const section = root.querySelector<HTMLElement>('[data-unit-index="' + unit + '"]');
-      if (!section && loadingUnit !== unit) {
-        loadingUnit = unit;
-        setPlaybackNav({ unitIndex: unit, nonce: Date.now() });
-      }
-      if (section) loadingUnit = undefined;
-      const rows = section?.querySelectorAll<HTMLElement>("[data-cue]");
-      const next = rows && Array.from(rows).findLast(row => Number(row.dataset.cue) <= time);
-      if (next === active) return;
-      active?.removeAttribute("aria-current");
-      active = next;
-      active?.setAttribute("aria-current", "true");
-      if (active && root.clientHeight) {
-        const bounds = root.getBoundingClientRect();
-        const row = active.getBoundingClientRect();
-        // Unit navigation may already have positioned this cue. Do not start
-        // a competing scroll or recenter a visible row on every clock tick.
-        if (row.top < bounds.top - 1 || row.bottom > bounds.bottom - 8) {
-          const instant = requested || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          active.scrollIntoView({ block: "center", behavior: instant ? "instant" : "smooth" });
-        }
-      }
+      syncTranscriptCue({
+        root, time, requested, timeline, sections, currentUnit, cueState, onUnitChange, setPlaybackNav,
+      });
     };
     sync.current = update;
     update();
@@ -250,7 +335,7 @@ export function useVideoPlayback(videoId: string, {
     return () => {
       sync.current = () => {};
       clearInterval(timer);
-      active?.removeAttribute("aria-current");
+      cueState.active?.removeAttribute("aria-current");
     };
   }, [open, follow, mode, practice, timeline, sections, currentUnit, onUnitChange, requestSeek]);
 

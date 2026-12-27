@@ -7,7 +7,7 @@ const lessonInput = importUrlSchema.extend({
   url: videoUrl, videoMode: z.enum(["auto", "speech"]), pastedText: z.undefined().optional(),
 });
 
-export const clipSchema = z.object({
+const clipSchema = z.object({
   start: z.number().int().min(0).max(604800),
   end: z.number().int().positive().max(604800),
 }).refine(clip => clip.end > clip.start && clip.end - clip.start <= 180);
@@ -18,7 +18,7 @@ export const speechCueSchema = z.object({
   text: z.string().trim().min(1).max(2000),
 });
 
-export const speechPlanSchema = z.object({
+const speechPlanSchema = z.object({
   title: z.string().max(500),
   author: z.string().max(500),
   duration: z.number().int().positive().max(604800),

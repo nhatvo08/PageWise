@@ -1,22 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Sparkles,
-  GitBranch,
-  Layers,
-  GraduationCap,
-  Loader2,
-  X,
-  CheckCircle2,
-  AlertCircle,
-  Workflow,
-} from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { JsonCanvasNode, NoteItem } from "@/contracts";
 import { runCanvasAiApi } from "../../api";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 import type { CanvasAiAction } from "../../schemas";
+import {
+  buildCanvasCardsPayload,
+  CanvasAiFeedbackBanners,
+  CanvasCardActionsSection,
+  DiagramStudioSection,
+  type DiagramKind,
+} from "./CanvasAiPopoverParts";
 
 export interface AiDiagramGeneratedPayload {
   diagramType: string;
@@ -62,22 +59,83 @@ interface CanvasAiPopoverProps {
   onDiagramResult?: (payload: AiDiagramGeneratedPayload) => void;
 }
 
-type DiagramKind =
-  | "flowchart"
-  | "architecture"
-  | "uml"
-  | "erd"
-  | "mindmap"
-  | "swimlane";
+type CanvasAiApiResult = Awaited<ReturnType<typeof runCanvasAiApi>>;
 
-const DIAGRAM_KINDS: Array<{ id: DiagramKind; labelVi: string; labelEn: string }> = [
-  { id: "flowchart", labelVi: "Flowchart", labelEn: "Flowchart" },
-  { id: "architecture", labelVi: "Kiến trúc", labelEn: "Architecture" },
-  { id: "uml", labelVi: "UML Class", labelEn: "UML Class" },
-  { id: "erd", labelVi: "ERD / DB", labelEn: "ERD / DB" },
-  { id: "mindmap", labelVi: "Mindmap", labelEn: "Mindmap" },
-  { id: "swimlane", labelVi: "Swimlane", labelEn: "Swimlane" },
-];
+function handleCanvasAiResult(
+  action: CanvasAiAction,
+  res: CanvasAiApiResult,
+  opts: {
+    diagramType: DiagramKind;
+    locale: "vi" | "en";
+    t: ReturnType<typeof useApp>["t"];
+    onDiagramResult?: (payload: AiDiagramGeneratedPayload) => void;
+    onSynthesizeResult: CanvasAiPopoverProps["onSynthesizeResult"];
+    onExpandResult: CanvasAiPopoverProps["onExpandResult"];
+    onClose: () => void;
+    setError: (msg: string | null) => void;
+    setSuccessMsg: (msg: string | null) => void;
+  }
+) {
+  const {
+    diagramType,
+    locale,
+    t,
+    onDiagramResult,
+    onSynthesizeResult,
+    onExpandResult,
+    onClose,
+    setError,
+    setSuccessMsg,
+  } = opts;
+
+  if (action === "generate_diagram") {
+    if (res.nodes && res.nodes.length > 0 && onDiagramResult) {
+      onDiagramResult({
+        diagramType: res.diagramType || diagramType,
+        direction: res.direction || "TB",
+        nodes: res.nodes,
+        edges: res.edges || [],
+      });
+      onClose();
+    } else {
+      setError(
+        locale === "vi"
+          ? "AI không trả về cấu trúc sơ đồ hợp lệ."
+          : "AI did not return a valid diagram."
+      );
+    }
+    return;
+  }
+
+  if (action === "synthesize") {
+    if (res.markdown) {
+      onSynthesizeResult({
+        title: res.title || (locale === "vi" ? "Tổng hợp" : "Synthesis"),
+        markdown: res.markdown,
+        edgeLabel:
+          res.edgeLabel || (locale === "vi" ? "tổng hợp" : "synthesizes"),
+      });
+      onClose();
+    } else {
+      setError(t("canvasAiCreateCardsFailed"));
+    }
+    return;
+  }
+
+  if (action === "expand") {
+    if (res.branches?.length) {
+      onExpandResult(res.branches);
+      onClose();
+    } else {
+      setError(t("canvasAiCreateCardsFailed"));
+    }
+    return;
+  }
+
+  if (action === "generate_flashcards") {
+    setSuccessMsg(`${t("canvasAiFlashcardsCreated")} (${res.count ?? 0})`);
+  }
+}
 
 export function CanvasAiPopover({
   open,
@@ -134,19 +192,6 @@ export function CanvasAiPopover({
 
   if (!open) return null;
 
-  const buildCardsPayload = () =>
-    selectedNodes.slice(0, 20).map((n) => {
-      const linked = n.pwNoteId ? noteMap.get(n.pwNoteId) : undefined;
-      return {
-        id: n.id,
-        type: n.type,
-        title: (linked?.title || n.label || n.file || "").slice(0, 300),
-        content: (linked?.content || n.text || "").slice(0, 20000),
-        noteId: n.pwNoteId ?? null,
-        documentId: n.pwDocId ?? linked?.documentId ?? null,
-      };
-    });
-
   const handleRun = async (action: CanvasAiAction) => {
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -160,7 +205,7 @@ export function CanvasAiPopover({
         {
           action,
           canvasTitle: canvasTitle.slice(0, 200),
-          cards: buildCardsPayload(),
+          cards: buildCanvasCardsPayload(selectedNodes, noteMap),
           focusPrompt: focusPrompt.trim().slice(0, 1000),
           diagramType: action === "generate_diagram" ? diagramType : undefined,
           targetDocumentId:
@@ -173,44 +218,17 @@ export function CanvasAiPopover({
 
       if (controller.signal.aborted) return;
 
-      if (action === "generate_diagram") {
-        if (res.nodes && res.nodes.length > 0 && onDiagramResult) {
-          onDiagramResult({
-            diagramType: res.diagramType || diagramType,
-            direction: res.direction || "TB",
-            nodes: res.nodes,
-            edges: res.edges || [],
-          });
-          onClose();
-        } else {
-          setError(
-            locale === "vi"
-              ? "AI không trả về cấu trúc sơ đồ hợp lệ."
-              : "AI did not return a valid diagram."
-          );
-        }
-      } else if (action === "synthesize") {
-        if (res.markdown) {
-          onSynthesizeResult({
-            title: res.title || (locale === "vi" ? "Tổng hợp" : "Synthesis"),
-            markdown: res.markdown,
-            edgeLabel:
-              res.edgeLabel || (locale === "vi" ? "tổng hợp" : "synthesizes"),
-          });
-          onClose();
-        } else {
-          setError(t("canvasAiCreateCardsFailed"));
-        }
-      } else if (action === "expand") {
-        if (res.branches?.length) {
-          onExpandResult(res.branches);
-          onClose();
-        } else {
-          setError(t("canvasAiCreateCardsFailed"));
-        }
-      } else if (action === "generate_flashcards") {
-        setSuccessMsg(`${t("canvasAiFlashcardsCreated")} (${res.count ?? 0})`);
-      }
+      handleCanvasAiResult(action, res, {
+        diagramType,
+        locale,
+        t,
+        onDiagramResult,
+        onSynthesizeResult,
+        onExpandResult,
+        onClose,
+        setError,
+        setSuccessMsg,
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setError(
@@ -275,176 +293,30 @@ export function CanvasAiPopover({
         }}
       />
 
-      {/* AI Diagram Studio */}
       {onDiagramResult && (
-        <div
-          className="space-y-1.5 rounded-xl border p-2"
-          style={{
-            borderColor: "var(--border-subtle)",
-            backgroundColor: "var(--bg-primary)",
-          }}
-        >
-          <div className="flex flex-wrap gap-1">
-            {DIAGRAM_KINDS.map((k) => {
-              const active = diagramType === k.id;
-              return (
-                <button
-                  key={k.id}
-                  type="button"
-                  onClick={() => setDiagramType(k.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: active
-                      ? "var(--accent-soft)"
-                      : "var(--bg-elevated)",
-                    color: active ? "var(--accent)" : "var(--text-secondary)",
-                    border: `1px solid ${active ? "var(--accent)" : "var(--border-subtle)"}`,
-                  }}
-                >
-                  {locale === "vi" ? k.labelVi : k.labelEn}
-                </button>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            disabled={runningAction !== null || !canGenerateDiagram}
-            onClick={() => handleRun("generate_diagram")}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "#ffffff",
-            }}
-          >
-            {runningAction === "generate_diagram" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Workflow className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {locale === "vi" ? "Tạo sơ đồ AI (Diagram Studio)" : "Generate AI Diagram"}
-            </span>
-          </button>
-        </div>
+        <DiagramStudioSection
+          diagramType={diagramType}
+          runningAction={runningAction}
+          canGenerateDiagram={canGenerateDiagram}
+          locale={locale}
+          onSelectDiagramType={setDiagramType}
+          onGenerate={() => void handleRun("generate_diagram")}
+        />
       )}
 
-      {/* Selected-card Knowledge Actions */}
       {hasCards && (
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            disabled={runningAction !== null}
-            onClick={() => handleRun("synthesize")}
-            className="flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-            style={{ borderColor: "var(--border-subtle)" }}
-          >
-            {runningAction === "synthesize" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-            ) : (
-              <Layers className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{t("canvasAiSynthesize")}</div>
-              <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                {locale === "vi"
-                  ? "Tạo thẻ tổng hợp kết nối từ các thẻ đã chọn"
-                  : "Create a synthesis card linked from selected cards"}
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            disabled={runningAction !== null}
-            onClick={() => handleRun("expand")}
-            className="flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-            style={{ borderColor: "var(--border-subtle)" }}
-          >
-            {runningAction === "expand" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-            ) : (
-              <GitBranch className="h-4 w-4 shrink-0" style={{ color: "#10b981" }} />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">{t("canvasAiExpand")}</div>
-              <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                {locale === "vi"
-                  ? "Phát triển thêm 2–4 nhánh ý tưởng con"
-                  : "Branch out 2–4 sub-idea cards"}
-              </div>
-            </div>
-          </button>
-
-          <div
-            className="rounded-xl border p-2 space-y-1.5"
-            style={{ borderColor: "var(--border-subtle)" }}
-          >
-            {documents.length > 0 && (
-              <select
-                value={activeDocId}
-                onChange={(e) => setTargetDocId(e.target.value)}
-                className="w-full rounded-lg border px-2 py-1 text-[11px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                {documents.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.title}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              type="button"
-              disabled={runningAction !== null || documents.length === 0}
-              onClick={() => handleRun("generate_flashcards")}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
-            >
-              {runningAction === "generate_flashcards" ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              ) : (
-                <GraduationCap className="h-4 w-4 shrink-0" style={{ color: "#f59e0b" }} />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{t("canvasAiFlashcards")}</div>
-                <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  {locale === "vi"
-                    ? "Tạo thẻ ôn tập FSRS từ các thẻ đã chọn"
-                    : "Create FSRS flashcards from selected cards"}
-                </div>
-              </div>
-            </button>
-          </div>
-        </div>
+        <CanvasCardActionsSection
+          runningAction={runningAction}
+          documents={documents}
+          activeDocId={activeDocId}
+          locale={locale}
+          t={t}
+          onSelectTargetDoc={setTargetDocId}
+          onRun={(action) => void handleRun(action)}
+        />
       )}
 
-      {error && (
-        <div
-          className="flex items-start gap-1.5 rounded-lg p-2 text-[11px]"
-          style={{
-            backgroundColor: "var(--danger-soft)",
-            color: "var(--danger)",
-          }}
-        >
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {successMsg && (
-        <div
-          className="flex items-center gap-1.5 rounded-lg p-2 text-[11px]"
-          style={{
-            backgroundColor: "rgba(16, 185, 129, 0.12)",
-            color: "#10b981",
-          }}
-        >
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span>{successMsg}</span>
-        </div>
-      )}
+      <CanvasAiFeedbackBanners error={error} successMsg={successMsg} />
     </div>
   );
 }

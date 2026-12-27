@@ -76,8 +76,10 @@ export const ArtifactCodeEditor = React.memo(function ArtifactCodeEditor({
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSaveShortcut);
+  const valueRef = useRef(value);
   onChangeRef.current = onChange;
   onSaveRef.current = onSaveShortcut;
+  valueRef.current = value;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -132,7 +134,7 @@ export const ArtifactCodeEditor = React.memo(function ArtifactCodeEditor({
     }
 
     const state = EditorState.create({
-      doc: value,
+      doc: valueRef.current,
       extensions,
     });
 
@@ -144,7 +146,6 @@ export const ArtifactCodeEditor = React.memo(function ArtifactCodeEditor({
       viewRef.current = null;
     };
     // Recreate editor only when kind or readOnly changes; external value updates are synced below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, language, readOnly, wrapping, rich]);
 
   useEffect(() => {

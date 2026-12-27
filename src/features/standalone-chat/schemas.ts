@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { chatRuntimeOptionsSchema } from "@/features/chat";
 
-export const workspaceRefSchema = z.object({
+const workspaceRefSchema = z.object({
   kind: z.enum(["document", "note", "course"]),
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(260),
   subtitle: z.string().max(200).optional(),
 });
 
-export const standaloneRuntimeOptionsSchema = chatRuntimeOptionsSchema.extend({
+const standaloneRuntimeOptionsSchema = chatRuntimeOptionsSchema.extend({
   workspaceTools: z.boolean().optional(),
 });
 
-export const standaloneAttachmentSchema = z.object({
+const standaloneAttachmentSchema = z.object({
   id: z.string().min(1).max(120),
   name: z.string().min(1).max(260),
   mediaType: z.string().min(1).max(120),

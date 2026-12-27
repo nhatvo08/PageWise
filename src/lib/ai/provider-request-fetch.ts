@@ -46,7 +46,7 @@ export type CompatFetchProtocol =
 export const DEFAULT_CODEX_COMPAT_USER_AGENT = "codex_cli_rs/0.178.0";
 export const DEFAULT_CLAUDE_COMPAT_USER_AGENT =
   "claude-cli/1.0.88 (external, cli)";
-export const DEFAULT_GEMINI_COMPAT_USER_AGENT = "gemini-cli/0.1.0";
+const DEFAULT_GEMINI_COMPAT_USER_AGENT = "gemini-cli/0.1.0";
 
 export function getCompatUserAgentForProtocol(
   providerType?: CompatFetchProtocol
@@ -66,6 +66,157 @@ export function getCompatUserAgentForProtocol(
 export interface ProviderRequestFetchContext {
   providerType?: CompatFetchProtocol;
   timeoutMs?: number | null;
+}
+
+interface RequestAttemptState {
+  baseFetch: typeof fetch;
+  init: RequestInit | undefined;
+  protocol: CompatFetchProtocol;
+  rawUrl: string;
+  model: string | undefined;
+  fallbackUserAgent: string;
+  supportsV1Fallback: boolean;
+  canBridgeStreamHere: boolean;
+  currentInput: RequestInfo | URL;
+  currentBody: BodyInit | null | undefined;
+  activeUserAgent: string | undefined;
+}
+
+function executeProviderFetch(
+  state: RequestAttemptState,
+  targetBody: BodyInit | null | undefined,
+  acceptSse = false
+): Promise<Response> {
+  if (!state.init && !state.activeUserAgent && !acceptSse) {
+    return state.baseFetch(state.currentInput);
+  }
+  const headers = new Headers(state.init?.headers);
+  if (state.activeUserAgent) {
+    headers.set("user-agent", state.activeUserAgent);
+    if (
+      state.activeUserAgent.toLowerCase().startsWith("codex_cli_rs") &&
+      !headers.has("originator")
+    ) {
+      headers.set("originator", "codex_cli_rs");
+    }
+  }
+  if (acceptSse) headers.set("accept", "text/event-stream");
+  return state.baseFetch(state.currentInput, {
+    ...state.init,
+    headers,
+    ...(targetBody !== undefined ? { body: targetBody } : {}),
+  });
+}
+
+async function bridgeStreamedProviderResponse(
+  state: RequestAttemptState,
+  streamBody: string
+): Promise<Response> {
+  const sseRes = await executeProviderFetch(state, streamBody, true);
+  const ct = sseRes.headers.get("content-type")?.toLowerCase() ?? "";
+  if (sseRes.ok && !ct.includes("application/json")) {
+    return state.protocol === "anthropic"
+      ? collectAnthropicSseAsJson(sseRes)
+      : collectChatCompletionsSseAsJson(sseRes);
+  }
+  return normalizeEmbeddedJsonErrorResponse(sseRes);
+}
+
+async function retryClientNotAllowed(
+  state: RequestAttemptState,
+  response: Response
+): Promise<Response> {
+  if (
+    response.status !== 403 ||
+    state.activeUserAgent === state.fallbackUserAgent
+  ) {
+    return response;
+  }
+  const errorText = await readClonedTextSafely(response);
+  if (!isClientNotAllowedError(errorText)) return response;
+  state.activeUserAgent = state.fallbackUserAgent;
+  const retried = await executeProviderFetch(state, state.currentBody);
+  if (retried.ok) {
+    rememberEndpointCompatHints(state.rawUrl, state.protocol, {
+      useCompatUserAgent: true,
+    });
+  }
+  return retried;
+}
+
+async function retryMissingV1Prefix(
+  state: RequestAttemptState,
+  response: Response
+): Promise<Response> {
+  if (response.status !== 404 || !state.supportsV1Fallback) return response;
+  const v1Url = buildMissingV1FallbackUrl(state.currentInput);
+  if (!v1Url) return response;
+  state.currentInput = replaceRequestUrl(state.currentInput, v1Url);
+  let retried = await executeProviderFetch(state, state.currentBody);
+  retried = await retryClientNotAllowed(state, retried);
+  if (retried.ok) {
+    rememberEndpointCompatHints(state.rawUrl, state.protocol, {
+      useV1Prefix: true,
+    });
+  }
+  return retried;
+}
+
+async function retryStreamRequiredResponse(
+  state: RequestAttemptState,
+  response: Response
+): Promise<Response | null> {
+  const canCheck =
+    state.canBridgeStreamHere &&
+    (response.status === 400 ||
+      response.status === 403 ||
+      response.status === 422) &&
+    typeof state.currentBody === "string" &&
+    isNonStreamingJsonBody(state.currentBody);
+  if (!canCheck || typeof state.currentBody !== "string") return null;
+
+  const errorText = await readClonedTextSafely(response);
+  if (!isStreamRequiredError(errorText)) return null;
+  const streamBody = withStreamTrue(state.currentBody);
+  if (!streamBody) return null;
+  const bridged = await bridgeStreamedProviderResponse(state, streamBody);
+  if (bridged.ok) {
+    rememberEndpointCompatHints(state.rawUrl, state.protocol, {
+      requireStream: true,
+    });
+  }
+  return bridged;
+}
+
+async function retryStrippingUnsupportedParams(
+  state: RequestAttemptState,
+  initialResponse: Response
+): Promise<Response> {
+  if (initialResponse.status !== 400 || typeof state.currentBody !== "string") {
+    return initialResponse;
+  }
+  let response = initialResponse;
+  const strippedAll: string[] = [];
+  for (let attempt = 0; attempt < 3 && response.status === 400; attempt++) {
+    const errorText = await readClonedTextSafely(response);
+    const stripped = stripUnsupportedParamsFromBody(
+      state.currentBody,
+      errorText
+    );
+    if (!stripped) break;
+    state.currentBody = stripped.body;
+    strippedAll.push(...stripped.removed);
+    response = await executeProviderFetch(state, state.currentBody);
+  }
+  if (response.ok && strippedAll.length > 0) {
+    rememberEndpointCompatHints(
+      state.rawUrl,
+      state.protocol,
+      { strippedParams: strippedAll },
+      state.model
+    );
+  }
+  return response;
 }
 
 /**
@@ -130,159 +281,49 @@ export function createProviderRequestFetch(
       if (preStripped) currentBody = preStripped;
     }
 
-    const execute = (
-      targetInput: RequestInfo | URL,
-      targetBody: BodyInit | null | undefined,
-      overrideUserAgent?: string,
-      acceptSse = false
-    ) => {
-      if (!init && !overrideUserAgent && !acceptSse) {
-        return baseFetch(targetInput);
-      }
-      const headers = new Headers(init?.headers);
-      if (overrideUserAgent) {
-        headers.set("user-agent", overrideUserAgent);
-        if (
-          overrideUserAgent.toLowerCase().startsWith("codex_cli_rs") &&
-          !headers.has("originator")
-        ) {
-          headers.set("originator", "codex_cli_rs");
-        }
-      }
-      if (acceptSse) headers.set("accept", "text/event-stream");
-      return baseFetch(targetInput, {
-        ...init,
-        headers,
-        ...(targetBody !== undefined ? { body: targetBody } : {}),
-      });
-    };
-
     const incomingUa = new Headers(init?.headers).get("user-agent")?.trim();
-    let activeUserAgent =
+    const activeUserAgent =
       incomingUa === fallbackUserAgent
         ? fallbackUserAgent
         : explicitUserAgent ||
           (cachedHints.useCompatUserAgent ? fallbackUserAgent : undefined);
 
-    const canBridgeStreamHere =
-      !isResponsesPath &&
-      (protocol === "openai-compatible" ||
-        protocol === "openai" ||
-        protocol === "anthropic");
-
-    const bridgeStreamedResponse = async (
-      streamBody: string
-    ): Promise<Response> => {
-      const sseRes = await execute(
-        currentInput,
-        streamBody,
-        activeUserAgent,
-        true
-      );
-      const ct = sseRes.headers.get("content-type")?.toLowerCase() ?? "";
-      if (sseRes.ok && !ct.includes("application/json")) {
-        return protocol === "anthropic"
-          ? collectAnthropicSseAsJson(sseRes)
-          : collectChatCompletionsSseAsJson(sseRes);
-      }
-      return normalizeEmbeddedJsonErrorResponse(sseRes);
+    const state: RequestAttemptState = {
+      baseFetch,
+      init,
+      protocol,
+      rawUrl,
+      model,
+      fallbackUserAgent,
+      supportsV1Fallback,
+      canBridgeStreamHere:
+        !isResponsesPath &&
+        (protocol === "openai-compatible" ||
+          protocol === "openai" ||
+          protocol === "anthropic"),
+      currentInput,
+      currentBody,
+      activeUserAgent,
     };
 
     if (
-      canBridgeStreamHere &&
+      state.canBridgeStreamHere &&
       cachedHints.requireStream &&
-      typeof currentBody === "string" &&
-      isNonStreamingJsonBody(currentBody)
+      typeof state.currentBody === "string" &&
+      isNonStreamingJsonBody(state.currentBody)
     ) {
-      const streamBody = withStreamTrue(currentBody);
-      if (streamBody) return bridgeStreamedResponse(streamBody);
+      const streamBody = withStreamTrue(state.currentBody);
+      if (streamBody) return bridgeStreamedProviderResponse(state, streamBody);
     }
 
-    let response = await execute(currentInput, currentBody, activeUserAgent);
+    let response = await executeProviderFetch(state, state.currentBody);
+    response = await retryClientNotAllowed(state, response);
+    response = await retryMissingV1Prefix(state, response);
 
-    if (response.status === 403 && activeUserAgent !== fallbackUserAgent) {
-      const errorText = await readClonedTextSafely(response);
-      if (isClientNotAllowedError(errorText)) {
-        activeUserAgent = fallbackUserAgent;
-        response = await execute(currentInput, currentBody, activeUserAgent);
-        if (response.ok) {
-          rememberEndpointCompatHints(rawUrl, protocol, {
-            useCompatUserAgent: true,
-          });
-        }
-      }
-    }
+    const bridged = await retryStreamRequiredResponse(state, response);
+    if (bridged) return bridged;
 
-    if (response.status === 404 && supportsV1Fallback) {
-      const v1Url = buildMissingV1FallbackUrl(currentInput);
-      if (v1Url) {
-        currentInput = replaceRequestUrl(currentInput, v1Url);
-        response = await execute(currentInput, currentBody, activeUserAgent);
-        if (response.status === 403 && activeUserAgent !== fallbackUserAgent) {
-          const errorText = await readClonedTextSafely(response);
-          if (isClientNotAllowedError(errorText)) {
-            activeUserAgent = fallbackUserAgent;
-            response = await execute(
-              currentInput,
-              currentBody,
-              activeUserAgent
-            );
-            if (response.ok) {
-              rememberEndpointCompatHints(rawUrl, protocol, {
-                useCompatUserAgent: true,
-              });
-            }
-          }
-        }
-        if (response.ok) {
-          rememberEndpointCompatHints(rawUrl, protocol, { useV1Prefix: true });
-        }
-      }
-    }
-
-    if (
-      canBridgeStreamHere &&
-      (response.status === 400 ||
-        response.status === 403 ||
-        response.status === 422) &&
-      typeof currentBody === "string" &&
-      isNonStreamingJsonBody(currentBody)
-    ) {
-      const errorText = await readClonedTextSafely(response);
-      if (isStreamRequiredError(errorText)) {
-        const streamBody = withStreamTrue(currentBody);
-        if (streamBody) {
-          const bridged = await bridgeStreamedResponse(streamBody);
-          if (bridged.ok) {
-            rememberEndpointCompatHints(rawUrl, protocol, {
-              requireStream: true,
-            });
-          }
-          return bridged;
-        }
-      }
-    }
-
-    if (response.status === 400 && typeof currentBody === "string") {
-      const strippedAll: string[] = [];
-      for (let attempt = 0; attempt < 3 && response.status === 400; attempt++) {
-        const errorText = await readClonedTextSafely(response);
-        const stripped = stripUnsupportedParamsFromBody(currentBody, errorText);
-        if (!stripped) break;
-        currentBody = stripped.body;
-        strippedAll.push(...stripped.removed);
-        response = await execute(currentInput, currentBody, activeUserAgent);
-      }
-      if (response.ok && strippedAll.length > 0) {
-        rememberEndpointCompatHints(
-          rawUrl,
-          protocol,
-          { strippedParams: strippedAll },
-          model
-        );
-      }
-    }
-
+    response = await retryStrippingUnsupportedParams(state, response);
     return normalizeEmbeddedJsonErrorResponse(response);
   }) as typeof fetch;
 }

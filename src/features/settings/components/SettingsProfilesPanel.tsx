@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { BookmarkPlus, Check, Loader2, Play, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { BUILTIN_PROFILE_PRESETS } from "../appearance-keybindings-types";
 import {
   applySettingsProfileApi,
@@ -12,6 +12,11 @@ import {
   updateSettingsProfileApi,
   type SettingsProfileItem,
 } from "../hub-api";
+import {
+  BuiltinPresetsGrid,
+  ProfileCard,
+  ProfileCreateForm,
+} from "./SettingsProfilesPanelParts";
 
 export interface SettingsProfilesPanelProps {
   locale: "vi" | "en";
@@ -47,105 +52,76 @@ export function SettingsProfilesPanel({
     void load();
   }, [load]);
 
-  const handleCreate = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setBusyId("create");
+  const runAction = async (
+    id: string,
+    fallbackErr: string,
+    fn: () => Promise<string | null>
+  ) => {
+    setBusyId(id);
     setError(null);
     setNotice(null);
     try {
-      await createSettingsProfileApi({
-        name: trimmed,
-        description: description.trim(),
-      });
+      const nextNotice = await fn();
+      if (nextNotice) setNotice(nextNotice);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : fallbackErr);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreate = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    void runAction("create", "Failed to create profile", async () => {
+      await createSettingsProfileApi({ name: trimmed, description: description.trim() });
       setName("");
       setDescription("");
       await load();
-      setNotice(isVi ? "Đã lưu profile cấu hình hiện tại." : "Saved current settings as profile.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create profile");
-    } finally {
-      setBusyId(null);
-    }
+      return isVi ? "Đã lưu profile cấu hình hiện tại." : "Saved current settings as profile.";
+    });
   };
 
-  const handleApply = async (id: string) => {
-    setBusyId(id);
-    setError(null);
-    setNotice(null);
-    try {
+  const handleApply = (id: string) =>
+    void runAction(id, "Failed to apply profile", async () => {
       const res = await applySettingsProfileApi(id);
       await load();
       await onApplied();
-      setNotice(
-        isVi
-          ? `Đã áp dụng profile "${res.profile.name}" (${res.appliedCount} khóa).`
-          : `Applied profile "${res.profile.name}" (${res.appliedCount} keys).`
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to apply profile");
-    } finally {
-      setBusyId(null);
-    }
-  };
+      return isVi
+        ? `Đã áp dụng profile "${res.profile.name}" (${res.appliedCount} khóa).`
+        : `Applied profile "${res.profile.name}" (${res.appliedCount} keys).`;
+    });
 
-  const handleUpdateSnapshot = async (id: string) => {
-    setBusyId(id);
-    setError(null);
-    setNotice(null);
-    try {
+  const handleUpdateSnapshot = (id: string) =>
+    void runAction(id, "Failed to update profile", async () => {
       await updateSettingsProfileApi(id, { captureCurrent: true });
       await load();
-      setNotice(isVi ? "Đã cập nhật snapshot từ cấu hình hiện tại." : "Updated profile snapshot.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update profile");
-    } finally {
-      setBusyId(null);
-    }
-  };
+      return isVi ? "Đã cập nhật snapshot từ cấu hình hiện tại." : "Updated profile snapshot.";
+    });
 
-  const handleDelete = async (id: string) => {
-    setBusyId(id);
-    setError(null);
-    setNotice(null);
-    try {
+  const handleDelete = (id: string) =>
+    void runAction(id, "Failed to delete profile", async () => {
       await deleteSettingsProfileApi(id);
       await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete profile");
-    } finally {
-      setBusyId(null);
-    }
-  };
+      return null;
+    });
 
-  const handleApplyPreset = async (presetId: string) => {
+  const handleApplyPreset = (presetId: string) => {
     const preset = BUILTIN_PROFILE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    setBusyId(`preset:${presetId}`);
-    setError(null);
-    setNotice(null);
-    try {
+    void runAction(`preset:${presetId}`, "Failed to apply preset", async () => {
       const res = await importSettingsJsonApi(preset.settings, "merge");
       await onApplied();
-      setNotice(
-        isVi
-          ? `Đã áp dụng preset "${preset.nameVi}" (${res.appliedCount} khóa).`
-          : `Applied preset "${preset.nameEn}" (${res.appliedCount} keys).`
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to apply preset");
-    } finally {
-      setBusyId(null);
-    }
+      return isVi
+        ? `Đã áp dụng preset "${preset.nameVi}" (${res.appliedCount} khóa).`
+        : `Applied preset "${preset.nameEn}" (${res.appliedCount} keys).`;
+    });
   };
 
   return (
     <section
       className="rounded-xl border p-5 space-y-4"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
-      }}
+      style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
     >
       <div>
         <h2 className="text-sm font-semibold">
@@ -158,91 +134,22 @@ export function SettingsProfilesPanel({
         </p>
       </div>
 
-      {/* Built-in Presets */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {BUILTIN_PROFILE_PRESETS.map((preset) => {
-          const busy = busyId === `preset:${preset.id}`;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              disabled={busy}
-              onClick={() => void handleApplyPreset(preset.id)}
-              className="rounded-lg border p-3 text-left cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors disabled:opacity-50"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--accent)" }}>
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>{isVi ? preset.nameVi : preset.nameEn}</span>
-              </div>
-              <p className="mt-1 text-[11px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {isVi ? preset.descVi : preset.descEn}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+      <BuiltinPresetsGrid isVi={isVi} busyId={busyId} onApplyPreset={handleApplyPreset} />
 
-      {/* Create form */}
-      <div
-        className="rounded-lg border p-3.5 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center"
-        style={{
-          backgroundColor: "var(--bg-primary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={80}
-          placeholder={isVi ? "VD: Ôn thi nước rút" : "e.g. Exam Crunch"}
-          className="rounded-lg border px-3 py-1.5 text-xs outline-none"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        />
-        <input
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          maxLength={200}
-          placeholder={isVi ? "Mô tả ngắn (tùy chọn)" : "Short description (optional)"}
-          className="rounded-lg border px-3 py-1.5 text-xs outline-none"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        />
-        <button
-          type="button"
-          disabled={!name.trim() || busyId === "create"}
-          onClick={() => void handleCreate()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-40"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          {busyId === "create" ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <BookmarkPlus className="h-3.5 w-3.5" />
-          )}
-          <span>{isVi ? "Lưu hiện tại" : "Save current"}</span>
-        </button>
-      </div>
+      <ProfileCreateForm
+        isVi={isVi}
+        name={name}
+        description={description}
+        busy={busyId === "create"}
+        onNameChange={setName}
+        onDescriptionChange={setDescription}
+        onCreate={handleCreate}
+      />
 
       {error && (
         <div
           className="rounded-lg border px-3 py-2 text-xs"
-          style={{
-            backgroundColor: "var(--danger-soft)",
-            borderColor: "var(--danger)",
-            color: "var(--danger)",
-          }}
+          style={{ backgroundColor: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
         >
           {error}
         </div>
@@ -250,11 +157,7 @@ export function SettingsProfilesPanel({
       {notice && (
         <div
           className="rounded-lg border px-3 py-2 text-xs flex items-center gap-1.5"
-          style={{
-            backgroundColor: "var(--accent-soft)",
-            borderColor: "var(--accent)",
-            color: "var(--accent)",
-          }}
+          style={{ backgroundColor: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" }}
         >
           <Check className="h-3.5 w-3.5 shrink-0" />
           <span>{notice}</span>
@@ -274,91 +177,17 @@ export function SettingsProfilesPanel({
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {profiles.map((p) => {
-            const busy = busyId === p.id;
-            return (
-              <div
-                key={p.id}
-                className="rounded-lg border p-3.5 flex flex-col justify-between gap-2.5"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: p.isActive ? "var(--accent)" : "var(--border-subtle)",
-                }}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold truncate">{p.name}</span>
-                    {p.isActive && (
-                      <span
-                        className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
-                        style={{
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent)",
-                        }}
-                      >
-                        {isVi ? "Đang dùng" : "Active"}
-                      </span>
-                    )}
-                  </div>
-                  {p.description && (
-                    <p
-                      className="mt-0.5 text-[11px] line-clamp-2"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {p.description}
-                    </p>
-                  )}
-                  <div
-                    className="mt-1 text-[10px] font-mono"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {Object.keys(p.settings).length} {isVi ? "khóa cấu hình" : "keys"}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleApply(p.id)}
-                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-                    style={{
-                      backgroundColor: "var(--accent-soft)",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    <Play className="h-3 w-3" />
-                    <span>{isVi ? "Áp dụng" : "Apply"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleUpdateSnapshot(p.id)}
-                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] cursor-pointer disabled:opacity-40"
-                    style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                    title={isVi ? "Ghi đè bằng cấu hình hiện tại" : "Overwrite with current settings"}
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                  </button>
-                  {!p.isBuiltin && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleDelete(p.id)}
-                      className="ml-auto rounded-md p-1 cursor-pointer hover:bg-[var(--danger-soft)] disabled:opacity-40"
-                      style={{ color: "var(--danger)" }}
-                      title={isVi ? "Xóa profile" : "Delete profile"}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+          {profiles.map((p) => (
+            <ProfileCard
+              key={p.id}
+              profile={p}
+              isVi={isVi}
+              busy={busyId === p.id}
+              onApply={() => handleApply(p.id)}
+              onUpdateSnapshot={() => handleUpdateSnapshot(p.id)}
+              onDelete={() => handleDelete(p.id)}
+            />
+          ))}
         </div>
       )}
     </section>

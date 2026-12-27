@@ -1,24 +1,33 @@
 import fs from "fs";
 import path from "path";
-import JSZip from "jszip";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
-import { assertSafeZipArchive } from "@/lib/adapters/zip-safety";
 import {
-  classifyWorkspaceFile, extractWorkspaceFileContent, isZipFileName,
-  shouldIgnoreWorkspacePath, type WorkspaceFileKind, type WorkspaceFileMetadata,
+  type WorkspaceFileKind,
+  type WorkspaceFileMetadata,
 } from "./workspace-file-parsers";
 import {
-  resolveWorkspaceStoredFile, getChatWorkspacesDir, getWorkspaceFileRowById,
-} from "./workspace-file-storage";
+  resolveWorkspaceStoredFile,
+  getChatWorkspacesDir,
+  getWorkspaceFileRowById,
+} from "@/lib/chat-files/workspace-file-storage";
+import {
+  computeQuickMetadata,
+  deleteDiskFileIfUnreferenced,
+  expandWorkspaceIngestInputs,
+  MAX_WORKSPACE_FILES_PER_SCOPE,
+  normalizeWorkspaceRelativePath,
+  validateWorkspaceIngestItem,
+} from "./workspace-filesHelpers";
 export {
-  getChatWorkspacesDir, resolveWorkspaceStoredFile, getWorkspaceFileRowById,
-} from "./workspace-file-storage";
-export { buildWorkspaceManifestPrompt, buildWorkspaceMediaParts } from "./workspace-file-context";
-
-export const MAX_WORKSPACE_FILE_BYTES = 25 * 1024 * 1024;
-export const MAX_WORKSPACE_FILES_PER_SCOPE = 150;
+  resolveWorkspaceStoredFile,
+  getWorkspaceFileRowById,
+} from "@/lib/chat-files/workspace-file-storage";
+export {
+  buildWorkspaceManifestPrompt,
+  buildWorkspaceMediaParts,
+} from "./workspace-file-context";
 
 export interface ChatWorkspaceFileItem {
   id: string;
@@ -35,21 +44,11 @@ export interface ChatWorkspaceFileItem {
   createdAt: number;
 }
 
-export function normalizeWorkspaceRelativePath(
-  rawPath: string | undefined,
-  fallbackName: string
-): string {
-  const source = (rawPath && rawPath.trim() ? rawPath : fallbackName)
-    .replace(/\\/g, "/")
-    .replace(/^\/+/, "");
-  const cleanSegments = source
-    .split("/")
-    .map((s) => s.trim())
-    .filter((s) => s && s !== "." && s !== "..");
-  if (cleanSegments.length === 0) {
-    return path.basename(fallbackName || "file.txt").slice(0, 180);
-  }
-  return cleanSegments.join("/").slice(0, 320);
+export interface IngestWorkspaceFileInput {
+  buffer: Buffer;
+  originalName: string;
+  relativePath?: string;
+  mimeType?: string;
 }
 
 function rowToItem(
@@ -72,59 +71,82 @@ function rowToItem(
   };
 }
 
-function deleteDiskFileIfUnreferenced(storedFileName: string): void {
-  const db = getDb();
-  const stillUsed = db
-    .select({ id: schema.chatWorkspaceFiles.id })
-    .from(schema.chatWorkspaceFiles)
-    .where(eq(schema.chatWorkspaceFiles.storedFileName, storedFileName))
-    .get();
-  if (stillUsed) return;
-  const full = resolveWorkspaceStoredFile(storedFileName);
-  if (full) {
-    try {
-      fs.unlinkSync(full);
-    } catch {
-      // ignore cleanup error
-    }
-  }
-}
+function persistIngestedWorkspaceFile(params: {
+  db: ReturnType<typeof getDb>;
+  existing: typeof schema.chatWorkspaceFiles.$inferSelect | undefined;
+  id: string;
+  sessionId: string | null;
+  projectId: string | null;
+  scope: "session" | "project";
+  rel: string;
+  storedFileName: string;
+  mediaType: string;
+  kind: WorkspaceFileKind;
+  size: number;
+  metadata: WorkspaceFileMetadata;
+}): ChatWorkspaceFileItem {
+  const {
+    db,
+    existing,
+    id,
+    sessionId,
+    projectId,
+    scope,
+    rel,
+    storedFileName,
+    mediaType,
+    kind,
+    size,
+    metadata,
+  } = params;
+  const now = Date.now();
+  const originalName = path.basename(rel).slice(0, 200);
 
-async function computeQuickMetadata(
-  filePath: string,
-  kind: WorkspaceFileKind,
-  ext: string,
-  originalName: string,
-  language?: string
-): Promise<WorkspaceFileMetadata> {
-  try {
-    if (kind === "image" || kind === "audio") return {};
-    if (kind === "code" || kind === "data" || (kind === "document" && ext !== "docx" && ext !== "html")) {
-      const text = fs.readFileSync(filePath, "utf8");
-      return {
-        language,
-        lineCount: text ? text.split("\n").length : 0,
-        charCount: text.length,
-      };
-    }
-    const extracted = await extractWorkspaceFileContent({
-      filePath,
-      kind,
-      ext,
+  if (existing) {
+    db.update(schema.chatWorkspaceFiles)
+      .set({
+        originalName,
+        storedFileName,
+        mediaType,
+        kind,
+        size,
+        metadataJson: JSON.stringify(metadata),
+        createdAt: now,
+      })
+      .where(eq(schema.chatWorkspaceFiles.id, existing.id))
+      .run();
+    deleteDiskFileIfUnreferenced(existing.storedFileName);
+    return {
+      id: existing.id,
+      sessionId: existing.sessionId,
+      projectId: existing.projectId,
+      scope,
+      relativePath: rel,
       originalName,
-      language,
-    });
-    return extracted.metadata;
-  } catch {
-    return language ? { language } : {};
+      mediaType,
+      kind,
+      size,
+      metadata,
+      url: `/api/chat/workspace-files/${existing.id}`,
+      createdAt: now,
+    };
   }
-}
 
-export interface IngestWorkspaceFileInput {
-  buffer: Buffer;
-  originalName: string;
-  relativePath?: string;
-  mimeType?: string;
+  const row = {
+    id,
+    sessionId: scope === "session" ? sessionId : null,
+    projectId: scope === "project" ? projectId : null,
+    relativePath: rel,
+    originalName,
+    storedFileName,
+    mediaType,
+    kind,
+    size,
+    metadataJson: JSON.stringify(metadata),
+    createdAt: now,
+  };
+  db.insert(schema.chatWorkspaceFiles).values(row).run();
+  return rowToItem(row, scope);
 }
 
 export async function ingestWorkspaceFiles(opts: {
@@ -162,67 +184,20 @@ export async function ingestWorkspaceFiles(opts: {
   let remainingSlots = Math.max(0, MAX_WORKSPACE_FILES_PER_SCOPE - existingCount);
   const uploaded: ChatWorkspaceFileItem[] = [];
   const skipped: Array<{ path: string; reason: string }> = [];
-
-  // Flatten any ZIP files into individual entries
-  const expanded: IngestWorkspaceFileInput[] = [];
-  for (const input of opts.files) {
-    const rel = normalizeWorkspaceRelativePath(input.relativePath, input.originalName);
-    if (isZipFileName(input.originalName, input.mimeType)) {
-      try {
-        await assertSafeZipArchive(input.buffer, {
-          maxEntries: 500,
-          maxTotalBytes: 80 * 1024 * 1024,
-          maxEntryBytes: MAX_WORKSPACE_FILE_BYTES,
-        });
-        const zip = await JSZip.loadAsync(input.buffer);
-        const zipBase = path.basename(input.originalName, path.extname(input.originalName));
-        const entries = Object.values(zip.files).filter((e) => !e.dir);
-        for (const entry of entries) {
-          const entryRel = normalizeWorkspaceRelativePath(
-            entry.name.includes("/") ? entry.name : `${zipBase}/${entry.name}`,
-            path.basename(entry.name)
-          );
-          if (shouldIgnoreWorkspacePath(entryRel)) continue;
-          const buf = await entry.async("nodebuffer");
-          expanded.push({
-            buffer: buf,
-            originalName: path.basename(entryRel),
-            relativePath: entryRel,
-          });
-        }
-      } catch (err) {
-        skipped.push({
-          path: rel,
-          reason: err instanceof Error ? err.message : "Failed to unpack ZIP",
-        });
-      }
-    } else {
-      expanded.push({ ...input, relativePath: rel });
-    }
-  }
-
+  const expanded = await expandWorkspaceIngestInputs(opts.files, skipped);
   const dir = getChatWorkspacesDir();
+
   for (const item of expanded) {
-    const rel = normalizeWorkspaceRelativePath(item.relativePath, item.originalName);
-    if (shouldIgnoreWorkspacePath(rel)) {
-      skipped.push({ path: rel, reason: "Ignored build/system path" });
-      continue;
-    }
-    if (item.buffer.length === 0) {
-      skipped.push({ path: rel, reason: "Empty file" });
-      continue;
-    }
-    if (item.buffer.length > MAX_WORKSPACE_FILE_BYTES) {
-      skipped.push({ path: rel, reason: "Exceeds 25 MB limit" });
-      continue;
-    }
-    const classified = classifyWorkspaceFile(item.originalName, item.mimeType);
-    if (!classified) {
-      skipped.push({ path: rel, reason: "Unsupported file format" });
+    const rel = normalizeWorkspaceRelativePath(
+      item.relativePath,
+      item.originalName
+    );
+    const check = validateWorkspaceIngestItem(item, rel);
+    if (!check.ok) {
+      skipped.push({ path: rel, reason: check.reason });
       continue;
     }
 
-    // Check if replacing an existing path in the same scope
     const existing = db
       .select()
       .from(schema.chatWorkspaceFiles)
@@ -238,65 +213,35 @@ export async function ingestWorkspaceFiles(opts: {
     }
 
     const id = createId("wsf");
-    const storedFileName = `${id}.${classified.ext}`;
+    const storedFileName = `${id}.${check.classified.ext}`;
     const fullPath = path.join(dir, storedFileName);
     fs.writeFileSync(fullPath, item.buffer);
 
     const metadata = await computeQuickMetadata(
       fullPath,
-      classified.kind,
-      classified.ext,
+      check.classified.kind,
+      check.classified.ext,
       item.originalName,
-      classified.language
+      check.classified.language
     );
-    const now = Date.now();
 
-    if (existing) {
-      db.update(schema.chatWorkspaceFiles)
-        .set({
-          originalName: path.basename(rel).slice(0, 200),
-          storedFileName,
-          mediaType: classified.mediaType,
-          kind: classified.kind,
-          size: item.buffer.length,
-          metadataJson: JSON.stringify(metadata),
-          createdAt: now,
-        })
-        .where(eq(schema.chatWorkspaceFiles.id, existing.id))
-        .run();
-      deleteDiskFileIfUnreferenced(existing.storedFileName);
-      uploaded.push({
-        id: existing.id,
-        sessionId: existing.sessionId,
-        projectId: existing.projectId,
+    if (!existing) remainingSlots -= 1;
+    uploaded.push(
+      persistIngestedWorkspaceFile({
+        db,
+        existing,
+        id,
+        sessionId,
+        projectId,
         scope,
-        relativePath: rel,
-        originalName: path.basename(rel).slice(0, 200),
-        mediaType: classified.mediaType,
-        kind: classified.kind,
+        rel,
+        storedFileName,
+        mediaType: check.classified.mediaType,
+        kind: check.classified.kind,
         size: item.buffer.length,
         metadata,
-        url: `/api/chat/workspace-files/${existing.id}`,
-        createdAt: now,
-      });
-    } else {
-      remainingSlots -= 1;
-      const row = {
-        id,
-        sessionId: scope === "session" ? sessionId : null,
-        projectId: scope === "project" ? projectId : null,
-        relativePath: rel,
-        originalName: path.basename(rel).slice(0, 200),
-        storedFileName,
-        mediaType: classified.mediaType,
-        kind: classified.kind,
-        size: item.buffer.length,
-        metadataJson: JSON.stringify(metadata),
-        createdAt: now,
-      };
-      db.insert(schema.chatWorkspaceFiles).values(row).run();
-      uploaded.push(rowToItem(row, scope));
-    }
+      })
+    );
   }
 
   return { uploaded, skipped };
@@ -395,7 +340,10 @@ export function pinWorkspaceFileToProject(
     if (existing.storedFileName !== row.storedFileName) {
       deleteDiskFileIfUnreferenced(existing.storedFileName);
     }
-    return rowToItem({ ...existing, storedFileName: row.storedFileName, createdAt: now }, "project");
+    return rowToItem(
+      { ...existing, storedFileName: row.storedFileName, createdAt: now },
+      "project"
+    );
   }
 
   const newRow = {

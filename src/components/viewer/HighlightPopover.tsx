@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ExternalLink,
@@ -11,15 +11,10 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { HighlightColor, HighlightItem } from "./types";
+import type { TranslationKey } from "@/lib/i18n/translations";
+import { HIGHLIGHT_COLOR_SWATCHES, type HighlightColor, type HighlightItem } from "./types";
 
-const COLORS: { key: HighlightColor; swatch: string }[] = [
-  { key: "yellow", swatch: "#facc15" },
-  { key: "green", swatch: "#4ade80" },
-  { key: "blue", swatch: "#60a5fa" },
-  { key: "pink", swatch: "#f472b6" },
-  { key: "purple", swatch: "#a78bfa" },
-];
+const COLORS = HIGHLIGHT_COLOR_SWATCHES;
 
 export interface HighlightAnchorRect {
   top: number;
@@ -40,6 +35,179 @@ interface HighlightPopoverProps {
   onOpenInStudio: (item: HighlightItem) => void;
   onAskAi: (item: HighlightItem) => void;
   onCreateFlashcard: (item: HighlightItem) => void;
+}
+
+function computePopoverPosition(anchorRect: HighlightAnchorRect) {
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const cardWidth = Math.min(340, vw - 24);
+  const left = Math.max(
+    12,
+    Math.min(anchorRect.left + anchorRect.width / 2 - cardWidth / 2, vw - cardWidth - 12)
+  );
+  const preferBelow = anchorRect.top + anchorRect.height + 10;
+  const top =
+    preferBelow + 260 > vh
+      ? Math.max(56, anchorRect.top - 260)
+      : Math.max(56, preferBelow);
+  return { top, left, cardWidth };
+}
+
+function HighlightPopoverHeader({
+  highlight,
+  t,
+  onColorClick,
+  onClose,
+}: {
+  highlight: HighlightItem;
+  t: (key: TranslationKey) => string;
+  onColorClick: (color: HighlightColor) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between gap-2 border-b px-3 py-2"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-center gap-1.5">
+        {COLORS.map((c) => {
+          const active = highlight.color === c.key;
+          return (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => onColorClick(c.key)}
+              className="h-5 w-5 rounded-full border transition-transform hover:scale-110 cursor-pointer flex items-center justify-center"
+              style={{
+                backgroundColor: c.swatch,
+                borderColor: active ? "var(--text-primary)" : "rgba(0,0,0,0.18)",
+                boxShadow: active ? "0 0 0 2px var(--bg-elevated)" : undefined,
+              }}
+              title={`${t("hlChangeColor")} (${c.key})`}
+            >
+              {active && <Check className="h-3 w-3 text-black/80" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span
+          className="text-[10px] font-medium truncate max-w-[110px]"
+          style={{ color: "var(--text-muted)" }}
+          title={highlight.unitLabel}
+        >
+          {highlight.unitLabel}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-md p-0.5 cursor-pointer hover:opacity-75"
+          style={{ color: "var(--text-muted)" }}
+          aria-label="Close"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function HighlightPopoverFooter({
+  highlight,
+  confirmDelete,
+  deleting,
+  t,
+  onCreateFlashcard,
+  onAskAi,
+  onOpenInStudio,
+  onDeleteClick,
+  onClose,
+}: {
+  highlight: HighlightItem;
+  confirmDelete: boolean;
+  deleting: boolean;
+  t: (key: TranslationKey) => string;
+  onCreateFlashcard: (item: HighlightItem) => void;
+  onAskAi: (item: HighlightItem) => void;
+  onOpenInStudio: (item: HighlightItem) => void;
+  onDeleteClick: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between gap-1 border-t px-2.5 py-1.5"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            onCreateFlashcard(highlight);
+            onClose();
+          }}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("actionFlashcard")}
+        >
+          <Layers className="h-3 w-3" />
+          <span>{t("actionFlashcard")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onAskAi(highlight);
+            onClose();
+          }}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("actionAskAi")}
+        >
+          <MessageSquare className="h-3 w-3" />
+          <span>{t("actionAskAi")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onOpenInStudio(highlight);
+            onClose();
+          }}
+          className="inline-flex items-center gap-1 rounded-md p-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+          style={{ color: "var(--text-secondary)" }}
+          title={t("hlOpenInNotes")}
+        >
+          <ExternalLink className="h-3 w-3" />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        disabled={deleting}
+        onClick={onDeleteClick}
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+        style={{
+          backgroundColor: confirmDelete ? "var(--danger-soft)" : "transparent",
+          color: "var(--danger)",
+        }}
+        title={t("hlDelete")}
+      >
+        {deleting ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Trash2 className="h-3 w-3" />
+        )}
+        {confirmDelete && <span>{t("hlDeleteConfirm")}</span>}
+      </button>
+    </div>
+  );
 }
 
 export function HighlightPopover({
@@ -89,19 +257,7 @@ export function HighlightPopover({
 
   if (!highlight || !anchorRect) return null;
 
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-  const cardWidth = Math.min(340, vw - 24);
-  const left = Math.max(
-    12,
-    Math.min(anchorRect.left + anchorRect.width / 2 - cardWidth / 2, vw - cardWidth - 12)
-  );
-  const preferBelow = anchorRect.top + anchorRect.height + 10;
-  const top =
-    preferBelow + 260 > vh
-      ? Math.max(56, anchorRect.top - 260)
-      : Math.max(56, preferBelow);
-
+  const { top, left, cardWidth } = computePopoverPosition(anchorRect);
   const noteDirty = noteDraft !== highlight.note;
 
   const handleSaveNote = async () => {
@@ -148,57 +304,13 @@ export function HighlightPopover({
         borderColor: "var(--border-strong)",
       }}
     >
-      {/* Top Color Picker & Meta Row */}
-      <div
-        className="flex items-center justify-between gap-2 border-b px-3 py-2"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5">
-          {COLORS.map((c) => {
-            const active = highlight.color === c.key;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => void handleColorClick(c.key)}
-                className="h-5 w-5 rounded-full border transition-transform hover:scale-110 cursor-pointer flex items-center justify-center"
-                style={{
-                  backgroundColor: c.swatch,
-                  borderColor: active ? "var(--text-primary)" : "rgba(0,0,0,0.18)",
-                  boxShadow: active ? "0 0 0 2px var(--bg-elevated)" : undefined,
-                }}
-                title={`${t("hlChangeColor")} (${c.key})`}
-              >
-                {active && <Check className="h-3 w-3 text-black/80" />}
-              </button>
-            );
-          })}
-        </div>
+      <HighlightPopoverHeader
+        highlight={highlight}
+        t={t}
+        onColorClick={(c) => void handleColorClick(c)}
+        onClose={onClose}
+      />
 
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span
-            className="text-[10px] font-medium truncate max-w-[110px]"
-            style={{ color: "var(--text-muted)" }}
-            title={highlight.unitLabel}
-          >
-            {highlight.unitLabel}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-0.5 cursor-pointer hover:opacity-75"
-            style={{ color: "var(--text-muted)" }}
-            aria-label="Close"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Selected Quote & Inline Quick Note Editor */}
       <div className="p-3 space-y-2.5">
         <p
           className="text-[11px] italic line-clamp-2 border-l-2 pl-2"
@@ -256,76 +368,17 @@ export function HighlightPopover({
         </div>
       </div>
 
-      {/* Quick Actions Footer */}
-      <div
-        className="flex items-center justify-between gap-1 border-t px-2.5 py-1.5"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              onCreateFlashcard(highlight);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title={t("actionFlashcard")}
-          >
-            <Layers className="h-3 w-3" />
-            <span>{t("actionFlashcard")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onAskAi(highlight);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title={t("actionAskAi")}
-          >
-            <MessageSquare className="h-3 w-3" />
-            <span>{t("actionAskAi")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onOpenInStudio(highlight);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1 rounded-md p-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title={t("hlOpenInNotes")}
-          >
-            <ExternalLink className="h-3 w-3" />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          disabled={deleting}
-          onClick={() => void handleDeleteClick()}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors"
-          style={{
-            backgroundColor: confirmDelete ? "var(--danger-soft)" : "transparent",
-            color: "var(--danger)",
-          }}
-          title={t("hlDelete")}
-        >
-          {deleting ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <Trash2 className="h-3 w-3" />
-          )}
-          {confirmDelete && <span>{t("hlDeleteConfirm")}</span>}
-        </button>
-      </div>
+      <HighlightPopoverFooter
+        highlight={highlight}
+        confirmDelete={confirmDelete}
+        deleting={deleting}
+        t={t}
+        onCreateFlashcard={onCreateFlashcard}
+        onAskAi={onAskAi}
+        onOpenInStudio={onOpenInStudio}
+        onDeleteClick={() => void handleDeleteClick()}
+        onClose={onClose}
+      />
     </div>
   );
 }

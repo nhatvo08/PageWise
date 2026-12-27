@@ -7,12 +7,12 @@ const DEFAULT_CONTEXT_WINDOW = 128_000;
 const DEFAULT_OFFLOAD_THRESHOLD_CHARS = 14_000;
 const DEFAULT_MAX_OFFLOAD_ENTRIES = 24;
 
-export function estimateTokens(text: string | undefined | null): number {
+function estimateTokens(text: string | undefined | null): number {
   if (!text) return 0;
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-export function estimateMessageTokens(msg: ModelMessage): number {
+function estimateMessageTokens(msg: ModelMessage): number {
   if (typeof msg.content === "string") {
     return estimateTokens(msg.content) + 4;
   }

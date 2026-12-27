@@ -10,12 +10,16 @@ import { readSpreadsheet, writeSpreadsheet } from "./xlsx-codec";
 import {
   buildIcsCalendarBuffer,
   buildPdfBufferFromMarkdown,
-  buildPptxBufferFromSlides,
-  getWorkspaceFileRowById,
+} from "@/lib/chat-files/file-generation-docs";
+import { buildPptxBufferFromSlides } from "@/lib/chat-files/file-generation-office";
+import {
   resolveChatAttachmentFile,
   resolveGeneratedFile,
+} from "@/lib/chat-files/resolvers";
+import {
+  getWorkspaceFileRowById,
   resolveWorkspaceStoredFile,
-} from "@/features/chat/server";
+} from "@/lib/chat-files/workspace-file-storage";
 import { ApiError } from "@/shared/api/route-handler";
 import type { StudioArtifact } from "./schemas";
 import { resolveArtifactKind } from "./formats";
@@ -81,7 +85,7 @@ function collectXmlStrings(node: unknown, out: string[]): void {
   }
 }
 
-export async function parsePptxBufferToDeck(buffer: Buffer) {
+async function parsePptxBufferToDeck(buffer: Buffer) {
   const zip = await JSZip.loadAsync(buffer);
   const parser = new XMLParser({ ignoreAttributes: false, trimValues: true, parseTagValue: false });
   const fallback = Object.keys(zip.files)
@@ -150,7 +154,7 @@ export async function parsePptxBufferToDeck(buffer: Buffer) {
   };
 }
 
-export async function parseZipBufferToPreview(buffer: Buffer) {
+async function parseZipBufferToPreview(buffer: Buffer) {
   const zip = await JSZip.loadAsync(buffer);
   const entries: ZipEntryPreview[] = [];
   const names = Object.keys(zip.files).sort().slice(0, 120);

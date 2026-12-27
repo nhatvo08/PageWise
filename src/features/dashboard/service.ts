@@ -94,24 +94,18 @@ function classifyWeakSpotReason(u: {
   return "flashcards";
 }
 
-export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
-  const db = getDb();
-  const sqlite = getSqlite();
-  const nowDate = new Date(nowMs);
-  const todayKey = toLocalDateKey(nowDate) || getTodayKey();
+type SqliteClient = ReturnType<typeof getSqlite>;
+type DrizzleDb = ReturnType<typeof getDb>;
+type CardCounter = ReturnType<typeof getCardCounts>;
 
-  // 1. Settings & AI provider presence
+function loadBaseSettingsAndCounts(sqlite: SqliteClient) {
   const goalRow = sqlite
     .prepare("SELECT value FROM app_settings WHERE key = 'dailyGoalMinutes'")
     .get() as { value: string } | undefined;
   const dailyGoalMinutes = dailyMinutes(goalRow?.value);
-  const dailyGoalSeconds = dailyGoalMinutes * 60;
-
   const hasAiProvider = Boolean(
     sqlite.prepare("SELECT 1 FROM ai_providers LIMIT 1").get()
   );
-
-  // 2. Document & Highlight totals (O(1) memory)
   const docCountRow = sqlite
     .prepare("SELECT COUNT(*) AS cnt FROM documents")
     .get() as { cnt: number };
@@ -119,7 +113,21 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
     .prepare("SELECT COUNT(*) AS cnt FROM highlights")
     .get() as { cnt: number };
 
-  // 3. Reading logs & Flashcard reviews activity aggregation
+  return {
+    dailyGoalMinutes,
+    dailyGoalSeconds: dailyGoalMinutes * 60,
+    hasAiProvider,
+    totalDocuments: docCountRow.cnt,
+    totalHighlights: hlCountRow.cnt,
+  };
+}
+
+function buildActivityMetrics(
+  sqlite: SqliteClient,
+  todayKey: string,
+  dailyGoalSeconds: number,
+  nowMs: number
+) {
   const logRows = sqlite
     .prepare(
       "SELECT date_key AS dateKey, SUM(duration_seconds) AS totalSec FROM reading_logs GROUP BY date_key"
@@ -131,9 +139,7 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
   for (const r of logRows) {
     const sec = Math.max(0, Math.trunc(r.totalSec || 0));
     secondsByDate.set(r.dateKey, sec);
-    if (sec >= ACTIVE_DAY_MIN_SECONDS) {
-      activeDates.add(r.dateKey);
-    }
+    if (sec >= ACTIVE_DAY_MIN_SECONDS) activeDates.add(r.dateKey);
   }
 
   const windowStartDate = parseDateKeyToLocalNoon(todayKey);
@@ -162,12 +168,9 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
   for (const r of reviewDayRows) {
     if (!r.dateKey) continue;
     activeDates.add(r.dateKey);
-    if (r.windowCnt > 0) {
-      reviewsByDate.set(r.dateKey, r.windowCnt);
-    }
+    if (r.windowCnt > 0) reviewsByDate.set(r.dateKey, r.windowCnt);
   }
 
-  const cutoff7d = nowMs - 7 * DAY_MS;
   const retentionRow = sqlite
     .prepare(
       `SELECT COUNT(*) AS total,
@@ -175,42 +178,38 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
        FROM flashcard_reviews
        WHERE reviewed_at >= ? AND reviewed_at <= ?`
     )
-    .get(cutoff7d, nowMs) as { total: number; passed: number };
+    .get(nowMs - 7 * DAY_MS, nowMs) as { total: number; passed: number };
   const reviews7d = retentionRow?.total ?? 0;
   const passed7d = retentionRow?.passed ?? 0;
-
   const retentionRate7d =
     reviews7d > 0 ? Math.round((passed7d / reviews7d) * 100) : null;
 
-  const todaySeconds = secondsByDate.get(todayKey) || 0;
   const { streakDays, bestStreakDays } = computeStreaks(activeDates, todayKey);
-
-  // Build continuous 84-day series ending on todayKey
   const activityDays: ActivityDayPoint[] = [];
   const dayCursor = new Date(windowStartDate.getTime());
   for (let i = 0; i < ACTIVITY_WINDOW_DAYS; i++) {
     const key = toLocalDateKey(dayCursor);
     const readingSeconds = secondsByDate.get(key) || 0;
-    const reviewsCount = reviewsByDate.get(key) || 0;
     activityDays.push({
       dateKey: key,
       readingSeconds,
-      reviewsCount,
+      reviewsCount: reviewsByDate.get(key) || 0,
       goalMet: readingSeconds >= dailyGoalSeconds,
     });
     dayCursor.setDate(dayCursor.getDate() + 1);
   }
 
-  // 4. Flashcard counts & limits
-  const counts = getCardCounts(nowMs);
-  const {
-    totalCnt: totalFlashcards,
-    dueCnt: dueFlashcards,
-    cardLimits,
-    rawDue,
-  } = counts();
+  return {
+    todaySeconds: secondsByDate.get(todayKey) || 0,
+    streakDays,
+    bestStreakDays,
+    retentionRate7d,
+    reviews7d,
+    activityDays,
+  };
+}
 
-  // 5. Recent Documents (metadata only — never fetch rendered_json / toc_json)
+function loadRecentDocuments(db: DrizzleDb, counts: CardCounter): RecentDocumentItem[] {
   const recentDocRows = db
     .select({
       id: schema.documents.id,
@@ -228,7 +227,7 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
     .limit(4)
     .all();
 
-  const recentDocuments: RecentDocumentItem[] = recentDocRows.map((d) => ({
+  return recentDocRows.map((d) => ({
     id: d.id,
     title: d.title,
     author: d.author || "",
@@ -236,15 +235,13 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
     folder: d.folder || "",
     currentUnit: Math.max(1, d.currentUnit || 1),
     totalUnits: Math.max(1, d.totalUnits || 1),
-    readingProgress: Math.max(
-      0,
-      Math.min(100, Math.round(d.readingProgress || 0))
-    ),
+    readingProgress: Math.max(0, Math.min(100, Math.round(d.readingProgress || 0))),
     dueFlashcards: counts([d.id]).dueCnt,
     lastOpenedAt: d.lastOpenedAt,
   }));
+}
 
-  // 6. Weak Spots across up to 8 recently opened documents that have learning signals
+function loadDashboardWeakSpots(sqlite: SqliteClient): DashboardWeakSpot[] {
   const candidateDocs = sqlite
     .prepare(
       `SELECT d.id, d.title
@@ -272,13 +269,11 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
       });
     }
   }
-  const weakSpots = allWeakSpots
-    .sort((a, b) => a.masteryScore - b.masteryScore)
-    .slice(0, 4);
+  return allWeakSpots.sort((a, b) => a.masteryScore - b.masteryScore).slice(0, 4);
+}
 
-  // 7. Courses prioritized by nearest upcoming exam date, then recently updated
-  const allCourses = listCourses();
-  const courses: DashboardCourseItem[] = allCourses
+function loadPrioritizedCourses(todayKey: string): DashboardCourseItem[] {
+  return listCourses()
     .slice()
     .sort((a, b) => {
       const aUpcoming = Boolean(a.examDate && a.examDate >= todayKey);
@@ -300,8 +295,13 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
       dueFlashcardsCount: c.dueFlashcardsCount,
       avgReadingProgress: Math.max(0, Math.min(100, c.avgReadingProgress)),
     }));
+}
 
-  // 8. Recent / Pinned Notes & Today's Daily Note ID
+function loadRecentNotesAndDailyId(
+  db: DrizzleDb,
+  sqlite: SqliteClient,
+  todayKey: string
+): { recentNotes: RecentNoteItem[]; todayDailyNoteId: string | null } {
   const noteRows = sqlite
     .prepare(
       `SELECT n.id, n.title, n.category, n.is_pinned AS isPinned,
@@ -338,29 +338,43 @@ export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
     .where(eq(schema.notes.dailyDate, todayKey))
     .get();
 
+  return { recentNotes, todayDailyNoteId: todayDailyNoteRow?.id ?? null };
+}
+
+export function getDashboardSummary(nowMs = Date.now()): DashboardSummary {
+  const db = getDb();
+  const sqlite = getSqlite();
+  const todayKey = toLocalDateKey(new Date(nowMs)) || getTodayKey();
+
+  const base = loadBaseSettingsAndCounts(sqlite);
+  const activity = buildActivityMetrics(sqlite, todayKey, base.dailyGoalSeconds, nowMs);
+  const counts = getCardCounts(nowMs);
+  const { totalCnt: totalFlashcards, dueCnt: dueFlashcards, cardLimits, rawDue } = counts();
+  const { recentNotes, todayDailyNoteId } = loadRecentNotesAndDailyId(db, sqlite, todayKey);
+
   return {
     todayKey,
-    todayDailyNoteId: todayDailyNoteRow?.id ?? null,
+    todayDailyNoteId,
     kpis: {
-      todaySeconds,
-      dailyGoalMinutes,
-      streakDays,
-      bestStreakDays,
+      todaySeconds: activity.todaySeconds,
+      dailyGoalMinutes: base.dailyGoalMinutes,
+      streakDays: activity.streakDays,
+      bestStreakDays: activity.bestStreakDays,
       dueFlashcards,
       waitingFlashcards: Math.max(0, rawDue - dueFlashcards),
       totalFlashcards,
       cardLimits,
-      retentionRate7d,
-      reviews7d,
-      totalDocuments: docCountRow.cnt,
-      totalHighlights: hlCountRow.cnt,
-      hasAiProvider,
+      retentionRate7d: activity.retentionRate7d,
+      reviews7d: activity.reviews7d,
+      totalDocuments: base.totalDocuments,
+      totalHighlights: base.totalHighlights,
+      hasAiProvider: base.hasAiProvider,
     },
     northStar: computeDashboardNorthStar(nowMs),
-    activityDays,
-    recentDocuments,
-    weakSpots,
-    courses,
+    activityDays: activity.activityDays,
+    recentDocuments: loadRecentDocuments(db, counts),
+    weakSpots: loadDashboardWeakSpots(sqlite),
+    courses: loadPrioritizedCourses(todayKey),
     recentNotes,
   };
 }

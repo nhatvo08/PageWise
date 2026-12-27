@@ -69,63 +69,71 @@ function binary(op: string, a: Value, b: Value): Value {
   return Number.isFinite(result) ? result : fail("#NUM!");
 }
 
-function calculate(fn: string, args: Expr[]): Value {
-  const extended = evaluateExtendedFunction(fn, args);
-  if (extended !== undefined) return extended;
-  const arg = (i: number) => args[i] ? scalar(args[i]()) : fail();
-  const range = (i: number) => {
-    const v = args[i]?.();
-    return isRect(v) ? v : fail("#VALUE!");
-  };
-  if (fn==="IF") return arg(0) ? arg(1) : args.length>2 ? arg(2) : false;
-  if (fn==="IFERROR") {
-    try { return arg(0); } catch { return arg(1); }
+const argAt = (args: Expr[], i: number) => (args[i] ? scalar(args[i]()) : fail());
+const rangeAt = (args: Expr[], i: number) => {
+  const v = args[i]?.();
+  return isRect(v) ? v : fail("#VALUE!");
+};
+
+function evalVlookup(args: Expr[]): Value {
+  const key = argAt(args, 0), table = rangeAt(args, 1), col = numeric(argAt(args, 2)) - 1;
+  if (!Number.isInteger(col) || col < 0 || col >= table.cols) fail("#REF!");
+  const approximate = args.length < 4 || !!argAt(args, 3);
+  let match = -1;
+  for (let r = 0; r < table.rows; r++) {
+    const diff = compare(table.get(r, 0), key);
+    if (diff === 0) return table.get(r, col) ?? 0;
+    if (approximate && diff < 0) match = r;
   }
-  if (fn==="NOT") return !arg(0);
-  if (fn==="LEN") return str(arg(0)).length;
-  if (fn==="TRIM") return str(arg(0)).trim().replace(/ +/g," ");
-  if (fn==="LOWER") return str(arg(0)).toLowerCase();
-  if (fn==="UPPER") return str(arg(0)).toUpperCase();
-  if (fn==="ABS") return Math.abs(numeric(arg(0)));
-  if (fn==="ROUND") {
-    const n = numeric(arg(0));
-    const factor = 10**Math.max(-15,Math.min(15,Math.trunc(numeric(arg(1)))));
-    return Math.sign(n)*Math.round((Math.abs(n)+Number.EPSILON)*factor)/factor;
-  }
-  if (fn==="VLOOKUP") {
-    const key = arg(0), table = range(1), col = numeric(arg(2))-1;
-    if (!Number.isInteger(col) || col<0 || col>=table.cols) fail("#REF!");
-    const approximate = args.length<4 || !!arg(3);
-    let match = -1;
-    for (let r=0;r<table.rows;r++) {
-      const diff = compare(table.get(r,0), key);
-      if (diff===0) return table.get(r,col) ?? 0;
-      if (approximate && diff<0) match = r;
+  return match < 0 ? fail("#N/A") : table.get(match, col) ?? 0;
+}
+
+function evalConditionalRangeFn(fn: string, args: Expr[]): Value {
+  const cells = rangeAt(args, 0);
+  const [, op, target] = /^(<>|>=|<=|=|<|>)?([\s\S]*)$/.exec(str(argAt(args, 1)))!;
+  const values = fn === "COUNTIF" || !args[2] ? cells : rangeAt(args, 2);
+  if (cells.rows !== values.rows || cells.cols !== values.cols) fail("#VALUE!");
+  let total = 0, count = 0;
+  for (let r = 0; r < cells.rows; r++) {
+    for (let c = 0; c < cells.cols; c++) {
+      const v = cells.get(r, c);
+      if (!test(op || "=", target === "" ? str(v).length : compare(v, target))) continue;
+      if (fn === "COUNTIF") { count++; continue; }
+      const n = values.get(r, c);
+      if (str(n).trim() && Number.isFinite(Number(n))) { total += Number(n); count++; }
     }
-    return match<0 ? fail("#N/A") : table.get(match,col) ?? 0;
   }
-  if (["SUMIF","COUNTIF","AVERAGEIF"].includes(fn)) {
-    const cells = range(0);
-    const [,op,target] = /^(<>|>=|<=|=|<|>)?([\s\S]*)$/.exec(str(arg(1)))!;
-    const values = fn==="COUNTIF" || !args[2] ? cells : range(2);
-    if (cells.rows!==values.rows || cells.cols!==values.cols) fail("#VALUE!");
-    let total=0, count=0;
-    for (let r=0;r<cells.rows;r++) for (let c=0;c<cells.cols;c++) {
-      const v = cells.get(r,c);
-      if (!test(op || "=",target==="" ? str(v).length : compare(v,target))) continue;
-      if (fn==="COUNTIF") { count++; continue; }
-      const n = values.get(r,c);
-      if (str(n).trim() && Number.isFinite(Number(n))) { total+=Number(n); count++; }
-    }
-    return fn==="COUNTIF" ? count : fn==="SUMIF" ? total : count ? total/count : fail("#DIV/0!");
-  }
+  return fn === "COUNTIF" ? count : fn === "SUMIF" ? total : count ? total / count : fail("#DIV/0!");
+}
+
+const CORE_FN_HANDLERS: Record<string, (args: Expr[]) => Value> = {
+  IF: args => (argAt(args, 0) ? argAt(args, 1) : args.length > 2 ? argAt(args, 2) : false),
+  IFERROR: args => { try { return argAt(args, 0); } catch { return argAt(args, 1); } },
+  NOT: args => !argAt(args, 0),
+  LEN: args => str(argAt(args, 0)).length,
+  TRIM: args => str(argAt(args, 0)).trim().replace(/ +/g, " "),
+  LOWER: args => str(argAt(args, 0)).toLowerCase(),
+  UPPER: args => str(argAt(args, 0)).toUpperCase(),
+  ABS: args => Math.abs(numeric(argAt(args, 0))),
+  ROUND: args => {
+    const n = numeric(argAt(args, 0));
+    const factor = 10 ** Math.max(-15, Math.min(15, Math.trunc(numeric(argAt(args, 1)))));
+    return Math.sign(n) * Math.round((Math.abs(n) + Number.EPSILON) * factor) / factor;
+  },
+  VLOOKUP: evalVlookup,
+  SUMIF: args => evalConditionalRangeFn("SUMIF", args),
+  COUNTIF: args => evalConditionalRangeFn("COUNTIF", args),
+  AVERAGEIF: args => evalConditionalRangeFn("AVERAGEIF", args),
+};
+
+function evalVariadicAggregate(fn: string, args: Expr[]): Value {
   const nums: number[] = [];
-  let text="", count=0, and=true, or=false;
+  let text = "", count = 0, and = true, or = false;
   function include(v: Value) {
-    if (v===null || v==="") return;
+    if (v === null || v === "") return;
     count++;
-    if (fn==="CONCAT" || fn==="CONCATENATE") text+=str(v);
-    if (text.length>32767) fail("#VALUE!");
+    if (fn === "CONCAT" || fn === "CONCATENATE") text += str(v);
+    if (text.length > 32767) fail("#VALUE!");
     and &&= !!v;
     or ||= !!v;
     if (Number.isFinite(Number(v))) nums.push(Number(v));
@@ -133,7 +141,7 @@ function calculate(fn: string, args: Expr[]): Value {
   for (const evaluate of args) {
     const value = evaluate();
     if (!isRect(value)) include(value);
-    else for (let r=0;r<value.rows;r++) for (let c=0;c<value.cols;c++) include(value.get(r,c));
+    else for (let r = 0; r < value.rows; r++) for (let c = 0; c < value.cols; c++) include(value.get(r, c));
   }
   switch (fn) {
     case "AND": return and;
@@ -141,17 +149,25 @@ function calculate(fn: string, args: Expr[]): Value {
     case "CONCAT": case "CONCATENATE": return text;
     case "COUNTA": return count;
     case "COUNT": return nums.length;
-    case "SUM": return nums.reduce((a,b)=>a+b,0);
-    case "AVERAGE": case "AVG": return nums.length ? nums.reduce((a,b)=>a+b,0)/nums.length : fail("#DIV/0!");
-    case "PRODUCT": return nums.length ? nums.reduce((a,b)=>a*b,1) : 0;
-    case "MIN": return nums.length ? nums.reduce((a,b)=>Math.min(a,b)) : 0;
-    case "MAX": return nums.length ? nums.reduce((a,b)=>Math.max(a,b)) : 0;
+    case "SUM": return nums.reduce((a, b) => a + b, 0);
+    case "AVERAGE": case "AVG": return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : fail("#DIV/0!");
+    case "PRODUCT": return nums.length ? nums.reduce((a, b) => a * b, 1) : 0;
+    case "MIN": return nums.length ? nums.reduce((a, b) => Math.min(a, b)) : 0;
+    case "MAX": return nums.length ? nums.reduce((a, b) => Math.max(a, b)) : 0;
     case "MEDIAN":
       if (!nums.length) fail("#NUM!");
-      nums.sort((a,b)=>a-b);
-      return (nums[Math.floor(nums.length/2)] + nums[Math.floor((nums.length-1)/2)])/2;
+      nums.sort((a, b) => a - b);
+      return (nums[Math.floor(nums.length / 2)] + nums[Math.floor((nums.length - 1) / 2)]) / 2;
     default: return fail("#NAME?");
   }
+}
+
+function calculate(fn: string, args: Expr[]): Value {
+  const extended = evaluateExtendedFunction(fn, args);
+  if (extended !== undefined) return extended;
+  const core = CORE_FN_HANDLERS[fn];
+  if (core) return core(args);
+  return evalVariadicAggregate(fn, args);
 }
 
 // Compile to lazy expressions so inactive IF branches never visit cells or raise errors.

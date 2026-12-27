@@ -165,7 +165,7 @@ export function tierMatchesFilter(
   return true;
 }
 
-export function normalizeSearchText(raw: string): string {
+function normalizeSearchText(raw: string): string {
   return raw
     .toLowerCase()
     .normalize("NFD")

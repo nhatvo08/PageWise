@@ -20,6 +20,100 @@ import { WebSectionUnit } from "./WebSectionUnit";
 
 const WINDOW_BATCH = 12;
 
+function filterAndSortWebSections(
+  sections: RenderedSection[],
+  isDiscussion: boolean,
+  metaByUnit: Map<number, WebSectionMeta>,
+  threadFilter: ThreadFilter,
+  threadSort: ThreadSort
+): RenderedSection[] {
+  if (!isDiscussion) return sections;
+  const list = sections.filter((sec) => {
+    const m = metaByUnit.get(sec.unitIndex);
+    if (!m || m.role === "op") return true;
+    if (threadFilter === "op") return Boolean(m.isOp);
+    if (threadFilter === "top") {
+      return (
+        m.role === "accepted_answer" ||
+        Boolean(m.isOp) ||
+        (m.score !== undefined && m.score >= 3) ||
+        sec.unitIndex <= 6
+      );
+    }
+    return true;
+  });
+
+  if (threadSort === "score" && list.length > 2) {
+    const [first, ...rest] = list;
+    rest.sort((a, b) => {
+      const ma = metaByUnit.get(a.unitIndex);
+      const mb = metaByUnit.get(b.unitIndex);
+      if (ma?.role === "accepted_answer") return -1;
+      if (mb?.role === "accepted_answer") return 1;
+      return (mb?.score ?? -9999) - (ma?.score ?? -9999);
+    });
+    return [first, ...rest];
+  }
+  return list;
+}
+
+function buildHighlightsByUnit(highlights: HighlightItem[]): Map<number, HighlightItem[]> {
+  const map = new Map<number, HighlightItem[]>();
+  for (const h of highlights) {
+    const arr = map.get(h.unitIndex);
+    if (arr) arr.push(h);
+    else map.set(h.unitIndex, [h]);
+  }
+  return map;
+}
+
+function CleanWebReaderView({
+  props,
+  smartModeLabel,
+  onSwitchToSmart,
+}: {
+  props: SmartWebViewerProps;
+  smartModeLabel: string;
+  onSwitchToSmart: () => void;
+}) {
+  return (
+    <div className="relative flex h-full flex-col">
+      <div className="flex items-center justify-end border-b border-border-subtle bg-bg-elevated px-4 py-1.5 font-sans text-xs">
+        <button
+          type="button"
+          onClick={onSwitchToSmart}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1 font-medium text-accent hover:opacity-90"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{smartModeLabel}</span>
+        </button>
+      </div>
+      <div className="min-h-0 flex-1">
+        <HtmlSectionViewer
+          documentId={props.documentId}
+          documentTitle={props.documentTitle}
+          sections={props.sections}
+          initialUnit={props.initialUnit ?? 1}
+          currentUnit={props.currentUnit}
+          sourceUrl={props.sourceUrl}
+          highlights={props.highlights}
+          activeHighlightId={props.activeHighlightId}
+          searchQuery={props.searchQuery ?? ""}
+          activeSearchTarget={props.activeSearchTarget ?? null}
+          noteCounts={props.noteCounts}
+          navigationRequest={props.navigationRequest}
+          onUnitChange={props.onUnitChange}
+          onQuickNoteForUnit={props.onQuickNoteForUnit}
+          onInspectHighlight={props.onInspectHighlight}
+          onNavigateUnit={props.onNavigateUnit}
+          onAskTutor={props.onAskTutor}
+          onCreateFlashcard={props.onCreateFlashcard}
+        />
+      </div>
+    </div>
+  );
+}
+
 export interface SmartWebViewerProps {
   documentId?: string;
   documentTitle?: string;
@@ -100,36 +194,10 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
     (webMeta.kind === "forum" || webMeta.kind === "qa" || webMeta.kind === "social") &&
     sections.length > 1;
 
-  const filteredSections = useMemo(() => {
-    if (!isDiscussion) return sections;
-    const list = sections.filter((sec) => {
-      const m = metaByUnit.get(sec.unitIndex);
-      if (!m || m.role === "op") return true;
-      if (threadFilter === "op") return Boolean(m.isOp);
-      if (threadFilter === "top") {
-        return (
-          m.role === "accepted_answer" ||
-          Boolean(m.isOp) ||
-          (m.score !== undefined && m.score >= 3) ||
-          sec.unitIndex <= 6
-        );
-      }
-      return true;
-    });
-
-    if (threadSort === "score" && list.length > 2) {
-      const [first, ...rest] = list;
-      rest.sort((a, b) => {
-        const ma = metaByUnit.get(a.unitIndex);
-        const mb = metaByUnit.get(b.unitIndex);
-        if (ma?.role === "accepted_answer") return -1;
-        if (mb?.role === "accepted_answer") return 1;
-        return (mb?.score ?? -9999) - (ma?.score ?? -9999);
-      });
-      return [first, ...rest];
-    }
-    return list;
-  }, [sections, isDiscussion, metaByUnit, threadFilter, threadSort]);
+  const filteredSections = useMemo(
+    () => filterAndSortWebSections(sections, isDiscussion, metaByUnit, threadFilter, threadSort),
+    [sections, isDiscussion, metaByUnit, threadFilter, threadSort]
+  );
 
   const { navLockUntilRef, range, setRange, flashUnit, flashHighlightId } = useSectionNavigation({
     containerRef,
@@ -149,15 +217,7 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
     depsKey: `${range[0]}-${range[1]}-${threadFilter}-${threadSort}`,
   });
 
-  const highlightsByUnit = useMemo(() => {
-    const map = new Map<number, HighlightItem[]>();
-    for (const h of highlights) {
-      const arr = map.get(h.unitIndex);
-      if (arr) arr.push(h);
-      else map.set(h.unitIndex, [h]);
-    }
-    return map;
-  }, [highlights]);
+  const highlightsByUnit = useMemo(() => buildHighlightsByUnit(highlights), [highlights]);
 
   const handleSummarize = async (force = false) => {
     if (!documentId || summaryLoading) return;
@@ -191,40 +251,11 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
 
   if (viewMode === "clean") {
     return (
-      <div className="relative flex h-full flex-col">
-        <div className="flex items-center justify-end border-b border-border-subtle bg-bg-elevated px-4 py-1.5 font-sans text-xs">
-          <button
-            type="button"
-            onClick={() => setViewMode("smart")}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1 font-medium text-accent hover:opacity-90"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>{t("webSmartMode")}</span>
-          </button>
-        </div>
-        <div className="min-h-0 flex-1">
-          <HtmlSectionViewer
-            documentId={documentId}
-            documentTitle={documentTitle}
-            sections={sections}
-            initialUnit={initialUnit}
-            currentUnit={currentUnit}
-            sourceUrl={sourceUrl}
-            highlights={highlights}
-            activeHighlightId={externalActiveHighlightId}
-            searchQuery={searchQuery}
-            activeSearchTarget={activeSearchTarget}
-            noteCounts={noteCounts}
-            navigationRequest={navigationRequest}
-            onUnitChange={onUnitChange}
-            onQuickNoteForUnit={onQuickNoteForUnit}
-            onInspectHighlight={onInspectHighlight}
-            onNavigateUnit={onNavigateUnit}
-            onAskTutor={onAskTutor}
-            onCreateFlashcard={onCreateFlashcard}
-          />
-        </div>
-      </div>
+      <CleanWebReaderView
+        props={props}
+        smartModeLabel={t("webSmartMode")}
+        onSwitchToSmart={() => setViewMode("smart")}
+      />
     );
   }
 

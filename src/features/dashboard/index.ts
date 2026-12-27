@@ -1,9 +1,4 @@
 export { DashboardWorkspace } from "./components/DashboardWorkspace";
-export {
-  fetchDashboardApi,
-  openTodayDailyNoteApi,
-  updateDailyGoalApi,
-} from "./api";
 export type {
   DashboardKpis,
   ActivityDayPoint,

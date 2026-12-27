@@ -6,7 +6,7 @@ import { createId, safeJsonParse } from "@/lib/utils";
 import {
   normalizeNoteKey,
   renameWikilinksInContent,
-} from "./wikilink-parser";
+} from "@/lib/notes/wikilink-parser";
 
 interface NoteLookupEntry {
   id: string;
@@ -270,19 +270,6 @@ export function updateIncomingLinksOnRenameDetailed(
 
   return { updatedCount: updatedNoteIds.length, updatedNoteIds };
 }
-
-/**
- * Rewrite [[OldTitle]] -> [[NewTitle]] across all notes linking to `noteId`.
- */
-export function updateIncomingLinksOnRename(
-  noteId: string,
-  oldTitle: string,
-  newTitle: string
-): number {
-  return updateIncomingLinksOnRenameDetailed(noteId, oldTitle, newTitle)
-    .updatedCount;
-}
-
 export function getLinkCountsByNote() {
   ensureNoteLinksInitialized();
   return queryLinkCountsByNote();

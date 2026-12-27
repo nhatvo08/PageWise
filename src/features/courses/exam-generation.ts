@@ -1,59 +1,36 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
 import { resolveSetting, parseKnowledgeWorkspaceSettings } from "@/features/settings/server";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
-import {
-  buildGenerationCallParams,
-  createLanguageModelFromConfig,
-  getEffectiveMaxTokens,
-} from "@/lib/ai/provider-factory";
+import { getEffectiveMaxTokens } from "@/lib/ai/provider-factory";
 import { generateStructuredJson } from "@/lib/ai/structured";
 import { normalizeQuizQuestion } from "@/features/quiz/server";
-import { ApiError } from "@/shared/api/route-handler";
 import { buildCourseGenerationContext } from "./course-context-builder";
 import {
   courseExamGeneratedSchema, type CourseExamQuestion, type CourseExamRequestInput,
   type CourseExamResult,
 } from "./schemas";
-import { getCourseDetail } from "./service";
+import { resolveCourseAiProvider, resolveCourseTargetDocuments } from "./service";
 
 export async function generateCourseExam(
   courseId: string,
   parsed: CourseExamRequestInput
 ): Promise<CourseExamResult> {
-  const aiTask = resolveAiTaskRuntime("quiz", { courseId, locale: parsed.locale, explicitProviderId: parsed.providerId });
-  const providerCfg = aiTask.config;
-  if (!providerCfg) {
-    throw new ApiError(
-      400,
-      parsed.locale === "vi"
-        ? "Chưa cấu hình AI Provider. Vui lòng vào Cài đặt để thêm API Key."
-        : "No AI Provider configured. Please add one in Settings."
-    );
-  }
+  const { providerCfg, model, repairModel, temperature } = resolveCourseAiProvider(
+    "quiz",
+    courseId,
+    parsed.locale,
+    parsed.providerId
+  );
 
-  const course = getCourseDetail(courseId);
-  const allDocIds = course.documents.map((d) => d.id);
-  if (parsed.documentIds !== undefined && parsed.documentIds.length === 0) {
-    throw new ApiError(
-      400,
+  const { course, targetDocIds } = resolveCourseTargetDocuments(courseId, parsed.documentIds, {
+    emptySelection:
       parsed.locale === "vi"
         ? "Vui lòng chọn ít nhất một tài liệu trong môn học để tạo đề thi."
-        : "Select at least one document from the course to generate an exam."
-    );
-  }
-  const targetDocIds =
-    parsed.documentIds !== undefined
-      ? parsed.documentIds.filter((id) => allDocIds.includes(id))
-      : allDocIds;
-
-  if (targetDocIds.length === 0) {
-    throw new ApiError(
-      400,
+        : "Select at least one document from the course to generate an exam.",
+    emptyCourse:
       parsed.locale === "vi"
         ? "Môn học chưa có tài liệu nào để tạo đề thi."
-        : "Add at least one document to the course before generating an exam."
-    );
-  }
+        : "Add at least one document to the course before generating an exam.",
+  });
 
   const docTitleMap = new Map(course.documents.map((d) => [d.id, d.title]));
   const ctx = await buildCourseGenerationContext({
@@ -73,12 +50,6 @@ export async function generateCourseExam(
     getLearnerProfile(),
     parsed.locale
   );
-  const fastCfg = aiTask.repairConfig;
-  const model = createLanguageModelFromConfig(providerCfg);
-  const repairModel = fastCfg ? createLanguageModelFromConfig(fastCfg) : model;
-  const callParams = providerCfg.model
-    ? buildGenerationCallParams(providerCfg, { temperature: 0.3 })
-    : {};
 
   const { data } = await generateStructuredJson({
     model,
@@ -87,7 +58,7 @@ export async function generateCourseExam(
     providerConfig: providerCfg,
     schema: courseExamGeneratedSchema,
     expectedType: "object",
-    temperature: typeof callParams.temperature === "number" ? callParams.temperature : 0.3,
+    temperature,
     maxOutputTokens: getEffectiveMaxTokens(providerCfg, Math.min(8192, 2600 + parsed.count * 320)),
     prompt: `Create a comprehensive, high-craft cross-document practice exam in ${lang} for the course "${course.title}".
 Generate exactly ${parsed.count} non-overlapping questions (type: ${parsed.quizType}, Bloom level: ${parsed.bloomLevel}).

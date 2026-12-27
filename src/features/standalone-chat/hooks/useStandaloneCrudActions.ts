@@ -25,7 +25,7 @@ import type {
 } from "../types";
 import { downloadTextBlob } from "./standalone-chat-utils";
 
-export function useStandaloneCrudActions(args: {
+interface CrudActionsArgs {
   locale: "vi" | "en";
   activeSessionId: string | null;
   activeSession: StandaloneSessionItem | null;
@@ -39,23 +39,20 @@ export function useStandaloneCrudActions(args: {
   refreshSessions: () => Promise<unknown>;
   startNewChat: () => void;
   showToast: (msg: string) => void;
-}) {
-  const {
-    locale,
-    activeSessionId,
-    activeSession,
-    activeProjectFilter,
-    selectedAssistantId,
-    messages,
-    setActiveProjectFilter,
-    setSelectedAssistantId,
-    setSelectedProviderId,
-    refreshConfig,
-    refreshSessions,
-    startNewChat,
-    showToast,
-  } = args;
+}
 
+function useSessionAndOrgActions({
+  activeSessionId,
+  activeSession,
+  activeProjectFilter,
+  selectedAssistantId,
+  messages,
+  setActiveProjectFilter,
+  setSelectedAssistantId,
+  refreshConfig,
+  refreshSessions,
+  startNewChat,
+}: CrudActionsArgs) {
   const handleRenameSession = useCallback(
     async (sessionId: string, title: string) => {
       if (!title.trim()) return;
@@ -151,6 +148,28 @@ export function useStandaloneCrudActions(args: {
     );
   }, [activeSession?.title, messages]);
 
+  return {
+    handleRenameSession,
+    handleTogglePinSession,
+    handleMoveSessionToProject,
+    handleDeleteSession,
+    handleSaveProject,
+    handleDeleteProject,
+    handleSaveAssistant,
+    handleDeleteAssistant,
+    exportActiveSessionMarkdown,
+  };
+}
+
+function useProviderAndBulkActions({
+  locale,
+  activeSession,
+  setSelectedProviderId,
+  refreshConfig,
+  refreshSessions,
+  startNewChat,
+  showToast,
+}: CrudActionsArgs) {
   const handleDeleteProvider = useCallback(
     async (id: string) => {
       await deleteProviderApi(id);
@@ -209,19 +228,20 @@ export function useStandaloneCrudActions(args: {
   );
 
   return {
-    handleRenameSession,
-    handleTogglePinSession,
-    handleMoveSessionToProject,
-    handleDeleteSession,
-    handleSaveProject,
-    handleDeleteProject,
-    handleSaveAssistant,
-    handleDeleteAssistant,
-    exportActiveSessionMarkdown,
     handleDeleteProvider,
     handleCloneProvider,
     handleSetDefaultProvider,
     handleBulkDeleteSessions,
     handleExportAllChats,
+  };
+}
+
+export function useStandaloneCrudActions(args: CrudActionsArgs) {
+  const sessionAndOrg = useSessionAndOrgActions(args);
+  const providerAndBulk = useProviderAndBulkActions(args);
+
+  return {
+    ...sessionAndOrg,
+    ...providerAndBulk,
   };
 }

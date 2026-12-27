@@ -87,59 +87,42 @@ export function AiChatDefaultsSection({
 
       {/* Model & Assistant Defaults */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="space-y-1">
-          <label className="block text-xs font-medium">
-            {t("chatDefaultModelLabel")}
-          </label>
-          <select
-            value={appSettings.chatDefaultProviderId}
-            onChange={(e) =>
-              onUpdate(
-                { chatDefaultProviderId: e.target.value },
-                { immediate: true }
-              )
-            }
-            className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <option value="">{t("roleFallbackChat")}</option>
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.model})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-xs font-medium">
-            {t("chatCompareModelLabel")}
-          </label>
-          <select
-            value={appSettings.chatCompareProviderId}
-            onChange={(e) =>
-              onUpdate(
-                { chatCompareProviderId: e.target.value },
-                { immediate: true }
-              )
-            }
-            className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <option value="">{t("chatCompareModelAuto")}</option>
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.model})
-              </option>
-            ))}
-          </select>
-        </div>
+        {[
+          {
+            label: t("chatDefaultModelLabel"),
+            value: appSettings.chatDefaultProviderId,
+            emptyLabel: t("roleFallbackChat"),
+            onChange: (val: string) =>
+              onUpdate({ chatDefaultProviderId: val }, { immediate: true }),
+          },
+          {
+            label: t("chatCompareModelLabel"),
+            value: appSettings.chatCompareProviderId,
+            emptyLabel: t("chatCompareModelAuto"),
+            onChange: (val: string) =>
+              onUpdate({ chatCompareProviderId: val }, { immediate: true }),
+          },
+        ].map((field) => (
+          <div key={field.label} className="space-y-1">
+            <label className="block text-xs font-medium">{field.label}</label>
+            <select
+              value={field.value}
+              onChange={(e) => field.onChange(e.target.value)}
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium outline-none"
+              style={{
+                backgroundColor: "var(--bg-primary)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <option value="">{field.emptyLabel}</option>
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.model})
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
 
         <div className="space-y-1">
           <label className="block text-xs font-medium">

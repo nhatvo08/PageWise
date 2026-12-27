@@ -123,7 +123,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-export function renderKatex(tex: string, displayMode: boolean): string {
+function renderKatex(tex: string, displayMode: boolean): string {
   const key = `${displayMode ? "D" : "I"}:${tex}`;
   const cached = mathCache.get(key);
   if (cached !== undefined) return cached;

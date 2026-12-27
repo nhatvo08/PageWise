@@ -70,7 +70,7 @@ export function getFencedCodeLines(doc: Text): Set<number> {
 }
 
 /** True when the cursor/trigger position sits inside an unclosed/closed inline code span. */
-export function isInsideInlineCodeLine(lineText: string, column: number): boolean {
+function isInsideInlineCodeLine(lineText: string, column: number): boolean {
   let i = 0;
   while (i < column) {
     if (lineText[i] !== "`") {
@@ -102,12 +102,6 @@ export function isInsideInlineCodeLine(lineText: string, column: number): boolea
   }
   return false;
 }
-
-export function isInsideInlineCode(state: EditorState, pos: number): boolean {
-  const line = state.doc.lineAt(pos);
-  return isInsideInlineCodeLine(line.text, pos - line.from);
-}
-
 /**
  * True when `pos` is inside a fenced code block or an inline code span. Also uses the
  * markdown syntax tree as a fallback for partially typed fences.

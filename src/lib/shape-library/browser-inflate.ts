@@ -2,7 +2,7 @@
  * Browser & Node-compatible async deflate-raw decompressor for draw.io `<mxlibrary>`
  * entries whose `xml` field is raw-deflate + base64 + URI-encoded.
  */
-export async function inflateDrawioDeflateAsync(base64Deflated: string): Promise<string | null> {
+async function inflateDrawioDeflateAsync(base64Deflated: string): Promise<string | null> {
   if (!base64Deflated) return null;
   try {
     const clean = base64Deflated.replace(/\s+/g, "");

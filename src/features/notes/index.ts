@@ -78,7 +78,7 @@ export {
   normalizeNoteKey,
   slugifyHeading,
   type ParsedWikiLink,
-} from "./wikilink-parser";
+} from "@/lib/notes/wikilink-parser";
 export { replaceNoteSelection } from "./lib/selection";
 export { useUndoDelete, type PendingDelete } from "./hooks/useUndoDelete";
 export { NoteEditor, type NoteEditorProps } from "./components/NoteEditor";

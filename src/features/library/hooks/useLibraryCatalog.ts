@@ -15,114 +15,79 @@ import type { LibraryDoc } from "../types";
 
 const VIEW_MODE_KEY = "pw_library_view_v1";
 
-export function useLibraryCatalog(onError: (msg: string | null) => void) {
-  const { t, locale } = useApp();
-  const prefs = usePreferences();
+function loadSavedViewMode(): LibraryViewMode | null {
+  try {
+    const saved = window.localStorage.getItem(VIEW_MODE_KEY);
+    return saved === "grid" || saved === "list" ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
-  const [docs, setDocs] = useState<LibraryDoc[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [webKindFilter, setWebKindFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<ReadStatusFilter>("all");
-  const [folderFilter, setFolderFilter] = useState("all");
-  const [tagFilter, setTagFilter] = useState("all");
-  const [viewMode, setViewMode] = useState<LibraryViewMode>("grid");
+function saveViewModePref(next: LibraryViewMode) {
+  try {
+    window.localStorage.setItem(VIEW_MODE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+}
 
+function compareDocs(a: LibraryDoc, b: LibraryDoc, sortMode: string, byTitle: Intl.Collator) {
+  switch (sortMode) {
+    case "title":
+      return byTitle.compare(a.title, b.title);
+    case "progress":
+      return b.readingProgress - a.readingProgress;
+    case "new":
+      return b.createdAt - a.createdAt;
+    default:
+      return (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt);
+  }
+}
+
+function matchesDocFilters(
+  doc: LibraryDoc,
+  filters: {
+    typeFilter: string;
+    webKindFilter: string;
+    folderFilter: string;
+    tagFilter: string;
+    statusFilter: ReadStatusFilter;
+    query: string;
+  }
+) {
+  if (filters.typeFilter !== "all" && libraryType(doc) !== filters.typeFilter) return false;
+  if (filters.webKindFilter !== "all" && doc.webMeta?.kind !== filters.webKindFilter) return false;
+  if (filters.folderFilter !== "all" && doc.folder !== filters.folderFilter) return false;
+  if (filters.tagFilter !== "all" && !doc.tags.includes(filters.tagFilter)) return false;
+  if (filters.statusFilter === "unread" && doc.readingProgress > 0) return false;
+  if (filters.statusFilter === "in_progress" && (doc.readingProgress <= 0 || doc.readingProgress >= 99)) {
+    return false;
+  }
+  if (filters.statusFilter === "completed" && doc.readingProgress < 99) return false;
+  if (!filters.query) return true;
+  const hay = normalizeLibraryText(
+    [doc.title, doc.author, doc.folder, doc.webMeta?.domain || "", doc.webMeta?.groupName || "", ...doc.tags].join(" ")
+  );
+  return hay.includes(filters.query);
+}
+
+function useLibraryCatalogMutations({
+  locale,
+  t,
+  fetchLibrary,
+  onError,
+}: {
+  locale: "vi" | "en";
+  t: ReturnType<typeof useApp>["t"];
+  fetchLibrary: () => Promise<void>;
+  onError: (msg: string | null) => void;
+}) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [editingDoc, setEditingDoc] = useState<LibraryDoc | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(VIEW_MODE_KEY);
-      if (saved === "grid" || saved === "list") setViewMode(saved);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const changeViewMode = (next: LibraryViewMode) => {
-    setViewMode(next);
-    try {
-      window.localStorage.setItem(VIEW_MODE_KEY, next);
-    } catch {
-      // ignore
-    }
-  };
-
-  const requestRef = useRef<AbortController | null>(null);
-  const fetchLibrary = useCallback(async () => {
-    requestRef.current?.abort();
-    const request = new AbortController();
-    requestRef.current = request;
-    setLoading(true);
-    try {
-      const res = await fetch("/api/documents", { signal: request.signal });
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      if (request.signal.aborted) return;
-      setDocs(data.documents || []);
-      setLoadFailed(false);
-    } catch {
-      if (!request.signal.aborted) setLoadFailed(true);
-    } finally {
-      if (!request.signal.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchLibrary();
-    return () => requestRef.current?.abort();
-  }, [fetchLibrary]);
-
-  const folders = useMemo(
-    () => Array.from(new Set(docs.map((d) => d.folder).filter(Boolean))),
-    [docs]
-  );
-  const allTags = useMemo(
-    () => Array.from(new Set(docs.flatMap((d) => d.tags).filter(Boolean))).sort(),
-    [docs]
-  );
-  const hasWebDocs = useMemo(() => docs.some((d) => Boolean(d.webMeta)), [docs]);
-
-  useEffect(() => {
-    if (folderFilter !== "all" && !folders.includes(folderFilter)) setFolderFilter("all");
-  }, [folderFilter, folders]);
-
-  useEffect(() => {
-    if (tagFilter !== "all" && !allTags.includes(tagFilter)) setTagFilter("all");
-  }, [tagFilter, allTags]);
-
-  const query = normalizeLibraryText(useDeferredValue(search));
-  const filteredDocs = useMemo(() => {
-    const byTitle = new Intl.Collator(locale, { numeric: true });
-    const sorted = [...docs].sort((a, b) => {
-      switch (prefs.librarySort) {
-        case "title": return byTitle.compare(a.title, b.title);
-        case "progress": return b.readingProgress - a.readingProgress;
-        case "new": return b.createdAt - a.createdAt;
-        default: return (b.lastOpenedAt || b.createdAt) - (a.lastOpenedAt || a.createdAt);
-      }
-    });
-    return sorted.filter((doc) => {
-      if (typeFilter !== "all" && libraryType(doc) !== typeFilter) return false;
-      if (webKindFilter !== "all" && doc.webMeta?.kind !== webKindFilter) return false;
-      if (folderFilter !== "all" && doc.folder !== folderFilter) return false;
-      if (tagFilter !== "all" && !doc.tags.includes(tagFilter)) return false;
-      if (statusFilter === "unread" && doc.readingProgress > 0) return false;
-      if (statusFilter === "in_progress" && (doc.readingProgress <= 0 || doc.readingProgress >= 99)) return false;
-      if (statusFilter === "completed" && doc.readingProgress < 99) return false;
-      if (!query) return true;
-      const hay = normalizeLibraryText(
-        [doc.title, doc.author, doc.folder, doc.webMeta?.domain || "", doc.webMeta?.groupName || "", ...doc.tags].join(" ")
-      );
-      return hay.includes(query);
-    });
-  }, [docs, prefs.librarySort, locale, typeFilter, webKindFilter, folderFilter, tagFilter, statusFilter, query]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -187,6 +152,93 @@ export function useLibraryCatalog(onError: (msg: string | null) => void) {
     }
   };
 
+  return {
+    selectedIds, setSelectedIds, toggleSelect, bulkBusy, runBulk,
+    editingDoc, setEditingDoc, savingEdit, saveEdit,
+    refreshingId, refreshDoc,
+  };
+}
+
+export function useLibraryCatalog(onError: (msg: string | null) => void) {
+  const { t, locale } = useApp();
+  const prefs = usePreferences();
+
+  const [docs, setDocs] = useState<LibraryDoc[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [webKindFilter, setWebKindFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<ReadStatusFilter>("all");
+  const [folderFilter, setFolderFilter] = useState("all");
+  const [tagFilter, setTagFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<LibraryViewMode>("grid");
+
+  useEffect(() => {
+    const saved = loadSavedViewMode();
+    if (saved) setViewMode(saved);
+  }, []);
+
+  const changeViewMode = (next: LibraryViewMode) => {
+    setViewMode(next);
+    saveViewModePref(next);
+  };
+
+  const requestRef = useRef<AbortController | null>(null);
+  const fetchLibrary = useCallback(async () => {
+    requestRef.current?.abort();
+    const request = new AbortController();
+    requestRef.current = request;
+    setLoading(true);
+    try {
+      const res = await fetch("/api/documents", { signal: request.signal });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (request.signal.aborted) return;
+      setDocs(data.documents || []);
+      setLoadFailed(false);
+    } catch {
+      if (!request.signal.aborted) setLoadFailed(true);
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchLibrary();
+    return () => requestRef.current?.abort();
+  }, [fetchLibrary]);
+
+  const folders = useMemo(
+    () => Array.from(new Set(docs.map((d) => d.folder).filter(Boolean))),
+    [docs]
+  );
+  const allTags = useMemo(
+    () => Array.from(new Set(docs.flatMap((d) => d.tags).filter(Boolean))).sort(),
+    [docs]
+  );
+  const hasWebDocs = useMemo(() => docs.some((d) => Boolean(d.webMeta)), [docs]);
+
+  useEffect(() => {
+    if (folderFilter !== "all" && !folders.includes(folderFilter)) setFolderFilter("all");
+  }, [folderFilter, folders]);
+
+  useEffect(() => {
+    if (tagFilter !== "all" && !allTags.includes(tagFilter)) setTagFilter("all");
+  }, [tagFilter, allTags]);
+
+  const query = normalizeLibraryText(useDeferredValue(search));
+  const filteredDocs = useMemo(() => {
+    const byTitle = new Intl.Collator(locale, { numeric: true });
+    return [...docs]
+      .sort((a, b) => compareDocs(a, b, prefs.librarySort, byTitle))
+      .filter((doc) =>
+        matchesDocFilters(doc, { typeFilter, webKindFilter, folderFilter, tagFilter, statusFilter, query })
+      );
+  }, [docs, prefs.librarySort, locale, typeFilter, webKindFilter, folderFilter, tagFilter, statusFilter, query]);
+
+  const mutations = useLibraryCatalogMutations({ locale, t, fetchLibrary, onError });
+
   const clearFilters = () => {
     setTypeFilter("all");
     setWebKindFilter("all");
@@ -202,8 +254,6 @@ export function useLibraryCatalog(onError: (msg: string | null) => void) {
     webKindFilter, setWebKindFilter, statusFilter, setStatusFilter,
     folderFilter, setFolderFilter, tagFilter, setTagFilter,
     viewMode, changeViewMode, folders, allTags, hasWebDocs, filteredDocs, clearFilters,
-    selectedIds, setSelectedIds, toggleSelect, bulkBusy, runBulk,
-    editingDoc, setEditingDoc, savingEdit, saveEdit,
-    refreshingId, refreshDoc,
+    ...mutations,
   };
 }

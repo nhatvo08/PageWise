@@ -1,6 +1,6 @@
 import type { JsonCanvasData, NoteFolderItem, NoteItem } from "@/contracts";
 import { noteFolderPath } from "./vault-query";
-import { extractWikiLinks, normalizeNoteKey } from "./wikilink-parser";
+import { extractWikiLinks, normalizeNoteKey } from "@/lib/notes/wikilink-parser";
 
 // A linked card renders the current note by ID. No Markdown copy to go stale.
 export function buildVaultMap(notes: NoteItem[], folders: NoteFolderItem[], vault = notes): JsonCanvasData {

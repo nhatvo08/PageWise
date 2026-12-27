@@ -1,9 +1,9 @@
 import type { CanvasPage, JsonCanvasData } from "@/contracts";
 import { cloneCustomStencil } from "./shapes/stencil-renderer";
 
-export const DEFAULT_PRIMARY_PAGE_ID = "page_1";
+const DEFAULT_PRIMARY_PAGE_ID = "page_1";
 
-export function getPrimaryPageMeta(
+function getPrimaryPageMeta(
   data: Pick<JsonCanvasData, "pwPageMeta">,
   fallbackTitle = "Page 1"
 ): { id: string; title: string } {

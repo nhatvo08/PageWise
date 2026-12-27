@@ -1,6 +1,6 @@
 "use client";
 
-import { fetchAppSettingsApi } from "@/features/settings";
+import { apiFetch } from "@/shared/api/http-client";
 
 import React, {
   createContext,
@@ -47,6 +47,146 @@ const DEFAULT_TYPOGRAPHY: ReaderTypography = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function saveLocalStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // ignore
+  }
+}
+
+function persistAppSetting(payload: Record<string, unknown>) {
+  fetch("/api/settings/app", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+interface LocalPrefsResult {
+  hasSavedTheme: boolean;
+  hasSavedLocale: boolean;
+  hasSavedWorkspaceMode: boolean;
+  hasSavedLearningMode: boolean;
+  theme?: ThemeMode;
+  locale?: Locale;
+  workspaceMode?: WorkspaceMode;
+  learningMode?: LearningMode;
+  learningModeChosen?: boolean;
+  typography?: ReaderTypography;
+}
+
+function readLocalPreferences(): LocalPrefsResult {
+  const result: LocalPrefsResult = {
+    hasSavedTheme: false,
+    hasSavedLocale: false,
+    hasSavedWorkspaceMode: false,
+    hasSavedLearningMode: false,
+  };
+  try {
+    const savedTheme = localStorage.getItem("pw_theme") as ThemeMode | null;
+    const savedLocale = localStorage.getItem("pw_locale") as Locale | null;
+    const savedWorkspaceMode = localStorage.getItem("pw_workspace_mode") as WorkspaceMode | null;
+    const savedLearningMode = localStorage.getItem("pw_learning_mode") as LearningMode | null;
+    const savedLearningChosen = localStorage.getItem("pw_learning_mode_chosen");
+    const savedTypo = localStorage.getItem("pw_typography");
+
+    if (savedTheme && ["light", "dark", "sepia"].includes(savedTheme)) {
+      result.hasSavedTheme = true;
+      result.theme = savedTheme;
+      document.documentElement.setAttribute("data-theme", savedTheme);
+    } else {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+    if (savedLocale && ["vi", "en"].includes(savedLocale)) {
+      result.hasSavedLocale = true;
+      result.locale = savedLocale;
+    }
+    if (savedWorkspaceMode === "study" || savedWorkspaceMode === "workspace") {
+      result.hasSavedWorkspaceMode = true;
+      result.workspaceMode = savedWorkspaceMode;
+    }
+    if (savedLearningMode === "deep_mastery" || savedLearningMode === "exam_cram") {
+      result.hasSavedLearningMode = true;
+      result.learningMode = savedLearningMode;
+    }
+    result.learningModeChosen = savedLearningChosen === "1";
+    if (savedTypo) {
+      try {
+        const parsed = JSON.parse(savedTypo);
+        if (parsed && typeof parsed === "object") {
+          result.typography = { ...DEFAULT_TYPOGRAPHY, ...parsed };
+        }
+      } catch {
+        // Ignore malformed typography JSON without resetting theme/locale
+      }
+    }
+  } catch {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
+  return result;
+}
+
+function applyServerSettings(
+  settings: Record<string, string>,
+  local: LocalPrefsResult,
+  refs: {
+    theme: React.MutableRefObject<boolean>;
+    locale: React.MutableRefObject<boolean>;
+    workspaceMode: React.MutableRefObject<boolean>;
+    learningMode: React.MutableRefObject<boolean>;
+  },
+  setters: {
+    setThemeState: (v: ThemeMode) => void;
+    setLocaleState: (v: Locale) => void;
+    setWorkspaceModeState: (v: WorkspaceMode) => void;
+    setDefaultLearningModeState: (v: LearningMode) => void;
+    setLearningModeChosen: (v: boolean) => void;
+  }
+) {
+  const serverTheme = settings.theme;
+  if (
+    !local.hasSavedTheme &&
+    !refs.theme.current &&
+    (serverTheme === "light" || serverTheme === "dark" || serverTheme === "sepia")
+  ) {
+    setters.setThemeState(serverTheme);
+    document.documentElement.setAttribute("data-theme", serverTheme);
+    saveLocalStorage("pw_theme", serverTheme);
+  }
+  const serverLocale = settings.locale;
+  if (
+    !local.hasSavedLocale &&
+    !refs.locale.current &&
+    (serverLocale === "vi" || serverLocale === "en")
+  ) {
+    setters.setLocaleState(serverLocale);
+    saveLocalStorage("pw_locale", serverLocale);
+  }
+  const serverWsMode = settings.workspaceMode;
+  if (
+    !local.hasSavedWorkspaceMode &&
+    !refs.workspaceMode.current &&
+    (serverWsMode === "study" || serverWsMode === "workspace")
+  ) {
+    setters.setWorkspaceModeState(serverWsMode);
+    saveLocalStorage("pw_workspace_mode", serverWsMode);
+  }
+  const serverLearnMode = settings.defaultLearningMode;
+  if (
+    !local.hasSavedLearningMode &&
+    !refs.learningMode.current &&
+    (serverLearnMode === "deep_mastery" || serverLearnMode === "exam_cram")
+  ) {
+    setters.setDefaultLearningModeState(serverLearnMode);
+    saveLocalStorage("pw_learning_mode", serverLearnMode);
+  }
+  if (settings.onboardingLearningModeDone === "true" && !refs.learningMode.current) {
+    setters.setLearningModeChosen(true);
+    saveLocalStorage("pw_learning_mode_chosen", "1");
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [manualTheme, setThemeState] = useState<ThemeMode>("dark");
   const [systemTheme, setSystemTheme] = useState<ThemeMode | null>(null);
@@ -73,127 +213,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    let hasSavedTheme = false;
-    let hasSavedLocale = false;
-    let hasSavedWorkspaceMode = false;
-    let hasSavedLearningMode = false;
-    try {
-      const savedTheme = localStorage.getItem("pw_theme") as ThemeMode | null;
-      const savedLocale = localStorage.getItem("pw_locale") as Locale | null;
-      const savedWorkspaceMode = localStorage.getItem("pw_workspace_mode") as WorkspaceMode | null;
-      const savedLearningMode = localStorage.getItem("pw_learning_mode") as LearningMode | null;
-      const savedLearningChosen = localStorage.getItem("pw_learning_mode_chosen");
-      const savedTypo = localStorage.getItem("pw_typography");
-      if (savedTheme && ["light", "dark", "sepia"].includes(savedTheme)) {
-        hasSavedTheme = true;
-        setThemeState(savedTheme);
-        document.documentElement.setAttribute("data-theme", savedTheme);
-      } else {
-        document.documentElement.setAttribute("data-theme", "dark");
-      }
-      if (savedLocale && ["vi", "en"].includes(savedLocale)) {
-        hasSavedLocale = true;
-        setLocaleState(savedLocale);
-      }
-      if (savedWorkspaceMode === "study" || savedWorkspaceMode === "workspace") {
-        hasSavedWorkspaceMode = true;
-        setWorkspaceModeState(savedWorkspaceMode);
-      }
-      if (savedLearningMode === "deep_mastery" || savedLearningMode === "exam_cram") {
-        hasSavedLearningMode = true;
-        setDefaultLearningModeState(savedLearningMode);
-      }
-      setLearningModeChosen(savedLearningChosen === "1");
-      if (savedTypo) {
-        try {
-          const parsed = JSON.parse(savedTypo);
-          if (parsed && typeof parsed === "object") {
-            setTypographyState({ ...DEFAULT_TYPOGRAPHY, ...parsed });
-          }
-        } catch {
-          // Ignore malformed typography JSON without resetting theme/locale
-        }
-      }
-    } catch {
-      document.documentElement.setAttribute("data-theme", "dark");
-    }
+    const local = readLocalPreferences();
+    if (local.theme) setThemeState(local.theme);
+    if (local.locale) setLocaleState(local.locale);
+    if (local.workspaceMode) setWorkspaceModeState(local.workspaceMode);
+    if (local.learningMode) setDefaultLearningModeState(local.learningMode);
+    if (local.learningModeChosen !== undefined) setLearningModeChosen(local.learningModeChosen);
+    if (local.typography) setTypographyState(local.typography);
 
-    // Hydrate from server settings when local preferences are missing
     if (
-      !hasSavedTheme ||
-      !hasSavedLocale ||
-      !hasSavedWorkspaceMode ||
-      !hasSavedLearningMode
+      !local.hasSavedTheme ||
+      !local.hasSavedLocale ||
+      !local.hasSavedWorkspaceMode ||
+      !local.hasSavedLearningMode
     ) {
-      fetchAppSettingsApi()
+      apiFetch<{ settings: Record<string, string> }>("/api/settings/app")
+        .then((res) => res.settings ?? {})
         .then((settings) => {
           if (cancelled) return;
-          const serverTheme = settings.theme;
-          if (
-            !hasSavedTheme &&
-            !userChangedThemeRef.current &&
-            (serverTheme === "light" ||
-              serverTheme === "dark" ||
-              serverTheme === "sepia")
-          ) {
-            setThemeState(serverTheme);
-            document.documentElement.setAttribute("data-theme", serverTheme);
-            try {
-              localStorage.setItem("pw_theme", serverTheme);
-            } catch {
-              // ignore
+          applyServerSettings(
+            settings,
+            local,
+            {
+              theme: userChangedThemeRef,
+              locale: userChangedLocaleRef,
+              workspaceMode: userChangedWorkspaceModeRef,
+              learningMode: userChangedLearningModeRef,
+            },
+            {
+              setThemeState,
+              setLocaleState,
+              setWorkspaceModeState,
+              setDefaultLearningModeState,
+              setLearningModeChosen,
             }
-          }
-          const serverLocale = settings.locale;
-          if (
-            !hasSavedLocale &&
-            !userChangedLocaleRef.current &&
-            (serverLocale === "vi" || serverLocale === "en")
-          ) {
-            setLocaleState(serverLocale);
-            try {
-              localStorage.setItem("pw_locale", serverLocale);
-            } catch {
-              // ignore
-            }
-          }
-          const serverWsMode = settings.workspaceMode;
-          if (
-            !hasSavedWorkspaceMode &&
-            !userChangedWorkspaceModeRef.current &&
-            (serverWsMode === "study" || serverWsMode === "workspace")
-          ) {
-            setWorkspaceModeState(serverWsMode);
-            try {
-              localStorage.setItem("pw_workspace_mode", serverWsMode);
-            } catch {
-              // ignore
-            }
-          }
-          const serverLearnMode = settings.defaultLearningMode;
-          if (
-            !hasSavedLearningMode &&
-            !userChangedLearningModeRef.current &&
-            (serverLearnMode === "deep_mastery" || serverLearnMode === "exam_cram")
-          ) {
-            setDefaultLearningModeState(serverLearnMode);
-            try {
-              localStorage.setItem("pw_learning_mode", serverLearnMode);
-            } catch {
-              // ignore
-            }
-          }
-          if (
-            settings.onboardingLearningModeDone === "true" &&
-            !userChangedLearningModeRef.current
-          ) {
-            setLearningModeChosen(true);
-            try {
-              localStorage.setItem("pw_learning_mode_chosen", "1");
-            } catch {
-              // ignore
-            }
-          }
+          );
         })
         .catch(() => {});
     }
@@ -207,86 +261,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     userChangedThemeRef.current = true;
     if (persist) setSystemTheme(null);
     setThemeState(next);
-
-    try {
-      localStorage.setItem("pw_theme", next);
-    } catch {
-      // ignore
-    }
-    if (persist) {
-      fetch("/api/settings/app", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: next }),
-      }).catch(() => {});
-    }
+    saveLocalStorage("pw_theme", next);
+    if (persist) persistAppSetting({ theme: next });
   }, []);
 
   const setLocale = useCallback((next: Locale, persist = true) => {
     userChangedLocaleRef.current = true;
     setLocaleState(next);
-    try {
-      localStorage.setItem("pw_locale", next);
-    } catch {
-      // ignore
-    }
-    if (persist) fetch("/api/settings/app", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ locale: next }),
-    }).catch(() => {});
+    saveLocalStorage("pw_locale", next);
+    if (persist) persistAppSetting({ locale: next });
   }, []);
 
   const setWorkspaceMode = useCallback((next: WorkspaceMode, persist = true) => {
     userChangedWorkspaceModeRef.current = true;
     setWorkspaceModeState(next);
-    try {
-      localStorage.setItem("pw_workspace_mode", next);
-    } catch {
-      // ignore
-    }
-    if (persist) {
-      fetch("/api/settings/app", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceMode: next }),
-      }).catch(() => {});
-    }
+    saveLocalStorage("pw_workspace_mode", next);
+    if (persist) persistAppSetting({ workspaceMode: next });
   }, []);
 
-  const setDefaultLearningMode = useCallback(
-    (next: LearningMode, persist = true) => {
-      userChangedLearningModeRef.current = true;
-      setDefaultLearningModeState(next);
-      setLearningModeChosen(true);
-      try {
-        localStorage.setItem("pw_learning_mode", next);
-        localStorage.setItem("pw_learning_mode_chosen", "1");
-      } catch {
-        // ignore
-      }
-      if (persist) {
-        fetch("/api/settings/app", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            defaultLearningMode: next,
-            onboardingLearningModeDone: true,
-          }),
-        }).catch(() => {});
-      }
-    },
-    []
-  );
+  const setDefaultLearningMode = useCallback((next: LearningMode, persist = true) => {
+    userChangedLearningModeRef.current = true;
+    setDefaultLearningModeState(next);
+    setLearningModeChosen(true);
+    saveLocalStorage("pw_learning_mode", next);
+    saveLocalStorage("pw_learning_mode_chosen", "1");
+    if (persist) {
+      persistAppSetting({
+        defaultLearningMode: next,
+        onboardingLearningModeDone: true,
+      });
+    }
+  }, []);
 
   const setTypography = useCallback((patch: Partial<ReaderTypography>) => {
     setTypographyState((prev) => {
       const merged = { ...prev, ...patch };
-      try {
-        localStorage.setItem("pw_typography", JSON.stringify(merged));
-      } catch {
-        // ignore
-      }
+      saveLocalStorage("pw_typography", JSON.stringify(merged));
       return merged;
     });
   }, []);

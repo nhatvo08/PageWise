@@ -1,5 +1,13 @@
 import { fetchAppSettingsApi, parseAppSettingsRecord } from "@/features/settings";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from "react";
 import { loadReaderPreferences, saveReaderPreferences } from "@/shared/reader-prefs";
 import type { TextSelectionInfo, TutorMode } from "@/contracts";
 import {
@@ -10,7 +18,7 @@ import {
 } from "../schemas";
 import { translations } from "@/lib/i18n/translations";
 import { usePluginCommands } from "./usePluginCommands";
-import { useSessionEdits } from "../session-edits";
+import { useSessionEdits, type SessionEdits } from "../session-edits";
 
 export interface ReaderSendOptions {
   preserveDraft?: boolean;
@@ -41,9 +49,18 @@ export interface UseChatSessionArgs {
   onCaptureCurrentPage?: () => Promise<string | null>;
 }
 
-export function useReaderChatState(args: UseChatSessionArgs) {
-  const { studioContext, onUiAction, locale } = args;
-  const pluginCommands = usePluginCommands("reader");
+async function patchSessionEdits(sessionId: string, patch: SessionEdits): Promise<void> {
+  const body = JSON.stringify({ sessionId, ...patch });
+  const response = await fetch("/api/ai/sessions", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body,
+    keepalive: new Blob([body]).size < 60 * 1024,
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+
+function useReaderSessionRefs() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const followupAbortRef = useRef<AbortController | null>(null);
   const stoppingRef = useRef(false);
@@ -60,25 +77,33 @@ export function useReaderChatState(args: UseChatSessionArgs) {
   const branchSwitchRef = useRef(false);
   const uploadEpochRef = useRef(0);
   const uploadCountRef = useRef(0);
-
-  const [providers, setProviders] = useState<ChatProviderOption[]>([]);
-  const [selectedProviderId, setSelectedProviderId] = useState<string>("");
-  const [sessions, setSessions] = useState<ChatSessionItem[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string>("");
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [editingTitle, setEditingTitle] = useState("");
-  const [savingTitle, setSavingTitle] = useState(false);
-
-  const [scope, setScope] = useState<"selection" | "unit" | "book">("book");
-  const [tutorMode, setTutorMode] = useState<TutorMode>("standard");
-  const [runtimeOptions, setRuntimeOptions] = useState<ChatRuntimeOptions>({
-    ...DEFAULT_CHAT_RUNTIME_OPTIONS,
-  });
-  const [customSystemPrompt, setCustomSystemPrompt] = useState("");
-  const [includeNotes, setIncludeNotesState] = useState(false);
   const userChangedScopeRef = useRef(false);
-  const userChangedIncludeNotesRef = useRef(false);
+  const defaultAutoApproveRef = useRef(false);
+
+  return {
+    abortControllerRef, followupAbortRef, stoppingRef, creatingSession, deletingSession,
+    isStreamingRef, activeSessionIdRef, sessionsRef, lastNonSelectionScopeRef,
+    lastUserSelectionRef, beforeSendRef, messagesRef, sendInFlightRef, branchSwitchRef,
+    uploadEpochRef, uploadCountRef, userChangedScopeRef, defaultAutoApproveRef,
+  };
+}
+
+function useReaderBootstrapEffects(opts: {
+  userChangedScopeRef: MutableRefObject<boolean>;
+  userChangedIncludeNotesRef: MutableRefObject<boolean>;
+  lastNonSelectionScopeRef: MutableRefObject<"unit" | "book">;
+  defaultAutoApproveRef: MutableRefObject<boolean>;
+  setScope: Dispatch<SetStateAction<"selection" | "unit" | "book">>;
+  setIncludeNotesState: Dispatch<SetStateAction<boolean>>;
+  setProviders: Dispatch<SetStateAction<ChatProviderOption[]>>;
+  setSelectedProviderId: Dispatch<SetStateAction<string>>;
+  setRuntimeOptions: Dispatch<SetStateAction<ChatRuntimeOptions>>;
+}) {
+  const {
+    userChangedScopeRef, userChangedIncludeNotesRef, lastNonSelectionScopeRef,
+    defaultAutoApproveRef, setScope, setIncludeNotesState, setProviders,
+    setSelectedProviderId, setRuntimeOptions,
+  } = opts;
 
   useEffect(() => {
     const prefs = loadReaderPreferences();
@@ -89,103 +114,7 @@ export function useReaderChatState(args: UseChatSessionArgs) {
     if (!userChangedIncludeNotesRef.current && prefs.chatIncludeNotes) {
       setIncludeNotesState(true);
     }
-  }, []);
-
-  const setIncludeNotes = useCallback(
-    (value: boolean | ((prev: boolean) => boolean)) => {
-      userChangedIncludeNotesRef.current = true;
-      setIncludeNotesState((prev) => {
-        const next = typeof value === "function" ? value(prev) : value;
-        saveReaderPreferences({ chatIncludeNotes: next });
-        return next;
-      });
-    },
-    []
-  );
-  const [attachedSelection, setAttachedSelection] =
-    useState<TextSelectionInfo | null>(null);
-  const [attachedImage, setAttachedImage] = useState<string | null>(null);
-  const [attachments, setAttachments] = useState<ChatAttachmentItem[]>([]);
-  const [uploadingAttachments, setUploadingAttachments] = useState(false);
-  const [pageSnapshot, setPageSnapshot] = useState<string | null>(null);
-  const [pageSnapshotUnit, setPageSnapshotUnit] = useState<number | null>(null);
-  const [capturingPage, setCapturingPage] = useState(false);
-  const [pinnedContexts, setPinnedContexts] = useState<PinnedContextItem[]>([]);
-  const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(
-    () => new Set()
-  );
-  const defaultAutoApproveRef = useRef(false);
-  const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [failedTurn, setFailedTurn] = useState<{
-    text: string;
-    draft: string;
-    options?: ReaderSendOptions;
-  } | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [followups, setFollowups] = useState<string[]>([]);
-  const [loadedSessionId, setLoadedSessionId] = useState("");
-  const [loadError, setLoadError] = useState<"list" | "messages" | null>(null);
-  const [listRetry, setListRetry] = useState(0);
-  const [messageRetry, setMessageRetry] = useState(0);
-
-  sessionsRef.current = sessions;
-  activeSessionIdRef.current = activeSessionId;
-  isStreamingRef.current = streaming;
-  messagesRef.current = messages;
-  const runtimeOptionsRef = useRef(runtimeOptions);
-  runtimeOptionsRef.current = runtimeOptions;
-  const studioContextRef = useRef(studioContext);
-  studioContextRef.current = studioContext;
-  const onUiActionRef = useRef(onUiAction);
-  onUiActionRef.current = onUiAction;
-
-  const edits = useSessionEdits(async (sessionId, patch) => {
-    const body = JSON.stringify({ sessionId, ...patch });
-    const response = await fetch("/api/ai/sessions", {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body, keepalive: new Blob([body]).size < 60 * 1024,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  }, () => setErrorMsg(translations[locale].chatSessionSaveFailed));
-
-  const cancelPendingAsync = useCallback(() => {
-    edits.flushAll();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    followupAbortRef.current?.abort();
-    followupAbortRef.current = null;
-    beforeSendRef.current = null;
-    stoppingRef.current = false;
-    isStreamingRef.current = false;
-    setStreaming(false);
-  }, [edits]);
-
-  const resetComposerContext = useCallback(() => {
-    uploadEpochRef.current += 1;
-    branchSwitchRef.current = false;
-    sendInFlightRef.current = false;
-    uploadCountRef.current = 0;
-    setFailedTurn(null);
-    setUploadingAttachments(false);
-    setCapturingPage(false);
-    setInput("");
-    setAttachedSelection(null);
-    setAttachedImage(null);
-    setAttachments([]);
-    setPinnedContexts([]);
-    setPageSnapshot(null);
-    setPageSnapshotUnit(null);
-    setFollowups([]);
-    setScope((prev) =>
-      prev === "selection" ? lastNonSelectionScopeRef.current : prev
-    );
-    lastUserSelectionRef.current = null;
-    followupAbortRef.current?.abort();
-  }, []);
-
-  // Cleanup all async operations on unmount
-  useEffect(() => cancelPendingAsync, [cancelPendingAsync]);
+  }, [lastNonSelectionScopeRef, setIncludeNotesState, setScope, userChangedIncludeNotesRef, userChangedScopeRef]);
 
   // Load providers once per mount (decoupled from locale so switching language keeps user's choice)
   useEffect(() => {
@@ -196,10 +125,7 @@ export function useReaderChatState(args: UseChatSessionArgs) {
         if (cancelled || !data?.providers) return;
         setProviders(data.providers);
         setSelectedProviderId((prev) => {
-          if (
-            prev &&
-            data.providers.some((p: ChatProviderOption) => p.id === prev)
-          ) {
+          if (prev && data.providers.some((p: ChatProviderOption) => p.id === prev)) {
             return prev;
           }
           // Empty means use the current task's provider, including document overrides.
@@ -224,30 +150,152 @@ export function useReaderChatState(args: UseChatSessionArgs) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [defaultAutoApproveRef, setProviders, setRuntimeOptions, setSelectedProviderId]);
+}
 
-  // Load sessions once per documentId (guarded against StrictMode double default-session POST)
+export function useReaderChatState(args: UseChatSessionArgs) {
+  const { studioContext, onUiAction, locale } = args;
+  const pluginCommands = usePluginCommands("reader");
+  const refs = useReaderSessionRefs();
+  const userChangedIncludeNotesRef = useRef(false);
+
+  const [providers, setProviders] = useState<ChatProviderOption[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>("");
+  const [sessions, setSessions] = useState<ChatSessionItem[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>("");
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [savingTitle, setSavingTitle] = useState(false);
+
+  const [scope, setScope] = useState<"selection" | "unit" | "book">("book");
+  const [tutorMode, setTutorMode] = useState<TutorMode>("standard");
+  const [runtimeOptions, setRuntimeOptions] = useState<ChatRuntimeOptions>({
+    ...DEFAULT_CHAT_RUNTIME_OPTIONS,
+  });
+  const [customSystemPrompt, setCustomSystemPrompt] = useState("");
+  const [includeNotes, setIncludeNotesState] = useState(false);
+
+  const [attachedSelection, setAttachedSelection] = useState<TextSelectionInfo | null>(null);
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<ChatAttachmentItem[]>([]);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [pageSnapshot, setPageSnapshot] = useState<string | null>(null);
+  const [pageSnapshotUnit, setPageSnapshotUnit] = useState<number | null>(null);
+  const [capturingPage, setCapturingPage] = useState(false);
+  const [pinnedContexts, setPinnedContexts] = useState<PinnedContextItem[]>([]);
+  const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(() => new Set());
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const [failedTurn, setFailedTurn] = useState<{
+    text: string;
+    draft: string;
+    options?: ReaderSendOptions;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [followups, setFollowups] = useState<string[]>([]);
+  const [loadedSessionId, setLoadedSessionId] = useState("");
+  const [loadError, setLoadError] = useState<"list" | "messages" | null>(null);
+  const [listRetry, setListRetry] = useState(0);
+  const [messageRetry, setMessageRetry] = useState(0);
+
+  useReaderBootstrapEffects({
+    userChangedScopeRef: refs.userChangedScopeRef,
+    userChangedIncludeNotesRef,
+    lastNonSelectionScopeRef: refs.lastNonSelectionScopeRef,
+    defaultAutoApproveRef: refs.defaultAutoApproveRef,
+    setScope,
+    setIncludeNotesState,
+    setProviders,
+    setSelectedProviderId,
+    setRuntimeOptions,
+  });
+
+  const setIncludeNotes = useCallback(
+    (value: boolean | ((prev: boolean) => boolean)) => {
+      userChangedIncludeNotesRef.current = true;
+      setIncludeNotesState((prev) => {
+        const next = typeof value === "function" ? value(prev) : value;
+        saveReaderPreferences({ chatIncludeNotes: next });
+        return next;
+      });
+    },
+    []
+  );
+
+  refs.sessionsRef.current = sessions;
+  refs.activeSessionIdRef.current = activeSessionId;
+  refs.isStreamingRef.current = streaming;
+  refs.messagesRef.current = messages;
+  const runtimeOptionsRef = useRef(runtimeOptions);
+  runtimeOptionsRef.current = runtimeOptions;
+  const studioContextRef = useRef(studioContext);
+  studioContextRef.current = studioContext;
+  const onUiActionRef = useRef(onUiAction);
+  onUiActionRef.current = onUiAction;
   const localeRef = useRef(locale);
   localeRef.current = locale;
 
+  const edits = useSessionEdits(patchSessionEdits, () =>
+    setErrorMsg(translations[locale].chatSessionSaveFailed)
+  );
+
+  const cancelPendingAsync = useCallback(() => {
+    edits.flushAll();
+    refs.abortControllerRef.current?.abort();
+    refs.abortControllerRef.current = null;
+    refs.followupAbortRef.current?.abort();
+    refs.followupAbortRef.current = null;
+    refs.beforeSendRef.current = null;
+    refs.stoppingRef.current = false;
+    refs.isStreamingRef.current = false;
+    setStreaming(false);
+  }, [edits, refs.abortControllerRef, refs.beforeSendRef, refs.followupAbortRef, refs.isStreamingRef, refs.stoppingRef]);
+
+  const resetComposerContext = useCallback(() => {
+    refs.uploadEpochRef.current += 1;
+    refs.branchSwitchRef.current = false;
+    refs.sendInFlightRef.current = false;
+    refs.uploadCountRef.current = 0;
+    setFailedTurn(null);
+    setUploadingAttachments(false);
+    setCapturingPage(false);
+    setInput("");
+    setAttachedSelection(null);
+    setAttachedImage(null);
+    setAttachments([]);
+    setPinnedContexts([]);
+    setPageSnapshot(null);
+    setPageSnapshotUnit(null);
+    setFollowups([]);
+    setScope((prev) =>
+      prev === "selection" ? refs.lastNonSelectionScopeRef.current : prev
+    );
+    refs.lastUserSelectionRef.current = null;
+    refs.followupAbortRef.current?.abort();
+  }, [
+    refs.branchSwitchRef, refs.followupAbortRef, refs.lastNonSelectionScopeRef,
+    refs.lastUserSelectionRef, refs.sendInFlightRef, refs.uploadCountRef, refs.uploadEpochRef,
+  ]);
+
+  // Cleanup all async operations on unmount
+  useEffect(() => cancelPendingAsync, [cancelPendingAsync]);
+
   return {
-    ...args, pluginCommands, abortControllerRef, followupAbortRef, stoppingRef,
-    creatingSession, deletingSession, isStreamingRef, activeSessionIdRef, sessionsRef,
-    lastNonSelectionScopeRef, lastUserSelectionRef, beforeSendRef, messagesRef,
-    sendInFlightRef, branchSwitchRef, uploadEpochRef, uploadCountRef, providers,
-    selectedProviderId, setSelectedProviderId, sessions, setSessions, activeSessionId,
-    setActiveSessionId, messages, setMessages, isEditingTitle, setIsEditingTitle, editingTitle,
-    setEditingTitle, savingTitle, setSavingTitle, scope, setScope, tutorMode, setTutorMode,
-    runtimeOptions, setRuntimeOptions, customSystemPrompt, setCustomSystemPrompt, includeNotes,
-    userChangedScopeRef, setIncludeNotes, attachedSelection, setAttachedSelection,
-    attachedImage, setAttachedImage, attachments, setAttachments, uploadingAttachments,
-    setUploadingAttachments, pageSnapshot, setPageSnapshot, pageSnapshotUnit,
-    setPageSnapshotUnit, capturingPage, setCapturingPage, pinnedContexts, setPinnedContexts,
-    runningSessionIds, setRunningSessionIds, defaultAutoApproveRef, input, setInput, streaming,
-    setStreaming, failedTurn, setFailedTurn, errorMsg, setErrorMsg, followups, setFollowups,
-    loadedSessionId, setLoadedSessionId, loadError, setLoadError, listRetry, setListRetry,
-    messageRetry, setMessageRetry, runtimeOptionsRef, studioContextRef, onUiActionRef, edits,
-    cancelPendingAsync, resetComposerContext, localeRef,
+    ...args, ...refs, pluginCommands, providers, selectedProviderId, setSelectedProviderId,
+    sessions, setSessions, activeSessionId, setActiveSessionId, messages, setMessages,
+    isEditingTitle, setIsEditingTitle, editingTitle, setEditingTitle, savingTitle,
+    setSavingTitle, scope, setScope, tutorMode, setTutorMode, runtimeOptions,
+    setRuntimeOptions, customSystemPrompt, setCustomSystemPrompt, includeNotes,
+    setIncludeNotes, attachedSelection, setAttachedSelection, attachedImage, setAttachedImage,
+    attachments, setAttachments, uploadingAttachments, setUploadingAttachments, pageSnapshot,
+    setPageSnapshot, pageSnapshotUnit, setPageSnapshotUnit, capturingPage, setCapturingPage,
+    pinnedContexts, setPinnedContexts, runningSessionIds, setRunningSessionIds, input,
+    setInput, streaming, setStreaming, failedTurn, setFailedTurn, errorMsg, setErrorMsg,
+    followups, setFollowups, loadedSessionId, setLoadedSessionId, loadError, setLoadError,
+    listRetry, setListRetry, messageRetry, setMessageRetry, runtimeOptionsRef,
+    studioContextRef, onUiActionRef, edits, cancelPendingAsync, resetComposerContext,
+    localeRef,
   };
 }
 

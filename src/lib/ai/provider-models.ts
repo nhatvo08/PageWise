@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-export const PROVIDER_MODEL_ROLES = [
-  "chat",
-  "fast",
-  "vision",
-  "embedding",
-] as const;
-
-export type ProviderModelRole = (typeof PROVIDER_MODEL_ROLES)[number];
+export type ProviderModelRole = "chat" | "fast" | "vision" | "embedding";
 export type ProviderModelKind = "chat" | "embedding";
 
 export interface ProviderModelEntry {
@@ -16,14 +9,14 @@ export interface ProviderModelEntry {
   roles: ProviderModelRole[];
 }
 
-export const providerModelRoleSchema = z.enum([
+const providerModelRoleSchema = z.enum([
   "chat",
   "fast",
   "vision",
   "embedding",
 ]);
 
-export const providerModelEntrySchema = z.object({
+const providerModelEntrySchema = z.object({
   id: z.string().trim().min(1).max(200),
   kind: z.enum(["chat", "embedding"]),
   roles: z.array(providerModelRoleSchema).max(4).optional().default([]),
@@ -57,17 +50,7 @@ function cleanRoles(
     }
   }
   return out;
-}
-
-export function isChatProviderModel(model: ProviderModelEntry): boolean {
-  return model.kind === "chat";
-}
-
-export function isEmbeddingProviderModel(model: ProviderModelEntry): boolean {
-  return model.kind === "embedding";
-}
-
-export function getModelWithRole(
+}export function getModelWithRole(
   models: ProviderModelEntry[],
   role: ProviderModelRole
 ): ProviderModelEntry | undefined {
@@ -250,15 +233,4 @@ export function setProviderModelRole(
     }
     return { ...model, roles };
   });
-}
-
-export function providerModelsToRoleFlags(
-  models: ProviderModelEntry[]
-): Record<ProviderModelRole, string> {
-  return {
-    chat: getPrimaryChatModel(models),
-    fast: getModelWithRole(models, "fast")?.id || "",
-    vision: getModelWithRole(models, "vision")?.id || "",
-    embedding: getPrimaryEmbeddingModel(models),
-  };
 }

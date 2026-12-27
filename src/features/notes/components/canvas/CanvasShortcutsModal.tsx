@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import { Keyboard, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 
@@ -58,14 +58,7 @@ const GROUPS: Array<{
 export function CanvasShortcutsModal({ open, onClose }: CanvasShortcutsModalProps) {
   const { locale } = useApp();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 

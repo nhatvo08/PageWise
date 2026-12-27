@@ -10,7 +10,7 @@ export interface UnitOption {
   level: number;
 }
 
-export function formatUnitPrefix(
+function formatUnitPrefix(
   fileType: SupportedFileType,
   unitIndex: number,
   locale: Locale = "vi"
@@ -36,7 +36,7 @@ export function formatUnitPrefix(
   return locale === "vi" ? `Mục ${unitIndex}` : `Section ${unitIndex}`;
 }
 
-export function formatUnitDisplayLabel(
+function formatUnitDisplayLabel(
   shortLabel: string,
   heading?: string,
   maxHeadingLen = 48

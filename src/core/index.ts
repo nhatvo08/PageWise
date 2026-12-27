@@ -26,7 +26,6 @@ export {
 } from "./ai-tools";
 
 export {
-  chatEngineRegistry,
   toolCallRecoveryRegistry,
   type ChatSurface,
   type ChatRunStatus,
@@ -38,8 +37,6 @@ export {
 
 export {
   slashCommandRegistry,
-  mentionProviderRegistry,
-  contextProviderRegistry,
   matchRegisteredSlashCommand,
   type ChatLocale,
   type ChatExtensionSurface,
@@ -83,10 +80,8 @@ export {
 } from "./studio";
 
 export {
-  providerHookRegistry,
   retrievalStrategyRegistry,
   rerankerRegistry,
-  embeddingHookRegistry,
   type ProviderHook,
   type RetrievalStrategyPlugin,
   type RerankerPlugin,
@@ -98,7 +93,6 @@ export {
   settingsRegistry,
   settingsSectionRegistry,
   tierMatchesFilter,
-  normalizeSearchText,
   fuzzyMatchesQuery,
   searchSettingsDefinitions,
   isSettingModified,
@@ -119,12 +113,6 @@ export {
   shapeCategoryRegistry,
   shapeRegistry,
   shapePackRegistry,
-  listShapeCategoriesSorted,
-  getRegisteredShapesByCategory,
-  searchRegisteredShapes,
-  resolveShapeDefinition,
-  textBoxToCssPadding,
-  registerShapePack,
   type ShapeSide,
   type ShapePt,
   type ShapeColorToken,
@@ -161,18 +149,10 @@ export {
   aiTaskGroupRegistry,
   aiTaskRegistry,
   defineAiTask,
-  listAiTaskGroupsSorted,
   listAiTasksSorted,
-  listAiTasksByGroup,
   searchAiTasks,
-  isMeaningfulOverrideValue,
-  countTaskOverrideFields,
-  countTaskOverridesByTier,
   getTaskDefaultParams,
   mergeTaskOverrideLayers,
-  BASIC_OVERRIDE_KEYS,
-  ADVANCED_OVERRIDE_KEYS,
-  EXPERT_OVERRIDE_KEYS,
   type BuiltinAiTaskGroupId,
   type AiTaskGroupId,
   type BuiltinAiTaskId,

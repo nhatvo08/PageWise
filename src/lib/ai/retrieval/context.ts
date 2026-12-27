@@ -4,8 +4,11 @@ import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { sampleEvenly, TEXT_CHUNK_COLUMNS } from "./document-chunks";
 export {
-  sampleEvenly, getChunksForUnitRange, getChunksForUnit, getChunksMatchingSelection,
-  getStratifiedDocumentChunks, expandWithNeighborChunks,
+  getChunksForUnitRange,
+  getChunksForUnit,
+  getChunksMatchingSelection,
+  getStratifiedDocumentChunks,
+  expandWithNeighborChunks,
 } from "./document-chunks";
 
 /**

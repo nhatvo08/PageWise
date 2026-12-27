@@ -8,7 +8,7 @@ import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 import type { NoteAction } from "./note-actions";
 
 export const MAX_NOTE_CHARS = 200_000;
-export const MAX_TOOL_MARKDOWN_CHARS = 300_000;
+const MAX_TOOL_MARKDOWN_CHARS = 300_000;
 
 export const markdownInput = z
   .string()

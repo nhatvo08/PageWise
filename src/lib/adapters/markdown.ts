@@ -149,32 +149,135 @@ function parseStructuredPlainText(
   });
 }
 
+function extractYamlFrontmatter(
+  raw: string,
+  fallbackTitle: string
+): { body: string; title: string; author: string } {
+  let detectedTitle = fallbackTitle;
+  let detectedAuthor = "";
+  let body = raw;
+
+  if (raw.startsWith("---\n")) {
+    const fmEnd = raw.indexOf("\n---\n", 4);
+    if (fmEnd !== -1 && fmEnd < 4000) {
+      const fmBlock = raw.slice(4, fmEnd);
+      const titleMatch = /^title:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
+      const authorMatch = /^author:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
+      if (titleMatch?.[1]) detectedTitle = titleMatch[1].trim();
+      if (authorMatch?.[1]) detectedAuthor = authorMatch[1].trim();
+      body = raw.slice(fmEnd + 5).trimStart();
+    }
+  }
+
+  return { body, title: detectedTitle, author: detectedAuthor };
+}
+
+function matchSetextHeading(line: string, nextLine: string) {
+  const trimmed = line.trim();
+  const nextTrimmed = nextLine.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 120 ||
+    trimmed.startsWith("-") ||
+    trimmed.startsWith(">") ||
+    !SETEXT_UNDERLINE_RE.test(nextTrimmed)
+  ) {
+    return null;
+  }
+  return {
+    level: nextTrimmed.startsWith("=") ? 1 : 2,
+    text: trimmed,
+  };
+}
+
+function parseMarkdownHeadingBlocks(raw: string): {
+  blocks: FlowBlock[];
+  hasExplicitHeading: boolean;
+} {
+  const lines = raw.split("\n");
+  const blocks: FlowBlock[] = [];
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+  let hasExplicitHeading = false;
+  let pendingLines: string[] = [];
+
+  const flushPendingBody = () => {
+    const textBody = pendingLines.join("\n").trim();
+    pendingLines = [];
+    if (!textBody) return;
+    blocks.push({ html: textBody, text: stripMarkdown(textBody) });
+  };
+
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const fenceMatch = FENCE_RE.exec(line);
+    if (fenceMatch) {
+      const marker = fenceMatch[2];
+      const ch = marker[0];
+      if (!fenceChar) {
+        fenceChar = ch;
+        fenceLen = marker.length;
+      } else if (fenceChar === ch && marker.length >= fenceLen && line.trim() === marker) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      pendingLines.push(line);
+      continue;
+    }
+
+    const inCodeBlock = fenceChar !== null;
+    const atxMatch = !inCodeBlock ? /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line) : null;
+    const nextLine = !inCodeBlock && li + 1 < lines.length ? lines[li + 1] : "";
+    const setextMatch =
+      !atxMatch && !inCodeBlock ? matchSetextHeading(line, nextLine) : null;
+
+    if (atxMatch || setextMatch) {
+      flushPendingBody();
+      hasExplicitHeading = true;
+      const rawLevel = atxMatch ? Math.min(4, atxMatch[1].length) : setextMatch!.level;
+      const headingText = cleanHeadingTitle(
+        atxMatch
+          ? atxMatch[2].replace(/[ \t]+#+[ \t]*$/, "").trim()
+          : setextMatch!.text
+      );
+      const pat = matchHeadingPattern(headingText, { hasStrongVisual: true });
+      const rawBlock = setextMatch ? `${line}\n${nextLine}` : line;
+      if (setextMatch) li++;
+
+      blocks.push({
+        html: rawBlock,
+        text: headingText,
+        heading: {
+          title: headingText,
+          rawLevel,
+          source: "native",
+          pattern: pat.matched ? pat : undefined,
+        },
+      });
+    } else {
+      pendingLines.push(line);
+    }
+  }
+  flushPendingBody();
+
+  return { blocks, hasExplicitHeading };
+}
+
 export const markdownAdapter: DocumentAdapter = {
   supportedTypes: ["md", "txt"],
 
   async parse(buffer: Buffer, fileName: string): Promise<ParsedDocument> {
     const ext = fileName.toLowerCase().endsWith(".txt") ? "txt" : "md";
-    let raw = buffer.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    const normalized = buffer.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    const baseTitle = cleanFileTitle(fileName);
 
-    let detectedTitle = cleanFileTitle(fileName);
-    let detectedAuthor = "";
-
-    // Extract optional YAML frontmatter (--- ... ---)
-    if (ext === "md" && raw.startsWith("---\n")) {
-      const fmEnd = raw.indexOf("\n---\n", 4);
-      if (fmEnd !== -1 && fmEnd < 4000) {
-        const fmBlock = raw.slice(4, fmEnd);
-        const titleMatch = /^title:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
-        const authorMatch = /^author:[ \t]*["']?(.*?)["']?[ \t]*$/m.exec(fmBlock);
-        if (titleMatch?.[1]) detectedTitle = titleMatch[1].trim();
-        if (authorMatch?.[1]) detectedAuthor = authorMatch[1].trim();
-        raw = raw.slice(fmEnd + 5).trimStart();
-      }
-    }
+    const { body: raw, title: detectedTitle, author: detectedAuthor } =
+      ext === "md"
+        ? extractYamlFrontmatter(normalized, baseTitle)
+        : { body: normalized, title: baseTitle, author: "" };
 
     if (ext === "txt") {
       const split = parseStructuredPlainText(raw, "Phần", detectedTitle);
-      const chunks = chunkSections(split.sections);
       return {
         title: detectedTitle,
         author: detectedAuthor,
@@ -182,92 +285,11 @@ export const markdownAdapter: DocumentAdapter = {
         totalUnits: Math.max(1, split.sections.length),
         toc: split.toc,
         sections: split.sections,
-        chunks,
+        chunks: chunkSections(split.sections),
       };
     }
 
-    // Markdown parsing: collect heading-delimited blocks while respecting ``` and ~~~ fences
-    const lines = raw.split("\n");
-    const blocks: FlowBlock[] = [];
-    let fenceChar: string | null = null;
-    let fenceLen = 0;
-    let hasExplicitHeading = false;
-    let pendingLines: string[] = [];
-
-    const flushPendingBody = () => {
-      const textBody = pendingLines.join("\n").trim();
-      pendingLines = [];
-      if (!textBody) return;
-      blocks.push({
-        html: textBody,
-        text: stripMarkdown(textBody),
-      });
-    };
-
-    for (let li = 0; li < lines.length; li++) {
-      const line = lines[li];
-      const fenceMatch = FENCE_RE.exec(line);
-      if (fenceMatch) {
-        const marker = fenceMatch[2];
-        const ch = marker[0];
-        if (!fenceChar) {
-          fenceChar = ch;
-          fenceLen = marker.length;
-        } else if (fenceChar === ch && marker.length >= fenceLen && line.trim() === marker) {
-          fenceChar = null;
-          fenceLen = 0;
-        }
-        pendingLines.push(line);
-        continue;
-      }
-
-      const inCodeBlock = fenceChar !== null;
-      const atxMatch = !inCodeBlock ? /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line) : null;
-      const nextLine = !inCodeBlock && li + 1 < lines.length ? lines[li + 1] : "";
-      const setextMatch =
-        !atxMatch &&
-        !inCodeBlock &&
-        line.trim().length > 0 &&
-        line.trim().length <= 120 &&
-        !line.trim().startsWith("-") &&
-        !line.trim().startsWith(">") &&
-        SETEXT_UNDERLINE_RE.test(nextLine.trim())
-          ? {
-              level: nextLine.trim().startsWith("=") ? 1 : 2,
-              text: line.trim(),
-            }
-          : null;
-
-      if (atxMatch || setextMatch) {
-        flushPendingBody();
-        hasExplicitHeading = true;
-        const rawLevel = atxMatch
-          ? Math.min(4, atxMatch[1].length)
-          : setextMatch!.level;
-        const headingText = cleanHeadingTitle(
-          atxMatch
-            ? atxMatch[2].replace(/[ \t]+#+[ \t]*$/, "").trim()
-            : setextMatch!.text
-        );
-        const pat = matchHeadingPattern(headingText, { hasStrongVisual: true });
-        const rawBlock = setextMatch ? `${line}\n${nextLine}` : line;
-        if (setextMatch) li++;
-
-        blocks.push({
-          html: rawBlock,
-          text: headingText,
-          heading: {
-            title: headingText,
-            rawLevel,
-            source: "native",
-            pattern: pat.matched ? pat : undefined,
-          },
-        });
-      } else {
-        pendingLines.push(line);
-      }
-    }
-    flushPendingBody();
+    const { blocks, hasExplicitHeading } = parseMarkdownHeadingBlocks(raw);
 
     if (!hasExplicitHeading) {
       const split = parseStructuredPlainText(raw, "Mục", detectedTitle);
@@ -292,7 +314,7 @@ export const markdownAdapter: DocumentAdapter = {
 
     // Only replace frontmatter/filename title with H1 if no explicit YAML title was set
     const finalTitle =
-      detectedTitle === cleanFileTitle(fileName) && split.detectedTitle
+      detectedTitle === baseTitle && split.detectedTitle
         ? split.detectedTitle
         : detectedTitle;
 

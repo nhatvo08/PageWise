@@ -88,7 +88,7 @@ export function parseFsrsWeights(raw: string | undefined): number[] | undefined 
   return parts;
 }
 
-export function createConfiguredFsrsScheduler(
+function createConfiguredFsrsScheduler(
   options?: FsrsRuntimeOptions,
   forceDisableFuzz = false
 ) {

@@ -45,7 +45,7 @@ function decodeBase64ToUtf8(b64: string): string {
   }
 }
 
-export function encodeUtf8ToBase64(text: string): string {
+function encodeUtf8ToBase64(text: string): string {
   if (typeof Buffer !== "undefined") {
     return Buffer.from(text, "utf8").toString("base64");
   }
@@ -62,7 +62,7 @@ export function encodeUtf8ToBase64(text: string): string {
  * 2. Uncompressed `xml: "<mxGraphModel>..."` with `image=data:image/svg+xml,...`
  * 3. Deflate-raw + Base64 compressed `xml` (when `inflateRaw` callback is provided)
  */
-export function extractSvgFromMxEntry(
+function extractSvgFromMxEntry(
   entry: MxLibraryRawEntry,
   inflateRaw?: InflateRawFn
 ): string | null {
@@ -153,6 +153,105 @@ export function extractSvgFromMxEntry(
   return null;
 }
 
+interface MxCellStyle {
+  style: string;
+  safeFill: string;
+  safeStroke: string;
+  sw: number;
+}
+
+interface SynthesizedShape {
+  svg: string;
+  maxX: number;
+  maxY: number;
+}
+
+function parseMxNumAttr(attrs: string, name: string): number {
+  const match = new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, "i").exec(attrs);
+  return Number(match?.[1] ?? 0) || 0;
+}
+
+function normalizeMxColor(rawColor: string): string {
+  if (rawColor === "none") return "none";
+  const ld = /^light-dark\(([^,)]+)/i.exec(rawColor.trim());
+  return ld ? ld[1].trim() : rawColor.trim();
+}
+
+function parseMxCellStyle(cellAttrs: string): MxCellStyle {
+  const style = /\bstyle\s*=\s*["']([^"']*)["']/i.exec(cellAttrs)?.[1] || "";
+  const rawFill = /(?:^|;)fillColor=([^;]+)/i.exec(style)?.[1] || "#ffffff";
+  const rawStroke = /(?:^|;)strokeColor=([^;]+)/i.exec(style)?.[1] || "#334155";
+  const sw = Number(/(?:^|;)strokeWidth=([^;]+)/i.exec(style)?.[1] ?? 1.5) || 1.5;
+  return {
+    style,
+    safeFill: normalizeMxColor(rawFill),
+    safeStroke: normalizeMxColor(rawStroke),
+    sw,
+  };
+}
+
+function synthesizeEdgeShape(
+  cellBody: string,
+  safeStroke: string,
+  sw: number
+): SynthesizedShape | null {
+  const src = /<mxPoint\b([^>]*\bas\s*=\s*["']sourcePoint["'][^>]*)\/?>/i.exec(cellBody)?.[1];
+  const tgt = /<mxPoint\b([^>]*\bas\s*=\s*["']targetPoint["'][^>]*)\/?>/i.exec(cellBody)?.[1];
+  if (!src || !tgt) return null;
+
+  const x1 = parseMxNumAttr(src, "x");
+  const y1 = parseMxNumAttr(src, "y");
+  const x2 = parseMxNumAttr(tgt, "x");
+  const y2 = parseMxNumAttr(tgt, "y");
+  return {
+    svg: `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${safeStroke}" stroke-width="${sw}" stroke-linecap="round" />`,
+    maxX: Math.max(x1, x2),
+    maxY: Math.max(y1, y2),
+  };
+}
+
+function synthesizeVertexShape(
+  cellBody: string,
+  { style, safeFill, safeStroke, sw }: MxCellStyle
+): SynthesizedShape | null {
+  const geomMatch = /<mxGeometry\b([^>]*?)\/?>/i.exec(cellBody);
+  if (!geomMatch) return null;
+
+  const gAttrs = geomMatch[1] || "";
+  const x = parseMxNumAttr(gAttrs, "x");
+  const y = parseMxNumAttr(gAttrs, "y");
+  const w = parseMxNumAttr(gAttrs, "width");
+  const h = parseMxNumAttr(gAttrs, "height");
+  if (w <= 0 || h <= 0) return null;
+
+  if (/(?:^|;)ellipse(?:;|$)/i.test(style)) {
+    return {
+      svg: `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${safeFill}" stroke="${safeStroke}" stroke-width="${sw}" />`,
+      maxX: x + w,
+      maxY: y + h,
+    };
+  }
+
+  const rx = /(?:^|;)rounded=1/i.test(style) ? Math.min(8, w / 6, h / 6) : 0;
+  return {
+    svg: `<rect x="${x}" y="${y}" width="${w}" height="${h}"${rx > 0 ? ` rx="${rx}"` : ""} fill="${safeFill}" stroke="${safeStroke}" stroke-width="${sw}" />`,
+    maxX: x + w,
+    maxY: y + h,
+  };
+}
+
+function synthesizeMxCellShape(cellAttrs: string, cellBody: string): SynthesizedShape | null {
+  const isEdge = /\bedge\s*=\s*["']1["']/i.test(cellAttrs);
+  const isVertex = /\bvertex\s*=\s*["']1["']/i.test(cellAttrs);
+  if (!isEdge && !isVertex) return null;
+
+  const parsedStyle = parseMxCellStyle(cellAttrs);
+  if (isEdge) {
+    return synthesizeEdgeShape(cellBody, parsedStyle.safeStroke, parsedStyle.sw);
+  }
+  return synthesizeVertexShape(cellBody, parsedStyle);
+}
+
 /**
  * Fallback synthesizer for `<mxGraphModel>` entries that contain pure draw.io vector
  * mxCells (rectangles, ellipses, rounded boxes, swimlanes) instead of embedded SVGs.
@@ -171,60 +270,11 @@ function synthesizeSvgFromMxGraphModel(
   let m: RegExpExecArray | null;
 
   while ((m = cellRe.exec(xmlText)) !== null) {
-    const cellAttrs = m[1] || "";
-    const cellBody = m[2] || "";
-    const style = /\bstyle\s*=\s*["']([^"']*)["']/i.exec(cellAttrs)?.[1] || "";
-    const rawFill = /(?:^|;)fillColor=([^;]+)/i.exec(style)?.[1] || "#ffffff";
-    const rawStroke = /(?:^|;)strokeColor=([^;]+)/i.exec(style)?.[1] || "#334155";
-    const normColor = (c: string) => {
-      const ld = /^light-dark\(([^,)]+)/i.exec(c.trim());
-      return ld ? ld[1].trim() : c.trim();
-    };
-    const safeFill = rawFill === "none" ? "none" : normColor(rawFill);
-    const safeStroke = rawStroke === "none" ? "none" : normColor(rawStroke);
-    const sw = Number(/(?:^|;)strokeWidth=([^;]+)/i.exec(style)?.[1] ?? 1.5) || 1.5;
-
-    if (/\bedge\s*=\s*["']1["']/i.test(cellAttrs)) {
-      const src = /<mxPoint\b([^>]*\bas\s*=\s*["']sourcePoint["'][^>]*)\/?>/i.exec(cellBody)?.[1];
-      const tgt = /<mxPoint\b([^>]*\bas\s*=\s*["']targetPoint["'][^>]*)\/?>/i.exec(cellBody)?.[1];
-      if (src && tgt) {
-        const x1 = Number(/\bx\s*=\s*["']([^"']+)["']/i.exec(src)?.[1] ?? 0) || 0;
-        const y1 = Number(/\by\s*=\s*["']([^"']+)["']/i.exec(src)?.[1] ?? 0) || 0;
-        const x2 = Number(/\bx\s*=\s*["']([^"']+)["']/i.exec(tgt)?.[1] ?? 0) || 0;
-        const y2 = Number(/\by\s*=\s*["']([^"']+)["']/i.exec(tgt)?.[1] ?? 0) || 0;
-        maxX = Math.max(maxX, x1, x2);
-        maxY = Math.max(maxY, y1, y2);
-        shapes.push(
-          `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${safeStroke}" stroke-width="${sw}" stroke-linecap="round" />`
-        );
-      }
-      continue;
-    }
-
-    if (!/\bvertex\s*=\s*["']1["']/i.test(cellAttrs)) continue;
-
-    const geomMatch = /<mxGeometry\b([^>]*?)\/?>/i.exec(cellBody);
-    if (!geomMatch) continue;
-    const gAttrs = geomMatch[1] || "";
-    const x = Number(/\bx\s*=\s*["']([^"']+)["']/i.exec(gAttrs)?.[1] ?? 0) || 0;
-    const y = Number(/\by\s*=\s*["']([^"']+)["']/i.exec(gAttrs)?.[1] ?? 0) || 0;
-    const w = Number(/\bwidth\s*=\s*["']([^"']+)["']/i.exec(gAttrs)?.[1] ?? 0) || 0;
-    const h = Number(/\bheight\s*=\s*["']([^"']+)["']/i.exec(gAttrs)?.[1] ?? 0) || 0;
-    if (w <= 0 || h <= 0) continue;
-
-    maxX = Math.max(maxX, x + w);
-    maxY = Math.max(maxY, y + h);
-
-    if (/(?:^|;)ellipse(?:;|$)/i.test(style)) {
-      shapes.push(
-        `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${safeFill}" stroke="${safeStroke}" stroke-width="${sw}" />`
-      );
-    } else {
-      const rx = /(?:^|;)rounded=1/i.test(style) ? Math.min(8, w / 6, h / 6) : 0;
-      shapes.push(
-        `<rect x="${x}" y="${y}" width="${w}" height="${h}"${rx > 0 ? ` rx="${rx}"` : ""} fill="${safeFill}" stroke="${safeStroke}" stroke-width="${sw}" />`
-      );
-    }
+    const shape = synthesizeMxCellShape(m[1] || "", m[2] || "");
+    if (!shape) continue;
+    maxX = Math.max(maxX, shape.maxX);
+    maxY = Math.max(maxY, shape.maxY);
+    shapes.push(shape.svg);
   }
 
   if (shapes.length === 0) return null;

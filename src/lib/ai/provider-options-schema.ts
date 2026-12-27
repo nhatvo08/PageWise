@@ -16,9 +16,9 @@ export type AiSdkProviderOptions = NonNullable<
   Parameters<typeof generateText>[0]["providerOptions"]
 >;
 
-export const MAX_CUSTOM_BODY_BYTES = 16 * 1024;
-export const MAX_CUSTOM_BODY_KEYS = 50;
-export const MAX_CUSTOM_QUERY_PARAMS = 20;
+const MAX_CUSTOM_BODY_BYTES = 16 * 1024;
+const MAX_CUSTOM_BODY_KEYS = 50;
+const MAX_CUSTOM_QUERY_PARAMS = 20;
 
 const FORBIDDEN_HEADER_NAMES = new Set([
   "host",
@@ -60,11 +60,9 @@ export const AI_PARAM_LIMITS = {
   MAX_CONTEXT_WINDOW: 2_000_000,
 } as const;
 
-export const AI_TIMEOUT_UNLIMITED = 0;
+const AI_TIMEOUT_UNLIMITED = 0;
 export const AI_TIMEOUT_MIN_MS = 5_000;
 export const AI_TIMEOUT_MAX_MS = 3_600_000;
-export const AI_GLOBAL_TIMEOUT_MIN_SEC = 10;
-export const AI_GLOBAL_TIMEOUT_MAX_SEC = 3_600;
 
 const providerTimeoutMsSchema = z
   .number()

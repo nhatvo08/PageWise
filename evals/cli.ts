@@ -11,10 +11,11 @@ import {
   type EvalTier,
   type PillarId,
 } from "./core";
-import { EVAL_SUITES } from "./suites";
+import { EVAL_SUITE_MANIFEST, loadEvalSuites } from "./suites/manifest";
 
 const VALID_TIERS = new Set<EvalTier>(["quick", "standard", "deep"]);
 const VALID_PILLARS = new Set<PillarId>(PILLAR_ORDER);
+const VALID_SUITES = new Set<string>(EVAL_SUITE_MANIFEST.map((s) => s.id));
 
 function parseArgs(argv: string[]) {
   const positionals: string[] = [];
@@ -60,6 +61,22 @@ function getPillars(flags: Map<string, string | boolean>): Set<PillarId> | undef
   return set.size > 0 ? set : undefined;
 }
 
+function getSuites(flags: Map<string, string | boolean>): Set<string> | undefined {
+  const raw = flags.get("suite");
+  if (!raw || typeof raw !== "string") return undefined;
+  const set = new Set<string>();
+  for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+    if (!VALID_SUITES.has(part)) {
+      console.error(
+        `[eval] Invalid --suite="${part}". Valid suites: ${EVAL_SUITE_MANIFEST.map((s) => s.id).join(", ")}`
+      );
+      process.exit(2);
+    }
+    set.add(part);
+  }
+  return set.size > 0 ? set : undefined;
+}
+
 async function main() {
   const rootDir = process.cwd();
   const { command, flags } = parseArgs(process.argv.slice(2));
@@ -68,10 +85,11 @@ async function main() {
     console.log(`PageWise Unified Eval CLI
 
 Usage:
-  npm run eval:quick                             Run Quick tier (engineering + offline AI + perf micro)
+  npm run eval:quick                             Run Quick tier (engineering + codebase audit + offline AI + perf micro)
+  npm run eval:codebase                          Run Codebase Cleanliness & Anti-Bloat Audit only (~5-10s)
   npm run eval:standard                          Run Standard tier (Quick + build/E2E + runtime perf + UX/A11y)
   npm run eval:deep                              Run Deep tier (Standard + Live LLM + expanded UX matrix)
-  npm run eval -- --tier=<t> [--pillar=p1,p2] [--verbose] [--json] [--no-baseline] [--update-baseline]
+  npm run eval -- --tier=<t> [--pillar=p1,p2] [--suite=s1,s2] [--verbose] [--json] [--no-baseline] [--update-baseline]
   npm run eval:compare -- [--tier=quick|standard|deep]
   npm run eval:baseline:update -- [--tier=quick|standard|deep] [--run]
   npm run eval -- list                           List all registered eval suites
@@ -81,7 +99,7 @@ Usage:
 
   if (command === "list") {
     console.log("Registered PageWise Eval Suites:\n");
-    for (const s of EVAL_SUITES) {
+    for (const s of EVAL_SUITE_MANIFEST) {
       console.log(
         `  - ${s.id.padEnd(22)} pillar=${s.pillar.padEnd(12)} minTier=${s.minTier.padEnd(9)} ${s.name}`
       );
@@ -133,10 +151,11 @@ Usage:
     let report = shouldRun ? null : loadLatestReport(rootDir, tier);
 
     if (!report) {
+      const suites = await loadEvalSuites();
       const res = await runEvalSuites({
         rootDir,
         tier,
-        suites: EVAL_SUITES,
+        suites,
         verbose: Boolean(flags.get("verbose")),
         noBaseline: true,
       });
@@ -161,17 +180,23 @@ Usage:
   // Default: run eval suites
   const tier = getTier(flags);
   const selectedPillars = getPillars(flags);
+  const selectedSuites = getSuites(flags);
   const verbose = Boolean(flags.get("verbose"));
   const noBaseline = Boolean(flags.get("no-baseline"));
   const asJson = Boolean(flags.get("json"));
 
+  const suites = await loadEvalSuites({ selectedPillars, selectedSuites });
+  const isPartialRun = Boolean(selectedPillars || selectedSuites);
+
   const { report, paths } = await runEvalSuites({
     rootDir,
     tier,
-    suites: EVAL_SUITES,
+    suites,
     selectedPillars,
+    selectedSuites,
     verbose,
     noBaseline,
+    writeOutputs: !isPartialRun,
   });
 
   if (asJson) {
@@ -181,6 +206,10 @@ Usage:
     if (paths) {
       console.log(
         `Reports written:\n  - JSON: ${path.relative(rootDir, paths.jsonPath)}\n  - Markdown: ${path.relative(rootDir, paths.mdPath)}`
+      );
+    } else if (selectedSuites?.has("codebase-audit")) {
+      console.log(
+        "Codebase audit report written:\n  - Markdown: .eval-results/codebase-audit.md"
       );
     }
   }

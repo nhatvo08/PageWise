@@ -16,3 +16,12 @@ export {
   batchImportUrlSchema,
   bulkDocumentActionSchema,
 } from "./schemas";
+export { clipperRequestSchema, processClipperRequest } from "./clipper-service";
+export {
+  patchDocumentSchema,
+  listLibraryDocumentsWithStats,
+  uploadLibraryDocumentFromRequest,
+  getDocumentDetailById,
+  patchDocumentById,
+  deleteDocumentById,
+} from "./documents-service";

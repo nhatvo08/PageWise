@@ -11,7 +11,7 @@ import type {
   PinnedContextItem,
 } from "../schemas";
 
-export function useChatExtrasActions(args: {
+interface UseChatExtrasActionsArgs {
   currentUnit: number;
   attachments: ChatAttachmentItem[];
   capturingPage: boolean;
@@ -37,32 +37,164 @@ export function useChatExtrasActions(args: {
   setPageSnapshot: Dispatch<SetStateAction<string | null>>;
   setPageSnapshotUnit: Dispatch<SetStateAction<number | null>>;
   setPinnedContexts: Dispatch<SetStateAction<PinnedContextItem[]>>;
-}) {
+}
+
+async function runAttachmentUpload(
+  files: File[],
+  existingCount: number,
+  deps: Pick<
+    UseChatExtrasActionsArgs,
+    | "uploadEpochRef"
+    | "uploadCountRef"
+    | "setUploadingAttachments"
+    | "setErrorMsg"
+    | "setAttachments"
+  >
+): Promise<void> {
+  if (files.length === 0) return;
+  const remainingSlots = Math.max(0, 5 - existingCount);
+  if (remainingSlots === 0) return;
+
+  const { uploadEpochRef, uploadCountRef, setUploadingAttachments, setErrorMsg, setAttachments } =
+    deps;
+  const uploadEpoch = uploadEpochRef.current;
+  uploadCountRef.current += 1;
+  setUploadingAttachments(true);
+  setErrorMsg(null);
+
+  const uploaded: ChatAttachmentItem[] = [];
+  let uploadError: string | null = null;
+  try {
+    for (const file of files.slice(0, remainingSlots)) {
+      if (uploadEpoch !== uploadEpochRef.current) break;
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/ai/chat/attachments", {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `Upload failed (${res.status})`);
+        }
+        if (data.attachment) uploaded.push(data.attachment);
+      } catch (err) {
+        uploadError =
+          err instanceof Error ? err.message : "Failed to upload attachment";
+        break;
+      }
+    }
+  } finally {
+    if (uploadEpoch === uploadEpochRef.current) {
+      if (uploaded.length > 0) {
+        setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
+      }
+      if (uploadError) setErrorMsg(uploadError);
+      uploadCountRef.current = Math.max(0, uploadCountRef.current - 1);
+      if (uploadCountRef.current === 0) setUploadingAttachments(false);
+    }
+  }
+}
+
+async function runSwitchBranch(
+  targetMessageId: string,
+  deps: Pick<
+    UseChatExtrasActionsArgs,
+    | "activeSessionIdRef"
+    | "isStreamingRef"
+    | "branchSwitchRef"
+    | "uploadEpochRef"
+    | "setErrorMsg"
+    | "followupAbortRef"
+    | "setFollowups"
+    | "setMessages"
+    | "lastUserSelectionRef"
+  >
+): Promise<void> {
   const {
-    currentUnit,
-    attachments,
-    capturingPage,
-    onCaptureCurrentPage,
-    activeSessionIdRef,
-    runtimeOptionsRef,
-    queueEdit,
-    uploadEpochRef,
-    uploadCountRef,
-    isStreamingRef,
-    branchSwitchRef,
-    followupAbortRef,
-    lastUserSelectionRef,
-    setSessions,
-    setRuntimeOptions,
-    setCustomSystemPrompt,
-    setAttachments,
-    setUploadingAttachments,
-    setErrorMsg,
-    setFollowups,
-    setMessages,
-    setCapturingPage,
-    setPageSnapshot,
-    setPageSnapshotUnit,
+    activeSessionIdRef, isStreamingRef, branchSwitchRef, uploadEpochRef,
+    setErrorMsg, followupAbortRef, setFollowups, setMessages, lastUserSelectionRef,
+  } = deps;
+  const sid = activeSessionIdRef.current;
+  if (!sid || isStreamingRef.current || branchSwitchRef.current) return;
+  const epoch = uploadEpochRef.current;
+  branchSwitchRef.current = true;
+  setErrorMsg(null);
+  followupAbortRef.current?.abort();
+  setFollowups([]);
+  try {
+    const res = await fetch("/api/ai/sessions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: sid,
+        activeBranchMessageId: targetMessageId,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (
+      epoch === uploadEpochRef.current &&
+      Array.isArray(data.messages) &&
+      activeSessionIdRef.current === sid &&
+      !isStreamingRef.current
+    ) {
+      setMessages(data.messages);
+      lastUserSelectionRef.current = null;
+    }
+  } catch (error) {
+    if (epoch === uploadEpochRef.current) setErrorMsg(String(error));
+  } finally {
+    if (epoch === uploadEpochRef.current) branchSwitchRef.current = false;
+  }
+}
+
+async function runCaptureCurrentPage(
+  deps: Pick<
+    UseChatExtrasActionsArgs,
+    | "onCaptureCurrentPage"
+    | "capturingPage"
+    | "uploadEpochRef"
+    | "activeSessionIdRef"
+    | "currentUnit"
+    | "setCapturingPage"
+    | "setPageSnapshot"
+    | "setPageSnapshotUnit"
+  >
+): Promise<void> {
+  const {
+    onCaptureCurrentPage, capturingPage, uploadEpochRef, activeSessionIdRef,
+    currentUnit, setCapturingPage, setPageSnapshot, setPageSnapshotUnit,
+  } = deps;
+  if (!onCaptureCurrentPage || capturingPage) return;
+  const captureEpoch = uploadEpochRef.current;
+  const sessionIdAtStart = activeSessionIdRef.current;
+  const capturedUnit = currentUnit;
+  setCapturingPage(true);
+  try {
+    const dataUrl = await onCaptureCurrentPage();
+    if (
+      dataUrl &&
+      captureEpoch === uploadEpochRef.current &&
+      activeSessionIdRef.current === sessionIdAtStart
+    ) {
+      setPageSnapshot(dataUrl);
+      setPageSnapshotUnit(capturedUnit);
+    }
+  } finally {
+    if (captureEpoch === uploadEpochRef.current) setCapturingPage(false);
+  }
+}
+
+export function useChatExtrasActions(args: UseChatExtrasActionsArgs) {
+  const {
+    currentUnit, attachments, capturingPage, onCaptureCurrentPage,
+    activeSessionIdRef, runtimeOptionsRef, queueEdit, uploadEpochRef,
+    uploadCountRef, isStreamingRef, branchSwitchRef, followupAbortRef,
+    lastUserSelectionRef, setSessions, setRuntimeOptions, setCustomSystemPrompt,
+    setAttachments, setUploadingAttachments, setErrorMsg, setFollowups,
+    setMessages, setCapturingPage, setPageSnapshot, setPageSnapshotUnit,
     setPinnedContexts,
   } = args;
 
@@ -71,9 +203,7 @@ export function useChatExtrasActions(args: {
       setSessions((prev) =>
         prev
           .map((s) => (s.id === sessionId ? { ...s, isPinned: pinned } : s))
-          .sort(
-            (a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned))
-          )
+          .sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)))
       );
       try {
         await fetch("/api/ai/sessions", {
@@ -119,48 +249,10 @@ export function useChatExtrasActions(args: {
   );
 
   const handleUploadAttachments = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) return;
-      const remainingSlots = Math.max(0, 5 - attachments.length);
-      if (remainingSlots === 0) return;
-      const uploadEpoch = uploadEpochRef.current;
-      uploadCountRef.current += 1;
-      setUploadingAttachments(true);
-      setErrorMsg(null);
-      const uploaded: ChatAttachmentItem[] = [];
-      let uploadError: string | null = null;
-      try {
-        for (const file of files.slice(0, remainingSlots)) {
-          if (uploadEpoch !== uploadEpochRef.current) break;
-          try {
-            const fd = new FormData();
-            fd.append("file", file);
-            const res = await fetch("/api/ai/chat/attachments", {
-              method: "POST",
-              body: fd,
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-              throw new Error(data.error || `Upload failed (${res.status})`);
-            }
-            if (data.attachment) uploaded.push(data.attachment);
-          } catch (err) {
-            uploadError =
-              err instanceof Error ? err.message : "Failed to upload attachment";
-            break;
-          }
-        }
-      } finally {
-        if (uploadEpoch === uploadEpochRef.current) {
-          if (uploaded.length > 0) {
-            setAttachments((prev) => [...prev, ...uploaded].slice(0, 5));
-          }
-          if (uploadError) setErrorMsg(uploadError);
-          uploadCountRef.current = Math.max(0, uploadCountRef.current - 1);
-          if (uploadCountRef.current === 0) setUploadingAttachments(false);
-        }
-      }
-    },
+    (files: File[]) =>
+      runAttachmentUpload(files, attachments.length, {
+        uploadEpochRef, uploadCountRef, setUploadingAttachments, setErrorMsg, setAttachments,
+      }),
     [attachments.length, setAttachments, setErrorMsg, setUploadingAttachments, uploadCountRef, uploadEpochRef]
   );
 
@@ -172,63 +264,22 @@ export function useChatExtrasActions(args: {
   );
 
   const handleSwitchBranch = useCallback(
-    async (targetMessageId: string) => {
-      const sid = activeSessionIdRef.current;
-      if (!sid || isStreamingRef.current || branchSwitchRef.current) return;
-      const epoch = uploadEpochRef.current;
-      branchSwitchRef.current = true;
-      setErrorMsg(null);
-      followupAbortRef.current?.abort();
-      setFollowups([]);
-      try {
-        const res = await fetch("/api/ai/sessions", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: sid,
-            activeBranchMessageId: targetMessageId,
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (
-          epoch === uploadEpochRef.current &&
-          Array.isArray(data.messages) &&
-          activeSessionIdRef.current === sid &&
-          !isStreamingRef.current
-        ) {
-          setMessages(data.messages);
-          lastUserSelectionRef.current = null;
-        }
-      } catch (error) {
-        if (epoch === uploadEpochRef.current) setErrorMsg(String(error));
-      } finally {
-        if (epoch === uploadEpochRef.current) branchSwitchRef.current = false;
-      }
-    },
+    (targetMessageId: string) =>
+      runSwitchBranch(targetMessageId, {
+        activeSessionIdRef, isStreamingRef, branchSwitchRef, uploadEpochRef,
+        setErrorMsg, followupAbortRef, setFollowups, setMessages, lastUserSelectionRef,
+      }),
     [activeSessionIdRef, branchSwitchRef, uploadEpochRef, setErrorMsg, followupAbortRef, isStreamingRef, lastUserSelectionRef, setFollowups, setMessages]
   );
 
-  const handleCaptureCurrentPage = useCallback(async () => {
-    if (!onCaptureCurrentPage || capturingPage) return;
-    const captureEpoch = uploadEpochRef.current;
-    const sessionIdAtStart = activeSessionIdRef.current;
-    const capturedUnit = currentUnit;
-    setCapturingPage(true);
-    try {
-      const dataUrl = await onCaptureCurrentPage();
-      if (
-        dataUrl &&
-        captureEpoch === uploadEpochRef.current &&
-        activeSessionIdRef.current === sessionIdAtStart
-      ) {
-        setPageSnapshot(dataUrl);
-        setPageSnapshotUnit(capturedUnit);
-      }
-    } finally {
-      if (captureEpoch === uploadEpochRef.current) setCapturingPage(false);
-    }
-  }, [activeSessionIdRef, capturingPage, currentUnit, onCaptureCurrentPage, setCapturingPage, setPageSnapshot, setPageSnapshotUnit, uploadEpochRef]);
+  const handleCaptureCurrentPage = useCallback(
+    () =>
+      runCaptureCurrentPage({
+        onCaptureCurrentPage, capturingPage, uploadEpochRef, activeSessionIdRef,
+        currentUnit, setCapturingPage, setPageSnapshot, setPageSnapshotUnit,
+      }),
+    [activeSessionIdRef, capturingPage, currentUnit, onCaptureCurrentPage, setCapturingPage, setPageSnapshot, setPageSnapshotUnit, uploadEpochRef]
+  );
 
   const addPinnedContext = useCallback(
     (item: PinnedContextItem) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { chatSettingsActions } from "./chatSettingsActions";
 import React from "react";
 import dynamic from "next/dynamic";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
@@ -48,41 +49,10 @@ export function WorkspaceDialogs({
       assistants={chat.assistants}
       projects={chat.projects}
       onClose={() => setTab(null)}
-      onUpdateSettings={chat.updateChatSettings}
-      onAddProvider={providerDrawer.openCreate}
-      onEditProvider={providerDrawer.openEdit}
-      onCloneProvider={chat.handleCloneProvider}
-      onDeleteProvider={chat.handleDeleteProvider}
-      onSetDefaultProvider={chat.handleSetDefaultProvider}
-      onCreateAssistant={() => {
-        setEditingAssistant(null);
-        setAssistantModalOpen(true);
-      }}
-      onEditAssistant={(asst) => {
-        setEditingAssistant(asst);
-        setAssistantModalOpen(true);
-      }}
-      onDuplicateAssistant={async (asst) => {
-        await chat.handleSaveAssistant({
-          name: `${asst.name} (${locale === "vi" ? "Bản sao" : "Copy"})`,
-          description: asst.description,
-          icon: asst.icon,
-          systemPrompt: asst.systemPrompt,
-          defaultProviderId: asst.defaultProviderId,
-          defaultRuntime: asst.defaultRuntime,
-          starterPrompts: asst.starterPrompts,
-        });
-      }}
-      onDeleteAssistant={chat.handleDeleteAssistant}
-      onCreateProject={() => {
-        setEditingProject(null);
-        setProjectModalOpen(true);
-      }}
-      onEditProject={(proj) => {
-        setEditingProject(proj);
-        setProjectModalOpen(true);
-      }}
-      onDeleteProject={chat.handleDeleteProject}
+      {...chatSettingsActions({
+        chat, providerDrawer, locale, setEditingAssistant, setAssistantModalOpen,
+        setEditingProject, setProjectModalOpen,
+      })}
       onExportAllChats={chat.handleExportAllChats}
       onBulkDeleteSessions={chat.handleBulkDeleteSessions}
       onSkillsChanged={() => void chat.refreshSkills()}

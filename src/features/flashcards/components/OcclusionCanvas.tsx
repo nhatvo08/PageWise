@@ -47,7 +47,6 @@ export function OcclusionCanvas({
             onPointerCancel={handlePointerCancel}
             className="relative inline-block cursor-crosshair select-none touch-none"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageDataUrl}
               alt="Occlusion source"

@@ -111,38 +111,10 @@ export function isBoldStandaloneParagraph(el: Element): boolean {
   return boldText.length >= fullText.length * 0.85;
 }
 
-/**
- * Normalizes heading levels across all annotated blocks and splits them into balanced
- * RenderedSection units + a rich 1..4 level TOC (with `anchor` on intra-unit subheadings).
- */
-export function smartSplitFlowBlocks(params: {
-  blocks: FlowBlock[];
-  fallbackTitle: string;
-  unitLabelPrefix: string;
-  idPrefix: string;
-  startUnitIndex?: number;
-  joinHtml?: string;
-  options?: SmartSplitOptions;
-}): {
-  sections: RenderedSection[];
-  toc: TocItem[];
-  detectedTitle?: string;
+function computeHeadingLevelsByBlock(blocks: FlowBlock[]): {
+  levelByBlockIdx: Map<number, number>;
+  hasAnyHeading: boolean;
 } {
-  const {
-    blocks,
-    fallbackTitle,
-    unitLabelPrefix,
-    idPrefix,
-    startUnitIndex = 1,
-    joinHtml = "\n",
-    options,
-  } = params;
-
-  const maxPrimarySplitLevel = options?.maxPrimarySplitLevel ?? 2;
-  const level3SplitCharThreshold = options?.level3SplitCharThreshold ?? 2500;
-  const fallbackMaxChars = options?.fallbackMaxChars ?? 3500;
-
-  // 1. Collect all heading blocks and compute genre-aware + compressed levels (1..4)
   const headingIndices: number[] = [];
   const rawCandidates: HeadingCandidate[] = [];
 
@@ -175,117 +147,193 @@ export function smartSplitFlowBlocks(params: {
     levelByBlockIdx.set(blockIdx, normalizedLevels[i]?.level ?? 1);
   });
 
-  const hasAnyHeading = headingIndices.length > 0;
-  let detectedTitle: string | undefined;
+  return { levelByBlockIdx, hasAnyHeading: headingIndices.length > 0 };
+}
 
-  const sections: RenderedSection[] = [];
-  const toc: TocItem[] = [];
+interface SplitterState {
+  sections: RenderedSection[];
+  toc: TocItem[];
+  detectedTitle?: string;
+  currentUnitIndex: number;
+  currentHeading: string;
+  currentHtmlParts: string[];
+  currentTextParts: string[];
+  currentTextLen: number;
+}
 
-  let currentUnitIndex = startUnitIndex;
-  let currentHeading = fallbackTitle;
-  let currentHtmlParts: string[] = [];
-  let currentTextParts: string[] = [];
-  let currentTextLen = 0;
+function flushSplitterSection(
+  state: SplitterState,
+  config: {
+    unitLabelPrefix: string;
+    idPrefix: string;
+    joinHtml: string;
+    hasAnyHeading: boolean;
+  }
+) {
+  const bodyHtml = state.currentHtmlParts.join(config.joinHtml).trim();
+  const bodyPlain = normalizeWhitespace(state.currentTextParts.join("\n\n"));
+  if (!bodyHtml && !bodyPlain && state.sections.length > 0) return;
 
-  const flush = () => {
-    const bodyHtml = currentHtmlParts.join(joinHtml).trim();
-    const bodyPlain = normalizeWhitespace(currentTextParts.join("\n\n"));
-    if (!bodyHtml && !bodyPlain && sections.length > 0) return;
+  state.sections.push({
+    unitIndex: state.currentUnitIndex,
+    unitLabel: `${config.unitLabelPrefix} ${state.currentUnitIndex}`,
+    heading: state.currentHeading || `${config.unitLabelPrefix} ${state.currentUnitIndex}`,
+    content: bodyHtml,
+    plainText: bodyPlain,
+  });
 
-    sections.push({
-      unitIndex: currentUnitIndex,
-      unitLabel: `${unitLabelPrefix} ${currentUnitIndex}`,
-      heading: currentHeading || `${unitLabelPrefix} ${currentUnitIndex}`,
-      content: bodyHtml,
-      plainText: bodyPlain,
+  if (!state.toc.some((item) => item.unitIndex === state.currentUnitIndex)) {
+    state.toc.push({
+      id: `${config.idPrefix}-${state.toc.length + 1}`,
+      title: (state.currentHeading || `${config.unitLabelPrefix} ${state.currentUnitIndex}`).slice(0, 140),
+      unitIndex: state.currentUnitIndex,
+      level: 1,
+      source: config.hasAnyHeading ? "structure" : "heuristic",
     });
+  }
 
-    if (!toc.some((item) => item.unitIndex === currentUnitIndex)) {
-      toc.push({
-        id: `${idPrefix}-${toc.length + 1}`,
-        title: (currentHeading || `${unitLabelPrefix} ${currentUnitIndex}`).slice(0, 140),
-        unitIndex: currentUnitIndex,
-        level: 1,
-        source: hasAnyHeading ? "structure" : "heuristic",
-      });
+  state.currentUnitIndex++;
+  state.currentHtmlParts = [];
+  state.currentTextParts = [];
+  state.currentTextLen = 0;
+}
+
+function handleSplitterHeading(
+  state: SplitterState,
+  heading: NonNullable<FlowBlock["heading"]>,
+  normLevel: number,
+  config: {
+    unitLabelPrefix: string;
+    idPrefix: string;
+    joinHtml: string;
+    hasAnyHeading: boolean;
+    maxPrimarySplitLevel: number;
+    level3SplitCharThreshold: number;
+  }
+) {
+  const cleanTitle =
+    cleanHeadingTitle(heading.title) || `${config.unitLabelPrefix} ${state.currentUnitIndex}`;
+
+  if (!state.detectedTitle && normLevel === 1 && state.toc.length === 0) {
+    state.detectedTitle = cleanTitle;
+  }
+
+  const hasAccumulatedBody = state.currentHtmlParts.length > 0 && state.currentTextLen > 0;
+  const shouldSplitUnit =
+    normLevel <= config.maxPrimarySplitLevel ||
+    (normLevel === 3 && state.currentTextLen >= config.level3SplitCharThreshold);
+
+  if (shouldSplitUnit) {
+    if (hasAccumulatedBody) {
+      flushSplitterSection(state, config);
     }
+    state.currentHeading = cleanTitle;
+    state.toc.push({
+      id: `${config.idPrefix}-${state.toc.length + 1}`,
+      title: cleanTitle.slice(0, 140),
+      unitIndex: state.currentUnitIndex,
+      level: normLevel,
+      source: heading.source,
+    });
+    return;
+  }
 
-    currentUnitIndex++;
-    currentHtmlParts = [];
-    currentTextParts = [];
-    currentTextLen = 0;
+  // Keep subheading inside current unit, but record it in TOC with an intra-unit anchor
+  if (!hasAccumulatedBody) {
+    state.currentHeading = cleanTitle;
+  }
+  state.toc.push({
+    id: `${config.idPrefix}-${state.toc.length + 1}`,
+    title: cleanTitle.slice(0, 140),
+    unitIndex: state.currentUnitIndex,
+    level: normLevel,
+    source: heading.source,
+    anchor: cleanTitle.slice(0, 100),
+  });
+}
+
+/**
+ * Normalizes heading levels across all annotated blocks and splits them into balanced
+ * RenderedSection units + a rich 1..4 level TOC (with `anchor` on intra-unit subheadings).
+ */
+export function smartSplitFlowBlocks(params: {
+  blocks: FlowBlock[];
+  fallbackTitle: string;
+  unitLabelPrefix: string;
+  idPrefix: string;
+  startUnitIndex?: number;
+  joinHtml?: string;
+  options?: SmartSplitOptions;
+}): {
+  sections: RenderedSection[];
+  toc: TocItem[];
+  detectedTitle?: string;
+} {
+  const {
+    blocks,
+    fallbackTitle,
+    unitLabelPrefix,
+    idPrefix,
+    startUnitIndex = 1,
+    joinHtml = "\n",
+    options,
+  } = params;
+
+  const maxPrimarySplitLevel = options?.maxPrimarySplitLevel ?? 2;
+  const level3SplitCharThreshold = options?.level3SplitCharThreshold ?? 2500;
+  const fallbackMaxChars = options?.fallbackMaxChars ?? 3500;
+
+  const { levelByBlockIdx, hasAnyHeading } = computeHeadingLevelsByBlock(blocks);
+  const config = {
+    unitLabelPrefix,
+    idPrefix,
+    joinHtml,
+    hasAnyHeading,
+    maxPrimarySplitLevel,
+    level3SplitCharThreshold,
+  };
+
+  const state: SplitterState = {
+    sections: [],
+    toc: [],
+    currentUnitIndex: startUnitIndex,
+    currentHeading: fallbackTitle,
+    currentHtmlParts: [],
+    currentTextParts: [],
+    currentTextLen: 0,
   };
 
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
-    const heading = block.heading;
-
-    if (heading) {
-      const normLevel = levelByBlockIdx.get(i) ?? 1;
-      const cleanTitle = cleanHeadingTitle(heading.title) || `${unitLabelPrefix} ${currentUnitIndex}`;
-
-      if (!detectedTitle && normLevel === 1 && toc.length === 0) {
-        detectedTitle = cleanTitle;
-      }
-
-      const hasAccumulatedBody = currentHtmlParts.length > 0 && currentTextLen > 0;
-      const shouldSplitUnit =
-        normLevel <= maxPrimarySplitLevel ||
-        (normLevel === 3 && currentTextLen >= level3SplitCharThreshold);
-
-      if (shouldSplitUnit) {
-        if (hasAccumulatedBody) {
-          flush();
-        }
-        currentHeading = cleanTitle;
-        toc.push({
-          id: `${idPrefix}-${toc.length + 1}`,
-          title: cleanTitle.slice(0, 140),
-          unitIndex: currentUnitIndex,
-          level: normLevel,
-          source: heading.source,
-        });
-      } else {
-        // Keep subheading inside current unit, but record it in TOC with an intra-unit anchor
-        if (!hasAccumulatedBody) {
-          currentHeading = cleanTitle;
-        }
-        toc.push({
-          id: `${idPrefix}-${toc.length + 1}`,
-          title: cleanTitle.slice(0, 140),
-          unitIndex: currentUnitIndex,
-          level: normLevel,
-          source: heading.source,
-          anchor: cleanTitle.slice(0, 100),
-        });
-      }
+    if (block.heading) {
+      handleSplitterHeading(state, block.heading, levelByBlockIdx.get(i) ?? 1, config);
     } else if (
       !hasAnyHeading &&
-      currentTextLen > fallbackMaxChars &&
-      currentHtmlParts.length > 0
+      state.currentTextLen > fallbackMaxChars &&
+      state.currentHtmlParts.length > 0
     ) {
-      flush();
+      flushSplitterSection(state, config);
       const firstLine = block.text.split("\n")[0]?.trim() || "";
-      currentHeading =
+      state.currentHeading =
         firstLine.length > 0 && firstLine.length <= 85
           ? firstLine
-          : `${unitLabelPrefix} ${currentUnitIndex}`;
+          : `${unitLabelPrefix} ${state.currentUnitIndex}`;
     }
 
-    if (block.html) currentHtmlParts.push(block.html);
+    if (block.html) state.currentHtmlParts.push(block.html);
     if (block.text) {
-      currentTextParts.push(block.text);
-      currentTextLen += block.text.length + 2;
+      state.currentTextParts.push(block.text);
+      state.currentTextLen += block.text.length + 2;
     }
   }
 
-  if (currentHtmlParts.length > 0 || sections.length === 0) {
-    flush();
+  if (state.currentHtmlParts.length > 0 || state.sections.length === 0) {
+    flushSplitterSection(state, config);
   }
 
   return {
-    sections,
-    toc: normalizeTocLevels(toc),
-    detectedTitle,
+    sections: state.sections,
+    toc: normalizeTocLevels(state.toc),
+    detectedTitle: state.detectedTitle,
   };
 }

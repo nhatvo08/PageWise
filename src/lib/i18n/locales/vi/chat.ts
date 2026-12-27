@@ -2,6 +2,9 @@ import { viChatStudio } from "./chat-studio";
 import { viVisuals } from "./visuals";
 
 export const viChat = {
+  workspaceAddFile: "+ Tệp / ZIP",
+  workspaceAddFolder: "+ Thư mục",
+  assistantCopySuffix: "Bản sao",
   chunkCited: "Đã trích dẫn",
   chunkRelated: "Liên quan",
   chatPromptNavigation: "Đi tới câu hỏi",

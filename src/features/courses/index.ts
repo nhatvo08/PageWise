@@ -1,26 +1,6 @@
 export { draftKey, restoreExamDraft } from "./drafts";
 export type { CourseExamSession } from "./schemas";
 export {
-  courseDocRoleSchema,
-  courseStudioKindSchema,
-  createCourseSchema,
-  updateCourseSchema,
-  setCourseDocumentsSchema,
-  courseChatRequestSchema,
-  courseExamRequestSchema,
-  createCourseChatSessionSchema,
-  updateCourseChatSessionSchema,
-  courseOverviewRequestSchema,
-  courseSourceGuideRequestSchema,
-  attachCourseSourceSchema,
-  createCourseStudioNoteSchema,
-  updateCourseStudioItemSchema,
-  studioGeneratableKindSchema,
-  generateStudioArtifactSchema,
-  courseFlashcardDraftSchema,
-  courseFlashcardsRequestSchema,
-  audioOverviewLengthSchema,
-  generateCourseAudioSchema,
   type CourseDocRole,
   type CourseStudioItemKind,
   type StudioGeneratableKind,
@@ -65,37 +45,6 @@ export {
   getCourseDetailApi,
   updateCourseApi,
   deleteCourseApi,
-  setCourseDocumentsApi,
-  attachCourseSourceApi,
-  getSourcePassageApi,
-  generateSourceGuideApi,
-  generateCourseOverviewApi,
-  listCourseChatSessionsApi,
-  createCourseChatSessionApi,
-  getCourseChatSessionApi,
-  updateCourseChatSessionApi,
-  deleteCourseChatSessionApi,
-  listCourseStudioItemsApi,
-  createCourseStudioNoteApi,
-  updateCourseStudioItemApi,
-  deleteCourseStudioItemApi,
-  generateStudioArtifactApi,
-  convertStudioItemToSourceApi,
-  exportStudioItemToVaultNotesApi,
-  previewCourseFlashcardsApi,
-  commitCourseFlashcardsApi,
-  generateCourseAudioOverviewApi,
-  generateCourseExamApi,
-  getRelatedConceptsApi,
-  examSessionsApi,
 } from "./api";
 export { CourseNotebookWorkspace } from "./components/CourseNotebookWorkspace";
-export { CourseChatPanel } from "./components/CourseChatPanel";
-export { CourseExamPanel } from "./components/CourseExamPanel";
-export { CourseMasteryPanel } from "./components/CourseMasteryPanel";
-export { CourseDocumentsModal } from "./components/CourseDocumentsModal";
-export { AddSourceModal } from "./components/AddSourceModal";
-export { CourseSourcesPane } from "./components/CourseSourcesPane";
-export { CourseStudioPane } from "./components/CourseStudioPane";
 export { CourseFormCard, COURSE_COLORS } from "./components/CourseFormCard";
-export { CourseCitationMarkdown } from "./components/CourseCitationMarkdown";

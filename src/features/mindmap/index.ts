@@ -14,7 +14,7 @@ export {
   type MindmapTreeNode,
   type LayoutNode,
   type LayoutEdge,
-} from "./mindmap-parser";
+} from "@/lib/mindmap/mindmap-parser";
 export {
   detectFlowchartDirection,
   toggleFlowchartDirection,
@@ -25,7 +25,7 @@ export {
   convertTreeToJsonCanvas,
   replaceMermaidBlockInMarkdown,
   type FlowchartDirection,
-} from "./mindmap-tree-ops";
+} from "@/lib/mindmap/mindmap-tree-ops";
 export {
   parseSummaryUnitIndex,
   formatSnapshotTimestamp,

@@ -135,16 +135,3 @@ export function buildShapeDetailPaths(
       return buildExtraShapeDetailPaths(shape, w, h, p) ?? [];
   }
 }
-
-export function buildCylinderTopEllipse(w: number, h: number): {
-  cx: number;
-  cy: number;
-  rx: number;
-  ry: number;
-} {
-  const pad = 2;
-  const bw = Math.max(1, w - pad * 2);
-  const bh = Math.max(1, h - pad * 2);
-  const ry = Math.min(18, bh * 0.14);
-  return { cx: pad + bw / 2, cy: pad + ry, rx: bw / 2, ry };
-}

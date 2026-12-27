@@ -1,19 +1,21 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Plus, StickyNote, X } from "lucide-react";
+import { useState, useRef, useCallback } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { UnitOption } from "@/lib/learning/units";
 import type { HighlightItem, NoteItem } from "@/contracts";
 import { useUndoDelete } from "../hooks/useUndoDelete";
 import { NoteEditor } from "./NoteEditor";
-import { NoteCard } from "./NoteCard";
-import { HighlightCard } from "./HighlightCard";
-import { NotesFilterBar, type NotesSortMode } from "./NotesFilterBar";
+import { NotesFilterBar } from "./NotesFilterBar";
 import { UndoDeleteToast } from "./UndoDeleteToast";
 import { useNoteNavigation } from "./useNoteNavigation";
 import { useHighlightActions } from "./useHighlightActions";
 import { useNoteFilters } from "./useNoteFilters";
+import {
+  NotesListView,
+  useNotesPanelFilterState,
+  useNotesPanelSyncEffects,
+} from "./NotesPanelParts";
 
 export interface NotesPanelProps {
   documentId: string;
@@ -80,18 +82,7 @@ export function NotesPanel({
 }: NotesPanelProps) {
   const { t, locale } = useApp();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"all" | "notes" | "highlights">(
-    "all"
-  );
-  const [unitFilterMode, setUnitFilterMode] = useState<
-    "all" | "current" | number
-  >("all");
-  const [pinnedOnly, setPinnedOnly] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [colorFilter, setColorFilter] = useState<string>("all");
-  const [tagFilter, setTagFilter] = useState<string>("");
-  const [sortMode, setSortMode] = useState<NotesSortMode>("updated");
+  const filters = useNotesPanelFilterState();
 
   const [activeEditHlId, setActiveEditHlId] = useState<string | null>(null);
   const [draftHlNote, setDraftHlNote] = useState("");
@@ -138,16 +129,6 @@ export function NotesPanel({
   const pendingDeletedNoteId =
     pendingDelete?.kind === "note" ? pendingDelete.item.id : null;
 
-  const clearAllFilters = useCallback(() => {
-    setTypeFilter("all");
-    setUnitFilterMode("all");
-    setPinnedOnly(false);
-    setCategoryFilter("all");
-    setColorFilter("all");
-    setTagFilter("");
-    setSearchQuery("");
-  }, []);
-
   const handleScheduleDelete = (
     kind: "note" | "highlight",
     item: NoteItem | HighlightItem
@@ -160,50 +141,25 @@ export function NotesPanel({
     scheduleDelete(kind, item);
   };
 
-  // Highlight-to-note click flow: clear conflicting filters & scroll card into view
-  useEffect(() => {
-    if (!editingHighlightId) return;
-    const target = highlights.find((h) => h.id === editingHighlightId);
-    if (target) {
-      clearAllFilters();
-      setEditorActive(false);
-      setNoteNavStack([]);
-      setActiveEditHlId(target.id);
-      setDraftHlNote(target.note || "");
-      requestAnimationFrame(() => {
-        const el = document.getElementById(`pw-hl-${target.id}`);
-        el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-    }
-    onClearEditing();
-  }, [editingHighlightId, highlights, onClearEditing, clearAllFilters]);
-
-  // Start at 0 so a quick-capture request issued before this panel mounts
-  // (lazy mount-once) is still consumed on its first effect run.
-  const lastCaptureRef = useRef(0);
-  useEffect(() => {
-    if (quickCaptureNonce > 0 && quickCaptureNonce !== lastCaptureRef.current) {
-      lastCaptureRef.current = quickCaptureNonce;
-      setNoteNavStack([]);
-      setEditingNote(null);
-      setEditorSessionId((s) => s + 1);
-      setEditorDefaultUnit(quickCaptureUnit ?? currentUnit);
-      setEditorActive(true);
-    }
-  }, [quickCaptureNonce, quickCaptureUnit, currentUnit]);
-
-  // Only consume openNoteId once the note is found (prevents dropping deep links before notes load)
-  useEffect(() => {
-    if (!openNoteId) return;
-    const target = notes.find((n) => n.id === openNoteId);
-    if (target) {
-      setNoteNavStack([]);
-      setEditingNote(target);
-      setEditorSessionId((s) => s + 1);
-      setEditorActive(true);
-      onClearOpenNote?.();
-    }
-  }, [openNoteId, notes, onClearOpenNote]);
+  useNotesPanelSyncEffects({
+    editingHighlightId,
+    highlights,
+    onClearEditing,
+    clearAllFilters: filters.clearAllFilters,
+    quickCaptureNonce,
+    quickCaptureUnit,
+    currentUnit,
+    openNoteId,
+    notes,
+    onClearOpenNote,
+    setEditorActive,
+    setNoteNavStack,
+    setActiveEditHlId,
+    setDraftHlNote,
+    setEditingNote,
+    setEditorSessionId,
+    setEditorDefaultUnit,
+  });
 
   const {
     handleEditorBack, handleNoteSaved, handleOpenInPlaceNote, handleTogglePin,
@@ -220,15 +176,18 @@ export function NotesPanel({
     handleMergeHighlights, handleConvertHighlightToNote,
   } = useHighlightActions({
     setActionError, locale, documentId, onLocalNotesChange, setNoteNavStack, setEditingNote,
-    setEditorSessionId, setEditorActive, unitFilterMode, currentUnit, notes, highlights,
-    colorFilter, merging, setMerging, units, currentUnitLabel, synthesizing, setSynthesizing,
+    setEditorSessionId, setEditorActive, unitFilterMode: filters.unitFilterMode, currentUnit,
+    notes, highlights, colorFilter: filters.colorFilter, merging, setMerging, units,
+    currentUnitLabel, synthesizing, setSynthesizing,
   });
 
   const {
     filteredNotes, filteredHighlights, allTags, handleCopyAllMarkdown, handleCopySingleNote,
   } = useNoteFilters({
-    documentId, setCopiedId, notes, searchQuery, typeFilter, activeFilterUnit, pinnedOnly,
-    categoryFilter, tagFilter, sortMode, locale, highlights, colorFilter,
+    documentId, setCopiedId, notes, searchQuery: filters.searchQuery, typeFilter: filters.typeFilter,
+    activeFilterUnit, pinnedOnly: filters.pinnedOnly, categoryFilter: filters.categoryFilter,
+    tagFilter: filters.tagFilter, sortMode: filters.sortMode, locale, highlights,
+    colorFilter: filters.colorFilter,
   });
 
   const openNewNote = useCallback(() => {
@@ -244,8 +203,6 @@ export function NotesPanel({
   const backLabel = prevNavNote
     ? prevNavNote.title.trim() || t("untitledNote")
     : undefined;
-
-  const totalShown = filteredNotes.length + filteredHighlights.length;
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
@@ -287,123 +244,69 @@ export function NotesPanel({
             allTags={allTags}
             noteCountsByUnit={noteCountsByUnit}
             highlightCountsByUnit={highlightCountsByUnit}
-            searchQuery={searchQuery}
-            typeFilter={typeFilter}
-            unitFilterMode={unitFilterMode}
-            pinnedOnly={pinnedOnly}
-            categoryFilter={categoryFilter}
-            colorFilter={colorFilter}
-            tagFilter={tagFilter}
-            sortMode={sortMode}
+            searchQuery={filters.searchQuery}
+            typeFilter={filters.typeFilter}
+            unitFilterMode={filters.unitFilterMode}
+            pinnedOnly={filters.pinnedOnly}
+            categoryFilter={filters.categoryFilter}
+            colorFilter={filters.colorFilter}
+            tagFilter={filters.tagFilter}
+            sortMode={filters.sortMode}
             copiedAll={copiedId === "__all__"}
             merging={merging}
             synthesizing={synthesizing}
-            onSearchChange={setSearchQuery}
-            onTypeFilterChange={setTypeFilter}
-            onUnitFilterChange={setUnitFilterMode}
-            onPinnedOnlyChange={setPinnedOnly}
-            onCategoryFilterChange={setCategoryFilter}
-            onColorFilterChange={setColorFilter}
-            onTagFilterChange={setTagFilter}
-            onSortModeChange={setSortMode}
-            onClearAllFilters={clearAllFilters}
+            onSearchChange={filters.setSearchQuery}
+            onTypeFilterChange={filters.setTypeFilter}
+            onUnitFilterChange={filters.setUnitFilterMode}
+            onPinnedOnlyChange={filters.setPinnedOnly}
+            onCategoryFilterChange={filters.setCategoryFilter}
+            onColorFilterChange={filters.setColorFilter}
+            onTagFilterChange={filters.setTagFilter}
+            onSortModeChange={filters.setSortMode}
+            onClearAllFilters={filters.clearAllFilters}
             onNewNote={openNewNote}
             onAiSynthesizeHighlights={() => void handleAiSynthesizeHighlights()}
             onMergeHighlights={() => void handleMergeHighlights()}
             onCopyAllMarkdown={() => void handleCopyAllMarkdown()}
           />
 
-          {/* Unified List */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2.5 pb-16">
-            {actionError && (
-              <div
-                className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
-                style={{
-                  backgroundColor: "var(--danger-soft)",
-                  color: "var(--danger)",
-                }}
-              >
-                <span>{actionError}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionError(null)}
-                  className="cursor-pointer shrink-0"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {totalShown === 0 ? (
-              <div className="py-12 text-center space-y-3">
-                <StickyNote
-                  className="mx-auto h-7 w-7"
-                  style={{ color: "var(--text-muted)" }}
-                />
-                <p
-                  className="text-xs max-w-xs mx-auto"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  {t("notesEmpty")}
-                </p>
-                <button
-                  type="button"
-                  onClick={openNewNote}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer hover:opacity-90"
-                  style={{
-                    backgroundColor: "var(--accent)",
-                    color: "var(--accent-foreground)",
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{t("newNote")}</span>
-                </button>
-              </div>
-            ) : (
-              <>
-                {filteredNotes.map((note) => (
-                  <NoteCard
-                    key={note.id}
-                    note={note}
-                    copied={copiedId === note.id}
-                    onOpen={(n) => {
-                      setNoteNavStack([]);
-                      setEditingNote(n);
-                      setEditorSessionId((s) => s + 1);
-                      setEditorActive(true);
-                    }}
-                    onNavigate={(u) => onNavigate(u)}
-                    onTogglePin={(n) => void handleTogglePin(n)}
-                    onCopy={handleCopySingleNote}
-                    onCreateFlashcard={onCreateFlashcardFromNote}
-                    onDelete={(n) => handleScheduleDelete("note", n)}
-                    onSelectTag={(tg) => setTagFilter(tagFilter === tg ? "" : tg)}
-                  />
-                ))}
-
-                {filteredHighlights.map((hl) => (
-                  <HighlightCard
-                    key={hl.id}
-                    highlight={hl}
-                    isEditing={activeEditHlId === hl.id}
-                    draftNote={draftHlNote}
-                    onDraftNoteChange={setDraftHlNote}
-                    onStartEdit={() => {
-                      setActiveEditHlId(hl.id);
-                      setDraftHlNote(hl.note || "");
-                    }}
-                    onCancelEdit={() => setActiveEditHlId(null)}
-                    onSaveNote={() => void handleSaveHlNote(hl.id)}
-                    onChangeColor={(c) => void handleChangeHlColor(hl.id, c)}
-                    onConvertToNote={() => void handleConvertHighlightToNote(hl)}
-                    onCreateFlashcard={() => onCreateFlashcardFromHighlight(hl)}
-                    onDelete={() => handleScheduleDelete("highlight", hl)}
-                    onNavigate={onNavigate}
-                  />
-                ))}
-              </>
-            )}
-          </div>
+          <NotesListView
+            actionError={actionError}
+            onDismissError={() => setActionError(null)}
+            filteredNotes={filteredNotes}
+            filteredHighlights={filteredHighlights}
+            copiedId={copiedId}
+            tagFilter={filters.tagFilter}
+            activeEditHlId={activeEditHlId}
+            draftHlNote={draftHlNote}
+            t={t}
+            onOpenNewNote={openNewNote}
+            onOpenNote={(n) => {
+              setNoteNavStack([]);
+              setEditingNote(n);
+              setEditorSessionId((s) => s + 1);
+              setEditorActive(true);
+            }}
+            onNavigate={onNavigate}
+            onTogglePin={(n) => void handleTogglePin(n)}
+            onCopySingleNote={handleCopySingleNote}
+            onCreateFlashcardFromNote={onCreateFlashcardFromNote}
+            onDeleteNote={(n) => handleScheduleDelete("note", n)}
+            onSelectTag={filters.setTagFilter}
+            onDraftHlNoteChange={setDraftHlNote}
+            onStartEditHl={(hl) => {
+              setActiveEditHlId(hl.id);
+              setDraftHlNote(hl.note || "");
+            }}
+            onCancelEditHl={() => setActiveEditHlId(null)}
+            onSaveHlNote={(hlId) => void handleSaveHlNote(hlId)}
+            onChangeHlColor={(hlId, c) => void handleChangeHlColor(hlId, c)}
+            onConvertHighlightToNote={(hl) =>
+              void handleConvertHighlightToNote(hl)
+            }
+            onCreateFlashcardFromHighlight={onCreateFlashcardFromHighlight}
+            onDeleteHighlight={(hl) => handleScheduleDelete("highlight", hl)}
+          />
         </>
       )}
 
