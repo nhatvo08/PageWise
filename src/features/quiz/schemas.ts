@@ -4,6 +4,7 @@ import { openAiSafeRecord } from "@/lib/ai/json-schema-compat";
 
 export interface QuizQuestion {
   sourceVerified?: boolean;
+  sourceQuote?: string;
   id: string;
   type: "mcq" | "open";
   question: string;
@@ -16,6 +17,78 @@ export interface QuizQuestion {
   unitIndex: number;
   unitLabel: string;
 }
+
+export const quizQuestionSchema = z.object({
+  id: z.string().min(1).optional(),
+  type: z.enum(["mcq", "open"]),
+  question: z.string().trim().min(3).max(2000),
+  options: z.array(z.string().trim().min(1).max(600)).min(2).max(6).optional(),
+  optionExplanations: z.record(z.string(), z.string()).optional(),
+  correctAnswer: z.string().trim().min(1).max(2000),
+  explanation: z.string().max(3000).optional().default(""),
+  hint: z.string().max(1000).optional(),
+  sourceQuote: z.string().max(1000).optional(),
+  sourceVerified: z.boolean().optional(),
+  bloomLevel: z
+    .enum(["understand", "apply", "case_study", "adaptive_mix"])
+    .optional(),
+  unitIndex: z.number().int().min(1).optional().default(1),
+  unitLabel: z.string().max(120).optional().default(""),
+});
+
+export const offlineQuizSchema = z.object({
+  mode: z.literal("offline").optional(),
+  documentId: z.string().min(1),
+  scope: z.enum(["unit", "book"]).optional().default("book"),
+  unitIndex: z.number().int().min(1).optional(),
+  sources: z
+    .array(z.enum(["flashcards", "highlights", "concepts"]))
+    .min(1)
+    .optional()
+    .default(["flashcards", "highlights", "concepts"]),
+  count: z.number().int().min(1).max(30).optional().default(10),
+  quizType: z.enum(["mcq", "open", "mixed"]).optional().default("mixed"),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+});
+
+export const manualQuizSchema = z.object({
+  mode: z.literal("manual").optional(),
+  documentId: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  scopeLabel: z.string().max(120).optional().default(""),
+  questions: z.array(quizQuestionSchema).min(1).max(50),
+});
+
+export const updateManualQuizSchema = z.object({
+  action: z.literal("update_manual"),
+  quizId: z.string().min(1),
+  title: z.string().trim().min(1).max(200).optional(),
+  scopeLabel: z.string().max(120).optional(),
+  questions: z.array(quizQuestionSchema).min(1).max(50),
+});
+
+export const upgradeQuizSchema = z.object({
+  mode: z.literal("upgrade"),
+  quizId: z.string().min(1),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+});
+
+export const selfGradeSchema = z.object({
+  action: z.literal("submit_self_grade"),
+  quizId: z.string().min(1),
+  attemptId: z.string().min(1),
+  grades: z.record(
+    z.string(),
+    z.union([z.literal(0), z.literal(0.5), z.literal(1)])
+  ),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+});
+
+export type OfflineQuizInput = z.infer<typeof offlineQuizSchema>;
+export type ManualQuizInput = z.input<typeof manualQuizSchema>;
+export type UpdateManualQuizInput = z.input<typeof updateManualQuizSchema>;
+export type UpgradeQuizInput = z.infer<typeof upgradeQuizSchema>;
+export type SelfGradeInput = z.infer<typeof selfGradeSchema>;
 
 export const generateQuizSchema = z.object({
   documentId: z.string().min(1),
@@ -64,6 +137,7 @@ export const gradeQuizSchema = z.object({
   confidences: z
     .record(z.string(), z.union([z.literal(1), z.literal(2), z.literal(3)]))
     .optional(),
+  selfGradeMode: z.boolean().optional(),
   locale: z.enum(["vi", "en"]).optional().default("vi"),
 });
 

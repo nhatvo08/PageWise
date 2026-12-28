@@ -239,6 +239,13 @@
       "when": 1798420476121,
       "tag": "0033_ambiguous_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798434101532,
+      "tag": "0034_lyrical_thundra",
+      "breakpoints": true
     }
   ]
 }

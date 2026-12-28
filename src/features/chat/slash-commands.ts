@@ -226,6 +226,45 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         : `Call load_skill({ slug: "${slug}" }) and follow its workflow for: ${task || "the current document"}`;
     },
   },
+  {
+    id: "confusions",
+    command: "/confusions",
+    labelVi: "Giải đáp toàn bộ đoạn Chưa hiểu",
+    labelEn: "Explain all Confusions",
+    descVi: "Đọc các highlight màu Hồng (Chưa hiểu) và giải thích cặn kẽ theo trình tự logic",
+    descEn: "Read all pink Confusion highlights in this document and explain them step by step",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi công cụ get_semantic_highlights({ role: "confusion" }) để lấy toàn bộ các đoạn tôi đánh dấu Chưa hiểu (màu Hồng) trong tài liệu này, sau đó giải thích từng đoạn theo thứ tự logic từ nền tảng đến nâng cao kèm ví dụ minh họa.${arg ? ` Lưu ý thêm: ${arg}` : ""}`
+        : `Call get_semantic_highlights({ role: "confusion" }) to fetch all passages I marked as Confusion (pink) in this document, then explain each one in logical order with intuitive examples.${arg ? ` Extra focus: ${arg}` : ""}`,
+  },
+  {
+    id: "exam-focus",
+    command: "/exam-focus",
+    labelVi: "Ôn thi từ Trọng tâm & Thẻ hay quên",
+    labelEn: "Exam Focus & Leech Drill",
+    descVi: "Tổng hợp highlight Trọng tâm thi (màu Tím) + thẻ Leech và đặt câu hỏi bẫy ôn thi",
+    descEn: "Synthesize purple Exam Focus highlights + leech cards and drill high-yield trap questions",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi get_semantic_highlights({ role: "exam_focus" }) và get_study_signals() để tổng hợp trọng tâm ôn thi từ các mục màu Tím và thẻ hay quên của tôi, sau đó đặt 3 câu hỏi bẫy dễ nhầm kèm giải thích.${arg ? ` Tập trung vào: ${arg}` : ""}`
+        : `Call get_semantic_highlights({ role: "exam_focus" }) and get_study_signals() to synthesize my purple Exam Focus highlights and leech cards, then quiz me with 3 tricky exam-style questions.${arg ? ` Focus on: ${arg}` : ""}`,
+  },
+  {
+    id: "deepen",
+    command: "/deepen",
+    labelVi: "Phản biện & đào sâu ghi chú tự học",
+    labelEn: "Critique & Deepen Self-Study Notes",
+    descVi: "Đọc ghi chú/khái niệm tự tổng hợp ở mục hiện tại, chỉ ra lỗ hổng và mở rộng liên hệ",
+    descEn: "Inspect my notes and concept graph at the current section to challenge gaps and deepen insight",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale, unit) =>
+      locale === "vi"
+        ? `Hãy gọi get_concept_graph({ unitIndex: ${unit} }) và search_user_notes để đọc những gì tôi vừa tự ghi chú/tổng hợp tại mục ${unit}. Hãy phản biện nhẹ nhàng, chỉ ra lỗ hổng hoặc điểm dễ nhầm, và mở rộng liên hệ sâu hơn.${arg ? ` Chủ đề: ${arg}` : ""}`
+        : `Call get_concept_graph({ unitIndex: ${unit} }) and search_user_notes to review what I compiled at unit ${unit}. Gently critique gaps or blind spots, deepen the causal links, and ask one transfer question.${arg ? ` Focus: ${arg}` : ""}`,
+  },
 ];
 
 // Register built-in slash commands into the core plugin socket (idempotent for HMR/tests).

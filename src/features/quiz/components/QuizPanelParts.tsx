@@ -10,6 +10,7 @@ import type { QuizExternalTrigger, QuizItem, QuizQuestion } from "../types";
 import { QuizQuestionCard } from "./QuizQuestionCard";
 import { QuizResults } from "./QuizResults";
 import { useQuizFlashcards } from "./useQuizFlashcards";
+import { useQuizOfflineActions } from "./useQuizOfflineActions";
 
 async function fetchDocumentQuizzes(documentId: string): Promise<QuizItem[] | null> {
   try {
@@ -93,6 +94,7 @@ export function useQuizPanelController({
   const [quizType, setQuizType] = usePreferenceDefault<"mcq" | "open" | "mixed">(usePreferences().questionType);
   const [generating, setGenerating] = useState(false);
   const [grading, setGrading] = useState(false);
+  const prefs = usePreferences();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [confidences, setConfidences] = useState<Record<string, 1 | 2 | 3>>({});
   const [retaking, setRetaking] = useState(false);
@@ -245,6 +247,34 @@ export function useQuizPanelController({
     }
   };
 
+  const {
+    upgrading,
+    selfGrading,
+    showManualBuilder,
+    setShowManualBuilder,
+    runGenerateOffline,
+    runUpgradeQuiz,
+    submitSelfGrade,
+  } = useQuizOfflineActions({
+    documentId,
+    currentUnit,
+    quizScope,
+    quizType,
+    offlineDefaultCount: prefs.offlineQuizDefaultCount,
+    count,
+    locale,
+    activeQuiz,
+    loadQuizzes,
+    setActiveQuizId,
+    setAnswers,
+    setRetaking,
+    setRevealedHints,
+    setPartialQuiz,
+    setGenerating,
+    setErrorMsg,
+    onQuizGraded,
+  });
+
   const { handleBatchSaveMistakes, handleCreateFlashcardFromMistake } = useQuizFlashcards({
     activeQuiz, inFlightMistakesRef, savedMistakeCards, setSavingMistakeIds, setErrorMsg,
     answers, locale, documentId, setSavedMistakeCards, onFlashcardCreated,
@@ -254,12 +284,14 @@ export function useQuizPanelController({
   return {
     t, locale, quizzes, activeQuizId, setActiveQuizId, quizScope, setQuizScope,
     rangeStart, setRangeStart, rangeEnd, setRangeEnd, bloomLevel, setBloomLevel,
-    count, setCount, partialQuiz, quizType, setQuizType, generating, grading,
+    count, setCount, partialQuiz, quizType, setQuizType, generating, upgrading, grading,
+    selfGrading, showManualBuilder, setShowManualBuilder, loadQuizzes,
     answers, setAnswers, confidences, setConfidences, retaking, setRetaking,
     revealedHints, setRevealedHints, savedMistakeCards, savingMistakeIds,
     batchSavingMistakes, batchSaveMsg, errorMsg, activeQuiz,
     showingResults: Boolean(activeQuiz?.latestAttempt && !retaking),
-    runGenerate, submitAnswers, handleBatchSaveMistakes, handleCreateFlashcardFromMistake,
+    runGenerate, runGenerateOffline, runUpgradeQuiz, submitAnswers, submitSelfGrade,
+    handleBatchSaveMistakes, handleCreateFlashcardFromMistake,
   };
 }
 
@@ -282,6 +314,8 @@ interface QuizFormBodyProps {
   activeQuiz: QuizItem;
   showingResults: boolean;
   grading: boolean;
+  selfGrading?: boolean;
+  onSelfGrade?: (questionId: string, score: 0 | 0.5 | 1) => Promise<void>;
   answers: Record<string, string>;
   confidences: Record<string, 1 | 2 | 3>;
   revealedHints: Set<string>;
@@ -301,7 +335,7 @@ interface QuizFormBodyProps {
 }
 
 export function QuizFormBody({
-  t, locale, activeQuiz, showingResults, grading, answers, confidences,
+  t, locale, activeQuiz, showingResults, grading, selfGrading, onSelfGrade, answers, confidences,
   revealedHints, savedMistakeCards, savingMistakeIds, batchSavingMistakes,
   batchSaveMsg, submitAnswers, handleBatchSaveMistakes, handleCreateFlashcardFromMistake,
   setRetaking, setAnswers, setConfidences, setRevealedHints, onNavigate, onAskTutor,
@@ -337,6 +371,12 @@ export function QuizFormBody({
             confidence={confidences[q.id] ?? null}
             showingResults={showingResults}
             result={result}
+            selfGrading={selfGrading}
+            onSelfGrade={
+              onSelfGrade
+                ? (score) => void onSelfGrade(q.id, score)
+                : undefined
+            }
             hintVisible={revealedHints.has(q.id)}
             cardSaved={savedMistakeCards.has(cardKey)}
             savingMistake={savingMistakeIds.has(cardKey)}

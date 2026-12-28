@@ -28,6 +28,9 @@ export function SelectionController({
   locale,
   onCreateHighlight,
   onQuickAiAction,
+  onInstantCloze,
+  onInstantConcept,
+  onInstantInsertNote,
 }: {
   documentId: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -37,6 +40,9 @@ export function SelectionController({
   locale: "vi" | "en";
   onCreateHighlight: DocumentViewerProps["onCreateHighlight"];
   onQuickAiAction: DocumentViewerProps["onQuickAiAction"];
+  onInstantCloze?: DocumentViewerProps["onInstantCloze"];
+  onInstantConcept?: DocumentViewerProps["onInstantConcept"];
+  onInstantInsertNote?: DocumentViewerProps["onInstantInsertNote"];
 }) {
   const [selection, setSelection] = useState<TextSelectionInfo | null>(null);
   const quickAiSettings = useQuickAiSettings();
@@ -155,6 +161,36 @@ export function SelectionController({
         setSelection(null);
         window.getSelection()?.removeAllRanges();
       }}
+      onInstantCloze={
+        onInstantCloze
+          ? () => {
+              if (!selection) return;
+              onInstantCloze(selection);
+              setSelection(null);
+              window.getSelection()?.removeAllRanges();
+            }
+          : undefined
+      }
+      onInstantConcept={
+        onInstantConcept
+          ? () => {
+              if (!selection) return;
+              onInstantConcept(selection);
+              setSelection(null);
+              window.getSelection()?.removeAllRanges();
+            }
+          : undefined
+      }
+      onInstantInsertNote={
+        onInstantInsertNote
+          ? () => {
+              if (!selection) return;
+              onInstantInsertNote(selection);
+              setSelection(null);
+              window.getSelection()?.removeAllRanges();
+            }
+          : undefined
+      }
     />
   );
 }

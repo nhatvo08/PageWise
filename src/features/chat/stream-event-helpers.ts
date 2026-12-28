@@ -125,7 +125,16 @@ export function tryExtractCodeExecution(
     code,
     stdout: stdout || undefined,
     stderr: stderr || undefined,
-    outcome: stderr ? "error" : "ok",
+    outcome:
+      outObj.outcome === "ok"
+        ? "ok"
+        : outObj.outcome === "error" || outObj.outcome === "timeout"
+          ? "error"
+          : outObj.ok === true
+            ? "ok"
+            : stderr
+              ? "error"
+              : "ok",
     clientToolPending: false,
     ...(rawImages && rawImages.length > 0 ? { images: rawImages } : {}),
   };

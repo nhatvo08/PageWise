@@ -52,4 +52,10 @@ export const viMindmap = {
   mapSearchNodes: "Tìm nút...",
   mapFitView: "Vừa khung nhìn",
   mapStageHint: "Kéo để di chuyển · Ctrl+Cuộn để thu phóng · Bấm nút để tương tác",
+  mindmapGenerateOffline: "Dựng cục bộ (0-AI)",
+  mindmapGenerateOfflineHint: "Tạo tức thì Mindmap Mermaid & Study Guide/Glossary từ Mục lục + Highlights + Concepts",
+  mindmapManualEditTitle: "Chỉnh sửa thủ công Mindmap & Tóm tắt",
+  mindmapManualEditBtn: "Sửa tay",
+  mindmapAiDeepenBtn: "AI Đào sâu",
+  mindmapAiDeepenHint: "Dùng khung Mindmap/Tóm tắt cục bộ làm xương sống để AI làm giàu quan hệ nhân quả & ví dụ",
 } as const;

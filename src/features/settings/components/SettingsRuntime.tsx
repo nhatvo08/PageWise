@@ -3,9 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/providers/AppProvider";
-import { fetchAppSettingsApi } from "../api";
+import { fetchAppSettingsApi, updateAppSettingsApi } from "../api";
 import {
-  AI_SETTINGS_UPDATED_EVENT, DEFAULT_APP_SETTINGS, parseAppSettingsRecord, type AppSettingsValues,
+  AI_SETTINGS_UPDATED_EVENT, DEFAULT_APP_SETTINGS, emitAiSettingsUpdated, parseAppSettingsRecord, type AppSettingsValues,
 } from "../types";
 import { applyGlobalAppearanceTokens, getEffectiveKeybindings, matchesShortcut } from "../appearance-keybindings-types";
 
@@ -81,12 +81,16 @@ export function SettingsRuntime({ children }: { children: ReactNode }) {
       else if (matchesShortcut(event, bindings.startFlashcardReview)) router.push("/flashcards/review");
       else if (matchesShortcut(event, bindings.toggleTheme)) {
         setTheme(theme === "light" ? "dark" : theme === "dark" ? "sepia" : "light");
+      } else if (matchesShortcut(event, bindings.toggleSelfStudyFocus)) {
+        const nextFocus = !settings.selfStudyFocusMode;
+        emitAiSettingsUpdated({ selfStudyFocusMode: nextFocus });
+        void updateAppSettingsApi({ selfStudyFocusMode: nextFocus }).catch(() => {});
       } else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [bindings, router, setTheme, theme]);
+  }, [bindings, router, setTheme, theme, settings.selfStudyFocusMode]);
 
   return <Preferences.Provider value={settings}>{children}</Preferences.Provider>;
 }

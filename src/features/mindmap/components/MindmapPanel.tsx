@@ -2,17 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { NoteItem, SummaryFormat } from "@/contracts";
+import type { NoteItem, StudyArtifactSource, SummaryFormat } from "@/contracts";
 import { findSavedNoteForSummary, type MindmapSaveMode } from "../note-export";
 import { useMindmapSave } from "./useMindmapSave";
 import { MindmapToolbar } from "./MindmapToolbar";
 import { MindmapPanelBody } from "./MindmapPanelParts";
+import { MindmapManualEditor } from "./MindmapManualEditor";
 
 export interface SummaryRecord {
   id: string;
   scopeKey: string;
   scopeLabel: string;
   format?: SummaryFormat;
+  sourceType?: StudyArtifactSource;
   summaryMarkdown: string;
   mermaidCode: string;
   updatedAt: number;
@@ -103,6 +105,9 @@ export function MindmapPanel({
   const [scope, setScope] = useState<"book" | "unit">("book");
   const [format, setFormat] = useState<SummaryFormat>("overview");
   const [generating, setGenerating] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
+  const [editingManual, setEditingManual] = useState(false);
+  const [savingManual, setSavingManual] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
@@ -251,6 +256,88 @@ export function MindmapPanel({
     }
   };
 
+  const handleGenerateDeterministic = async () => {
+    setConfirmRegenerate(false);
+    setEditingManual(false);
+    setGenerating(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/summaries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "deterministic",
+          documentId,
+          scope,
+          format,
+          unitIndex: currentUnit,
+          locale,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Local summary failed");
+      await loadSummaries();
+      if (data.summary?.id) setActiveId(data.summary.id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to generate");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleUpgradeWithAi = async () => {
+    if (!active || upgrading) return;
+    setUpgrading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/summaries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "upgrade",
+          summaryId: active.id,
+          locale,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "AI deepen failed");
+      await loadSummaries();
+      setEditingManual(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "AI deepen failed");
+    } finally {
+      setUpgrading(false);
+    }
+  };
+
+  const handleSaveManual = async (patch: {
+    summaryMarkdown: string;
+    mermaidCode: string;
+  }) => {
+    if (!active || savingManual) return;
+    setSavingManual(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/summaries", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_manual",
+          summaryId: active.id,
+          ...patch,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Manual save failed");
+      await loadSummaries();
+      setEditingManual(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
   const handleRepairMermaid = async (errorMessage: string) => {
     if (!active || repairing) return;
     setRepairing(true);
@@ -310,27 +397,40 @@ export function MindmapPanel({
     <div className="flex h-full flex-col">
       <MindmapToolbar {...{
         scope, setScope, t, currentUnitLabel, currentUnit, format, setFormat, locale,
-        generating, handleGenerate, summaries, activeId, handleSelectSummary, active,
+        generating, upgrading, editingManual, handleGenerate, handleGenerateDeterministic,
+        handleUpgradeWithAi, onToggleManualEdit: () => setEditingManual((v) => !v),
+        summaries, activeId, handleSelectSummary, active,
         onSaveToNote, hasMermaid, hasSummary, savingNote, activeSavedToast, activeSavedNoteId,
         documentNotes, handleSaveNewNote, onAppendToNote, handleAppendExistingNote,
         onOpenNote, handleRequestRegenerate, confirmRegenerate, setConfirmRegenerate,
         handleSaveAndRegenerate,
       }} />
 
-      <MindmapPanelBody
-        documentId={documentId}
-        currentUnit={currentUnit}
-        locale={locale}
-        errorMsg={errorMsg}
-        loadingList={loadingList}
-        summariesCount={summaries.length}
-        active={active}
-        repairing={repairing}
-        onRepair={(err) => void handleRepairMermaid(err)}
-        onNavigate={onNavigate}
-        onAskTutor={onAskTutor}
-        onCreateFlashcardFromText={onCreateFlashcardFromText}
-      />
+      {editingManual && active ? (
+        <div className="flex-1 overflow-y-auto">
+          <MindmapManualEditor
+            summary={active}
+            saving={savingManual}
+            onSave={handleSaveManual}
+            onCancel={() => setEditingManual(false)}
+          />
+        </div>
+      ) : (
+        <MindmapPanelBody
+          documentId={documentId}
+          currentUnit={currentUnit}
+          locale={locale}
+          errorMsg={errorMsg}
+          loadingList={loadingList}
+          summariesCount={summaries.length}
+          active={active}
+          repairing={repairing}
+          onRepair={(err) => void handleRepairMermaid(err)}
+          onNavigate={onNavigate}
+          onAskTutor={onAskTutor}
+          onCreateFlashcardFromText={onCreateFlashcardFromText}
+        />
+      )}
     </div>
   );
 }

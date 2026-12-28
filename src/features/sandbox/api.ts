@@ -50,6 +50,7 @@ export async function writeSandboxFileApi(args: {
   projectId?: string | null;
   path: string;
   content: string;
+  encoding?: "utf8" | "base64";
   createSnapshot?: boolean;
 }): Promise<{ file: SandboxFileEntry }> {
   return apiFetch("/api/sandbox/files", {
@@ -61,6 +62,7 @@ export async function writeSandboxFileApi(args: {
       projectId: args.projectId || undefined,
       path: args.path,
       content: args.content,
+      encoding: args.encoding ?? "utf8",
       createSnapshot: args.createSnapshot,
       source: "user",
     }),
@@ -262,6 +264,37 @@ export async function executeSandboxSqlApi(args: {
       projectId: args.projectId || undefined,
       sql: args.sql,
       exportCsvPath: args.exportCsvPath,
+    }),
+  });
+}
+
+export async function executeSandboxLocalPythonApi(args: {
+  sessionId: string;
+  projectId?: string | null;
+  code: string;
+  entryFile?: string;
+  timeoutSec?: number;
+}): Promise<{
+  ok: boolean;
+  outcome: "ok" | "error" | "timeout";
+  stdout: string;
+  stderr: string;
+  images: Array<{ name: string; dataUrl: string }>;
+  syncedFiles: string[];
+  durationMs: number;
+  pythonVersion?: string | null;
+  error?: string;
+}> {
+  return apiFetch("/api/sandbox/execute", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      runtime: "python_local",
+      sessionId: args.sessionId,
+      projectId: args.projectId || undefined,
+      code: args.code,
+      entryFile: args.entryFile,
+      timeoutSec: args.timeoutSec,
     }),
   });
 }

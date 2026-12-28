@@ -365,4 +365,7 @@ export const viNotes = {
   canvasSaveCustomBlock: "Lưu khối ghép",
   canvasAddRow: "Thêm dòng",
   canvasAddSeparator: "Thêm vạch ngăn",
+  compileHighlightsOffline: "Biên soạn Note từ Highlights theo vai trò (0-AI)",
+  noteAiDeepenBtn: "AI Đào sâu",
+  noteAiDeepenHint: "Nâng cấp ghi chú tổng hợp cục bộ thành bài phân tích phản biện & câu hỏi tự kiểm tra",
 } as const;

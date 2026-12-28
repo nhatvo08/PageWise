@@ -1,8 +1,10 @@
 import { parseRagSettings, resolveSetting } from "@/features/settings/server";
+import { contextProviderRegistry } from "@/core";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { formatTocOutline, rewriteQueryWithHistory } from "@/lib/ai/retrieval";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
+import "@/lib/ai/study-signals-context";
 import type { ChatRequestInput } from "./schemas";
 import { videoTask } from "./video-lesson";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
@@ -112,7 +114,28 @@ export async function retrieveChatContext({
     getLearnerProfile(),
     parsed.locale
   );
-  const masteryBlock = buildMasteryAndScaffoldBlock(doc.id, parsed);
+  let masteryBlock = buildMasteryAndScaffoldBlock(doc.id, parsed);
+  try {
+    const ctxProviders = [
+      ...contextProviderRegistry.filter(
+        (p) => p.surfaces.includes("all") || p.surfaces.includes("reader")
+      ),
+    ].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+    const providerInput = {
+      documentId: doc.id,
+      currentUnit: parsed.currentUnit,
+      locale: parsed.locale,
+    };
+    for (const provider of ctxProviders) {
+      if (provider.isEnabled && !provider.isEnabled(providerInput)) continue;
+      const chunk = await provider.resolve(providerInput);
+      if (typeof chunk === "string" && chunk.trim()) {
+        masteryBlock = `${masteryBlock}${chunk}`;
+      }
+    }
+  } catch {
+    // Non-fatal: never interrupt chat context assembly
+  }
 
   const rollingSummary = await updateRollingSummaryIfNeeded({
     existingRows,

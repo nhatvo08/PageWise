@@ -148,7 +148,7 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
       const clientRes = await awaitClientSandboxExecution({
         runId: live.runId,
         toolCallId,
-        timeoutMs: 45_000,
+        timeoutMs: 90_000,
         abortSignal: live.abortSignal,
       });
 
@@ -242,8 +242,8 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
 
     run_workspace_python: tool({
       description: isVi
-        ? "Chạy mã Python trong kernel Pyodide WASM giữ trạng thái trên trình duyệt (numpy, pandas, sympy, matplotlib). Tệp Workspace nằm tại `/workspace/<path>`, tệp lưu vào `/workspace/` hoặc `/output/` được đồng bộ lại Workspace và trả kết quả stdout/stderr/biểu đồ trực tiếp về cho bạn."
-        : "Run Python in a stateful browser Pyodide WASM kernel (numpy, pandas, sympy, matplotlib). Workspace files are mounted at `/workspace/<path>`, outputs written to `/workspace/` or `/output/` sync back, and stdout/stderr/charts return directly to you.",
+        ? "Chạy mã Python trong kernel Pyodide WASM giữ trạng thái trên trình duyệt (hỗ trợ numpy, pandas, sympy, matplotlib và `%pip install <pkg>`). Tệp Workspace gắn tại `/workspace/<path>`, tệp lưu vào `/workspace/` hoặc `/output/` đồng bộ tự động (cả tệp nhị phân) và biểu đồ matplotlib + stdout/stderr trả trực tiếp về cho bạn."
+        : "Run Python in a stateful browser Pyodide WASM kernel (supports numpy, pandas, sympy, matplotlib, and `%pip install <pkg>`). Workspace files mount at `/workspace/<path>`, files saved to `/workspace/` or `/output/` sync back (binary-safe), and matplotlib charts + stdout/stderr return directly to you.",
       inputSchema: z.object({
         code: z.string().min(1).max(30_000),
         entryFile: z.string().max(240).optional(),

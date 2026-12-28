@@ -367,4 +367,7 @@ export const enNotes = {
   canvasSaveCustomBlock: "Save as block",
   canvasAddRow: "Add row",
   canvasAddSeparator: "Add divider",
+  compileHighlightsOffline: "Compile Note from Highlights by Role (0-AI)",
+  noteAiDeepenBtn: "AI Deepen",
+  noteAiDeepenHint: "Elevate this locally compiled note into a critical synthesis with self-check questions",
 } as const satisfies Record<keyof typeof viNotes, string>;

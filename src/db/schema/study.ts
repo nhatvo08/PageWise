@@ -87,6 +87,7 @@ export const quizzes = sqliteTable(
       .references(() => documents.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     scopeLabel: text("scope_label").default("").notNull(),
+    sourceType: text("source_type").default("ai").notNull(), // ai | deterministic | manual | ai_upgraded
     questionsJson: text("questions_json").notNull(),
     createdAt: integer("created_at").notNull(),
   },
@@ -122,6 +123,7 @@ export const summaries = sqliteTable(
     scopeKey: text("scope_key").notNull(), // e.g. "all" | "unit-1-5" | "book:study_guide"
     scopeLabel: text("scope_label").notNull(),
     format: text("format").default("overview").notNull(), // overview | study_guide | glossary | cheatsheet
+    sourceType: text("source_type").default("ai").notNull(), // ai | deterministic | manual | ai_upgraded
     summaryMarkdown: text("summary_markdown").default("").notNull(),
     mermaidCode: text("mermaid_code").default("").notNull(),
     createdAt: integer("created_at").notNull(),

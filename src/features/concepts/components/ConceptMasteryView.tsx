@@ -12,6 +12,7 @@ import {
 } from "../api";
 import type { ConceptItem, ConceptMasteryOverview, MasteryTier } from "../schemas";
 import { ConceptCreateCard } from "./ConceptCreateCard";
+import { ConceptEdgePanel } from "./ConceptEdgePanel";
 import { TransferProbeModal } from "./TransferProbeModal";
 import {
   ActiveMisconceptionsStrip,
@@ -171,6 +172,14 @@ export function ConceptMasteryView() {
             setSelectedDocId(docId);
             setSelectedCourseId("");
           }}
+        />
+      )}
+
+      {data && targetDocId && (
+        <ConceptEdgePanel
+          documentId={targetDocId}
+          concepts={data.concepts}
+          onConceptsChanged={loadData}
         />
       )}
 

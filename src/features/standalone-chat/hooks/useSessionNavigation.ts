@@ -161,12 +161,12 @@ async function createAndActivateSession(
     : null;
   const activeAssistant = params.assistants.find((a) => a.id === params.selectedAssistantId);
   const providerId =
-    (params.providerTouchedRef.current || params.compareMode) && params.selectedProviderId
+    ((params.providerTouchedRef.current || params.compareMode) && params.selectedProviderId
       ? params.selectedProviderId
-      : activeProject?.defaultProviderId ??
-        activeAssistant?.defaultProviderId ??
-        params.selectedProviderId ??
-        null;
+      : activeProject?.defaultProviderId ||
+        activeAssistant?.defaultProviderId ||
+        params.selectedProviderId ||
+        null) || null;
   const epoch = params.viewEpochRef.current;
   const created = await createStandaloneSessionApi({
     projectId: params.activeProjectFilter,

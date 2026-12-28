@@ -1,4 +1,4 @@
-import { resolveAiTaskRuntime } from "@/features/settings/server";
+import { resolveAiTaskRuntime, resolveSetting } from "@/features/settings/server";
 import {
   recordLearningEvidence,
   recordMisconception,
@@ -21,6 +21,10 @@ import {
   isBareOptionLetter,
   optionLetterIndex,
 } from "./answers";
+import {
+  buildSelfGradePendingResult,
+  evaluateRubricCoverage,
+} from "./rubric-grading";
 
 interface OpenGradeEntry {
   score: number;
@@ -172,7 +176,8 @@ function gradeOpenQuestion(
   q: QuizQuestion,
   userAns: string,
   openGrades: Map<string, OpenGradeEntry>,
-  locale: "vi" | "en"
+  locale: "vi" | "en",
+  preferSelfGrade: boolean
 ): QuizQuestionResult {
   const aiGrade = openGrades.get(q.id);
   if (aiGrade) {
@@ -196,16 +201,23 @@ function gradeOpenQuestion(
       gradingStatus: "graded",
     };
   }
-  // NEVER mark ungraded open responses as correct — flag clearly for retry
+  if (preferSelfGrade) {
+    return buildSelfGradePendingResult(q, userAns, locale);
+  }
+  const rubric = evaluateRubricCoverage(userAns, q.correctAnswer);
+  // NEVER mark ungraded open responses as correct — flag clearly for retry or rubric self-grade
   return {
     questionId: q.id,
     isCorrect: false,
     score: 0,
     feedback:
       locale === "vi"
-        ? `Không thể chấm câu tự luận bằng AI lúc này (vui lòng kiểm tra AI Provider và bấm Chấm lại). Đáp án tham khảo: ${q.correctAnswer}`
-        : `AI grading failed for this open-ended question (check your AI Provider and retry grading). Reference: ${q.correctAnswer}`,
+        ? `Không thể chấm câu tự luận bằng AI lúc này (bạn có thể bấm Chấm lại hoặc Tự chấm theo Rubric). Đáp án tham khảo: ${q.correctAnswer}`
+        : `AI grading failed for this open-ended question (retry grading or use Rubric Self-Grade). Reference: ${q.correctAnswer}`,
     gradingStatus: "failed",
+    suggestedScore: rubric.suggestedScore,
+    matchedKeywords: rubric.matchedKeywords.slice(0, 10),
+    missedKeywords: rubric.missedKeywords.slice(0, 10),
   };
 }
 
@@ -223,7 +235,9 @@ function persistQuizAttempt(
     answersJson: JSON.stringify(answers),
     resultsJson: JSON.stringify(results),
     score: Math.round(totalScore * 10) / 10,
-    maxScore: results.filter((r) => r.gradingStatus !== "failed").length,
+    maxScore: results.filter(
+      (r) => r.gradingStatus !== "failed" && r.gradingStatus !== "self_grade_pending"
+    ).length,
     createdAt: previous?.createdAt ?? Date.now(),
   };
 
@@ -331,19 +345,31 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
     : parsed.answers;
   const saved = new Map(
     safeJsonParse<QuizQuestionResult[]>(previous?.resultsJson ?? "[]", [])
-      .filter((r) => r.gradingStatus !== "failed")
+      .filter(
+        (r) => r.gradingStatus !== "failed" && r.gradingStatus !== "self_grade_pending"
+      )
       .map((r) => [r.questionId, r])
   );
+
+  const focusModeEnabled =
+    resolveSetting("selfStudyFocusMode", { documentId: quiz.documentId }).value === "true";
+  const preferSelfGrade =
+    parsed.selfGradeMode === true ||
+    focusModeEnabled ||
+    quiz.sourceType === "deterministic" ||
+    quiz.sourceType === "manual";
 
   const openQuestions = questions.filter(
     (q) => q.type === "open" && !saved.has(q.id) && answers[q.id]?.trim()
   );
-  const openGrades = await fetchOpenAiGrades(
-    quiz.documentId,
-    openQuestions,
-    answers,
-    parsed.locale
-  );
+  const openGrades = preferSelfGrade
+    ? new Map<string, OpenGradeEntry>()
+    : await fetchOpenAiGrades(
+        quiz.documentId,
+        openQuestions,
+        answers,
+        parsed.locale
+      );
 
   const results: QuizQuestionResult[] = [];
   let totalScore = 0;
@@ -358,7 +384,7 @@ export async function gradeQuizAttempt(parsed: GradeQuizInput) {
     const result =
       q.type === "mcq"
         ? gradeMcqQuestion(q, userAns, parsed.locale)
-        : gradeOpenQuestion(q, userAns, openGrades, parsed.locale);
+        : gradeOpenQuestion(q, userAns, openGrades, parsed.locale, preferSelfGrade);
     totalScore += result.score;
     results.push(result);
   }

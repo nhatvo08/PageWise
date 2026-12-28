@@ -100,6 +100,7 @@ export function NotesPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
+  const [deepeningNoteId, setDeepeningNoteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const restoreNote = useCallback(
@@ -189,6 +190,40 @@ export function NotesPanel({
     tagFilter: filters.tagFilter, sortMode: filters.sortMode, locale, highlights,
     colorFilter: filters.colorFilter,
   });
+
+  const handleDeepenCompiledNote = useCallback(
+    async (note: NoteItem) => {
+      if (deepeningNoteId) return;
+      setDeepeningNoteId(note.id);
+      setActionError(null);
+      try {
+        const res = await fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "deepen_compiled_note",
+            noteId: note.id,
+            locale,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to deepen note");
+        if (data.note) {
+          onLocalNotesChange((prev) =>
+            prev.map((n) => (n.id === data.note.id ? data.note : n))
+          );
+          setEditingNote(data.note);
+          setEditorSessionId((s) => s + 1);
+          setEditorActive(true);
+        }
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Deepen failed");
+      } finally {
+        setDeepeningNoteId(null);
+      }
+    },
+    [deepeningNoteId, locale, onLocalNotesChange]
+  );
 
   const openNewNote = useCallback(() => {
     setNoteNavStack([]);
@@ -291,6 +326,8 @@ export function NotesPanel({
             onTogglePin={(n) => void handleTogglePin(n)}
             onCopySingleNote={handleCopySingleNote}
             onCreateFlashcardFromNote={onCreateFlashcardFromNote}
+            onDeepenNote={(n) => void handleDeepenCompiledNote(n)}
+            deepeningNoteId={deepeningNoteId}
             onDeleteNote={(n) => handleScheduleDelete("note", n)}
             onSelectTag={filters.setTagFilter}
             onDraftHlNoteChange={setDraftHlNote}

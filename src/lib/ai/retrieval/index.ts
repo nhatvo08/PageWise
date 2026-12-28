@@ -37,3 +37,10 @@ export {
   type ExactSearchResponse,
 } from "./exact-search";
 export { ensureRetrievalPluginsRegistered } from "./register-plugins";
+export {
+  unifiedOfflineSearch,
+  type UnifiedEntityType,
+  type UnifiedSearchInput,
+  type UnifiedSearchHit,
+  type UnifiedSearchResult,
+} from "./unified-search";

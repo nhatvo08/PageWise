@@ -174,7 +174,8 @@ export type KeybindingActionId =
   | "newNote"
   | "newChat"
   | "startFlashcardReview"
-  | "toggleTheme";
+  | "toggleTheme"
+  | "toggleSelfStudyFocus";
 
 export interface KeybindingDescriptor {
   readonly id: KeybindingActionId;
@@ -249,6 +250,14 @@ export const KEYBINDING_CATALOG: readonly KeybindingDescriptor[] = [
     descVi: "Xoay vòng nhanh giữa Dark, Light và Sepia.",
     descEn: "Cycle between Dark, Light, and Sepia themes.",
     defaultShortcut: "Alt+T",
+  },
+  {
+    id: "toggleSelfStudyFocus",
+    labelVi: "Bật/tắt Chế độ Tự học thuần (Tắt AI)",
+    labelEn: "Toggle Self-Study Focus Mode (AI-Off)",
+    descVi: "Chuyển nhanh giữa tự học 0-AI và chế độ có trợ lý AI.",
+    descEn: "Quickly switch between 0-AI focus mode and AI-assisted study.",
+    defaultShortcut: "Alt+Shift+F",
   },
 ];
 
@@ -455,9 +464,14 @@ export function shortcutFromEvent(e: KeyboardEvent): string | null {
 
 export function matchesShortcut(event: KeyboardEvent, shortcut: string) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return false;
-  if (event.target instanceof HTMLElement && event.target.closest(
-    'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="dialog"]'
-  )) return false;
+  if (
+    event.target instanceof HTMLElement &&
+    event.target.closest(
+      'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="dialog"], .cm-editor'
+    )
+  ) {
+    return false;
+  }
   const label = shortcutFromEvent(event);
   return label === shortcut || (label === "Meta+K" && shortcut === "Ctrl+K");
 }

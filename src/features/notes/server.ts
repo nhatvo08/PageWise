@@ -106,3 +106,13 @@ export {
 } from "@/lib/notes/wikilink-parser";
 export { sanitizeNoteProperties, decodeNoteHtmlEntities } from "./note-properties";
 export { buildExportDownload } from "./export-service";
+export {
+  compileHighlightsSchema,
+  compileHighlightsToNote,
+  type CompileHighlightsInput,
+} from "./compile-highlights";
+export {
+  deepenCompiledHighlightNoteSchema,
+  deepenCompiledHighlightNoteWithAi,
+  type DeepenCompiledHighlightNoteInput,
+} from "./upgrade-service";

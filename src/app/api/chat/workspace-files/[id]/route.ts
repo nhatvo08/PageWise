@@ -29,7 +29,7 @@ export const GET = withApiHandler(
       headers: {
         "Content-Type": row.mediaType || "application/octet-stream",
         "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename*=UTF-8''${safeName}`,
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": "private, no-cache",
         "X-Content-Type-Options": "nosniff",
       },
     });

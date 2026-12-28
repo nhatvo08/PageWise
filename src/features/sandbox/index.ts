@@ -7,7 +7,15 @@ export {
   type PyodideKernelFileInput,
   type PyodideKernelOutputFile,
   type PyodideKernelResult,
+  type PyodideKernelStage,
 } from "./runtimes/pyodide-kernel";
+export {
+  PYODIDE_CDN_URLS,
+  PYODIDE_EXEC_PYTHON,
+  PYODIDE_INIT_PYTHON,
+  PYODIDE_RESET_PYTHON,
+  buildPyodideWorkerScript,
+} from "./runtimes/pyodide-worker-script";
 export {
   runBrowserJsWorker,
   resetJsKernel,

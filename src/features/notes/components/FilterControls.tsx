@@ -6,6 +6,7 @@ import {
   StickyNote, X,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import { AnchoredMenu } from "./AnchoredMenu";
 
 interface FilterControlsProps {
@@ -32,6 +33,7 @@ export function FilterControls({
   onAiSynthesizeHighlights, merging, onMergeHighlights, documentId, exportBtnRef,
   setShowExportMenu, setShowFilterPopover, copiedAll, showExportMenu, onCopyAllMarkdown,
 }: FilterControlsProps) {
+  const { selfStudyFocusMode } = usePreferences();
   return (
     <div className="flex items-center gap-1.5">
       <button
@@ -80,25 +82,27 @@ export function FilterControls({
 
       {highlightsCount > 0 && (
         <>
-          <button
-            type="button"
-            disabled={synthesizing}
-            onClick={onAiSynthesizeHighlights}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold cursor-pointer hover:opacity-85 shrink-0 disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              borderColor: "var(--accent)",
-              color: "var(--accent)",
-            }}
-            title={t("aiSynthesizeHighlights")}
-            aria-label={t("aiSynthesizeHighlights")}
-          >
-            {synthesizing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-          </button>
+          {!selfStudyFocusMode && (
+            <button
+              type="button"
+              disabled={synthesizing}
+              onClick={onAiSynthesizeHighlights}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold cursor-pointer hover:opacity-85 shrink-0 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+              title={t("aiSynthesizeHighlights")}
+              aria-label={t("aiSynthesizeHighlights")}
+            >
+              {synthesizing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             disabled={merging}
@@ -109,10 +113,14 @@ export function FilterControls({
               borderColor: "var(--border-subtle)",
               color: "var(--text-secondary)",
             }}
-            title={t("mergeHighlights")}
-            aria-label={t("mergeHighlights")}
+            title={t("compileHighlightsOffline")}
+            aria-label={t("compileHighlightsOffline")}
           >
-            <Combine className="h-3.5 w-3.5" />
+            {merging ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Combine className="h-3.5 w-3.5" />
+            )}
           </button>
         </>
       )}

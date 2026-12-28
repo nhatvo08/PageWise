@@ -55,6 +55,19 @@ export async function createNoteApi(payload: Partial<CreateNoteInput>, leaving =
   });
 }
 
+export async function compileHighlightsNoteApi(payload: {
+  documentId: string;
+  groupBy?: "unit" | "semantic_role";
+  colors?: string[];
+  unitIndex?: number | null;
+  locale?: "vi" | "en";
+}) {
+  return apiFetch<{ note: NoteItem | null; markdown: string; highlightCount: number }>("/api/notes", {
+    method: "POST",
+    body: { action: "compile_highlights", ...payload },
+  });
+}
+
 export async function updateNoteApi(id: string, payload: UpdateNoteInput, leaving = false) {
   return apiFetch<{ note: NoteItem; updatedLinkedNotes?: NoteItem[] }>(
     `/api/notes/${id}`,

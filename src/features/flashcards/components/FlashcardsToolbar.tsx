@@ -1,7 +1,8 @@
 "use client";
 
-import { Plus, Sparkles, Download, Image as ImageIcon } from "lucide-react";
+import { Plus, Sparkles, Download, Image as ImageIcon, Zap, Loader2, ArrowUpCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import { useFlashcardReview } from "../hooks/useFlashcardReview";
 import type { FlashcardDailyStatsClient } from "../types";
 
@@ -19,12 +20,20 @@ interface FlashcardsToolbarProps {
   review: ReturnType<typeof useFlashcardReview>;
   dailyStats: FlashcardDailyStatsClient | null;
   documentId: string;
+  onGenerateFromHighlightsOffline?: () => void;
+  generatingOffline?: boolean;
+  onUpgradeManualCards?: () => void;
+  upgradingCards?: boolean;
+  canUpgradeCards?: boolean;
 }
 
 export function FlashcardsToolbar({
   setReviewing, setShowAiPanel, setShowForm, setUnitIndex, currentUnit, showForm, t, locale,
   setShowOcclusionModal, reviewing, review, dailyStats, documentId,
+  onGenerateFromHighlightsOffline, generatingOffline,
+  onUpgradeManualCards, upgradingCards, canUpgradeCards,
 }: FlashcardsToolbarProps) {
+  const { selfStudyFocusMode } = usePreferences();
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 shrink-0"
@@ -55,22 +64,68 @@ export function FlashcardsToolbar({
           <span>{t("createCard")}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setReviewing(false);
-            setShowForm(false);
-            setShowAiPanel((s) => !s);
-          }}
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>{locale === "vi" ? "Tạo thẻ AI" : "AI Generate"}</span>
-        </button>
+        {onGenerateFromHighlightsOffline && (
+          <button
+            type="button"
+            disabled={generatingOffline}
+            onClick={onGenerateFromHighlightsOffline}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium cursor-pointer hover:opacity-85 disabled:opacity-50"
+            style={{
+              backgroundColor: "rgba(16, 185, 129, 0.12)",
+              borderColor: "rgba(16, 185, 129, 0.35)",
+              color: "#059669",
+            }}
+            title={t("flashcardsFromHighlightsOfflineHint")}
+          >
+            {generatingOffline ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Zap className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">{t("flashcardsFromHighlightsOffline")}</span>
+          </button>
+        )}
+
+        {!selfStudyFocusMode && canUpgradeCards && onUpgradeManualCards && (
+          <button
+            type="button"
+            disabled={upgradingCards}
+            onClick={onUpgradeManualCards}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium cursor-pointer hover:opacity-85 disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              borderColor: "var(--accent)",
+              color: "var(--accent)",
+            }}
+            title={t("flashcardsAiUpgradeHint")}
+          >
+            {upgradingCards ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ArrowUpCircle className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">{t("flashcardsAiUpgradeBtn")}</span>
+          </button>
+        )}
+
+        {!selfStudyFocusMode && (
+          <button
+            type="button"
+            onClick={() => {
+              setReviewing(false);
+              setShowForm(false);
+              setShowAiPanel((s) => !s);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-foreground)",
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{locale === "vi" ? "Tạo thẻ AI" : "AI Generate"}</span>
+          </button>
+        )}
 
         <button
           type="button"

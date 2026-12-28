@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { resolveSetting } from "@/features/settings/server";
 import { createId, safeJsonParse } from "@/lib/utils";
+import { detectLocalPythonRuntime } from "./local-python-detect";
 import type {
   SandboxCapabilitiesStatus,
   SandboxNotebookCell,
@@ -41,10 +42,15 @@ export function getSandboxCapabilitiesStatus(): SandboxCapabilitiesStatus {
     ? Math.max(5, Math.min(120, Math.round(rawTimeout)))
     : 30;
   const autoOpenOnRun = parseBoolSetting("sandboxAutoOpenOnRun", true);
+  const localPython = localRuntimeAllowedByEnv
+    ? detectLocalPythonRuntime()
+    : { available: false, version: null };
 
   return {
     localRuntimeAllowedByEnv,
     localRuntimeEnabled: localRuntimeAllowedByEnv && enableLocalSetting,
+    localPythonAvailable: localPython.available,
+    localPythonVersion: localPython.version,
     localAllowNetwork,
     localTimeoutSec,
     strictOffline,

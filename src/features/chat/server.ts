@@ -28,6 +28,7 @@ export {
 export { buildNoteTools } from "./note-tools";
 export { ensureChatPluginsRegistered } from "./register-plugins";
 export { buildStudyAgentTools } from "./study-tools";
+export { buildStudySignalsTools } from "./study-signals-tools";
 export { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 export {
   ingestWorkspaceFiles,

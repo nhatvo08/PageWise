@@ -3,6 +3,7 @@ import { withApiHandler } from "@/shared/api/route-handler";
 import { executeSandboxedJavaScript } from "@/lib/ai/fallback-tools";
 import {
   buildUnifiedJsBridge,
+  executeLocalPythonCode,
   executeLocalSandboxCommand,
   executeSandboxSql,
   inspectSandboxSqlSchema,
@@ -66,6 +67,34 @@ export const POST = withApiHandler(async (req: Request) => {
       },
     });
     return NextResponse.json({ ...res, durationMs, writtenFiles });
+  }
+
+  if (parsed.runtime === "python_local") {
+    const res = await executeLocalPythonCode({
+      scope,
+      code: parsed.code,
+      entryFile: parsed.entryFile,
+      timeoutSec: parsed.timeoutSec,
+    });
+    recordSandboxRun({
+      sessionId: parsed.sessionId,
+      runtime: "python_local",
+      trigger: "user",
+      entryFile: parsed.entryFile ?? "",
+      code: parsed.code,
+      outcome: res.outcome,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      durationMs: res.durationMs,
+      artifacts: {
+        images: res.images,
+        outputFiles: res.syncedFiles.map((rp) => ({
+          fileName: rp.split("/").pop() || rp,
+          relativePath: rp,
+        })),
+      },
+    });
+    return NextResponse.json(res);
   }
 
   // local_command

@@ -15,10 +15,13 @@ import {
   Circle,
   Brain,
   Zap,
+  Focus,
+  Sparkles,
 } from "lucide-react";
 import { useApp, type ThemeMode } from "@/components/providers/AppProvider";
 import type { LearningMode } from "@/contracts";
 import { useWorkspaceLayout, useWorkspaceReading } from "./workspace-store";
+import { useStudyFocusMode } from "./hooks/useStudyFocusMode";
 
 type TranslateFn = ReturnType<typeof useApp>["t"];
 
@@ -88,6 +91,46 @@ function LearningModeToggle({
     >
       {isCram ? <Zap className="h-3 w-3" /> : <Brain className="h-3 w-3" />}
       <span>{isCram ? t("learnModeCram") : t("learnModeDeep")}</span>
+    </button>
+  );
+}
+
+function SelfStudyFocusToggle({ t }: { t: TranslateFn }) {
+  const { isAiOffMode, selfStudyFocusMode, hasConfiguredAiProvider, toggleFocusMode } =
+    useStudyFocusMode();
+
+  return (
+    <button
+      type="button"
+      onClick={() => void toggleFocusMode()}
+      data-self-study-focus={isAiOffMode ? "1" : "0"}
+      aria-pressed={isAiOffMode}
+      title={
+        !hasConfiguredAiProvider
+          ? t("focusModeNoProviderHint")
+          : selfStudyFocusMode
+            ? t("focusModeOnHint")
+            : t("focusModeOffHint")
+      }
+      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium shrink-0 cursor-pointer transition-colors hover:opacity-90"
+      style={{
+        backgroundColor: isAiOffMode
+          ? "rgba(16, 185, 129, 0.14)"
+          : "var(--bg-primary)",
+        borderColor: isAiOffMode
+          ? "rgba(16, 185, 129, 0.42)"
+          : "var(--border-subtle)",
+        color: isAiOffMode ? "#059669" : "var(--text-secondary)",
+      }}
+    >
+      {isAiOffMode ? (
+        <Focus className="h-3 w-3" />
+      ) : (
+        <Sparkles className="h-3 w-3" />
+      )}
+      <span className="hidden sm:inline">
+        {isAiOffMode ? t("focusModeBadgeOn") : t("focusModeBadgeOff")}
+      </span>
     </button>
   );
 }
@@ -307,6 +350,7 @@ export function WorkspaceHeader() {
           onToggle={handleSetDocumentLearningMode}
           t={t}
         />
+        <SelfStudyFocusToggle t={t} />
       </div>
 
       <WorkspaceHeaderControls docFileType={docFileType} cycleTheme={cycleTheme} />

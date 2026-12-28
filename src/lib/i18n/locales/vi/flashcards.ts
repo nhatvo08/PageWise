@@ -31,4 +31,10 @@ export const viFlashcards = {
   occlusionDragInstruction:
     "Kéo thả chuột trực tiếp lên các nhãn trên ảnh để tạo hộp che. Mỗi hộp sẽ sinh 1 thẻ FSRS độc lập.",
   occlusionBoxesLabel: "Các vùng che",
+  flashcardsFromHighlightsOffline: "Từ Highlights (0-AI)",
+  flashcardsFromHighlightsOfflineHint: "Tạo bộ thẻ Cloze/Q&A cục bộ từ các Highlight đã đánh dấu (0 token)",
+  flashcardsNoHighlightsOffline: "Chưa có Highlight nào trong tài liệu này để tạo thẻ cục bộ.",
+  flashcardsAllHighlightsConverted: "Tất cả Highlight đã có thẻ tương ứng (đã lọc trùng).",
+  flashcardsAiUpgradeBtn: "AI Nâng cấp thẻ",
+  flashcardsAiUpgradeHint: "Tinh chỉnh các thẻ thủ công theo Nguyên tắc Thông tin Tối thiểu & tạo biến thể vận dụng",
 } as const;

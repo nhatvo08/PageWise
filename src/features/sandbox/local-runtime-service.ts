@@ -1,7 +1,11 @@
 import fs from "fs";
 import path from "path";
-import { spawn } from "child_process";
+import { spawn, spawnSync, type ChildProcess } from "child_process";
 import { getDataDir } from "@/db";
+import {
+  detectLocalPythonRuntime,
+  rewriteWindowsPythonCommand,
+} from "./local-python-detect";
 import { getSandboxCapabilitiesStatus } from "./runs-service";
 import { createSandboxSnapshot } from "./snapshot-service";
 import {
@@ -11,7 +15,7 @@ import {
   type SandboxScope,
 } from "./workspace-fs-service";
 
-const MAX_OUTPUT_CHARS = 64_000;
+export const MAX_LOCAL_OUTPUT_CHARS = 64_000;
 const MAX_SYNC_BACK_FILES = 30;
 const MAX_SYNC_BACK_FILE_BYTES = 4 * 1024 * 1024;
 const SKIP_SYNC_DIRS = new Set([
@@ -44,23 +48,50 @@ export function validateLocalSandboxCommand(command: string): { ok: true } | { o
   return { ok: true };
 }
 
-function getIsolatedSandboxDir(sessionId: string): string {
+export function getIsolatedSandboxDir(sessionId: string): string {
   const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "session";
   const dir = path.join(getDataDir(), "sandbox-runs", safeId);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
-function buildSanitizedEnv(sandboxDir: string, allowNetwork: boolean): NodeJS.ProcessEnv {
+export function buildSanitizedEnv(sandboxDir: string, allowNetwork: boolean): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     NODE_ENV: process.env.NODE_ENV ?? "production",
   };
   const passthrough = [
-    "PATH", "Path", "PATHEXT", "SystemRoot", "COMSPEC", "ComSpec",
-    "LANG", "LC_ALL", "TERM", "PYTHONUTF8", "PYTHONIOENCODING",
+    "PATH",
+    "PATHEXT",
+    "SystemRoot",
+    "SystemDrive",
+    "WINDIR",
+    "COMSPEC",
+    "OS",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "PROCESSOR_ARCHITECTURE",
+    "NUMBER_OF_PROCESSORS",
+    "LANG",
+    "LC_ALL",
+    "TERM",
+    "PYTHONUTF8",
+    "PYTHONIOENCODING",
   ];
+  const seenLower = new Set<string>(["node_env"]);
   for (const key of passthrough) {
-    if (process.env[key] !== undefined) env[key] = process.env[key];
+    const lower = key.toLowerCase();
+    if (seenLower.has(lower)) continue;
+    // Match exact or case-insensitive key from process.env without duplicating PATH/Path on Windows
+    const actualKey =
+      process.env[key] !== undefined
+        ? key
+        : Object.keys(process.env).find((k) => k.toLowerCase() === lower);
+    if (actualKey && process.env[actualKey] !== undefined) {
+      env[key] = process.env[actualKey];
+      seenLower.add(lower);
+    }
   }
   env.HOME = sandboxDir;
   env.USERPROFILE = sandboxDir;
@@ -69,6 +100,7 @@ function buildSanitizedEnv(sandboxDir: string, allowNetwork: boolean): NodeJS.Pr
   env.TMPDIR = sandboxDir;
   env.PYTHONUTF8 = "1";
   env.PYTHONIOENCODING = "utf-8";
+  env.MPLBACKEND = "Agg";
   env.PAGEWISE_SANDBOX = "1";
   if (!allowNetwork) {
     // Route standard HTTP/S clients to an unreachable loopback port to prevent unintended outbound calls
@@ -82,7 +114,43 @@ function buildSanitizedEnv(sandboxDir: string, allowNetwork: boolean): NodeJS.Pr
   return env;
 }
 
-function syncWorkspaceToSandboxDir(scope: SandboxScope, sandboxDir: string): Map<string, number> {
+export function killProcessTree(child: ChildProcess): void {
+  const pid = child.pid;
+  if (!pid) {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  if (process.platform === "win32") {
+    try {
+      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        timeout: 3_000,
+      });
+    } catch {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function syncWorkspaceToSandboxDir(scope: SandboxScope, sandboxDir: string): Map<string, number> {
   const files = listSandboxFiles(scope);
   const mtimes = new Map<string, number>();
 
@@ -119,6 +187,55 @@ function collectLocalDirFiles(
       }
     }
   }
+}
+
+export function syncBackSandboxDirChanges(args: {
+  scope: SandboxScope;
+  sandboxDir: string;
+  beforeMtimes: Map<string, number>;
+  snapshotLabel: string;
+}): string[] {
+  const diskFiles: Array<{ relativePath: string; fullPath: string; mtimeMs: number; size: number }> = [];
+  try {
+    collectLocalDirFiles(args.sandboxDir, args.sandboxDir, diskFiles);
+  } catch {
+    return [];
+  }
+
+  const changed = diskFiles.filter((f) => {
+    const prev = args.beforeMtimes.get(f.relativePath);
+    return prev === undefined || Math.abs(f.mtimeMs - prev) > 10;
+  });
+
+  const syncedFiles: string[] = [];
+  if (changed.length > 0) {
+    const hasOverwrite = changed.some((f) => args.beforeMtimes.has(f.relativePath));
+    if (hasOverwrite) {
+      try {
+        createSandboxSnapshot({
+          scope: args.scope,
+          label: args.snapshotLabel.slice(0, 100),
+          source: "auto",
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+    for (const f of changed) {
+      try {
+        const buf = fs.readFileSync(f.fullPath);
+        writeSandboxFileBuffer({
+          scope: args.scope,
+          relativePath: f.relativePath,
+          buffer: buf,
+        });
+        syncedFiles.push(f.relativePath);
+      } catch {
+        // skip
+      }
+    }
+  }
+  return syncedFiles;
 }
 
 export interface LocalCommandExecutionResult {
@@ -186,6 +303,10 @@ export async function executeLocalSandboxCommand(args: {
     Math.min(120_000, (args.timeoutSec ?? caps.localTimeoutSec) * 1000)
   );
   const env = buildSanitizedEnv(sandboxDir, caps.localAllowNetwork);
+  const effectiveCommand = rewriteWindowsPythonCommand(
+    args.command,
+    detectLocalPythonRuntime()
+  );
 
   return new Promise<LocalCommandExecutionResult>((resolve) => {
     let stdout = "";
@@ -193,30 +314,27 @@ export async function executeLocalSandboxCommand(args: {
     let timedOut = false;
     let settled = false;
 
-    const child = spawn(args.command, {
+    const child = spawn(effectiveCommand, {
       cwd: sandboxDir,
       env,
       shell: true,
       windowsHide: true,
+      detached: process.platform !== "win32",
     });
 
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // ignore
-      }
+      killProcessTree(child);
     }, timeoutMs);
 
     child.stdout?.on("data", (chunk: Buffer) => {
-      if (stdout.length < MAX_OUTPUT_CHARS) {
-        stdout += chunk.toString("utf8").slice(0, MAX_OUTPUT_CHARS - stdout.length);
+      if (stdout.length < MAX_LOCAL_OUTPUT_CHARS) {
+        stdout += chunk.toString("utf8").slice(0, MAX_LOCAL_OUTPUT_CHARS - stdout.length);
       }
     });
     child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < MAX_OUTPUT_CHARS) {
-        stderr += chunk.toString("utf8").slice(0, MAX_OUTPUT_CHARS - stderr.length);
+      if (stderr.length < MAX_LOCAL_OUTPUT_CHARS) {
+        stderr += chunk.toString("utf8").slice(0, MAX_LOCAL_OUTPUT_CHARS - stderr.length);
       }
     });
 
@@ -225,46 +343,12 @@ export async function executeLocalSandboxCommand(args: {
       settled = true;
       clearTimeout(timer);
 
-      const diskFiles: Array<{ relativePath: string; fullPath: string; mtimeMs: number; size: number }> = [];
-      try {
-        collectLocalDirFiles(sandboxDir, sandboxDir, diskFiles);
-      } catch {
-        // non-fatal
-      }
-
-      const changed = diskFiles.filter((f) => {
-        const prev = beforeMtimes.get(f.relativePath);
-        return prev === undefined || Math.abs(f.mtimeMs - prev) > 10;
+      const syncedFiles = syncBackSandboxDirChanges({
+        scope: args.scope,
+        sandboxDir,
+        beforeMtimes,
+        snapshotLabel: `Before local cmd: ${args.command.slice(0, 40)}`,
       });
-
-      const syncedFiles: string[] = [];
-      if (changed.length > 0) {
-        const hasOverwrite = changed.some((f) => beforeMtimes.has(f.relativePath));
-        if (hasOverwrite) {
-          try {
-            createSandboxSnapshot({
-              scope: args.scope,
-              label: `Before local cmd: ${args.command.slice(0, 40)}`,
-              source: "auto",
-            });
-          } catch {
-            // non-fatal
-          }
-        }
-        for (const f of changed) {
-          try {
-            const buf = fs.readFileSync(f.fullPath);
-            writeSandboxFileBuffer({
-              scope: args.scope,
-              relativePath: f.relativePath,
-              buffer: buf,
-            });
-            syncedFiles.push(f.relativePath);
-          } catch {
-            // skip
-          }
-        }
-      }
 
       const ok = !timedOut && !errMsg && exitCode === 0;
       const finalStderr = timedOut

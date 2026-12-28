@@ -51,6 +51,14 @@ export const EVAL_SUITE_MANIFEST: EvalSuiteManifestEntry[] = [
     load: () => import("./ai-quality").then((m) => m.aiQualityOfflineSuite),
   },
   {
+    id: "study-core-offline",
+    name: "Deterministic 0-AI Study Core & Two-Way Flywheel Gates",
+    pillar: "ai_quality",
+    minTier: "quick",
+    load: () =>
+      import("./study-core-offline.eval").then((m) => m.studyCoreOfflineSuite),
+  },
+  {
     id: "learning-efficacy",
     name: "Learning Efficacy & 4 Falsification Tests",
     pillar: "ai_quality",

@@ -2,3 +2,4 @@
 export { video } from "./video";
 export { webCapture } from "./web-capture";
 export { sandbox } from "./sandbox";
+export { studyCore } from "./study-core";

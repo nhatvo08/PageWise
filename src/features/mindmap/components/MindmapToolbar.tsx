@@ -1,7 +1,8 @@
 "use client";
 
-import { Sparkles, Loader2, RefreshCw, StickyNote, X } from "lucide-react";
+import { Sparkles, Loader2, RefreshCw, StickyNote, X, Zap, Edit3, ArrowUpCircle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import type { NoteItem, SummaryFormat } from "@/contracts";
 import { type MindmapSaveMode } from "../note-export";
 import { MindmapSaveMenu } from "./MindmapSaveMenu";
@@ -17,7 +18,12 @@ interface MindmapToolbarProps {
   setFormat: React.Dispatch<React.SetStateAction<SummaryFormat>>;
   locale: "vi" | "en";
   generating: boolean;
+  upgrading?: boolean;
+  editingManual?: boolean;
   handleGenerate: (forceRegenerate?: boolean) => Promise<void>;
+  handleGenerateDeterministic: () => Promise<void>;
+  handleUpgradeWithAi?: () => Promise<void>;
+  onToggleManualEdit?: () => void;
   summaries: SummaryRecord[];
   activeId: string;
   handleSelectSummary: (id: string) => void;
@@ -41,11 +47,17 @@ interface MindmapToolbarProps {
 
 export function MindmapToolbar({
   scope, setScope, t, currentUnitLabel, currentUnit, format, setFormat, locale, generating,
-  handleGenerate, summaries, activeId, handleSelectSummary, active, onSaveToNote, hasMermaid,
+  upgrading, editingManual, handleGenerate, handleGenerateDeterministic, handleUpgradeWithAi,
+  onToggleManualEdit, summaries, activeId, handleSelectSummary, active, onSaveToNote, hasMermaid,
   hasSummary, savingNote, activeSavedToast, activeSavedNoteId, documentNotes,
   handleSaveNewNote, onAppendToNote, handleAppendExistingNote, onOpenNote,
   handleRequestRegenerate, confirmRegenerate, setConfirmRegenerate, handleSaveAndRegenerate,
 }: MindmapToolbarProps) {
+  const { selfStudyFocusMode } = usePreferences();
+  const canUpgradeActive =
+    !selfStudyFocusMode &&
+    Boolean(handleUpgradeWithAi) &&
+    (active?.sourceType === "deterministic" || active?.sourceType === "manual");
   return (
     <div
       className="border-b p-3 space-y-2 shrink-0"
@@ -89,23 +101,47 @@ export function MindmapToolbar({
           <option value="cheatsheet">Cheat Sheet</option>
         </select>
 
-        <button
-          type="button"
-          disabled={generating}
-          onClick={() => void handleGenerate(false)}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          {generating ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="h-3.5 w-3.5" />
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => void handleGenerateDeterministic()}
+            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 hover:opacity-90"
+            style={{
+              backgroundColor: "rgba(16, 185, 129, 0.12)",
+              borderColor: "rgba(16, 185, 129, 0.4)",
+              color: "#059669",
+            }}
+            title={t("mindmapGenerateOfflineHint")}
+          >
+            {generating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Zap className="h-3.5 w-3.5" />
+            )}
+            <span>{t("mindmapGenerateOffline")}</span>
+          </button>
+
+          {!selfStudyFocusMode && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => void handleGenerate(false)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-foreground)",
+              }}
+            >
+              {generating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              <span>{t("generateSummary")}</span>
+            </button>
           )}
-          <span>{t("generateSummary")}</span>
-        </button>
+        </div>
       </div>
 
       {summaries.length > 0 && (
@@ -142,6 +178,45 @@ export function MindmapToolbar({
               }
               onOpenNote={onOpenNote}
             />
+          )}
+
+          {active && onToggleManualEdit && (
+            <button
+              type="button"
+              onClick={onToggleManualEdit}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer shrink-0"
+              style={{
+                backgroundColor: editingManual ? "var(--accent-soft)" : "var(--bg-elevated)",
+                borderColor: editingManual ? "var(--accent)" : "var(--border-subtle)",
+                color: editingManual ? "var(--accent)" : "var(--text-primary)",
+              }}
+              title={t("mindmapManualEditTitle")}
+            >
+              <Edit3 className="h-3 w-3" />
+              <span className="hidden sm:inline">{t("mindmapManualEditBtn")}</span>
+            </button>
+          )}
+
+          {canUpgradeActive && handleUpgradeWithAi && (
+            <button
+              type="button"
+              disabled={upgrading || generating}
+              onClick={() => void handleUpgradeWithAi()}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+              title={t("mindmapAiDeepenHint")}
+            >
+              {upgrading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ArrowUpCircle className="h-3 w-3" />
+              )}
+              <span>{t("mindmapAiDeepenBtn")}</span>
+            </button>
           )}
 
           <button

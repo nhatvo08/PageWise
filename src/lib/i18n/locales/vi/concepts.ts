@@ -29,4 +29,10 @@ export const viConcepts = {
   masteryConceptTitlePlaceholder: "Tên khái niệm (VD: Nguyên tắc LIFO của Ngăn xếp)",
   masteryConceptDefPlaceholder: "Định nghĩa ngắn gọn hoặc quy tắc cốt lõi (tùy chọn)",
   masteryUnitLabel: "Mục số",
+  conceptGraphManualTitle: "Đồ thị Liên kết Khái niệm & Trích xuất cục bộ (0-AI)",
+  conceptEdgeSelectSource: "Khái niệm nguồn...",
+  conceptEdgeSelectTarget: "Khái niệm đích...",
+  conceptEdgeRationalePlaceholder: "Lý do liên kết (tùy chọn)...",
+  conceptEdgeAddBtn: "Nối cạnh",
+  conceptCandidatesOfflineTitle: "Gợi ý khái niệm trích xuất cục bộ (bấm để lưu nhanh):",
 } as const;

@@ -9,7 +9,9 @@ import {
   buildSandboxTools,
   createSandboxSnapshot,
   deleteSandboxFile,
+  detectLocalPythonRuntime,
   ensureSandboxPluginsRegistered,
+  executeLocalPythonCode,
   executeLocalSandboxCommand,
   executeSandboxSql,
   exportSandboxZipBuffer,
@@ -25,15 +27,21 @@ import {
   renameSandboxFile,
   resolveClientSandboxExecution,
   restoreSandboxSnapshot,
+  rewriteWindowsPythonCommand,
   saveSandboxNotebook,
   validateLocalSandboxCommand,
   writeSandboxFileText,
 } from "@/features/sandbox/server";
 import {
   buildMultiFilePreviewDoc,
+  buildPyodideWorkerScript,
   bundleWorkspaceJsModules,
+  PYODIDE_EXEC_PYTHON,
+  PYODIDE_INIT_PYTHON,
+  PYODIDE_RESET_PYTHON,
   transpileLightweightTs,
 } from "@/features/sandbox";
+import { spawnSync } from "child_process";
 
 describe("Comprehensive AI & User Sandbox", () => {
   let tmpDir: string;
@@ -299,5 +307,110 @@ describe("Comprehensive AI & User Sandbox", () => {
     expect(tools.sandbox_preview_web).toBeDefined();
     // Local runtime tool is NOT exposed when setting is disabled by default
     expect(tools.sandbox_run_local_command).toBeUndefined();
+  });
+
+  it("generates valid Pyodide worker JS and syntax-valid embedded Python harness scripts", () => {
+    const workerScript = buildPyodideWorkerScript();
+    // Valid JavaScript syntax check
+    expect(() => new Function(workerScript)).not.toThrow();
+    // Must not contain double-escape corruption like .replace("\", "/")
+    expect(PYODIDE_EXEC_PYTHON).not.toContain('.replace("\\", "/")');
+    expect(workerScript).toContain("loadPyodide");
+    expect(workerScript).toContain("micropip");
+
+    const pyInfo = detectLocalPythonRuntime();
+    if (pyInfo.available && pyInfo.executable) {
+      for (const snippet of [PYODIDE_INIT_PYTHON, PYODIDE_RESET_PYTHON, PYODIDE_EXEC_PYTHON]) {
+        const res = spawnSync(
+          pyInfo.executable,
+          ["-c", "import ast, sys; ast.parse(sys.stdin.read())"],
+          { input: snippet, encoding: "utf8", windowsHide: true }
+        );
+        expect(res.status, res.stderr).toBe(0);
+      }
+    }
+  });
+
+  it("executes local Python with /workspace mapping, REPL expr output, binary sync-back, and python3 Windows rewrite", async () => {
+    const pyInfo = detectLocalPythonRuntime();
+    if (!pyInfo.available) return;
+
+    const scope = { sessionId };
+    writeSandboxFileText({
+      scope,
+      relativePath: "data/scores.csv",
+      content: "topic,score\nMath,88\nAI,96\n",
+    });
+
+    // 1. Local Python runner with /workspace + /output path aliasing & REPL expression display
+    const pyRes = await executeLocalPythonCode({
+      scope,
+      code: [
+        "import csv",
+        "with open('/workspace/data/scores.csv', encoding='utf-8') as f:",
+        "    rows = list(csv.DictReader(f))",
+        "with open('/output/binary.bin', 'wb') as out:",
+        "    out.write(bytes([0, 1, 2, 255]))",
+        "print('rows:', len(rows))",
+        "sum(int(r['score']) for r in rows)",
+      ].join("\n"),
+      bypassSettingCheck: true,
+    });
+    expect(pyRes.ok, pyRes.stderr).toBe(true);
+    expect(pyRes.outcome).toBe("ok");
+    expect(pyRes.stdout).toContain("rows: 2");
+    expect(pyRes.stdout).toContain("184");
+    expect(pyRes.syncedFiles).toContain("output/binary.bin");
+
+    // 2. Clean SystemExit(0) preserves stdout and stays outcome=ok
+    const exitRes = await executeLocalPythonCode({
+      scope,
+      code: "import sys\nprint('before-exit')\nsys.exit(0)",
+      bypassSettingCheck: true,
+    });
+    expect(exitRes.ok).toBe(true);
+    expect(exitRes.stdout).toContain("before-exit");
+
+    // 3. Clean input() error message and focused traceback
+    const inputRes = await executeLocalPythonCode({
+      scope,
+      code: "input('prompt: ')",
+      bypassSettingCheck: true,
+    });
+    expect(inputRes.ok).toBe(false);
+    expect(inputRes.stderr).toContain("EOFError");
+    expect(inputRes.stderr).toContain("<pagewise-python>");
+
+    // 4. Local terminal command `python3 -c ...` works even on Windows with broken Store stub
+    const cmdRes = await executeLocalSandboxCommand({
+      scope,
+      command: 'python3 -c "print(6 * 7)"',
+      bypassSettingCheck: true,
+    });
+    expect(cmdRes.ok, cmdRes.stderr).toBe(true);
+    expect(cmdRes.stdout.trim()).toBe("42");
+
+    // 5. Public/cloud mode blocks executeLocalPythonCode unconditionally
+    process.env.PAGEWISE_PUBLIC = "1";
+    const blockedPy = await executeLocalPythonCode({
+      scope,
+      code: "print(1)",
+      bypassSettingCheck: true,
+    });
+    delete process.env.PAGEWISE_PUBLIC;
+    expect(blockedPy.ok).toBe(false);
+
+    // 6. Verify rewriteWindowsPythonCommand behavior directly
+    if (process.platform === "win32") {
+      const rewritten = rewriteWindowsPythonCommand("python3 script.py && echo python3_ok", {
+        available: true,
+        command: "python",
+        prefixArgs: [],
+        executable: "C:\\Python314\\python.exe",
+        version: "3.14.8",
+        python3BrokenOnWindows: true,
+      });
+      expect(rewritten).toBe("C:\\Python314\\python.exe script.py && echo python3_ok");
+    }
   });
 });

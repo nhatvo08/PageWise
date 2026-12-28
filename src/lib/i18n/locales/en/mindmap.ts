@@ -54,4 +54,10 @@ export const enMindmap = {
   mapSearchNodes: "Find node...",
   mapFitView: "Fit to view",
   mapStageHint: "Drag to pan · Ctrl+Scroll to zoom · Click a node for actions",
+  mindmapGenerateOffline: "Local Map (0-AI)",
+  mindmapGenerateOfflineHint: "Instantly build a Mermaid Mindmap & Study Guide/Glossary from TOC + Highlights + Concepts",
+  mindmapManualEditTitle: "Edit Mindmap & Summary Manually",
+  mindmapManualEditBtn: "Edit",
+  mindmapAiDeepenBtn: "AI Deepen",
+  mindmapAiDeepenHint: "Use this local outline/mindmap as a verified skeleton for AI to enrich with causal links and examples",
 } as const satisfies Record<keyof typeof viMindmap, string>;

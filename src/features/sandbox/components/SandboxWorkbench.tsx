@@ -2,33 +2,24 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  BookOpen,
-  Code2,
-  Download,
   FolderTree,
   Loader2,
-  Maximize2,
-  Minimize2,
   Play,
   RotateCcw,
   Save,
-  Shield,
-  ShieldOff,
   Sparkles,
-  Terminal,
-  X,
 } from "lucide-react";
 import { ExpandedPreviewDialog } from "@/components/shared/ExpandedPreviewDialog";
 import { translations } from "@/lib/i18n/translations";
-import { getSandboxExportZipUrl } from "../api";
 import { SANDBOX_TEMPLATES } from "../templates";
-import type { SandboxNotebookCell, SandboxTemplateId } from "../schemas";
+import type { SandboxNotebookCell } from "../schemas";
 import { useSandboxWorkspace } from "../hooks/useSandboxWorkspace";
 import { subscribeOpenSandbox } from "../runtimes/sandbox-events";
 import { SandboxCodeEditor } from "./SandboxCodeEditor";
 import { SandboxFileExplorer } from "./SandboxFileExplorer";
 import { SandboxNotebookView } from "./SandboxNotebookView";
 import { SandboxOutputPanel } from "./SandboxOutputPanel";
+import { SandboxWorkbenchToolbar } from "./SandboxWorkbenchToolbar";
 
 export interface SandboxWorkbenchProps {
   sessionId: string | null;
@@ -127,139 +118,24 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
         borderColor: "var(--border-subtle)",
       }}
     >
-      {/* Top Workbench Toolbar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 shrink-0 text-xs"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {headerLeftExtra}
-          <div className="flex items-center gap-1.5 font-semibold">
-            <Terminal className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
-            <span className="truncate">{t.sandboxTitle}</span>
-          </div>
-
-          {/* Dual-Mode Switcher: IDE | Notebook */}
-          <div
-            className="inline-flex rounded-lg border p-0.5 text-[11px]"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-            }}
-            role="tablist"
-            aria-label="Sandbox mode"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sb.mode === "ide"}
-              onClick={() => sb.setMode("ide")}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium cursor-pointer transition-colors"
-              style={{
-                backgroundColor: sb.mode === "ide" ? "var(--bg-primary)" : "transparent",
-                color: sb.mode === "ide" ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              <Code2 className="h-3 w-3" />
-              <span>{t.sandboxModeIde}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sb.mode === "notebook"}
-              onClick={() => sb.setMode("notebook")}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium cursor-pointer transition-colors"
-              style={{
-                backgroundColor: sb.mode === "notebook" ? "var(--bg-primary)" : "transparent",
-                color: sb.mode === "notebook" ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              <BookOpen className="h-3 w-3" />
-              <span>{t.sandboxModeNotebook}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Right Controls */}
-        <div className="flex items-center gap-1 shrink-0">
-          <select
-            value=""
-            onChange={(e) => {
-              const id = e.target.value as SandboxTemplateId;
-              if (id) void sb.applyTemplate(id);
-            }}
-            aria-label={t.sandboxTemplates}
-            className="rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            <option value="">+ {t.sandboxTemplates}</option>
-            {SANDBOX_TEMPLATES.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {locale === "vi" ? tpl.nameVi : tpl.nameEn}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => sb.setStrictOffline((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer"
-            style={{
-              backgroundColor: sb.strictOffline ? "var(--accent-soft)" : "transparent",
-              borderColor: sb.strictOffline ? "var(--accent)" : "var(--border-subtle)",
-              color: sb.strictOffline ? "var(--accent)" : "var(--text-secondary)",
-            }}
-            title={t.sandboxStrictOfflineToggle}
-          >
-            {sb.strictOffline ? <Shield className="h-3 w-3" /> : <ShieldOff className="h-3 w-3" />}
-            <span className="hidden sm:inline">{sb.strictOffline ? "Offline" : "CDN"}</span>
-          </button>
-
-          {sessionId && sb.files.length > 0 && (
-            <a
-              href={getSandboxExportZipUrl(sessionId, projectId)}
-              download
-              className="rounded-lg p-1.5 hover:bg-[var(--bg-secondary)]"
-              style={{ color: "var(--text-secondary)" }}
-              title={t.sandboxExportZip}
-              aria-label={t.sandboxExportZip}
-            >
-              <Download className="h-3.5 w-3.5" />
-            </a>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setFullscreen((v) => !v)}
-            className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-secondary)]"
-            style={{ color: "var(--text-secondary)" }}
-            title={fullscreen ? t.sandboxExitFullscreen : t.sandboxFullscreen}
-            aria-label={fullscreen ? t.sandboxExitFullscreen : t.sandboxFullscreen}
-          >
-            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          </button>
-
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-secondary)]"
-              style={{ color: "var(--text-secondary)" }}
-              title={t.sandboxClose}
-              aria-label={t.sandboxClose}
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </div>
+      <SandboxWorkbenchToolbar
+        sessionId={sessionId}
+        projectId={projectId}
+        locale={locale}
+        mode={sb.mode}
+        onChangeMode={sb.setMode}
+        capabilities={sb.capabilities}
+        pythonEngine={sb.pythonEngine}
+        onChangePythonEngine={sb.setPythonEngine}
+        strictOffline={sb.strictOffline}
+        onToggleStrictOffline={() => sb.setStrictOffline((v) => !v)}
+        hasFiles={sb.files.length > 0}
+        fullscreen={fullscreen}
+        onToggleFullscreen={() => setFullscreen((v) => !v)}
+        onApplyTemplate={(id) => void sb.applyTemplate(id)}
+        onClose={onClose}
+        headerLeftExtra={headerLeftExtra}
+      />
 
       {/* Main Body */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -446,6 +322,8 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
                     onRestoreSnapshot={(id) => void sb.restoreSnapshot(id)}
                     onClearRuns={() => void sb.clearRuns()}
                     running={sb.running}
+                    kernelStage={sb.kernelStage}
+                    kernelStageDetail={sb.kernelStageDetail}
                     onAskAiFixError={onAskAiPrompt ? handleAskAiFixError : undefined}
                     onSendOutputToChat={onAskAiPrompt ? handleSendOutputToChat : undefined}
                   />

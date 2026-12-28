@@ -40,6 +40,9 @@ export const DocumentViewer = React.memo(function DocumentViewer({
   onUpdateBookmark,
   onDeleteBookmark,
   onQuickAiAction,
+  onInstantCloze,
+  onInstantConcept,
+  onInstantInsertNote,
   onRegisterPageCapture,
   onQuickNoteForUnit,
   onQuizUnit,
@@ -238,6 +241,9 @@ export const DocumentViewer = React.memo(function DocumentViewer({
         locale={locale}
         onCreateHighlight={onCreateHighlight}
         onQuickAiAction={onQuickAiAction}
+        onInstantCloze={onInstantCloze}
+        onInstantConcept={onInstantConcept}
+        onInstantInsertNote={onInstantInsertNote}
       />
     </div>
   );

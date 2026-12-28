@@ -10,3 +10,5 @@ export {
 export { WorkspaceHeader } from "./WorkspaceHeader";
 export { StudioPane } from "./StudioPane";
 export { type StudioTabConfig } from "./tab-registry";
+export { useStudyFocusMode } from "./hooks/useStudyFocusMode";
+export { useInstantCapture, type InstantCaptureToast } from "./hooks/useInstantCapture";

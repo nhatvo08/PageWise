@@ -1,7 +1,8 @@
 "use client";
 
-import { Pin } from "lucide-react";
+import { ArrowUpCircle, Loader2, Pin } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import { NOTE_CATEGORY_META } from "@/lib/learning/note-templates";
 import type { NoteItem } from "@/contracts";
@@ -15,6 +16,8 @@ interface NoteCardProps {
   onTogglePin: (note: NoteItem) => void;
   onCopy: (note: NoteItem) => void;
   onCreateFlashcard?: (note: NoteItem) => void;
+  onDeepenNote?: (note: NoteItem) => void;
+  deepening?: boolean;
   onDelete: (note: NoteItem) => void;
   onSelectTag?: (tag: string) => void;
 }
@@ -48,10 +51,19 @@ export function NoteCard({
   onTogglePin,
   onCopy,
   onCreateFlashcard,
+  onDeepenNote,
+  deepening,
   onDelete,
   onSelectTag,
 }: NoteCardProps) {
   const { t, locale } = useApp();
+  const { selfStudyFocusMode } = usePreferences();
+  const canDeepen =
+    !selfStudyFocusMode &&
+    Boolean(onDeepenNote) &&
+    (note.properties?.source_mode === "deterministic" ||
+      (note.sourceType === "merged_highlights" &&
+        note.properties?.source_mode !== "ai_upgraded"));
   const catMeta =
     NOTE_CATEGORY_META[note.category] || NOTE_CATEGORY_META.general;
   const { hasMermaid, previewText } = extractNoteCardPreview(note.content);
@@ -148,33 +160,60 @@ export function NoteCard({
         </div>
       )}
 
-      {/* Tags */}
-      {note.tags.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 pt-0.5">
-          {note.tags.slice(0, 6).map((tg) => (
+      {/* Tags & AI Deepen footer */}
+      {(note.tags.length > 0 || canDeepen) && (
+        <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {note.tags.slice(0, 6).map((tg) => (
+              <button
+                key={tg}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectTag?.(tg);
+                }}
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
+                style={{
+                  backgroundColor: "var(--bg-secondary)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                #{tg}
+              </button>
+            ))}
+            {note.tags.length > 6 && (
+              <span
+                className="text-[10px]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                +{note.tags.length - 6}
+              </span>
+            )}
+          </div>
+
+          {canDeepen && onDeepenNote && (
             <button
-              key={tg}
               type="button"
+              disabled={deepening}
               onClick={(e) => {
                 e.stopPropagation();
-                onSelectTag?.(tg);
+                onDeepenNote(note);
               }}
-              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer disabled:opacity-50 hover:opacity-90"
               style={{
-                backgroundColor: "var(--bg-secondary)",
-                color: "var(--text-muted)",
+                backgroundColor: "var(--accent-soft)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
               }}
+              title={t("noteAiDeepenHint")}
             >
-              #{tg}
+              {deepening ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ArrowUpCircle className="h-3 w-3" />
+              )}
+              <span>{t("noteAiDeepenBtn")}</span>
             </button>
-          ))}
-          {note.tags.length > 6 && (
-            <span
-              className="text-[10px]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              +{note.tags.length - 6}
-            </span>
           )}
         </div>
       )}

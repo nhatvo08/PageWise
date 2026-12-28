@@ -5,3 +5,4 @@ export * from "./graph-service";
 export * from "./extraction-service";
 export * from "./evidence-service";
 export * from "./transfer-service";
+export * from "./manual-graph-service";

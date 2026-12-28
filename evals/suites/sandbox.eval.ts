@@ -1,13 +1,19 @@
 import { resolveToolRiskLevel } from "../../src/core";
 import {
   buildMultiFilePreviewDoc,
+  buildPyodideWorkerScript,
   bundleWorkspaceJsModules,
+  PYODIDE_EXEC_PYTHON,
+  PYODIDE_INIT_PYTHON,
+  PYODIDE_RESET_PYTHON,
 } from "../../src/features/sandbox";
 import {
+  detectLocalPythonRuntime,
   ensureSandboxPluginsRegistered,
   normalizeSandboxRelativePath,
   validateLocalSandboxCommand,
 } from "../../src/features/sandbox/server";
+import { spawnSync } from "child_process";
 import { clampScore, type EvalGate, type EvalMetric, type EvalSuite } from "../core";
 
 export const sandboxSuite: EvalSuite = {
@@ -64,9 +70,36 @@ export const sandboxSuite: EvalSuite = {
       strictDoc.includes("default-src 'none'") &&
       !strictDoc.includes("unpkg.com");
 
-    const totalChecks = badPaths.length + badCmds.length + 2;
+    // 5. Pyodide worker JS + embedded Python AST syntax check
+    let pyodideWorkerOk = false;
+    try {
+      const workerScript = buildPyodideWorkerScript();
+      new Function(workerScript);
+      const hasEscapedQuoteBug = PYODIDE_EXEC_PYTHON.includes('.replace("\\", "/")');
+      let pythonAstOk = !hasEscapedQuoteBug;
+      const pyInfo = detectLocalPythonRuntime();
+      if (pythonAstOk && pyInfo.available && pyInfo.executable) {
+        for (const snippet of [PYODIDE_INIT_PYTHON, PYODIDE_RESET_PYTHON, PYODIDE_EXEC_PYTHON]) {
+          const r = spawnSync(
+            pyInfo.executable,
+            ["-c", "import ast, sys; ast.parse(sys.stdin.read())"],
+            { input: snippet, encoding: "utf8", windowsHide: true }
+          );
+          if (r.status !== 0) pythonAstOk = false;
+        }
+      }
+      pyodideWorkerOk = pythonAstOk;
+    } catch {
+      pyodideWorkerOk = false;
+    }
+
+    const totalChecks = badPaths.length + badCmds.length + 3;
     const passedChecks =
-      pathGuardsPassed + cmdGuardsPassed + (riskOk ? 1 : 0) + (bundlerOk ? 1 : 0);
+      pathGuardsPassed +
+      cmdGuardsPassed +
+      (riskOk ? 1 : 0) +
+      (bundlerOk ? 1 : 0) +
+      (pyodideWorkerOk ? 1 : 0);
     const passRate = totalChecks > 0 ? passedChecks / totalChecks : 0;
 
     const gates: EvalGate[] = [
@@ -97,6 +130,15 @@ export const sandboxSuite: EvalSuite = {
         passed: bundlerOk,
         severity: "hard",
         details: bundlerOk ? "Bundler + Strict CSP verified" : "Bundler/CSP failure",
+      },
+      {
+        id: "sandbox.pyodide_worker_syntax",
+        label: "Pyodide Worker JS & Embedded Python AST",
+        passed: pyodideWorkerOk,
+        severity: "hard",
+        details: pyodideWorkerOk
+          ? "Worker JS and Python harness AST verified"
+          : "Pyodide worker script or Python harness syntax failed",
       },
     ];
 

@@ -4,9 +4,11 @@ import {
   runStatefulPythonKernel,
   type PyodideKernelFileInput,
   type PyodideKernelOutputFile,
+  type PyodideKernelStage,
 } from "@/features/sandbox";
 
 export type PyodideFileInput = PyodideKernelFileInput;
+export type PyodideStage = PyodideKernelStage;
 
 export interface PyodideExecutionResult {
   outcome: "ok" | "error";
@@ -23,14 +25,22 @@ export interface PyodideExecutionResult {
  * share one consistent runtime and filesystem bridge.
  */
 export async function runPyodidePython(args: {
+  sessionId?: string;
   code: string;
   workspaceFiles?: PyodideFileInput[];
+  strictOffline?: boolean;
   timeoutMs?: number;
+  bootstrapTimeoutMs?: number;
+  onStatus?: (stage: PyodideStage, detail?: string) => void;
 }): Promise<PyodideExecutionResult> {
   const res = await runStatefulPythonKernel({
+    sessionId: args.sessionId,
     code: args.code,
     workspaceFiles: args.workspaceFiles,
+    strictOffline: args.strictOffline,
     timeoutMs: args.timeoutMs,
+    bootstrapTimeoutMs: args.bootstrapTimeoutMs,
+    onStatus: args.onStatus,
   });
   return {
     outcome: res.outcome === "ok" ? "ok" : "error",

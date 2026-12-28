@@ -11,6 +11,8 @@ import {
   generateAiFlashcards,
   listFlashcards,
   unburyFlashcards,
+  upgradeManualFlashcardsSchema,
+  upgradeManualFlashcardsWithAi,
 } from "@/features/flashcards/server";
 
 export const GET = withApiHandler(async (req: Request) => {
@@ -59,6 +61,12 @@ export const POST = withApiHandler(async (req: Request) => {
     const parsed = aiGenerateFlashcardsSchema.parse(body);
     const { status, body: payload } = await generateAiFlashcards(parsed);
     return NextResponse.json(payload, { status });
+  }
+
+  if (body?.action === "upgrade-manual") {
+    const parsed = upgradeManualFlashcardsSchema.parse(body);
+    const result = await upgradeManualFlashcardsWithAi(parsed, req.signal);
+    return NextResponse.json(result);
   }
 
   const parsed = createFlashcardSchema.parse(body);

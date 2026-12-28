@@ -37,6 +37,8 @@ export {
 
 export {
   slashCommandRegistry,
+  mentionProviderRegistry,
+  contextProviderRegistry,
   matchRegisteredSlashCommand,
   type ChatLocale,
   type ChatExtensionSurface,

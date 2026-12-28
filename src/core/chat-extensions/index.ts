@@ -55,6 +55,8 @@ export const slashCommandRegistry =
   createRegistry<SlashCommandPlugin>("slash-commands");
 export const mentionProviderRegistry =
   createRegistry<MentionProviderPlugin>("mention-providers");
+export const contextProviderRegistry =
+  createRegistry<ContextProviderPlugin>("context-providers");
 export function matchRegisteredSlashCommand(
   rawInput: string,
   surface: Exclude<ChatExtensionSurface, "all"> = "reader",

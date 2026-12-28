@@ -12,6 +12,7 @@ import { extractXmlAndFencedToolCalls } from "./harness";
 import { buildNoteTools } from "./note-tools";
 import { buildArtifactTools, type ArtifactToolContext } from "./artifact-tools";
 import { buildStudyAgentTools } from "./study-tools";
+import { buildStudySignalsTools } from "./study-signals-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 import { ensureSandboxPluginsRegistered } from "@/features/sandbox/server";
 
@@ -85,6 +86,20 @@ export function ensureChatPluginsRegistered(): void {
       build: (ctx) =>
         buildStudyAgentTools(
           ctx as unknown as Parameters<typeof buildStudyAgentTools>[0]
+        ) as Record<string, unknown>,
+    });
+  }
+
+  if (!aiToolRegistry.has("chat.study-signals-tools")) {
+    aiToolRegistry.register({
+      id: "chat.study-signals-tools",
+      scopes: ["reader", "course", "standalone"],
+      description:
+        "Read semantic highlights, self-study signals (leech cards, confusions, exam focus), and concept graph.",
+      order: 32,
+      build: (ctx) =>
+        buildStudySignalsTools(
+          ctx as unknown as Parameters<typeof buildStudySignalsTools>[0]
         ) as Record<string, unknown>,
     });
   }

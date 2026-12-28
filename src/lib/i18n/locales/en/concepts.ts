@@ -31,4 +31,10 @@ export const enConcepts = {
   masteryConceptTitlePlaceholder: "Concept title (e.g. Stack LIFO invariant)",
   masteryConceptDefPlaceholder: "Short definition or core rule (optional)",
   masteryUnitLabel: "Unit #",
+  conceptGraphManualTitle: "Manual Concept Graph & Local Extraction (0-AI)",
+  conceptEdgeSelectSource: "Source concept...",
+  conceptEdgeSelectTarget: "Target concept...",
+  conceptEdgeRationalePlaceholder: "Link rationale (optional)...",
+  conceptEdgeAddBtn: "Add Edge",
+  conceptCandidatesOfflineTitle: "Locally extracted concept candidates (click to save):",
 } as const satisfies Record<keyof typeof viConcepts, string>;

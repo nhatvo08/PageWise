@@ -1,8 +1,9 @@
 "use client";
 
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Sparkles, Zap, PenLine, ArrowUpCircle } from "lucide-react";
 import { quizScoreLabel } from "../score";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import type { BloomLevel } from "@/contracts";
 import type { QuizItem } from "../types";
 
@@ -17,8 +18,10 @@ interface QuizGeneratorHeaderProps {
   quizType: "mcq" | "open" | "mixed";
   count: number;
   generating: boolean;
+  upgrading?: boolean;
   quizzes: QuizItem[];
   activeQuizId: string;
+  activeQuiz?: QuizItem | null;
   onScopeChange: (v: "unit" | "range" | "book" | "notes" | "mistakes") => void;
   onRangeStartChange: (v: number) => void;
   onRangeEndChange: (v: number) => void;
@@ -26,6 +29,9 @@ interface QuizGeneratorHeaderProps {
   onQuizTypeChange: (v: "mcq" | "open" | "mixed") => void;
   onCountChange: (v: number) => void;
   onGenerate: () => void;
+  onGenerateOffline: () => void;
+  onOpenManualBuilder: () => void;
+  onUpgradeQuiz?: () => void;
   onSelectQuiz: (id: string) => void;
 }
 
@@ -40,8 +46,10 @@ export function QuizGeneratorHeader({
   quizType,
   count,
   generating,
+  upgrading,
   quizzes,
   activeQuizId,
+  activeQuiz,
   onScopeChange,
   onRangeStartChange,
   onRangeEndChange,
@@ -49,9 +57,17 @@ export function QuizGeneratorHeader({
   onQuizTypeChange,
   onCountChange,
   onGenerate,
+  onGenerateOffline,
+  onOpenManualBuilder,
+  onUpgradeQuiz,
   onSelectQuiz,
 }: QuizGeneratorHeaderProps) {
   const { t, locale } = useApp();
+  const { selfStudyFocusMode } = usePreferences();
+  const canUpgradeActive =
+    !selfStudyFocusMode &&
+    Boolean(onUpgradeQuiz) &&
+    (activeQuiz?.sourceType === "deterministic" || activeQuiz?.sourceType === "manual");
 
   return (
     <div
@@ -148,23 +164,63 @@ export function QuizGeneratorHeader({
           ))}
         </select>
 
-        <button
-          type="button"
-          disabled={generating}
-          onClick={onGenerate}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          {generating ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="h-3.5 w-3.5" />
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={generating}
+            onClick={onGenerateOffline}
+            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 hover:opacity-90"
+            style={{
+              backgroundColor: "rgba(16, 185, 129, 0.12)",
+              borderColor: "rgba(16, 185, 129, 0.4)",
+              color: "#059669",
+            }}
+            title={t("quizGenerateOfflineHint")}
+          >
+            {generating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Zap className="h-3.5 w-3.5" />
+            )}
+            <span>{t("quizGenerateOffline")}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={generating}
+            onClick={onOpenManualBuilder}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 hover:opacity-85"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+            title={t("quizManualBuilderTitle")}
+          >
+            <PenLine className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t("quizManualBtn")}</span>
+          </button>
+
+          {!selfStudyFocusMode && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={onGenerate}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-foreground)",
+              }}
+            >
+              {generating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              <span>{t("quizGenerate")}</span>
+            </button>
           )}
-          <span>{t("quizGenerate")}</span>
-        </button>
+        </div>
       </div>
 
       {quizScope === "range" && totalUnits > 1 && (
@@ -218,24 +274,55 @@ export function QuizGeneratorHeader({
       )}
 
       {quizzes.length > 0 && (
-        <select
-          value={activeQuizId}
-          onChange={(e) => onSelectQuiz(e.target.value)}
-          className="w-full rounded-lg border px-2.5 py-1 text-xs outline-none"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          {quizzes.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.title} ({q.scopeLabel})
-              {q.latestAttempt
-                ? ` — ${quizScoreLabel(q.latestAttempt, t)}`
-                : ""}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-1.5">
+          <select
+            value={activeQuizId}
+            onChange={(e) => onSelectQuiz(e.target.value)}
+            className="flex-1 min-w-0 rounded-lg border px-2.5 py-1 text-xs outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {quizzes.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.sourceType === "deterministic"
+                  ? "[0-AI] "
+                  : q.sourceType === "manual"
+                    ? `[${t("sourceManual")}] `
+                    : q.sourceType === "ai_upgraded"
+                      ? `[${t("sourceAiUpgraded")}] `
+                      : ""}
+                {q.title} ({q.scopeLabel})
+                {q.latestAttempt
+                  ? ` — ${quizScoreLabel(q.latestAttempt, t)}`
+                  : ""}
+              </option>
+            ))}
+          </select>
+
+          {canUpgradeActive && onUpgradeQuiz && (
+            <button
+              type="button"
+              disabled={upgrading || generating}
+              onClick={onUpgradeQuiz}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold shrink-0 cursor-pointer disabled:opacity-50 hover:opacity-90"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+              title={t("quizAiUpgradeHint")}
+            >
+              {upgrading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ArrowUpCircle className="h-3 w-3" />
+              )}
+              <span>{t("quizAiUpgradeBtn")}</span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

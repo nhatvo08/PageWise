@@ -15,8 +15,11 @@ import {
   Terminal,
 } from "lucide-react";
 import type { ChatCodeExecutionPart } from "../types";
-import { runPyodidePython } from "../pyodide/pyodide-client";
+import { runPyodidePython, type PyodideStage } from "../pyodide/pyodide-client";
 import { dispatchSandboxChanged } from "@/features/sandbox";
+
+// Deduplicates auto-execution across React StrictMode double-mounts or re-renders
+const dispatchedClientToolRuns = new Set<string>();
 
 interface CodeExecutionBlockProps {
   part: ChatCodeExecutionPart;
@@ -33,6 +36,8 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
   const [editing, setEditing] = useState(false);
   const [codeDraft, setCodeDraft] = useState(part.code);
   const [runningPy, setRunningPy] = useState(false);
+  const [pyStage, setPyStage] = useState<PyodideStage>("idle");
+  const [pyStageDetail, setPyStageDetail] = useState("");
   const [localResult, setLocalResult] = useState<{
     outcome: "ok" | "error";
     stdout: string;
@@ -49,7 +54,9 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
   const effectiveOutcome = localResult ? localResult.outcome : part.outcome;
   const isRunning = runningPy || (part.clientToolPending && !localResult);
   const isError =
-    !isRunning && (effectiveOutcome === "error" || Boolean(effectiveStderr));
+    !isRunning &&
+    (effectiveOutcome === "error" ||
+      (effectiveOutcome !== "ok" && Boolean(effectiveStderr)));
 
   useEffect(() => {
     setCodeDraft(part.code);
@@ -82,11 +89,19 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
     async (sourceCode: string, reportToCheckpoint: boolean) => {
       if (runningPy || !sourceCode.trim()) return;
       setRunningPy(true);
+      setPyStage("loading_runtime");
+      setPyStageDetail("");
       setEditing(false);
       try {
         const res = await runPyodidePython({
           code: sourceCode,
           workspaceFiles: part.workspaceFiles,
+          timeoutMs: 45_000,
+          bootstrapTimeoutMs: 90_000,
+          onStatus: (stage, detail) => {
+            setPyStage(stage);
+            setPyStageDetail(detail ?? "");
+          },
         });
         setLocalResult({
           outcome: res.outcome,
@@ -127,10 +142,23 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
       !autoRanRef.current &&
       part.code.trim()
     ) {
+      const dedupeKey =
+        part.runId && part.toolCallId ? `${part.runId}::${part.toolCallId}` : null;
+      if (dedupeKey && dispatchedClientToolRuns.has(dedupeKey)) {
+        autoRanRef.current = true;
+        return;
+      }
+      if (dedupeKey) {
+        dispatchedClientToolRuns.add(dedupeKey);
+        if (dispatchedClientToolRuns.size > 200) {
+          const oldest = dispatchedClientToolRuns.values().next().value;
+          if (oldest) dispatchedClientToolRuns.delete(oldest);
+        }
+      }
       autoRanRef.current = true;
       void executePython(part.code, true);
     }
-  }, [executePython, isPython, part.clientToolPending, part.code]);
+  }, [executePython, isPython, part.clientToolPending, part.code, part.runId, part.toolCallId]);
 
   return (
     <div
@@ -285,9 +313,17 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
             <div className="px-4 py-2.5 flex items-center gap-2 text-[11.5px]" style={{ color: "var(--text-muted)" }}>
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
               <span>
-                {isVi
-                  ? "Đang thực thi Python trong Pyodide WASM Worker..."
-                  : "Executing Python in isolated Pyodide WASM Worker..."}
+                {pyStage === "loading_runtime"
+                  ? isVi
+                    ? "Đang tải Pyodide WASM runtime..."
+                    : "Loading Pyodide WASM runtime..."
+                  : pyStage === "loading_packages"
+                    ? isVi
+                      ? `Đang nạp thư viện Python${pyStageDetail && pyStageDetail !== "imports" ? ` (${pyStageDetail})` : ""}...`
+                      : `Loading Python packages${pyStageDetail && pyStageDetail !== "imports" ? ` (${pyStageDetail})` : ""}...`
+                    : isVi
+                      ? "Đang thực thi Python trong Pyodide WASM Worker..."
+                      : "Executing Python in isolated Pyodide WASM Worker..."}
               </span>
             </div>
           )}

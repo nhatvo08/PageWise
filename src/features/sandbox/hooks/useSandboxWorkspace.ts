@@ -6,7 +6,6 @@ import {
   clearSandboxRunsApi,
   createSandboxSnapshotApi,
   deleteSandboxFileApi,
-  executeSandboxLocalCommandApi,
   executeSandboxSqlApi,
   fetchSandboxSqlSchemaApi,
   listSandboxFilesApi,
@@ -16,15 +15,12 @@ import {
   readSandboxFileApi,
   renameSandboxFileApi,
   restoreSandboxSnapshotApi,
-  saveSandboxNotebookApi,
   writeSandboxFileApi,
 } from "../api";
 import type {
   SandboxCapabilitiesStatus,
-  SandboxCellKind,
   SandboxFileEntry,
   SandboxImageOutput,
-  SandboxNotebookCell,
   SandboxRunRecord,
   SandboxSnapshotItem,
   SandboxSqlSchemaTable,
@@ -32,34 +28,24 @@ import type {
   SandboxTemplateId,
 } from "../schemas";
 import { resetJsKernel } from "../runtimes/js-worker-runner";
-import { resetPythonKernel } from "../runtimes/pyodide-kernel";
-import { dispatchSandboxChanged, subscribeSandboxChanged } from "../runtimes/sandbox-events";
+import { resetPythonKernel, type PyodideKernelStage } from "../runtimes/pyodide-kernel";
+import { subscribeSandboxChanged } from "../runtimes/sandbox-events";
+import { getSandboxTemplate } from "../templates";
+import { useSandboxNotebook } from "./useSandboxNotebook";
 import {
+  DEFAULT_SANDBOX_CAPS,
   detectRuntimeForPath,
+  fetchSandboxTextFilesMap,
   runJsWorkspaceSnippet,
+  runLocalWorkspaceCommand,
   runPythonWorkspaceSnippet,
+  type PythonEngineMode,
+  type SandboxConsoleEntry,
+  type SandboxOutputTab,
+  type SandboxWorkbenchMode,
 } from "./useSandboxWorkspaceHelpers";
 
-export type SandboxWorkbenchMode = "ide" | "notebook";
-export type SandboxOutputTab = "console" | "preview" | "charts" | "sql" | "terminal" | "history";
-
-export interface SandboxConsoleEntry {
-  id: string;
-  level: "stdout" | "stderr" | "info" | "preview";
-  text: string;
-  runtime?: string;
-  ts: number;
-}
-
-const DEFAULT_CAPS: SandboxCapabilitiesStatus = {
-  localRuntimeAllowedByEnv: true,
-  localRuntimeEnabled: false,
-  localAllowNetwork: false,
-  localTimeoutSec: 30,
-  strictOffline: false,
-  defaultRuntime: "browser",
-  autoOpenOnRun: true,
-};
+export type { SandboxConsoleEntry, SandboxOutputTab, SandboxWorkbenchMode };
 
 export function useSandboxWorkspace(args: {
   sessionId: string | null;
@@ -76,11 +62,19 @@ export function useSandboxWorkspace(args: {
   const [fileContents, setFileContents] = useState<Record<string, string>>({});
   const [activePath, setActivePath] = useState<string | null>(null);
   const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set());
-  const [capabilities, setCapabilities] = useState<SandboxCapabilitiesStatus>(DEFAULT_CAPS);
+  const [capabilities, setCapabilities] = useState<SandboxCapabilitiesStatus>(DEFAULT_SANDBOX_CAPS);
   const [strictOffline, setStrictOffline] = useState(false);
+  const [pythonEngine, setPythonEngine] = useState<PythonEngineMode>("pyodide");
+  const [kernelStage, setKernelStage] = useState<PyodideKernelStage>("idle");
+  const [kernelStageDetail, setKernelStageDetail] = useState<string>("");
+  const userToggledOfflineRef = useRef(false);
+  const userSelectedEngineRef = useRef(false);
+  const filesRef = useRef<SandboxFileEntry[]>([]);
+  const fileContentsRef = useRef<Record<string, string>>({});
+  filesRef.current = files;
+  fileContentsRef.current = fileContents;
   const [snapshots, setSnapshots] = useState<SandboxSnapshotItem[]>([]);
   const [runs, setRuns] = useState<SandboxRunRecord[]>([]);
-  const [notebookCells, setNotebookCells] = useState<SandboxNotebookCell[]>([]);
   const [sqlSchema, setSqlSchema] = useState<SandboxSqlSchemaTable[]>([]);
   const [sqlQuery, setSqlQuery] = useState("SELECT name FROM sqlite_master WHERE type='table';");
   const [sqlResults, setSqlResults] = useState<SandboxSqlTableResult[]>([]);
@@ -91,8 +85,7 @@ export function useSandboxWorkspace(args: {
   const [previewNonce, setPreviewNonce] = useState(0);
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(false);
-  const saveNotebookTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notebookExecCounterRef = useRef(0);
+  const hydrateNotebookRef = useRef<((cells: import("../schemas").SandboxNotebookCell[]) => void) | null>(null);
 
   const appendLog = useCallback(
     (level: SandboxConsoleEntry["level"], text: string, runtime?: string) => {
@@ -113,31 +106,22 @@ export function useSandboxWorkspace(args: {
 
   const loadTextFilesCache = useCallback(
     async (sid: string, entries: SandboxFileEntry[]) => {
-      const textEntries = entries.filter((e) => e.isText && e.size <= 350_000).slice(0, 24);
-      const loaded: Record<string, string> = {};
-      await Promise.all(
-        textEntries.map(async (f) => {
-          try {
-            const res = await readSandboxFileApi({ sessionId: sid, projectId, path: f.relativePath });
-            loaded[f.relativePath] = res.content;
-          } catch {
-            // ignore
-          }
-        })
-      );
+      const loaded = await fetchSandboxTextFilesMap({ sessionId: sid, projectId, entries });
       setFileContents((prev) => {
         const next = { ...prev };
         for (const [k, v] of Object.entries(loaded)) {
           if (!dirtyPaths.has(k)) next[k] = v;
         }
+        fileContentsRef.current = next;
         return next;
       });
     },
     [dirtyPaths, projectId]
   );
 
-  const refreshAll = useCallback(async () => {
-    if (!sessionId) {
+  const refreshAll = useCallback(async (overrideSessionId?: string) => {
+    const activeSid = overrideSessionId ?? sessionId;
+    if (!activeSid) {
       setFiles([]);
       setSnapshots([]);
       setRuns([]);
@@ -147,31 +131,38 @@ export function useSandboxWorkspace(args: {
     setLoading(true);
     try {
       const [fileRes, snapRes, runRes, nbRes, schemaRes] = await Promise.all([
-        listSandboxFilesApi(sessionId, projectId),
-        listSandboxSnapshotsApi(sessionId).catch(() => ({ snapshots: [] })),
-        listSandboxRunsApi(sessionId).catch(() => ({ runs: [] })),
-        loadSandboxNotebookApi(sessionId).catch(() => ({ cells: [] })),
-        fetchSandboxSqlSchemaApi(sessionId, projectId).catch(() => ({ tables: [] })),
+        listSandboxFilesApi(activeSid, projectId),
+        listSandboxSnapshotsApi(activeSid).catch(() => ({ snapshots: [] })),
+        listSandboxRunsApi(activeSid).catch(() => ({ runs: [] })),
+        loadSandboxNotebookApi(activeSid).catch(() => ({ cells: [] })),
+        fetchSandboxSqlSchemaApi(activeSid, projectId).catch(() => ({ tables: [] })),
       ]);
 
       setFiles(fileRes.files);
+      filesRef.current = fileRes.files;
       setCapabilities(fileRes.capabilities);
-      setStrictOffline((prev) => prev || fileRes.capabilities.strictOffline);
+      if (!userToggledOfflineRef.current) {
+        setStrictOffline(fileRes.capabilities.strictOffline);
+      }
+      if (!userSelectedEngineRef.current) {
+        const preferLocal =
+          fileRes.capabilities.defaultRuntime === "local" &&
+          fileRes.capabilities.localRuntimeEnabled &&
+          fileRes.capabilities.localPythonAvailable;
+        setPythonEngine(preferLocal ? "local" : "pyodide");
+      } else if (
+        !fileRes.capabilities.localRuntimeEnabled ||
+        !fileRes.capabilities.localPythonAvailable
+      ) {
+        setPythonEngine("pyodide");
+      }
       setSnapshots(snapRes.snapshots);
       setRuns(runRes.runs);
       setSqlSchema(schemaRes.tables);
-      if (nbRes.cells.length > 0) {
-        setNotebookCells(nbRes.cells);
-      } else {
-        setNotebookCells((prev) =>
-          prev.length > 0
-            ? prev
-            : [{ id: "cell_init_1", kind: "python", source: "# PageWise Interactive Notebook\nprint('Ready!')" }]
-        );
-      }
+      hydrateNotebookRef.current?.(nbRes.cells);
 
       if (fileRes.files.length > 0) {
-        await loadTextFilesCache(sessionId, fileRes.files);
+        await loadTextFilesCache(activeSid, fileRes.files);
         setActivePath((curr) =>
           curr && fileRes.files.some((f) => f.relativePath === curr)
             ? curr
@@ -236,7 +227,7 @@ export function useSandboxWorkspace(args: {
       });
       setPreviewNonce((n) => n + 1);
       onFilesMutated?.();
-      await refreshAll();
+      await refreshAll(sid);
       return true;
     },
     [fileContents, onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
@@ -251,7 +242,7 @@ export function useSandboxWorkspace(args: {
       setActivePath(res.file.relativePath);
       if (/\.(html|htm|tsx|jsx|svg)$/i.test(res.file.relativePath)) setPreviewEntry(res.file.relativePath);
       onFilesMutated?.();
-      await refreshAll();
+      await refreshAll(sid);
     },
     [onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
   );
@@ -289,13 +280,19 @@ export function useSandboxWorkspace(args: {
       const sid = await resolveActiveSessionId();
       if (!sid) return;
       const res = await applySandboxTemplateApi({ sessionId: sid, projectId, templateId, locale });
+      const tpl = getSandboxTemplate(templateId);
+      const seededContents: Record<string, string> = {};
+      for (const f of tpl.files) seededContents[f.path] = f.content;
+      fileContentsRef.current = { ...fileContentsRef.current, ...seededContents };
+      setFileContents((prev) => ({ ...prev, ...seededContents }));
+      filesRef.current = res.files;
       setFiles(res.files);
       setActivePath(res.defaultEntry);
       setOutputTab(res.defaultOutputTab);
       if (res.defaultOutputTab === "preview") { setPreviewEntry(res.defaultEntry); setPreviewNonce((n) => n + 1); }
-      setNotebookCells(res.notebookCells);
+      hydrateNotebookRef.current?.(res.notebookCells);
       onFilesMutated?.();
-      await refreshAll();
+      await refreshAll(sid);
     },
     [locale, onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
   );
@@ -304,7 +301,7 @@ export function useSandboxWorkspace(args: {
     const sid = await resolveActiveSessionId();
     if (!sid) return;
     await createSandboxSnapshotApi({ sessionId: sid, projectId, label });
-    await refreshAll();
+    await refreshAll(sid);
   }, [projectId, refreshAll, resolveActiveSessionId]);
 
   const restoreSnapshot = useCallback(async (snapshotId: string) => {
@@ -343,7 +340,7 @@ export function useSandboxWorkspace(args: {
             setLastError(res.error || "SQL Error");
             appendLog("stderr", res.error || "SQL Error", "sql");
           }
-          await refreshAll();
+          await refreshAll(sid);
           return {
             outcome: (res.ok ? "ok" : "error") as "ok" | "error",
             stdout: res.ok ? `${res.tables.length} result set(s)` : "",
@@ -354,35 +351,64 @@ export function useSandboxWorkspace(args: {
           };
         }
         if (opts.kind === "python") {
+          const effectiveEngine: PythonEngineMode =
+            pythonEngine === "local" &&
+            capabilities.localRuntimeEnabled &&
+            capabilities.localPythonAvailable
+              ? "local"
+              : "pyodide";
           const res = await runPythonWorkspaceSnippet({
-            sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile, files, strictOffline,
-            onLog: appendLog, onError: setLastError,
+            sessionId: sid,
+            projectId,
+            code: opts.code,
+            entryFile: opts.entryFile,
+            files: filesRef.current,
+            fileContents: fileContentsRef.current,
+            strictOffline,
+            engine: effectiveEngine,
+            onLog: appendLog,
+            onError: setLastError,
             onImages: (imgs) => { setLatestImages(imgs); setOutputTab("charts"); },
             onRunsUpdated: setRuns,
+            onKernelStatus: (stage, detail) => {
+              setKernelStage(stage);
+              setKernelStageDetail(detail ?? "");
+            },
           });
           if (res.images.length === 0) setOutputTab("console");
           return res;
         }
         setOutputTab("console");
         return await runJsWorkspaceSnippet({
-          sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile, fileContents,
+          sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile, fileContents: fileContentsRef.current,
           onLog: appendLog, onError: setLastError, onRunsUpdated: setRuns,
         });
       } finally {
         setRunning(false);
       }
     },
-    [activePath, appendLog, dirtyPaths, fileContents, files, previewEntry, projectId, refreshAll, resolveActiveSessionId, saveFile, strictOffline]
+    [activePath, appendLog, capabilities.localPythonAvailable, capabilities.localRuntimeEnabled, dirtyPaths, previewEntry, projectId, pythonEngine, refreshAll, resolveActiveSessionId, saveFile, strictOffline]
   );
 
   const runActiveFile = useCallback(async () => {
     if (!activePath) return;
     if (dirtyPaths.has(activePath)) await saveFile(activePath);
-    const content = fileContents[activePath] ?? "";
+    let content = fileContentsRef.current[activePath];
+    if (content === undefined && sessionId) {
+      try {
+        const loaded = await readSandboxFileApi({ sessionId, projectId, path: activePath });
+        content = loaded.content;
+        fileContentsRef.current = { ...fileContentsRef.current, [activePath]: content };
+        setFileContents((prev) => ({ ...prev, [activePath]: content! }));
+      } catch {
+        content = "";
+      }
+    }
+    const finalCode = content ?? "";
     const kind = detectRuntimeForPath(activePath);
-    if (kind === "sql") setSqlQuery(content);
-    await executeCodeSnippet({ kind: kind === "js" ? "typescript" : kind, code: content, entryFile: activePath });
-  }, [activePath, dirtyPaths, executeCodeSnippet, fileContents, saveFile]);
+    if (kind === "sql") setSqlQuery(finalCode);
+    await executeCodeSnippet({ kind: kind === "js" ? "typescript" : kind, code: finalCode, entryFile: activePath });
+  }, [activePath, dirtyPaths, executeCodeSnippet, projectId, saveFile, sessionId]);
 
   const runLocalCommand = useCallback(
     async (command: string) => {
@@ -391,16 +417,9 @@ export function useSandboxWorkspace(args: {
       setRunning(true);
       setLastError(null);
       try {
-        const res = await executeSandboxLocalCommandApi({ sessionId: sid, projectId, command });
-        appendLog("info", `$ ${command}`, "local");
-        if (res.stdout) appendLog("stdout", res.stdout, "local");
-        if (res.stderr) {
-          appendLog("stderr", res.stderr, "local");
-          setLastError(res.stderr);
-        }
-        if (res.syncedFiles.length > 0) dispatchSandboxChanged({ sessionId: sid, reason: "local-sync" });
-        else await listSandboxRunsApi(sid).then((r) => setRuns(r.runs)).catch(() => {});
-        return res;
+        return await runLocalWorkspaceCommand({
+          sessionId: sid, projectId, command, onLog: appendLog, onError: setLastError, onRunsUpdated: setRuns,
+        });
       } finally {
         setRunning(false);
       }
@@ -408,50 +427,24 @@ export function useSandboxWorkspace(args: {
     [appendLog, projectId, resolveActiveSessionId]
   );
 
-  const persistNotebookCells = useCallback(
-    (nextCells: SandboxNotebookCell[]) => {
-      setNotebookCells(nextCells);
-      if (!sessionId) return;
-      if (saveNotebookTimerRef.current) clearTimeout(saveNotebookTimerRef.current);
-      saveNotebookTimerRef.current = setTimeout(() => {
-        void saveSandboxNotebookApi(sessionId, nextCells).catch(() => {});
-      }, 500);
-    },
-    [sessionId]
-  );
+  const notebook = useSandboxNotebook({ sessionId, executeCodeSnippet });
+  hydrateNotebookRef.current = notebook.hydrateNotebookCells;
 
-  const runNotebookCell = useCallback(
-    async (cellId: string) => {
-      const cell = notebookCells.find((c) => c.id === cellId);
-      if (!cell || cell.kind === "markdown") return;
-      const res = await executeCodeSnippet({ kind: cell.kind, code: cell.source, entryFile: `notebook:${cell.id}` });
-      if (!res) return;
-      const count = ++notebookExecCounterRef.current;
-      persistNotebookCells(
-        notebookCells.map((c) => (c.id === cellId ? { ...c, executionCount: count, lastOutcome: res.outcome, ...res } : c))
-      );
-    },
-    [executeCodeSnippet, notebookCells, persistNotebookCells]
-  );
+  const toggleStrictOffline = useCallback((updater: boolean | ((prev: boolean) => boolean)) => {
+    userToggledOfflineRef.current = true;
+    setStrictOffline(updater);
+  }, []);
 
-  const addNotebookCell = useCallback(
-    (kind: SandboxCellKind) => {
-      const id = `cell_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      const defaults: Record<SandboxCellKind, string> = {
-        python: "print('Hello from Python cell')",
-        javascript: "console.log('Hello from JS cell')",
-        typescript: "const total: number = 21 * 2;\nconsole.log('Answer:', total);",
-        sql: "SELECT name FROM sqlite_master WHERE type='table';",
-        markdown: "### Notes\nDescribe your experiment here.",
-      };
-      persistNotebookCells([...notebookCells, { id, kind, source: defaults[kind] }]);
-    },
-    [notebookCells, persistNotebookCells]
-  );
+  const selectPythonEngine = useCallback((next: PythonEngineMode) => {
+    userSelectedEngineRef.current = true;
+    setPythonEngine(next);
+  }, []);
 
   const resetKernels = useCallback(() => {
     resetPythonKernel();
     resetJsKernel();
+    setKernelStage("idle");
+    setKernelStageDetail("");
     appendLog("info", locale === "vi" ? "Đã khởi động lại kernel Python & JS." : "Python & JS kernels restarted.");
   }, [appendLog, locale]);
 
@@ -468,12 +461,17 @@ export function useSandboxWorkspace(args: {
 
   return {
     mode, setMode, outputTab, setOutputTab, files, fileContents, activePath, activeContent,
-    dirtyPaths, capabilities, strictOffline, setStrictOffline, snapshots, runs, notebookCells,
+    dirtyPaths, capabilities, strictOffline, setStrictOffline: toggleStrictOffline,
+    pythonEngine, setPythonEngine: selectPythonEngine, kernelStage, kernelStageDetail,
+    snapshots, runs, notebookCells: notebook.notebookCells,
     sqlSchema, sqlQuery, setSqlQuery, sqlResults, consoleLogs, setConsoleLogs, appendLog,
     latestImages, lastError, setLastError, previewEntry, setPreviewEntry, previewNonce,
     setPreviewNonce, running, loading, refreshAll, selectFile, editFileContent, saveFile,
     createFile, renameFile, deleteFile, applyTemplate, createSnapshot, restoreSnapshot,
-    executeCodeSnippet, runActiveFile, runLocalCommand, persistNotebookCells, runNotebookCell,
-    addNotebookCell, resetKernels, clearRuns,
+    executeCodeSnippet, runActiveFile, runLocalCommand,
+    persistNotebookCells: notebook.persistNotebookCells,
+    runNotebookCell: notebook.runNotebookCell,
+    addNotebookCell: notebook.addNotebookCell,
+    resetKernels, clearRuns,
   };
 }

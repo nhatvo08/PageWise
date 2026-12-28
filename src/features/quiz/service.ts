@@ -67,13 +67,16 @@ export function listQuizzes(documentId: string) {
       documentId: q.documentId,
       title: q.title,
       scopeLabel: q.scopeLabel,
+      sourceType: (q.sourceType || "ai") as "ai" | "deterministic" | "manual" | "ai_upgraded",
       questions: safeJsonParse<QuizQuestion[]>(q.questionsJson, []),
       attemptCount: attemptCountByQuiz.get(q.id) || 0,
       latestAttempt: last
         ? {
             id: last.id,
             score: last.score,
-            maxScore: results.filter((r) => r.gradingStatus !== "failed").length,
+            maxScore: results.filter(
+              (r) => r.gradingStatus !== "failed" && r.gradingStatus !== "self_grade_pending"
+            ).length,
             answers: safeJsonParse<Record<string, string>>(
               last.answersJson,
               {}
@@ -167,6 +170,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     documentId: doc.id,
     title: parsedQuiz.title || `Quiz: ${scopeLabel}`,
     scopeLabel,
+    sourceType: "ai" as const,
     questionsJson: JSON.stringify(questions),
     createdAt: now,
   };
@@ -178,6 +182,7 @@ export async function generateQuiz(parsed: GenerateQuizInput) {
     documentId: doc.id,
     title: record.title,
     scopeLabel,
+    sourceType: "ai" as const,
     questions,
     attemptCount: 0,
     latestAttempt: null,

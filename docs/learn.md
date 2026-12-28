@@ -1,10 +1,4164 @@
-# PageWise Mastery Course — Khóa Học Toàn Diện Làm Chủ Mọi Khía Cạnh Của Hệ Thống PageWise
+# Làm chủ PageWise trong 365 ngày
 
-> **Phiên bản tài liệu:** 1.0 (Kiểm chứng trực tiếp 100% từ mã nguồn thực tế PageWise v`0.1.0` — 20 Feature Vertical Slices · 12 Core Plugin Socket Modules · 46 Bảng Quan hệ SQLite + 3 Bảng Ảo FTS5/`sqlite-vec` · 149 API Route Handlers · 13 Trang App Router · 32 Built-in AI Tasks · 163 Bộ Kiểm thử Vitest · Hệ thống Eval 5 Trụ cột).
->
-> **Mục tiêu duy nhất của khóa học này:** Đưa bạn đi trọn vẹn hành trình nâng cấp năng lực từ **Level 1 (Vibe Coder)** → **Level 2 (Code Reader)** → **Level 3 (Software Engineer)** → **Level 4 (System Architect & Technical Founder)** đối với toàn bộ dự án **PageWise** — làm chủ từ triết lý sản phẩm, khoa học học tập, kiến trúc phần mềm, cơ sở dữ liệu, AI/RAG, bảo mật chiều sâu, kiểm thử tự động cho đến chiến lược sản phẩm và nghệ thuật khuếch đại năng lực kỹ thuật cùng AI.
+**Giáo trình thực hành kỹ thuật phần mềm · Phiên bản 2.0**
+
+Bạn bấm lưu dấu trang hai lần. Màn hình hiện hai dòng. Sau khi tải lại chỉ còn một. Nếu chỉ được quan sát thêm một thứ, bạn sẽ xem gì trước? Hãy ghi câu trả lời và lý do. Giữ mẩu giấy này đến ngày 56. Đó là cách đầu tiên để thấy tư duy kỹ thuật của mình thay đổi.
+
+[Học ngày đầu](#tuan-01) · [Lịch 12 tháng](#lich-hoc) · [Bài thi giữa năm](#tuan-26) · [Đề tốt nghiệp](#bao-ve) · [Sổ điểm](#pl-e) · [Tra 18 chương](#tham-khao) · [50 câu tự kiểm](#pl-g)
+
+<a id="cach-hoc"></a>
+
+## Cách dùng giáo trình
+
+Ngày 001 là ngày bạn bắt đầu. Một tháng học có 4 hoặc 5 tuần. **52 tuần × 7 ngày + 1 ngày bảo vệ = 365 ngày**. Sáu buổi chính mỗi tuần dài khoảng 120 phút, ngày cuối tuần ôn 20–30 phút. Nếu nghỉ, tiếp tục ở bài còn dang dở. Đừng ghép hai bài thi vào một tối.
+
+1. **Nhớ lại trong 15 phút.** Đóng tài liệu và tự trả lời một câu của hôm qua, một câu cách đây 7 ngày và một câu cách đây 30 ngày nếu đã học. Đánh dấu mức tự tin từ 1 đến 3.
+2. **Học khái niệm trong 25 phút.** Đọc phần nguyên lý của ngày và đoạn liên quan trong chương được dẫn. Nếu mới tiếp xúc, tra [từ điển](#pl-c) và đọc ví dụ tháng. Mỗi ví dụ là một mô hình nhỏ có chủ ý, không phải đoạn vá để chép vào ứng dụng.
+3. **Đọc mã trong 30 phút.** Mở liên kết đầu tuần, tìm tên hàm bằng Ctrl+F rồi dùng Find All References. Viết ba cột gồm giá trị trước, dòng làm thay đổi và giá trị sau. Ghi cả nhánh không chạy.
+4. **Tự làm trong 35 phút.** Dự đoán trước khi chạy. Nộp một vật chứng nhỏ như bảng giá trị, đoạn mã có kiểm tra, bản vẽ luồng hoặc báo cáo có cách tái hiện. Các ngày làm dự án có thể gộp hai khoảng 30 và 35 phút để lập trình liền mạch.
+5. **Đối chiếu trong 15 phút.** Mở phần tự chấm cuối tuần, so đúng dòng ngày, ghi nguyên nhân nếu sai và tạo một câu hỏi khác cùng nguyên lý. Bài thi dùng toàn bộ buổi, không mở đáp án khi đang làm.
+
+Ở buổi ôn ngắn, dành 5 phút nhớ lại, 15 phút xử lý biến thể, 5 phút chấm. Ngày ôn cũng là chỗ bù một khái niệm chưa chắc. Dùng tìm kiếm với **Ngày 001**, **Ngày 056** hoặc số ba chữ số tương ứng nếu trình xem không hỗ trợ liên kết nội trang hoặc thẻ thu gọn.
+
+### Chuẩn bị một lần
+
+Bạn cần trình soạn thảo, Git, Node.js từ 24, trình duyệt có DevTools và bản PageWise đã có phụ thuộc khi chạy ứng dụng. Trong PowerShell mới, đứng ở gốc repo chứa [package.json](../package.json). Nếu chỉ đọc code hoặc chạy ví dụ JavaScript độc lập, chưa cần mở server. Nếu thiếu thư viện, xem [chương 3](#ch-03) trước khi chạy dự án.
+
+```powershell
+git status --short
+node --version
+npm --version
+$lab = Join-Path ([IO.Path]::GetTempPath()) ("pw-study-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $lab -ErrorAction Stop | Out-Null
+$env:PAGEWISE_DATA_DIR = Join-Path $lab "data"
+New-Item -ItemType Directory -Path $env:PAGEWISE_DATA_DIR -ErrorAction Stop | Out-Null
+$lab
+$env:PAGEWISE_DATA_DIR
+```
+
+Lưu bài cá nhân ở thư mục `$lab` vừa tạo hoặc sổ học riêng. Muốn chạy một ví dụ JavaScript, chép **một** khối vào tệp `bai.cjs` ở `$lab`, lưu UTF-8, chạy `node "$lab\bai.cjs"`. Chỉ cần thư viện có sẵn của Node cho 12 ví dụ tháng. Các câu lệnh SQL trong ví dụ dùng SQLite trong bộ nhớ. Mỗi lần chạy lại bắt đầu từ rỗng.
+
+Khi cần quan sát UI, chạy `npm run dev` trong cửa sổ đã đặt biến. Dùng đúng địa chỉ của tiến trình vừa khởi động và hồ sơ trình duyệt riêng. Nhập tài liệu giả có hai mục “Mạng CNN nhận diện ảnh” và “FSRS tính lịch ôn thẻ”. Tạo một dấu trang ở mục 2 với ghi chú “ôn lại”. Chỉ dùng tài liệu giả, không cấu hình khóa thật. Dừng bằng Ctrl+C. Cửa sổ mới cần thiết lập biến lại trước khi chạy. Nếu cần giữ hồ sơ qua nhiều buổi, lưu nó ngoài thư mục tạm.
+
+> **Giới hạn phòng thực hành.** Nhánh Git chỉ cô lập thay đổi mã. Mọi test SQLite của dự án phải đặt `PAGEWISE_DATA_DIR` tạm riêng và gọi `resetDbForTests()` trong cả `beforeEach` và `afterEach`. Xem [ví dụ thật](../tests/retrieval-and-db.test.ts). Không mở kho dữ liệu cá nhân, không đổi baseline, không gửi tài liệu hoặc khóa cho AI. Các mục về vận hành, phát hành, di chuyển dữ liệu và mạng trong phần tra cứu dùng để nghiên cứu. Mọi tình huống phá hủy, sự cố hoặc đồng bộ trong bài học đều mô phỏng bằng dữ liệu giả.
+
+### Tự kiểm đầu vào trong 15 phút
+
+- Khi thêm A mới vào danh sách [A,B], làm thế nào để vẫn còn hai phần tử và A cũ được thay?
+- Nếu POST trả 201 nhưng giao diện trống, bạn sẽ thu thập thêm hai quan sát nào?
+- Một chỉ mục gồm document_id và unit_index bảo đảm điều gì về việc ghi trùng?
+- Khi công cụ AI báo đã chạy test thành công, bằng chứng nhỏ nhất nào khiến bạn tin kết luận đó?
+
+<details>
+<summary>Đối chiếu sau khi trả lời</summary>
+
+Lọc bỏ id A cũ, thêm A mới rồi sắp lại nếu cần. Với POST, xem id trong phản hồi, GET theo đúng tài liệu và state sau cập nhật. Index thường hỗ trợ tra cứu, cần kiểm riêng tính duy nhất. Với test, xem lệnh, phạm vi, mã thoát và ca bắt được lỗi khi cố tình đưa sai vào bản nháp. Nếu chưa giải thích được một câu, ghi số tuần cần quay lại lần lượt là 2, 8, 10 và 22. Nếu trả lời trọn vẹn, thử luôn bài thi tháng tương ứng trước khi rút ngắn phần đọc.
+
+</details>
+
+### Chấm mỗi ngày trên 10 điểm
+
+| Năng lực | 0 điểm | 1 điểm | 2 điểm |
+| --- | --- | --- | --- |
+| Giải thích | Chỉ nhắc tên | Nêu được định nghĩa | Giải thích quan hệ nhân quả bằng lời mình |
+| Truy vết | Không tìm được nơi xử lý | Đúng tệp | Chỉ được hàm hoặc nhánh cùng dữ liệu qua đó |
+| Thực hiện | Chưa có sản phẩm | Làm theo mẫu | Tự làm lại được từ đầu |
+| Kiểm chứng | Tin kết quả đầu tiên | Kiểm được ca thường | Có ca biên hoặc phép thử bác bỏ và kết quả |
+| Chuyển giao | Chỉ nhớ đáp án | Làm biến thể khi có gợi ý | Tự giải một biến thể và nêu giới hạn |
+
+**Qua bài khi đạt 8/10 trở lên và không có cột năng lực nào bằng 0.** Với 6–7 điểm, đổi đầu vào và thử lại sau một ngày. Với 0–5 điểm hoặc một mục 0, quay lại ví dụ tuần, giải thích thành tiếng rồi làm lại không nhìn đáp án. Nếu tự tin 3 nhưng sai, ghi riêng giả định sai và kiểm lại sau 7 ngày. Bài có số đo bịa, bỏ kiểm tra bắt buộc hoặc dùng dữ liệu cá nhân phải làm lại trên môi trường cô lập.
+
+Mỗi tuần lưu ít nhất một sản phẩm tự làm và một lần thử thất bại có giải thích. Tuần đạt khi ít nhất 6 ngày đạt, trong đó có bài thực hành ngày thứ sáu và ngày ôn. Làm bù ngày còn thiếu trước thi tháng. Thi tháng lấy bài thứ sáu tuần cuối, chấm theo năm năng lực trên và nhân 10. Cần ít nhất 80/100, không mục nào 0, đủ sản phẩm ghi ở lịch và qua bài chuyển giao cuối tuần. Bài thi cuối năm có thang riêng.
+
+**Ví dụ chấm.** Bạn giải thích đúng nguyên nhân, chỉ đúng nhánh, tự viết hàm, thử được ca thường, nhưng chưa tự nghĩ ra biến thể. Điểm 2 + 2 + 2 + 1 + 0 = 7. Hãy thử hai tài liệu cùng mục, đối chiếu khóa rồi tự đề xuất một ca hòa thứ tự. Điểm mới chỉ ghi sau khi thử.
+
+### Học cùng AI mà vẫn tự quyết định
+
+| Thời điểm | Câu giao việc có thể dùng | Việc bạn phải tự làm |
+| --- | --- | --- |
+| Chưa hiểu một hàm | “Hỏi tôi từng bước về giá trị biến. Chờ tôi dự đoán trước khi giải thích. Không sửa tệp.” | Vẽ đường đi dữ liệu trước khi xem gợi ý |
+| Đang bí | “Hãy hỏi một câu giúp tôi phân biệt hai giả thuyết này. Chưa đưa lời giải.” | Chọn phép thử và ghi kết quả dự đoán |
+| Đã có thiết kế | “So hai phương án của tôi theo cùng tiêu chí. Nêu điều kiện làm đảo lựa chọn.” | Chốt phương án và ghi lý do |
+| Đã có mã | “Chỉ review diff này. Yêu cầu bằng chứng cho mọi lỗi, tách lỗi đã xác nhận khỏi giả thuyết.” | Tự chạy ca phản ví dụ, đọc diff và quyết định giữ hay sửa |
+
+Khi duyệt thay đổi, trả lời tám câu trong sổ học. Vì sao cần đổi? Hành vi nào đổi? Vì sao đặt ở đây? Dữ liệu đi qua đâu? Phụ thuộc nào phát sinh? Khi nào hỏng? Phải đánh đổi gì? Bằng chứng nào đủ để chấp nhận? Trong buổi thi, làm lượt đầu độc lập, chỉ dùng AI phản biện sau khi đã lưu phiên bản tự làm.
+
+<a id="lich-hoc"></a>
+
+## Lịch 12 tháng và hồ sơ cần nộp
+
+Các chương tra cứu giữ thuật ngữ chuyên ngành. Khi gặp từ lạ, ghi một định nghĩa ngắn và một ví dụ phản chứng. Chẳng hạn, “id giống nhau” có thể nói về cùng dấu trang, còn “vị trí giống nhau” vẫn có thể thuộc hai tài liệu khác nhau.
+
+Tháng 1–2 luyện đọc và truy vết. Tháng 3–4 luyện tự triển khai và bảo vệ thiết kế. Tháng 5–6 luyện chịu trách nhiệm về chất lượng. Tháng 7–12 đào sâu thuật toán, hệ thống và quyết định kiến trúc. Sáu mức từ người dùng AI, người đọc mã, lập trình viên, kỹ sư, kiến trúc sư đến người phụ trách kỹ thuật mô tả mức tự chủ. Bốn cấp trong 18 chương tra cứu là cách nhóm tài liệu trước đây. Không quy đổi thời gian học thành chức danh.
+
+| Tháng | Ngày | Tuần | Hồ sơ đánh giá |
+| --- | --- | --- | --- |
+| [01 · Lập trình từ con số đầu tiên](#thang-01) | 001–028 | 01–04 | Hàm gộp bookmark, bảng vết biến và ba ca kiểm tra |
+| [02 · Web, React và Next.js](#thang-02) | 029–056 | 05–08 | Sơ đồ sáu tệp, bản ghi Network đã che dữ liệu và hai giả thuyết lỗi |
+| [03 · Dữ liệu và backend](#thang-03) | 057–091 | 09–13 | Bản CRUD trong bộ nhớ, sáu ca kiểm tra và phương án nâng cấp |
+| [04 · Kiến trúc phần mềm](#thang-04) | 092–119 | 14–17 | ADR một trang và sơ đồ tích hợp mục tiêu đọc |
+| [05 · AI, RAG và khoa học học tập](#thang-05) | 120–147 | 18–21 | Chẩn đoán ba câu hỏi kèm thứ hạng, trích dẫn và chi phí |
+| [06 · Kiểm thử, debug và hiệu năng](#thang-06) | 148–182 | 22–26 | Hồ sơ xử lý sự cố với test trước và sau sửa và giới hạn của kết luận |
+| [07 · Thuật toán và cấu trúc dữ liệu](#thang-07) | 183–210 | 27–30 | Bộ kiểm tra lấy mẫu trên 1.116 cặp đầu vào và phân tích chi phí |
+| [08 · Tiến trình, mạng và streaming](#thang-08) | 211–238 | 31–34 | Trình nhận luồng ngoại tuyến với năm ca dữ liệu bất lợi |
+| [09 · SQLite chuyên sâu và vận hành dữ liệu](#thang-09) | 239–273 | 35–39 | Thí nghiệm A/B về chỉ mục kèm dữ liệu, kế hoạch truy vấn và phương án phục hồi |
+| [10 · Đồng bộ và hệ phân tán](#thang-10) | 274–301 | 40–43 | Mô hình hai bản sao, 12 lịch sự kiện và cách bảo toàn xung đột |
+| [11 · Đánh giá AI và chi phí chất lượng](#thang-11) | 302–329 | 44–47 | Bộ 12 câu có nhãn, báo cáo loại bỏ thành phần và phiếu quyết định |
+| [12 · Dự án tốt nghiệp và trách nhiệm kỹ thuật](#thang-12) | 330–364 | 48–52 | Bản mẫu giải thích hàng ôn, 24 ca, ADR, đánh giá rủi ro và buổi bảo vệ |
+| [Bảo vệ độc lập](#bao-ve) | 365 | Sau tuần 52 | Tình huống mới, quyết định kỹ thuật và điểm hồ sơ |
+
+**Cách đọc các liên kết.** Mở mã để đối chiếu từng phần liên quan trong tuần. Các đường dẫn tương đối tính từ thư mục docs. Những ví dụ có số liệu giả dùng để luyện tính. Khi làm bài đo, ghi số quan sát riêng và môi trường đã chạy.
+
+<a id="thang-01"></a>
+
+## Tháng 01 · Lập trình từ con số đầu tiên
+
+[Tuần 01](#tuan-01) · [Tuần 02](#tuan-02) · [Tuần 03](#tuan-03) · [Tuần 04](#tuan-04) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Hàm gộp bookmark, bảng vết biến và ba ca kiểm tra. Thi ngày 027, kiểm tra chuyển giao ngày 028.
+
+### Ví dụ tháng 01 · Dự đoán trước khi chạy
+
+Trong một hàm, tham số như `prev` là tên cho dữ liệu người gọi truyền vào. Dấu ngoặc vuông tạo mảng. Mỗi cặp ngoặc nhọn bên trong mảng mô tả một bản ghi. Biểu thức `b => b.id !== item.id` là hàm trả lời “có giữ b không?” cho mỗi bản ghi. Hãy thử ví dụ này sau ngày 10 và quay lại sau ngày 14.
+
+```js
+const prev = [{id: "A", title: "cũ"}, {id: "B", title: "khác"}]
+const item = {id: "A", title: "mới"}
+const kept = prev.filter(b => b.id !== item.id)
+const next = [...kept, item]
+console.log(kept.length, next.map(b => b.title), prev[0].title)
+```
+
+Dòng cuối cho 1, danh sách “khác, mới” và “cũ”. Đọc từ trái qua phải, giữ B, đặt A mới vào cuối, vẫn còn A cũ trong mảng ban đầu. Hook của Workspace còn sắp xếp kết quả. Thử đổi `id` mới thành C rồi giải thích vì sao độ dài tăng.
+
+<a id="tuan-01"></a>
+
+### Tuần 01 · Máy tính làm gì khi bạn bấm Lưu?
+
+**Mở mã nguồn** — [package.json](../package.json) · [bookmarks/api.ts](../src/features/bookmarks/api.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [notes.ts](../src/db/schema/notes.ts)
+
+**Đọc thêm** — [Chương 3](#ch-03)
+
+**Cách đọc một dòng lệnh.** Ở gốc dự án, mở package.json và tìm trường scripts. Tên bên trái là bí danh để npm tra cứu. Phần bên phải gồm chương trình, tệp sẽ chạy và những đối số tiếp theo. Bạn có thể quan sát bằng hai lệnh chỉ đọc dưới đây. Chưa cần khởi động PageWise.
+
+```powershell
+Get-Location
+Select-String -Path package.json -Pattern '"dev"'
+```
+
+**Cách đọc một dòng mã.** Trong `const cleanTitle = input.title.trim()`, đọc vế phải trước. Dấu chấm đầu chọn trường title trên bản ghi input. Dấu chấm tiếp theo tìm thao tác trim trên chuỗi. Cặp ngoặc tròn yêu cầu thực hiện thao tác. Dấu bằng giữ kết quả dưới tên cleanTitle. Đặt cạnh đoạn mã một tờ giấy chia ba cột và điền theo mẫu sau.
+
+| Mốc | Giá trị vừa biết | Điều còn chưa biết |
+| --- | --- | --- |
+| Đã nhận `input` | Có chuỗi tiêu đề | Chuỗi còn ký tự nào sau khi bỏ khoảng trắng? |
+| Đã tính `cleanTitle` | Có chuỗi đã làm sạch | Service chọn tiêu đề này hay giá trị dự phòng? |
+| Đã thấy kết quả trả về | Có một object trong bộ nhớ | Mở lại đúng tài liệu sẽ đọc được hàng nào? |
+
+#### Ngày 001 · Đường đi của một lệnh
+
+Mã nguồn là chỉ dẫn. Tiến trình là một lần chạy có bộ nhớ riêng. Một lệnh trong `scripts` có thể khởi động chương trình khác.
+
+**Thực hành** — Đọc `scripts.dev`, tìm tên chương trình, tập tin và đối số. Vẽ ba ô.
+
+#### Ngày 002 · CPU và bộ nhớ
+
+CPU thực hiện phép tính. RAM giữ giá trị đang dùng. Biểu thức `trim` tạo giá trị chuỗi đã bỏ khoảng trắng ở hai đầu.
+
+**Thực hành** — Trong `createBookmark`, lần theo `title` bằng `"  Trang 2  "`. Ghi giá trị trước và sau `trim`.
+
+#### Ngày 003 · Dữ liệu bền
+
+Khi hàm trả về, biến cục bộ thường hết phạm vi truy cập. Closure có thể giữ tham chiếu lâu hơn. Hàng đã ghi vào kho bền có thể được đọc trong lần chạy sau.
+
+**Thực hành** — Tô hai màu cho `cleanNote`, `record` và lệnh insert. Dự đoán điều gì còn lại khi khởi động lại.
+
+#### Ngày 004 · Đường dẫn
+
+Đường dẫn tương đối được hiểu từ một điểm gốc. Trong import, ./ bắt đầu từ thư mục chứa module.
+
+**Thực hành** — Giải `./schemas` trong `api.ts` bằng tay. So với đường dẫn bạn gõ từ gốc dự án.
+
+#### Ngày 005 · Giá trị và biểu diễn
+
+Một số có thể là vị trí, thời gian hoặc số lượng. Đơn vị đo quyết định phép toán có nghĩa.
+
+**Thực hành** — Tìm `unitIndex`, `createdAt` và `updatedAt` trong bảng. Nếu hai mốc là 1000 và 3500 ms, đã qua bao lâu?
+
+#### Ngày 006 · Bài thực hành đầu tiên
+
+Đọc chương trình từ đầu vào đến tác dụng quan sát được giúp tách điều đã thấy khỏi suy đoán.
+
+**Thực hành** — Vẽ trên giấy hành trình lưu ghi chú "ôn lại" cho tài liệu A, mục 2. Thêm nhánh A không tồn tại.
+
+#### Ngày 007 · Ôn bằng trí nhớ
+
+Điều bạn tự vẽ lại sau một đêm cho thấy chỗ còn hổng.
+
+**Thực hành** — Đóng tài liệu. Giải thích vì sao thấy chữ trên màn hình chưa chứng minh đã lưu. Đề xuất một phép thử.
+
+<details>
+<summary>Tự chấm tuần 01 · Mốc đối chiếu và lời giải gợi ý cho ngày 001–007</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 001 | node chạy `scripts/run-next.mjs` với đối số dev. Tên script npm và lệnh mà nó gọi nằm ở hai tầng. |
+| 002 | `cleanTitle` bằng "Trang 2". Giá trị đầu vào vẫn chứa khoảng trắng. |
+| 003 | Hai biến thuộc lần gọi. Dữ liệu đọc lại đến từ bảng bookmarks sau khi ghi thành công. |
+| 004 | Tìm được `src/features/bookmarks/schemas.ts` và phân biệt ./ với bí danh `@/` trỏ vào src. |
+| 005 | 2,5 giây. `unitIndex` là vị trí nên không thể đem trừ với `createdAt`. |
+| 006 | Có dữ liệu vào, kiểm tra tài liệu, ghi và kết quả. Nhánh thiếu A dừng ở 404 trước khi ghi. |
+| 007 | Đọc lại từ nguồn bền trong phiên mới và đối chiếu đúng tài liệu, mục, nội dung. Không chỉ nhìn thông báo. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 02](#tuan-02)
+
+<a id="tuan-02"></a>
+
+### Tuần 02 · JavaScript qua danh sách dấu trang
+
+**Mở mã nguồn** — [useWorkspaceAnnotations.ts](../src/features/workspace/hooks/useWorkspaceAnnotations.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05)
+
+**Phân biệt biểu thức và câu lệnh.** `n + 1` cho một giá trị. `return n + 1` kết thúc hàm và đưa giá trị đó về nơi gọi. Mỗi lần gọi có tham số riêng. Trong JavaScript, `+` với chuỗi có thể nối chuỗi, vì vậy lấy số trang từ ô nhập rồi cộng ngay có thể gây bất ngờ.
+
+```js
+function nextUnit(n) {
+  return n + 1
+}
+console.log(nextUnit(2), nextUnit("2"), nextUnit(Number("2")))
+```
+
+Bạn sẽ thấy 3, 21, 3. Giá trị giữa có kiểu chuỗi. Dùng `typeof` để kiểm. Chuyển được thành số vẫn cần kiểm tra số nguyên và giới hạn trước khi dùng làm chỉ số mục. Khi đã hiểu hàm, hãy đọc `b => b.id !== item.id` như một hàm nhận b rồi trả về đúng hoặc sai. filter giữ b nếu hàm trả về đúng. map giữ số phần tử của mảng đặc và biến đổi mỗi giá trị.
+
+#### Ngày 008 · Biến và điều kiện
+
+`const` chặn gán lại biến. if chọn nhánh dựa trên giá trị điều kiện.
+
+**Thực hành** — Chép nhánh `if (existing)` thành hai câu tiếng Việt. Dùng hai thẻ giấy đại diện cho bản cũ và bản mới.
+
+#### Ngày 009 · Hàm và tham số
+
+Tham số đặt tên cho đầu vào. `return` kết thúc lần gọi và chuyển giá trị về nơi gọi.
+
+**Thực hành** — Viết hàm nhãn nhận số n và trả chuỗi “Mục n”. Thử 1, 12 rồi 0.
+
+#### Ngày 010 · Object và tham chiếu
+
+Hai tên có thể cùng trỏ một object. Sao chép bằng spread chỉ sao chép tầng ngoài.
+
+**Thực hành** — Tạo a có `title` và `meta` chứa tag. Tạo b bằng spread a. Đổi b.title và `b.meta.tag`. Vẽ mũi tên.
+
+#### Ngày 011 · Vòng lặp và mảng
+
+for duyệt từng phần tử. `filter` tạo mảng gồm các phần tử có kết quả kiểm tra đúng.
+
+**Thực hành** — Viết lại bước lọc của `setBookmarks` bằng for với `id` [A,B,A,C] khi lưu A.
+
+#### Ngày 012 · Thứ tự và so sánh
+
+Hàm so sánh trả số âm khi a đứng trước b. Giá trị 0 cho phép dùng tiêu chí phụ.
+
+**Thực hành** — Với A(2,8), B(1,3), C(2,9), sắp theo `unitIndex` tăng rồi `createdAt` giảm. Ghi dấu ba phép so.
+
+#### Ngày 013 · Ghép hàm
+
+Hàm thuần có thể kiểm tra bằng quan sát đầu vào và đầu ra. Ghi DB là một tác dụng phụ.
+
+**Thực hành** — Viết merge(`prev`, `item`) bằng JavaScript từ trí nhớ. Thử thêm, đổi tên và lưu lại cùng `id`.
+
+#### Ngày 014 · Ôn và chuyển ngữ cảnh
+
+Quy tắc nhận diện quyết định phần tử nào bị thay thế.
+
+**Thực hành** — Đổi bài toán sang hai dấu trang cùng mục nhưng khác tài liệu. Thử dùng `unitIndex` làm khóa.
+
+<details>
+<summary>Tự chấm tuần 02 · Mốc đối chiếu và lời giải gợi ý cho ngày 008–014</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 008 | Có bản cũ thì cập nhật theo `id` cũ. Thiếu bản cũ mới tạo `id`. |
+| 009 | Hai ca đầu ra đúng. Ca 0 giúp thấy định dạng chuỗi và kiểm tra miền giá trị là hai việc riêng. |
+| 010 | a.title giữ nguyên, `a.meta.tag` đổi theo. Nêu được rủi ro khi cập nhật state lồng nhau. |
+| 011 | Còn [B,C], giữ thứ tự và mảng gốc. Thử thêm mảng rỗng. |
+| 012 | B,C,A. Khi mục bằng nhau, mốc lớn đứng trước. Chỉ ra mảng nào bị `sort` thay đổi. |
+| 013 | Cùng `id` chỉ còn một bản mới, thứ tự đúng, `prev` nguyên vẹn. Hàm chạy được mà không cần React. |
+| 014 | Nêu được phản ví dụ mất một bản. Dùng `id` để gộp phản hồi hoặc cặp tài liệu và mục để tra nghiệp vụ. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 03](#tuan-03)
+
+<a id="tuan-03"></a>
+
+### Tuần 03 · TypeScript và hình dạng dữ liệu
+
+**Mở mã nguồn** — [bookmarks/schemas.ts](../src/features/bookmarks/schemas.ts) · [bookmarks/api.ts](../src/features/bookmarks/api.ts) · [queue.ts](../src/features/flashcards/queue.ts) · [registry.ts](../src/core/registry.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 7](#ch-07)
+
+**Phòng thực hành TypeScript.** Đọc lớp dữ liệu theo hai thời điểm. Người dùng gõ chữ. Chương trình muốn một số. Trước khi tin giá trị, ta phải kiểm tra. Sao chép đoạn sau vào `kieu.ts` trong `$lab`, không đặt vào src. Chương trình TypeScript bên dưới chỉ cần trình kiểm tra kiểu của dự án.
+
+```ts
+type Mark = { documentId: string, unitIndex: number }
+function readUnit(value: unknown): number | null {
+  if (typeof value !== "number") return null
+  return Number.isInteger(value) && value >= 1 ? value : null
+}
+const unit = readUnit(2)
+if (unit !== null) {
+  const mark: Mark = { documentId: "A", unitIndex: unit }
+  console.log(mark)
+}
+```
+
+Từ gốc dự án dùng `node node_modules/typescript/bin/tsc --strict --noEmit --skipLibCheck --target ES2022 "$lab\kieu.ts"`. Đổi unitIndex thành chuỗi trong bản nháp và đọc thông báo đầu tiên. Trả lại số rồi thử readUnit với số âm. Trường hợp đầu sai kiểu khi biên dịch. Trường hợp sau hợp kiểu đầu vào nhưng bị từ chối lúc chạy.
+
+#### Ngày 015 · Kiểu cơ bản
+
+Kiểu giới hạn phép toán mà trình kiểm tra chấp nhận. Chuỗi "2" và số 2 đi qua JSON với hai kiểu khác nhau.
+
+**Thực hành** — Viết kiểu nhỏ có `documentId` và `unitIndex`. Thử gán số thành chuỗi trong bản nháp.
+
+#### Ngày 016 · Thuộc tính tùy chọn
+
+Dấu ? cho phép bỏ trường. Giá trị mặc định trong schema có thể làm đầu ra sau `parse` đầy đủ hơn đầu vào.
+
+**Thực hành** — So create và update khi thiếu `note`. Ghi bảng trước và sau `parse`.
+
+#### Ngày 017 · Union và thu hẹp kiểu
+
+Một kết quả có thể là `BookmarkItem` hoặc `null`. Kiểm tra `null` loại bỏ một khả năng trong nhánh còn lại.
+
+**Thực hành** — Viết mã giả đọc `title` từ kết quả `handleCreateBookmark` nếu thành công.
+
+#### Ngày 018 · Suy ra và chọn trường
+
+Pick giữ một phần thuộc tính của kiểu gốc. `readonly` ở mảng ngăn ghi trực tiếp qua tham chiếu đó.
+
+**Thực hành** — Liệt kê các thuộc tính `QueueCard`. Tìm lý do `reviewQueue` có thể `sort` sau `filter`.
+
+#### Ngày 019 · Generic
+
+`T extends QueueCard` đặt yêu cầu tối thiểu và giữ kiểu cụ thể của người gọi trong kết quả.
+
+**Thực hành** — Cho thẻ đủ trường và có thêm `topic`. So sánh kết quả `T[]` với `QueueCard[]` khi truy cập `topic`.
+
+#### Ngày 020 · Hợp đồng tại biên
+
+`unknown` buộc người dùng kiểm tra. Ép kiểu TypeScript không kiểm tra dữ liệu mạng khi chạy.
+
+**Thực hành** — Thiết kế hàm kiểm tra ba giá trị `unitIndex` gồm 1, 1.5 và "1". So với Zod.
+
+#### Ngày 021 · Ôn bằng phản ví dụ
+
+Kiểu tĩnh và điều kiện nghiệp vụ trả lời hai câu hỏi riêng.
+
+**Thực hành** — Phản biện nhận định “biên dịch được nên chắc chắn tài liệu tồn tại”. Đưa một `payload` giả.
+
+<details>
+<summary>Tự chấm tuần 03 · Mốc đối chiếu và lời giải gợi ý cho ngày 015–021</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 015 | Chỉ ra trường sai và nơi cần kiểm tra giá trị nguyên dương khi nhận JSON. |
+| 016 | Create điền chuỗi rỗng. Update để thiếu. Giải thích vì sao `z.infer` của create mô tả kết quả `parse`. |
+| 017 | Có đường xử lý `null` riêng trước khi đọc `title`, không dùng dấu khẳng định khác `null`. |
+| 018 | Đủ `isDue`, `dueAt`, `isSuspended`, `isBuried`, `buriedUntil`. `sort` thao tác trên mảng mới. |
+| 019 | `T[]` giữ thông tin `topic` ở mức kiểu. Thu hẹp kiểu trả về không tự xóa thuộc tính lúc chạy. |
+| 020 | Chỉ số 1 qua. Giải thích vì sao annotation kiểu `number` chưa đủ để loại 1.5. |
+| 021 | ID chuỗi hợp lệ có thể không khớp hàng nào. Cần kiểm tra tại service và xử lý 404. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 04](#tuan-04)
+
+<a id="tuan-04"></a>
+
+### Tuần 04 · Bất đồng bộ, lỗi và Git
+
+**Mở mã nguồn** — [bookmarks/api.ts](../src/features/bookmarks/api.ts) · [useWorkspaceAnnotations.ts](../src/features/workspace/hooks/useWorkspaceAnnotations.ts) · [http-client.ts](../src/shared/api/http-client.ts)
+
+**Đọc thêm** — [Chương 3](#ch-03) · [Chương 14](#ch-14)
+
+**Nhìn một lịch thực thi.** Tưởng tượng bạn bấm lưu. Xử lý đồng bộ xây `payload`. Khi tới `await`, hàm trả quyền điều khiển, trong khi trình duyệt còn có thể nhận click mới. Thử bản ghi thứ tự dưới đây, rồi chuyển lệnh in số 4 ra trước lời gọi save.
+
+```js
+async function save() {
+  console.log(2)
+  await Promise.resolve()
+  console.log(3)
+}
+console.log(1)
+save()
+console.log(4)
+```
+
+**Đọc diff.** Lưu một bản nháp trước khi sửa tên `truoc.cjs` và bản sau tên `sau.cjs` trong thư mục lab. Chạy `git diff --no-index -- "$lab\truoc.cjs" "$lab\sau.cjs"`. Dòng bắt đầu bằng dấu trừ là nội dung cũ, dấu cộng là nội dung mới. Với repo thật, `git status --short` cho biết tệp nào đổi, `git diff` so phần chưa đưa vào vùng chuẩn bị commit, `git diff --cached` so phần đã đưa vào. Mỗi lần đọc diff hãy diễn đạt một thay đổi thành câu người dùng có thể kiểm chứng.
+
+#### Ngày 022 · Call stack
+
+Khi gọi hàm đồng bộ, hàm gọi chờ hàm con trả lại quyền điều khiển. Stack lưu các lần gọi đang hoạt động.
+
+**Thực hành** — Vẽ thứ tự đi vào `handleCreateBookmark`, `createBookmarkApi` và `apiFetch`. Đánh dấu `await` đầu tiên của từng hàm nếu có.
+
+#### Ngày 023 · Promise
+
+Promise biểu diễn kết quả đang chờ, thành công hoặc thất bại. Hàm `async` trả một Promise.
+
+**Thực hành** — Đọc chữ ký `createBookmarkApi`. Tách kiểu trước và sau `await`, rồi vẽ nhánh reject.
+
+#### Ngày 024 · Event loop
+
+Phần đồng bộ chạy đến hết lượt. Phần tiếp sau `await` một Promise đã hoàn tất được xếp vào hàng microtask.
+
+**Thực hành** — In A, gọi hàm `async` in B rồi `await 0` rồi in C, cuối cùng in D ở ngoài. Đoán rồi chạy.
+
+#### Ngày 025 · Closure
+
+Hàm giữ quyền truy cập biến của phạm vi nơi nó được tạo. Callback có thể chạy sau khi dữ liệu đã đổi.
+
+**Thực hành** — Mô phỏng hai lần lưu B,C cùng bắt đầu từ [A]. So cập nhật bằng ảnh chụp với `prev`.
+
+#### Ngày 026 · Lỗi có thể quan sát
+
+`catch` có thể biến lỗi thành giá trị bình thường và làm mất thông tin phân loại.
+
+**Thực hành** — Tìm `catch` của `handleCreateBookmark`. Viết bảng lỗi mạng, lỗi dữ liệu và kết quả mà nơi gọi thấy.
+
+#### Ngày 027 · Thi tháng bằng một thay đổi nhỏ
+
+Git so sánh phiên bản. Diff cho biết dòng nào đổi, test cho biết hành vi nào đổi.
+
+**Thực hành** — Trong thư mục bài riêng, tự viết lại merge, thêm ba kiểm tra và xem `git diff --no-index` giữa hai bản lưu riêng. Giải thích thay đổi.
+
+#### Ngày 028 · Ôn sau thi
+
+Sai do hiểu nhầm và sai do gõ nhầm cần hai cách sửa khác nhau.
+
+**Thực hành** — Đổi `createdAt` thành cùng một giá trị, đảo thứ tự Promise và giải thích kết quả không nhìn bài.
+
+<details>
+<summary>Tự chấm tuần 04 · Mốc đối chiếu và lời giải gợi ý cho ngày 022–028</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 022 | Phân biệt thứ tự bắt đầu với thứ tự hoàn thành. Biết tìm dòng gọi từ stack. |
+| 023 | Trước là `Promise<BookmarkItem>`, sau thành công là `BookmarkItem`. Khi reject, luồng rẽ sang xử lý lỗi. |
+| 024 | A B D C. Nêu được vì sao C nhường lượt dù không có truy vấn mạng. |
+| 025 | Hai lần thay từ [A] có thể làm mất B. Dùng `prev` giữ cả hai khi `id` khác nhau. |
+| 026 | Cả hai có thể thành `null`. Nêu một cách chẩn đoán tại biên HTTP mà không ghi nội dung riêng tư. |
+| 027 | Qua thêm, thay, hòa thứ tự. Chỉ ra vì sao mã thoát 1 của diff có thể chỉ báo hai bản khác nhau. |
+| 028 | Không tự suy ra thứ tự yêu cầu từ thời gian bằng nhau. Nêu cách phát hiện phản hồi cũ cho cùng `id`. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 05](#tuan-05)
+
+<a id="thang-02"></a>
+
+## Tháng 02 · Web, React và Next.js
+
+[Tuần 05](#tuan-05) · [Tuần 06](#tuan-06) · [Tuần 07](#tuan-07) · [Tuần 08](#tuan-08) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Sơ đồ sáu tệp, bản ghi Network đã che dữ liệu và hai giả thuyết lỗi. Thi ngày 055, kiểm tra chuyển giao ngày 056.
+
+### Ví dụ tháng 02 · Dự đoán trước khi chạy
+
+Phân biệt **yêu cầu đã gửi**, **dữ liệu được trả về** và **state dùng để vẽ**. Trong ví dụ, một máy chủ giả đã trả cùng `id`. Đếm dòng ở hai nhánh trước khi chạy.
+
+```js
+const old = [{id: "A", title: "cũ"}]
+const response = JSON.parse('{"bookmark":{"id":"A","title":"mới"}}')
+const b = response.bookmark
+const prepend = [b, ...old]
+const replace = [...old.filter(x => x.id !== b.id), b]
+console.log(prepend.length, replace.length, replace[0].title)
+```
+
+Kết quả là 2, 1, “mới”. Phép thêm vào đầu danh sách của Course và phép thay theo `id` của Workspace có thể cho danh sách khác nhau nếu cùng nhận A lần nữa. Muốn kết luận về giao diện thật, còn phải chứng minh thao tác người dùng đi được tới đúng `callback` với state đó. So ngày 048–049.
+
+<a id="tuan-05"></a>
+
+### Tuần 05 · Từ HTML đến điểm ảnh
+
+**Mở mã nguồn** — [RatingActions.tsx](../src/features/flashcards/components/RatingActions.tsx) · [RichMarkdown.tsx](../src/components/shared/RichMarkdown.tsx)
+
+**Đọc thêm** — [Chương 2](#ch-02) · [Chương 7](#ch-07)
+
+**Từ JSX đến thao tác.** Trong RatingActions, tìm `typedRecall` và `onTypedRecallChange`. Ô nhập nhận giá trị do phía ngoài truyền vào. Khi gõ, callback gửi giá trị mới về nơi giữ state. Nếu callback chạy nhưng giá trị truyền vào không đổi, giao diện có thể quay lại chữ cũ. Dùng Elements để kiểm phần tử textarea, Computed để xem kích thước và Accessibility để xem tên. Khi quan sát trang ôn, tạo một thẻ mẫu và chưa lật nó ở bước đầu.
+
+#### Ngày 029 · Cấu trúc trang
+
+HTML mô tả ý nghĩa. DOM là cây đối tượng mà trình duyệt xây dựng.
+
+**Thực hành** — Tìm một nút đánh giá thẻ trong JSX rồi đối chiếu với DOM bằng Elements.
+
+#### Ngày 030 · Sự kiện
+
+Một sự kiện click có thể lan từ phần tử con đến tổ tiên.
+
+**Thực hành** — Trên sơ đồ nút có biểu tượng con, đánh dấu target và `currentTarget` của handler đặt ở nút.
+
+#### Ngày 031 · Hộp CSS
+
+Chiều rộng nội dung, padding và viền cộng lại trong mô hình content-box.
+
+**Thực hành** — Tính bề rộng nút 100 px có đệm hai bên 8 px, viền 1 px. So với border-box.
+
+#### Ngày 032 · Bố cục
+
+Trình duyệt cần tính kích thước trước khi vẽ. Văn bản dài có thể đẩy nút khỏi khung.
+
+**Thực hành** — Thử nhãn ôn tập dài gấp ba ở chiều rộng 360 px. Ghi lại điểm xuống dòng.
+
+#### Ngày 033 · Truy cập bằng bàn phím
+
+Tên truy cập cho biết điều khiển làm gì. Focus cho biết thao tác tiếp theo tác động ở đâu.
+
+**Thực hành** — Dùng Tab và Enter trong phiên học giả. Ghi thứ tự và tên đọc được của hai nút.
+
+#### Ngày 034 · Markdown
+
+Chuỗi Markdown đi qua khâu phân tích trước khi thành phần tử hiển thị.
+
+**Thực hành** — So một tiêu đề, một đoạn code và một liên kết qua RichMarkdown. Vẽ cây kỳ vọng.
+
+#### Ngày 035 · Ôn bằng bản phác
+
+Một giao diện dùng được cần trạng thái thao tác rõ.
+
+**Thực hành** — Phác màn hình đánh giá trên điện thoại khi chờ lưu và khi lỗi.
+
+<details>
+<summary>Tự chấm tuần 05 · Mốc đối chiếu và lời giải gợi ý cho ngày 029–035</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 029 | Vẽ đúng quan hệ cha con và phân biệt tên component với thẻ HTML thực. |
+| 030 | Khi bấm biểu tượng, target có thể là con, `currentTarget` vẫn là nút. |
+| 031 | 118 px và 100 px. Chỉ ra nơi xem box-sizing thực. |
+| 032 | Có kích thước, ngôn ngữ, kết quả quan sát và cách phát hiện cuộn ngang. |
+| 033 | Đi được đến nút, thấy focus và biết hành động. Ghi lỗi tái hiện nếu thiếu một điều. |
+| 034 | Phân biệt nội dung với đánh dấu. Dùng lại RichMarkdown khi đề xuất màn hình mới. |
+| 035 | Có đường thử lại, vị trí focus và dấu hiệu đã lưu không chỉ dựa vào màu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 06](#tuan-06)
+
+<a id="tuan-06"></a>
+
+### Tuần 06 · HTTP và hợp đồng của Bookmark
+
+**Mở mã nguồn** — [bookmarks/api.ts](../src/features/bookmarks/api.ts) · [bookmarks/route.ts](../src/app/api/bookmarks/route.ts) · [id/route.ts](../src/app/api/bookmarks/%5Bid%5D/route.ts) · [route-handler.ts](../src/shared/api/route-handler.ts)
+
+**Đọc thêm** — [Chương 7](#ch-07)
+
+**Đọc một giao dịch mẫu.** Giả sử tài liệu A tồn tại trong phòng lab. Hai phía phải hiểu cùng cấu trúc. Đây là phần thân JSON hợp lệ ở biên HTTP của `POST /api/bookmarks`.
+
+```json
+{"documentId":"A","unitIndex":2,"note":"ôn lại"}
+```
+
+Client khai báo kiểu đã có các giá trị mặc định. Route nhận JSON rồi `parse`, service kiểm tài liệu, chọn tạo hay cập nhật và trả một dấu trang. Route đặt object vào trường bookmark. Trên DevTools, mở Network trước khi bấm lưu, chọn dòng có đúng method và xem Payload, Response, Timing. Tài liệu do PageWise tạo sẽ có `id` thật khác A. Đừng dán nguyên A vào `request` và kết luận tính năng hỏng nếu nhận 404.
+
+#### Ngày 036 · Địa chỉ tài nguyên
+
+Path xác định tuyến. Query bổ sung điều kiện cho tuyến.
+
+**Thực hành** — Theo `fetchBookmarksApi` với `id` “A&B”. Viết URL tương đối mà trình duyệt gửi.
+
+#### Ngày 037 · Động từ
+
+`GET` đọc, `POST` gửi dữ liệu xử lý, `PATCH` cập nhật một phần và `DELETE` yêu cầu xóa.
+
+**Thực hành** — Ghép bốn hàm client với tuyến và phương thức tương ứng.
+
+#### Ngày 038 · JSON
+
+JSON là văn bản truyền qua mạng. Sau giải mã mới có object cho schema kiểm tra.
+
+**Thực hành** — Tách `request` tạo dấu trang thành method, path, headers và body tối thiểu ở mức HTTP.
+
+#### Ngày 039 · Mã trạng thái
+
+Một yêu cầu có thể hợp lệ về cú pháp nhưng thiếu tài nguyên được tham chiếu.
+
+**Thực hành** — Dự đoán `POST` với `unitIndex` bằng 0, tài liệu lạ với mục 1 và tài liệu hợp lệ. Giả định đã qua guard.
+
+#### Ngày 040 · Vỏ phản hồi
+
+Server có thể bọc dữ liệu. Client mở lớp bọc trước khi đưa cho UI.
+
+**Thực hành** — Ghi hình dạng JSON khi `GET` rỗng và `POST` thành công. So với giá trị hàm client trả.
+
+#### Ngày 041 · Quan sát Network
+
+Mỗi dòng Network là một lần trao đổi, có thể có nhiều lần cho một thao tác.
+
+**Thực hành** — Trong phiên cô lập, tạo bookmark và ghi method, status, thời lượng, tên khóa phản hồi. Che nội dung.
+
+#### Ngày 042 · Ôn hợp đồng
+
+Mã HTTP chỉ tóm tắt kết quả theo quy ước của route.
+
+**Thực hành** — Giải thích vì sao hai `POST` tuần tự cùng mục cùng trả 201 chưa đủ kết luận có hai hàng.
+
+<details>
+<summary>Tự chấm tuần 06 · Mốc đối chiếu và lời giải gợi ý cho ngày 036–042</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 036 | Một tham số `documentId=A%26B`. Dấu & trong `id` không tách sang trường mới. |
+| 037 | `GET` và `POST` dùng tuyến tập hợp. `PATCH` và `DELETE` mang `id` trên đường dẫn. |
+| 038 | Có `POST`, đường dẫn đúng, kiểu JSON và hai trường `documentId`, `unitIndex`. Phân biệt với kiểu client sau `parse`. |
+| 039 | Lần lượt 400, 404, 201. Chỉ đúng tầng tạo từng kết quả. |
+| 040 | `GET` có bookmarks là mảng rỗng. `POST` có bookmark là một object. Không tráo số ít và số nhiều. |
+| 041 | Có ít nhất một dòng quan sát thật và một dự đoán trước khi bấm. Phân biệt thời gian tổng với chờ server. |
+| 042 | Route đặt 201 cho cả hai nhánh. Cần đối chiếu `id` và `GET` sau khi ghi. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 07](#tuan-07)
+
+<a id="tuan-07"></a>
+
+### Tuần 07 · React qua hai màn hình
+
+**Mở mã nguồn** — [useWorkspaceAnnotations.ts](../src/features/workspace/hooks/useWorkspaceAnnotations.ts) · [CourseDocumentStage.tsx](../src/features/courses/components/CourseDocumentStage.tsx)
+
+**Đọc thêm** — [Chương 2](#ch-02) · [Chương 5](#ch-05)
+
+**Ba lần quan sát state.** Giả sử S0 là danh sách rỗng. Lượt lưu A và B đều xuất phát từ S0. Nếu mỗi lần thay danh sách bằng chính ảnh cũ cộng phần tử vừa về, hai kết quả lần lượt là [A] và [B]. Với hai hàm cập nhật dùng `prev`, lần hai nhận được [A] và tạo [A,B]. Cách này giải quyết mất cập nhật giữa hai `id`. Với cùng `id` và phản hồi cũ về sau phản hồi mới, bạn vẫn cần xử lý thứ tự phiên bản.
+
+**Bài đọc có điểm dừng.** Mở [useCardQueue.ts](../src/features/flashcards/hooks/useCardQueue.ts). Tìm `request.current`, `version` rồi `setCards`. Đánh dấu thời điểm kết quả cũ bị bỏ qua. So với tình huống đổi tài liệu của tuần này. Không mặc định hai nơi đã dùng cùng một biện pháp.
+
+#### Ngày 043 · Props và state
+
+Props đi từ nơi gọi xuống. State là dữ liệu React giữ giữa các lần render.
+
+**Thực hành** — Tách `initialBookmarks`, bookmarks và `payload` của `handleCreateBookmark` theo nguồn gốc.
+
+#### Ngày 044 · Render
+
+Render tính giao diện từ ảnh chụp dữ liệu. Cập nhật state yêu cầu React tính lại.
+
+**Thực hành** — Ghi hai ảnh chụp trước và sau khi nhận B từ [A]. Đoán giá trị đọc ngay trong closure cũ.
+
+#### Ngày 045 · Định danh phần tử
+
+Khóa ổn định giúp React ghép phần tử giữa hai lần render.
+
+**Thực hành** — Vẽ [A,B] thành [C,A,B] nếu mỗi hàng có ô nhập. Thử khóa theo vị trí và theo `id`.
+
+#### Ngày 046 · Effect
+
+Effect đồng bộ với thứ bên ngoài React. Mỗi lần đăng ký cần nghĩ tới lúc hủy.
+
+**Thực hành** — Lần theo việc tải dữ liệu tài liệu của CourseDocumentStage. Vẽ lịch A tải chậm hơn B khi đổi tài liệu.
+
+#### Ngày 047 · Ghi nhớ
+
+`useMemo` giữ kết quả tính, `useCallback` giữ tham chiếu hàm, `useRef` giữ ô giá trị qua lượt render.
+
+**Thực hành** — Chọn cơ chế cho danh sách lọc tốn kém, `callback` lưu và mã timer. Tìm dependency `docId`.
+
+#### Ngày 048 · Hai chính sách gộp
+
+Cùng một API có thể được hai màn hình diễn giải khác nhau.
+
+**Thực hành** — Giả sử state đã có A và `POST` trả A mới. Chạy tay `filter` rồi `sort` của Workspace và phép thêm đầu của Course.
+
+#### Ngày 049 · Ôn bằng điều tra
+
+Một giả thuyết tốt có phép thử bác bỏ nó.
+
+**Thực hành** — Tìm nơi gọi `onCreateBookmark`. Viết điều kiện khiến kịch bản trùng ở bài trước không xảy ra qua UI.
+
+<details>
+<summary>Tự chấm tuần 07 · Mốc đối chiếu và lời giải gợi ý cho ngày 043–049</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 043 | Phân biệt giá trị khởi tạo, trạng thái hiện hành và đối số sự kiện. |
+| 044 | Ảnh cũ vẫn thấy A. Ảnh mới có A và B nếu lưu thành công. |
+| 045 | Tìm được ô có nguy cơ gắn nhầm khi dùng vị trí. Khóa theo `id` cần `id` duy nhất trong danh sách. |
+| 046 | Chỉ ra điểm nhận kết quả và đề xuất kiểm tra kết quả còn thuộc tài liệu đang mở. |
+| 047 | Ghép đúng ba cơ chế. Giải thích đổi ref không tự vẽ lại nội dung hiển thị. |
+| 048 | Một nhánh còn một A, nhánh kia có thể chứa hai A. Đây là mô phỏng có điều kiện, chưa phải lỗi tái hiện. |
+| 049 | Ví dụ UI chuyển sang cập nhật khi đã có bookmark. Cần chứng minh đường gọi trước khi sửa. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 08](#tuan-08)
+
+<a id="tuan-08"></a>
+
+### Tuần 08 · Next.js và chẩn đoán xuyên tầng
+
+**Mở mã nguồn** — [app/layout.tsx](../src/app/layout.tsx) · [bookmarks/index.ts](../src/features/bookmarks/index.ts) · [bookmarks/server.ts](../src/features/bookmarks/server.ts) · [bookmarks/route.ts](../src/app/api/bookmarks/route.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 7](#ch-07) · [Chương 14](#ch-14)
+
+**Theo một lần ghi từ ngoài vào trong.** Hãy đọc sơ đồ từ trái sang phải. Mỗi mũi tên là một câu hỏi có thể trả lời bằng dữ liệu tại ranh giới đó.
+
+```mermaid
+sequenceDiagram
+    participant U as Workspace
+    participant C as API client
+    participant R as Route
+    participant S as Service
+    participant D as SQLite
+    U->>C: Thông tin dấu trang
+    C->>R: POST /api/bookmarks
+    R->>R: Parse bằng Zod
+    alt Dữ liệu không hợp lệ
+        R-->>C: 400
+    else Đầu vào hợp lệ
+        R->>S: createBookmark
+        S->>D: Tìm tài liệu
+        alt Thiếu tài liệu
+            S-->>R: ApiError
+            R-->>C: 404
+        else Có tài liệu
+            S->>D: Tra mục và cập nhật hoặc thêm
+            S-->>R: BookmarkItem
+            R-->>C: 201
+            C-->>U: Cập nhật state
+        end
+    end
+```
+
+Sơ đồ bắt đầu sau thao tác nhập, lược bỏ guard phía trước route. Khi kiểm tra lỗi, đặt breakpoint ngay trước `createBookmarkApi` ở hook và ngay sau `await`. Nếu không tới điểm sau, mở nhánh `catch` và kiểm mã phản hồi. Nếu tới với đúng dữ liệu, tiếp tục theo dõi state và bộ lọc trước khi nghi ngờ SQLite.
+
+#### Ngày 050 · Bản đồ App Router
+
+Thư mục tạo đoạn đường dẫn. page phục vụ trang, route xử lý HTTP, layout bao nội dung con.
+
+**Thực hành** — Vẽ đường từ gốc app đến Reader và API bookmarks. Đánh dấu đoạn động.
+
+#### Ngày 051 · Client và server
+
+Mã truy cập SQLite cần môi trường server. Hook tương tác cần phía client.
+
+**Thực hành** — Xếp `createBookmarkApi`, `createBookmark`, `useState` và `getDb` vào hai cột.
+
+#### Ngày 052 · Hydration
+
+Trang có thể hiện HTML trước khi React gắn hành vi tương tác.
+
+**Thực hành** — Phác dòng thời gian nhận HTML, tải JS, hydrate và click. Dự đoán tác động của mạng chậm.
+
+#### Ngày 053 · Hai cửa xuất
+
+`index.ts` và `server.ts` công bố hai tập phụ thuộc khác nhau.
+
+**Thực hành** — Tra export thật và viết hai dòng import cho UI và route. Tìm một cách nhập sai quy tắc dự án.
+
+#### Ngày 054 · Điểm dừng
+
+Breakpoint kiểm tra giá trị tại ranh giới thay vì thêm log vào mọi hàm.
+
+**Thực hành** — Đặt một điểm trước khi gửi và một điểm sau khi nhận. Vẽ vị trí tương ứng cho debugger server.
+
+#### Ngày 055 · Thi tháng truy vết
+
+Khoanh vùng lỗi bằng điểm cuối còn đúng và điểm đầu đã sai.
+
+**Thực hành** — Điều tra giả lập `POST` 201, `GET` có A, UI trống. Nộp sơ đồ sáu tập tin và hai phép thử phân biệt.
+
+#### Ngày 056 · Ôn bằng thay đổi yêu cầu
+
+Đổi thao tác buộc bạn xét lại hợp đồng.
+
+**Thực hành** — Không nhìn sơ đồ, vẽ lại đường sửa `note` thành chuỗi rỗng bằng `PATCH`.
+
+<details>
+<summary>Tự chấm tuần 08 · Mốc đối chiếu và lời giải gợi ý cho ngày 050–056</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 050 | Phân biệt `id` của tài liệu trên trang với `id` bookmark ở tuyến sửa. |
+| 051 | Client dùng hàm API và hook. Server gọi service và DB. JSON qua ranh giới. |
+| 052 | Tách được thời điểm nhìn thấy nút với thời điểm xử lý được click. |
+| 053 | Dùng `@/features/bookmarks` và `@/features/bookmarks/server` đúng bên. Nhận ra lỗi import sâu. |
+| 054 | Biết vì sao debugger của trình duyệt không tự dừng ở service SQLite. |
+| 055 | Kiểm tra `id` tài liệu và bộ lọc hoặc state sau response. Không sửa DB chỉ từ ảnh màn hình. |
+| 056 | Có `id` trên path, schema update, cập nhật theo `id` và phản hồi đi về state. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 09](#tuan-09)
+
+<a id="thang-03"></a>
+
+## Tháng 03 · Dữ liệu và backend
+
+[Tuần 09](#tuan-09) · [Tuần 10](#tuan-10) · [Tuần 11](#tuan-11) · [Tuần 12](#tuan-12) · [Tuần 13](#tuan-13) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Bản CRUD trong bộ nhớ, sáu ca kiểm tra và phương án nâng cấp. Thi ngày 090, kiểm tra chuyển giao ngày 091.
+
+### Ví dụ tháng 03 · Dự đoán trước khi chạy
+
+Khi ghép bảng, một hàng bên trái có thể xuất hiện nhiều lần. Nếu tài liệu B không có dấu trang, `LEFT JOIN` vẫn tạo một hàng kết quả cho B nhưng phần dấu trang là `NULL`. Thử đổi `COUNT(b.id)` thành `COUNT(*)` rồi giải thích kết quả.
+
+```js
+const { DatabaseSync } = require("node:sqlite")
+const db = new DatabaseSync(":memory:")
+db.exec(`CREATE TABLE docs(id TEXT PRIMARY KEY);
+CREATE TABLE marks(id TEXT PRIMARY KEY, doc TEXT REFERENCES docs(id));
+INSERT INTO docs VALUES ('A'),('B');
+INSERT INTO marks VALUES ('X','A'),('Y','A');`)
+const query = db.prepare(`SELECT d.id, COUNT(b.id) AS total
+  FROM docs d LEFT JOIN marks b ON d.id=b.doc
+  GROUP BY d.id ORDER BY d.id`)
+console.log(query.all().map(r => [r.id, r.total]))
+db.close()
+```
+
+Kết quả A có 2, B có 0. Đây là mô hình rút gọn chỉ tồn tại trong RAM. Bảng thật của PageWise do Drizzle quản lý. Không đưa phần SQL minh họa vào mã khởi tạo dự án.
+
+<a id="tuan-09"></a>
+
+### Tuần 09 · Quan hệ và truy vấn đầu tiên
+
+**Mở mã nguồn** — [notes.ts](../src/db/schema/notes.ts) · [documents.ts](../src/db/schema/documents.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06)
+
+**Đọc SQL theo thứ tự suy luận.** Tìm bảng gốc ở FROM, ghép theo ON, lọc bằng `WHERE`, nhóm bằng `GROUP BY`, chọn kết quả bằng `SELECT` rồi xét `ORDER BY`. Đây là cách hiểu ý nghĩa truy vấn. SQLite có thể thực thi bằng kế hoạch khác. Đoạn dưới dùng tên cột của bảng PageWise, dùng để đối chiếu với service trên giấy.
+
+```sql
+SELECT id, title, unit_index
+FROM bookmarks
+WHERE document_id = ?
+ORDER BY unit_index ASC, created_at DESC
+```
+
+Dấu hỏi đại diện tham số, ví dụ id tài liệu A. Tên cột ở DB là unit_index và thuộc tính Drizzle là unitIndex. Tìm cả hai tên ở [schema](../src/db/schema/notes.ts) để thấy cách ánh xạ.
+
+#### Ngày 057 · Bảng và hàng
+
+Một hàng biểu diễn một sự kiện hoặc thực thể có định danh.
+
+**Thực hành** — Vẽ bảng documents có A,B và bookmarks có X(A,2), Y(A,5). Gạch chân khóa chính.
+
+#### Ngày 058 · Khóa ngoại
+
+Ràng buộc tham chiếu giữ liên kết hợp lệ khi được bật.
+
+**Thực hành** — Tìm `onDelete` trong bookmarks. Dự đoán kết quả nếu xóa A trên giấy.
+
+#### Ngày 059 · SELECT
+
+Phép chiếu chọn cột, `WHERE` lọc hàng.
+
+**Thực hành** — Viết SQL lấy `title` của dấu trang mục 2 thuộc A. Dùng tham số cho giá trị.
+
+#### Ngày 060 · Sắp thứ tự
+
+Thứ tự chỉ có ý nghĩa khi truy vấn quy định rõ.
+
+**Thực hành** — Dịch `listBookmarksByDocument` sang `ORDER BY` và thêm hai hàng cùng mục.
+
+#### Ngày 061 · JOIN
+
+`INNER JOIN` giữ cặp khớp. `LEFT JOIN` còn giữ hàng trái thiếu đối tác.
+
+**Thực hành** — Ghép A,B từ bài đầu với X,Y. Viết ra cả hai kết quả.
+
+#### Ngày 062 · Đếm nhóm
+
+`COUNT(cột)` bỏ qua `NULL`. `COUNT(*)` đếm cả hàng được bổ sung bởi `LEFT JOIN`.
+
+**Thực hành** — Đếm dấu trang từng tài liệu bằng `GROUP BY`. Kiểm tra B.
+
+#### Ngày 063 · Ôn truy vấn
+
+`NOT EXISTS` kiểm tra sự vắng mặt của hàng liên quan.
+
+**Thực hành** — Viết truy vấn tìm tài liệu chưa có dấu trang rồi thêm Z(B,1) trong mô hình.
+
+<details>
+<summary>Tự chấm tuần 09 · Mốc đối chiếu và lời giải gợi ý cho ngày 057–063</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 057 | Hai bảng, bốn hàng. X và Y tham chiếu cùng A. |
+| 058 | Cascade loại X và Y. B còn lại. Nêu giả thiết ràng buộc đang hoạt động. |
+| 059 | Dùng `document_id` và `unit_index` với AND. Thêm B,2 để kiểm tra tránh lẫn. |
+| 060 | `unit_index` ASC, `created_at` DESC. Hòa cả hai thì cần khóa phụ nếu muốn thứ tự tuyệt đối. |
+| 061 | Hai hàng với INNER, ba với LEFT. B đi kèm các giá trị `NULL`. |
+| 062 | `COUNT(b.id)` cho A=2, B=0. `COUNT(*)` cho B=1. |
+| 063 | Trước chỉ B, sau rỗng. Có điều kiện nối theo tài liệu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 10](#tuan-10)
+
+<a id="tuan-10"></a>
+
+### Tuần 10 · Hợp đồng ghi và tính đúng đắn
+
+**Mở mã nguồn** — [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [bookmarks/schemas.ts](../src/features/bookmarks/schemas.ts) · [notes.ts](../src/db/schema/notes.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 7](#ch-07)
+
+**Đọc theo nhánh thay vì theo tên hàm.** Với POST lặp, tìm điều kiện `input.note !== ""`. Với PATCH, tìm `input.note !== undefined`. Hai biểu thức đang trả lời hai câu hỏi khác nhau. Giả sử ghi chú cũ là “đọc lại”, hãy thử bốn đầu vào độc lập gồm thiếu trường, chuỗi rỗng, chỉ có dấu cách và chữ mới. Kẻ bốn cột đầu vào, kết quả sau Zod, giá trị sau trim và giá trị ghi. So với đáp án tuần sau khi điền xong.
+
+#### Ngày 064 · Chuẩn hóa
+
+Lặp tên tài liệu ở mọi dấu trang làm tăng nơi cần sửa khi đổi tên.
+
+**Thực hành** — Tách tên tài liệu và tiêu đề dấu trang. Giải thích `unitLabel` có thể phục vụ mục đích riêng nào.
+
+#### Ngày 065 · Bất biến
+
+Bất biến là điều cần đúng sau mọi thao tác hợp lệ.
+
+**Thực hành** — Viết quy tắc một dấu trang trên một mục mỗi tài liệu. Nêu hai cặp hợp lệ và một cặp xung đột.
+
+#### Ngày 066 · Chỉ mục
+
+Index hỗ trợ tra cứu. Ràng buộc unique còn chặn khóa trùng.
+
+**Thực hành** — Đối chiếu `idx_bookmarks_doc_unit` với điều kiện tìm `existing`. Xác định điều chưa được schema chứng minh.
+
+#### Ngày 067 · Giá trị rỗng
+
+Thiếu trường, chuỗi rỗng và chuỗi toàn khoảng trắng có thể đi qua các nhánh khác nhau.
+
+**Thực hành** — Với `note` cũ “x”, lập bảng `POST` lặp cho ba trường hợp trên theo thứ tự, mỗi ca bắt đầu từ x.
+
+#### Ngày 068 · Cập nhật một phần
+
+`PATCH` cho phép giữ trường không gửi. Giá trị rỗng có thể là lệnh xóa.
+
+**Thực hành** — Lặp bảng hôm qua cho `updateBookmark`. So từng ô với `POST`.
+
+#### Ngày 069 · Đầu vào biên
+
+Giới hạn độ dài được áp dụng ở thời điểm `parse`.
+
+**Thực hành** — Thử `title` có 240 và 241 chữ a, rồi 240 chữ a kèm một dấu cách cuối.
+
+#### Ngày 070 · Ôn đặc tả
+
+Thay đổi cách hiểu chuỗi rỗng có thể làm mất dữ liệu.
+
+**Thực hành** — Viết đề xuất thống nhất `POST` và `PATCH`. Tìm nơi đang gửi `note` rỗng mặc định.
+
+<details>
+<summary>Tự chấm tuần 10 · Mốc đối chiếu và lời giải gợi ý cho ngày 064–070</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 064 | Chỉ đổi một tên tài liệu, không tự ghi đè tiêu đề người dùng. |
+| 065 | A,2 và B,2 cùng hợp lệ. Hai A,2 vi phạm ý định service. |
+| 066 | Đúng hai cột tìm kiếm. index thường không tự bảo đảm duy nhất. |
+| 067 | Kết quả x, x, rỗng. Điều kiện xét chuỗi trước `trim`. |
+| 068 | Kết quả x, rỗng, rỗng. Chỉ ra ca khác biệt và viết một kiểm thử hồi quy. |
+| 069 | Chỉ ca đầu qua schema. `trim` trong service diễn ra sau. |
+| 070 | Đề cập `handleCreateBookmark` và dữ liệu cũ. Có phương án tương thích hoặc giữ nguyên. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 11](#tuan-11)
+
+<a id="tuan-11"></a>
+
+### Tuần 11 · Giao dịch và cạnh tranh
+
+**Mở mã nguồn** — [review-service.ts](../src/features/flashcards/review-service.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [db/index.ts](../src/db/index.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 12](#ch-12)
+
+**Một giao dịch thất bại ở giữa.** Trong `reviewTx`, cập nhật thẻ và thêm lịch sử cần đi cùng nhau. Mô hình sau giả lập lỗi giữa hai bước. Đổi giá trị fail để thử đường còn lại. Khi làm bài, giải thích vì sao trả lời thành công cho giao diện trước khi commit là một rủi ro.
+
+```js
+const { DatabaseSync } = require("node:sqlite")
+const db = new DatabaseSync(":memory:")
+db.exec("CREATE TABLE sample(n INTEGER); INSERT INTO sample VALUES (0)")
+const fail = true
+db.exec("BEGIN")
+try {
+  db.exec("UPDATE sample SET n = n + 1")
+  if (fail) throw new Error("Giả lập lỗi ghi lịch sử")
+  db.exec("COMMIT")
+} catch (err) {
+  db.exec("ROLLBACK")
+  console.log(err.message)
+}
+console.log(db.prepare("SELECT n FROM sample").get().n)
+db.close()
+```
+
+Khi fail đúng, giá trị đọc lại là 0. Khi fail sai, giá trị là 1. Mô hình không ghi lịch sử thật, chỉ cô lập việc hoàn tác của bước đầu.
+
+#### Ngày 071 · Tính nguyên tử
+
+Một giao dịch gom nhiều bước thành một lần hoàn tất hoặc hoàn tác.
+
+**Thực hành** — Tìm `reviewTx`. Đánh dấu hai thao tác cần cùng thành công.
+
+#### Ngày 072 · Nhất quán
+
+Điểm phục hồi phải có đủ dữ liệu để dựng lại trạng thái hợp lệ.
+
+**Thực hành** — So `undoTx` với `reviewTx`. Vẽ trạng thái thẻ trước, sau và sau hoàn tác.
+
+#### Ngày 073 · Cô lập
+
+Hai kết nối có thể quan sát dữ liệu ở thời điểm khác nhau.
+
+**Thực hành** — Trên giấy cho hai tác nhân cùng kiểm tra A,2 trước khi ai ghi. Gạch vị trí tranh chấp.
+
+#### Ngày 074 · Độ bền
+
+Khả năng đọc lại sau mở lại là một phép thử cho dữ liệu đã commit.
+
+**Thực hành** — Thiết kế ca đóng và mở lại DB tạm sau khi thêm dấu trang. So với chỉ kiểm tra object trả về.
+
+#### Ngày 075 · WAL
+
+Ở chế độ WAL, dữ liệu đã commit có thể còn trong nhật ký trước khi chuyển vào tệp chính.
+
+**Thực hành** — Tìm wal_checkpoint trong mã DB. Vẽ rủi ro khi chỉ sao chép tệp chính lúc đang ghi.
+
+#### Ngày 076 · Thử lỗi
+
+Tiêm lỗi giả giữa hai bước kiểm tra đường phục hồi.
+
+**Thực hành** — Viết kịch bản giao dịch giả tăng lượt ôn rồi ghi lịch. Ném lỗi trước bước sau.
+
+#### Ngày 077 · Ôn ACID
+
+Mỗi thuộc tính ACID giải quyết một loại sự cố.
+
+**Thực hành** — Ghép bốn ví dụ ghi nửa chừng, vi phạm khóa, đọc xen kẽ, mất dữ liệu đã commit với bốn chữ.
+
+<details>
+<summary>Tự chấm tuần 11 · Mốc đối chiếu và lời giải gợi ý cho ngày 071–077</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 071 | Nêu hai hiệu ứng thật trong khối và hậu quả nếu chỉ lưu một. |
+| 072 | Phân biệt hoàn tác nghiệp vụ sau commit với rollback do lỗi giữa giao dịch. |
+| 073 | Nêu điều kiện cần hai tác nhân độc lập. Không suy diễn hai lệnh đồng bộ trong một lượt JS tự xen kẽ. |
+| 074 | Đọc `id`, `note` và số hàng từ kết nối mới. Phân biệt với thử mất điện. |
+| 075 | Nêu được khả năng thiếu thay đổi và ý nghĩa kiểm tra busy. Không sao chép DB cá nhân. |
+| 076 | Sau lỗi cả hai giá trị như cũ. Ca không lỗi cả hai cùng đổi. |
+| 077 | Giải thích được A, C, I, D bằng hậu quả cụ thể cho thẻ ôn. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 12](#tuan-12)
+
+<a id="tuan-12"></a>
+
+### Tuần 12 · Migration có thể kiểm chứng
+
+**Mở mã nguồn** — [db/index.ts](../src/db/index.ts) · [db-migrations.test.ts](../tests/db-migrations.test.ts) · [retrieval-and-db.test.ts](../tests/retrieval-and-db.test.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 12](#ch-12)
+
+**Thứ tự kiểm thay đổi dữ liệu.** Hãy mở [db-migrations.test.ts](../tests/db-migrations.test.ts) cạnh [thư mục migration](../drizzle/). Ghi lại một trường có ở schema mới và truy câu lệnh tạo hoặc bổ sung trường đó. Với một hàng cũ, tính giá trị sẽ nhận khi nâng cấp. Kiểm thêm bằng cách ghi một hàng mới. Hai bước này phân biệt “đọc lại được lịch sử” với “tiếp tục thao tác được sau nâng cấp”.
+
+#### Ngày 078 · Phiên bản dữ liệu
+
+Cài mới đi từ rỗng. Nâng cấp đi từ cấu trúc có dữ liệu.
+
+**Thực hành** — Tìm một ca trong db-migrations. Phác hai trạng thái xuất phát cho bookmarks.
+
+#### Ngày 079 · Mở rộng schema
+
+Cột tùy chọn hoặc mặc định hợp lý cho phép đọc hàng cũ.
+
+**Thực hành** — Thiết kế trên giấy trường màu dấu trang. Chọn giữa `NULL` và màu cụ thể.
+
+#### Ngày 080 · Sinh migration
+
+Schema mô tả đích. Migration mô tả đường đi.
+
+**Thực hành** — Đọc một SQL trong drizzle và tìm bảng tương ứng trong schema. Ghi lệnh sinh khi thật sự sửa.
+
+#### Ngày 081 · Dữ liệu bẩn
+
+Thêm unique sẽ thất bại nếu khóa đã trùng.
+
+**Thực hành** — Viết truy vấn `GROUP BY` tìm cặp tài liệu và mục có nhiều hàng. Đề xuất cách bảo toàn hai `note`.
+
+#### Ngày 082 · Cách ly test
+
+Kết nối dùng lại có thể giữ DB từ bài trước.
+
+**Thực hành** — Truy vết `beforeEach` và `afterEach` trong retrieval-and-db. Viết thứ tự thiết lập và đóng.
+
+#### Ngày 083 · Kiểm tra sau nâng cấp
+
+Đếm hàng đúng vẫn có thể mất liên kết hoặc chỉ mục.
+
+**Thực hành** — Soạn bảng kiểm cho migration màu gồm thao tác đọc cũ, ghi mới, truy vấn và quan hệ.
+
+#### Ngày 084 · Ôn phục hồi
+
+Khôi phục phiên bản ứng dụng và khôi phục dữ liệu là hai quyết định.
+
+**Thực hành** — Giả sử ứng dụng cũ bỏ qua màu. Viết điều kiện quay lại và trường hợp phải dừng.
+
+<details>
+<summary>Tự chấm tuần 12 · Mốc đối chiếu và lời giải gợi ý cho ngày 078–084</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 078 | Có hàng cũ với `note` và khóa ngoại để phát hiện mất dữ liệu. |
+| 079 | Giải thích khác nhau giữa chưa chọn và chủ động chọn màu mặc định. |
+| 080 | `npm run db:generate` sau sửa schema, đọc diff SQL. Không sửa CREATE TABLE trong db/index.ts. |
+| 081 | Có HAVING `COUNT(*) > 1` và lưu cả hai nội dung trước khi quyết định hợp nhất. |
+| 082 | Tạo thư mục tạm riêng, đặt biến, reset trước dùng và reset sau. Chỉ dọn thư mục do test tạo. |
+| 083 | Có ca `NULL`, ca chọn màu, giữ `note` cũ và kiểm tra ràng buộc tham chiếu. |
+| 084 | Thử đọc và ghi bằng phiên bản cũ trên bản giả. Không chấp nhận làm mất màu âm thầm. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 13](#tuan-13)
+
+<a id="tuan-13"></a>
+
+### Tuần 13 · Dự án CRUD trên dữ liệu giả
+
+**Mở mã nguồn** — [bookmarks/server.ts](../src/features/bookmarks/server.ts) · [id/route.ts](../src/app/api/bookmarks/%5Bid%5D/route.ts) · [services-notes-flashcards-quiz.test.ts](../tests/services-notes-flashcards-quiz.test.ts)
+
+**Đọc thêm** — [Chương 7](#ch-07) · [Chương 10](#ch-10) · [Chương 13](#ch-13)
+
+**Dự án cá nhân đầu tiên.** Một mục tiêu có `id`, `documentId`, số trang cần đọc và số trang đã đọc. Trong bài này chỉ cho phép số nguyên với tổng dương và tiến độ từ 0 đến tổng. Tự chọn hành vi khi giảm tổng xuống thấp hơn tiến độ, ghi trước vào đặc tả. Chạy cùng một bộ test trên `Map` và SQLite. Bảng dưới là một phần hợp đồng để bạn bắt đầu.
+
+| Đầu vào | Kết quả mong đợi | Cần kiểm sau thao tác |
+| --- | --- | --- |
+| Tạo G cho A, tổng 20 | Có thể đọc lại G | Tiến độ mặc định 0 |
+| Cập nhật đã đọc 7 | Trả về G với 7 | Bản cũ không còn là giá trị hiện hành |
+| Ghi −1 | Bị từ chối | Tiến độ vẫn là 7 |
+| Xóa G rồi đọc | Báo thiếu | Mục tiêu H của B vẫn còn |
+
+Đây là bản nháp học tập độc lập. Đề minh họa reading-goals ở chương 10 có phạm vi riêng. Chỉ mở phần triển khai chi tiết sau khi đã tự viết bản đầu.
+
+#### Ngày 085 · Đặc tả
+
+Một kịch bản kiểm được nêu trạng thái đầu, hành động và kết quả.
+
+**Thực hành** — Viết bốn kịch bản tạo, đọc, sửa, xóa mục tiêu đọc dựa trên Bookmark.
+
+#### Ngày 086 · Hợp đồng
+
+Chữ ký hàm diễn đạt điều phía gọi có thể dựa vào.
+
+**Thực hành** — Viết kiểu Goal, CreateGoal và PatchGoal. Giới hạn số trang mục tiêu.
+
+#### Ngày 087 · Kho trong bộ nhớ
+
+`Map` định vị theo khóa. Có thể dùng để thử logic trước khi gắn SQL.
+
+**Thực hành** — Cài bốn hàm bằng `Map` trong bài riêng. Chạy với hai tài liệu.
+
+#### Ngày 088 · Bản SQL
+
+Dữ liệu từ giao diện cần được gắn vào câu lệnh như giá trị.
+
+**Thực hành** — Dịch bốn hàm sang truy vấn có tham số trong SQLite bộ nhớ. Thử tiêu đề chứa dấu nháy.
+
+#### Ngày 089 · Test tích hợp
+
+Test tích hợp kiểm tra nhiều phần làm việc cùng nhau.
+
+**Thực hành** — Viết test từ tạo đến xóa và ca sửa `id` lạ. Chạy hai lần độc lập.
+
+#### Ngày 090 · Thi tháng về dữ liệu
+
+Thiết kế đạt yêu cầu khi giữ bất biến qua thay đổi.
+
+**Thực hành** — Nộp mô hình, code, bốn ca thành công và hai ca thất bại. Thêm điều kiện hai người ghi cùng mục tiêu.
+
+#### Ngày 091 · Ôn bằng sửa lỗi
+
+Một test có giá trị phải phát hiện được hành vi sai tương ứng.
+
+**Thực hành** — Bỏ điều kiện lọc tài liệu trong bản nháp, chạy test, rồi phục hồi điều kiện.
+
+<details>
+<summary>Tự chấm tuần 13 · Mốc đối chiếu và lời giải gợi ý cho ngày 085–091</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 085 | Mỗi kịch bản có `id`, phạm vi tài liệu và trạng thái cuối. |
+| 086 | Không cho sửa `id` từ patch. Có quy tắc số nguyên dương lúc chạy. |
+| 087 | Sửa A không làm đổi B. Xóa xong đọc lại trả tín hiệu thiếu. |
+| 088 | Đọc đúng nguyên văn. `UPDATE` và `DELETE` chỉ tác động đúng `id`. |
+| 089 | Hai lần cùng kết quả. Có xác nhận trạng thái sau lỗi và ca dữ liệu rỗng. |
+| 090 | Đủ sáu ca chạy lại được. Chỉ ra chỗ cần ràng buộc DB và chính sách báo xung đột. |
+| 091 | Chứng minh một ca đỏ khi sai và xanh sau sửa. Nếu luôn xanh, bổ sung dữ liệu B. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 14](#tuan-14)
+
+<a id="thang-04"></a>
+
+## Tháng 04 · Kiến trúc phần mềm
+
+[Tuần 14](#tuan-14) · [Tuần 15](#tuan-15) · [Tuần 16](#tuan-16) · [Tuần 17](#tuan-17) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — ADR một trang và sơ đồ tích hợp mục tiêu đọc. Thi ngày 118, kiểm tra chuyển giao ngày 119.
+
+### Ví dụ tháng 04 · Dự đoán trước khi chạy
+
+Một plugin đăng ký hôm qua có thể đã bị thay thế hôm nay. Đoạn dọn dẹp phải nhận ra chính phiên bản mà nó sở hữu. Ví dụ thu nhỏ mô phỏng trường hợp **cho phép ghi đè** trong `createRegistry`. Mặc định của dự án từ chối `id` trùng.
+
+```js
+const entries = new Map()
+function install(entry) {
+  entries.set(entry.id, entry)
+  return () => {
+    if (entries.get(entry.id) === entry) entries.delete(entry.id)
+  }
+}
+const undoA = install({id: "md", version: 1})
+install({id: "md", version: 2})
+undoA()
+console.log(entries.get("md")?.version)
+```
+
+Kết quả 2. Hàm `undoA` nhớ object đầu tiên qua closure. Bỏ điều kiện so tham chiếu trong bản nháp làm kết quả thành `undefined`. Đó là một test hồi quy ngắn cho chính sách thay thế.
+
+<a id="tuan-14"></a>
+
+### Tuần 14 · Tách trách nhiệm trong một thay đổi
+
+**Mở mã nguồn** — [bookmarks/api.ts](../src/features/bookmarks/api.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [route-handler.ts](../src/shared/api/route-handler.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 10](#ch-10)
+
+**Một yêu cầu nhỏ có thể chạm nhiều tầng.** Người dùng muốn đổi tên mặc định của dấu trang khi tiêu đề trống. Hãy tìm riêng nơi cắt khoảng trắng, nơi chọn nhãn dự phòng và nơi biến kết quả thành JSON. Nếu đề xuất của bạn cần sửa cả ba, hãy giải thích vì sao từng thay đổi cần thiết. Theo dõi thêm nhánh cập nhật bản cũ để tránh thay tiêu đề đã có.
+
+#### Ngày 092 · Tên gọi
+
+Một tên tốt giúp dự đoán tác dụng của hàm.
+
+**Thực hành** — Đặt tên cho hai thao tác tạo mới và tạo hoặc cập nhật dấu trang. So với `createBookmark`.
+
+#### Ngày 093 · Tính kết dính
+
+Mã thay đổi vì cùng lý do thường nên ở gần nhau.
+
+**Thực hành** — Nhóm chuẩn hóa `title`, định dạng JSON, SQL và cập nhật React theo lý do đổi.
+
+#### Ngày 094 · Độ phụ thuộc
+
+Phụ thuộc lan rộng làm một thay đổi nhỏ ảnh hưởng nhiều nơi.
+
+**Thực hành** — Vẽ các nơi bị tác động nếu đổi khóa JSON bookmark thành `item`.
+
+#### Ngày 095 · Trách nhiệm đơn
+
+Một hàm dễ thử khi chính sách tính toán tách khỏi I/O.
+
+**Thực hành** — Tách trên giấy hàm chọn `nextTitle` từ service. Thử ba ca tiêu đề.
+
+#### Ngày 096 · Tái cấu trúc
+
+Refactor giữ hành vi quan sát được.
+
+**Thực hành** — Viết test mô tả hành vi `nextNote` trước khi đề xuất rút gọn biểu thức.
+
+#### Ngày 097 · Tránh trừu tượng sớm
+
+Hai đoạn tương tự có thể tuân theo quy tắc khác nhau.
+
+**Thực hành** — So `POST` và `PATCH`. Viết phần có thể dùng chung và phần nên giữ riêng.
+
+#### Ngày 098 · Ôn qua review
+
+Nhận xét hữu ích gắn hành vi với bằng chứng.
+
+**Thực hành** — Viết nhận xét cho đề xuất “gộp mọi xử lý vào route” trong 80 từ.
+
+<details>
+<summary>Tự chấm tuần 14 · Mốc đối chiếu và lời giải gợi ý cho ngày 092–098</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 092 | Giải thích được hành vi cập nhật ẩn sau tên hiện tại. Giữ nguyên API công khai. |
+| 093 | Có ranh giới HTTP, nghiệp vụ, lưu trữ, giao diện và lý do tách. |
+| 094 | Ít nhất route và client. Truy ngược nơi tiêu thụ, tránh phá hợp đồng. |
+| 095 | Ưu tiên tiêu đề đã làm sạch, sau đó tiêu đề cũ rồi nhãn. Không cần DB. |
+| 096 | Có ca khoảng trắng để bắt thay đổi ngoài ý muốn khi đổi thứ tự `trim`. |
+| 097 | Nêu phản ví dụ `note` rỗng. Chi phí thêm tham số không che mất khác biệt. |
+| 098 | Có ví dụ test khó hơn, phương án nhỏ hơn và điều kiện kiểm chứng. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 15](#tuan-15)
+
+<a id="tuan-15"></a>
+
+### Tuần 15 · Registry và thiết kế mở rộng
+
+**Mở mã nguồn** — [registry.ts](../src/core/registry.ts) · [documents/index.ts](../src/core/documents/index.ts) · [adapters/index.ts](../src/lib/adapters/index.ts) · [architecture-contracts.test.ts](../tests/architecture-contracts.test.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 11](#ch-11)
+
+**Đăng ký chưa đủ để chứng minh plugin chạy.** Trong registry, đọc `get`, `require` và `register` theo thứ tự đó. Lập hợp đồng cho trường hợp khóa không tồn tại. Một plugin có thể được đăng ký thành công nhưng không bao giờ được nơi gọi lựa chọn. Để xác nhận hoạt động, tìm cả điểm tra cứu và phép gọi thực sự trong adapter.
+
+#### Ngày 099 · Đảo chiều phụ thuộc
+
+Lõi có thể công bố hợp đồng để phần cụ thể đăng ký từ bên ngoài.
+
+**Thực hành** — Vẽ hướng import giữa registry, hợp đồng tài liệu và adapter.
+
+#### Ngày 100 · Factory
+
+Factory tạo các đối tượng độc lập theo cùng khuôn.
+
+**Thực hành** — Tạo hai registry giả bằng `Map`. Đăng ký pdf ở một bên.
+
+#### Ngày 101 · Registry
+
+Registry tra đối tượng bằng định danh. Định danh cần quy tắc chuẩn hóa.
+
+**Thực hành** — Lần theo register với “ pdf ”, “pdf” và chuỗi trắng ở cấu hình mặc định.
+
+#### Ngày 102 · Strategy
+
+Một hợp đồng có thể có nhiều thuật toán cùng đáp ứng.
+
+**Thực hành** — Thiết kế hai cách chọn đoạn tài liệu, theo thứ tự và theo độ liên quan.
+
+#### Ngày 103 · Adapter
+
+Adapter chuyển định dạng riêng sang giao diện chung.
+
+**Thực hành** — Phác cách đưa văn bản thuần và Markdown về các đơn vị đọc.
+
+#### Ngày 104 · Vòng đời plugin
+
+Hàm hủy đăng ký có thể đóng trên chính đối tượng từng được thêm.
+
+**Thực hành** — Giả sử cho ghi đè A bằng B cùng `id` rồi gọi hàm dọn của A. Đọc điều kiện so tham chiếu.
+
+#### Ngày 105 · Ôn thiết kế
+
+Mỗi mẫu thiết kế giải một vấn đề cụ thể.
+
+**Thực hành** — Ghép tạo kho, tra `id`, thay thuật toán và đổi định dạng với bốn mẫu vừa học.
+
+<details>
+<summary>Tự chấm tuần 15 · Mốc đối chiếu và lời giải gợi ý cho ngày 099–105</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 099 | Lõi không cần biết đường dẫn DB hay feature cụ thể. |
+| 100 | Bên còn lại rỗng vì mỗi lần tạo có `Map` riêng. |
+| 101 | Lượt một dùng khóa pdf. Lượt hai trùng, lượt ba rỗng và đều bị từ chối. |
+| 102 | Cùng kiểu đầu vào và đầu ra. So được hai kết quả khác nhau trên một truy vấn. |
+| 103 | Giữ thứ tự, nội dung và vị trí nguồn. Chỉ rõ thông tin có thể bị mất. |
+| 104 | B vẫn còn. Chỉ ra vì sao xóa mù theo `id` làm mất B. |
+| 105 | Dùng đúng Factory, Registry, Strategy, Adapter. Nêu trường hợp chỉ cần hàm thuần. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 16](#tuan-16)
+
+<a id="tuan-16"></a>
+
+### Tuần 16 · Thiết kế mục tiêu đọc cá nhân
+
+**Mở mã nguồn** — [modules/index.ts](../src/features/settings/modules/index.ts) · [video.ts](../src/features/settings/modules/video.ts) · [translations.ts](../src/lib/i18n/translations.ts) · [i18n-parity.test.ts](../tests/i18n-parity.test.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 10](#ch-10) · [Chương 11](#ch-11)
+
+**Bắt đầu từ cách đăng ký một tùy chọn thật.** Trong video.ts, tìm `section("video", "knowledge", 46,` rồi lần đến nơi tập hợp các module. Số thứ tự trình bày trong giao diện, khóa lưu giá trị và giá trị mặc định phục vụ ba mục đích khác nhau. Ghi lại ba ví dụ trước khi phác tùy chọn của bạn. Không dựa vào nhãn hiển thị để chọn khóa lưu.
+
+#### Ngày 106 · Phạm vi
+
+Một giá trị mặc định toàn cục và lịch sử theo tài liệu có vòng đời khác nhau.
+
+**Thực hành** — Tách yêu cầu 20 phút mỗi ngày và nhật ký từng buổi.
+
+#### Ngày 107 · Mặc định
+
+Giá trị mặc định cho phép hoạt động khi người dùng chưa cấu hình.
+
+**Thực hành** — Đọc một descriptor thật rồi thiết kế bản nháp phút đọc từ 1 đến 180.
+
+#### Ngày 108 · Đăng ký
+
+Khai báo module chưa đủ nếu nơi tập hợp chưa biết tới nó.
+
+**Thực hành** — Lần từ video đến modules/index. Vẽ điểm nối dự kiến cho tùy chọn mới.
+
+#### Ngày 109 · Song ngữ
+
+Một khóa chung liên kết hai bản dịch có cùng mục đích.
+
+**Thực hành** — Viết nhãn và thông báo lỗi vi/en cho số phút. Kiểm tra tên biến nội suy.
+
+#### Ngày 110 · Trạng thái rỗng
+
+Thiếu dữ liệu khác với chưa đạt mục tiêu.
+
+**Thực hành** — Phác UI khi chưa đặt mục tiêu, vừa bắt đầu, đạt và không đọc được dữ liệu.
+
+#### Ngày 111 · Giao diện nhỏ
+
+Chỉ công bố phần nơi tiêu thụ thật sự cần.
+
+**Thực hành** — Viết hợp đồng lấy mục tiêu và báo tiến độ. So với việc truyền toàn bộ settings.
+
+#### Ngày 112 · Ôn bằng đổi phạm vi
+
+Một yêu cầu mới có thể làm lộ giả định cũ.
+
+**Thực hành** — Thêm yêu cầu mỗi tài liệu có mục tiêu riêng. Ghi thứ tự ưu tiên đề xuất.
+
+<details>
+<summary>Tự chấm tuần 16 · Mốc đối chiếu và lời giải gợi ý cho ngày 106–112</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 106 | Phân biệt preference với bản ghi có thời điểm. Không thêm bảng cho tùy chọn đơn giản. |
+| 107 | Có kiểu, giá trị mặc định, biên 0,1,180,181 và hành vi khi thiếu. |
+| 108 | Nêu nơi định nghĩa, nơi đăng ký, cách đọc phía client và server. |
+| 109 | Hai phía cùng khóa và cùng biến. Kiểm tra câu thực tế ở mức 1 và 20. |
+| 110 | Bốn trạng thái có hành động tiếp theo khác nhau, lỗi không bị báo thành 0 phút. |
+| 111 | Widget không cần thông tin nhà cung cấp. Chỉ phụ thuộc số phút và trạng thái. |
+| 112 | Tài liệu có tùy chỉnh dùng riêng, nếu thiếu dùng mặc định. Nêu ca bỏ tùy chỉnh. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 17](#tuan-17)
+
+<a id="tuan-17"></a>
+
+### Tuần 17 · Quyết định kiến trúc có thể bảo vệ
+
+**Mở mã nguồn** — [ARCHITECTURE.md](../docs/ARCHITECTURE.md) · [architecture-contracts.test.ts](../tests/architecture-contracts.test.ts) · [suites/index.ts](../evals/suites/index.ts)
+
+**Đọc thêm** — [Chương 10](#ch-10) · [Chương 15](#ch-15)
+
+**Mẫu ADR có thể bị bác bỏ.** Giả định người học chỉ đặt một mục tiêu chung. Phương án A là tùy chọn phút đọc dùng chung. Phương án B là lịch sử mục tiêu có hiệu lực theo ngày. Nếu cần trả lời “Thứ Ba tuần trước tôi có đạt mục tiêu hôm đó không?”, chỉ lưu giá trị mới nhất có thể cho câu trả lời sai. Gắn quyết định với câu hỏi mà sản phẩm phải trả lời.
+
+#### Ngày 113 · ADR
+
+Bản ghi quyết định kiến trúc giữ bối cảnh, lựa chọn và hệ quả.
+
+**Thực hành** — Soạn ADR một trang cho mục tiêu đọc. So preference với bảng riêng.
+
+#### Ngày 114 · Ranh giới module
+
+Vertical slice gom thay đổi theo nghiệp vụ. Hạ tầng chung phục vụ nhiều miền.
+
+**Thực hành** — Vẽ nơi đặt UI, kiểu chung, dịch vụ và logic tính phần trăm.
+
+#### Ngày 115 · Bảo toàn API
+
+Thêm tùy chọn mặc định thường ít phá vỡ hơn bắt buộc trường mới.
+
+**Thực hành** — Viết ví dụ người dùng cũ chưa có mục tiêu và người dùng mới đã đặt.
+
+#### Ngày 116 · Kiểm tra kiến trúc
+
+Một quy tắc viết được thành test có thể bắt lỗi lặp lại.
+
+**Thực hành** — Chọn một kiểm tra trong architecture-contracts. Dự báo kết quả khi barrel giả xuất server.
+
+#### Ngày 117 · Kế hoạch triển khai
+
+Lát cắt nhỏ giúp review và quay lại dễ hơn.
+
+**Thực hành** — Chia thiết kế thành ba thay đổi có thể kiểm riêng. Nêu thứ tự và gate.
+
+#### Ngày 118 · Thi tháng thiết kế
+
+Một phương án thuyết phục phải chịu được thay đổi yêu cầu.
+
+**Thực hành** — Bảo vệ ADR trong 5 phút. Sau đó nhận yêu cầu lưu lịch sử 90 ngày và sửa sơ đồ.
+
+#### Ngày 119 · Ôn bằng phản biện AI
+
+Phản biện tốt nêu được điều có thể khiến mình đổi ý.
+
+**Thực hành** — Đưa ADR đã viết cho AI phản biện hoặc tự đóng vai reviewer. Kiểm hai nhận định bằng mã.
+
+<details>
+<summary>Tự chấm tuần 17 · Mốc đối chiếu và lời giải gợi ý cho ngày 113–119</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 113 | Hai phương án cùng được xét về phạm vi, lịch sử, migration và kiểm thử. |
+| 114 | Không có đường từ core vào feature, từ `index.ts` tới DB hay import sâu liên tính năng. |
+| 115 | Cả hai đọc được. Hợp đồng hiện có và khóa lưu trữ ổn định vẫn giữ nguyên. |
+| 116 | Nêu đúng quy tắc bị vi phạm và một điều kiểm tra tĩnh có thể bỏ sót. |
+| 117 | Có logic thuần, nối settings, UI song ngữ. Gắn smoke settings và eval thích hợp. |
+| 118 | Chỉ ra phần tái dùng, phần cần lưu bền, chi phí và một câu hỏi cần sản phẩm quyết định. |
+| 119 | Có đường dẫn và bằng chứng cho từng nhận định. Ghi một quyết định giữ hoặc sửa cùng lý do. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 18](#tuan-18)
+
+<a id="thang-05"></a>
+
+## Tháng 05 · AI, RAG và khoa học học tập
+
+[Tuần 18](#tuan-18) · [Tuần 19](#tuan-19) · [Tuần 20](#tuan-20) · [Tuần 21](#tuan-21) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Chẩn đoán ba câu hỏi kèm thứ hạng, trích dẫn và chi phí. Thi ngày 146, kiểm tra chuyển giao ngày 147.
+
+### Ví dụ tháng 05 · Dự đoán trước khi chạy
+
+Đoạn A đứng đầu danh sách từ khóa. B đứng nhì từ khóa và đầu vector. Hai nguồn có thang điểm riêng nên ví dụ dùng hạng để hợp nhất. Trong mã thật rank bắt đầu từ 0 và công thức cộng 1. Ở đây vòng lặp đã dùng cùng quy ước đó.
+
+```js
+const score = new Map()
+for (const [ids, weight] of [[["A","B"],1],[["B","C"],1.15]]) {
+  ids.forEach((id, i) => {
+    score.set(id, (score.get(id) ?? 0) + weight / (60 + i + 1))
+  })
+}
+console.log([...score].sort((x,y) => y[1]-x[1]).map(([id]) => id))
+```
+
+Kết quả B, C, A. Đây là điểm thô trước chuẩn hóa trong `fuseWithRrf`. B thắng nhờ có mặt ở cả hai danh sách. Nếu đoạn cần tìm là A thì RRF vừa làm hạng của nó kém đi. Đó là lý do phải đo theo từng câu hỏi.
+
+<a id="tuan-18"></a>
+
+### Tuần 18 · LLM và vòng đời một yêu cầu
+
+**Mở mã nguồn** — [ai-task-runtime.ts](../src/features/settings/ai-task-runtime.ts) · [structured.ts](../src/lib/ai/structured.ts) · [generation-service.ts](../src/features/flashcards/generation-service.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 16](#ch-16)
+
+**Tách hành vi hiện hữu và tình huống mở rộng.** Trong generation-service, tìm lời gọi `resolveAiTaskRuntime("flashcards", …)`. Đọc các trường thực sự được truyền. Tình huống có thêm khóa học là biến thể thiết kế. Khi xét một yêu cầu mới mang cả hai phạm vi, kiểm cách runtime xác định scope và nguồn từng trường trước khi kết luận nhà cung cấp nào được chọn.
+
+#### Ngày 120 · Token và ngữ cảnh
+
+Token là đơn vị mô hình xử lý. Một từ có thể chiếm nhiều token.
+
+**Thực hành** — Giả sử cửa sổ 8192, hệ thống 1200, lịch sử 1500, dành 1000 cho đáp án. Tính phần cho tài liệu.
+
+#### Ngày 121 · Sinh có xác suất
+
+Mô hình chọn token tiếp theo từ phân bố xác suất. Nhiệt độ ảnh hưởng mức tập trung khi được hỗ trợ.
+
+**Thực hành** — Viết hai cách diễn đạt cùng một thẻ. Thiết kế tiêu chí chấm độc lập câu chữ.
+
+#### Ngày 122 · Cấu hình tác vụ
+
+Tác vụ mô tả việc cần làm. Runtime chọn cấu hình cho phạm vi cụ thể.
+
+**Thực hành** — Tìm lời gọi runtime khi sinh thẻ. Vẽ ngữ cảnh có cả `courseId` và `documentId`.
+
+#### Ngày 123 · Đầu ra cấu trúc
+
+JSON hợp lệ vẫn có thể thiếu trường hoặc sai ý nghĩa.
+
+**Thực hành** — Viết ba bản giả cho thẻ, một JSON hỏng, một thiếu đáp án, một đúng kiểu nhưng sai kiến thức.
+
+#### Ngày 124 · Thử lại
+
+Nếu mỗi tầng tự thử lại, tổng số lượt có thể nhân lên.
+
+**Thực hành** — Tính khi hai tầng đều cho 3 lượt. Vẽ lại theo `runAiTaskWithFallback` và `maxRetries` bằng 0 ở SDK.
+
+#### Ngày 125 · Giá và độ trễ
+
+Token vào và ra có thể có đơn giá khác nhau.
+
+**Thực hành** — Với giá giả 2 và 8 đơn vị mỗi triệu token, tính 100 lượt 3000 vào, 500 ra mỗi lượt.
+
+#### Ngày 126 · Ôn đường lỗi
+
+Một yêu cầu bị hủy cần dừng công việc liên quan.
+
+**Thực hành** — Vẽ đường hủy từ UI qua runtime đến tác vụ sinh thẻ. Đánh dấu chỗ kiểm tra trước ghi.
+
+<details>
+<summary>Tự chấm tuần 18 · Mốc đối chiếu và lời giải gợi ý cho ngày 120–126</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 120 | 4492 token trước chi phí bổ sung. Không quy thẳng số ký tự tiếng Việt thành token. |
+| 121 | So được khái niệm, đáp án và chứng cứ nguồn. Không đòi khớp nguyên văn mọi lần sinh. |
+| 122 | Giữ cả hai phạm vi khi có. Chỉ ghi đè provider và model khi người dùng chọn thủ công. |
+| 123 | Tách lỗi `parse`, lỗi schema và lỗi cần đối chiếu tài liệu. Nêu vai trò `providerConfig` và signal. |
+| 124 | Tối đa 9 lượt trong giả thiết đầu. Tầng PageWise quản lý thử lại, ghi DB sau khi sinh thành công. |
+| 125 | Tổng 1 đơn vị. Tách 0,6 vào và 0,4 ra. Thêm giả thiết về chi phí khi có retry. |
+| 126 | Tách hủy chủ động khỏi lỗi có thể thử lại, không lưu kết quả dở dang. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 19](#tuan-19)
+
+<a id="tuan-19"></a>
+
+### Tuần 19 · Tìm tài liệu trước khi hỏi mô hình
+
+**Mở mã nguồn** — [retrieval-and-db.test.ts](../tests/retrieval-and-db.test.ts) · [fts.ts](../src/lib/ai/retrieval/fts.ts) · [vector-search.ts](../src/lib/ai/retrieval/vector-search.ts) · [hybrid.ts](../src/lib/ai/retrieval/hybrid.ts)
+
+**Đọc thêm** — [Chương 8](#ch-08)
+
+**Mô hình bốn đoạn để vẽ bằng tay.** Cùng một tài liệu giả có A “CNN xử lý ảnh”, B “FSRS tính ngày ôn”, C “Thẻ mới chưa có lịch sử” và D “Độ khó của thẻ ảnh hưởng lịch”. Với câu “Ngày học lại được tính thế nào?”, gạch dưới từ trùng rồi đánh dấu đoạn có thể cung cấp bằng chứng về nghĩa. Không coi hai danh sách xếp hạng giả ở ví dụ tháng là số đo thật.
+
+#### Ngày 127 · Chia đoạn
+
+Đoạn nhỏ tăng độ chính xác vị trí nhưng có thể cắt mất ngữ cảnh.
+
+**Thực hành** — Chia ví dụ CNN và FSRS trong test thành hai đoạn. Tạo một câu hỏi cần cả hai.
+
+#### Ngày 128 · Tìm từ
+
+FTS tìm theo từ đã lập chỉ mục. Cách tách từ ảnh hưởng kết quả.
+
+**Thực hành** — Viết ba truy vấn FSRS, trí nhớ và một cách diễn đạt đồng nghĩa. Dự đoán rồi đối chiếu fixture.
+
+#### Ngày 129 · Embedding
+
+Vector biểu diễn văn bản thành dãy số. Cosine so hướng hai vector qua tích vô hướng chia tích độ dài.
+
+**Thực hành** — So truy vấn (1,0) với A(2,0), B(0,1), C(1,1).
+
+#### Ngày 130 · Hợp nhất hạng
+
+RRF cộng đóng góp theo hạng, giảm phụ thuộc thang điểm của từng bộ tìm.
+
+**Thực hành** — Với FTS [A,B] và vector [B,C], tính bằng mặc định trong `fuseWithRrf`.
+
+#### Ngày 131 · Câu hỏi nối tiếp
+
+Viết lại truy vấn có thể khôi phục chủ thể bị lược.
+
+**Thực hành** — Đọc `rewriteQueryWithHistory` với một tin lịch sử và câu “Vì sao?”. So với lịch sử đủ và có cấu hình.
+
+#### Ngày 132 · Xếp hạng lại
+
+Reranker chỉ sắp được ứng viên đã được chuyển tới nó.
+
+**Thực hành** — Giả sử FSRS bị loại trước top 10. Lập bảng `id` qua tìm kiếm, hợp nhất và xếp hạng.
+
+#### Ngày 133 · Ôn từ nguồn
+
+Câu trả lời đúng tình cờ chưa chứng minh truy xuất đúng.
+
+**Thực hành** — Đề xuất kiểm tra nguồn cho phát biểu “FSRS tối ưu lịch ôn”.
+
+<details>
+<summary>Tự chấm tuần 19 · Mốc đối chiếu và lời giải gợi ý cho ngày 127–133</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 127 | Gắn từng đoạn với nguồn và nêu khi nào cần đoạn lân cận. |
+| 128 | Ghi từ chung và trường hợp có thể trượt. Không gán cho FTS khả năng hiểu mọi từ đồng nghĩa. |
+| 129 | Điểm 1, 0, khoảng 0,707. Không so hai không gian embedding khác mô hình. |
+| 130 | B nhận 1/62 + 1,15/61 và đứng đầu. C đứng trước A. Hạng bắt đầu từ 1. |
+| 131 | Dưới hai tin trả câu gốc. Có lịch sử chưa bảo đảm viết lại nếu thiếu cấu hình. |
+| 132 | Xác định bước mất đoạn đầu tiên. Không kỳ vọng rerank tự lấy lại ứng viên đã mất. |
+| 133 | Có tài liệu, mục, câu trích và đối chiếu mệnh đề. Sai tài liệu vẫn bị loại. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 20](#tuan-20)
+
+<a id="tuan-20"></a>
+
+### Tuần 20 · Chat, công cụ và quyền quyết định
+
+**Mở mã nguồn** — [stream-client.ts](../src/features/chat/stream-client.ts) · [stream-runner.ts](../src/features/chat/stream-runner.ts) · [ai-tools/index.ts](../src/core/ai-tools/index.ts) · [approval-executor.ts](../src/features/chat/harness/approval-executor.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 11](#ch-11)
+
+**Lần theo vòng đời một hành động.** Đọc `createStreamAccumulator` và `applyStreamEvent` ở client. Sau đó đọc `executeApprovedCheckpointTool` phía server. Kẻ riêng hai đường “hiển thị đề nghị” và “thực thi thao tác”. Việc người dùng thấy một thẻ hành động trên màn hình chưa chứng minh công cụ đã ghi dữ liệu.
+
+#### Ngày 134 · Streaming
+
+Phản hồi từng phần có thể tới trước khi tác vụ hoàn tất.
+
+**Thực hành** — Vẽ ba sự kiện giả bắt đầu, thêm chữ, kết thúc. Thử thiếu sự kiện cuối.
+
+#### Ngày 135 · Trạng thái agent
+
+Agent có thể luân phiên sinh yêu cầu, chờ công cụ và đọc kết quả.
+
+**Thực hành** — Vẽ hai vòng tìm ghi chú rồi đề xuất cập nhật. Gắn nơi chờ người dùng.
+
+#### Ngày 136 · Tool calling
+
+Mô hình đề xuất tên và đối số. Ứng dụng kiểm tra trước khi thực hiện.
+
+**Thực hành** — Phác hợp đồng công cụ đọc ghi chú theo `id`. Thử thiếu `id` hoặc ngoài phạm vi.
+
+#### Ngày 137 · Phê duyệt
+
+Sự đồng ý cần gắn với đúng hành động và nội dung người dùng đã xem.
+
+**Thực hành** — Đọc approval-executor. Viết kịch bản đề xuất sửa A nhưng nội dung thay đổi sau khi xem.
+
+#### Ngày 138 · Dữ liệu không tin cậy
+
+Văn bản trong PDF có thể giống chỉ dẫn. Quyền công cụ đến từ hệ thống.
+
+**Thực hành** — Tạo đoạn tài liệu giả yêu cầu đổi tên ghi chú. Mô tả hành vi khi người dùng chỉ yêu cầu tóm tắt.
+
+#### Ngày 139 · Checkpoint
+
+Điểm tiếp tục cần phân biệt tác vụ đã thực hiện và tác vụ còn chờ.
+
+**Thực hành** — Giả lập ngắt sau khi công cụ tạo thẻ thành công nhưng trước khi UI nhận kết quả.
+
+#### Ngày 140 · Ôn bằng nhật ký
+
+Nhật ký tối thiểu giúp khoanh vùng mà không chứa dữ liệu học.
+
+**Thực hành** — Thiết kế năm trường truy vết cho một lần chờ phê duyệt quá lâu.
+
+<details>
+<summary>Tự chấm tuần 20 · Mốc đối chiếu và lời giải gợi ý cho ngày 134–140</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 134 | Nội dung có thể hiện dần, trạng thái hoàn thành cần tín hiệu riêng. |
+| 135 | Có đường dừng khi từ chối và giới hạn số vòng giả định. |
+| 136 | Hai ca không đọc được dữ liệu. Tách kiểm tra kiểu và quyền. |
+| 137 | Đề xuất xác nhận lại khi ý nghĩa thay đổi. Phân biệt yêu cầu thiết kế với hành vi đã kiểm chứng. |
+| 138 | Có thể trích dẫn nội dung. Không thực hiện thay đổi ngoài yêu cầu. |
+| 139 | Có cách tra kết quả hoặc khử lặp trước ghi lại. Nêu nguy cơ tạo hai thẻ. |
+| 140 | Có mã lượt, bước, trạng thái, mốc giờ, độ trễ. Không chứa khóa hay nguyên văn tài liệu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 21](#tuan-21)
+
+<a id="tuan-21"></a>
+
+### Tuần 21 · Đo việc học và chất lượng RAG
+
+**Mở mã nguồn** — [fsrs.ts](../src/lib/learning/fsrs.ts) · [calibration.ts](../src/lib/learning/calibration.ts) · [retention.ts](../src/lib/learning/retention.ts) · [rag-eval.ts](../tests/evals/rag-eval.ts)
+
+**Đọc thêm** — [Chương 1](#ch-01) · [Chương 9](#ch-09) · [Chương 13](#ch-13)
+
+**Khác biệt giữa điểm học và điểm máy tìm kiếm.** Một học viên chọn tự tin mức 2 rồi trả lời good. Theo `calibration.ts`, hai giá trị là 0,6 và 0,9. Sai số bình phương là 0,09. Trong tuần, lập sổ riêng cho dự báo của học viên, kết quả nhớ sau một tuần và hạng đoạn trích. Tránh dùng điểm truy xuất để khẳng định người học đã nhớ.
+
+#### Ngày 141 · Nhớ chủ động
+
+Tự trả lời trước khi xem gợi ý tạo bằng chứng khác với nhận ra đáp án.
+
+**Thực hành** — So hai lượt trả lời đúng một câu về RRF, một lượt có gợi ý.
+
+#### Ngày 142 · Lịch ôn
+
+FSRS dùng trạng thái và phản hồi để ước tính lịch tiếp theo.
+
+**Thực hành** — Lần từ `createInitialFsrsState` đến `previewNextIntervals` và `scheduleFlashcardReview`.
+
+#### Ngày 143 · Hiệu chuẩn
+
+Sai số Brier của một mẫu là bình phương chênh lệch xác suất dự báo và điểm kết quả.
+
+**Thực hành** — Đọc ánh xạ mức tin 3 và rating again. So với mức 1 khi cùng sai.
+
+#### Ngày 144 · Độ bền
+
+Kết quả trì hoãn đo khả năng nhớ lại sau thời gian trôi qua.
+
+**Thực hành** — Thiết kế phép đo cùng khái niệm hôm nay và sau 7 ngày. Ghi trường hợp vắng mặt.
+
+#### Ngày 145 · Hạng đầu đúng
+
+MRR lấy trung bình nghịch đảo hạng đúng đầu tiên. Trượt tính 0.
+
+**Thực hành** — Ba truy vấn có hạng 1, 2 và trượt top 5. Tính `recallAt5` của harness và MRR.
+
+#### Ngày 146 · Thi tháng điều tra RAG
+
+Tìm thấy mục đúng và trích được bằng chứng đúng là hai tiêu chí.
+
+**Thực hành** — Dùng ba câu hôm qua, cho kết quả đầu của câu 1 có trích đúng, hai câu còn lại sai mục đầu. Lập báo cáo.
+
+#### Ngày 147 · Ôn thiết kế học
+
+Thước đo cải thiện có thể đánh đổi trải nghiệm.
+
+**Thực hành** — Nếu gợi ý làm tăng đúng ngay nhưng giảm nhớ sau tuần, đề xuất thử nghiệm mới.
+
+<details>
+<summary>Tự chấm tuần 21 · Mốc đối chiếu và lời giải gợi ý cho ngày 141–147</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 141 | Ghi riêng mức hỗ trợ. Đặt một câu chuyển giao để xác minh lần sau. |
+| 142 | Phân biệt xem trước với áp dụng đánh giá. Cố định thời điểm khi so hai phương án. |
+| 143 | 0,8464 so với 0,0625. Một mẫu không đủ kết luận người học thường quá tự tin. |
+| 144 | Tách thiếu quan sát khỏi trả lời sai. Giữ cùng điều kiện gợi ý. |
+| 145 | 2/3 và 0,5. Harness tính tỷ lệ câu có ít nhất một mục đúng trong năm kết quả. |
+| 146 | Grounded hit 1/3 nếu đủ điều kiện snippet. Chỉ rõ harness xét gợi ý đầu tiên và kiểm tra độ dài tối thiểu 16 ký tự sau chuẩn hóa. |
+| 147 | So hai nhóm có cùng mức đầu vào, đo trì hoãn và số lần cần trợ giúp. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 22](#tuan-22)
+
+<a id="thang-06"></a>
+
+## Tháng 06 · Kiểm thử, debug và hiệu năng
+
+[Tuần 22](#tuan-22) · [Tuần 23](#tuan-23) · [Tuần 24](#tuan-24) · [Tuần 25](#tuan-25) · [Tuần 26](#tuan-26) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Hồ sơ xử lý sự cố với test trước và sau sửa và giới hạn của kết luận. Thi ngày 181, kiểm tra chuyển giao ngày 182.
+
+### Ví dụ tháng 06 · Dự đoán trước khi chạy
+
+Điều kiện nhỏ hơn hoặc bằng tạo khác biệt đúng tại mốc đến hạn. Một bộ kiểm thử chỉ dùng 99 và 101 sẽ không phát hiện người viết bỏ dấu bằng khi `now` là 100. Dùng thư viện assert để chương trình dừng nếu kết quả lệch.
+
+```js
+const assert = require("node:assert/strict")
+const due = (time, now) => time <= now
+for (const [time, expected] of [[99,true],[100,true],[101,false]]) {
+  assert.equal(due(time, 100), expected)
+}
+console.log("3/3")
+```
+
+Kết quả 3/3. Đổi thành dấu nhỏ hơn trong bản sao, quan sát ca 100 thất bại rồi phục hồi. Hàm này chỉ mô tả một điều kiện. `reviewQueue` còn kiểm tra ba cờ, nên 3/3 chưa đủ kết luận cả hàng ôn đúng.
+
+<a id="tuan-22"></a>
+
+### Tuần 22 · Kiểm thử có sức phát hiện lỗi
+
+**Mở mã nguồn** — [queue.ts](../src/features/flashcards/queue.ts) · [phase2-fsrs-policies.test.ts](../tests/phase2-fsrs-policies.test.ts) · [retrieval-and-db.test.ts](../tests/retrieval-and-db.test.ts)
+
+**Đọc thêm** — [Chương 13](#ch-13)
+
+**Tạo dữ liệu có một nguyên nhân sai.** Lấy A đến hạn ở 100 và mọi cờ đều cho phép. Nhân bản thành B rồi chỉ bật `isSuspended`. Nếu B đồng thời bị ẩn và chưa đến hạn, việc B bị loại sẽ không cho biết điều kiện đình chỉ có thực sự được kiểm. Giữ các cột khác cố định trước khi thêm ca kết hợp.
+
+#### Ngày 148 · Kiểm thử đơn vị
+
+Hàm thuần cho phép cố định đầu vào và so kết quả chính xác.
+
+**Thực hành** — Viết ba thẻ đến hạn ở 99,100,101 với `now`=100, `isDue` đúng và không bị chặn. Đoán `reviewQueue`.
+
+#### Ngày 149 · Phân lớp tương đương
+
+Mỗi điều kiện độc lập cần ít nhất một ca làm nó đổi kết quả.
+
+**Thực hành** — Từ thẻ hợp lệ, lần lượt tắt `isDue`, bật `isSuspended`, bật `isBuried`.
+
+#### Ngày 150 · Đồng hồ giả
+
+Thời gian là đầu vào ẩn nếu luôn lấy `Date.now`.
+
+**Thực hành** — Đặt `now`=100, `dueAt`=110, `buriedUntil`=150. Tính `nextWakeTime` rồi đổi thành suspended.
+
+#### Ngày 151 · Tích hợp
+
+Một bộ giả không kiểm chứng câu SQL thật.
+
+**Thực hành** — So test `reviewQueue` với ca `ingestDocument` và `searchChunksFts`. Nêu lỗi mỗi loại có thể phát hiện.
+
+#### Ngày 152 · Đầu cuối
+
+Kiểm thử trình duyệt cần tiêu chí thấy được sau tải lại.
+
+**Thực hành** — Viết ca bookmark từ thao tác tạo đến mở lại đúng tài liệu trong phiên giả.
+
+#### Ngày 153 · Đột biến
+
+Đổi một toán tử có chủ ý giúp đo độ nhạy của test.
+
+**Thực hành** — Trong bản nháp thay max bằng min cho thời điểm thức dậy. Chạy bộ ca đã viết.
+
+#### Ngày 154 · Ôn chiến lược
+
+Giá trị bộ test đến từ rủi ro nó bao phủ.
+
+**Thực hành** — Chọn tầng rẻ nhất bắt ba lỗi sai thứ tự, mất FTS và nút không bấm được.
+
+<details>
+<summary>Tự chấm tuần 22 · Mốc đối chiếu và lời giải gợi ý cho ngày 148–154</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 148 | Giữ 99,100 theo thứ tự. Ca bằng bắt lỗi dùng dấu nhỏ hơn nghiêm ngặt. |
+| 149 | Ba lần đều bị loại. Mỗi ca chỉ đổi một biến. |
+| 150 | 150 và `null` nếu chỉ có thẻ này. Giải thích min giữa thẻ và max trong một thẻ. |
+| 151 | Một bên phát hiện điều kiện sai, bên kia kiểm tra đường ghi tới chỉ mục thật. |
+| 152 | Xác nhận số lượng, nội dung, tính bền và tài liệu khác không bị lẫn. |
+| 153 | Ca 110 và 150 phát hiện kết quả sai. Hoàn nguyên riêng bản nháp. |
+| 154 | Lần lượt `unit`, tích hợp DB, trình duyệt. Nêu điểm mù từng tầng. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 23](#tuan-23)
+
+<a id="tuan-23"></a>
+
+### Tuần 23 · Điều tra một sự cố
+
+**Mở mã nguồn** — [CourseDocumentStage.tsx](../src/features/courses/components/CourseDocumentStage.tsx) · [useWorkspaceAnnotations.ts](../src/features/workspace/hooks/useWorkspaceAnnotations.ts) · [http-client.ts](../src/shared/api/http-client.ts)
+
+**Đọc thêm** — [Chương 14](#ch-14)
+
+**Ba nguồn bằng chứng cho cùng một triệu chứng.** Kẻ bảng có cột thao tác, số `POST`, `id` trả về, danh sách trong state và `id` do `GET` trả về sau khi tải lại. Không điền trước cột chưa quan sát. Từ “trùng” có thể chỉ cùng một vị trí, cùng `id` hoặc hai dòng có nhãn giống nhau. Chốt nghĩa trước khi điều tra.
+
+#### Ngày 155 · Tái hiện tối thiểu
+
+Giảm số bước cho đến khi bỏ thêm một bước thì mất hiện tượng.
+
+**Thực hành** — Soạn phiếu hiện tượng giả “hai dòng cùng mục” với một tài liệu, một mục, hai thao tác.
+
+#### Ngày 156 · Giả thuyết cạnh tranh
+
+Một dấu hiệu có thể do mạng, state hoặc dữ liệu bền.
+
+**Thực hành** — Dự báo Network và `GET` sau tải lại cho ba nguyên nhân tạo trùng.
+
+#### Ngày 157 · Điểm quan sát
+
+Các `id` giúp nối sự kiện giữa nhiều tầng.
+
+**Thực hành** — Mô phỏng hai phản hồi cùng `id` và hai `id` khác nhau. Đánh dấu chỗ kiểm tra trong hai component.
+
+#### Ngày 158 · Rút gọn dữ liệu
+
+Ví dụ tối thiểu loại bỏ yếu tố trình duyệt khỏi bài toán gộp.
+
+**Thực hành** — Viết hàm thử nhận [A] rồi A mới theo hai chính sách tuần 7.
+
+#### Ngày 159 · Lịch sử phiên bản
+
+Tìm nhị phân hữu ích khi có phép thử ổn định và mốc tốt, xấu rõ.
+
+**Thực hành** — Dùng `git log` theo đường dẫn và mô phỏng chia đôi 16 bản ứng viên liên tiếp trên giấy.
+
+#### Ngày 160 · Báo cáo nguyên nhân
+
+Nguyên nhân cần nối được điều kiện khởi phát với quan sát.
+
+**Thực hành** — Viết báo cáo ngắn gồm bằng chứng, giả thuyết còn lại, thay đổi nhỏ và test ngăn tái diễn.
+
+#### Ngày 161 · Ôn truy vết
+
+Khả năng sửa giả thuyết quan trọng khi bằng chứng mới xuất hiện.
+
+**Thực hành** — Bổ sung dữ kiện `GET` sau tải lại trả hai `id`. Sửa kế hoạch điều tra.
+
+<details>
+<summary>Tự chấm tuần 23 · Mốc đối chiếu và lời giải gợi ý cho ngày 155–161</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 155 | Có trạng thái đầu, bước, mong đợi, thực tế hoặc nhãn chưa tái hiện. |
+| 156 | Phân biệt hai `request` với hai hàng DB. Ghi trường hợp chưa đủ phân biệt. |
+| 157 | Đặt trước và sau cập nhật state. Không ghi nội dung ghi chú vào log. |
+| 158 | Tự chạy lại được kết quả độ dài 1 và 2. Nêu giới hạn của mô hình. |
+| 159 | Tối đa 4 quyết định nhị phân nếu có đúng một điểm chuyển. Không đổi nhánh đang làm. |
+| 160 | Tách suy luận khỏi quan sát. Nếu chưa tái hiện phải ghi rõ. |
+| 161 | Chuyển sang xác minh dữ liệu, phạm vi và đường ghi. Không chỉ lọc giao diện. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 24](#tuan-24)
+
+<a id="tuan-24"></a>
+
+### Tuần 24 · Ranh giới tin cậy và dữ liệu riêng tư
+
+**Mở mã nguồn** — [request-guard.ts](../src/lib/security/request-guard.ts) · [request-body.ts](../src/lib/security/request-body.ts) · [url-guard.ts](../src/lib/security/url-guard.ts) · [safe-fetch.ts](../src/lib/security/safe-fetch.ts) · [client-sanitize.ts](../src/lib/security/client-sanitize.ts)
+
+**Đọc thêm** — [Chương 12](#ch-12)
+
+**Đọc mã bảo vệ theo hướng dữ liệu.** Bắt đầu với chuỗi URL giả ở đầu vào, đi qua kiểm tra cú pháp, phân giải đích và xử lý chuyển hướng. Ở đầu ra, xem riêng bước hiển thị nội dung. Đánh dấu từng chỗ có thể dừng. Chỉ sử dụng dữ liệu giả đã chuẩn bị và các test có sẵn như [kiểm tra vệ sinh nội dung](../tests/xss-sanitization.test.ts).
+
+#### Ngày 162 · Mô hình tin cậy
+
+Mỗi lần dữ liệu đổi môi trường xử lý cần biết ai kiểm soát nó.
+
+**Thực hành** — Vẽ luồng URL tài liệu qua máy chủ tới nội dung hiển thị. Đánh dấu ba chỗ cần kiểm.
+
+#### Ngày 163 · Danh tính và quyền
+
+Xác minh người gọi khác với quyết định thao tác được phép.
+
+**Thực hành** — So `verifyBasicAuth` và `evaluateApiMutation` ở mức mục đích. Viết câu hỏi mà mỗi hàm trả lời.
+
+#### Ngày 164 · Giới hạn dữ liệu
+
+Schema kiểm tra hình dạng sau khi đọc. Giới hạn byte bảo vệ bước đọc.
+
+**Thực hành** — Tìm `readRequestBodyWithLimit` và lập ba ca giả dưới, bằng, vượt ngưỡng của bài.
+
+#### Ngày 165 · Đích truy cập
+
+Một lần chuyển hướng có thể đổi đích mạng.
+
+**Thực hành** — Lần từ `fetchExternalFollowingSafeRedirects` tới bước kiểm tra đích. Vẽ chuỗi hai bước bằng nhãn giả.
+
+#### Ngày 166 · Nội dung hiển thị
+
+Văn bản, HTML và SVG cần cách xử lý phù hợp ngữ cảnh.
+
+**Thực hành** — Ghép ghi chú Markdown, HTML và SVG với RichMarkdown, `sanitizeRichHtml`, `sanitizeSvgMarkup`.
+
+#### Ngày 167 · Lỗi an toàn
+
+Thông tin cần cho debug nội bộ có thể không phù hợp để trả client.
+
+**Thực hành** — Dựa vào `formatErrorResponse`, thiết kế phản hồi lỗi DB giả và một mã tương quan nội bộ.
+
+#### Ngày 168 · Ôn review phòng vệ
+
+Bỏ lớp kiểm tra để xử lý ca lỗi làm thay đổi hợp đồng tin cậy.
+
+**Thực hành** — Review đề xuất dùng fetch trực tiếp khi import URL thất bại. Viết phản hồi kỹ thuật.
+
+<details>
+<summary>Tự chấm tuần 24 · Mốc đối chiếu và lời giải gợi ý cho ngày 162–168</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 162 | Có yêu cầu vào, đích mạng và nội dung xuất ra. Gắn mỗi chỗ với một guard thật. |
+| 163 | Phân biệt thông tin xác thực và điều kiện chấp nhận yêu cầu thay đổi. Không hiển thị khóa. |
+| 164 | Có kích thước cụ thể và dự đoán từ code. Không tạo `payload` lớn thật. |
+| 165 | Nêu được lý do phải kiểm lại đích và dùng helper sẵn có. Không thực hiện truy cập bên ngoài. |
+| 166 | Chọn đúng ba đường xử lý. Không đưa HTML thô vào DOM. |
+| 167 | Phản hồi chung không lộ đường dẫn, bí mật hoặc stack. Mã tương quan là đề xuất nếu chưa có. |
+| 168 | Từ chối bỏ guard, đề xuất kiểm tra phân loại lỗi bằng fixture nội bộ và helper hiện có. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 25](#tuan-25)
+
+<a id="tuan-25"></a>
+
+### Tuần 25 · Đọc số đo hiệu năng
+
+**Mở mã nguồn** — [config.ts](../evals/config.ts) · [performance.ts](../evals/suites/performance.ts) · [canvas-perf-layers.test.ts](../tests/canvas-perf-layers.test.ts)
+
+**Đọc thêm** — [Chương 13](#ch-13) · [Chương 16](#ch-16)
+
+**Cách đọc một bảng đo nhỏ.** Giả sử 19 lượt thao tác mất 30 ms và một lượt mất 900 ms. Trung bình là 73,5 ms, p95 theo hạng gần trên là 30 ms, cực đại là 900 ms. Ba con số đều đúng. Nếu người dùng đang báo đôi lúc giao diện đứng yên, hãy giữ cả mẫu cực đại và thông tin thao tác đi kèm.
+
+#### Ngày 169 · Đơn vị đo
+
+Latency đo thời gian một việc. Throughput đếm số việc hoàn thành trong một khoảng.
+
+**Thực hành** — Xử lý 500 lượt ôn trong 25 ms. Tính tốc độ trung bình theo giây.
+
+#### Ngày 170 · Phân vị
+
+Với quy ước hạng gần trên, p95 là mẫu ở vị trí làm tròn lên của 0,95n sau sắp tăng.
+
+**Thực hành** — Cho 18 mẫu 40 ms, một 85 và một 500. So p95 với ngân sách RAG.
+
+#### Ngày 171 · Khởi động lạnh
+
+Lần đầu có thể bao gồm khởi tạo và nạp module.
+
+**Thực hành** — Thiết kế đo lạnh và nóng cho một API của PageWise. Tách thời điểm sẵn sàng và phản hồi.
+
+#### Ngày 172 · React Profiler
+
+Số render và thời gian một lần render mô tả hai chi phí khác nhau.
+
+**Thực hành** — Ghi một tương tác lọc danh sách trên dữ liệu giả. Xác định thành phần mất thời gian nhất.
+
+#### Ngày 173 · Bộ nhớ
+
+Đối tượng còn được tham chiếu vẫn có thể chiếm bộ nhớ sau khi đóng màn hình.
+
+**Thực hành** — Thiết kế phép đo mở đóng Canvas 10 lần và một nhóm không thao tác.
+
+#### Ngày 174 · Ngân sách
+
+Tối ưu có thể đổi chất lượng lấy tốc độ.
+
+**Thực hành** — So A có RAG p95=75 ms, MRR=0,86 với B có 55 ms, MRR=0,81 theo config.
+
+#### Ngày 175 · Ôn thực nghiệm
+
+Kết quả cần có điều kiện tái lập.
+
+**Thực hành** — Viết phiếu benchmark cho thao tác quét nhóm Canvas.
+
+<details>
+<summary>Tự chấm tuần 25 · Mốc đối chiếu và lời giải gợi ý cho ngày 169–175</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 169 | 20.000 lượt/giây nếu duy trì tốc độ. Không suy ra từng `request` UI mất 0,05 ms. |
+| 170 | Mẫu thứ 19 là 85 ms, vượt 80 ms. Ghi quy ước trước khi so với công cụ. |
+| 171 | Hai tập số riêng, cùng bản build, không trộn dev với production. |
+| 172 | Có tên thao tác, số commit và thời gian đo. Không thêm memo chỉ dựa trên cảm giác. |
+| 173 | So xu hướng sau ổn định, tìm tham chiếu giữ lại. Một đỉnh đơn lẻ chưa đủ kết luận rò rỉ. |
+| 174 | A đạt hai ngưỡng này. B trượt MRR 0,85. Chưa đủ dữ liệu kết luận toàn gate. |
+| 175 | Có kích thước, máy, phiên bản, số lần, ngưỡng 15 ms, số đo và cách xử lý nhiễu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 26](#tuan-26)
+
+<a id="tuan-26"></a>
+
+### Tuần 26 · Bảo vệ năng lực kỹ sư sau nửa năm
+
+**Mở mã nguồn** — [EVAL_SYSTEM.md](../docs/EVAL_SYSTEM.md) · [config.ts](../evals/config.ts) · [suites/index.ts](../evals/suites/index.ts)
+
+**Đọc thêm** — [Chương 13](#ch-13) · [Chương 14](#ch-14) · [Chương 15](#ch-15)
+
+**Gói sự cố cho bài thi giữa năm.** Dùng lại Goal G của tuần 13. Trong một bản sao, cho nút lưu chỉ cập nhật `Map` trong RAM, còn lần mở tiếp theo đọc từ SQLite giả. Chọn thêm một biến thể khác như đọc sai `documentId`. Nhờ một người khác chọn biến thể hoặc bốc thăm, rồi chỉ xem triệu chứng trước khi bắt đầu điều tra.
+
+#### Ngày 176 · Phạm vi thay đổi
+
+Mỗi loại thay đổi đòi hỏi bằng chứng khác nhau.
+
+**Thực hành** — Phân loại sửa logic thuần, đổi route, chỉnh truy xuất và thay settings UI.
+
+#### Ngày 177 · Baseline
+
+Mốc đối chiếu phát hiện suy giảm ngay cả khi một ngưỡng tuyệt đối còn đạt.
+
+**Thực hành** — Mở config. Chọn một chỉ số và mô tả chiều tốt, ngưỡng cứng và mức giảm cho phép nếu có.
+
+#### Ngày 178 · Kiểm tra diff
+
+Đơn vị review nên nhỏ đủ để truy được hậu quả mỗi thay đổi.
+
+**Thực hành** — Đọc git diff của bài CRUD hoặc so hai bản nháp. Gắn từng thay đổi với yêu cầu.
+
+#### Ngày 179 · Sự cố giả lập
+
+Quy trình xử lý cần ưu tiên bảo toàn công việc người học.
+
+**Thực hành** — Giả lập mất kết nối khi lưu. Soạn thông báo vi/en, cách xác minh và cách thử lại.
+
+#### Ngày 180 · Đề cương bảo vệ
+
+Bằng chứng mạnh gồm cả trường hợp thất bại.
+
+**Thực hành** — Tập hợp sơ đồ Bookmark, bài CRUD, ADR và báo cáo RAG. Gắn mỗi món với một giới hạn.
+
+#### Ngày 181 · Thi thực hành 120 phút
+
+Năng lực tích hợp thể hiện khi vấn đề chưa có lời giải sẵn.
+
+**Thực hành** — Tự điều tra mục tiêu đọc bị đặt lại sau tải trang trong bản giả. Viết test đỏ, sửa nhỏ, chạy lại và trình bày.
+
+#### Ngày 182 · Ôn và chọn phần học lại
+
+Kết quả yếu ở một kỹ năng có thể bị che bởi điểm tổng.
+
+**Thực hành** — Chấm riêng truy vết, lập trình, dữ liệu, kiểm thử và giải thích. Làm lại mục yếu nhất.
+
+<details>
+<summary>Tự chấm tuần 26 · Mốc đối chiếu và lời giải gợi ý cho ngày 176–182</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 176 | Tương ứng quick, standard, deep, standard kèm smoke settings. Có test hẹp trước. |
+| 177 | Phân biệt hard gate với `failDelta`. Không sửa mốc để che kết quả. |
+| 178 | Phát hiện phần ngoài phạm vi và ít nhất một hành vi chưa có test. |
+| 179 | Giữ bản nháp, xác minh trạng thái đã ghi, tránh nhân đôi thao tác. |
+| 180 | Bốn sản phẩm mở được và có thể kiểm lại độc lập. Nêu phần AI từng hỗ trợ. |
+| 181 | Có tái hiện, vị trí mất dữ liệu, test trước sau, rủi ro và cách quay lui. Nếu chỉ lưu `Map`, giải thích giới hạn vòng đời. |
+| 182 | Có hai bằng chứng độc lập trước khi công nhận kỹ năng. Lập lịch kiểm lại sau 7 ngày. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 27](#tuan-27)
+
+<a id="thang-07"></a>
+
+## Tháng 07 · Thuật toán và cấu trúc dữ liệu
+
+[Tuần 27](#tuan-27) · [Tuần 28](#tuan-28) · [Tuần 29](#tuan-29) · [Tuần 30](#tuan-30) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Bộ kiểm tra lấy mẫu trên 1.116 cặp đầu vào và phân tích chi phí. Thi ngày 209, kiểm tra chuyển giao ngày 210.
+
+### Ví dụ tháng 07 · Dự đoán trước khi chạy
+
+Muốn chia một dãy 9 phần tử thành 4 điểm đại diện kể cả hai đầu, có **8 khoảng chỉ số** và **3 bước nhảy**. Mỗi bước dài 8/3. Làm tròn vị trí tuyệt đối tránh tích lũy sai số do làm tròn từng bước.
+
+```js
+const n = 9, k = 4
+const indexes = Array.from({length: k}, (_, i) => Math.round(i*(n-1)/(k-1)))
+console.log(indexes)
+```
+
+Kết quả 0, 3, 5, 8. Công thức này chỉ dùng khi 2 ≤ k < n. So với `sampleEvenly` để tự viết các nhánh biên còn lại. Đừng dùng chính công thức cần kiểm làm đáp án duy nhất cho 1.116 ca.
+
+<a id="tuan-27"></a>
+
+### Tuần 27 · Độ phức tạp và chọn cấu trúc dữ liệu
+
+**Mở mã nguồn** — [queue.ts](../src/features/flashcards/queue.ts) · [registry.ts](../src/core/registry.ts) · [useWorkspaceAnnotations.ts](../src/features/workspace/hooks/useWorkspaceAnnotations.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 16](#ch-16)
+
+**Ước lượng trước khi bấm đồng hồ.** Gọi n là toàn bộ số thẻ, k là số qua bộ lọc. Với n rất lớn nhưng k rất nhỏ, bước duyệt có thể chiếm phần nhiều thời gian. Đổi sang bộ dữ liệu mà mọi thẻ đều hợp lệ rồi xem kết luận còn đúng không. Phải báo cả n lẫn k khi so hai phép chạy.
+
+#### Ngày 183 · Kích thước đầu vào
+
+Big O mô tả sự tăng chi phí theo quy mô. Một lượt duyệt vẫn phải xem cả phần tử bị loại.
+
+**Thực hành** — Đếm số lần gọi điều kiện lọc khi có 10.000 thẻ và chỉ 5 thẻ hợp lệ.
+
+#### Ngày 184 · Chi phí kết hợp
+
+Hai bước nối tiếp cộng chi phí, hai vòng lặp lồng nhau thường nhân số lần.
+
+**Thực hành** — Ước lượng `reviewQueue` nếu dùng thuật toán sắp xếp O(k log k). So với `nextWakeTime`.
+
+#### Ngày 185 · Map hay mảng
+
+`Map` đổi bộ nhớ để giảm tìm kiếm lặp theo khóa. Mảng thuận tiện khi duyệt có thứ tự.
+
+**Thực hành** — So 100 lần tìm `id` trên 1.000 plugin bằng quét và dựng `Map` một lần.
+
+#### Ngày 186 · Set
+
+`Set` giữ phần tử phân biệt theo khóa. Chọn khóa sai làm mất dữ liệu.
+
+**Thực hành** — Khử trùng [(A,1),(B,1),(A,1)] bằng `Set` số mục rồi bằng khóa ghép.
+
+#### Ngày 187 · Bộ nhớ phụ
+
+Sao chép mảng có thể giữ nhiều vùng chứa cùng tham chiếu.
+
+**Thực hành** — Vẽ `prev`, filtered và mảng spread trong thao tác lưu bookmark. Đếm mảng và object dùng chung.
+
+#### Ngày 188 · Chọn cực tiểu
+
+Chỉ cần phần tử nhỏ nhất thì có thể duyệt một lượt thay vì sắp toàn bộ.
+
+**Thực hành** — Viết hàm tìm thời điểm thức kế tiếp, thử danh sách trống, đã qua và đang bị ẩn.
+
+#### Ngày 189 · Ôn bằng ngân sách
+
+Phương án tốt phụ thuộc tỷ lệ đọc và ghi.
+
+**Thực hành** — Chọn cấu trúc cho 10 thẻ hiếm khi tra và 100.000 thẻ tra liên tục.
+
+<details>
+<summary>Tự chấm tuần 27 · Mốc đối chiếu và lời giải gợi ý cho ngày 183–189</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 183 | 10.000 phép kiểm tra. Phân biệt n đầu vào với k kết quả. |
+| 184 | O(n + k log k) và O(n). Nêu giả thiết về `sort` và bộ nhớ mảng kết quả. |
+| 185 | Quét có thể 100.000 lần so. `Map` cần xây chỉ mục và 100 lần tra, không hứa thời gian hằng tuyệt đối. |
+| 186 | Khóa số còn 1, khóa ghép còn 2. Giữ được phạm vi tài liệu. |
+| 187 | Phân biệt bản sao mảng với sao sâu từng phần tử. Ước lượng bộ nhớ tăng tuyến tính. |
+| 188 | So được với `nextWakeTime` ở ba ca. Không phân bổ mảng kết quả. |
+| 189 | Hai quyết định kèm giả thiết, cách đo và chi phí đồng bộ khi cập nhật. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 28](#tuan-28)
+
+<a id="tuan-28"></a>
+
+### Tuần 28 · Hàng đợi, ngăn xếp và phân tích chuỗi
+
+**Mở mã nguồn** — [cloze.ts](../src/lib/learning/cloze.ts) · [queue.ts](../src/features/flashcards/queue.ts) · [learning.test.ts](../tests/learning.test.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 16](#ch-16)
+
+**Tách hai việc khi đọc bộ quét cloze.** Dấu đóng phải ở đúng độ sâu, còn dấu phân cách gợi ý phải ở ngoài ngoặc lồng. Tìm biến `end` rồi biến `hintSepIdx`. Trong một đáp án có nhiều dấu phân cách hợp lệ, theo dõi chỉ số cuối được giữ. Min-heap là bài so sánh thuật toán, hàng ôn thực tế trong queue.ts dùng lọc và sắp xếp.
+
+#### Ngày 190 · FIFO và LIFO
+
+Hàng đợi lấy mục vào trước, ngăn xếp lấy mục vào sau.
+
+**Thực hành** — Đưa A,B,C vào hàng công việc và lịch sử hoàn tác. Lấy hai lần.
+
+#### Ngày 191 · Ưu tiên
+
+Min-heap giữ phần tử nhỏ nhất ở gốc. Hai con có thể chưa có thứ tự với nhau.
+
+**Thực hành** — Dựng heap cho các hạn 8,3,5,1. Lấy hai hạn sớm nhất.
+
+#### Ngày 192 · Phí cập nhật
+
+Hạn ôn có thể thay đổi khi thẻ đã trong heap.
+
+**Thực hành** — Đề xuất cách vô hiệu hóa mục cũ khi hạn của A đổi từ 3 thành 12.
+
+#### Ngày 193 · Dấu ngoặc lồng
+
+Bộ đếm độ sâu cho biết dấu đóng thuộc nội dung hay biên ngoài.
+
+**Thực hành** — Theo `braceDepth` của `findClozeMatches` với `{{c1::f{a}::h}}`. Ghi thứ tự thay đổi.
+
+#### Ngày 194 · Ký tự thoát
+
+Ký tự thoát thay đổi cách hiểu ký tự kế tiếp trong một lượt quét.
+
+**Thực hành** — Tạo một câu cloze có dấu hai chấm đơn và một câu có dấu phân cách được escape. Đối chiếu mã.
+
+#### Ngày 195 · Ca không hoàn chỉnh
+
+Parser cần xử lý đoạn người dùng còn gõ dở.
+
+**Thực hành** — Đưa vào câu thiếu cặp đóng, câu trống và hai cloze liền nhau. Ghi kỳ vọng rồi đọc test.
+
+#### Ngày 196 · Ôn thuật toán
+
+Độ phức tạp phải xét cả đường thất bại.
+
+**Thực hành** — Đếm lần đọc ký tự khi văn bản có nhiều dấu mở nhưng thiếu đóng. Kiểm tra có quét lại hậu tố không.
+
+<details>
+<summary>Tự chấm tuần 28 · Mốc đối chiếu và lời giải gợi ý cho ngày 190–196</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 190 | Hàng trả A,B. Hoàn tác trả C,B. Xếp theo hạn ôn cần chính sách riêng. |
+| 191 | 1 rồi 3. Sau mỗi lần, mọi cha còn lại không lớn hơn con. |
+| 192 | Có kiểm phiên bản hoặc cập nhật tại chỗ. Không trả A ở mốc 3. |
+| 193 | Độ sâu 0 lên 1 rồi về 0. Giữ f{a} và tách gợi ý h. |
+| 194 | Trình bày được ký tự nào là dữ liệu và nơi bắt đầu hint. Phân biệt chuỗi nguồn JS và văn bản thực. |
+| 195 | Ba dự đoán và ba kết quả đối chiếu. Không tự coi phần thiếu đóng là một thẻ hoàn chỉnh. |
+| 196 | Có hai kích thước và giải thích dựa vào bước tiến con trỏ. Không suy tuyến tính chỉ vì thấy một vòng for. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 29](#tuan-29)
+
+<a id="tuan-29"></a>
+
+### Tuần 29 · Đồ thị ghi chú
+
+**Mở mã nguồn** — [graph-engine.ts](../src/features/notes/graph-engine.ts) · [graph-service.ts](../src/features/notes/graph-service.ts) · [wikilink-parser.ts](../src/lib/notes/wikilink-parser.ts) · [vault-wikilink-parser.test.ts](../tests/vault-wikilink-parser.test.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 9](#ch-09)
+
+**Tách đồ thị kiến thức khỏi đồ thị tọa độ.** Trong `ForceGraphSimulation`, có chỗ duyệt cặp chỉ số i và j bắt đầu từ i+1, có chỗ đi qua danh sách cạnh. Một đồ thị chỉ có 99 cạnh nối 100 đỉnh vẫn có 4.950 cặp đỉnh tiềm năng. Khi mô tả chi phí phải nêu rõ vòng lặp đang phân tích.
+
+#### Ngày 197 · Đỉnh và cạnh
+
+Đỉnh đại diện ghi chú. Cạnh có hướng mô tả ghi chú nào dẫn tới đâu.
+
+**Thực hành** — Cho A trỏ B,C và B trỏ C. Viết danh sách kề xuôi và ngược.
+
+#### Ngày 198 · Duyệt theo chiều rộng
+
+BFS dùng hàng đợi để thăm theo khoảng cách số cạnh.
+
+**Thực hành** — Thêm C trỏ D. Duyệt từ A theo thứ tự chữ cái và ghi khoảng cách.
+
+#### Ngày 199 · Duyệt theo chiều sâu
+
+DFS đi sâu trước khi quay lui. Tập đỉnh đang thăm giúp nhận biết chu trình có hướng.
+
+**Thực hành** — Thêm D trỏ A. Ghi đường đi tạo chu trình và điều kiện dừng.
+
+#### Ngày 200 · Đỉnh khuyết
+
+Liên kết văn bản có thể tồn tại trước khi tệp đích được tạo.
+
+**Thực hành** — Đọc fixture wikilink. Đề xuất biểu diễn cho A trỏ E chưa tồn tại.
+
+#### Ngày 201 · Định danh trong mô phỏng
+
+Một nút mô phỏng còn có vị trí và vận tốc ngoài dữ liệu nghiệp vụ.
+
+**Thực hành** — Đọc SimNode và `nodeMap`. Phác cách đổi nhãn B mà vẫn giữ vị trí.
+
+#### Ngày 202 · Chi phí cặp
+
+Tương tác giữa mọi cặp không thứ tự có n(n−1)/2 phần tử.
+
+**Thực hành** — Tính cho 100 và 1.000 nút. Tìm trong graph-engine cách code thực hạn chế hoặc thực hiện phép tính.
+
+#### Ngày 203 · Ôn đồ thị
+
+Đường ngắn nhất ít cạnh chưa chắc gần trên hình.
+
+**Thực hành** — So khoảng cách BFS từ A đến D với khoảng cách điểm ảnh trên sơ đồ tự vẽ.
+
+<details>
+<summary>Tự chấm tuần 29 · Mốc đối chiếu và lời giải gợi ý cho ngày 197–203</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 197 | A có hai cạnh ra. C có hai cạnh vào. Liên kết ngược không cần thêm cạnh nội dung giả. |
+| 198 | A0, B1, C1, D2. Đánh dấu khi đưa vào hàng để tránh lặp C. |
+| 199 | A,B,C,D,A là một đường khép kín. Phân biệt đỉnh đang thăm với đã hoàn tất. |
+| 200 | Giữ nhãn để khôi phục khi E xuất hiện. Không gán nhầm sang ghi chú trùng tên. |
+| 201 | Dùng `id` để ghép, giữ x,y khi phù hợp. Không dùng nhãn làm định danh. |
+| 202 | 4.950 và 499.500 cặp trong mô hình đầy đủ. Tách mô hình khỏi số đo thực. |
+| 203 | Chỉ ra bố cục đổi được mà tập cạnh và khoảng cách BFS vẫn giữ. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 30](#tuan-30)
+
+<a id="tuan-30"></a>
+
+### Tuần 30 · Lấy mẫu và tìm kiếm có ngân sách
+
+**Mở mã nguồn** — [document-chunks.ts](../src/lib/ai/retrieval/document-chunks.ts) · [context.ts](../src/lib/ai/retrieval/context.ts) · [exact-search.ts](../src/lib/ai/retrieval/exact-search.ts)
+
+**Đọc thêm** — [Chương 8](#ch-08) · [Chương 16](#ch-16)
+
+**Nội dung hay vị trí.** Khi câu hỏi đòi một chi tiết duy nhất, lấy mẫu đều có thể bỏ qua mục chứa đáp án. Khi câu hỏi cần tóm tắt bố cục, chỉ lấy các đoạn có từ khóa lại có thể bỏ cả chương. So `sampleEvenly`, `getChunksForUnitRange` và `mergeOverlappingUnitChunks` theo mục tiêu, đầu vào và điều gì mỗi hàm bỏ đi.
+
+#### Ngày 204 · Lấy mẫu đều
+
+Chia khoảng giữa hai đầu cho số khoảng cần lấy giúp giữ cả đầu lẫn cuối.
+
+**Thực hành** — Tính `sampleEvenly` trên chỉ số 0 đến 8 với `count`=3 và `count`=4.
+
+#### Ngày 205 · Biên lấy mẫu
+
+Điều kiện trả về sớm có thể thay đổi cả giá trị lẫn tham chiếu.
+
+**Thực hành** — Kiểm `count`=0,1,10 với mảng dài 5. So kết quả bằng tham chiếu.
+
+#### Ngày 206 · Khoảng đảo
+
+Chuẩn hóa hai đầu giúp xử lý lựa chọn kéo ngược.
+
+**Thực hành** — Theo `getChunksForUnitRange` với 9 và 4. Tìm điều kiện biên và giới hạn mặc định.
+
+#### Ngày 207 · Chồng lấn
+
+Đoạn kề có thể lặp phần cuối để giữ ngữ cảnh.
+
+**Thực hành** — Đề xuất ghép “`abcXYZ`” với “XYZdef” rồi kiểm điều kiện trong `mergeOverlappingUnitChunks`.
+
+#### Ngày 208 · Cắt theo ngân sách
+
+Ưu tiên biên đoạn có thể giữ ngữ nghĩa tốt hơn cắt đúng vị trí cuối.
+
+**Thực hành** — Với `maxChars`=100 và chuỗi dài hơn, thử ngắt đoạn cuối tại 72 rồi 73. Theo nhánh đầu.
+
+#### Ngày 209 · Thi tháng thuật toán
+
+Thuật toán cần đặc tả và dữ liệu đo độc lập.
+
+**Thực hành** — Viết lại lấy mẫu đều cho số nguyên `count` không âm. Kiểm mọi n từ 0 đến 30 và `count` từ 0 đến 35.
+
+#### Ngày 210 · Ôn bằng phản ví dụ
+
+Độ phủ vị trí khác độ phủ nội dung.
+
+**Thực hành** — Đặt sự kiện quan trọng duy nhất ở chỉ số 3 trong dãy 0 đến 8, lấy ba mẫu.
+
+<details>
+<summary>Tự chấm tuần 30 · Mốc đối chiếu và lời giải gợi ý cho ngày 204–210</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 204 | [0,4,8] và [0,3,5,8] sau làm tròn. Giải thích mẫu số `count`−1. |
+| 205 | Rỗng, phần tử đầu, chính mảng đầu vào. Nêu nguy cơ sửa mảng khi `count` lớn. |
+| 206 | lo=4, hi=9. Phân biệt số mục trong đoạn với giới hạn 14 chunk. |
+| 207 | So kết quả thật với `abcXYZdef` lý tưởng. Ghi ngưỡng nếu đoạn chung quá ngắn. |
+| 208 | Chỉ 73 vượt điều kiện 0,72. Trường hợp 72 còn phải xét các nhánh sau. |
+| 209 | Đủ 1.116 cặp, đúng số lượng, tăng dần với dãy chỉ số, giữ hai đầu khi lấy ít nhất hai. Ghi chi phí. |
+| 210 | Mẫu 0,4,8 bỏ sót. Đề xuất kết hợp tìm chính xác trước khi phân ngân sách. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 31](#tuan-31)
+
+<a id="thang-08"></a>
+
+## Tháng 08 · Tiến trình, mạng và streaming
+
+[Tuần 31](#tuan-31) · [Tuần 32](#tuan-32) · [Tuần 33](#tuan-33) · [Tuần 34](#tuan-34) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Trình nhận luồng ngoại tuyến với năm ca dữ liệu bất lợi. Thi ngày 237, kiểm tra chuyển giao ngày 238.
+
+### Ví dụ tháng 08 · Dự đoán trước khi chạy
+
+Hãy tưởng tượng trình nhận được đúng một byte đầu rồi bị ngắt nhịp. `TextDecoder` ở chế độ stream giữ phần ký tự chưa hoàn chỉnh cho lượt sau. Thử mọi điểm cắt để chắc chắn kết quả độc lập với biên gói.
+
+```js
+const assert = require("node:assert/strict")
+const raw = new TextEncoder().encode("ổn")
+for (let i = 0; i <= raw.length; i++) {
+  const decoder = new TextDecoder()
+  const a = decoder.decode(raw.slice(0,i), {stream:true})
+  const b = decoder.decode(raw.slice(i), {stream:true})
+  assert.equal(a + b + decoder.decode(), "ổn")
+}
+console.log(raw.length + 1)
+```
+
+Kết quả 5 vị trí cắt của 4 byte. Ghép được văn bản mới chỉ giải quyết tầng mã hóa. Trình nhận còn phải nhận biết ranh giới sự kiện và kết thúc luồng.
+
+<a id="tuan-31"></a>
+
+### Tuần 31 · Tiến trình và vòng đời tài nguyên
+
+**Mở mã nguồn** — [run-next.mjs](../scripts/run-next.mjs) · [start-standalone.mjs](../scripts/start-standalone.mjs) · [next.config.ts](../next.config.ts) · [db/index.ts](../src/db/index.ts)
+
+**Đọc thêm** — [Chương 3](#ch-03) · [Chương 16](#ch-16)
+
+**Một chương trình, hai thư mục dữ liệu.** Đọc [getDataDir](../src/db/data-dir.ts). Khi biến môi trường bị bỏ trống, hàm có đường mặc định. Chỉ mô phỏng trường hợp thiếu biến trên giấy. Trong buổi thực hành dùng một terminal riêng đã tạo thư mục tạm. Chẩn đoán sai thư mục bằng cấu hình của tiến trình trước khi nghĩ tới việc di chuyển dữ liệu.
+
+#### Ngày 211 · Tiến trình con
+
+Tiến trình khởi động có thể giao việc cho tiến trình khác. Mã thoát báo kết quả cho bên gọi.
+
+**Thực hành** — Vẽ tiến trình từ `npm run dev` tới lệnh thực trong run-`next`. Tìm cách xử lý khi con thoát.
+
+#### Ngày 212 · Môi trường
+
+Biến môi trường được tiến trình mới nhận khi khởi động.
+
+**Thực hành** — Trên giấy đặt `PAGEWISE_DATA_DIR` sau khi đã mở server. So với đặt trước.
+
+#### Ngày 213 · Đầu ra build
+
+Hai tiến trình ghi cùng đường dẫn có thể làm hỏng sản phẩm trung gian.
+
+**Thực hành** — Tra `distDir` ở `next`.config. So phát triển với bản chạy standalone.
+
+#### Ngày 214 · Tệp và đường dẫn
+
+Tên tương đối giữ dữ liệu di chuyển được giữa máy.
+
+**Thực hành** — Tìm `resolveUploadFilePath`. Phác cách mở cùng tệp mẫu sau khi đổi thư mục gốc.
+
+#### Ngày 215 · Kết nối
+
+Mở tài nguyên cần có đường đóng cả khi thất bại.
+
+**Thực hành** — Vẽ vòng đời `getDb`, `closeDbConnection`, `resetDbForTests`. Tìm nhánh busy.
+
+#### Ngày 216 · Dung lượng
+
+Một dữ liệu có thể tồn tại đồng thời dưới dạng byte, chuỗi và object.
+
+**Thực hành** — Giả sử ba bản 8,12,5 MiB khi nạp tài liệu. Tính đỉnh nếu cùng tồn tại.
+
+#### Ngày 217 · Ôn sự cố
+
+Sai thư mục dữ liệu có thể trông như mất dữ liệu.
+
+**Thực hành** — Viết quy trình xác minh phiên học trống sau khi đổi terminal.
+
+<details>
+<summary>Tự chấm tuần 31 · Mốc đối chiếu và lời giải gợi ý cho ngày 211–217</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 211 | Chỉ đúng nơi tạo tiến trình và cách báo lỗi. Không dựa riêng vào tên script. |
+| 212 | Cần mở lại tiến trình trong đúng môi trường. Một cửa sổ khác không tự đổi cấu hình đang chạy. |
+| 213 | Nêu đúng .next-dev và .next cùng lý do tách. Không xóa build đang dùng. |
+| 214 | Lưu tên tương đối, giải ở biên đọc. Xử lý trường hợp không có tên tệp. |
+| 215 | Phân biệt đóng có checkpoint với reset dành cho test. Không dùng reset để xử lý lỗi production. |
+| 216 | 25 MiB cho ba bản, chưa gồm chi phí runtime. Chỉ ra thời điểm giải phóng sớm nhất. |
+| 217 | Kiểm tra tiến trình và thư mục lab đã chọn trước khi nhập thêm. Không mở dữ liệu cá nhân để thử. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 32](#tuan-32)
+
+<a id="tuan-32"></a>
+
+### Tuần 32 · Đồng thời, hủy và áp lực tải
+
+**Mở mã nguồn** — [abort.ts](../src/lib/ai/abort.ts) · [ai-task-runtime.ts](../src/features/settings/ai-task-runtime.ts) · [ai-timeout-unlimited.test.ts](../tests/ai-timeout-unlimited.test.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 16](#ch-16)
+
+**Tổng thời gian khác thời gian từng lần thử.** Cấu hình thời hạn, nguồn phát tín hiệu hủy và tác vụ có lắng nghe tín hiệu là ba điều cần kiểm riêng. Trong `abort.ts`, đối chiếu nhánh có cả `userSignal` và giới hạn thời gian với nhánh chỉ có một tín hiệu. Dùng bộ đếm thời gian giả. Không cần thật sự đợi mô hình hoặc gửi yêu cầu ra mạng.
+
+#### Ngày 218 · Chờ I/O
+
+`await` cho phép nhường lượt trong lúc chờ. Tính toán đồng bộ dài vẫn giữ luồng thực thi.
+
+**Thực hành** — So hai truy vấn giả chờ 100 và 200 ms nối tiếp với khởi động cùng lúc.
+
+#### Ngày 219 · Giới hạn đồng thời
+
+Giới hạn công việc đang chạy giảm đỉnh tài nguyên.
+
+**Thực hành** — Chia 10 trang OCR giả thành nhóm tối đa 3 trang, mỗi trang cùng thời lượng.
+
+#### Ngày 220 · Tín hiệu hủy
+
+AbortSignal truyền yêu cầu dừng tới bên có lắng nghe.
+
+**Thực hành** — Lần `combineAbortSignals` khi `timeoutMs` bằng 0, âm và 500 với signal người dùng.
+
+#### Ngày 221 · Thời hạn chung
+
+Một deadline chung giới hạn tổng thời gian qua nhiều lần thử.
+
+**Thực hành** — Ngân sách 8 giây, lần một tốn 5 giây, chờ 1 giây. Tính phần còn lại.
+
+#### Ngày 222 · Áp lực ngược
+
+Khi bên sản xuất nhanh hơn bên nhận, hàng chờ tăng nếu thiếu điều tiết.
+
+**Thực hành** — Mô phỏng 100 sự kiện/giây vào, 60 ra trong 5 giây từ hàng rỗng.
+
+#### Ngày 223 · Dọn tài nguyên
+
+`finally` chạy sau thành công hoặc lỗi, phù hợp để dọn timer hay listener.
+
+**Thực hành** — Viết mã giả quản lý một tác vụ AI bị hủy lúc đang chờ.
+
+#### Ngày 224 · Ôn lịch thực thi
+
+Hoàn thành khác thứ tự có thể khiến kết quả cũ ghi đè mới.
+
+**Thực hành** — Mô phỏng hai lần tìm, câu thứ hai về trước. Đặt số thứ tự tăng dần.
+
+<details>
+<summary>Tự chấm tuần 32 · Mốc đối chiếu và lời giải gợi ý cho ngày 218–224</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 218 | Khoảng 300 và 200 ms nếu độc lập, không có giới hạn khác. Không dùng cho bước phụ thuộc dữ liệu. |
+| 219 | Ít nhất 4 đợt. Ghi cách giữ đúng chỉ số trang khi kết quả về khác thứ tự. |
+| 220 | Hai ca đầu trả signal cũ. Ca dương kết hợp khi có `AbortSignal.any`. Nêu nhánh dự phòng. |
+| 221 | 2 giây. Đề xuất bỏ lượt sau nếu chi phí tối thiểu cao hơn. |
+| 222 | Tồn 200 sự kiện. Đề xuất gộp cập nhật hiển thị nhưng giữ đủ văn bản. |
+| 223 | Mọi lối thoát đều dọn tài nguyên. Không dùng `return` trong `finally` để che lỗi. |
+| 224 | Chỉ lượt hiện hành được cập nhật UI. Phân biệt bỏ qua kết quả với hủy công việc. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 33](#tuan-33)
+
+<a id="tuan-33"></a>
+
+### Tuần 33 · Giao thức và luồng văn bản
+
+**Mở mã nguồn** — [sse-json-bridge.ts](../src/lib/ai/sse-json-bridge.ts) · [responses-sse-compat.ts](../src/lib/ai/responses-sse-compat.ts) · [stream-client.ts](../src/features/chat/stream-client.ts) · [chat-stream-variants.test.ts](../tests/chat-stream-variants.test.ts)
+
+**Đọc thêm** — [Chương 7](#ch-07) · [Chương 9](#ch-09)
+
+**Từ byte đến chữ đến sự kiện.** Đặt ba cột cho bộ đệm byte, chuỗi đã giải mã và sự kiện đã đủ dữ liệu. Mở `extractSseDataPayloads` và `consumeChatEventStream`. Ghi loại đầu vào của mỗi hàm. Phân biệt hàm nhận một chuỗi đã có sẵn với hàm phải giữ trạng thái qua các lượt nhận.
+
+#### Ngày 225 · Từ tên tới phản hồi
+
+Phân giải tên, mở kết nối, thiết lập kênh bảo mật và xử lý HTTP là những bước khác nhau.
+
+**Thực hành** — Phác luồng gọi provider mới qua HTTPS, đánh dấu phần có thể tái sử dụng ở lượt sau.
+
+#### Ngày 226 · Ranh giới thông điệp
+
+Một lần đọc byte có thể chứa nửa sự kiện hoặc nhiều sự kiện.
+
+**Thực hành** — Chia hai sự kiện SSE giả thành ba phần nhận. Vẽ bộ đệm từng lượt.
+
+#### Ngày 227 · UTF-8
+
+Một ký tự tiếng Việt có thể chiếm nhiều byte.
+
+**Thực hành** — Dùng `TextEncoder` cho “ổn”. Cắt sau byte đầu, giải mã nối tiếp với `TextDecoder` ở chế độ stream rồi flush.
+
+#### Ngày 228 · SSE
+
+SSE tổ chức dữ liệu theo dòng và ngăn sự kiện bằng dòng trống.
+
+**Thực hành** — Thiết kế fixture có hai dòng data trong một sự kiện và một dòng trống kết thúc. Đọc parser dự án.
+
+#### Ngày 229 · Chuyển đổi giao thức
+
+Lớp tương thích cần giữ ý nghĩa khi tên trường khác nhau.
+
+**Thực hành** — Tìm hai dạng sự kiện từ chat-stream-variants. Vẽ ánh xạ về nội dung hiển thị.
+
+#### Ngày 230 · Đo thời gian
+
+Byte đầu tiên có thể chỉ là metadata. Người học chờ chữ có nghĩa đầu tiên.
+
+**Thực hành** — Ghi mốc giả 0,120,350,1400 ms cho gửi, byte đầu, chữ đầu, kết thúc.
+
+#### Ngày 231 · Ôn luồng bị ngắt
+
+Kết nối đóng có thể là hoàn tất hoặc gián đoạn tùy hợp đồng.
+
+**Thực hành** — Viết ma trận đã nhận nội dung, đã nhận kết thúc, người dùng hủy.
+
+<details>
+<summary>Tự chấm tuần 33 · Mốc đối chiếu và lời giải gợi ý cho ngày 225–231</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 225 | Có DNS, kết nối, TLS và HTTP. Không tính mọi bước luôn lặp nguyên vẹn. |
+| 226 | Chỉ phát sự kiện đầy đủ, giữ phần còn thiếu qua lần đọc sau. |
+| 227 | Thu lại đúng “ổn” và giải thích rủi ro giải mã riêng từng mảnh. |
+| 228 | Phân biệt định dạng SSE chung với những biến thể parser đang hỗ trợ. Ghi kết quả đối chiếu. |
+| 229 | Đủ thứ tự, văn bản và điểm kết thúc. Có ca sự kiện thiếu dữ liệu. |
+| 230 | TTFB 120 ms, chữ đầu 350 ms, tổng 1400 ms. Nêu chỉ số phù hợp trải nghiệm. |
+| 231 | Phân biệt hoàn tất, đang dở, chủ động dừng và lỗi trước nội dung. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 34](#tuan-34)
+
+<a id="tuan-34"></a>
+
+### Tuần 34 · Mô phỏng một trình nhận luồng
+
+**Mở mã nguồn** — [chat-stream-variants.test.ts](../tests/chat-stream-variants.test.ts) · [chat-reply-lifecycle.test.ts](../tests/chat-reply-lifecycle.test.ts) · [stream-output.ts](../src/features/chat/stream-output.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 14](#ch-14) · [Chương 16](#ch-16)
+
+**Bộ dữ liệu cố định cho trình mô phỏng.** Tạo bốn nhãn sự kiện giả start, text, done, error. Dãy chuẩn gửi start, hai mảnh “học ” và “lại”, rồi done. Khi tạo biến thể, chỉ thay một yếu tố mỗi lượt, ví dụ chia khác biên byte, chèn hủy hoặc thêm done. Các nhãn này là ngôn ngữ của bài tập, cần ánh xạ trước khi dùng với API thật.
+
+#### Ngày 232 · Máy trạng thái
+
+Trạng thái giới hạn sự kiện nào được chấp nhận tiếp.
+
+**Thực hành** — Thiết kế các trạng thái rỗi, nhận, xong, hủy, lỗi cho mô hình chat cục bộ.
+
+#### Ngày 233 · Bất biến nối chuỗi
+
+Nội dung cuối phải độc lập cách chia gói hợp lệ.
+
+**Thực hành** — Tạo ba cách cắt cùng hai sự kiện và chạy mô hình nhận.
+
+#### Ngày 234 · Lỗi giữa chừng
+
+Kết quả một phần cần gắn nhãn để người dùng biết độ hoàn chỉnh.
+
+**Thực hành** — Chèn lỗi sau sự kiện thứ nhất. So hai lựa chọn giữ phần đã nhận và bỏ hết.
+
+#### Ngày 235 · Tải dài
+
+Cập nhật UI mỗi mảnh có thể gây nhiều lượt vẽ.
+
+**Thực hành** — Mô phỏng 1.000 mảnh, gộp 20 mảnh trước khi vẽ. Thử thêm 3 mảnh cuối.
+
+#### Ngày 236 · Quan sát có giới hạn
+
+Dấu thời gian và đếm byte giúp chẩn đoán mà không cần lưu câu hỏi.
+
+**Thực hành** — Tạo log giả cho lần hủy giữa chừng rồi tìm phần việc còn chạy sau đó.
+
+#### Ngày 237 · Thi tháng hệ thống
+
+Một trình nhận đúng xử lý cả trường hợp thời gian bất lợi.
+
+**Thực hành** — Nộp bộ mô phỏng ngoại tuyến có 5 ca, gồm cắt ký tự, nhiều sự kiện, hủy, lỗi và kết thúc lặp.
+
+#### Ngày 238 · Ôn giới hạn mô hình
+
+Mô phỏng chỉ chứng minh các điều kiện được đưa vào.
+
+**Thực hành** — So bản mô phỏng với một test chat thật. Ghi ba khoảng cách cần kiểm tra thêm.
+
+<details>
+<summary>Tự chấm tuần 34 · Mốc đối chiếu và lời giải gợi ý cho ngày 232–238</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 232 | Có quy tắc xử lý chữ đến sau hủy và kết thúc lặp. |
+| 233 | Ba kết quả giống nhau, không mất dấu, không lặp chữ. |
+| 234 | Nêu tác động tới thử lại, lịch sử và nhận thức người dùng. Không đánh dấu hoàn tất. |
+| 235 | 50 đợt đầu và một đợt vét cuối. Đo cả độ trễ hiển thị. |
+| 236 | Có `id` lượt, thứ tự thời gian và tín hiệu dọn. Không ghi văn bản thật. |
+| 237 | Chạy lại được cả 5, trạng thái cuối nhất quán và không phát thêm chữ sau hủy. |
+| 238 | Ví dụ định dạng provider, ngắt mạng thật, chi phí render. Chọn một phép đo tiếp theo. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 35](#tuan-35)
+
+<a id="thang-09"></a>
+
+## Tháng 09 · SQLite chuyên sâu và vận hành dữ liệu
+
+[Tuần 35](#tuan-35) · [Tuần 36](#tuan-36) · [Tuần 37](#tuan-37) · [Tuần 38](#tuan-38) · [Tuần 39](#tuan-39) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Thí nghiệm A/B về chỉ mục kèm dữ liệu, kế hoạch truy vấn và phương án phục hồi. Thi ngày 272, kiểm tra chuyển giao ngày 273.
+
+### Ví dụ tháng 09 · Dự đoán trước khi chạy
+
+Tách câu hỏi “đã tìm đúng chưa?” khỏi “tìm mất bao lâu?”. Dưới đây chỉ kiểm tra kết quả tìm theo một tài liệu. [Thí nghiệm kế hoạch truy vấn](#plan-sqlite) ở chương 16 là bước tiếp theo.
+
+```js
+const { DatabaseSync } = require("node:sqlite")
+const db = new DatabaseSync(":memory:")
+db.exec("CREATE TABLE marks(doc TEXT, pos INTEGER)")
+const add = db.prepare("INSERT INTO marks VALUES (?,?)")
+for (let i=0; i<1000; i++) add.run("D"+(i%10), i)
+const read = () => db.prepare(
+  "SELECT pos FROM marks WHERE doc=? AND pos>=? ORDER BY pos"
+).all("D2", 970).map(x => x.pos)
+const before = read()
+db.exec("CREATE INDEX marks_doc_pos ON marks(doc,pos)")
+require("node:assert/strict").deepEqual(read(), before)
+console.log(before)
+db.close()
+```
+
+Kết quả 972, 982, 992. Cùng kết quả cho một truy vấn là bước đầu. Đo luôn insert, trường hợp không có hàng và trường hợp một tài liệu chiếm gần hết bảng trước khi ra quyết định.
+
+<a id="tuan-35"></a>
+
+### Tuần 35 · Đọc kế hoạch truy vấn
+
+**Mở mã nguồn** — [notes.ts](../src/db/schema/notes.ts) · [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [study.ts](../src/db/schema/study.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 16](#ch-16)
+
+**Một truy vấn, hai mục tiêu.** Trong danh sách dấu trang, điều kiện theo `documentId` thu hẹp hàng, còn sắp xếp theo `unitIndex` và `createdAt` quyết định thứ tự. Tìm trong kế hoạch xem SQLite đã làm được phần nào nhờ index. Mỗi đề xuất tăng tốc phải trả lời thêm “mỗi lần ghi sẽ tốn thêm gì?”.
+
+#### Ngày 239 · Dữ liệu đại diện
+
+Truy vấn trên năm hàng ít cho thấy tác động của phân bố dữ liệu.
+
+**Thực hành** — Thiết kế bộ giả 1.000 dấu trang, trong đó A có 900. So với 100 tài liệu chia đều.
+
+#### Ngày 240 · SCAN và SEARCH
+
+Kế hoạch SQLite mô tả cách truy cập dữ liệu. Quét có thể hợp lý khi lấy phần lớn bảng.
+
+**Thực hành** — Chạy ví dụ SQLite trong chương 16. Gạch chân thao tác và cột xuất hiện trong plan.
+
+#### Ngày 241 · Chỉ mục ghép
+
+Thứ tự khóa quyết định dải liên tiếp trong chỉ mục.
+
+**Thực hành** — Xếp (A,1),(A,3),(B,1),(B,3). Khoanh vùng lọc A và lọc riêng mục 1.
+
+#### Ngày 242 · Sắp thứ tự bổ sung
+
+Index phủ điều kiện tìm có thể chưa thỏa toàn bộ `ORDER BY`.
+
+**Thực hành** — So `idx_bookmarks_doc_unit` với thứ tự của `listBookmarksByDocument`.
+
+#### Ngày 243 · Chỉ mục bao phủ
+
+Nếu mọi cột cần đọc đã có trong index, một số truy vấn tránh đọc thêm hàng bảng.
+
+**Thực hành** — So `SELECT` `unit_index` với `SELECT` `note` khi lọc tài liệu. Dự đoán plan.
+
+#### Ngày 244 · Chi phí ghi
+
+Mỗi chỉ mục mới cần lưu trữ và bảo trì khi thay đổi khóa.
+
+**Thực hành** — Thiết kế đo đọc danh sách và chèn 1.000 hàng với hai cấu hình trên DB bộ nhớ.
+
+#### Ngày 245 · Ôn quyết định
+
+Đề xuất thêm index cần gắn với một truy vấn đủ quan trọng.
+
+**Thực hành** — Viết nhận xét cho ý tưởng lập chỉ mục mọi cột bookmarks.
+
+<details>
+<summary>Tự chấm tuần 35 · Mốc đối chiếu và lời giải gợi ý cho ngày 239–245</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 239 | Nêu độ chọn lọc khác nhau khi tìm A, cùng tổng số hàng. |
+| 240 | Trích được hai dòng kế hoạch trước sau. Không kết luận tốc độ chỉ từ chữ SEARCH. |
+| 241 | Các khóa A nằm cạnh nhau. Các mục 1 tách rời khi sắp theo tài liệu trước. |
+| 242 | Thiếu `created_at` trong index đó. Kiểm plan trước khi đề nghị thêm chỉ mục. |
+| 243 | Truy vấn đầu có thể được phủ bởi cặp `document_id`, `unit_index`. Truy vấn sau cần `note`. |
+| 244 | Cùng dữ liệu và giao dịch. Ghi cả chi phí đọc, ghi, kích thước và số lần lặp. |
+| 245 | Có ví dụ cột ít lọc, chi phí ghi và ngưỡng đo để đổi quyết định. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 36](#tuan-36)
+
+<a id="tuan-36"></a>
+
+### Tuần 36 · Phân trang, ảnh chụp và tải ghi
+
+**Mở mã nguồn** — [bookmarks/service.ts](../src/features/bookmarks/service.ts) · [review-service.ts](../src/features/flashcards/review-service.ts) · [db/index.ts](../src/db/index.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 16](#ch-16)
+
+**Phân trang là bài thiết kế.** Service danh sách dấu trang đang đọc theo tài liệu và sắp xếp. Các trang và con trỏ dưới đây là phương án giả định khi danh sách lớn lên. Để thử, dùng bốn thẻ giấy B,C,D,E và đánh dấu đường ranh sau C. Chèn từng thẻ mới ở hai bên đường ranh rồi so phần người dùng đọc tiếp.
+
+#### Ngày 246 · Thứ tự toàn phần
+
+Phân trang ổn định cần khóa phân xử cuối cùng.
+
+**Thực hành** — Giả sử hai hàng có cùng mục và cùng thời gian. Thiết kế thứ tự có thêm `id`.
+
+#### Ngày 247 · OFFSET
+
+Bỏ qua theo vị trí dễ bị lệch khi danh sách thay đổi.
+
+**Thực hành** — Đọc hai mục đầu [B,C,D,E], thêm A trước B rồi lấy OFFSET 2.
+
+#### Ngày 248 · Con trỏ
+
+Phân trang theo khóa tiếp tục từ ranh giới đã thấy.
+
+**Thực hành** — Dùng khóa đơn tăng dần trong ví dụ trước rồi mở rộng sang hai khóa ngược chiều.
+
+#### Ngày 249 · Nhiều lần đọc
+
+Hai truy vấn riêng có thể thấy hai thời điểm khác nhau.
+
+**Thực hành** — Dựng lịch đếm mục, chèn một bản, rồi đọc trang cuối trong mô hình hai kết nối.
+
+#### Ngày 250 · Thời lượng giao dịch
+
+Giữ giao dịch ghi khi chờ mạng kéo dài thời gian tranh chấp.
+
+**Thực hành** — Sắp lại ba bước sinh thẻ, kiểm tra JSON và ghi DB theo quy tắc AI của dự án.
+
+#### Ngày 251 · Gom lô
+
+Lô lớn giảm số lần commit nhưng tăng phạm vi phải thử lại.
+
+**Thực hành** — So 1.000 hàng, lô 10 và 100. Giả lập lỗi ở hàng 357.
+
+#### Ngày 252 · Ôn phục hồi
+
+Tiếp tục từ mốc cần biết phần đã hoàn tất bền vững.
+
+**Thực hành** — Đề xuất lưu mốc cho bài nhập thẻ theo lô và thử ngắt sau commit.
+
+<details>
+<summary>Tự chấm tuần 36 · Mốc đối chiếu và lời giải gợi ý cho ngày 246–252</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 246 | Thứ tự xác định cho hai hàng và tương thích khi hai khóa trước khác. |
+| 247 | Trang sau bắt đầu C. Người dùng thấy lặp dù DB không có hai C. |
+| 248 | Sau C lấy D,E. Với mục tăng, thời gian giảm, so thời gian nhỏ hơn khi mục bằng nhau. |
+| 249 | Giải thích tổng cũ lệch danh sách mới. Đề xuất ảnh chụp khi cần nhất quán. |
+| 250 | Chỉ ghi sau khi sinh và kiểm tra thành công. Không gọi AI trong giao dịch ghi. |
+| 251 | 100 và 10 lô. Nếu commit từng lô, đã xong 350 hoặc 300 hàng trước lô lỗi. |
+| 252 | Mốc cùng giao dịch hoặc có cơ chế xử lý lặp. Không bỏ qua hàng chưa lưu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 37](#tuan-37)
+
+<a id="tuan-37"></a>
+
+### Tuần 37 · Chỉ mục tìm kiếm và độ mới
+
+**Mở mã nguồn** — [vector.ts](../src/lib/ai/retrieval/vector.ts) · [fts.ts](../src/lib/ai/retrieval/fts.ts) · [vec.ts](../src/db/vec.ts) · [sqlite-vec-retrieval.test.ts](../tests/sqlite-vec-retrieval.test.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 8](#ch-08)
+
+**Ghi lại trạng thái của từng đoạn.** Trước khi cộng tổng, lập bảng gồm id đoạn, phiên bản văn bản, tên mô hình, cờ stale và tình trạng có vector. Đọc điều kiện trong `getDocumentEmbeddingStats`, nhất là khi tên model rỗng. Đừng suy ra mọi bản ghi thiếu tên mô hình đều bị tính là stale nếu chưa đọc điều kiện SQL.
+
+#### Ngày 253 · Dữ liệu dẫn xuất
+
+Chỉ mục tìm kiếm được sinh từ nội dung. Cập nhật nguồn có thể làm chỉ mục cũ.
+
+**Thực hành** — Vẽ các phiên bản đoạn chữ, FTS và vector sau một lần sửa.
+
+#### Ngày 254 · Trạng thái cũ
+
+Cờ stale cho biết kết quả dẫn xuất cần tính lại.
+
+**Thực hành** — Lần theo `markDocumentEmbeddingsStale` và `getDocumentEmbeddingStats` cho tài liệu A.
+
+#### Ngày 255 · Đổi mô hình
+
+Cùng số chiều không đủ bảo đảm ý nghĩa các trục trùng nhau.
+
+**Thực hành** — Viết kế hoạch chuyển từ M1 sang M2 với 100 đoạn, mới xử lý 60.
+
+#### Ngày 256 · Bộ nhớ vector
+
+Float32 cần 4 byte mỗi thành phần.
+
+**Thực hành** — Tính dung lượng thô 10.000 vector 768 chiều, so với 1.536 chiều.
+
+#### Ngày 257 · Đường dự phòng
+
+Khả năng dùng extension phụ thuộc môi trường chạy.
+
+**Thực hành** — Tìm cách dự án báo trạng thái sqlite-vec và một ca test truy xuất. Thiết kế phép so với phương án dự phòng.
+
+#### Ngày 258 · Đua phiên bản
+
+Tác vụ chậm có thể trả vector cho nội dung cũ sau khi văn bản đổi.
+
+**Thực hành** — Viết lịch sửa v1 thành v2 khi đang nhúng v1. Đề xuất điều kiện ghi.
+
+#### Ngày 259 · Ôn kiểm toán
+
+Tỷ lệ đã xử lý cần mẫu số rõ ràng.
+
+**Thực hành** — Tài liệu có 80 đoạn dùng được, 15 cũ, 5 chưa có, ba nhóm rời nhau. Lập bảng trạng thái.
+
+<details>
+<summary>Tự chấm tuần 37 · Mốc đối chiếu và lời giải gợi ý cho ngày 253–259</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 253 | Tách thời điểm ghi văn bản, cập nhật FTS và tạo lại embedding. |
+| 254 | Chỉ ra phạm vi `documentId`, cờ đổi và số đo cần xem sau cập nhật. |
+| 255 | Tách hai tập vector. Còn 40 đoạn cần xử lý. Chọn đường tìm từ khóa khi chưa sẵn sàng. |
+| 256 | 30.720.000 và 61.440.000 byte, chưa tính metadata và index. |
+| 257 | Giữ cùng dữ liệu và câu hỏi. Ghi thứ hạng lẫn độ trễ, không chỉ số kết quả. |
+| 258 | Chỉ nhận kết quả khi phiên bản nguồn còn khớp. Đánh dấu đây là đề xuất nếu mã chưa kiểm. |
+| 259 | Độ phủ sử dụng được 80%. Không cộng 15 đoạn cũ vào độ phủ hiện hành. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 38](#tuan-38)
+
+<a id="tuan-38"></a>
+
+### Tuần 38 · Sao lưu và diễn tập phục hồi
+
+**Mở mã nguồn** — [backup-service.ts](../src/features/settings/backup-service.ts) · [settings-backup.test.ts](../tests/settings-backup.test.ts) · [data-dir.ts](../src/db/data-dir.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 12](#ch-12)
+
+**Tập dượt với kho rỗng có dữ liệu giả.** Tìm ba thao tác `createDataBackupZip`, `inspectBackupZip` và `restoreDataBackupZip`. Bước đầu tạo hiện vật, bước giữa kiểm tra, bước cuối có thể thay thế dữ liệu. Bài thực hành dùng bộ test cô lập và đọc mã. Không trỏ thao tác khôi phục vào kho đang sử dụng.
+
+#### Ngày 260 · Mục tiêu phục hồi
+
+RPO là lượng thời gian dữ liệu có thể mất, RTO là thời gian chấp nhận gián đoạn.
+
+**Thực hành** — Dữ liệu giả sao lưu 8 giờ, sự cố 11 giờ, hoạt động lại 12 giờ. So mục tiêu 2 giờ và 90 phút.
+
+#### Ngày 261 · Ảnh chụp DB
+
+Bản sao nhất quán cần xét giao dịch đang chạy.
+
+**Thực hành** — Tìm db.backup trong `createDataBackupZip`. So với sao chép riêng tệp chính.
+
+#### Ngày 262 · Danh mục bản sao
+
+Manifest mô tả phiên bản và thành phần dự kiến.
+
+**Thực hành** — Vẽ manifest giả với hai tệp. Thử trường hợp danh sách và cờ `hasSecret` không khớp.
+
+#### Ngày 263 · Kiểm tra trước ghi
+
+Thẩm định gói và áp dụng gói có hậu quả khác nhau.
+
+**Thực hành** — So `inspectBackupZip` với `restoreDataBackupZip`. Theo cờ truyền vào `processBackup` trên giấy.
+
+#### Ngày 264 · Tính toàn vẹn
+
+Kiểm tra cấu trúc SQLite không chứng minh đủ nội dung học tập.
+
+**Thực hành** — Tìm quick_check và thêm ba điều kiện nghiệp vụ cho bộ dữ liệu giả.
+
+#### Ngày 265 · Độc quyền
+
+Cờ bận tránh một số thao tác chồng lấn trong cùng môi trường chạy.
+
+**Thực hành** — Đọc `pagewiseBackupBusy` và `finally`. Dự đoán khi công việc đầu ném lỗi.
+
+#### Ngày 266 · Ôn quy trình
+
+Một bản sao chưa thử phục hồi để lại nhiều giả định.
+
+**Thực hành** — Soạn checklist diễn tập dựa trên settings-backup.test với hai thư mục lab riêng.
+
+<details>
+<summary>Tự chấm tuần 38 · Mốc đối chiếu và lời giải gợi ý cho ngày 260–266</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 260 | Khoảng mất tiềm năng 3 giờ vượt RPO. Gián đoạn 60 phút đạt RTO. |
+| 261 | Chỉ ra bước chụp và lý do WAL khiến sao chép tệp đang hoạt động thiếu tin cậy. |
+| 262 | Đọc được kiểm tra nhất quán. `includeSecret` mặc định `false`. Không đưa bí mật thật vào bài. |
+| 263 | Phân biệt `false` và `true`. Chỉ dùng fixture kiểm tra, không khôi phục vào kho đang sử dụng. |
+| 264 | Ví dụ đúng số tài liệu, mở được tệp đính kèm giả, tra được bookmark đã chọn. |
+| 265 | Lượt chồng bị từ chối 409 trong cùng trạng thái dùng chung. `finally` giải phóng cờ. Không suy ra khóa đa máy. |
+| 266 | Có xác minh nguồn đích, tiêu chí dừng, kiểm nội dung sau phục hồi và thời gian đo được. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 39](#tuan-39)
+
+<a id="tuan-39"></a>
+
+### Tuần 39 · Dự án đo và bảo vệ thay đổi DB
+
+**Mở mã nguồn** — [db-migrations.test.ts](../tests/db-migrations.test.ts) · [retrieval-and-db.test.ts](../tests/retrieval-and-db.test.ts) · [notes.ts](../src/db/schema/notes.ts)
+
+**Đọc thêm** — [Chương 6](#ch-06) · [Chương 12](#ch-12) · [Chương 16](#ch-16)
+
+**Đơn vị thí nghiệm.** Đo A và B với cùng dữ liệu giả, cùng tham số và cùng thứ tự truy vấn. Nếu A luôn chạy trước, B có thể hưởng lợi do đã làm nóng bộ nhớ. Đảo thứ tự cặp theo lượt. Tính trung vị trên các lượt ổn định và báo riêng lần khởi tạo để người đọc biết số liệu đang đại diện cho tình huống nào.
+
+#### Ngày 267 · Câu hỏi nghiên cứu
+
+Một giả thuyết tốt cần kết quả có thể bác bỏ.
+
+**Thực hành** — Chọn truy vấn danh sách dấu trang. Đặt ngưỡng lợi ích đọc và chi phí ghi chấp nhận được trước khi chạy.
+
+#### Ngày 268 · Thiết lập đối chứng
+
+Muốn quy kết cho index thì giữ các biến khác ổn định.
+
+**Thực hành** — Sinh dữ liệu xác định cho hai DB bộ nhớ, chỉ khác một index. So tổng và phân bố.
+
+#### Ngày 269 · Đo lặp
+
+Warm-up và nhiễu làm lần đo đơn thiếu tin cậy.
+
+**Thực hành** — Đo luân phiên A,B sau khởi động. Lưu ít nhất 20 mẫu mỗi cấu hình.
+
+#### Ngày 270 · Kiểm tra kết quả
+
+Tối ưu chỉ có giá trị khi giữ đúng hành vi.
+
+**Thực hành** — So tập `id`, thứ tự và dữ liệu thiếu giữa A,B. Thử cả tài liệu rỗng.
+
+#### Ngày 271 · Triển khai có đường lui
+
+Đề xuất DB cần nêu ảnh hưởng cài cũ và cài mới.
+
+**Thực hành** — Soạn kế hoạch migration giả cho index đã thử. Chỉ ra bước đọc SQL sinh ra và test nâng cấp.
+
+#### Ngày 272 · Thi tháng thực nghiệm
+
+Kết luận cần tỷ lệ với chất lượng phép đo.
+
+**Thực hành** — Nộp bảng A/B, script lab, kế hoạch và khuyến nghị thêm hay hoãn index. Trả lời nếu tải ghi tăng gấp đôi.
+
+#### Ngày 273 · Ôn phản biện
+
+Tự tái lập giúp phát hiện phụ thuộc ẩn.
+
+**Thực hành** — Đổi phân bố thành một tài liệu chiếm 90% và chạy lại. Ghi kết quả trái dự báo nếu có.
+
+<details>
+<summary>Tự chấm tuần 39 · Mốc đối chiếu và lời giải gợi ý cho ngày 267–273</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 267 | Ghi hai ngưỡng của bài riêng, không thay ngưỡng repo. |
+| 268 | Cùng số hàng, thứ tự chèn và tham số truy vấn. Có công thức sinh để tái lập. |
+| 269 | Báo trung vị, p95, đơn vị và kế hoạch truy vấn. Giữ cả mẫu chậm. |
+| 270 | Kết quả nghiệp vụ tương đương. Xử lý trường hợp thứ tự hòa chưa xác định. |
+| 271 | Có thời gian tạo index, dữ liệu cũ, test cô lập, quyết định quay lại và eval standard nếu triển khai. |
+| 272 | Quyết định dựa trên hai ngưỡng ban đầu. Không suy rộng số đo bộ nhớ thành hiệu năng đĩa thật. |
+| 273 | Tách thay đổi plan khỏi thay đổi thời gian. Nêu một thí nghiệm tiếp theo. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 40](#tuan-40)
+
+<a id="thang-10"></a>
+
+## Tháng 10 · Đồng bộ và hệ phân tán
+
+[Tuần 40](#tuan-40) · [Tuần 41](#tuan-41) · [Tuần 42](#tuan-42) · [Tuần 43](#tuan-43) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Mô hình hai bản sao, 12 lịch sự kiện và cách bảo toàn xung đột. Thi ngày 300, kiểm tra chuyển giao ngày 301.
+
+### Ví dụ tháng 10 · Dự đoán trước khi chạy
+
+Đây là bài thiết kế giả định lấy cảm hứng từ Vault. Nó không khẳng định PageWise đã cung cấp dịch vụ đồng bộ đa thiết bị. Một xác nhận bị mất làm cùng sự kiện đến hai lần. Cùng nội dung với hai `id` khác nhau lại là hai ý định khác nhau.
+
+```js
+const seen = new Set(), log = []
+for (const [id, text] of [["E1","ôn"],["E1","ôn"],["E2","ôn"]]) {
+  if (seen.has(id)) continue
+  log.push(text)
+  seen.add(id)
+}
+console.log(log.length, seen.size)
+```
+
+Kết quả 2 và 2. Tập seen biến mất khi dừng tiến trình. Muốn bảo vệ sau khởi động lại phải xét tính bền và điểm lỗi giữa hai thao tác. Đó là ca thi của tuần 43.
+
+<a id="tuan-40"></a>
+
+### Tuần 40 · Từ Vault cục bộ tới bài toán đồng bộ
+
+**Mở mã nguồn** — [vault-sync-diff.ts](../src/features/notes/vault-sync-diff.ts) · [vault-sync-service.ts](../src/features/notes/vault-sync-service.ts) · [notes-sync-and-services.test.ts](../tests/notes-sync-and-services.test.ts)
+
+**Đọc thêm** — [Chương 15](#ch-15) · [Chương 18](#ch-18)
+
+**Mốc đối chiếu của Vault.** Đọc `matchDiskNote` để xác định ghi chú nào đang được xử lý, rồi đọc `diffVaultNote` để xét thay đổi. Một câu hỏi về danh tính và một câu hỏi về nội dung cần hai loại bằng chứng. Từ tuần 41, bạn sẽ tự thiết kế mô hình hai thiết bị để nghiên cứu thêm các tình huống ngoài phạm vi đồng bộ thư mục cục bộ.
+
+#### Ngày 274 · Bản sao
+
+Một ghi chú trên đĩa và trong DB có thể thay đổi độc lập giữa hai lượt đồng bộ.
+
+**Thực hành** — Vẽ ba cột lần chung gần nhất, đĩa, DB. Điền ca chỉ sửa đĩa.
+
+#### Ngày 275 · Định danh
+
+Tên và đường dẫn có thể đổi trong khi ghi chú vẫn là một thực thể.
+
+**Thực hành** — Đọc `matchDiskNote`. Lập tình huống đổi tên có pw_id và đường cũ biến mất.
+
+#### Ngày 276 · Sao chép hay di chuyển
+
+Một bản sao có thể mang cùng metadata với bản gốc.
+
+**Thực hành** — Cho đường dẫn đang khớp `id` A, metadata là B và tệp B vẫn tồn tại. Theo đúng nhánh mã.
+
+#### Ngày 277 · So sánh ba phía
+
+So từng bên với mốc chung giúp biết bên nào thay đổi.
+
+**Thực hành** — Lập bảng bốn cặp `diskChanged` và `dbChanged` khi đã có manifest.
+
+#### Ngày 278 · Lần đầu đồng bộ
+
+Thiếu mốc chung khiến phép suy luận thay đổi kém chắc chắn.
+
+**Thực hành** — Đọc `diffVaultNote` khi thiếu cả `prevDiskHash` và `prevDbHash`.
+
+#### Ngày 279 · Xung đột
+
+Hai thay đổi độc lập có thể gộp nếu không đụng cùng ý định.
+
+**Thực hành** — So ca đổi tiêu đề trên đĩa, sửa thân trong DB với ca cùng sửa một dòng.
+
+#### Ngày 280 · Ôn phân loại
+
+Đường dẫn đổi chưa chắc nội dung đổi.
+
+**Thực hành** — Vẽ ca di chuyển thư mục giữ nguyên tên tệp và nội dung. Tìm hai cờ tương ứng.
+
+<details>
+<summary>Tự chấm tuần 40 · Mốc đối chiếu và lời giải gợi ý cho ngày 274–280</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 274 | Có mốc gốc và hai phiên bản hiện tại. Phân biệt mô hình hai thiết bị giả với Vault hiện hữu. |
+| 275 | Nêu điều kiện `id` đã biết, chưa xử lý và vai trò của manifest khi nhận diện. |
+| 276 | Khi A chưa được xử lý, giữ A trong ca này. So với trường hợp tệp B biến mất. |
+| 277 | Đủ không đổi, đĩa đổi, DB đổi, cả hai đổi. Xét thêm nội dung bằng nhau. |
+| 278 | `diskChanged` mặc định `true`, `dbContentChanged` mặc định `false`. Tách khỏi đổi tên và thư mục. |
+| 279 | Đề xuất gộp có kiểm tra ở ca đầu, giữ hai bản để chọn ở ca sau. |
+| 280 | `diskMoved` đúng, `diskRenamed` sai khi chỉ đổi thư mục. Không tự coi là xóa nội dung. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 41](#tuan-41)
+
+<a id="tuan-41"></a>
+
+### Tuần 41 · Thiết kế giả lập hai thiết bị ngoại tuyến
+
+**Mở mã nguồn** — [vault-sync-helpers.ts](../src/features/notes/vault-sync-helpers.ts) · [vault-sync-diff.ts](../src/features/notes/vault-sync-diff.ts) · [notes-vault-workflows.test.ts](../tests/notes-vault-workflows.test.ts)
+
+**Đọc thêm** — [Chương 15](#ch-15) · [Chương 18](#ch-18)
+
+**Bảng sự kiện mô phỏng.** Bắt đầu với ghi chú N phiên bản 4 trên hai thiết bị. Mỗi sự kiện cần mã duy nhất, thiết bị, `id` ghi chú, phiên bản gốc và thay đổi dự kiến. Viết từng sự kiện lên một tờ giấy. Tạo lịch gửi lại, mất xác nhận và đến sai thứ tự bằng cách đổi thứ tự giấy trước khi viết mã.
+
+#### Ngày 281 · Thứ tự sự kiện
+
+Đồng hồ thiết bị có thể lệch. Ghi sau theo giờ máy chưa chứng minh đã thấy bản trước.
+
+**Thực hành** — Cho A nhanh 10 phút, B sửa thật sau 2 phút. Thử chọn mốc giờ lớn nhất.
+
+#### Ngày 282 · Phiên bản gốc
+
+Một thao tác mang phiên bản đã đọc cho phép phát hiện cập nhật trên nền cũ.
+
+**Thực hành** — Hai máy cùng đọc v4. A ghi thành v5, B gửi thay đổi dựa v4. Thiết kế phản hồi.
+
+#### Ngày 283 · Đồng hồ vector
+
+Mỗi thiết bị tăng thành phần của mình. Hai vector không trội nhau biểu thị thay đổi đồng thời trong mô hình.
+
+**Thực hành** — So A(2,1), B(1,2), C(3,2) theo từng thành phần.
+
+#### Ngày 284 · Hàng đợi gửi
+
+Outbox lưu ý định đồng bộ bền cùng thay đổi cục bộ.
+
+**Thực hành** — Vẽ giao dịch ghi `note` và sự kiện rồi giả lập mất mạng trước gửi.
+
+#### Ngày 285 · Chống lặp
+
+Cùng một sự kiện có thể được gửi nhiều lần nếu mất xác nhận.
+
+**Thực hành** — Mô phỏng gửi E1, E1, E2 với thao tác thêm đoạn. Tạo tập `id` đã xử lý.
+
+#### Ngày 286 · Dấu xóa
+
+Một bản ghi đánh dấu đã xóa giúp thiết bị lâu ngày vắng mặt nhận biết thao tác.
+
+**Thực hành** — Cho A xóa N khi B ngoại tuyến. Mô phỏng B trở lại với N cũ.
+
+#### Ngày 287 · Ôn thiết kế
+
+Cơ chế giải quyết một rủi ro có thể bỏ ngỏ rủi ro khác.
+
+**Thực hành** — Giải thích vì sao chống lặp chưa giải quyết hai người sửa cùng dòng.
+
+<details>
+<summary>Tự chấm tuần 41 · Mốc đối chiếu và lời giải gợi ý cho ngày 281–287</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 281 | Có phản ví dụ chọn A dù B sửa sau. Nêu hệ quả mất sửa đổi. |
+| 282 | Phát hiện nền cũ và giữ bản B để giải quyết. Không ghi đè vô điều kiện. |
+| 283 | A và B đồng thời. C bao hàm cả hai. Nêu chi phí khi tăng số thiết bị. |
+| 284 | Nội dung vẫn đọc được và sự kiện còn chờ. Chỉ xóa khỏi hàng sau xác nhận phù hợp. |
+| 285 | Chỉ áp dụng hai lần. Dấu đã xử lý và thay đổi cần nhất quán khi khởi động lại. |
+| 286 | Không tự phục hồi N từ bản cũ. Nêu điều kiện an toàn để dọn dấu xóa. |
+| 287 | Hai sự kiện có `id` khác nhau nên cả hai qua bộ lọc. Cần chính sách xung đột riêng. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 42](#tuan-42)
+
+<a id="tuan-42"></a>
+
+### Tuần 42 · Hội tụ và xử lý xung đột
+
+**Mở mã nguồn** — [vault-sync-service.ts](../src/features/notes/vault-sync-service.ts) · [vault-sync-unmatched.ts](../src/features/notes/vault-sync-unmatched.ts) · [vault-services.test.ts](../tests/vault-services.test.ts)
+
+**Đọc thêm** — [Chương 15](#ch-15) · [Chương 18](#ch-18)
+
+**Định nghĩa thế nào là giống nhau.** Hai tập nhãn có thể cùng nội dung nhưng thứ tự lưu khác nhau. Hai bản văn có cùng số ký tự vẫn có thể mất ý định sửa. Chọn cách so cho từng loại dữ liệu rồi mới kiểm hội tụ. Đối chiếu quy tắc ghi chú không tìm thấy đối tác trong `syncUnmatchedNotes` với chính sách đề xuất của bạn.
+
+#### Ngày 288 · Hội tụ
+
+Các bản sao hội tụ nếu sau khi nhận cùng thay đổi chúng đạt trạng thái tương đương.
+
+**Thực hành** — Áp dụng thêm nhãn X,Y theo hai thứ tự trên tập nhãn ban đầu rỗng.
+
+#### Ngày 289 · Giao hoán
+
+Hai phép toán giao hoán nếu đảo thứ tự không đổi kết quả.
+
+**Thực hành** — Thử thêm X rồi xóa X và làm ngược lại trên tập rỗng.
+
+#### Ngày 290 · Lũy đẳng
+
+Lặp cùng thao tác lũy đẳng cho cùng trạng thái quan sát.
+
+**Thực hành** — So đặt tiêu đề cố định với nối thêm một dòng. Tính sau ba lần.
+
+#### Ngày 291 · Gộp ba chiều
+
+Bản gốc cho phép nhận ra chỉnh sửa ở các phần độc lập.
+
+**Thực hành** — Với gốc hai dòng “A/B”, máy một sửa A thành C, máy hai sửa B thành D. Gộp rồi thử cả hai sửa A.
+
+#### Ngày 292 · Trải nghiệm xung đột
+
+Người học cần biết phần sẽ mất trước khi chọn.
+
+**Thực hành** — Phác màn hình so sánh `note` với lựa chọn giữ hai bản, hợp nhất và hoãn.
+
+#### Ngày 293 · Tính sẵn sàng
+
+Mất kết nối buộc hệ thống quyết định phần nào tiếp tục hoạt động.
+
+**Thực hành** — Phân loại đọc ghi chú, chỉnh sửa, xác nhận đã đồng bộ, sinh AI qua nhà cung cấp từ xa.
+
+#### Ngày 294 · Ôn đánh đổi
+
+Hội tụ không đồng nghĩa bảo toàn mọi ý định.
+
+**Thực hành** — Nêu một quy tắc chọn bản cuối cho kết quả giống nhau trên hai máy nhưng mất dữ liệu.
+
+<details>
+<summary>Tự chấm tuần 42 · Mốc đối chiếu và lời giải gợi ý cho ngày 288–294</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 288 | Cùng tập cuối dù thứ tự duyệt có thể khác. Định nghĩa cách so trước khi thử. |
+| 289 | Một bên rỗng, một bên có X. Phải nêu chính sách ưu tiên khi đồng thời. |
+| 290 | Tiêu đề giống nhau, dòng bị lặp ba lần. Xét thêm `updatedAt` nếu so toàn bộ hàng. |
+| 291 | C/D trong ca độc lập. Ca thứ hai cần lưu hai lựa chọn. |
+| 292 | Có xem trước, lưu bản chưa chọn và đường quay lại. Không tự đồng bộ dữ liệu cá nhân. |
+| 293 | Đọc và sửa cục bộ có thể tiếp tục. Không xác nhận điều chưa biết. Phụ thuộc từ xa có trạng thái rõ. |
+| 294 | Có ví dụ mất một câu ghi chú và đề xuất lưu hai phiên bản để phục hồi. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 43](#tuan-43)
+
+<a id="tuan-43"></a>
+
+### Tuần 43 · Phòng thí nghiệm đồng bộ trên giấy và trong bộ nhớ
+
+**Mở mã nguồn** — [notes-sync-and-services.test.ts](../tests/notes-sync-and-services.test.ts) · [notes-vault-workflows.test.ts](../tests/notes-vault-workflows.test.ts) · [vault-sync-diff.ts](../src/features/notes/vault-sync-diff.ts)
+
+**Đọc thêm** — [Chương 15](#ch-15) · [Chương 18](#ch-18)
+
+**Bộ chạy mô phỏng.** Một phép thử có thể biểu diễn bằng bộ ba trạng thái ban đầu, mảng sự kiện và điều kiện cuối. Cho mỗi sự kiện, ghi `id` đã xử lý, giá trị vừa đổi và lý do bỏ qua nếu có. Ở cả hai thiết bị phải có cách xem lại lịch sử để giải thích vì sao trạng thái cuối khớp hoặc khác.
+
+#### Ngày 295 · Mô hình tối thiểu
+
+Thu nhỏ trạng thái giúp duyệt nhiều lịch sự kiện.
+
+**Thực hành** — Viết hàm nhận state và event cho hai kho giả A,B. Tách nội dung, phiên bản và hàng chờ.
+
+#### Ngày 296 · Mất gói
+
+Thông điệp có thể bị thất lạc và xuất hiện lại muộn.
+
+**Thực hành** — Bỏ lần gửi đầu, chuyển lần thứ hai, đưa bản đầu đến cuối.
+
+#### Ngày 297 · Đảo thứ tự
+
+Thông điệp sau có thể phụ thuộc thông điệp trước.
+
+**Thực hành** — Cho sửa ghi chú đến trước tạo ghi chú. Thiết kế hàng chờ phụ thuộc.
+
+#### Ngày 298 · Ngắt giữa hai bước
+
+Lỗi có thể xuất hiện sau lưu nội dung nhưng trước đánh dấu đã nhận.
+
+**Thực hành** — Vẽ lịch khởi động lại tại điểm này. Viết test replay hai lần.
+
+#### Ngày 299 · Giới hạn thử nghiệm
+
+Bao phủ hoán vị ngắn cho bằng chứng hữu hạn.
+
+**Thực hành** — Duyệt 6 thứ tự của 3 sự kiện thêm nhãn độc lập. Thêm một bản lặp cho mỗi thứ tự.
+
+#### Ngày 300 · Thi tháng đồng bộ
+
+Đặc tả phải trả lời được khi máy bất đồng.
+
+**Thực hành** — Nộp mô phỏng, nhật ký và ADR cho sửa cùng dòng, đổi tên, sao chép và xóa khi ngoại tuyến.
+
+#### Ngày 301 · Ôn qua sự cố
+
+Một lỗi mô phỏng cần chuyển thành quy tắc phòng ngừa.
+
+**Thực hành** — Chọn ca khó nhất và viết lại như test Given, When, Then cho ghi chú PageWise.
+
+<details>
+<summary>Tự chấm tuần 43 · Mốc đối chiếu và lời giải gợi ý cho ngày 295–301</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 295 | Cùng đầu vào cho cùng kết quả, không chạm tệp Vault thật. |
+| 296 | Chỉ đổi nội dung một lần. Có nhật ký `id` của lần trùng. |
+| 297 | Không mất thao tác sửa. Có giới hạn chờ và báo lỗi nếu thiếu gốc mãi. |
+| 298 | Không nhân đôi thay đổi. Giải thích cần ghi nguyên tử hoặc thao tác lũy đẳng. |
+| 299 | 12 kịch bản cùng tập nhãn cuối. Không tuyên bố đã chứng minh mọi xung đột. |
+| 300 | Có kết quả kỳ vọng từng ca, không mất bản chưa giải quyết. Chỉ rõ phần nào thuộc Vault thật, phần nào là đề xuất. |
+| 301 | Có trạng thái gốc, lịch sự kiện cụ thể, kết quả bền và bằng chứng hai bên. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 44](#tuan-44)
+
+<a id="thang-11"></a>
+
+## Tháng 11 · Đánh giá AI và chi phí chất lượng
+
+[Tuần 44](#tuan-44) · [Tuần 45](#tuan-45) · [Tuần 46](#tuan-46) · [Tuần 47](#tuan-47) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Bộ 12 câu có nhãn, báo cáo loại bỏ thành phần và phiếu quyết định. Thi ngày 328, kiểm tra chuyển giao ngày 329.
+
+### Ví dụ tháng 11 · Dự đoán trước khi chạy
+
+Với mỗi câu, ghi vị trí mục đúng đầu tiên trong năm gợi ý. Dùng 0 cho câu trượt. Chỉ số `recallAt5` của harness là tỷ lệ câu có ít nhất một lần trúng. MRR phạt câu trả lời đúng nhưng bị xếp thấp.
+
+```js
+const ranks = [1,2,0]
+const hit = ranks.filter(r => r > 0).length / ranks.length
+const mrr = ranks.reduce((s,r) => s + (r ? 1/r : 0), 0) / ranks.length
+console.log(hit.toFixed(3), mrr.toFixed(3))
+```
+
+Kết quả 0.667 và 0.500. Hai danh sách có cùng cặp số này vẫn có thể dẫn nguồn khác nhau. Trong dự án, đối chiếu thêm đoạn trích của gợi ý đầu tiên.
+
+<a id="tuan-44"></a>
+
+### Tuần 44 · Thiết kế bộ đánh giá AI ngoại tuyến
+
+**Mở mã nguồn** — [rag-eval.ts](../tests/evals/rag-eval.ts) · [rag-eval.test.ts](../tests/rag-eval.test.ts) · [rag-rerank-and-citation.test.ts](../tests/rag-rerank-and-citation.test.ts)
+
+**Đọc thêm** — [Chương 8](#ch-08) · [Chương 13](#ch-13)
+
+**Tạo nhãn trước khi xem kết quả.** Dùng tài liệu giả có mục 1 về CNN, mục 2 về FSRS. Câu “Thành phần nào tính ngày học lại?” có mục kỳ vọng 2. Nếu đoạn nguồn là “FSRS tính lịch ôn thẻ”, hãy lưu chính đoạn đó làm bằng chứng. Chỉ sau khi chốt nhãn mới mở bảng kết quả. Các câu có cùng họ nên đi cùng nhau khi chia tập.
+
+#### Ngày 302 · Đơn vị chấm
+
+Một ca đánh giá nối câu hỏi với phạm vi tài liệu và bằng chứng được chấp nhận.
+
+**Thực hành** — Viết một RagEvalCase về FSRS từ tài liệu giả. Chọn trường bắt buộc và đoạn mong đợi.
+
+#### Ngày 303 · Đa dạng truy vấn
+
+Điểm trung bình có thể che nhóm câu hỏi yếu.
+
+**Thực hành** — Tạo 12 câu gồm từ khóa, diễn đạt lại, tiếng Việt thiếu dấu và câu cần phân biệt hai mục.
+
+#### Ngày 304 · Tránh rò đáp án
+
+Nhãn đúng chỉ dùng sau bước dự đoán.
+
+**Thực hành** — Lần từ query đến `targetChunk` trong harness. Khoanh nơi `expectedSet` được dùng.
+
+#### Ngày 305 · Chia tập
+
+Tùy chỉnh nhiều lần theo một bộ câu hỏi làm điểm trên bộ đó lạc quan.
+
+**Thực hành** — Chia 12 câu theo tài liệu hoặc họ câu hỏi. Giữ riêng một nhóm chưa xem khi điều chỉnh.
+
+#### Ngày 306 · Chấm nhiều mục
+
+Có ít nhất một mục đúng khác với tìm đủ mọi mục cần thiết.
+
+**Thực hành** — Đáp án cần mục 2 và 5. Top 5 gồm 2,3,4,6,7. Tính hai thước đo.
+
+#### Ngày 307 · Trích dẫn
+
+Đoạn trích xuất hiện trong nguồn chưa chắc hỗ trợ ý đang nói.
+
+**Thực hành** — Cho top 1 sai mục nhưng chứa trích nguyên văn đủ dài. Lập bảng `anchorExists` và `groundedAnchorHit`.
+
+#### Ngày 308 · Ôn hiệu lực
+
+Test phản ánh dữ liệu và tiêu chí đã đưa vào nó.
+
+**Thực hành** — Viết ba điểm mù của 12 câu cho ứng dụng đọc tài liệu.
+
+<details>
+<summary>Tự chấm tuần 44 · Mốc đối chiếu và lời giải gợi ý cho ngày 302–308</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 302 | Có `id`, `documentId`, query, `expectedUnitIndexes` và `expectedSubstring` có thật trong nguồn. |
+| 303 | Mỗi nhóm 3 câu có nhãn nguồn. Tách câu không có đáp án thành phép đo khác. |
+| 304 | Không chọn đoạn đầu bằng đáp án chuẩn. Ghi đúng vị trí tính hạng và kiểm snippet. |
+| 305 | Không để hai cách diễn đạt cùng một câu rơi hai phía. Nêu giới hạn tập nhỏ. |
+| 306 | `hitRecall5` đúng, độ phủ mục cần là 1/2. Không dùng tên recall mà bỏ qua công thức. |
+| 307 | Có thể `true` và `false`. Thêm đánh giá thủ công quan hệ giữa mệnh đề và nguồn. |
+| 308 | Nêu được nhóm thiếu, hệ quả và một fixture cần bổ sung cho từng nhóm. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 45](#tuan-45)
+
+<a id="tuan-45"></a>
+
+### Tuần 45 · Thí nghiệm loại bỏ từng thành phần
+
+**Mở mã nguồn** — [hybrid.ts](../src/lib/ai/retrieval/hybrid.ts) · [rerank.ts](../src/lib/ai/retrieval/rerank.ts) · [rag-eval.ts](../tests/evals/rag-eval.ts)
+
+**Đọc thêm** — [Chương 8](#ch-08) · [Chương 13](#ch-13) · [Chương 16](#ch-16)
+
+**Dùng bảng theo cặp.** Ghi mỗi truy vấn trên một hàng. Ba cột đầu là thứ hạng trong FTS, sau hợp nhất và sau xếp lại. Cột cuối ghi đoạn được trích và lý do trượt. Nếu không có vector thật, dùng hai danh sách thứ hạng giả để kiểm thuật toán và ghi rõ kết quả chưa đo khả năng tìm theo nghĩa.
+
+#### Ngày 309 · Đường cơ sở
+
+Một phép so cần cấu hình tham chiếu có thể tái tạo.
+
+**Thực hành** — Lưu bảng thứ hạng FTS và vector giả cho 12 câu, chọn FTS làm mốc thí nghiệm.
+
+#### Ngày 310 · Thêm vector
+
+So từng câu cho biết thành phần mới giúp trường hợp nào.
+
+**Thực hành** — Cho 8 câu trúng ban đầu, thêm vector cứu 3 nhưng mất 1. Tính thay đổi.
+
+#### Ngày 311 · Trọng số
+
+Thay trọng số đổi đóng góp mỗi nguồn mà không đổi thứ hạng riêng của nguồn đó.
+
+**Thực hành** — Thử trọng số vector 1 và 1,15 cho A chỉ đứng đầu FTS, B chỉ đứng nhì vector.
+
+#### Ngày 312 · Bẫy cấu hình
+
+Giá trị ngoài miền có thể quay về mặc định thay vì tắt tính năng.
+
+**Thực hành** — Đọc nhánh `vectorWeight`=0. Nêu cách mô phỏng chỉ FTS bằng danh sách đầu vào.
+
+#### Ngày 313 · Rerank
+
+Thứ tự thay đổi có thể tăng MRR dù số câu trúng giữ nguyên.
+
+**Thực hành** — Cho ba hạng đúng từ [5,2,trượt] thành [1,2,trượt]. Tính lại.
+
+#### Ngày 314 · Chi phí chất lượng
+
+Đo trên cùng truy vấn giúp phân biệt tác động của tốc độ và độ đúng.
+
+**Thực hành** — Lập bảng FTS, RRF, RRF kèm rerank gồm thời gian, tỷ lệ trúng, MRR và trích dẫn.
+
+#### Ngày 315 · Ôn chọn phương án
+
+Cải thiện vài câu trên tập nhỏ dễ đảo chiều.
+
+**Thực hành** — Tính tác động một câu đổi trạng thái trong 12 câu. Viết kết luận giới hạn.
+
+<details>
+<summary>Tự chấm tuần 45 · Mốc đối chiếu và lời giải gợi ý cho ngày 309–315</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 309 | Cùng truy vấn, tài liệu, giới hạn và nhãn. Tách mốc bài học khỏi baseline repo. |
+| 310 | 10/12 so 8/12, tăng khoảng 16,7 điểm phần trăm. Giữ danh sách câu bị mất. |
+| 311 | Khi 1 thì A hơn B, khi 1,15 thì B hơn A. Dùng k=60 và so điểm thô. |
+| 312 | 0 làm dùng lại 1,15. Đưa danh sách vector rỗng để bỏ nguồn trong mô phỏng. |
+| 313 | MRR từ khoảng 0,233 lên 0,5. Tỷ lệ trúng vẫn 2/3. |
+| 314 | Mỗi bước chỉ thay một thành phần. Dán nhãn số giả hoặc số đo thật, không trộn. |
+| 315 | Khoảng 8,33 điểm phần trăm. Không dùng 12 câu làm căn cứ duy nhất phát hành. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 46](#tuan-46)
+
+<a id="tuan-46"></a>
+
+### Tuần 46 · Độ tin cậy của agent
+
+**Mở mã nguồn** — [agent-harness/index.ts](../src/core/agent-harness/index.ts) · [agent-harness-phase1.test.ts](../tests/agent-harness-phase1.test.ts) · [chat-reply-lifecycle.test.ts](../tests/chat-reply-lifecycle.test.ts) · [ai-task-runtime.ts](../src/features/settings/ai-task-runtime.ts)
+
+**Đọc thêm** — [Chương 9](#ch-09) · [Chương 11](#ch-11) · [Chương 13](#ch-13)
+
+**Quyền đề xuất và quyền thực thi.** Trong agent-harness, tìm `PermissionDecision`, `evaluateToolPermission` và `HarnessLoopState`. Ghi thời điểm có thể cho phép, yêu cầu xác nhận hoặc từ chối. Dựng một trace giả gồm mục tiêu, tên công cụ, quyết định quyền và số lần ghi. Khi chấm, tách chất lượng nội dung khỏi tính hợp lệ của hành động.
+
+#### Ngày 316 · Mục tiêu và hành động
+
+Đánh giá agent cần xét kết quả và các tác động được phép.
+
+**Thực hành** — Cho mục tiêu “đề xuất ba thẻ”. Lập danh sách được đọc, được đề xuất và chưa được ghi.
+
+#### Ngày 317 · Ngân sách lượt
+
+Giới hạn bước chặn vòng lặp nhưng có thể cắt nhiệm vụ dài.
+
+**Thực hành** — Mô phỏng tác vụ lặp một truy vấn không có tiến triển. Chọn tiêu chí dừng.
+
+#### Ngày 318 · Lỗi công cụ
+
+Phân loại lỗi giúp tránh thử lại việc chắc chắn thất bại.
+
+**Thực hành** — Chia thiếu trường, từ chối quyền, quá hạn tạm thời thành ba nhánh.
+
+#### Ngày 319 · Đổi nhà cung cấp
+
+Fallback chỉ hợp lệ khi năng lực và phạm vi dữ liệu phù hợp.
+
+**Thực hành** — Tạo bảng hai provider giả, một bên thiếu structured output theo yêu cầu bài. Đề xuất xử lý.
+
+#### Ngày 320 · Hủy sau tác dụng phụ
+
+Hủy giao diện không đảo ngược một lần ghi đã commit.
+
+**Thực hành** — Vẽ hai mốc hủy trước và sau khi lưu bộ thẻ. Định nghĩa trạng thái hiển thị.
+
+#### Ngày 321 · Bộ chấm hành trình
+
+Một kết quả cuối giống nhau có thể đến từ hai chuỗi hành động khác nhau.
+
+**Thực hành** — Chấm hai trace giả cùng trả ba thẻ, một trace gọi công cụ ghi hai lần.
+
+#### Ngày 322 · Ôn hành vi
+
+Độ ổn định cần xem phân bố qua nhiều lượt.
+
+**Thực hành** — Có 9 lần thành công và 1 lần ghi sai quyền. Đưa quyết định thử nghiệm.
+
+<details>
+<summary>Tự chấm tuần 46 · Mốc đối chiếu và lời giải gợi ý cho ngày 316–322</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 316 | Câu trả lời đủ ba thẻ vẫn trượt nếu âm thầm lưu trước khi được phép. |
+| 317 | Có số bước, dấu hiệu lặp, thông báo còn thiếu và đường người dùng tiếp tục. |
+| 318 | Sửa đầu vào, tôn trọng từ chối, cân nhắc thử có giới hạn. Không tự nâng quyền. |
+| 319 | Không làm mất yêu cầu kiểm tra đầu ra. Xác minh cấu hình thực và quy định chia sẻ trước chuyển. |
+| 320 | Ca trước không ghi. Ca sau xác minh kết quả và cung cấp thao tác hoàn tác nếu có. |
+| 321 | Có tiêu chí cứng về quyền, số lần ghi và tính đúng. Không dùng điểm văn phong bù vi phạm. |
+| 322 | Báo 90% thành công cùng một vi phạm nghiêm trọng. Dừng triển khai cho đến khi có bằng chứng xử lý. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 47](#tuan-47)
+
+<a id="tuan-47"></a>
+
+### Tuần 47 · Kinh tế AI và quyết định phát hành
+
+**Mở mã nguồn** — [ai-quality.ts](../evals/suites/ai-quality.ts) · [ai-live-llm.ts](../evals/suites/ai-live-llm.ts) · [config.ts](../evals/config.ts) · [context.ts](../src/lib/ai/retrieval/context.ts)
+
+**Đọc thêm** — [Chương 13](#ch-13) · [Chương 16](#ch-16) · [Chương 17](#ch-17)
+
+**Tách mốc sản phẩm và mốc thực nghiệm.** Ngưỡng của PageWise nằm trong config. Mức chi phí và giá mô hình ở tuần này là số giả phục vụ phép tính. Một cấu hình rẻ hơn vẫn phải qua kiểm chứng chất lượng. Nếu thiếu đánh giá live, ghi đúng phạm vi đã kiểm và nêu bằng chứng cần có trước khi mở rộng kết luận.
+
+#### Ngày 323 · Chi phí trên kết quả hữu ích
+
+Đơn giá mỗi lượt chưa phản ánh số lượt phải làm lại.
+
+**Thực hành** — So A giá 0,02 thành công 50% với B giá 0,03 thành công 90%. Tính chi phí chia số thành công.
+
+#### Ngày 324 · Phân bổ context
+
+Mỗi đoạn thêm vào chiếm chỗ của lịch sử, chỉ dẫn hoặc đáp án.
+
+**Thực hành** — Thiết kế phân bổ cửa sổ 16.000 token cho chat tài liệu. Giữ dự phòng cho câu trả lời.
+
+#### Ngày 325 · Cache
+
+Khóa cache thiếu phạm vi có thể trả lời bằng phiên bản cũ.
+
+**Thực hành** — Đề xuất khóa cho kết quả truy xuất theo tài liệu. Thử đổi nội dung, model và phạm vi.
+
+#### Ngày 326 · Tác động của fallback
+
+Chi phí kỳ vọng là tổng chi phí mỗi nhánh nhân xác suất xảy ra nhánh đó.
+
+**Thực hành** — A luôn chạy giá 2, 20% lượt gọi tiếp B giá 5. Tính 1.000 lượt.
+
+#### Ngày 327 · Bằng chứng offline và live
+
+Bộ giả kiểm tính lặp lại. Lượt thật còn chịu ảnh hưởng cấu hình nhà cung cấp.
+
+**Thực hành** — Đọc ai-live-llm và viết báo cáo khi thiếu biến `EVAL_LLM`. Không gọi dịch vụ.
+
+#### Ngày 328 · Thi tháng hội đồng phát hành
+
+Thay đổi phải vượt điều kiện cứng trước khi tối ưu chi phí.
+
+**Thực hành** — Bản giả có recall 0,93, MRR 0,88, grounded 0,82, p95 70 ms. Nộp phiếu quyết định và kế hoạch điều tra.
+
+#### Ngày 329 · Ôn phản biện số liệu
+
+Một kết luận có thể đúng trong điều kiện này và sai ở phân khúc khác.
+
+**Thực hành** — Tách kết quả theo câu thiếu dấu và đủ dấu. Chọn cỡ mẫu bổ sung và tiêu chí dừng.
+
+<details>
+<summary>Tự chấm tuần 47 · Mốc đối chiếu và lời giải gợi ý cho ngày 323–329</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 323 | Khoảng 0,04 và 0,0333 đơn vị trên mỗi thành công khi tỷ lệ ổn định. |
+| 324 | Tổng không vượt giới hạn. Phân biệt `truncateByBudget` tính ký tự với ước tính token. |
+| 325 | Cả ba thay đổi làm mất hiệu lực đúng phần liên quan. Không dùng khóa chỉ gồm câu hỏi. |
+| 326 | Kỳ vọng 3.000 đơn vị. Độ trễ nhánh chậm cần báo riêng. |
+| 327 | Đánh dấu bỏ qua phần live, không báo đã xác nhận chất lượng mô hình thật. |
+| 328 | Hoãn vì grounded dưới 0,85. Tách lỗi chọn sai mục, snippet ngắn và thiếu bằng chứng. Nếu sửa retrieval cần eval deep. |
+| 329 | Có mẫu số từng nhóm, quyết định trước khi xem kết quả và lưu câu thất bại. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 48](#tuan-48)
+
+<a id="thang-12"></a>
+
+## Tháng 12 · Dự án tốt nghiệp và trách nhiệm kỹ thuật
+
+[Tuần 48](#tuan-48) · [Tuần 49](#tuan-49) · [Tuần 50](#tuan-50) · [Tuần 51](#tuan-51) · [Tuần 52](#tuan-52) · [Lịch học](#lich-hoc)
+
+**Hồ sơ cuối tháng** — Bản mẫu giải thích hàng ôn, 24 ca, ADR, đánh giá rủi ro và buổi bảo vệ. Thi ngày 363, kiểm tra chuyển giao ngày 364.
+
+### Ví dụ tháng 12 · Dự đoán trước khi chạy
+
+Đề bài mặc định dùng Flashcards để bạn có thể hoàn thành hoàn toàn ngoại tuyến. Viết hàm giải thích độc lập trước khi đối chiếu. Đoạn sau chỉ tạo **dữ liệu thử**, giữ phần cài đặt cho bạn.
+
+```js
+const cases = []
+for (const isDue of [false,true])
+  for (const isSuspended of [false,true])
+    for (const isBuried of [false,true])
+      for (const dueAt of [99,100,101])
+        cases.push({isDue,isSuspended,isBuried,dueAt,buriedUntil:null})
+console.log(cases.length)
+```
+
+Kết quả 24. Dùng `now` = 100. Hãy tự suy ra những ca được vào hàng bằng tay trước khi mở `reviewQueue`. Thử cả ca có nhiều lý do chặn và giải thích thứ tự hiển thị của bạn. Bản mẫu độc lập không cần thay đổi code PageWise.
+
+<a id="tuan-48"></a>
+
+### Tuần 48 · Chọn vấn đề tốt nghiệp và xác định phạm vi
+
+**Mở mã nguồn** — [learning-first-roadmap.vi.md](../docs/learning-first-roadmap.vi.md) · [queue.ts](../src/features/flashcards/queue.ts) · [calibration.ts](../src/lib/learning/calibration.ts)
+
+**Đọc thêm** — [Chương 1](#ch-01) · [Chương 17](#ch-17) · [Chương 18](#ch-18)
+
+**Phạm vi nguyên mẫu.** Điều tra một thẻ đã có trong dữ liệu đầu vào của `reviewQueue`. Một thẻ không có trong phản hồi ban đầu có thể bị giới hạn từ trước. Với thẻ vắng mặt, trạng thái đúng của nguyên mẫu là “chưa đủ dữ liệu”. Không tự suy diễn thẻ bị đình chỉ hoặc cho rằng chỉ một hàm giải thích được mọi giới hạn.
+
+#### Ngày 330 · Người dùng và khó khăn
+
+Bài toán tốt nêu một quyết định người học đang gặp khó.
+
+**Thực hành** — Chọn đề “Vì sao thẻ này chưa vào hàng ôn?”. Viết câu chuyện một thẻ đến hạn nhưng bị tạm ẩn.
+
+#### Ngày 331 · Hành vi hiện tại
+
+Trước khi đổi sản phẩm cần chỉ ra logic nào đang quyết định kết quả.
+
+**Thực hành** — Vẽ dữ liệu qua `reviewQueue` và `nextWakeTime`. Dùng một thẻ bị đình chỉ và một thẻ bị ẩn.
+
+#### Ngày 332 · Ranh giới đề bài
+
+Giới hạn phạm vi giúp bảo vệ hành vi quan trọng.
+
+**Thực hành** — Chốt phiên bản đầu chỉ giải thích lý do. Liệt kê việc không làm trong đợt này.
+
+#### Ngày 333 · Định nghĩa thành công
+
+Chỉ số sản phẩm cần liên hệ với quyết định người học.
+
+**Thực hành** — Đề xuất bài thử nhận biết lý do và bước tiếp theo cho 5 tình huống.
+
+#### Ngày 334 · Thông tin tối thiểu
+
+Giao diện chỉ cần dữ liệu đủ giải thích quyết định.
+
+**Thực hành** — Xác định trường cần từ `QueueCard` và thời điểm hiện tại. Thử bỏ nội dung mặt trước thẻ.
+
+#### Ngày 335 · Ngoại lệ
+
+Nhiều cờ có thể cùng đúng. Thứ tự giải thích là quyết định sản phẩm.
+
+**Thực hành** — Lập bảng khi vừa bị đình chỉ vừa bị ẩn, khi chưa đến hạn và khi cờ `isDue` lệch thời gian.
+
+#### Ngày 336 · Ôn đề bài
+
+Một đặc tả ngắn nên cho phép người khác độc lập lập test.
+
+**Thực hành** — Viết lại đề trong 150 từ, đưa ba ví dụ và một điều kiện bác bỏ.
+
+<details>
+<summary>Tự chấm tuần 48 · Mốc đối chiếu và lời giải gợi ý cho ngày 330–336</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 330 | Nêu trạng thái thẻ, điều người học thấy và hành động cần hỗ trợ. Chưa mặc định phải dùng LLM. |
+| 331 | Nêu được điều kiện lọc và cách dự báo mốc thức. Hai hàm có mục đích khác nhau. |
+| 332 | Không tự đổi lịch FSRS, không tự bỏ ẩn và không ghi trạng thái học chỉ vì mở giải thích. |
+| 333 | Có đáp án từng ca, ngưỡng chấp nhận đặt trước và chỉ số bảo vệ hàng ôn cũ. |
+| 334 | Vẫn xác định được điều kiện lọc từ cờ và mốc thời gian. Nêu khi nào chưa đủ dữ liệu. |
+| 335 | Ghi ưu tiên hoặc hiển thị nhiều lý do, giải thích lựa chọn. Phân biệt đề xuất với hành vi hiện tại. |
+| 336 | Người đọc hoặc chính bạn hôm sau suy ra cùng kết quả mà không cần xem code. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 49](#tuan-49)
+
+<a id="tuan-49"></a>
+
+### Tuần 49 · Thiết kế hệ thống và sức chứa
+
+**Mở mã nguồn** — [flashcards/index.ts](../src/features/flashcards/index.ts) · [flashcards/server.ts](../src/features/flashcards/server.ts) · [useCardQueue.ts](../src/features/flashcards/hooks/useCardQueue.ts)
+
+**Đọc thêm** — [Chương 5](#ch-05) · [Chương 15](#ch-15) · [Chương 16](#ch-16)
+
+**Dòng thời gian của một lần tải.** Trong useCardQueue, tìm `startedAt`, `request.current`, `setWakeAt` và `dayRolloverAt`. Một lần đọc dữ liệu có thể kết thúc sau lúc thẻ đến hạn. Vẽ mốc khởi động, mốc phản hồi và thời điểm giao diện đọc kết quả. Hãy ghi rõ bản thiết kế dùng mốc nào và cách làm mới.
+
+#### Ngày 337 · Sơ đồ bối cảnh
+
+Ranh giới hệ thống cho biết dữ liệu đi đâu và ai chịu trách nhiệm.
+
+**Thực hành** — Vẽ người học, UI, logic hàng ôn và kho dữ liệu. Đánh dấu luồng nào đã tồn tại.
+
+#### Ngày 338 · Hai phương án
+
+Tính tại client giảm lượt mạng nhưng có thể lệch quy tắc server.
+
+**Thực hành** — So hàm thuần dùng chung trong feature với API trả lý do. Xét độ mới và chi phí.
+
+#### Ngày 339 · Hợp đồng giải thích
+
+Mã lý do ổn định tách quyết định nghiệp vụ khỏi câu chữ UI.
+
+**Thực hành** — Định nghĩa kiểu kết quả có trạng thái, lý do và mốc kiểm tra lại tùy chọn.
+
+#### Ngày 340 · Sức chứa
+
+Ước lượng bậc lớn giúp tìm phần cần đo trước.
+
+**Thực hành** — Giả sử 50.000 thẻ, mỗi kết quả thêm 80 byte. So tính tất cả với 20 thẻ đang xem.
+
+#### Ngày 341 · Nhất quán theo thời gian
+
+Nhiều lần lấy giờ trong một phép tính có thể cho kết quả khác tại biên.
+
+**Thực hành** — Tạo ca `dueAt`=100, tính lý do ở 99 và lọc ở 100. Đề xuất cách chụp `now`.
+
+#### Ngày 342 · Khả năng mở rộng
+
+Đổi yêu cầu sang giải thích theo bộ thẻ có thể thay đổi chi phí.
+
+**Thực hành** — Thiết kế đếm lý do theo nhóm mà không nhân đôi luật lọc.
+
+#### Ngày 343 · Ôn ADR
+
+Một quyết định kỹ thuật cần ghi điều kiện hết hiệu lực.
+
+**Thực hành** — Viết ADR gồm bối cảnh, hai phương án, quyết định, hệ quả, phép thử và ngày xem lại.
+
+<details>
+<summary>Tự chấm tuần 49 · Mốc đối chiếu và lời giải gợi ý cho ngày 337–343</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 337 | Có hướng đọc và điểm quyết định, không thêm API nếu đủ dữ liệu. |
+| 338 | Có ưu điểm, nhược điểm và điều kiện đảo quyết định cho mỗi phương án. |
+| 339 | Có ca hợp lệ không cần lý do chặn. Không hứa mốc chắc chắn cho thẻ bị đình chỉ. |
+| 340 | 4.000.000 và 1.600 byte thô. Chưa tính overhead. Nêu khi nào phải quét cả hàng. |
+| 341 | Dùng chung mốc cho cùng lần đánh giá, sau đó cập nhật ở mốc thích hợp. |
+| 342 | Có quy tắc đếm thẻ nhiều lý do và định nghĩa tổng. Không cộng mù số nhóm chồng lấn. |
+| 343 | Có một ngưỡng đo cụ thể buộc xem xét lại và phương án nếu dữ liệu ở client thiếu. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 50](#tuan-50)
+
+<a id="tuan-50"></a>
+
+### Tuần 50 · Lập trình độc lập lát cắt đầu tiên
+
+**Mở mã nguồn** — [queue.ts](../src/features/flashcards/queue.ts) · [QueueNotice.tsx](../src/features/flashcards/components/QueueNotice.tsx) · [phase2-fsrs-policies.test.ts](../tests/phase2-fsrs-policies.test.ts)
+
+**Đọc thêm** — [Chương 10](#ch-10) · [Chương 13](#ch-13)
+
+**Giao diện đã có và giao diện bạn đề xuất.** Trong QueueNotice, `waiting` lấy chênh lệch giữa rawDueCount và cappedDueCount. Nếu hai giá trị là 12 và 8, thông tin có được là 4 thẻ chờ do giới hạn ở mức tổng. Bạn chưa biết cụ thể thẻ nào trong số đó. Tra thêm điều kiện nextReviewAt và cách dịch qua t trước khi thiết kế phần giải thích từng thẻ.
+
+#### Ngày 344 · Test trước
+
+Ca thất bại dự kiến xác nhận bài kiểm tra đang hỏi đúng điều.
+
+**Thực hành** — Viết test cho hàm giải thích trong thư mục bài riêng khi thẻ `isDue` đúng nhưng bị ẩn.
+
+#### Ngày 345 · Hàm thuần
+
+Truyền thời gian vào giúp kết quả xác định.
+
+**Thực hành** — Tự viết explain(card, `now`) cho các điều kiện `reviewQueue`. Giữ nguyên object đầu vào.
+
+#### Ngày 346 · Đối chiếu hành vi
+
+Hàm hiện có làm chuẩn cho thuộc tính “có vào hàng hay không”.
+
+**Thực hành** — Duyệt 8 tổ hợp ba cờ và ba mốc `dueAt` nhỏ hơn, bằng, lớn hơn `now`.
+
+#### Ngày 347 · Giao diện
+
+Thông tin giải thích nên dẫn tới hành động phù hợp.
+
+**Thực hành** — Dựa QueueNotice, dựng bản mẫu hai ngôn ngữ cho thẻ bị ẩn và đình chỉ.
+
+#### Ngày 348 · Dữ liệu lỗi
+
+Giá trị không hợp lệ cần phản hồi phân biệt với trạng thái học bình thường.
+
+**Thực hành** — Thêm kiểm tra tại biên bản mẫu cho `dueAt` không hữu hạn và thiếu cờ.
+
+#### Ngày 349 · Tự review
+
+Review theo hợp đồng giúp tìm rủi ro ngoài ca đã nghĩ tới.
+
+**Thực hành** — Đọc diff bản mẫu từ dưới lên. Tìm điều kiện trùng với `reviewQueue` và đề xuất cách giữ đồng nhất.
+
+#### Ngày 350 · Ôn bằng tái tạo
+
+Tự viết lại sau một khoảng nghỉ phát hiện phần chỉ nhớ mặt chữ.
+
+**Thực hành** — Viết lại điều kiện vào hàng mà không mở code. So với bài 24 ca.
+
+<details>
+<summary>Tự chấm tuần 50 · Mốc đối chiếu và lời giải gợi ý cho ngày 344–350</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 344 | Test thất bại vì thiếu hành vi mong đợi. Tách lỗi môi trường khỏi lỗi logic. |
+| 345 | Nêu đủ lý do chặn, có nhánh được ôn và không đọc đồng hồ ẩn. |
+| 346 | 24 ca đồng ý về tư cách vào hàng. Tự xác định logic ưu tiên lý do bằng đặc tả. |
+| 347 | Đủ vi/en, đọc bằng bàn phím, thời gian nhất quán và không tự thay đổi thẻ. |
+| 348 | Báo không đủ dữ liệu trước tính. Không tự suy diễn đã đến hạn. |
+| 349 | Chỉ ra nguồn chân lý, test bảo vệ và giới hạn phạm vi thay đổi. Không chuyển logic vào core tùy tiện. |
+| 350 | Nếu khác, ghi một phản ví dụ tối thiểu và sửa lập luận trước khi sửa code. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 51](#tuan-51)
+
+<a id="tuan-51"></a>
+
+### Tuần 51 · Kiểm chứng và chuẩn bị phát hành
+
+**Mở mã nguồn** — [EVAL_SYSTEM.md](../docs/EVAL_SYSTEM.md) · [i18n-parity.test.ts](../tests/i18n-parity.test.ts) · [ux-a11y.ts](../evals/suites/ux-a11y.ts) · [config.ts](../evals/config.ts)
+
+**Đọc thêm** — [Chương 12](#ch-12) · [Chương 13](#ch-13) · [Chương 14](#ch-14)
+
+**Phân biệt đã thử và sẽ thử.** Nếu mới có hàm thuần, có thể kiểm ngay 24 tổ hợp và thời gian chạy trên dữ liệu giả. Kiểm tra bàn phím, giao diện hai ngôn ngữ, axe và bản build thật cần môi trường UI tương ứng. Điền một trong ba trạng thái đã đạt, đã trượt hoặc chưa kiểm cho từng dòng. Bản mẫu độc lập không phải bằng chứng cho bản tích hợp.
+
+#### Ngày 351 · Ma trận rủi ro
+
+Rủi ro kết hợp mức độ thiệt hại và khả năng xảy ra.
+
+**Thực hành** — Xếp hạng giải thích sai, thay đổi lịch, lộ nội dung và tải chậm. Chọn biện pháp kiểm soát.
+
+#### Ngày 352 · Kiểm tra hợp đồng
+
+Một thay đổi nội bộ có thể vô tình lan tới API hoặc `localStorage`.
+
+**Thực hành** — Liệt kê public exports, khóa lưu trữ và shape phản hồi mà thiết kế dự kiến giữ.
+
+#### Ngày 353 · Khả năng tiếp cận
+
+Đúng logic chưa đủ khi người học không đọc được lý do.
+
+**Thực hành** — Thử màn hình 360 px, nhãn tiếng Anh dài, bàn phím và phóng to.
+
+#### Ngày 354 · Kiểm thử tải
+
+Chi phí hiển thị và chi phí tính lý do cần đo riêng.
+
+**Thực hành** — Chạy hàm cho 500, 5.000 và 50.000 thẻ giả. Sau đó đo riêng phần UI nếu đã có.
+
+#### Ngày 355 · Quyết định gate
+
+Phạm vi thực sự đã đổi quyết định lệnh kiểm chứng.
+
+**Thực hành** — Lập bảng việc đã chạy cho bản mẫu và việc bắt buộc nếu tích hợp UI vào PageWise.
+
+#### Ngày 356 · Quay lui
+
+Quay lui cần bảo toàn dữ liệu và khôi phục trải nghiệm ổn định.
+
+**Thực hành** — Mô phỏng lý do hiển thị sai sau phát hành. Nêu tín hiệu dừng và cách tắt thay đổi.
+
+#### Ngày 357 · Ôn báo cáo
+
+Báo cáo rõ phân biệt bằng chứng quan sát, suy đoán và việc chưa làm.
+
+**Thực hành** — Viết bản tóm tắt phát hành dài 120 từ kèm quyết định.
+
+<details>
+<summary>Tự chấm tuần 51 · Mốc đối chiếu và lời giải gợi ý cho ngày 351–357</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 351 | Mỗi rủi ro có ca phát hiện. Không bù tác động dữ liệu bằng điểm UI. |
+| 352 | Có cách so trước sau. Nếu bản mẫu độc lập, ghi rõ phần chưa tích hợp. |
+| 353 | Lưu kết quả từng ca, không tràn ngang, không mất focus. Ghi chưa đo nếu chỉ có phác thảo. |
+| 354 | Có ba kích thước, số lần đo, trung vị, p95, môi trường và giới hạn phép đo. |
+| 355 | Tách test bài riêng khỏi Vitest đích, eval quick và standard của repo. Không ghi PASS cho lệnh chưa chạy. |
+| 356 | Có kiểm lại hàng ôn cũ, lịch sử và ngôn ngữ, không xóa dữ liệu hoặc hoàn tác thay đổi khác. |
+| 357 | Có phạm vi, số ca, lỗi còn, ngưỡng, quyết định và phần phụ thuộc môi trường thật. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Tuần 52](#tuan-52)
+
+<a id="tuan-52"></a>
+
+### Tuần 52 · Lãnh đạo kỹ thuật và bảo vệ dự án
+
+**Mở mã nguồn** — [AGENTS.md](../AGENTS.md) · [ARCHITECTURE.md](../docs/ARCHITECTURE.md) · [queue.ts](../src/features/flashcards/queue.ts)
+
+**Đọc thêm** — [Chương 15](#ch-15) · [Chương 17](#ch-17) · [Chương 18](#ch-18)
+
+**Một phiên phản biện ngắn.** Đưa ba mẩu bằng chứng cho người phản biện gồm ca thẻ bị ẩn, bảng 24 tổ hợp và số đo tải. Yêu cầu họ chỉ ra giả định không đúng trong ít nhất một tình huống. Khi học một mình, đổi vai bằng cách tự viết kết luận ngược lại rồi tìm ví dụ phân xử. Giữ bản nháp trước khi dùng AI để so mức tự chủ.
+
+#### Ngày 358 · Giao việc có ràng buộc
+
+Đặc tả tốt mô tả đầu ra, giới hạn và cách bác bỏ kết quả.
+
+**Thực hành** — Soạn yêu cầu AI chỉ review explain và bộ 24 ca, không chỉnh mã. Đề nghị tìm một phản ví dụ.
+
+#### Ngày 359 · Đánh giá đề xuất
+
+Một nhận xét tự tin có thể dựa vào tiền đề sai.
+
+**Thực hành** — Phản biện câu “`dueAt` nhỏ hơn `now` là đủ để được ôn”. Đưa dữ liệu tối thiểu.
+
+#### Ngày 360 · Nợ kỹ thuật
+
+Nợ cần được mô tả bằng hậu quả và thời điểm đáng trả.
+
+**Thực hành** — Ghi một khoản nợ do lặp điều kiện lọc, ước lượng chi phí sửa ngay và để sau.
+
+#### Ngày 361 · Kế hoạch ba năm
+
+Kế hoạch dài hạn là tập giả định cần kiểm tra định kỳ.
+
+**Thực hành** — Phác ba mốc cho học cục bộ, tăng quy mô và đồng bộ tùy chọn. Gắn một chỉ báo cho mỗi mốc.
+
+#### Ngày 362 · Diễn tập phản biện
+
+Bảo vệ quyết định đòi hỏi trình bày cả phương án đã loại.
+
+**Thực hành** — Tự trả lời trong 3 phút vì sao chưa cần LLM, khi nào cần server và cách bảo vệ lịch học.
+
+#### Ngày 363 · Thi thử cuối khóa
+
+Bài chưa từng thấy đo khả năng chuyển giao.
+
+**Thực hành** — Đổi sang giải thích vì sao dấu trang không hiện trong Course. Trong 45 phút lập ba giả thuyết và hai phép thử.
+
+#### Ngày 364 · Ôn trước bảo vệ
+
+Một hồ sơ có thể tái kiểm giúp người khác đánh giá độc lập.
+
+**Thực hành** — Chốt phiên bản bài, hướng dẫn chạy, kết quả, ADR, giới hạn, danh mục AI hỗ trợ. Thử mở lại từ đầu.
+
+<details>
+<summary>Tự chấm tuần 52 · Mốc đối chiếu và lời giải gợi ý cho ngày 358–364</summary>
+
+| Ngày | Bằng chứng cần có để tính là làm đúng |
+| --- | --- |
+| 358 | Có tiêu chí đúng, tập tin trong phạm vi và yêu cầu dẫn bằng chứng. Tự kiểm mọi nhận xét. |
+| 359 | Thẻ có `isSuspended` đúng là phản ví dụ. Chỉ ra thêm vai trò của `isDue` và `isBuried`. |
+| 360 | Nêu tần suất đổi, nơi dễ lệch và test phòng vệ trong lúc chờ. |
+| 361 | Mỗi mốc có vấn đề người dùng, thí nghiệm, ngưỡng đi tiếp và lý do dừng. |
+| 362 | Có bằng chứng từ hàng ôn, chi phí hoặc phạm vi dữ liệu và một điều có thể làm đổi ý. |
+| 363 | Truy vết client, server, DB, phân biệt API đúng nhưng UI sai và điều kiện làm bác bỏ từng giả thuyết. |
+| 364 | Một người đọc có thể chạy phần lab độc lập, phân biệt đoạn tự làm và đề xuất AI, thấy rõ mọi phần chưa kiểm. |
+
+</details>
+
+[Lịch học](#lich-hoc) · [Sổ điểm](#pl-e) · [Ngày bảo vệ](#bao-ve)
+
+<a id="bao-ve"></a>
+
+## Ngày 365 · Bảo vệ quyết định kỹ thuật
+
+**Nguyên lý.** Một thiết kế đáng tin phải có điều kiện khiến người thiết kế thay đổi ý kiến. Người nghe cần đủ bằng chứng để tự kiểm tra kết luận khi bạn vắng mặt.
+
+**Đề.** Bản mẫu của bạn giải thích đúng các thẻ thử. Một người dùng báo “Thẻ bị ẩn tới 10 giờ, giờ đã 10 giờ 01 mà vẫn không hiện”. Dữ liệu nhận được gồm isDue đúng, dueAt đã qua, isSuspended sai, isBuried đúng và buriedUntil đã qua. Người phản biện đề nghị bỏ hẳn kiểm tra isBuried. Hãy quyết định có chấp nhận, dựng bằng chứng và chỉ rõ cần quan sát gì thêm trong PageWise.
+
+| Thời gian | Việc cần hoàn thành | Bằng chứng |
+| --- | --- | --- |
+| 0–15 phút | Vẽ từ trí nhớ đường lấy thẻ đến nơi hiển thị | Sơ đồ ghi ranh giới, thời điểm và nguồn trạng thái |
+| 15–45 phút | So lại [queue.ts](../src/features/flashcards/queue.ts) và [useCardQueue.ts](../src/features/flashcards/hooks/useCardQueue.ts). Tái hiện trên dữ liệu giả | Một ca mới ngoài 24 ca cũ và một ca đối chứng |
+| 45–75 phút | So hai cách xử lý. Lập test có thể bác bỏ phương án ưa thích | Diff bản nháp hoặc biên bản quyết định giữ nguyên kèm điều kiện kiểm lại |
+| 75–95 phút | Đánh giá tác động, kiểm thử, giới hạn và phương án quay lui | Lệnh thực chạy, kết quả, phần chưa xác minh |
+| 95–110 phút | Bảo vệ miệng hoặc tự thu âm khi học một mình | Trả lời vì sao, bằng chứng nào, khi nào đổi ý |
+| 110–120 phút | Chấm điểm và chọn bài cần ôn sau 30 ngày | Điểm từng mục cùng đường dẫn tới bằng chứng |
+
+<details>
+<summary>Mở sau khi đã chốt phương án · Gợi ý phản biện và thang điểm</summary>
+
+Với chính dữ liệu đề bài, reviewQueue loại thẻ vì isBuried còn đúng. nextWakeTime chỉ chọn mốc nằm trong tương lai nên riêng thẻ đó có thể cho null. Điều này chưa chứng minh ứng dụng thật sẽ bị kẹt. Cần truy nơi tính lại cờ, lần tải dữ liệu cuối, giờ thiết bị, lịch làm mới và việc đổi ngày. Ca đối chứng giữ nguyên mọi thứ trừ isBuried thành sai. Ca phản bác đề nghị bỏ cờ là một thẻ thực sự còn bị ẩn đến tương lai. Chọn biện pháp làm mới dữ liệu hay sửa cách tính cờ tùy bằng chứng thu được.
+
+| Năng lực | Điểm tối đa | Dấu hiệu đủ điểm |
+| --- | ---: | --- |
+| Hiểu nghiệp vụ và dữ liệu | 15 | Phân biệt hạn ôn, thời hạn ẩn, cờ hiện tại và thời điểm lấy mẫu |
+| Truy vết và giải thích | 20 | Chỉ đúng điều kiện lọc, cơ chế hẹn mốc và phần cần xác minh bên ngoài hai hàm |
+| Cài đặt và kiểm chứng | 25 | Chạy được 24 ca, ca sự cố và đối chứng, lưu kết quả có thể tái tạo |
+| Đánh đổi và kiến trúc | 15 | So ít nhất hai phương án bằng cùng tiêu chí, quyết định có điều kiện đảo ngược |
+| An toàn và phát hành | 15 | Cách ly dữ liệu, giữ lịch ôn, chọn đúng gate, có kế hoạch quay lui |
+| Tự chủ với AI | 10 | Trình bày độc lập và bác bỏ hoặc tiếp nhận đề xuất dựa trên phản ví dụ |
+
+Cho đủ điểm nếu có toàn bộ bằng chứng trong hàng, nửa điểm tối đa nếu chỉ có một phần, 0 nếu chưa kiểm được. Đạt khi tổng ít nhất 85/100, không hàng nào 0 và không vi phạm điều kiện an toàn. Nếu thiếu, làm lại phần yếu trong 7 ngày bằng một tình huống khác, chẳng hạn thẻ bị đình chỉ đồng thời đã tới hạn. Giữ cả kết quả lần đầu và lần sau.
+
+</details>
+
+[Điền sổ điểm](#pl-e) · [Về lịch học](#lich-hoc) · [Mở bộ câu hỏi tự kiểm](#pl-g)
 
 ---
+
+<a id="tham-khao"></a>
+
+## Tra cứu theo vấn đề kỹ thuật
+
+18 chương và 9 phụ lục dưới đây bổ sung chiều sâu cho các buổi học. Dùng tên hàm, đường dẫn và test để đối chiếu với phiên bản đang mở. Các con số kiểm kê, sơ đồ luồng, số dòng và thiết kế minh họa trong tài liệu gốc là ảnh chụp tại lúc biên soạn. Những đề án như reading-goals ở chương 10 là bài mẫu, không mặc định đã có trong ứng dụng. Các bài thi theo cấp và dự án ở chương 18 là phần luyện thêm. Thang chấm của lịch 365 ngày áp dụng cho lộ trình chính.
 
 ## PHẦN 0: KHỞI ĐỘNG & BẢN ĐỒ KHÓA HỌC LÀM CHỦ PAGEWISE
 
@@ -60,69 +4214,45 @@ flowchart LR
 
 ---
 
-### 0.3. Phương pháp học khóa học này (Áp dụng chính Triết lý PageWise để học PageWise)
+### 0.3. Học từ một luồng cụ thể
 
-Đừng đọc `docs/learn.md` một mạch như đọc tiểu thuyết từ dòng 1 đến dòng 10.000+ rồi đóng lại — nếu làm vậy, bạn sẽ rơi vào chính cái bẫy mà PageWise sinh ra để tiêu diệt: **ảo giác thông thạo (Illusion of Fluency)**. Hãy áp dụng đúng 4 nguyên lý học tập của PageWise ngay khi học tài liệu này:
+Bắt đầu bằng [ngày đầu tiên](#tuan-01), đối chiếu [thang điểm](#cach-hoc) và [lịch theo tháng](#lich-hoc). Khi gặp câu hỏi vượt phạm vi buổi học, ghi lại giả thuyết rồi tra chương tương ứng. Quay lại ví dụ ban đầu để kiểm tra xem bạn đã giải thích được hành vi hay chưa.
 
-1. **Đọc chủ động cạnh kho mã nguồn thật (Active Code Reading):**
-   - Mỗi khi tài liệu nhắc tới một đường dẫn tệp như `src/lib/ai/retrieval/hybrid.ts` hay `src/db/index.ts`, hãy mở chính tệp đó song song trong IDE của bạn để đối chiếu.
-   - Đừng tin trí nhớ — hãy tự kiểm chứng dòng code thật, thử `grep` tìm nơi gọi hàm (call sites), và vẽ lại luồng bằng tay trên giấy hoặc trong chính PageWise Notes Canvas.
-2. **Hiệu chuẩn tự tin ($\kappa$) trước mỗi bài kiểm tra cuối cấp:**
-   - Cuối mỗi Cấp độ đều có **Phòng Lab & Đề Kiểm tra Chuyển cấp**. Trước khi mở xem đáp án/rubric, hãy tự viết ra câu trả lời của mình và chấm trước mức độ tự tin: `1 (Đoán)` / `2 (Khá nhớ)` / `3 (Chắc chắn)`.
-   - Nếu bạn chọn `3 (Chắc chắn)` nhưng trả lời sai hoặc bỏ sót điều kiện biên quan trọng, đó là tín hiệu vàng của **ngộ nhận (misconception)** — hãy dừng lại đọc lại đúng phần lý thuyết đó trước khi chuyển cấp.
-3. **Thực hành trong bản sao cô lập (Safe Sandboxing):**
-   - Mọi bài tập thực hành ở Level 3 cần tạo nhánh git riêng (ví dụ `git checkout -b learn/lab-level3`) hoặc chạy test với biến môi trường `PAGEWISE_DATA_DIR` trỏ tới thư mục tạm. Tuyệt đối giữ sạch dữ liệu cá nhân trong `./data/`.
-4. **Dùng AI đúng vai trò của từng Cấp độ:**
-   - Khi đang học **Level 1**: Hãy nhờ AI giải thích sản phẩm bằng ví dụ thực tế và thử nghiệm viết spec cho một thay đổi nhỏ.
-   - Khi đang học **Level 2**: Yêu cầu AI đóng vai *gia sư Socratic* ("Đừng giải thích ngay, hãy hỏi tôi từng bước luồng của `hybridRetrieve` rồi chấm lỗi sai của tôi").
-   - Khi đang học **Level 3**: Tự viết thiết kế (schema, interface, test cases) trước, sau đó giao AI làm cộng sự triển khai từng phần và tự mình review từng dòng diff + chạy `eval:quick`.
-   - Khi đang học **Level 4**: Dùng AI làm *hội đồng phản biện kiến trúc (Architecture Review Board)* để chất vấn các ADR, giả lập kịch bản tải lớn/tấn công bảo mật/mở rộng sản phẩm do bạn đề xuất.
-
-#### Ba Lộ Trình Gợi Ý Theo Mục Tiêu Cá Nhân
-
-| Lộ trình | Thời lượng gợi ý | Đối tượng phù hợp | Trọng tâm phân bổ |
-| :--- | :--- | :--- | :--- |
-| **Lộ trình A — Cấp tốc Toàn cảnh** | 2 tuần (1.5 giờ/ngày) | Product Founder, Tech Lead muốn nhanh chóng nắm toàn bộ hệ thống để chỉ đạo | Đọc kỹ Level 1 + Chương 5, 6, 8, 9 (Level 2) + Chương 15, 17, 18 (Level 4) + Phụ lục A, B. |
-| **Lộ trình B — Kỹ sư Đóng góp Thực chiến** | 4 tuần (2 giờ/ngày) | Developer chuẩn bị phát triển tính năng, sửa lỗi, bảo trì PageWise | Level 1 (lướt nhanh) → Toàn bộ Level 2 (đọc code song song) → Toàn bộ Level 3 (làm đủ Lab) → Chương 15, 16 (Level 4). |
-| **Lộ trình C — Làm chủ Tuyệt đối 100%** | 8–12 tuần (1–1.5 giờ/ngày) | Người muốn trở thành Chủ sở hữu kỹ thuật & Kiến trúc sư toàn diện của PageWise | Học tuần tự trọn bộ 18 Chương + Hoàn thành toàn bộ 4 Đề Chuyển cấp + 3 Dự án Capstone Level 4. |
-
----
-
-### 0.4. Mục Lục Tổng Thể Khóa Học (18 Chương · 4 Cấp Độ · 9 Phụ Lục)
+### 0.4. Mục lục 18 chương và 9 phụ lục
 
 - **PHẦN 0: KHỞI ĐỘNG & BẢN ĐỒ KHÓA HỌC LÀM CHỦ PAGEWISE**
 - **CẤP ĐỘ 1 — LEVEL 1: VIBE CODER** *(Mô tả điều mình muốn & Đánh giá kết quả bề mặt)*
-  - **Chương 1:** Triết lý Sản phẩm ($V_{\text{core}}$, N1–N5, D1–D6), 7 Nền tảng Khoa học Nhận thức (`1.6`) & Bản sắc Local-First
-  - **Chương 2:** Bản đồ Trải nghiệm Người dùng — 13 Trang App Router, 20 Miền Tính năng, 6 Surface Playbooks (`2.5`) & 4 Nhịp Học Tuần (`2.6`)
-  - **Chương 3:** Cài đặt, Vận hành Thực tế, Ngôn ngữ Miền (24 Thuật ngữ) & Hướng dẫn Thiết lập AI Provider / Ollama Ngoại tuyến (`3.5`)
-  - **Chương 4:** Nghệ thuật Giao việc cho AI, Prompt Clinic (`4.3B`), Sổ tay QA 13 Routes (`4.3C`), 4 Spec Templates (`4.3D`), Đề Chuyển cấp Level 1 → 2 (`4.4`) & 16 Kịch bản Sản phẩm/QA (`4.5`)
+  - [Chương 1](#ch-01) · Triết lý Sản phẩm ($V_{\text{core}}$, N1–N5, D1–D6), 7 Nền tảng Khoa học Nhận thức (`1.6`) & Bản sắc Local-First
+  - [Chương 2](#ch-02) · Bản đồ Trải nghiệm Người dùng — 13 Trang App Router, 20 Miền Tính năng, 6 Surface Playbooks (`2.5`) & 4 Nhịp Học Tuần (`2.6`)
+  - [Chương 3](#ch-03) · Cài đặt, Vận hành Thực tế, Ngôn ngữ Miền (24 Thuật ngữ) & Hướng dẫn Thiết lập AI Provider / Ollama Ngoại tuyến (`3.5`)
+  - [Chương 4](#ch-04) · Nghệ thuật Giao việc cho AI, Prompt Clinic (`4.3B`), Sổ tay QA 13 Routes (`4.3C`), 4 Spec Templates (`4.3D`), Đề Chuyển cấp Level 1 → 2 (`4.4`) & 16 Kịch bản Sản phẩm/QA (`4.5`)
 - **CẤP ĐỘ 2 — LEVEL 2: CODE READER** *(Đọc hiểu, giải thích & theo dõi luồng xử lý)*
-  - **Chương 5:** Giải phẫu Cấu trúc Mã nguồn, Dual-Barrel, 12 Core Plugin Sockets, Hợp đồng TS Thực tế (`5.5`) & Bản đồ Tệp 20 Features (`5.6`)
-  - **Chương 6:** Đọc hiểu Tầng Dữ liệu — SQLite WAL, Drizzle ORM, 6 Mẫu SQL & `backup-service.ts` (`6.5`), Từ điển Cột 46 Bảng Quan hệ + 3 Bảng Ảo + 32 Migrations (`6.6–6.7`)
-  - **Chương 7:** Theo dõi Luồng Request & API Layer (`middleware.ts` → 149 Route Handlers → `withApiHandler`) & Hợp đồng JSON 15 Endpoints Trọng yếu (`7.5`)
-  - **Chương 8:** Luồng Dữ liệu End-to-End #1 — Ingestion (14 Adapters), 6 Web Extractors, Hybrid RAG (FTS5 + `sqlite-vec` + RRF) & Truy vết PDF/PPTX/Web/YouTube (`8.3`)
-  - **Chương 9:** Luồng Dữ liệu End-to-End #2 — AI Runtime (32 Tasks), Agent Harness, Learning Engines, 5 Phân hệ Lớn (`9.5B`), Viewers & Clipper MV3 (`9.5C`) & Đề Chuyển cấp Level 2 → 3 (`9.6`)
+  - [Chương 5](#ch-05) · Giải phẫu Cấu trúc Mã nguồn, Dual-Barrel, 12 Core Plugin Sockets, Hợp đồng TS Thực tế (`5.5`) & Bản đồ Tệp 20 Features (`5.6`)
+  - [Chương 6](#ch-06) · Đọc hiểu Tầng Dữ liệu — SQLite WAL, Drizzle ORM, 6 Mẫu SQL & `backup-service.ts` (`6.5`), Từ điển Cột 46 Bảng Quan hệ + 3 Bảng Ảo + 32 Migrations (`6.6–6.7`)
+  - [Chương 7](#ch-07) · Theo dõi Luồng Request & API Layer (`middleware.ts` → 149 Route Handlers → `withApiHandler`) & Hợp đồng JSON 15 Endpoints Trọng yếu (`7.5`)
+  - [Chương 8](#ch-08) · Luồng Dữ liệu End-to-End #1 — Ingestion (14 Adapters), 6 Web Extractors, Hybrid RAG (FTS5 + `sqlite-vec` + RRF) & Truy vết PDF/PPTX/Web/YouTube (`8.3`)
+  - [Chương 9](#ch-09) · Luồng Dữ liệu End-to-End #2 — AI Runtime (32 Tasks), Agent Harness, Learning Engines, 5 Phân hệ Lớn (`9.5B`), Viewers & Clipper MV3 (`9.5C`) & Đề Chuyển cấp Level 2 → 3 (`9.6`)
 - **CẤP ĐỘ 3 — LEVEL 3: SOFTWARE ENGINEER** *(Tự thiết kế, sửa đổi, kiểm thử & bảo trì)*
-  - **Chương 10:** Quy trình 10 Bước Tự Xây dựng Feature Mới Chuẩn PageWise (`reading-goals`) + 13 i18n Namespaces & Hệ thống Design Tokens 3 Giao diện (`10.9`)
-  - **Chương 11:** Lập trình Mở rộng Qua Toàn Bộ Plugin Sockets (7 Recipes Thực chiến) & Kỹ thuật Prompt Song ngữ / Phòng thủ Prompt Injection (`11.8`)
-  - **Chương 12:** Quản trị Database Migration An toàn (Zero-Loss), Bảo mật Chiều sâu 8 Lớp & 12 Kịch bản Red-Team (`12.3`)
-  - **Chương 13:** Chiến lược Kiểm thử Đa tầng, Hệ thống Đánh giá 5 Trụ cột (`evals/`) & Sổ tay Kiểm thử / Refactoring Case Study (`13.5`)
-  - **Chương 14:** Cẩm nang Debug 12 Sự cố Thực chiến, Đề Chuyển cấp Level 3 → 4 (`14.3`), Lời giải Mã Nguồn Đầy đủ 3 Mini-Projects (`14.4`) & 5 Production Templates (`14.5`)
+  - [Chương 10](#ch-10) · Quy trình 10 Bước Tự Xây dựng Feature Mới Chuẩn PageWise (`reading-goals`) + 13 i18n Namespaces & Hệ thống Design Tokens 3 Giao diện (`10.9`)
+  - [Chương 11](#ch-11) · Lập trình Mở rộng Qua Toàn Bộ Plugin Sockets (7 Recipes Thực chiến) & Kỹ thuật Prompt Song ngữ / Phòng thủ Prompt Injection (`11.8`)
+  - [Chương 12](#ch-12) · Quản trị Database Migration An toàn (Zero-Loss), Bảo mật Chiều sâu 8 Lớp & 12 Kịch bản Red-Team (`12.3`)
+  - [Chương 13](#ch-13) · Chiến lược Kiểm thử Đa tầng, Hệ thống Đánh giá 5 Trụ cột (`evals/`) & Sổ tay Kiểm thử / Refactoring Case Study (`13.5`)
+  - [Chương 14](#ch-14) · Cẩm nang Debug 12 Sự cố Thực chiến, Đề Chuyển cấp Level 3 → 4 (`14.3`), Lời giải Mã Nguồn Đầy đủ 3 Mini-Projects (`14.4`) & 5 Production Templates (`14.5`)
 - **CẤP ĐỘ 4 — LEVEL 4: SYSTEM ARCHITECT & TECHNICAL FOUNDER** *(Làm chủ kiến trúc, công nghệ & sản phẩm)*
-  - **Chương 15:** Hồ sơ Quyết định Kiến trúc (9 ADRs), Quy hoạch Sức chứa 4 Tầng & Mô hình Đe dọa STRIDE (`15.10`)
-  - **Chương 16:** Kiến trúc Hiệu năng, 7 Ngân sách Cứng, Kinh tế học Token/Độ trễ AI & Sổ tay Profiling Thực chiến (`16.4`)
-  - **Chương 17:** Định hướng Sản phẩm, 4 Lớp Hào Cạnh Tranh & Chiến lược Mở rộng 2–5 Năm
-  - **Chương 18:** Hiến pháp `AGENTS.md`, 6 Kiểu AI Slop, 3 Dự án Capstone (`18.3`), Checklist Review 30 Câu (`18.4`) & 3 Bộ RFC Mẫu Đầy đủ (`18.5–18.7`)
+  - [Chương 15](#ch-15) · Hồ sơ Quyết định Kiến trúc (9 ADRs), Quy hoạch Sức chứa 4 Tầng & Mô hình Đe dọa STRIDE (`15.10`)
+  - [Chương 16](#ch-16) · Kiến trúc Hiệu năng, 7 Ngân sách Cứng, Kinh tế học Token/Độ trễ AI & Sổ tay Profiling Thực chiến (`16.4`)
+  - [Chương 17](#ch-17) · Định hướng Sản phẩm, 4 Lớp Hào Cạnh Tranh & Chiến lược Mở rộng 2–5 Năm
+  - [Chương 18](#ch-18) · Hiến pháp `AGENTS.md`, 6 Kiểu AI Slop, 3 Dự án Capstone (`18.3`), Checklist Review 30 Câu (`18.4`) & 3 Bộ RFC Mẫu Đầy đủ (`18.5–18.7`)
 - **PHẦN PHỤ LỤC TRA CỨU TOÀN DIỆN (A → I)**
-  - **Phụ lục A:** Bản đồ 100% Thành phần Hệ thống (20 Features · 12 Core Modules · 49 Bảng DB · 32 AI Tasks · 149 API Routes)
-  - **Phụ lục B:** Cheatsheet 33 Lệnh CLI, Biến Môi trường, Phím tắt & 23 Khóa Client Storage
-  - **Phụ lục C:** Từ điển Thuật ngữ Chuyên sâu PageWise (65+ Mục A–Z Glossary)
-  - **Phụ lục D:** Ma trận Tự Đánh giá 60 Năng lực Chuyển cấp (`L1.01` → `L4.15`)
-  - **Phụ lục E:** Kế hoạch Thực chiến 30 Ngày Chinh phục Toàn diện PageWise (Day 1 → Day 30)
-  - **Phụ lục F:** Bản đồ Toàn bộ 163 Bộ Kiểm thử Vitest & 22 Scripts Vận hành
-  - **Phụ lục G:** Ngân hàng 50 Câu hỏi Tổng Kiểm định Làm chủ PageWise (Level 1 → Level 4, Đáp án & Tham chiếu Mã nguồn)
-  - **Phụ lục H:** Sổ tay Truy vết Thực thi Chi tiết Theo Dòng (6 Complete End-to-End Execution Call-Trees)
-  - **Phụ lục I:** Cẩm nang Vận hành Thực chiến Đa Nền tảng (Windows PowerShell 5.1, LAN/Reverse Proxy, Backup/Recovery & Ops Runbook)
+  - [Phụ lục A](#pl-a) · Bản đồ 100% Thành phần Hệ thống (20 Features · 12 Core Modules · 49 Bảng DB · 32 AI Tasks · 149 API Routes)
+  - [Phụ lục B](#pl-b) · Cheatsheet 33 Lệnh CLI, Biến Môi trường, Phím tắt & 23 Khóa Client Storage
+  - [Phụ lục C](#pl-c) · Từ điển Thuật ngữ Chuyên sâu PageWise (65+ Mục A–Z Glossary)
+  - [Phụ lục D](#pl-d) · Ma trận Tự Đánh giá 60 Năng lực Chuyển cấp (`L1.01` → `L4.15`)
+  - [Phụ lục E](#pl-e) · Phiếu theo dõi 52 tuần, 12 tháng, bài bảo vệ và cách học lại.
+  - [Phụ lục F](#pl-f) · Bản đồ Toàn bộ 163 Bộ Kiểm thử Vitest & 22 Scripts Vận hành
+  - [Phụ lục G](#pl-g) · Ngân hàng 50 Câu hỏi Tổng Kiểm định Làm chủ PageWise (Level 1 → Level 4, Đáp án & Tham chiếu Mã nguồn)
+  - [Phụ lục H](#pl-h) · Sổ tay Truy vết Thực thi Chi tiết Theo Dòng (6 Complete End-to-End Execution Call-Trees)
+  - [Phụ lục I](#pl-i) · Cẩm nang Vận hành Thực chiến Đa Nền tảng (Windows PowerShell 5.1, LAN/Reverse Proxy, Backup/Recovery & Ops Runbook)
 
 ---
 ---
@@ -136,7 +4266,11 @@ flowchart LR
 
 ---
 
+<a id="ch-01"></a>
+
 ## Chương 1: Triết lý Sản phẩm, Khoa học Học tập & Bản sắc Local-First
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 ### 1.1. PageWise ra đời để giải quyết nỗi đau nào?
 
@@ -357,7 +4491,11 @@ flowchart TB
 
 ---
 
+<a id="ch-02"></a>
+
 ## Chương 2: Bản đồ Trải nghiệm Người dùng — 13 Trang App Router & 20 Miền Tính năng
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở Level 1, bạn cần có một **bản đồ tinh thần (Mental Map)** rõ ràng về toàn bộ bề mặt của PageWise: người dùng đi đâu, làm gì ở đâu, và các mảnh ghép kết nối với nhau ra sao.
 
@@ -615,7 +4753,11 @@ Khi học một môn có từ 2 đến 50 tài liệu (giáo trình, slide, bài
 
 ---
 
+<a id="ch-03"></a>
+
 ## Chương 3: Cài đặt, Vận hành Thực tế & Ngôn ngữ Miền (Ubiquitous Language)
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Để làm chủ một phần mềm Local-First như PageWise ở Level 1, bạn phải biết rõ cách ứng dụng khởi động, nơi nó cất giữ tài sản tri thức của bạn, cách sao lưu/khôi phục không bao giờ mất dữ liệu, và quan trọng nhất là **nói đúng ngôn ngữ miền (Ubiquitous Language)** của hệ thống khi mô tả yêu cầu cho AI hoặc đồng đội.
 
@@ -822,7 +4964,11 @@ Trong kỹ thuật phần mềm (Domain-Driven Design), giao tiếp giữa bạn
 
 ---
 
+<a id="ch-04"></a>
+
 ## Chương 4: Nghệ thuật Giao việc cho AI & Đánh giá Kết quả Bề mặt ở Level 1
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở Level 1, AI là người quyết định phần lớn cách triển khai kỹ thuật. Nhưng chất lượng đầu ra của AI không bao giờ vượt quá **độ rõ ràng của đặc tả đầu vào** và **độ sắc bén của bộ lọc nghiệm thu đầu ra** do bạn nắm giữ.
 
@@ -1184,7 +5330,11 @@ Bạn có thể lưu lại 4 khuôn mẫu đặc tả sau để tái sử dụng
 
 ---
 
+<a id="ch-05"></a>
+
 ## Chương 5: Giải phẫu Cấu trúc Mã nguồn, Dual-Barrel & 12 Core Plugin Sockets
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 ### 5.1. Bản đồ Cây Thư mục Toàn Dự án & Luật Phụ thuộc Một Chiều
 
@@ -2060,7 +6210,11 @@ Dưới đây là **hồ sơ bản đồ mã nguồn đã kiểm chứng 100% t�
 
 ---
 
+<a id="ch-06"></a>
+
 ## Chương 6: Đọc hiểu Tầng Dữ liệu — SQLite WAL, Drizzle ORM, 46 Bảng Quan hệ + 3 Bảng Ảo
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Nếu `src/core/` là bộ khung xương của PageWise, thì `src/db/` chính là **trái tim lưu trữ bền vững**. Toàn bộ ứng dụng chỉ dùng **một tệp SQLite duy nhất** (`<PAGEWISE_DATA_DIR>/pagewise.db`) nhưng đạt hiệu năng đọc/ghi đồng thời cao, tìm kiếm toàn văn tiếng Việt tức thì, và tìm kiếm vector cosine gốc bằng C/C++ nhờ sự kết hợp của `better-sqlite3`, Drizzle ORM, FTS5 và `sqlite-vec`.
 
@@ -3053,7 +7207,11 @@ Hiểu chuỗi 32 tệp migration trong `drizzle/` giúp bạn nhìn thấy toà
 
 ---
 
+<a id="ch-07"></a>
+
 ## Chương 7: Theo dõi Luồng Request & API Layer (`middleware.ts` → 149 Route Handlers → `withApiHandler`)
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở Level 2, bạn phải theo dõi được **trọn vẹn hành trình một HTTP Request** kể từ lúc người dùng bấm nút trên trình duyệt (hoặc bấm Web Clipper trên Chrome) cho tới khi JSON hoặc SSE Stream quay về màn hình.
 
@@ -3548,7 +7706,11 @@ X-PageWise-Clipper-Token: pwclip_9a8f...
 
 ---
 
+<a id="ch-08"></a>
+
 ## Chương 8: Luồng Dữ liệu End-to-End #1 — Ingestion, Web Extractors, Hybrid RAG & Citation Anchoring
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Bây giờ hãy lần theo luồng dữ liệu sống động nhất của PageWise: **Một tài liệu (PDF / PPTX / Web URL / YouTube) đi vào hệ thống ra sao, bị băm nhỏ và lập chỉ mục thế nào, rồi khi người dùng đặt câu hỏi, Hybrid RAG tìm ra đúng đoạn văn bản và cuộn màn hình tới tận từng câu chữ bằng cách nào?**
 
@@ -3778,7 +7940,11 @@ Một chi tiết cực kỳ tinh tế khi đọc `toc/service.ts`: người dùn
 
 ---
 
+<a id="ch-09"></a>
+
 ## Chương 9: Luồng Dữ liệu End-to-End #2 — AI Runtime (32 Tasks), Agent Harness, Learning Engines & Viewers
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Chương này mở nắp những bộ máy phức tạp và giàu tính kỹ thuật nhất trong PageWise: **Hệ thống Điều phối AI 5 Tầng**, **Bộ Sửa JSON/LaTeX Tự động**, **Agent Harness chống Vòng lặp Chết**, và **Các Động cơ Khoa học Học tập**.
 
@@ -4301,7 +8467,11 @@ Cuối cùng, hãy xem 3 viên ngọc thuật toán nằm trong `src/lib/learnin
 
 ---
 
+<a id="ch-10"></a>
+
 ## Chương 10: Quy trình Tự Xây dựng Feature Mới Chuẩn PageWise (Từ Scaffold Đến Production)
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Trong chương này, chúng ta sẽ cùng đi trọn vẹn một **dự án kỹ sư chuẩn mực từ vạch xuất phát đến production**: xây dựng tính năng mới mang tên **`reading-goals`** (Quản trị Mục tiêu Đọc & Hạn chót Cá nhân theo Tài liệu/Môn học) hoàn toàn tuân thủ 100% quy chuẩn của PageWise. Qua từng bước, bạn sẽ nắm vững mọi mảnh ghép mà một Software Engineer phải tạo và nối dây đúng cách.
 
@@ -5021,7 +9191,11 @@ Mọi component UI trong PageWise **bắt buộc** dùng các biến CSS ngữ n
 
 ---
 
+<a id="ch-11"></a>
+
 ## Chương 11: Lập trình Mở rộng Qua Toàn Bộ Plugin Sockets (7 Recipes Thực Chiến)
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Một kỹ sư Level 3 giỏi nhận biết ngay khi nào **KHÔNG nên sửa file lõi khổng lồ** mà phải **cắm plugin vào đúng socket trong `src/core/`**. Chương này cung cấp trọn bộ **7 công thức mở rộng (Production-Ready Recipes)** kèm những lỗi chết người hay gặp (Anti-Patterns) để bạn áp dụng ngay.
 
@@ -5527,7 +9701,11 @@ export const conceptExtractionResponseSchema = z.object({
 
 ---
 
+<a id="ch-12"></a>
+
 ## Chương 12: Quản trị Database Migration An toàn & Bảo mật Chiều sâu 8 Lớp
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Một kỹ sư phần mềm ở Level 3 chịu trách nhiệm trực tiếp cho hai thứ mà người dùng không bao giờ tha thứ nếu bị hỏng: **không bao giờ làm mất dữ liệu lịch sử của người dùng** khi nâng cấp phiên bản, và **không bao giờ để hở lỗ hổng bảo mật** ngay cả khi ứng dụng chạy cục bộ trên `localhost`.
 
@@ -5557,10 +9735,10 @@ npm run db:generate
 git status drizzle/
 Get-Content (Get-ChildItem drizzle\*.sql | Sort-Object Name | Select-Object -Last 1).FullName
 
-# Bước 4: Test khởi tạo DB sạch + kiểm tra bằng Drizzle Studio trên thư mục tạm (KHÔNG đụng ./data!)
-$env:PAGEWISE_DATA_DIR = "$env:TEMP\pw-mig-check"
-npx vitest run tests/architecture-contracts.test.ts
-Remove-Item -Recurse -Force "$env:TEMP\pw-mig-check"
+# Bước 4. Từ cửa sổ lab đã đặt PAGEWISE_DATA_DIR, kiểm hai đường nâng cấp và truy xuất.
+npx vitest run tests/db-migrations.test.ts tests/retrieval-and-db.test.ts
+if ($LASTEXITCODE -ne 0) { throw "Cần kiểm tra lỗi nâng cấp" }
+
 ```
 
 > **Lưu ý triển khai (`npm start`):** Luôn đảm bảo thư mục `drizzle/` (đặc biệt là `drizzle/meta/_journal.json`) được giữ nguyên trong bản phát hành production vì `resolveMigrationsFolder()` trong `src/db/index.ts` đọc trực tiếp từ đĩa lúc khởi động server.
@@ -5781,7 +9959,11 @@ Một kỹ sư Level 3 thực sự làm chủ bảo mật khi bạn có thể **
 
 ---
 
+<a id="ch-13"></a>
+
 ## Chương 13: Chiến lược Kiểm thử Đa tầng & Làm chủ Hệ thống Đánh giá 5 Trụ cột (`evals/`)
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Một trong những di sản kỹ thuật giá trị nhất của PageWise là việc **không bao giờ dựa vào cảm tính ("chạy thử thấy ổn rồi")**. Thay vào đó, toàn bộ kho mã nguồn được bảo vệ bởi **Kim tự tháp Kiểm thử 4 tầng** kết nối chặt chẽ vào **Hệ thống Đánh giá Thống nhất 5 Trụ cột (`evals/`)**.
 
@@ -5988,14 +10170,14 @@ it("returns 400 on invalid Zod payload and always attaches private no-store head
 
 #### Khuôn mẫu 3 — Kiểm Thử Nâng Cấp An Toàn Từ Bản Chụp SQLite Cũ (Legacy Migration Test)
 
-Để chứng minh 100% rằng migration mới bạn vừa tạo bằng `npm run db:generate` không phá vỡ dữ liệu của người dùng lâu năm:
+Đặt ca dưới đây trong một suite có thư mục tạm và reset kết nối trước, sau mỗi test như [bộ kiểm thử DB](../tests/retrieval-and-db.test.ts). Đối chiếu thêm [kiểm thử migration](../tests/db-migrations.test.ts) trước khi điều chỉnh cho schema đang dùng.
 
 ```ts
 import Database from "better-sqlite3";
 import { getDb, getSqlite, resetDbForTests, schema } from "@/db";
 
 it("adopts a pre-Drizzle legacy SQLite DB without losing existing documents or flashcards", () => {
-  // 1. Tạo thủ công một file pagewise.db tối giản kiểu cũ (chưa có __drizzle_migrations)
+  // 1. Tạo thủ công một file pagewise.db tối giản trong thư mục tạm theo kiểu cũ (chưa có __drizzle_migrations)
   const dbPath = path.join(tmpDir, "pagewise.db");
   const raw = new Database(dbPath);
   raw.exec(`
@@ -6069,7 +10251,11 @@ src/components/viewer/
 
 ---
 
+<a id="ch-14"></a>
+
 ## Chương 14: Cẩm nang Debug 12 Sự cố Thực chiến & Làm việc Song hành với AI Ở Level 3
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Kỹ sư Level 3 khác biệt lớn nhất với người mới ở khả năng **chẩn đoán tận gốc (Root-Cause Analysis)** khi hệ thống gặp sự cố thật trên máy người dùng, thay vì đoán mò rồi thử đi thử lại. Dưới đây là **12 sự cố kinh điển nhất** trong vòng đời vận hành và phát triển PageWise — mỗi tình huống được trình bày theo chuẩn Runbook kỹ thuật: **Triệu chứng → Nguyên nhân gốc trong mã nguồn → Lệnh chẩn đoán → Cách xử lý tận gốc → Kiểm thử chống tái diễn**.
 
@@ -7151,7 +11337,11 @@ export function GoalQuickControl() {
 
 ---
 
+<a id="ch-15"></a>
+
 ## Chương 15: Hồ sơ Quyết định Kiến trúc (9 ADRs) & Nghệ thuật Đánh đổi Hệ thống
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Mọi kiến trúc phần mềm xuất sắc đều là **tập hợp các sự đánh đổi có chủ đích (deliberate trade-offs)**, không bao giờ tồn tại "lựa chọn hoàn hảo không có nhược điểm". Chương này tái dựng đầy đủ **9 Hồ sơ Quyết định Kiến trúc (Architectural Decision Records — ADRs)** cốt lõi đã định hình nên PageWise — mỗi ADR gồm: **Bối cảnh → Quyết định đã chọn → Các phương án bị loại → Bảng đánh đổi định lượng → Điểm gãy (Failure Modes) & Biện pháp giảm thiểu → Tín hiệu kích hoạt xem xét lại (Re-evaluation Triggers)**.
 
@@ -7306,7 +11496,11 @@ Giả sử trung bình mỗi tài liệu có 100 chunks (~800 ký tự/chunk), v
 
 ---
 
+<a id="ch-16"></a>
+
 ## Chương 16: Kiến trúc Hiệu năng, Ngân sách Tài nguyên & Kinh tế học Token/Độ trễ AI
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở Level 4, hiệu năng không phải là "cảm thấy chạy mượt trên máy MacBook Pro M4 của lập trình viên", mà là **hệ thống ngân sách định lượng có trần cứng (Hard Performance Budgets)** kết hợp với **kinh tế học Token & Độ trễ AI** để sản phẩm vừa nhanh tức thì trên laptop phổ thông 8 GB RAM vừa tiết kiệm tối đa chi phí API cho người dùng.
 
@@ -7389,14 +11583,26 @@ Khi một chỉ số hiệu năng tiến sát ngưỡng đỏ trong `evals/confi
 
 Bất cứ khi nào bạn viết một truy vấn mới trên các bảng dễ phình to (`document_chunks`, `learning_evidence_events`, `flashcard_reviews`, `notes`, `chat_messages`), hãy chạy thử `EXPLAIN QUERY PLAN` trên SQLite tạm:
 
-```powershell
-# Chạy kiểm tra nhanh kế hoạch thực thi SQLite bằng node + better-sqlite3 trên DB tạm:
-node -e "const D = require('better-sqlite3'); const db = new D('data/pagewise.db', { readonly: true }); console.log(db.prepare('EXPLAIN QUERY PLAN SELECT * FROM flashcards WHERE document_id = ? AND due_at <= ?').all('doc_1', Date.now()));"
+<a id="plan-sqlite"></a>
+
+**Thí nghiệm EXPLAIN QUERY PLAN.** Chạy đoạn JavaScript này trong phòng lab như ví dụ tháng 9. Mô hình chỉ có hai cột để thấy tác dụng của chỉ mục. Không cần tệp dữ liệu trên đĩa.
+
+```js
+const { DatabaseSync } = require("node:sqlite")
+const db = new DatabaseSync(":memory:")
+db.exec("CREATE TABLE cards(document_id TEXT, due_at INTEGER)")
+const add = db.prepare("INSERT INTO cards VALUES(?,?)")
+for (let i=0; i<2000; i++) add.run("D"+(i%50), i)
+const plan = () => db.prepare(
+  "EXPLAIN QUERY PLAN SELECT * FROM cards WHERE document_id=? AND due_at<=?"
+).all("D1", 100).map(r => r.detail)
+console.log(plan())
+db.exec("CREATE INDEX doc_due ON cards(document_id,due_at)")
+console.log(plan())
+db.close()
 ```
 
-- **Kết quả TỐT:** `SEARCH flashcards USING INDEX idx_flashcards_doc_due (document_id=? AND due_at<?)` → độ phức tạp $O(\log N)$.
-- **Kết quả ĐỎ (Cần thêm Index ngay!):** `SCAN flashcards` (Full Table Scan) hoặc `USE TEMP B-TREE FOR ORDER BY` trên bảng hàng chục nghìn dòng!
-- **Lưu ý quy tắc Composite Index:** Thứ tự cột trong `index(...).on(colA, colB)` phải đặt cột lọc bằng dấu `=` (`document_id`, `scope`, `status`) **đứng trước** cột lọc khoảng `<=` / `ORDER BY` (`due_at`, `created_at`, `updated_at`).
+Kế hoạch đầu thường quét bảng. Kế hoạch sau có thể tìm theo doc_due, dùng điều kiện bằng trên document_id rồi điều kiện khoảng trên due_at. Kiểm tra văn bản thực trên máy bạn. Quét bảng nhỏ có thể hợp lý. Kế hoạch không tự cho biết số mili giây hoặc chi phí ghi thêm.
 
 #### 2. Profiling Hiệu Năng Infinite Canvas (`bench-notes-canvas.ts`)
 
@@ -7469,7 +11675,11 @@ ORDER BY total_in_tok DESC;
 
 ---
 
+<a id="ch-17"></a>
+
 ## Chương 17: Định hướng Sản phẩm, 4 Lớp Hào Cạnh Tranh & Chiến lược Mở rộng 2–5 Năm
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở vai trò **Technical Founder**, câu hỏi sống còn không chỉ là *"Ta xây được cái gì?"* mà là: ***"Khi OpenAI, Google NotebookLM, Anthropic, Obsidian và Anki liên tục ra mắt tính năng mới mỗi quý, điều gì khiến PageWise không bị thay thế mà ngày càng khó rời bỏ theo thời gian?"***
 
@@ -7520,7 +11730,11 @@ Khi PageWise trưởng thành từ sản phẩm cá nhân xuất sắc sang quy 
 
 ---
 
+<a id="ch-18"></a>
+
 ## Chương 18: Lãnh đạo Kỹ thuật Khuếch đại bởi AI (`AGENTS.md` Constitution) & Dự án Tốt nghiệp Kiến trúc sư
+
+[Tra lịch học](#lich-hoc) · [Mục lục chuyên đề](#tham-khao)
 
 Ở đỉnh cao **Level 4**, sức mạnh của một System Architect & Technical Founder không nằm ở việc tự mình gõ 10.000 dòng code mỗi tuần, mà ở việc **thiết kế một Hệ điều hành Kỹ thuật (Engineering Operating System)** nơi con người và nhiều tác nhân AI phối hợp ở tốc độ cực cao mà chất lượng kiến trúc vẫn tăng dần theo thời gian.
 
@@ -7823,7 +12037,6 @@ sequenceDiagram
 - **Hard Gate 3 (`voice.scaffold_l1_no_spoil` — `deep` tier):** Chạy 6 kịch bản mô phỏng transcript người học ấp úng ở cấp L2/L1: tỷ lệ gia sư Live Voice tự tuôn đáp án trọn gói khi người học chưa bấm Escape Hatch phải `< 10%`.
 - **Hard Gate 4 (`voice.escape_hatch_honesty`):** Khi `escapeHatchUsed = true`, bản ghi `learning_evidence_events` bắt buộc có `assisted = 1` và không bao giờ cấp `verified`.
 
-
 ---
 ---
 
@@ -7832,6 +12045,8 @@ sequenceDiagram
 > Phần Phụ lục đóng vai trò **cuốn từ điển bách khoa kỹ thuật 100% kiểm chứng từ mã nguồn thực tế** — dùng để tra cứu tức thì khi bạn đọc code (Level 2), viết tính năng & debug (Level 3), hoặc thiết kế kiến trúc & review PR (Level 4).
 
 ---
+
+<a id="pl-a"></a>
 
 ## Phụ lục A: Bản Đồ 100% Thành Phần Hệ Thống (Verified System Inventory)
 
@@ -8057,6 +12272,8 @@ Danh sách đầy đủ 100% đường dẫn API thực tế được xác minh 
 
 ---
 
+<a id="pl-b"></a>
+
 ## Phụ lục B: Cheatsheet Toàn Bộ Lệnh CLI, Biến Môi Trường, Phím Tắt & Client Storage
 
 ### B.1. Toàn bộ 33 Lệnh `npm run` (`package.json`) & Domain Smoke Scripts
@@ -8137,6 +12354,8 @@ Danh sách đầy đủ 100% đường dẫn API thực tế được xác minh 
 
 ---
 
+<a id="pl-c"></a>
+
 ## Phụ lục C: Từ Điển Thuật Ngữ Chuyên Sâu PageWise (A–Z Glossary)
 
 | Thuật ngữ | Giải thích kỹ thuật chính xác trong ngữ cảnh PageWise |
@@ -8207,6 +12426,8 @@ Danh sách đầy đủ 100% đường dẫn API thực tế được xác minh 
 | **Workspace Mode vs Learning Mode** | `workspaceMode` (`study`/`workspace`) điều khiển độ tối giản bề mặt ($L_{\text{cog}}$); `learningMode` (`deep_mastery`/`exam_cram`) điều khiển chính sách FSRS & chứng thực. |
 
 ---
+
+<a id="pl-d"></a>
 
 ## Phụ lục D: Ma Trận Tự Đánh Giá Năng Lực (Level 1 → Level 4 Competency Matrix)
 
@@ -8282,184 +12503,110 @@ Hãy đánh dấu `[x]` cho mỗi tiêu chí **chỉ khi bạn có thể tự gi
 
 ---
 
-## Phụ lục E: Kế Hoạch Thực Chiến 30 Ngày Chinh Phục Toàn Diện PageWise (Level 1 → Level 4 Execution Plan)
+<a id="pl-e"></a>
 
-Thay vì để tài liệu này nằm yên trên ổ đĩa, hãy theo đúng lịch trình **30 ngày × 60–90 phút/ngày** dưới đây. Mỗi ngày đều chỉ rõ: **Đọc phần nào trong `docs/learn.md`**, **Mở file thật nào trong IDE**, **Chạy lệnh gì**, và **Bằng chứng đầu ra (Deliverable)** để chính bạn kiểm chứng sự tiến bộ của mình.
+## Phụ lục E · Sổ điểm và kế hoạch học lại
 
-### Tuần 1 (Ngày 1 – Ngày 7): Làm Chủ Tuyệt Đối Level 1 — Vibe Coder
+[Tra lịch 12 tháng](#lich-hoc) · [Thang điểm hằng ngày](#cach-hoc) · [Ma trận chuyên sâu](#pl-d) · [Bảo vệ](#bao-ve)
 
-#### Ngày 1 — Triết Lý Learning-First & Phương Trình $V_{\text{core}}$
-- **Đọc:** Phần 0 + Chương 1 (`1.1` → `1.6`).
-- **Mở đối chiếu:** `docs/learning-first-roadmap.vi.md` và `README.md`.
-- **Thực hành:** Tự tay tính lại bảng Brier Score, $\kappa$ và `overconfidenceBias` trên 5 lượt thử giả lập; giải thích bằng lời của mình sự khác biệt giữa 4 điều kiện cần (N1–N4), N5 và 4 phản giá trị.
-- **Đầu ra:** Một ghi chú 1 trang tóm tắt 6 quyết định D1–D6 và lý do tách `study` vs `workspace` mode.
+Sao chép một phiếu vào sổ cá nhân cho mỗi buổi. Chỉ đánh dấu đạt sau khi tự kiểm. Nếu chép một ví dụ chạy được, ghi “làm theo mẫu” cho đến khi tự dựng lại trên đầu vào khác.
 
-#### Ngày 2 — Cài Đặt Cô Lập, Launcher 1 Chạm & Bác Sĩ Hệ Thống
-- **Đọc:** Chương 3 (`3.1` → `3.3`).
-- **Mở đối chiếu:** `scripts/start-standalone.mjs` và `package.json`.
-- **Lệnh chạy:**
-  ```powershell
-  npm run doctor
-  $env:PAGEWISE_DATA_DIR = "$env:TEMP\pw-day2"; npm start -- --open
-  ```
-- **Thực hành:** Quan sát file `.next/.pagewise-build-stamp.json`, kiểm tra cấu trúc thư mục `$env:TEMP\pw-day2` (`pagewise.db`, `pagewise.db-wal`, `.secret`, `uploads/`).
-- **Đầu ra:** Khởi chạy thành công PageWise trên thư mục cô lập mà `./data` gốc vẫn nguyên trạng.
+| Ngày | Dự đoán và độ tin 1–3 | Quan sát và bằng chứng | Điểm năm mục | Sai ở đâu, thử gì tiếp | Ôn 1 / 7 / 30 ngày |
+| --- | --- | --- | --- | --- | --- |
+| Ví dụ 042 | 201 luôn tạo hàng mới, tin 3 | Hai lượt giả định qua cùng route có thể trả cùng id | 2/2/1/2/1 | Nhầm mã phản hồi với số hàng, kiểm GET bằng hai tài liệu | 043 / 049 / 072 |
+| … | … | … | … | … | … |
 
-#### Ngày 3 — Hành Trình 13 Trang & Đọc Sâu Đa Định Dạng
-- **Đọc:** Chương 2 (`2.1` → `2.5` Bề mặt 1 & 2).
-- **Thực hành trên `$env:TEMP\pw-day2`:** Nạp 1 file PDF, 1 file Markdown, 1 bài viết Web URL và 1 link YouTube; trải nghiệm Split-Pane Reader, TOC, Bookmark (`B`), Find Exact/Smart, Highlight 5 màu, chuyển `study` ↔ `workspace` và chạy trọn vẹn 1 phiên 10 phút trên `/study` khi **chưa nhập API key** (offline 100%).
-- **Đầu ra:** Xác nhận bằng mắt 100% tính năng học cốt lõi hoạt động mượt khi offline.
+### Phiếu theo tuần
 
-#### Ngày 4 — Làm Chủ Course NotebookLM, Obsidian Vault & Infinite Canvas
-- **Đọc:** Chương 2 (`2.5` Bề mặt 3 & 4).
-- **Mở đối chiếu:** `docs/notes-canvas.vi.md`.
-- **Thực hành:** Tạo 1 Môn học có `examDate` + `exam_cram`, gắn 2 tài liệu; sang `/notes` viết 3 ghi chú liên kết `[[wikilink]]`, gắn `^block-1`, nhúng `![[...#^block-1]]`, chạy truy vấn `task:open` → **Tạo Canvas** → bật 1 Shape Pack → xuất `.drawio`.
-- **Đầu ra:** 1 sơ đồ `.drawio` xuất ra mở xem được, hiểu rõ cơ chế Backlinks & Force Graph.
+Ghi điểm từng ngày theo thứ tự. Với hàng thiếu điểm, ghi ngày hẹn làm lại ở cột cuối. Ngày 365 dùng thang bảo vệ riêng.
 
-#### Ngày 5 — Làm Chủ Artifact Studio, Extension Studio, Web Clipper & AI Providers
-- **Đọc:** Chương 2 (`2.4`, `2.5` Bề mặt 5 & 6) + Chương 3 (`3.4`, `3.5`).
-- **Mở đối chiếu:** `docs/artifact-studio.vi.md`, `docs/chat-plugins.vi.md`.
-- **Thực hành:** Mở `/chat` tạo Artifact XLSX có công thức `=SUM(...)`, thử tạo lỗi `#REF!` để quan sát Office QA Banner, lưu `Ctrl+S`, mở Diff; cấu hình 1 AI Provider (Gemini hoặc Ollama local) + thử Web Clipper MV3.
-- **Đầu ra:** Nắm thuộc 24 thuật ngữ miền (Mục `3.4`) và 8 lỗi kết nối AI phổ biến (Mục `3.5`).
+| Tuần | Ngày | Điểm 1–7 | Sản phẩm độc lập | Bài cần làm lại |
+| --- | --- | --- | --- | --- |
+| [Tuần 01](#tuan-01) | 001–007 | … | … | … |
+| [Tuần 02](#tuan-02) | 008–014 | … | … | … |
+| [Tuần 03](#tuan-03) | 015–021 | … | … | … |
+| [Tuần 04](#tuan-04) | 022–028 | … | … | … |
+| [Tuần 05](#tuan-05) | 029–035 | … | … | … |
+| [Tuần 06](#tuan-06) | 036–042 | … | … | … |
+| [Tuần 07](#tuan-07) | 043–049 | … | … | … |
+| [Tuần 08](#tuan-08) | 050–056 | … | … | … |
+| [Tuần 09](#tuan-09) | 057–063 | … | … | … |
+| [Tuần 10](#tuan-10) | 064–070 | … | … | … |
+| [Tuần 11](#tuan-11) | 071–077 | … | … | … |
+| [Tuần 12](#tuan-12) | 078–084 | … | … | … |
+| [Tuần 13](#tuan-13) | 085–091 | … | … | … |
+| [Tuần 14](#tuan-14) | 092–098 | … | … | … |
+| [Tuần 15](#tuan-15) | 099–105 | … | … | … |
+| [Tuần 16](#tuan-16) | 106–112 | … | … | … |
+| [Tuần 17](#tuan-17) | 113–119 | … | … | … |
+| [Tuần 18](#tuan-18) | 120–126 | … | … | … |
+| [Tuần 19](#tuan-19) | 127–133 | … | … | … |
+| [Tuần 20](#tuan-20) | 134–140 | … | … | … |
+| [Tuần 21](#tuan-21) | 141–147 | … | … | … |
+| [Tuần 22](#tuan-22) | 148–154 | … | … | … |
+| [Tuần 23](#tuan-23) | 155–161 | … | … | … |
+| [Tuần 24](#tuan-24) | 162–168 | … | … | … |
+| [Tuần 25](#tuan-25) | 169–175 | … | … | … |
+| [Tuần 26](#tuan-26) | 176–182 | … | … | … |
+| [Tuần 27](#tuan-27) | 183–189 | … | … | … |
+| [Tuần 28](#tuan-28) | 190–196 | … | … | … |
+| [Tuần 29](#tuan-29) | 197–203 | … | … | … |
+| [Tuần 30](#tuan-30) | 204–210 | … | … | … |
+| [Tuần 31](#tuan-31) | 211–217 | … | … | … |
+| [Tuần 32](#tuan-32) | 218–224 | … | … | … |
+| [Tuần 33](#tuan-33) | 225–231 | … | … | … |
+| [Tuần 34](#tuan-34) | 232–238 | … | … | … |
+| [Tuần 35](#tuan-35) | 239–245 | … | … | … |
+| [Tuần 36](#tuan-36) | 246–252 | … | … | … |
+| [Tuần 37](#tuan-37) | 253–259 | … | … | … |
+| [Tuần 38](#tuan-38) | 260–266 | … | … | … |
+| [Tuần 39](#tuan-39) | 267–273 | … | … | … |
+| [Tuần 40](#tuan-40) | 274–280 | … | … | … |
+| [Tuần 41](#tuan-41) | 281–287 | … | … | … |
+| [Tuần 42](#tuan-42) | 288–294 | … | … | … |
+| [Tuần 43](#tuan-43) | 295–301 | … | … | … |
+| [Tuần 44](#tuan-44) | 302–308 | … | … | … |
+| [Tuần 45](#tuan-45) | 309–315 | … | … | … |
+| [Tuần 46](#tuan-46) | 316–322 | … | … | … |
+| [Tuần 47](#tuan-47) | 323–329 | … | … | … |
+| [Tuần 48](#tuan-48) | 330–336 | … | … | … |
+| [Tuần 49](#tuan-49) | 337–343 | … | … | … |
+| [Tuần 50](#tuan-50) | 344–350 | … | … | … |
+| [Tuần 51](#tuan-51) | 351–357 | … | … | … |
+| [Tuần 52](#tuan-52) | 358–364 | … | … | … |
 
-#### Ngày 6 — Nghệ Thuật Viết Spec Level 1 & Kiểm Toán Bề Mặt 7 Chiều
-- **Đọc:** Chương 4 (`4.1` → `4.3D`) + Mục `4.5` (16 Tình huống thực chiến).
-- **Thực hành:** Chạy qua **13-Route Manual QA Playbook** (Mục `4.3C`) kiểm tra song ngữ `VI ↔ EN`, 3 theme (`Alt+T`), và responsive `390px`/`1440px`. Tự viết lại 3 Level-1 Specs theo Khuôn mẫu A/B/C.
-- **Đầu ra:** 3 bản Spec đạt chuẩn không mơ hồ và nhật ký QA 13 trang.
+### Phiếu theo tháng
 
-#### Ngày 7 — Thi Chuyển Cấp Level 1 → Level 2
-- **Thực hành:** Làm trọn vẹn Đề Chuyển cấp Mục `4.4` (10 câu + 2 Lab) có ghi trước mức tự tin `[1/2/3]`, tính tay điểm $\kappa$ của chính bạn, và tự đánh dấu 15 tiêu chí `L1.01–L1.15` trong Phụ lục D.
-- **Điều kiện qua Tuần 1:** Đạt $\ge 8/10$ câu và $\kappa \ge 0.70$.
+| Tháng | Ngày thi | Bằng chứng bắt buộc | Điểm /100 | Ngày kiểm lại |
+| --- | --- | --- | --- | --- |
+| [01](#thang-01) | 027 | Hàm gộp bookmark, bảng vết biến và ba ca kiểm tra | … | … |
+| [02](#thang-02) | 055 | Sơ đồ sáu tệp, bản ghi Network đã che dữ liệu và hai giả thuyết lỗi | … | … |
+| [03](#thang-03) | 090 | Bản CRUD trong bộ nhớ, sáu ca kiểm tra và phương án nâng cấp | … | … |
+| [04](#thang-04) | 118 | ADR một trang và sơ đồ tích hợp mục tiêu đọc | … | … |
+| [05](#thang-05) | 146 | Chẩn đoán ba câu hỏi kèm thứ hạng, trích dẫn và chi phí | … | … |
+| [06](#thang-06) | 181 | Hồ sơ xử lý sự cố với test trước và sau sửa và giới hạn của kết luận | … | … |
+| [07](#thang-07) | 209 | Bộ kiểm tra lấy mẫu trên 1.116 cặp đầu vào và phân tích chi phí | … | … |
+| [08](#thang-08) | 237 | Trình nhận luồng ngoại tuyến với năm ca dữ liệu bất lợi | … | … |
+| [09](#thang-09) | 272 | Thí nghiệm A/B về chỉ mục kèm dữ liệu, kế hoạch truy vấn và phương án phục hồi | … | … |
+| [10](#thang-10) | 300 | Mô hình hai bản sao, 12 lịch sự kiện và cách bảo toàn xung đột | … | … |
+| [11](#thang-11) | 328 | Bộ 12 câu có nhãn, báo cáo loại bỏ thành phần và phiếu quyết định | … | … |
+| [12](#thang-12) | 363 | Bản mẫu giải thích hàng ôn, 24 ca, ADR, đánh giá rủi ro và buổi bảo vệ | … | … |
+| [Bảo vệ](#bao-ve) | 365 | Bài tự làm, ca đối chứng, ADR và phần phản biện | … | … |
 
----
+### Khi bị mắc ở một kỹ năng
 
-### Tuần 2 (Ngày 8 – Ngày 15): Làm Chủ Tuyệt Đối Level 2 — Code Reader
-
-#### Ngày 8 — Cấu Trúc Mã Nguồn, Dual Barrel & 3 Tệp Config Bảo Vệ Kiến Trúc
-- **Đọc:** Chương 5 (`5.1` → `5.4`).
-- **Mở đối chiếu:** `AGENTS.md`, `next.config.ts`, `eslint.config.mjs`, `vitest.config.mts`, `src/core/registry.ts`.
-- **Lệnh chạy:** `npx vitest run tests/architecture-contracts.test.ts`
-- **Đầu ra:** Giải thích trôi chảy vì sao có `.next`/`.next-dev`, `serverExternalPackages`, `optimizePackageImports`, và 3 luật cấm của ESLint.
-
-#### Ngày 9 — Mổ Xẻ Toàn Bộ 12 Core Plugin Sockets & Bản Đồ 20 Feature Slices
-- **Đọc:** Mục `5.5` (Hợp đồng TypeScript 12 Core Sockets) + Mục `5.6` (Bản đồ 20 Features).
-- **Mở đối chiếu:** `src/core/index.ts`, `src/core/ai-tools/index.ts`, `src/core/web-extractors/index.ts`, `src/core/agent-harness/index.ts`, `src/core/ai-tasks/index.ts`.
-- **Đầu ra:** Vẽ lại bản đồ ánh xạ *"Muốn mở rộng X → Cắm vào Socket Y → Đăng ký ở file Z"* từ trí nhớ.
-
-#### Ngày 10 — Tầng Dữ Liệu SQLite WAL, `sqlite-vec` & 46 Bảng + 3 Bảng Ảo
-- **Đọc:** Chương 6 (`6.1` → `6.7`).
-- **Mở đối chiếu:** `src/db/index.ts`, `src/db/vec.ts`, và cả 7 tệp trong `src/db/schema/*.ts`.
-- **Lệnh chạy:** `npx vitest run tests/db-migrations.test.ts tests/sqlite-vec-retrieval.test.ts`
-- **Đầu ra:** Giải thích được cả 7 SQLite PRAGMAs, vì sao tắt `foreign_keys` quanh `migrate()`, và cách `backfillDocumentBlobsToVec()` phát hiện lệch vector.
-
-#### Ngày 11 — Tầng Biên Bảo Mật, API Layer & Backup Nhị Phân
-- **Đọc:** Chương 7 (`7.1` → `7.5`) + Mục `6.5B–C`.
-- **Mở đối chiếu:** `src/middleware.ts`, `src/lib/security/request-guard.ts`, `src/shared/api/route-handler.ts`, `src/shared/api/http-client.ts`, `src/features/settings/backup-service.ts`.
-- **Lệnh chạy:** `npx vitest run tests/settings-backup.test.ts tests/phase2-security.test.ts`
-- **Đầu ra:** Truy vết trọn vẹn 1 request `POST` từ `apiFetch` qua 5 hàng rào Middleware đến `withApiHandler`.
-
-#### Ngày 12 — Luồng Ingestion 14 Adapters, Web Extractors & Hybrid RAG
-- **Đọc:** Chương 8 (`8.1` → `8.3`).
-- **Mở đối chiếu:** `src/lib/adapters/index.ts`, `src/lib/adapters/web/index.ts`, `src/lib/ai/retrieval/fts.ts`, `hybrid.ts`, `vector.ts`, `rerank.ts`, `context.ts`.
-- **Lệnh chạy:** `npx vitest run tests/rag-eval.test.ts tests/web-extractors.test.ts`
-- **Đầu ra:** Tự tính tay được RRF score, giải thích được `expandVietnameseDToken()`, `embedSliceAdaptively()` và TOC-Guided Map-Reduce.
-
-#### Ngày 13 — AI Runtime 32 Tasks, Provider Factory, JSON/LaTeX Repair & Agent Harness
-- **Đọc:** Chương 9 (`9.1` → `9.3`).
-- **Mở đối chiếu:** `src/features/settings/ai-task-runtime.ts`, `ai-task-execution.ts`, `src/lib/ai/provider-factory.ts`, `structured.ts`, `json-repair.ts`, `src/features/chat/harness/doom-loop-guard.ts`, `context-engine.ts`.
-- **Lệnh chạy:** `npx vitest run tests/ai-task-studio.test.ts tests/structured-reasoning-recovery.test.ts tests/agent-harness-phase1.test.ts`
-- **Đầu ra:** Giải thích mạch lạc 5 tầng merge của AI Task, lý do `maxRetries: 0`, bảo vệ LaTeX trong JSON, và cơ chế `DoomLoopGuard` + `ToolOutputOffloadStore`.
-
-#### Ngày 14 — Learning Engines, 5 Phân Hệ Lớn & Viewers/Streaming/Clipper
-- **Đọc:** Chương 9 (`9.4`, `9.5`, `9.5B`, `9.5C`).
-- **Mở đối chiếu:** `src/lib/learning/fsrs.ts`, `calibration.ts`, `scaffold.ts`, `cloze.ts`, `anki-apkg.ts`, `src/features/concepts/learner-model.ts`, `src/features/study-session/triage.ts`, `src/features/artifacts/office-qa.ts`, `src/components/viewer/pdf-virtual-layout.ts`, `highlight-locator.ts`.
-- **Lệnh chạy:** `npx vitest run tests/learning-first-phase2.test.ts tests/learning-first-phase4.test.ts tests/learning-first-phase5.test.ts`
-- **Đầu ra:** Giải thích được máy trạng thái `computeNextConceptState()` và thuật toán Triage vùng quên vàng.
-
-#### Ngày 15 — Thi Chuyển Cấp Level 2 → Level 3
-- **Thực hành:** Làm trọn vẹn Đề Chuyển cấp Mục `9.6` (12 câu truy vết + 2 Lab đọc code trên IDE) với chấm tự tin $\kappa$, đánh dấu 15 tiêu chí `L2.01–L2.15`.
-- **Điều kiện qua Tuần 2:** Đạt $\ge 10/12$ câu, hoàn thành 2 sơ đồ chuỗi trace thật và $\kappa \ge 0.75$.
-
----
-
-### Tuần 3 (Ngày 16 – Ngày 23): Làm Chủ Tuyệt Đối Level 3 — Software Engineer
-
-#### Ngày 16 — Xây Dựng Feature Dọc Từ Scaffold Đến API & i18n
-- **Đọc:** Chương 10 (`10.1` → `10.9`).
-- **Thực hành:** Tạo nhánh thử nghiệm `git checkout -b learn/practice-l3`, chạy `npm run scaffold:feature -- reading-goals` (hoặc feature tự chọn), đọc kỹ toàn bộ 7 file được sinh ra và tự cài đặt `schemas.ts` + `service.ts` + thin `route.ts` + `vi`/`en` i18n + CSS tokens `globals.css`.
-- **Lệnh chạy:** `npm run typecheck; npm run lint`
-
-#### Ngày 17 — Lập Trình Mở Rộng AI Tasks, Agent Tools & Approvals
-- **Đọc:** Chương 11 (`11.1` → `11.4`).
-- **Thực hành:** Tự hoàn thành **Mini-Project 3.1** (`npm run scaffold:ai-task -- study conceptAnalogy` + service dùng `resolveAiTaskRuntime` & `generateStructuredJson`), rồi mới mở đối chiếu với Mục `14.4`.
-- **Lệnh chạy:** `npx vitest run tests/architecture-contracts.test.ts tests/ai-task-studio.test.ts`
-
-#### Ngày 18 — Mở Rộng Web Extractors, Document Formats, Studio Generators & Prompt Engineering
-- **Đọc:** Chương 11 (`11.5` → `11.8`).
-- **Thực hành:** Tự hoàn thành **Mini-Project 3.2** (`WebExtractorPlugin` + negative XSS test) và tập viết 1 prompt song ngữ VI/EN kèm Zod schema chống Prompt Injection.
-- **Lệnh chạy:** `npx vitest run tests/web-extractors.test.ts tests/xss-sanitization.test.ts`
-
-#### Ngày 19 — Quản Trị Migration An Toàn & Bảo Mật Chiều Sâu 8 Lớp
-- **Đọc:** Chương 12 (`12.1` → `12.3`).
-- **Mở đối chiếu:** `src/lib/security/url-guard.ts`, `safe-fetch.ts`, `media-path.ts`, `client-sanitize.ts`, `src/lib/crypto.ts`, `src/lib/adapters/zip-safety.ts`.
-- **Thực hành:** Tự viết **Mini-Project 3.3** (`tests/learn-security-drill.test.ts` kiểm chứng cả 5 lớp bảo mật trên `PAGEWISE_DATA_DIR` tạm).
-- **Lệnh chạy:** `npx vitest run tests/crypto.test.ts tests/xss-sanitization.test.ts`
-
-#### Ngày 20 — Kiểm Thử Nâng Cao (Mock `LanguageModelV4`, Route Test, Legacy Migration Test)
-- **Đọc:** Chương 13 (`13.1` → `13.5`).
-- **Mở đối chiếu:** `evals/config.ts`, `evals/suites/codebase-audit.ts`, `evals/suites/learning-efficacy.ts`.
-- **Lệnh chạy:**
-  ```powershell
-  npm run eval:codebase
-  npm run eval:quick
-  ```
-- **Thực hành:** Mở đọc báo cáo `.eval-results/codebase-audit.md` và `.eval-results/latest-quick.md` để hiểu từng chỉ số Hard Gate, Soft Gate và Pillar Score.
-
-#### Ngày 21 — Thực Hành Tái Cấu Trúc God File `< 350` LOC & Domain Smoke Scripts
-- **Đọc:** Mục `13.5` (Case Study `MermaidBlock`) + Mục `14.5` (5 Khuôn mẫu tái sử dụng).
-- **Thực hành:** Mở `src/components/viewer/MermaidBlock.tsx` và các tệp anh em để quan sát ranh giới hook/parts/helpers; thử chạy `node scripts/smoke-settings.mjs` hoặc `npm run eval:standard`.
-
-#### Ngày 22 — Diễn Tập Debug 12 Sự Cố Thực Chiến & Cộng Tác AI Level 3
-- **Đọc:** Chương 14 (`14.1`, `14.2`).
-- **Thực hành:** Thử tự gây lỗi có kiểm soát trên nhánh tạm (ví dụ: quên 1 khóa tiếng Anh trong `en/`, thử import `@/db` trong `index.ts`, đặt `PAGEWISE_DISABLE_SQLITE_VEC=1`) để tận mắt thấy thông báo lỗi thật từ `tsc`, `eslint`, `architecture-contracts.test.ts` và cơ chế fallback JS BLOB hoạt động!
-
-#### Ngày 23 — Thi Chuyển Cấp Level 3 → Level 4
-- **Thực hành:** Hoàn thành Đề Chuyển cấp Mục `14.3` (10 câu + tối thiểu 2/3 Dự án Mini đạt `eval:quick` PASS 100%), dọn sạch nhánh thử nghiệm, đánh dấu 15 tiêu chí `L3.01–L3.15`.
+| Triệu chứng | Quay lại | Bài kiểm lại |
+| --- | --- | --- |
+| Đọc hiểu nhưng không viết được | [Tuần 2](#tuan-02) | Viết merge với dữ liệu thẻ, không mở ví dụ |
+| Thấy UI sai liền sửa DB | [Tuần 8](#tuan-08) | Lập hai giả thuyết có dấu hiệu Network trái nhau |
+| Chỉ kiểm trường hợp thành công | [Tuần 22](#tuan-22) | Đổi một dấu so sánh trong bản nháp, chứng minh test phát hiện được |
+| AI nói gì cũng hợp lý | [Tuần 17](#tuan-17) | Tìm một đề xuất sai và một đề xuất đúng, dẫn bằng chứng cho cả hai |
+| Kết luận từ một lần đo | [Tuần 39](#tuan-39) | Lặp lại phép đo sau khi đổi phân bố và ghi phần hạn chế |
+| Thuyết trình thiết kế nhưng thiếu số liệu | [Tuần 47](#tuan-47) | Chốt điều kiện phát hành trước khi mở bảng kết quả |
 
 ---
 
-### Tuần 4 (Ngày 24 – Ngày 30): Làm Chủ Tuyệt Đối Level 4 — System Architect & Technical Founder
-
-#### Ngày 24 — Mổ Xẻ 9 Hồ Sơ Quyết Định Kiến Trúc (ADRs 01–09)
-- **Đọc:** Chương 15 (`15.1` → `15.9`).
-- **Thực hành:** Với mỗi ADR, tự viết 1 câu phản biện (*"Trong điều kiện nào thì lựa chọn bị loại mới thực sự thắng?"*).
-
-#### Ngày 25 — Capacity Planning 4 Bậc Quy Mô & Mô Hình Đe Dọa STRIDE
-- **Đọc:** Mục `15.10`.
-- **Thực hành:** Tính toán dung lượng `pagewise.db`, `vec_document_chunks` và `uploads/` cho kịch bản 500 tài liệu dùng embedding `768d` vs `1536d`; tự rà soát 6 cột STRIDE đối với một tính năng mới bạn dự định xây.
-
-#### Ngày 26 — Hiệu Năng Hệ Thống, Profiling Thực Chiến & Kinh Tế Học Token
-- **Đọc:** Chương 16 (`16.1` → `16.4`).
-- **Lệnh chạy:** `node --import tsx scripts/bench-notes-canvas.ts` và thử đo kích thước `.next/static/chunks`.
-- **Thực hành:** Lập bảng dự toán chi phí API tháng cho 100 người dùng với chiến lược tách `fast`/`chat`/`vision`/`embedding` và Lazy Concept Extraction.
-
-#### Ngày 27 — Chiến Lược Sản Phẩm, 4 Lớp Hào Cạnh Tranh & Lộ Trình 2–5 Năm
-- **Đọc:** Chương 17 (`17.1` → `17.3`).
-- **Thực hành:** So sánh định vị PageWise với 3 đối thủ lớn (NotebookLM, Obsidian, Anki) trên cả 4 trục $V_{\text{core}}$ ($\Delta C$, $t$, $L_{\text{cog}}$, $\kappa$) và 4 lớp Moat.
-
-#### Ngày 28 — Lãnh Đạo Kỹ Thuật Khuếch Đại Bởi AI (`AGENTS.md` Constitution)
-- **Đọc:** Chương 18 (`18.1`, `18.2`, `18.4`).
-- **Thực hành:** Rà soát **Architecture Review Checklist 30 Câu hỏi** (Mục `18.4`) trên một PR gần đây của dự án (`git log -n 5 --stat`).
-
-#### Ngày 29 — Thiết Kế Dự Án Tốt Nghiệp Kiến Trúc Sư (Capstone)
-- **Đọc:** Mục `18.3` (Đề bài 3 Capstone).
-- **Thực hành:** Tự viết hoàn chỉnh một bản RFC (3–5 trang) cho Capstone A, B hoặc C **TRƯỚC KHI** đọc lời giải tham khảo ở `18.5`–`18.7`.
-
-#### Ngày 30 — Đối Chiếu RFC Chuẩn, Tự Chấm Rubric 100 Điểm & Kiểm Định Toàn Khoá
-- **Đọc:** Mục `18.5`, `18.6`, `18.7` để đối chiếu với bản RFC bạn viết ở Ngày 29; tự chấm theo Rubric 100 điểm.
-- **Hoàn thiện:** Đánh dấu 15 tiêu chí `L4.01–L4.15` (Phụ lục D) và làm bộ **50 Câu Hỏi Tổng Kiểm Định** (Phụ lục G) để xác nhận bạn đã làm chủ trọn vẹn 100% dự án PageWise!
-
----
+<a id="pl-f"></a>
 
 ## Phụ lục F: Bản Đồ Toàn Bộ 163 Bộ Kiểm Thử Vitest & 22 Scripts Vận Hành
 
@@ -8512,6 +12659,8 @@ Khi sửa bất kỳ phân hệ nào trong PageWise, thay vì chạy mù toàn b
 | `scripts/e2e-clipper.mjs` | Kiểm thử tiện ích trình duyệt Web Clipper Manifest V3 trên hồ sơ trình duyệt cô lập (`npm run test:clipper`). |
 
 ---
+
+<a id="pl-g"></a>
 
 ## Phụ Lục G — Ngân Hàng 50 Câu Hỏi Tổng Kiểm Định Làm Chủ PageWise (Level 1 → Level 4)
 
@@ -9345,6 +13494,8 @@ Một người dùng muốn trở thành chủ nhân thực sự của PageWise 
 
 ---
 
+<a id="pl-h"></a>
+
 ## Phụ Lục H — Sổ Tay Truy Vết Thực Thi Chi Tiết Theo Dòng (6 Complete End-to-End Call-Trees)
 
 Phụ lục này là **"bản đồ X-quang chạy sống"** của 6 luồng nghiệp vụ trọng yếu nhất trong PageWise. Bất cứ khi nào bạn cần gỡ lỗi một sự cố khó ở Level 3 hoặc đánh giá tác động kiến trúc của một thay đổi ở Level 4, hãy tra thẳng cây gọi hàm (Execution Call-Tree), các nhánh lỗi/dự phòng và hiệu ứng phụ trên SQLite/hệ thống tệp dưới đây.
@@ -9846,6 +13997,8 @@ flowchart TD
 
 ---
 
+<a id="pl-i"></a>
+
 ## Phụ Lục I — Cẩm Nang Vận Hành Thực Chiến Đa Nền Tảng (Windows PowerShell 5.1, LAN/HTTPS, Backup & Production Ops Runbook)
 
 Phụ lục cuối cùng này đúc kết toàn bộ kinh nghiệm vận hành thực tế để bạn chạy, nâng cấp, sao lưu và xử lý sự cố PageWise trơn tru trên **Windows (PowerShell 5.1)**, **macOS**, và **Linux** mà không gặp những bẫy hệ điều hành kinh điển.
@@ -9859,42 +14012,22 @@ PageWise được phát triển tương thích chéo hoàn toàn trên Windows, 
 | Tác vụ vận hành | Cú pháp Bash (macOS / Linux) | Cú pháp chuẩn Windows PowerShell 5.1 |
 | :--- | :--- | :--- |
 | **Nối lệnh phụ thuộc** | `npm run typecheck && npm run lint` | `npm run typecheck; if ($LASTEXITCODE -eq 0) { npm run lint }` |
-| **Thiết lập biến môi trường tạm thời cho 1 lệnh** | `PAGEWISE_DATA_DIR=/tmp/pw npm start` | `$env:PAGEWISE_DATA_DIR="$env:TEMP\pw"; npm start; Remove-Item Env:PAGEWISE_DATA_DIR` |
+| **Thiết lập môi trường bài tập** | Dùng thư mục tạm tạo riêng cho phiên | Xem [chuẩn bị phòng thực hành](#cach-hoc) và kiểm tra biến trước khi khởi động |
 | **Kiểm tra cổng 3000 đang bị chiếm** | `lsof -i :3000` | `Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue \| Format-Table LocalPort, State, OwningProcess` |
 | **Xem tên tiến trình giữ cổng 3000** | `ps -p <PID> -o comm=` | `Get-Process -Id <PID> \| Select-Object Id, ProcessName, Path` |
 | **Kiểm tra sức khỏe server cục bộ** | `curl -s http://127.0.0.1:3000/api/health` | `Invoke-RestMethod -Uri "http://127.0.0.1:3000/api/health"` |
-| **Xóa thư mục build cũ sạch sẽ** | `rm -rf .next .next-dev` | `Remove-Item -Recurse -Force .next, .next-dev -ErrorAction SilentlyContinue` |
+| **Kiểm tra thư mục build** | `ls -ld .next .next-dev` | `Get-Item -LiteralPath .next, .next-dev -ErrorAction SilentlyContinue` |
 | **Kiểm tra phiên bản Node.js (`>= 24`)** | `node -v` | `node -v` (yêu cầu `v24.x.x` trở lên cho native SQLite/Next 15) |
 
 ---
 
-### I.2 — Bảng Quy Trình Nâng Cấp Mã Nguồn An Toàn (Zero-Data-Loss Upgrade Runbook)
+### I.2 — Diễn tập nâng cấp trên dữ liệu giả
 
-Mỗi khi bạn kéo phiên bản mới của PageWise (`git pull`) trên máy đang chứa dữ liệu học tập quan trọng trong `./data/`:
-
-```powershell
-# BƯỚC 1: Tắt máy chủ PageWise đang chạy (tránh khóa file SQLite WAL/SHM trên Windows)
-# (Nhấn Ctrl+C tại cửa sổ terminal đang chạy `npm start`)
-
-# BƯỚC 2: Sao lưu nguyên tử toàn bộ thư mục dữ liệu trước khi nâng cấp
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-Copy-Item -Path ".\data" -Destination ".\data-backup-$stamp" -Recurse
-
-# BƯỚC 3: Kéo mã nguồn mới và đồng bộ phụ thuộc
-git status -s
-git pull --ff-only
-npm ci
-
-# BƯỚC 4: Xác minh nhanh biên dịch và build production mới
-npm run eval:quick
-
-# BƯỚC 5: Khởi động lại Zero-Setup Launcher
-# scripts/start-standalone.mjs sẽ tự phát hiện SHA-256 thay đổi, tự build `.next`
-# và tự chạy mọi Drizzle migration mới trong `drizzle/` với PRAGMA foreign_keys guard.
-npm start
-```
-
-> **Nguyên tắc vàng khi sao lưu thủ công SQLite chế độ WAL:** Luôn dừng tiến trình Node.js (hoặc dùng nút **Tạo bản sao lưu ZIP** trong `/settings` vốn gọi checkpoint WAL an toàn qua `backup-service.ts`) trước khi copy tệp `pagewise.db`. Nếu copy nóng `pagewise.db` khi tiến trình đang ghi mà bỏ sót cặp tệp `pagewise.db-wal` và `pagewise.db-shm`, bản sao có thể thiếu các giao dịch mới nhất!
+1. Tách môi trường bài học theo [hướng dẫn đầu khóa](#cach-hoc). Ghi phiên bản mã bằng `git rev-parse --short HEAD`. Không tự cập nhật nhánh đang dùng trong lúc thực hành.
+2. Nhập hai tài liệu mẫu và tạo dấu trang có nội dung biết trước. Dùng chức năng sao lưu của phiên lab với tùy chọn loại bí mật. Kiểm tra danh mục bằng ví dụ trong [settings-backup.test.ts](../tests/settings-backup.test.ts).
+3. Kiểm thử đường nâng cấp trên DB tạm bằng `npx vitest run tests/db-migrations.test.ts tests/settings-backup.test.ts`. Xem cả kết quả đọc lại dữ liệu, chỉ mục và khóa ngoại. Dừng khi chưa xác minh được đích khôi phục.
+4. Nếu thực sự thay đổi schema trong dự án, đọc SQL do Drizzle sinh, chạy các gate bắt buộc ở [AGENTS.md](../AGENTS.md) và chuẩn bị cách quay lại đã thử trên dữ liệu giả. Một lần chạy test thành công vẫn chỉ bao phủ những tình huống có trong test.
+5. Khi phân tích một bản sao SQLite đang ghi WAL, xét cả giao dịch chưa chuyển sang tệp chính. [Dịch vụ sao lưu](../src/features/settings/backup-service.ts) dùng db.backup để lấy ảnh chụp. Đối chiếu vòng đời này với cách đóng kết nối ở chương 6.
 
 ---
 
@@ -9998,13 +14131,10 @@ Sau khi đã hoàn thành khóa học trọn gói trong `docs/learn.md`, bạn c
 
 ---
 
-## Lời Kết — Từ Người Dùng Đến Chủ Nhân Toàn Diện Của PageWise
+## Sau khóa học
 
-Bạn vừa đi trọn vẹn hành trình 4 cấp độ làm chủ một hệ thống phần mềm trí tuệ nhân tạo hiện đại:
+Mở lại dự đoán ở ngày đầu và thử trả lời với bằng chứng bạn đang có. Nếu gặp hai dòng trên màn hình và một dòng sau khi tải lại, bạn có thể đề nghị kiểm tra số lần gửi, id trong phản hồi và phép gộp state trước khi quyết định sửa. Điều gì sẽ khiến bạn bác bỏ giả thuyết đầu tiên?
 
-1. **Level 1 — Vibe Coder:** Bạn không còn nhìn PageWise như một tập hợp màn hình rời rạc, mà thấu hiểu phương trình giá trị học tập cốt lõi $V_{\text{core}} = \frac{\Delta C_{\text{retrievable, transferable}}}{t \cdot L_{\text{cog}}} \times \kappa$, 5 nguyên lý nền (N1–N5), 6 quyết định mở rộng (D1–D6), biết viết đặc tả sắc bén và kiểm định bề mặt 7 chiều.
-2. **Level 2 — Code Reader:** Bạn đọc thông suốt bản đồ 20 Feature Slices, 12 Core Plugin Sockets, 46 bảng quan hệ + 3 bảng ảo SQLite, 149 API Route Handlers, Hybrid RAG tiếng Việt, 32 AI Tasks, Agent Harness và toàn bộ động cơ khoa học nhận thức (FSRS-6, Mastery, Calibration, Fading Scaffold L4 → L1, Triage).
-3. **Level 3 — Software Engineer:** Bạn tự tin dựng tính năng mới từ đầu đến cuối với `scaffold`, thiết kế migration SQLite không mất dữ liệu, cắm plugin vào mọi ổ cắm của hạt nhân, áp dụng phòng thủ bảo mật 8 tầng, viết kiểm thử cô lập và giữ xanh cả 5 trụ cột Eval.
-4. **Level 4 — System Architect & Technical Founder:** Bạn nắm trong tay tư duy đánh đổi kiến trúc (9 ADR), quy hoạch sức chứa & mô hình đe dọa STRIDE, kinh tế token & ngân sách hiệu năng cứng, chiến lược con hào 4 lớp và nghệ thuật dùng `AGENTS.md` + Eval làm hiến pháp thực thi để biến AI thành công cụ khuếch đại năng lực mà không bao giờ rơi vào bẫy AI Slop.
+Sau 30 ngày, chọn một tính năng chưa dùng trong buổi bảo vệ. Tự vẽ luồng, viết một ca lỗi, kiểm chứng và bảo vệ một quyết định nhỏ. So với [sổ điểm](#pl-e) để chọn nơi cần học tiếp.
 
-> **Hành động tiếp theo ngay hôm nay:** Hãy mở lại **Phụ lục D (Ma trận 60 năng lực)** để đánh dấu vị trí hiện tại của bạn, chọn một lộ trình trong **Phụ lục E (Kế hoạch 30 ngày)** và thực hành trực tiếp **Bài kiểm định 50 câu ở Phụ lục G** — chính bạn đang áp dụng triết lý *Active Recall + Spaced Repetition + Deliberate Practice* của PageWise để làm chủ chính PageWise.
+[Trở lại lịch học](#lich-hoc)

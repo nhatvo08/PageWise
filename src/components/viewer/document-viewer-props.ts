@@ -48,6 +48,9 @@ export interface DocumentViewerProps {
   onUpdateBookmark: (id: string, patch: { title?: string; note?: string }) => Promise<BookmarkItem | null>;
   onDeleteBookmark: (id: string) => Promise<void>;
   onQuickAiAction: (selection: TextSelectionInfo, action: QuickAiAction) => void;
+  onInstantCloze?: (selection: TextSelectionInfo) => void;
+  onInstantConcept?: (selection: TextSelectionInfo) => void;
+  onInstantInsertNote?: (selection: TextSelectionInfo) => void;
   onRegisterPageCapture?: (fn: (() => Promise<string | null>) | null) => void;
   onQuickNoteForUnit?: (unitIndex: number) => void;
   onQuizUnit?: (unitIndex: number) => void;

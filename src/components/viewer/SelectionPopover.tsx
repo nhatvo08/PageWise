@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { CrossDocComparePopover } from "@/features/workspace";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CrossDocComparePopover, useStudyFocusMode } from "@/features/workspace";
 import { usePreferences } from "@/features/settings";
 import {
   Sparkles,
@@ -10,9 +10,13 @@ import {
   MessageSquare,
   StickyNote,
   Layers,
+  Zap,
+  BookmarkPlus,
+  Quote,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { QuickAiPopoverAction } from "@/features/settings";
+import { getHighlightRoleLabel, parseHighlightSemantics } from "@/contracts";
 import {
   HIGHLIGHT_COLOR_SWATCHES,
   type HighlightColor,
@@ -28,6 +32,9 @@ interface SelectionPopoverProps {
   visibleActions?: Partial<Record<QuickAiPopoverAction, boolean>>;
   onHighlight: (color: HighlightColor, openNote: boolean) => void;
   onQuickAi: (action: QuickAiAction) => void;
+  onInstantCloze?: () => void;
+  onInstantConcept?: () => void;
+  onInstantInsertNote?: () => void;
 }
 
 export function SelectionPopover({
@@ -36,9 +43,18 @@ export function SelectionPopover({
   visibleActions,
   onHighlight,
   onQuickAi,
+  onInstantCloze,
+  onInstantConcept,
+  onInstantInsertNote,
 }: SelectionPopoverProps) {
-  const { t } = useApp();
-  const { readerDefaultHighlightColor } = usePreferences().knowledgeWorkspaceSettings;
+  const { t, locale } = useApp();
+  const prefs = usePreferences();
+  const { readerDefaultHighlightColor } = prefs.knowledgeWorkspaceSettings;
+  const semantics = useMemo(
+    () => parseHighlightSemantics(prefs.highlightSemanticsJson),
+    [prefs.highlightSemanticsJson]
+  );
+  const { isAiOffMode } = useStudyFocusMode();
   const toolbar = useRef<HTMLDivElement>(null);
   const [compareAbove, setCompareAbove] = useState(false);
 
@@ -91,8 +107,8 @@ export function SelectionPopover({
 
   if (!selection) return null;
 
-  const show = (action: QuickAiPopoverAction) =>
-    visibleActions?.[action] !== false;
+  const showAi = (action: QuickAiPopoverAction) =>
+    !isAiOffMode && visibleActions?.[action] !== false;
 
   return (
     <div
@@ -104,24 +120,28 @@ export function SelectionPopover({
       }}
       className="fixed z-50 -translate-x-1/2 flex flex-wrap items-center gap-1 rounded-xl border px-2 py-1.5 shadow-lg"
       style={{
-        width: "min(480px, calc(100vw - 24px))",
+        width: "min(540px, calc(100vw - 24px))",
         backgroundColor: "var(--bg-elevated)",
         borderColor: "var(--border-strong)",
       }}
     >
       <CrossDocComparePopover key={selection.text} documentId={documentId} text={selection.text} unit={selection.unitIndex} above={compareAbove} />
-      {/* 5 highlight colors */}
+      {/* 5 semantic highlight colors */}
       <div className="flex items-center gap-1 pr-1.5 border-r" style={{ borderColor: "var(--border-subtle)" }}>
-        {COLORS.map((c) => (
-          <button
-            key={c.key}
-            type="button"
-            onClick={() => onHighlight(c.key, false)}
-            className="h-5 w-5 rounded-full border border-black/15 transition-transform hover:scale-115 cursor-pointer"
-            style={{ backgroundColor: c.swatch }}
-            title={`${t("actionHighlight")} (${c.key})`}
-          />
-        ))}
+        {COLORS.map((c) => {
+          const roleLabel = getHighlightRoleLabel(c.key, locale, semantics);
+          return (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => onHighlight(c.key, false)}
+              className="h-5 w-5 rounded-full border border-black/15 transition-transform hover:scale-115 cursor-pointer"
+              style={{ backgroundColor: c.swatch }}
+              title={`${t("actionHighlight")}: ${roleLabel}`}
+              aria-label={`${t("actionHighlight")}: ${roleLabel}`}
+            />
+          );
+        })}
         <button
           type="button"
           onClick={() => onHighlight(readerDefaultHighlightColor, true)}
@@ -133,8 +153,53 @@ export function SelectionPopover({
         </button>
       </div>
 
-      {/* AI quick actions */}
-      {show("explain") && (
+      {/* 0-AI 1-Click Capture group */}
+      {(onInstantCloze || onInstantConcept || onInstantInsertNote) && (
+        <div
+          className="flex items-center gap-0.5 pr-1.5 border-r"
+          style={{ borderColor: isAiOffMode ? "transparent" : "var(--border-subtle)" }}
+        >
+          {onInstantCloze && (
+            <button
+              type="button"
+              onClick={onInstantCloze}
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium transition-colors cursor-pointer hover:opacity-85"
+              style={{ backgroundColor: "rgba(16, 185, 129, 0.12)", color: "#059669" }}
+              title={t("captureInstantClozeHint")}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              <span>{t("captureInstantCloze")}</span>
+            </button>
+          )}
+          {onInstantConcept && (
+            <button
+              type="button"
+              onClick={onInstantConcept}
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+              style={{ color: "var(--text-primary)" }}
+              title={t("captureSaveConceptHint")}
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              <span>{t("captureSaveConcept")}</span>
+            </button>
+          )}
+          {onInstantInsertNote && (
+            <button
+              type="button"
+              onClick={onInstantInsertNote}
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium hover:opacity-80 cursor-pointer"
+              style={{ color: "var(--text-primary)" }}
+              title={t("captureInsertNoteHint")}
+            >
+              <Quote className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t("captureInsertNote")}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* AI quick actions (hidden in AI-Off Focus Mode) */}
+      {showAi("explain") && (
         <button
           type="button"
           onClick={() => onQuickAi("explain")}
@@ -146,7 +211,7 @@ export function SelectionPopover({
         </button>
       )}
 
-      {show("summarize") && (
+      {showAi("summarize") && (
         <button
           type="button"
           onClick={() => onQuickAi("summarize")}
@@ -158,7 +223,7 @@ export function SelectionPopover({
         </button>
       )}
 
-      {show("translate") && (
+      {showAi("translate") && (
         <button
           type="button"
           onClick={() => onQuickAi("translate")}
@@ -170,7 +235,7 @@ export function SelectionPopover({
         </button>
       )}
 
-      {show("ask") && (
+      {showAi("ask") && (
         <button
           type="button"
           onClick={() => onQuickAi("ask")}
@@ -182,7 +247,7 @@ export function SelectionPopover({
         </button>
       )}
 
-      {show("flashcard") && (
+      {showAi("flashcard") && (
         <button
           type="button"
           onClick={() => onQuickAi("flashcard")}

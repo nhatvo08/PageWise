@@ -10,6 +10,7 @@ import { videoLessonRules, type VideoTask } from "./video-lesson";
 import { buildActivePageContextBlock, buildPinnedContextBlock } from "./document-context";
 import { buildDocumentReadTools } from "./document-tools";
 import { buildStudyAgentTools } from "./study-tools";
+import { buildStudySignalsTools } from "./study-signals-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
 import { buildWorkspaceFileTools } from "./workspace-file-tools";
 import { registeredArtifactTools, type ArtifactToolContext } from "./artifact-tools";
@@ -167,6 +168,10 @@ async function assembleCombinedTools(args: {
           totalUnits: doc.totalUnits,
           locale: parsed.locale,
           allowWrites: true,
+        }),
+        ...buildStudySignalsTools({
+          documentId: doc.id,
+          locale: parsed.locale,
         }),
         ...buildWorkspaceBridgeTools({
           locale: parsed.locale,

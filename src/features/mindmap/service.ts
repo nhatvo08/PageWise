@@ -162,12 +162,27 @@ function saveGeneratedSummary(params: {
 
   if (existing) {
     db.update(schema.summaries)
-      .set({ scopeLabel, format, summaryMarkdown, mermaidCode, updatedAt: now })
+      .set({
+        scopeLabel,
+        format,
+        sourceType: "ai",
+        summaryMarkdown,
+        mermaidCode,
+        updatedAt: now,
+      })
       .where(eq(schema.summaries.id, existing.id))
       .run();
     return {
       status: 200,
-      summary: { ...existing, scopeLabel, format, summaryMarkdown, mermaidCode, updatedAt: now },
+      summary: {
+        ...existing,
+        scopeLabel,
+        format,
+        sourceType: "ai",
+        summaryMarkdown,
+        mermaidCode,
+        updatedAt: now,
+      },
     };
   }
 
@@ -177,6 +192,7 @@ function saveGeneratedSummary(params: {
     scopeKey,
     scopeLabel,
     format,
+    sourceType: "ai",
     summaryMarkdown,
     mermaidCode,
     createdAt: now,

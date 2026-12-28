@@ -25,6 +25,7 @@ import type {
   SandboxSqlTableResult,
 } from "../schemas";
 import type { SandboxConsoleEntry, SandboxOutputTab } from "../hooks/useSandboxWorkspace";
+import type { PyodideKernelStage } from "../runtimes/pyodide-kernel";
 import { SandboxPreviewPanel } from "./SandboxPreviewPanel";
 import { SandboxSqlPanel } from "./SandboxSqlPanel";
 import {
@@ -63,6 +64,8 @@ interface SandboxOutputPanelProps {
   onRestoreSnapshot: (snapshotId: string) => void;
   onClearRuns: () => void;
   running: boolean;
+  kernelStage?: PyodideKernelStage;
+  kernelStageDetail?: string;
   onAskAiFixError?: (errorMessage: string) => void;
   onSendOutputToChat?: (summaryText: string) => void;
 }
@@ -75,10 +78,18 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
     files, fileContents, previewEntry, previewNonce, onSelectPreviewEntry, onRefreshPreview,
     consoleLogs, onClearConsole, onAppendLog, latestImages, lastError, sqlSchema, sqlQuery,
     sqlResults, onChangeSql, onRunSql, onRunRepl, onRunLocalCommand, runs, snapshots,
-    onRestoreSnapshot, onClearRuns, running, onAskAiFixError, onSendOutputToChat,
+    onRestoreSnapshot, onClearRuns, running, kernelStage, kernelStageDetail, onAskAiFixError, onSendOutputToChat,
   } = props;
 
   const t = translations[locale];
+  const runningLabel =
+    kernelStage === "loading_runtime"
+      ? t.sandboxStageLoadingRuntime
+      : kernelStage === "loading_packages"
+        ? `${t.sandboxStageLoadingPackages}${kernelStageDetail && kernelStageDetail !== "imports" ? ` (${kernelStageDetail})` : ""}`
+        : kernelStage === "executing"
+          ? t.sandboxStageExecuting
+          : t.sandboxRunning;
   const [replLang, setReplLang] = useState<"python" | "javascript">("python");
   const [replInput, setReplInput] = useState("");
 
@@ -204,7 +215,7 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
               {running && (
                 <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
                   <Loader2 className="h-3 w-3 animate-spin text-[var(--accent)]" />
-                  <span>{t.sandboxRunning}</span>
+                  <span>{runningLabel}</span>
                 </div>
               )}
             </div>

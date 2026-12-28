@@ -5,12 +5,13 @@ import { useApp } from "@/components/providers/AppProvider";
 import { ConfidenceTapBar } from "@/components/shared/ConfidenceTapBar";
 import { NoteMarkdown } from "@/components/studio/NoteMarkdown";
 import type { ConfidenceLevel } from "@/lib/learning/calibration";
-import type { QuizQuestion } from "../types";
+import type { QuizQuestion, QuizQuestionResult } from "../types";
 import {
   QuizMcqOptions,
   QuizQuestionFeedback,
   QuizQuestionHint,
 } from "./QuizQuestionCardParts";
+import { RubricSelfGradeBox } from "./RubricSelfGradeBox";
 
 interface QuizQuestionCardProps {
   question: QuizQuestion;
@@ -18,13 +19,9 @@ interface QuizQuestionCardProps {
   answer: string;
   confidence?: ConfidenceLevel | null;
   showingResults: boolean;
-  result?: {
-    questionId: string;
-    isCorrect: boolean;
-    score: number;
-    feedback: string;
-    gradingStatus?: "graded" | "failed";
-  };
+  result?: QuizQuestionResult;
+  selfGrading?: boolean;
+  onSelfGrade?: (score: 0 | 0.5 | 1) => void;
   hintVisible: boolean;
   cardSaved: boolean;
   savingMistake: boolean;
@@ -43,6 +40,8 @@ export function QuizQuestionCard({
   confidence = null,
   showingResults,
   result: outcome,
+  selfGrading = false,
+  onSelfGrade,
   hintVisible,
   cardSaved,
   savingMistake,
@@ -54,7 +53,11 @@ export function QuizQuestionCard({
   onAskTutor,
 }: QuizQuestionCardProps) {
   const { t, locale } = useApp();
-  const result = outcome?.gradingStatus === "failed" ? undefined : outcome;
+  const isPendingRubric = outcome?.gradingStatus === "self_grade_pending";
+  const result =
+    outcome?.gradingStatus === "failed" || isPendingRubric
+      ? undefined
+      : outcome;
 
   return (
     <div
@@ -142,7 +145,18 @@ export function QuizQuestionCard({
         />
       )}
 
-      {outcome?.gradingStatus === "failed" && (
+      {(isPendingRubric || outcome?.gradingStatus === "failed") &&
+        outcome &&
+        onSelfGrade && (
+          <RubricSelfGradeBox
+            question={q}
+            outcome={outcome}
+            submitting={selfGrading}
+            onSelfGrade={onSelfGrade}
+            onNavigate={onNavigate}
+          />
+        )}
+      {outcome?.gradingStatus === "failed" && !onSelfGrade && (
         <p
           role="status"
           className="rounded-lg p-3 text-xs"

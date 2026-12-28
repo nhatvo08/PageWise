@@ -76,7 +76,7 @@ export function awaitClientSandboxExecution(args: {
 }): Promise<ClientSandboxResultPayload | null> {
   const waiters = getWaiters();
   const key = makeKey(args.runId, args.toolCallId);
-  const timeoutMs = Math.max(5_000, Math.min(90_000, args.timeoutMs ?? 45_000));
+  const timeoutMs = Math.max(5_000, Math.min(120_000, args.timeoutMs ?? 90_000));
 
   return new Promise<ClientSandboxResultPayload | null>((resolve) => {
     const cleanup = () => {

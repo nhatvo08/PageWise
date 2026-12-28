@@ -11,6 +11,7 @@ import {
   sandboxFileActionSchema,
   sandboxScopeQuerySchema,
   saveSandboxNotebook,
+  writeSandboxFileBuffer,
   writeSandboxFileText,
 } from "@/features/sandbox/server";
 
@@ -42,11 +43,18 @@ export const POST = withApiHandler(async (req: Request) => {
         // non-fatal
       }
     }
-    const file = writeSandboxFileText({
-      scope,
-      relativePath: parsed.path,
-      content: parsed.content,
-    });
+    const file =
+      parsed.encoding === "base64"
+        ? writeSandboxFileBuffer({
+            scope,
+            relativePath: parsed.path,
+            buffer: Buffer.from(parsed.content, "base64"),
+          })
+        : writeSandboxFileText({
+            scope,
+            relativePath: parsed.path,
+            content: parsed.content,
+          });
     return NextResponse.json({ file });
   }
 

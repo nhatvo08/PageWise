@@ -176,6 +176,8 @@ export function NotesListView({
   onTogglePin,
   onCopySingleNote,
   onCreateFlashcardFromNote,
+  onDeepenNote,
+  deepeningNoteId,
   onDeleteNote,
   onSelectTag,
   onDraftHlNoteChange,
@@ -202,6 +204,8 @@ export function NotesListView({
   onTogglePin: (note: NoteItem) => void;
   onCopySingleNote: (note: NoteItem) => void;
   onCreateFlashcardFromNote: (note: NoteItem) => void;
+  onDeepenNote?: (note: NoteItem) => void;
+  deepeningNoteId?: string | null;
   onDeleteNote: (note: NoteItem) => void;
   onSelectTag: (tag: string) => void;
   onDraftHlNoteChange: (val: string) => void;
@@ -273,6 +277,8 @@ export function NotesListView({
               onTogglePin={onTogglePin}
               onCopy={onCopySingleNote}
               onCreateFlashcard={onCreateFlashcardFromNote}
+              onDeepenNote={onDeepenNote}
+              deepening={deepeningNoteId === note.id}
               onDelete={onDeleteNote}
               onSelectTag={(tg) => onSelectTag(tagFilter === tg ? "" : tg)}
             />

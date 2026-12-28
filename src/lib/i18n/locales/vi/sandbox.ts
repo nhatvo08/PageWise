@@ -51,4 +51,12 @@ export const viSandbox = {
   sandboxRestore: "Khôi phục",
   sandboxRunsTitle: "Lịch sử thực thi",
   sandboxClearRuns: "Xóa lịch sử",
+  sandboxPyEnginePyodide: "Pyodide (WASM)",
+  sandboxPyEngineLocal: "Local Python",
+  sandboxPyEngineToggleTitle: "Chọn môi trường thực thi Python (Pyodide trình duyệt hoặc Python cục bộ)",
+  sandboxStageLoadingRuntime: "Đang tải Pyodide WASM runtime...",
+  sandboxStageLoadingPackages: "Đang nạp thư viện Python...",
+  sandboxStageExecuting: "Đang chạy mã Python...",
+  sandboxLocalPythonReady: "Python cục bộ sẵn sàng",
+  sandboxLocalPythonMissing: "Chưa tìm thấy Python 3 trên PATH",
 } as const;

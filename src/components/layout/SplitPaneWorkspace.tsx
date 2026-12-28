@@ -1,6 +1,12 @@
 "use client";
 
-import { usePreferences, ReaderSettingsScope, type KnowledgeWorkspaceSettings } from "@/features/settings";
+import {
+  getEffectiveKeybindings,
+  matchesShortcut,
+  usePreferences,
+  ReaderSettingsScope,
+  type KnowledgeWorkspaceSettings,
+} from "@/features/settings";
 import { useEffect, useState } from "react";
 import {
   PanelGroup,
@@ -9,6 +15,7 @@ import {
 } from "react-resizable-panels";
 import { GripVertical } from "lucide-react";
 import { DocumentViewer } from "@/components/viewer/DocumentViewer";
+import { CommandPalette } from "@/components/layout/CommandPalette";
 import dynamic from "next/dynamic";
 import type { VisionCaptureRequest } from "@/features/vision";
 import {
@@ -16,6 +23,7 @@ import {
   WorkspaceHeader,
   StudioPane,
   useWorkspace,
+  useInstantCapture,
 } from "@/features/workspace";
 import {
   SWAPPED_LAYOUT_STORAGE_KEY,
@@ -63,16 +71,36 @@ function useIsDesktop(): boolean {
 }
 
 function SplitPaneWorkspaceInner() {
-  const { readerDefaultSplitRatio } = usePreferences().knowledgeWorkspaceSettings;
+  const prefs = usePreferences();
+  const { readerDefaultSplitRatio } = prefs.knowledgeWorkspaceSettings;
+  const bindings = getEffectiveKeybindings(prefs.keybindingsMap);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const isDesktop = useIsDesktop();
   const [occlusionCapture, setOcclusionCapture] =
     useState<VisionCaptureRequest | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".cm-editor") || document.activeElement?.closest?.(".cm-editor")) {
+        return;
+      }
+      if (matchesShortcut(e, bindings.openCommandPalette)) {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bindings.openCommandPalette]);
   const {
     doc,
     units,
     currentUnit,
     highlights,
     bookmarks,
+    notes,
     noteCountsByUnit,
     unitMasteryMap,
     navigationRequest,
@@ -115,11 +143,26 @@ function SplitPaneWorkspaceInner() {
     handleCreateFlashcardFromText,
     handleCreateFlashcardFromHighlight,
     handleQuickNoteForUnit,
+    handleOpenNoteById,
     handleLaunchRemedialQuiz,
     handleSaveToNote,
+    handleAppendToNote,
+    setActiveTab,
     bumpFlashcardsRefresh,
+    refreshWeakSpotCount,
     registerPageCapture,
   } = useWorkspace();
+
+  const instantCapture = useInstantCapture({
+    documentId: doc.id,
+    notes,
+    handleSaveToNote,
+    handleAppendToNote,
+    handleOpenNoteById,
+    setActiveTab,
+    bumpFlashcardsRefresh,
+    refreshWeakSpotCount,
+  });
 
   // Keep studioCollapsed synchronized when switching between desktop/mobile or swapping panes
   useEffect(() => {
@@ -166,6 +209,9 @@ function SplitPaneWorkspaceInner() {
       onUpdateBookmark={handleUpdateBookmark}
       onDeleteBookmark={handleDeleteBookmark}
       onQuickAiAction={handleQuickAiAction}
+      onInstantCloze={instantCapture.handleInstantClozeSelection}
+      onInstantConcept={instantCapture.handleInstantConceptSelection}
+      onInstantInsertNote={(sel) => void instantCapture.handleInstantInsertNoteSelection(sel)}
       onQuickNoteForUnit={handleQuickNoteForUnit}
       onQuizUnit={handleLaunchRemedialQuiz}
       onAnalyzeImage={openVisionCapture}
@@ -267,7 +313,39 @@ function SplitPaneWorkspaceInner() {
         onOpenInStudio={handleSelectHighlight}
         onAskAi={handleAskAiFromHighlight}
         onCreateFlashcard={handleCreateFlashcardFromHighlight}
+        onInstantCloze={instantCapture.handleInstantClozeHighlight}
+        onInstantConcept={instantCapture.handleInstantConceptHighlight}
       />}
+
+      {instantCapture.toast && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-xl"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-strong)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <span>{instantCapture.toast.message}</span>
+          {instantCapture.toast.actionLabel && instantCapture.toast.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                instantCapture.toast?.onAction?.();
+                instantCapture.dismissToast();
+              }}
+              className="rounded-md px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              {instantCapture.toast.actionLabel}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Floating Inline AI Quick Cards on text selection (draggable, resizable, pinnable) */}
       {quickCards.map((card, idx) => (
@@ -302,6 +380,14 @@ function SplitPaneWorkspaceInner() {
         }}
         onFlashcardSaved={bumpFlashcardsRefresh}
       />}
+
+      {/* Unified Offline Search CommandPalette inside Reader */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        documentId={doc.id}
+        onJumpToUnit={(unitIdx, snippet) => handleNavigate(unitIdx, snippet)}
+      />
 
       {/* Image Occlusion Card Editor triggered directly from PDF Snip / PPTX Slide */}
       {occlusionCapture && <ImageOcclusionEditorModal

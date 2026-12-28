@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const SANDBOX_RUNTIME_KINDS = [
   "pyodide",
+  "python_local",
   "browser_js",
   "server_js",
   "sql",
@@ -117,6 +118,8 @@ export interface SandboxNotebookCell {
 export interface SandboxCapabilitiesStatus {
   localRuntimeAllowedByEnv: boolean;
   localRuntimeEnabled: boolean;
+  localPythonAvailable: boolean;
+  localPythonVersion: string | null;
   localAllowNetwork: boolean;
   localTimeoutSec: number;
   strictOffline: boolean;
@@ -135,7 +138,8 @@ export const sandboxFileActionSchema = z.discriminatedUnion("action", [
     sessionId: z.string().trim().min(1).max(120),
     projectId: z.string().trim().min(1).max(120).optional(),
     path: z.string().trim().min(1).max(240),
-    content: z.string().max(4_000_000),
+    content: z.string().max(6_000_000),
+    encoding: z.enum(["utf8", "base64"]).optional().default("utf8"),
     createSnapshot: z.boolean().optional(),
     source: z.enum(["user", "ai"]).optional(),
   }),
@@ -300,6 +304,14 @@ export const sandboxExecuteRequestSchema = z.discriminatedUnion("runtime", [
     sessionId: z.string().trim().min(1).max(120),
     projectId: z.string().trim().min(1).max(120).optional(),
     command: z.string().trim().min(1).max(4_000),
+    timeoutSec: z.number().int().min(2).max(120).optional(),
+  }),
+  z.object({
+    runtime: z.literal("python_local"),
+    sessionId: z.string().trim().min(1).max(120),
+    projectId: z.string().trim().min(1).max(120).optional(),
+    code: z.string().min(1).max(60_000),
+    entryFile: z.string().max(240).optional(),
     timeoutSec: z.number().int().min(2).max(120).optional(),
   }),
 ]);

@@ -33,4 +33,10 @@ export const enFlashcards = {
   occlusionDragInstruction:
     "Drag directly over labels on the image to draw occlusion masks. Each mask creates one independent FSRS card.",
   occlusionBoxesLabel: "Occlusion Masks",
+  flashcardsFromHighlightsOffline: "From Highlights (0-AI)",
+  flashcardsFromHighlightsOfflineHint: "Generate deduplicated local Cloze/Q&A cards from your highlights (0 tokens)",
+  flashcardsNoHighlightsOffline: "No highlights found in this document to convert locally.",
+  flashcardsAllHighlightsConverted: "All highlights already have matching flashcards (deduplicated).",
+  flashcardsAiUpgradeBtn: "AI Upgrade Cards",
+  flashcardsAiUpgradeHint: "Refine manual cards using the Minimum Information Principle and suggest transfer variants",
 } as const satisfies Record<keyof typeof viFlashcards, string>;

@@ -7,7 +7,71 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { javascript } from "@codemirror/lang-javascript";
 import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
-import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
+import { syntaxHighlighting, defaultHighlightStyle, StreamLanguage } from "@codemirror/language";
+
+const PY_KEYWORDS = new Set([
+  "and", "as", "assert", "async", "await", "break", "class", "continue", "def",
+  "del", "elif", "else", "except", "finally", "for", "from", "global", "if",
+  "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
+  "return", "try", "while", "with", "yield", "match", "case",
+]);
+const PY_ATOMS = new Set(["True", "False", "None", "self", "cls"]);
+const PY_BUILTINS = new Set([
+  "print", "len", "range", "dict", "list", "set", "tuple", "str", "int", "float",
+  "bool", "open", "sum", "min", "max", "abs", "round", "sorted", "enumerate",
+  "zip", "map", "filter", "isinstance", "type", "super", "Exception", "ValueError",
+]);
+
+const pythonStreamLang = StreamLanguage.define({
+  token(stream) {
+    if (stream.eatSpace()) return null;
+    if (stream.match("#")) { stream.skipToEnd(); return "comment"; }
+    if (stream.match(/^("""|''')/)) {
+      const q = stream.current();
+      while (!stream.eol() && !stream.match(q)) stream.next();
+      return "string";
+    }
+    if (stream.match(/^[furbFURB]{0,2}"([^"\\]|\\.)*"?/) || stream.match(/^[furbFURB]{0,2}'([^'\\]|\\.)*'?/)) {
+      return "string";
+    }
+    if (stream.match(/^@\w+/)) return "meta";
+    if (stream.match(/^0[xXbBoO][\da-fA-F_]+/) || stream.match(/^\d[\d_]*(\.[\d_]*)?([eE][+-]?\d+)?/)) {
+      return "number";
+    }
+    if (stream.match(/^[A-Za-z_]\w*/)) {
+      const word = stream.current();
+      if (PY_KEYWORDS.has(word)) return "keyword";
+      if (PY_ATOMS.has(word)) return "atom";
+      if (PY_BUILTINS.has(word)) return "variableName.standard";
+      return "variableName";
+    }
+    if (stream.match(/^[+\-*/%=<>!&|^~:@]+/)) return "operator";
+    stream.next();
+    return null;
+  },
+});
+
+const SQL_KEYWORDS = new Set([
+  "SELECT", "FROM", "WHERE", "GROUP", "BY", "ORDER", "LIMIT", "OFFSET", "JOIN",
+  "LEFT", "RIGHT", "INNER", "OUTER", "ON", "AS", "AND", "OR", "NOT", "IN", "IS",
+  "NULL", "CREATE", "TABLE", "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE",
+  "DISTINCT", "HAVING", "UNION", "ALL", "CASE", "WHEN", "THEN", "ELSE", "END",
+  "ASC", "DESC", "COUNT", "SUM", "AVG", "MIN", "MAX", "ROUND", "WITH",
+]);
+
+const sqlStreamLang = StreamLanguage.define({
+  token(stream) {
+    if (stream.eatSpace()) return null;
+    if (stream.match("--")) { stream.skipToEnd(); return "comment"; }
+    if (stream.match(/^'([^']|'')*'/) || stream.match(/^"([^"]|"")*"/)) return "string";
+    if (stream.match(/^\d+(\.\d+)?/)) return "number";
+    if (stream.match(/^[A-Za-z_]\w*/)) {
+      return SQL_KEYWORDS.has(stream.current().toUpperCase()) ? "keyword" : "variableName";
+    }
+    stream.next();
+    return null;
+  },
+});
 
 interface SandboxCodeEditorProps {
   value: string;
@@ -22,6 +86,12 @@ interface SandboxCodeEditorProps {
 
 function getLanguageExtension(filePath: string) {
   const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "py") {
+    return pythonStreamLang;
+  }
+  if (ext === "sql") {
+    return sqlStreamLang;
+  }
   if (["js", "mjs", "cjs", "jsx"].includes(ext)) {
     return javascript({ jsx: ext === "jsx" });
   }

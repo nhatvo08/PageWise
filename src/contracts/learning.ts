@@ -11,7 +11,92 @@ export {
 export type LearningMode = "deep_mastery" | "exam_cram";
 export type WorkspaceMode = "study" | "workspace";
 
+export type StudyArtifactSource =
+  | "ai"
+  | "deterministic"
+  | "manual"
+  | "ai_upgraded";
+
 export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
+
+export type HighlightSemanticRole =
+  | "key_point"
+  | "definition"
+  | "example"
+  | "confusion"
+  | "exam_focus";
+
+export interface HighlightSemanticEntry {
+  role: HighlightSemanticRole;
+  labelVi: string;
+  labelEn: string;
+}
+
+export type HighlightSemanticMap = Record<HighlightColor, HighlightSemanticEntry>;
+
+export const DEFAULT_HIGHLIGHT_SEMANTICS: HighlightSemanticMap = {
+  yellow: { role: "key_point", labelVi: "Ý chính", labelEn: "Key Point" },
+  blue: { role: "definition", labelVi: "Định nghĩa / Khái niệm", labelEn: "Definition / Concept" },
+  green: { role: "example", labelVi: "Ví dụ / Ứng dụng", labelEn: "Example / Application" },
+  pink: { role: "confusion", labelVi: "Chưa hiểu / Cần hỏi", labelEn: "Confusion / Question" },
+  purple: { role: "exam_focus", labelVi: "Trọng tâm thi", labelEn: "Exam Focus" },
+};
+
+const VALID_ROLES = new Set<HighlightSemanticRole>([
+  "key_point",
+  "definition",
+  "example",
+  "confusion",
+  "exam_focus",
+]);
+
+const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
+  "yellow",
+  "blue",
+  "green",
+  "pink",
+  "purple",
+];
+
+export function parseHighlightSemantics(raw?: string): HighlightSemanticMap {
+  const base: HighlightSemanticMap = {
+    yellow: { ...DEFAULT_HIGHLIGHT_SEMANTICS.yellow },
+    blue: { ...DEFAULT_HIGHLIGHT_SEMANTICS.blue },
+    green: { ...DEFAULT_HIGHLIGHT_SEMANTICS.green },
+    pink: { ...DEFAULT_HIGHLIGHT_SEMANTICS.pink },
+    purple: { ...DEFAULT_HIGHLIGHT_SEMANTICS.purple },
+  };
+  if (!raw || !raw.trim()) return base;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, Partial<HighlightSemanticEntry>>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return base;
+    for (const color of HIGHLIGHT_COLORS) {
+      const entry = parsed[color];
+      if (!entry || typeof entry !== "object") continue;
+      if (entry.role && VALID_ROLES.has(entry.role)) {
+        base[color].role = entry.role;
+      }
+      if (typeof entry.labelVi === "string" && entry.labelVi.trim()) {
+        base[color].labelVi = entry.labelVi.trim().slice(0, 60);
+      }
+      if (typeof entry.labelEn === "string" && entry.labelEn.trim()) {
+        base[color].labelEn = entry.labelEn.trim().slice(0, 60);
+      }
+    }
+  } catch {
+    return base;
+  }
+  return base;
+}
+
+export function getHighlightRoleLabel(
+  color: HighlightColor,
+  locale: "vi" | "en",
+  semanticsMap?: HighlightSemanticMap
+): string {
+  const entry = (semanticsMap ?? DEFAULT_HIGHLIGHT_SEMANTICS)[color] ?? DEFAULT_HIGHLIGHT_SEMANTICS.yellow;
+  return locale === "vi" ? entry.labelVi : entry.labelEn;
+}
 
 export interface HighlightItem {
   id: string;

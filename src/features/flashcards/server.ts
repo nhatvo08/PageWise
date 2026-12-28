@@ -29,3 +29,8 @@ export {
 } from "./fsrs-policy";
 export { getCardCounts } from "./counts";
 export { flashcardAssistSchema, runFlashcardAssist } from "./assist-service";
+export {
+  upgradeManualFlashcardsSchema,
+  upgradeManualFlashcardsWithAi,
+  type UpgradeManualFlashcardsInput,
+} from "./upgrade-service";

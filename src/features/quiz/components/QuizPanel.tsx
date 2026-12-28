@@ -2,6 +2,7 @@
 
 import { AlertCircle } from "lucide-react";
 import type { QuizExternalTrigger } from "../types";
+import { ManualQuizBuilder } from "./ManualQuizBuilder";
 import { QuizGeneratorHeader } from "./QuizGeneratorHeader";
 import {
   QuizEmptyState,
@@ -57,8 +58,10 @@ export function QuizPanel({
         quizType={ctrl.quizType}
         count={ctrl.count}
         generating={ctrl.generating || ctrl.grading}
+        upgrading={ctrl.upgrading}
         quizzes={ctrl.quizzes}
         activeQuizId={ctrl.activeQuizId}
+        activeQuiz={ctrl.activeQuiz}
         onScopeChange={ctrl.setQuizScope}
         onRangeStartChange={ctrl.setRangeStart}
         onRangeEndChange={ctrl.setRangeEnd}
@@ -66,8 +69,14 @@ export function QuizPanel({
         onQuizTypeChange={ctrl.setQuizType}
         onCountChange={ctrl.setCount}
         onGenerate={() => void ctrl.runGenerate()}
+        onGenerateOffline={() => void ctrl.runGenerateOffline()}
+        onOpenManualBuilder={() => ctrl.setShowManualBuilder((prev) => !prev)}
+        onUpgradeQuiz={() => void ctrl.runUpgradeQuiz()}
         onSelectQuiz={(id) => {
-          if (!ctrl.grading) ctrl.setActiveQuizId(id);
+          if (!ctrl.grading) {
+            ctrl.setShowManualBuilder(false);
+            ctrl.setActiveQuizId(id);
+          }
         }}
       />
 
@@ -95,7 +104,18 @@ export function QuizPanel({
           </div>
         )}
 
-        {!ctrl.activeQuiz ? (
+        {ctrl.showManualBuilder ? (
+          <ManualQuizBuilder
+            documentId={documentId}
+            currentUnit={currentUnit}
+            currentUnitLabel={currentUnitLabel}
+            onCreated={(quizId) => {
+              ctrl.setShowManualBuilder(false);
+              void ctrl.loadQuizzes().then(() => ctrl.setActiveQuizId(quizId));
+            }}
+            onCancel={() => ctrl.setShowManualBuilder(false)}
+          />
+        ) : !ctrl.activeQuiz ? (
           <QuizEmptyState locale={ctrl.locale} />
         ) : (
           <QuizFormBody
@@ -104,6 +124,8 @@ export function QuizPanel({
             activeQuiz={ctrl.activeQuiz}
             showingResults={ctrl.showingResults}
             grading={ctrl.grading}
+            selfGrading={ctrl.selfGrading}
+            onSelfGrade={ctrl.submitSelfGrade}
             answers={ctrl.answers}
             confidences={ctrl.confidences}
             revealedHints={ctrl.revealedHints}

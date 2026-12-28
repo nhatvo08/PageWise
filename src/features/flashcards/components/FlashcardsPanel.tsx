@@ -4,6 +4,8 @@ import { usePreferences, usePreferenceDefault } from "@/features/settings";
 import { useEffect, useState, useRef } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import { hasClozeSyntax } from "@/lib/learning/cloze";
+import { buildBatchCardsFromHighlights } from "@/lib/learning/highlight-to-card";
+import { parseHighlightSemantics, type HighlightItem } from "@/contracts";
 import type { DraftCard, PrefillFlashcard } from "../types";
 import { useCardQueue } from "../hooks/useCardQueue";
 import { useFlashcardReview } from "../hooks/useFlashcardReview";
@@ -86,8 +88,11 @@ export function FlashcardsPanel({
   const [generating, setGenerating] = useState(false);
   const [drafts, setDrafts] = useState<DraftCard[]>([]);
   const [savingDrafts, setSavingDrafts] = useState(false);
+  const [generatingOffline, setGeneratingOffline] = useState(false);
+  const [upgradingCards, setUpgradingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const prefs = usePreferences();
 
   const actions = useFlashcardsPanelActions({
     documentId,
@@ -180,6 +185,85 @@ export function FlashcardsPanel({
     loadCards,
   });
 
+  const handleGenerateFromHighlightsOffline = async () => {
+    if (generatingOffline) return;
+    setGeneratingOffline(true);
+    setErrorMsg(null);
+    try {
+      const hlRes = await fetch(`/api/highlights?documentId=${encodeURIComponent(documentId)}`);
+      if (!hlRes.ok) throw new Error("Failed to load highlights");
+      const hlData = (await hlRes.json()) as { highlights?: HighlightItem[] };
+      const allHighlights = hlData.highlights || [];
+      if (allHighlights.length === 0) {
+        setErrorMsg(t("flashcardsNoHighlightsOffline"));
+        return;
+      }
+      const semantics = parseHighlightSemantics(prefs.highlightSemanticsJson);
+      const { cards: builtCards } = buildBatchCardsFromHighlights(
+        allHighlights,
+        semantics,
+        cards.map((c) => c.front),
+        locale
+      );
+      if (builtCards.length === 0) {
+        setErrorMsg(t("flashcardsAllHighlightsConverted"));
+        return;
+      }
+      const createRes = await fetch("/api/flashcards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "batch-create",
+          documentId,
+          cards: builtCards.map((c) => ({
+            front: c.front,
+            back: c.back,
+            cardType: c.cardType,
+            unitIndex: c.unitIndex ?? currentUnit,
+            unitLabel: c.unitLabel ?? "",
+            highlightId: c.highlightId ?? null,
+          })),
+        }),
+      });
+      if (!createRes.ok) throw new Error("Batch create failed");
+      await loadCards();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Offline generation failed");
+    } finally {
+      setGeneratingOffline(false);
+    }
+  };
+
+  const handleUpgradeManualCards = async () => {
+    if (upgradingCards || cards.length === 0) return;
+    setUpgradingCards(true);
+    setErrorMsg(null);
+    try {
+      const targetIds = cards
+        .filter((c) => c.cardType !== "image_occlusion")
+        .slice(0, 8)
+        .map((c) => c.id);
+      if (targetIds.length === 0) return;
+      const res = await fetch("/api/flashcards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upgrade-manual",
+          cardIds: targetIds,
+          createTransferVariants: true,
+          locale,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Card upgrade failed");
+      await loadCards();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Card upgrade failed");
+    } finally {
+      setUpgradingCards(false);
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
       <FlashcardsToolbar
@@ -196,6 +280,11 @@ export function FlashcardsPanel({
         review={review}
         dailyStats={dailyStats}
         documentId={documentId}
+        onGenerateFromHighlightsOffline={() => void handleGenerateFromHighlightsOffline()}
+        generatingOffline={generatingOffline}
+        onUpgradeManualCards={() => void handleUpgradeManualCards()}
+        upgradingCards={upgradingCards}
+        canUpgradeCards={cards.some((c) => c.cardType !== "image_occlusion")}
       />
 
       <FlashcardsPanelBody

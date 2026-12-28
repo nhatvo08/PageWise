@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookmarkPlus,
   Check,
   ExternalLink,
   Layers,
@@ -9,8 +10,16 @@ import {
   MessageSquare,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
+import { useStudyFocusMode } from "@/features/workspace";
+import {
+  getHighlightRoleLabel,
+  parseHighlightSemantics,
+  type HighlightSemanticMap,
+} from "@/contracts";
 import type { TranslationKey } from "@/lib/i18n/translations";
 import { HIGHLIGHT_COLOR_SWATCHES, type HighlightColor, type HighlightItem } from "./types";
 
@@ -35,6 +44,8 @@ interface HighlightPopoverProps {
   onOpenInStudio: (item: HighlightItem) => void;
   onAskAi: (item: HighlightItem) => void;
   onCreateFlashcard: (item: HighlightItem) => void;
+  onInstantCloze?: (item: HighlightItem) => void;
+  onInstantConcept?: (item: HighlightItem) => void;
 }
 
 function computePopoverPosition(anchorRect: HighlightAnchorRect) {
@@ -55,15 +66,20 @@ function computePopoverPosition(anchorRect: HighlightAnchorRect) {
 
 function HighlightPopoverHeader({
   highlight,
+  locale,
+  semantics,
   t,
   onColorClick,
   onClose,
 }: {
   highlight: HighlightItem;
+  locale: "vi" | "en";
+  semantics: HighlightSemanticMap;
   t: (key: TranslationKey) => string;
   onColorClick: (color: HighlightColor) => void;
   onClose: () => void;
 }) {
+  const currentRoleLabel = getHighlightRoleLabel(highlight.color, locale, semantics);
   return (
     <div
       className="flex items-center justify-between gap-2 border-b px-3 py-2"
@@ -75,6 +91,7 @@ function HighlightPopoverHeader({
       <div className="flex items-center gap-1.5">
         {COLORS.map((c) => {
           const active = highlight.color === c.key;
+          const roleLabel = getHighlightRoleLabel(c.key, locale, semantics);
           return (
             <button
               key={c.key}
@@ -86,7 +103,7 @@ function HighlightPopoverHeader({
                 borderColor: active ? "var(--text-primary)" : "rgba(0,0,0,0.18)",
                 boxShadow: active ? "0 0 0 2px var(--bg-elevated)" : undefined,
               }}
-              title={`${t("hlChangeColor")} (${c.key})`}
+              title={`${t("hlChangeColor")}: ${roleLabel}`}
             >
               {active && <Check className="h-3 w-3 text-black/80" />}
             </button>
@@ -96,11 +113,11 @@ function HighlightPopoverHeader({
 
       <div className="flex items-center gap-1.5 min-w-0">
         <span
-          className="text-[10px] font-medium truncate max-w-[110px]"
+          className="text-[10px] font-medium truncate max-w-[120px]"
           style={{ color: "var(--text-muted)" }}
-          title={highlight.unitLabel}
+          title={`${currentRoleLabel} · ${highlight.unitLabel}`}
         >
-          {highlight.unitLabel}
+          {currentRoleLabel}
         </span>
         <button
           type="button"
@@ -120,8 +137,11 @@ function HighlightPopoverFooter({
   highlight,
   confirmDelete,
   deleting,
+  isAiOffMode,
   t,
   onCreateFlashcard,
+  onInstantCloze,
+  onInstantConcept,
   onAskAi,
   onOpenInStudio,
   onDeleteClick,
@@ -130,8 +150,11 @@ function HighlightPopoverFooter({
   highlight: HighlightItem;
   confirmDelete: boolean;
   deleting: boolean;
+  isAiOffMode: boolean;
   t: (key: TranslationKey) => string;
   onCreateFlashcard: (item: HighlightItem) => void;
+  onInstantCloze?: (item: HighlightItem) => void;
+  onInstantConcept?: (item: HighlightItem) => void;
   onAskAi: (item: HighlightItem) => void;
   onOpenInStudio: (item: HighlightItem) => void;
   onDeleteClick: () => void;
@@ -139,40 +162,74 @@ function HighlightPopoverFooter({
 }) {
   return (
     <div
-      className="flex items-center justify-between gap-1 border-t px-2.5 py-1.5"
+      className="flex flex-wrap items-center justify-between gap-1 border-t px-2.5 py-1.5"
       style={{
         backgroundColor: "var(--bg-secondary)",
         borderColor: "var(--border-subtle)",
       }}
     >
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            onCreateFlashcard(highlight);
-            onClose();
-          }}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-          style={{ color: "var(--text-secondary)" }}
-          title={t("actionFlashcard")}
-        >
-          <Layers className="h-3 w-3" />
-          <span>{t("actionFlashcard")}</span>
-        </button>
+      <div className="flex flex-wrap items-center gap-1">
+        {onInstantCloze ? (
+          <button
+            type="button"
+            onClick={() => {
+              onInstantCloze(highlight);
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+            style={{ color: "#059669" }}
+            title={t("captureInstantClozeHint")}
+          >
+            <Zap className="h-3 w-3" />
+            <span>{t("captureInstantCloze")}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              onCreateFlashcard(highlight);
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
+            title={t("actionFlashcard")}
+          >
+            <Layers className="h-3 w-3" />
+            <span>{t("actionFlashcard")}</span>
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            onAskAi(highlight);
-            onClose();
-          }}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-          style={{ color: "var(--text-secondary)" }}
-          title={t("actionAskAi")}
-        >
-          <MessageSquare className="h-3 w-3" />
-          <span>{t("actionAskAi")}</span>
-        </button>
+        {onInstantConcept && (
+          <button
+            type="button"
+            onClick={() => {
+              onInstantConcept(highlight);
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
+            title={t("captureSaveConceptHint")}
+          >
+            <BookmarkPlus className="h-3 w-3" />
+            <span>{t("captureSaveConcept")}</span>
+          </button>
+        )}
+
+        {!isAiOffMode && (
+          <button
+            type="button"
+            onClick={() => {
+              onAskAi(highlight);
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
+            title={t("actionAskAi")}
+          >
+            <MessageSquare className="h-3 w-3" />
+            <span>{t("actionAskAi")}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -219,8 +276,16 @@ export function HighlightPopover({
   onOpenInStudio,
   onAskAi,
   onCreateFlashcard,
+  onInstantCloze,
+  onInstantConcept,
 }: HighlightPopoverProps) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
+  const prefs = usePreferences();
+  const semantics = useMemo(
+    () => parseHighlightSemantics(prefs.highlightSemanticsJson),
+    [prefs.highlightSemanticsJson]
+  );
+  const { isAiOffMode } = useStudyFocusMode();
   const [noteDraft, setNoteDraft] = useState(highlight?.note || "");
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
@@ -306,6 +371,8 @@ export function HighlightPopover({
     >
       <HighlightPopoverHeader
         highlight={highlight}
+        locale={locale}
+        semantics={semantics}
         t={t}
         onColorClick={(c) => void handleColorClick(c)}
         onClose={onClose}
@@ -372,8 +439,11 @@ export function HighlightPopover({
         highlight={highlight}
         confirmDelete={confirmDelete}
         deleting={deleting}
+        isAiOffMode={isAiOffMode}
         t={t}
         onCreateFlashcard={onCreateFlashcard}
+        onInstantCloze={onInstantCloze}
+        onInstantConcept={onInstantConcept}
         onAskAi={onAskAi}
         onOpenInStudio={onOpenInStudio}
         onDeleteClick={() => void handleDeleteClick()}

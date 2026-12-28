@@ -76,7 +76,10 @@ export function SandboxLocalTerminalTab({
     <div className="flex h-full flex-col p-3 gap-2.5 text-xs">
       <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
         {t.sandboxLocalHint} · Timeout: {capabilities.localTimeoutSec}s ·{" "}
-        {capabilities.localAllowNetwork ? "Network ON" : "Network OFF"}
+        {capabilities.localAllowNetwork ? "Network ON" : "Network OFF"} ·{" "}
+        {capabilities.localPythonAvailable
+          ? `${t.sandboxLocalPythonReady} (${capabilities.localPythonVersion ?? "3.x"})`
+          : t.sandboxLocalPythonMissing}
       </div>
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
         <input

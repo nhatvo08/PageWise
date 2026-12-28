@@ -1,17 +1,72 @@
 import {
+  executeSandboxLocalCommandApi,
+  executeSandboxLocalPythonApi,
   listSandboxRunsApi,
+  readSandboxFileApi,
   recordSandboxRunApi,
   writeSandboxFileApi,
 } from "../api";
 import type {
+  SandboxCapabilitiesStatus,
   SandboxFileEntry,
   SandboxImageOutput,
   SandboxRunRecord,
   SandboxSqlTableResult,
 } from "../schemas";
 import { runBrowserJsWorker } from "../runtimes/js-worker-runner";
-import { runStatefulPythonKernel } from "../runtimes/pyodide-kernel";
+import {
+  runStatefulPythonKernel,
+  type PyodideKernelStage,
+} from "../runtimes/pyodide-kernel";
 import { dispatchSandboxChanged } from "../runtimes/sandbox-events";
+
+export type PythonEngineMode = "pyodide" | "local";
+export type SandboxWorkbenchMode = "ide" | "notebook";
+export type SandboxOutputTab = "console" | "preview" | "charts" | "sql" | "terminal" | "history";
+
+export interface SandboxConsoleEntry {
+  id: string;
+  level: "stdout" | "stderr" | "info" | "preview";
+  text: string;
+  runtime?: string;
+  ts: number;
+}
+
+export const DEFAULT_SANDBOX_CAPS: SandboxCapabilitiesStatus = {
+  localRuntimeAllowedByEnv: true,
+  localRuntimeEnabled: false,
+  localPythonAvailable: false,
+  localPythonVersion: null,
+  localAllowNetwork: false,
+  localTimeoutSec: 30,
+  strictOffline: false,
+  defaultRuntime: "browser",
+  autoOpenOnRun: true,
+};
+
+export async function fetchSandboxTextFilesMap(args: {
+  sessionId: string;
+  projectId?: string | null;
+  entries: SandboxFileEntry[];
+}): Promise<Record<string, string>> {
+  const textEntries = args.entries.filter((e) => e.isText && e.size <= 350_000).slice(0, 24);
+  const loaded: Record<string, string> = {};
+  await Promise.all(
+    textEntries.map(async (f) => {
+      try {
+        const res = await readSandboxFileApi({
+          sessionId: args.sessionId,
+          projectId: args.projectId,
+          path: f.relativePath,
+        });
+        loaded[f.relativePath] = res.content;
+      } catch {
+        // ignore unreadable file
+      }
+    })
+  );
+  return loaded;
+}
 
 export function detectRuntimeForPath(filePath: string): "python" | "js" | "sql" | "web" {
   const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
@@ -20,17 +75,6 @@ export function detectRuntimeForPath(filePath: string): "python" | "js" | "sql" 
   if (ext === "sql") return "sql";
   if (["html", "htm", "tsx", "jsx", "svg"].includes(ext)) return "web";
   return "js";
-}
-
-export function decodeBase64ToText(base64: string): string {
-  try {
-    const bin = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  } catch {
-    return "";
-  }
 }
 
 export interface SnippetExecutionOutcome {
@@ -48,12 +92,51 @@ export async function runPythonWorkspaceSnippet(args: {
   code: string;
   entryFile?: string;
   files: SandboxFileEntry[];
+  fileContents: Record<string, string>;
   strictOffline: boolean;
+  engine: PythonEngineMode;
   onLog: (level: "stdout" | "stderr", text: string, runtime: string) => void;
   onError: (msg: string) => void;
   onImages: (images: SandboxImageOutput[]) => void;
   onRunsUpdated: (runs: SandboxRunRecord[]) => void;
+  onKernelStatus?: (stage: PyodideKernelStage, detail?: string) => void;
 }): Promise<SnippetExecutionOutcome> {
+  if (args.engine === "local") {
+    args.onKernelStatus?.("executing", "local");
+    const localRes = await executeSandboxLocalPythonApi({
+      sessionId: args.sessionId,
+      projectId: args.projectId,
+      code: args.code,
+      entryFile: args.entryFile,
+    });
+    args.onKernelStatus?.(localRes.outcome === "ok" ? "ready" : "error");
+
+    if (localRes.stdout) args.onLog("stdout", localRes.stdout, "python_local");
+    if (localRes.stderr) {
+      args.onLog("stderr", localRes.stderr, "python_local");
+      if (localRes.outcome !== "ok") args.onError(localRes.stderr);
+    }
+    if (localRes.images.length > 0) {
+      args.onImages(localRes.images);
+    }
+    if (localRes.syncedFiles.length > 0) {
+      dispatchSandboxChanged({ sessionId: args.sessionId, reason: "python-local-output" });
+    } else {
+      await listSandboxRunsApi(args.sessionId)
+        .then((r) => args.onRunsUpdated(r.runs))
+        .catch(() => {});
+    }
+
+    return {
+      outcome: localRes.outcome,
+      stdout: localRes.stdout,
+      stderr: localRes.stderr,
+      images: localRes.images,
+      tables: [],
+      durationMs: localRes.durationMs,
+    };
+  }
+
   const pyRes = await runStatefulPythonKernel({
     sessionId: args.sessionId,
     code: args.code,
@@ -62,28 +145,30 @@ export async function runPythonWorkspaceSnippet(args: {
       url: f.url,
       size: f.size,
     })),
+    inMemoryTextFiles: args.fileContents,
     strictOffline: args.strictOffline,
+    onStatus: args.onKernelStatus,
   });
 
   if (pyRes.stdout) args.onLog("stdout", pyRes.stdout, "pyodide");
   if (pyRes.stderr) {
     args.onLog("stderr", pyRes.stderr, "pyodide");
-    args.onError(pyRes.stderr);
+    if (pyRes.outcome !== "ok") args.onError(pyRes.stderr);
   }
   if (pyRes.images.length > 0) {
     args.onImages(pyRes.images);
   }
 
+  // Write binary-safe base64 directly so PNG, XLSX, PDF, SQLite outputs are never corrupted
   for (const out of pyRes.outputFiles) {
-    const text = decodeBase64ToText(out.base64);
-    if (text) {
-      await writeSandboxFileApi({
-        sessionId: args.sessionId,
-        projectId: args.projectId,
-        path: out.relativePath || `output/${out.fileName}`,
-        content: text,
-      }).catch(() => {});
-    }
+    if (!out.base64) continue;
+    await writeSandboxFileApi({
+      sessionId: args.sessionId,
+      projectId: args.projectId,
+      path: out.relativePath || `output/${out.fileName}`,
+      content: out.base64,
+      encoding: "base64",
+    }).catch(() => {});
   }
 
   await recordSandboxRunApi({
@@ -142,7 +227,7 @@ export async function runJsWorkspaceSnippet(args: {
   if (jsRes.stdout) args.onLog("stdout", jsRes.stdout, "browser_js");
   if (jsRes.stderr) {
     args.onLog("stderr", jsRes.stderr, "browser_js");
-    args.onError(jsRes.stderr);
+    if (jsRes.outcome !== "ok") args.onError(jsRes.stderr);
   }
 
   for (const wf of jsRes.writtenFiles) {
@@ -188,4 +273,33 @@ export async function runJsWorkspaceSnippet(args: {
     tables: [],
     durationMs: jsRes.durationMs,
   };
+}
+
+export async function runLocalWorkspaceCommand(args: {
+  sessionId: string;
+  projectId?: string | null;
+  command: string;
+  onLog: (level: "stdout" | "stderr" | "info", text: string, runtime: string) => void;
+  onError: (msg: string) => void;
+  onRunsUpdated: (runs: SandboxRunRecord[]) => void;
+}) {
+  const res = await executeSandboxLocalCommandApi({
+    sessionId: args.sessionId,
+    projectId: args.projectId,
+    command: args.command,
+  });
+  args.onLog("info", `$ ${args.command}`, "local");
+  if (res.stdout) args.onLog("stdout", res.stdout, "local");
+  if (res.stderr) {
+    args.onLog("stderr", res.stderr, "local");
+    if (!res.ok) args.onError(res.stderr);
+  }
+  if (res.syncedFiles.length > 0) {
+    dispatchSandboxChanged({ sessionId: args.sessionId, reason: "local-sync" });
+  } else {
+    await listSandboxRunsApi(args.sessionId)
+      .then((r) => args.onRunsUpdated(r.runs))
+      .catch(() => {});
+  }
+  return res;
 }

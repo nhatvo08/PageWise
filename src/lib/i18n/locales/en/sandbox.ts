@@ -53,4 +53,12 @@ export const enSandbox = {
   sandboxRestore: "Restore",
   sandboxRunsTitle: "Execution History",
   sandboxClearRuns: "Clear history",
+  sandboxPyEnginePyodide: "Pyodide (WASM)",
+  sandboxPyEngineLocal: "Local Python",
+  sandboxPyEngineToggleTitle: "Select Python execution engine (browser Pyodide WASM or local Python)",
+  sandboxStageLoadingRuntime: "Loading Pyodide WASM runtime...",
+  sandboxStageLoadingPackages: "Loading Python packages...",
+  sandboxStageExecuting: "Running Python code...",
+  sandboxLocalPythonReady: "Local Python ready",
+  sandboxLocalPythonMissing: "No Python 3 found on PATH",
 } as const satisfies Record<keyof typeof viSandbox, string>;

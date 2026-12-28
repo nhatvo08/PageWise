@@ -5,7 +5,7 @@ import { countItemsByUnit } from "@/lib/utils";
 import type { UnitOption } from "@/lib/learning/units";
 import { mergeHighlightsToMarkdown } from "@/lib/learning/note-templates";
 import type { HighlightColor, HighlightItem, NoteItem } from "@/contracts";
-import { createNoteApi, runNoteAiApi } from "../api";
+import { compileHighlightsNoteApi, createNoteApi, runNoteAiApi } from "../api";
 
 interface UseHighlightActionsArgs {
   setActionError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -51,22 +51,6 @@ function resolveUnitFilterLabel(
       ? units.find((u) => u.unitIndex === activeFilterUnit)
       : null;
   return filterUnitObj?.displayLabel || currentUnitLabel;
-}
-
-function buildMergedHighlightsTitle(
-  locale: "vi" | "en",
-  activeFilterUnit: number | null,
-  filterLabel: string,
-  count: number
-): string {
-  if (activeFilterUnit !== null) {
-    return locale === "vi"
-      ? `Tổng hợp Highlight — ${filterLabel}`
-      : `Merged Highlights — ${filterLabel}`;
-  }
-  return locale === "vi"
-    ? `Tổng hợp Highlight (${count} đoạn)`
-    : `Merged Highlights (${count} passages)`;
 }
 
 function formatHighlightError(
@@ -139,23 +123,17 @@ export function useHighlightActions({
     setMerging(true);
     setActionError(null);
     try {
-      const md = mergeHighlightsToMarkdown(targets, locale);
-      const filterLabel = resolveUnitFilterLabel(units, activeFilterUnit, currentUnitLabel);
-      const title = buildMergedHighlightsTitle(locale, activeFilterUnit, filterLabel, targets.length);
-      const { note } = await createNoteApi({
+      const { note } = await compileHighlightsNoteApi({
         documentId,
-        title,
-        content: md,
-        category: "key_idea",
-        tags: ["highlights"],
+        groupBy: "semantic_role",
+        colors: colorFilter !== "all" ? [colorFilter] : undefined,
         unitIndex: activeFilterUnit,
-        unitLabel: activeFilterUnit !== null ? filterLabel : "",
-        sourceType: "merged_highlights",
+        locale,
       });
-      openCreatedNote(note);
+      if (note) openCreatedNote(note);
     } catch (err) {
       setActionError(
-        formatHighlightError(err, locale, "Không thể gộp highlight.", "Failed to merge highlights.")
+        formatHighlightError(err, locale, "Không thể biên soạn highlight.", "Failed to compile highlights.")
       );
     } finally {
       setMerging(false);

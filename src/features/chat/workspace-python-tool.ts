@@ -86,7 +86,7 @@ export const clientToolResultSchema = z.object({
           .max(4_000_000),
       })
     )
-    .max(4)
+    .max(6)
     .optional()
     .default([]),
   outputFiles: z
