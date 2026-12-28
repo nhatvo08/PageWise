@@ -6,6 +6,11 @@ import type { AiFailureSource } from "@/lib/ai/provider-error";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ProviderModelEntry } from "@/lib/ai/provider-models";
 import {
+  DEFAULT_CHAT_ROUTING_CONFIG,
+  parseChatRoutingConfig,
+  type ChatRoutingConfig,
+} from "@/lib/ai/chat-router";
+import {
   clampTtsRate,
   DEFAULT_CHAT_APPEARANCE,
   DEFAULT_WORKSPACE_TOOL_PERMISSIONS,
@@ -176,6 +181,7 @@ export interface AppSettingsValues extends FeatureValues {
   chatCustomSlashCommands: ChatCustomSlashCommand[];
   chatDisabledSlashCommands: string[];
   chatAppearance: ChatAppearanceSettings;
+  chatRoutingConfig: ChatRoutingConfig;
   quickAiSettings: QuickAiSettings;
   aiTaskRouting: AiTaskRoutingMap;
   aiFallbackChain: string[];
@@ -227,6 +233,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
   chatCustomSlashCommands: [],
   chatDisabledSlashCommands: [],
   chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
+  chatRoutingConfig: { ...DEFAULT_CHAT_ROUTING_CONFIG },
   quickAiSettings: {
     ...DEFAULT_QUICK_AI_SETTINGS,
     actionMaxTokens: { ...DEFAULT_QUICK_AI_SETTINGS.actionMaxTokens },
@@ -325,6 +332,7 @@ export function parseAppSettingsRecord(
       raw.chatDisabledSlashCommands
     ),
     chatAppearance: parseChatAppearance(raw.chatAppearance),
+    chatRoutingConfig: parseChatRoutingConfig(raw.chatRoutingConfig),
     quickAiSettings: parseQuickAiSettings(raw.quickAiSettings),
     aiTaskRouting: parseAiTaskRouting(raw.aiTaskRouting),
     aiFallbackChain: parseAiFallbackChain(raw.aiFallbackChain),

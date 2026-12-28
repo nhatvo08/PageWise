@@ -134,6 +134,7 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
           <CourseCitationMarkdown
             content={msg.content}
             citations={msg.citations}
+            webSources={sourcesPart?.sources}
             onInspectCitation={onInspectCitation}
             className="reader-prose text-[13.5px]"
           />

@@ -148,6 +148,19 @@ export function StandaloneMessageActions({
             </button>
           )}
 
+          {msg.meta?.routedTier && (
+            <span
+              title={msg.meta.routedReason}
+              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              {`Auto · ${msg.meta.routedTier}`}
+            </span>
+          )}
+
           {appearance.showTokenUsage &&
           (msg.meta?.durationMs || msg.meta?.totalTokens) ? (
             <span className="ml-auto font-mono text-[10.5px] opacity-65">
@@ -157,6 +170,9 @@ export function StandaloneMessageActions({
               {msg.meta.durationMs && msg.meta.totalTokens ? " · " : ""}
               {msg.meta.totalTokens
                 ? `${msg.meta.totalTokens.toLocaleString()} tok`
+                : ""}
+              {typeof msg.meta.estimatedCostUsd === "number" && msg.meta.estimatedCostUsd > 0
+                ? ` · $${msg.meta.estimatedCostUsd < 0.01 ? msg.meta.estimatedCostUsd.toFixed(4) : msg.meta.estimatedCostUsd.toFixed(2)}`
                 : ""}
             </span>
           ) : null}

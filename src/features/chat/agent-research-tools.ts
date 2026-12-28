@@ -1,11 +1,14 @@
 import { tool, type ToolSet } from "ai";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { Readability } from "@mozilla/readability";
-import { parseHTML } from "linkedom";
 import { getDb, schema } from "@/db";
 import { createId } from "@/lib/utils";
-import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
+import {
+  classifyDomain,
+  extractHostname,
+  fetchAndExtractPage,
+  getWebSearchRuntimeConfig,
+} from "@/lib/ai/web-search";
 import { parseChatMemoryItems, type ChatMemoryItem } from "@/features/settings";
 import type { ChatTaskPlanPart } from "./types";
 
@@ -42,60 +45,41 @@ function writeChatMemoryItems(items: ChatMemoryItem[]): void {
   }
 }
 
-async function fetchOneUrlSafe(url: string): Promise<{
-  url: string;
-  ok: boolean;
-  title?: string;
-  content?: string;
-  error?: string;
-}> {
-  try {
-    const { response, url: finalUrl } =
-      await fetchExternalFollowingSafeRedirects(url, {
-        headers: {
-          "User-Agent": "PageWise-Research/1.0 (+https://pagewise.local)",
-          Accept: "text/html, text/plain, application/json;q=0.9",
-        },
-        signal: AbortSignal.timeout(12_000),
-        maxResponseBytes: 3 * 1024 * 1024,
-      });
-    if (!response.ok) {
-      return {
-        url: finalUrl.toString(),
-        ok: false,
-        error: `HTTP ${response.status} ${response.statusText}`,
-      };
-    }
-    const ct = response.headers.get("content-type") || "";
-    const raw = await response.text();
-    if (ct.includes("text/html") || raw.trimStart().startsWith("<")) {
-      const { document } = parseHTML(raw);
-      const article = new Readability(document).parse();
-      const title = article?.title || document.title || finalUrl.hostname;
-      const body = (article?.textContent || document.body?.textContent || "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 6_000);
-      return {
-        url: finalUrl.toString(),
-        ok: true,
-        title,
-        content: body || "(Empty page)",
-      };
-    }
+async function fetchOneUrlSafe(
+  url: string,
+  locale: "vi" | "en",
+  focusQuery?: string
+) {
+  const cfg = getWebSearchRuntimeConfig();
+  const extracted = await fetchAndExtractPage(url, {
+    locale,
+    queries: focusQuery ? [focusQuery] : undefined,
+    maxChars: 6_000,
+    enablePlaywrightFallback: cfg.enablePlaywrightFallback,
+    timeoutMs: 12_000,
+  });
+  const domain = extractHostname(extracted.finalUrl || url);
+  const { category } = classifyDomain(domain, extracted.finalUrl || url);
+  if (!extracted.ok) {
     return {
-      url: finalUrl.toString(),
-      ok: true,
-      title: finalUrl.hostname,
-      content: raw.trim().slice(0, 6_000),
-    };
-  } catch (err) {
-    return {
-      url,
+      url: extracted.finalUrl || url,
+      domain,
       ok: false,
-      error: err instanceof Error ? err.message : "Failed to fetch URL",
+      error: extracted.error || "Failed to fetch URL",
     };
   }
+  return {
+    url: extracted.finalUrl,
+    domain,
+    ok: true,
+    title: extracted.title,
+    publishedDate: extracted.publishedDate,
+    author: extracted.author,
+    category,
+    readStatus: extracted.readStatus,
+    snippet: extracted.excerpt.slice(0, 320),
+    content: extracted.excerpt || "(Empty page)",
+  };
 }
 
 export function buildAgentResearchTools(args: {
@@ -209,14 +193,21 @@ export function buildAgentResearchTools(args: {
   if (args.allowUrlFetch !== false) {
     tools.fetch_multiple_urls = tool({
       description: isVi
-        ? "Đọc song song tối đa 5 đường link web công khai (HTTP/HTTPS) để đối chiếu nguồn và tổng hợp nghiên cứu sâu."
-        : "Fetch and extract readable content from up to 5 public HTTP/HTTPS URLs in parallel for multi-source research.",
+        ? "Đọc song song tối đa 5 đường link web công khai (HTML, PDF, SPA) kèm ngày xuất bản và lọc đoạn liên quan để đối chiếu nguồn chuyên sâu."
+        : "Fetch and extract readable content from up to 5 public HTTP/HTTPS URLs (HTML, PDF, SPA) in parallel with publish dates and optional focus-query filtering.",
       inputSchema: z.object({
         urls: z.array(z.string().url()).min(1).max(5),
+        focusQuery: z
+          .string()
+          .max(240)
+          .optional()
+          .describe("Optional topic/question to prioritize the most relevant passages."),
       }),
-      execute: async ({ urls }) => {
+      execute: async ({ urls, focusQuery }) => {
         const unique = Array.from(new Set(urls)).slice(0, 5);
-        const results = await Promise.all(unique.map((u) => fetchOneUrlSafe(u)));
+        const results = await Promise.all(
+          unique.map((u) => fetchOneUrlSafe(u, args.locale, focusQuery))
+        );
         const okCount = results.filter((r) => r.ok).length;
         return {
           ok: okCount > 0,

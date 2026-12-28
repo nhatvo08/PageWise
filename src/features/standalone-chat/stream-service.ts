@@ -153,6 +153,8 @@ export async function streamStandaloneChatReply(
     aiTask,
     providerCfg,
     parsedImage,
+    routedTier,
+    routedReason,
   } = await loadStandaloneTurnContext({
     parsed: parsedInput,
     turnLock,
@@ -249,6 +251,8 @@ export async function streamStandaloneChatReply(
       },
       pauseOnDangerousTools: true,
       enableSubAgent: hasTools,
+      routedTier,
+      routedReason,
       userMessageId: pendingUserRow?.id ?? parsed.existingUserMessageId,
       resolvedSessionTitle,
       initialCitations: [],

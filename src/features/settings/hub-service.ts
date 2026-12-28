@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { clipperKey } from "./clipper-service";
+import { WEB_SEARCH_SECRET_KEY } from "@/lib/ai/web-search";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import {
@@ -74,6 +75,7 @@ const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
   chatCustomSlashCommands: "[]",
   chatDisabledSlashCommands: "[]",
   chatAppearance: "{}",
+  chatRoutingConfig: "{}",
   quickAiSettings: "{}",
   aiTaskRouting: "{}",
   aiFallbackChain: "[]",
@@ -118,7 +120,9 @@ export function getRawGlobalSettingsMap(): Record<string, string> {
   const rows = db.select().from(schema.appSettings).all();
   const map: Record<string, string> = { ...DEFAULT_APP_SETTINGS_RECORD };
   for (const row of rows) {
-    if (row.key !== clipperKey) map[row.key] = row.value;
+    if (row.key !== clipperKey && row.key !== WEB_SEARCH_SECRET_KEY) {
+      map[row.key] = row.value;
+    }
   }
   return map;
 }
@@ -128,7 +132,9 @@ export function getStoredGlobalOverridesMap(): Record<string, string> {
   const rows = db.select().from(schema.appSettings).all();
   const map: Record<string, string> = {};
   for (const row of rows) {
-    if (row.key !== clipperKey) map[row.key] = row.value;
+    if (row.key !== clipperKey && row.key !== WEB_SEARCH_SECRET_KEY) {
+      map[row.key] = row.value;
+    }
   }
   return map;
 }
@@ -150,7 +156,9 @@ export function getScopeOverridesMap(
     .all();
   const map: Record<string, string> = {};
   for (const row of rows) {
-    if (row.key !== clipperKey) map[row.key] = row.value;
+    if (row.key !== clipperKey && row.key !== WEB_SEARCH_SECRET_KEY) {
+      map[row.key] = row.value;
+    }
   }
   return map;
 }

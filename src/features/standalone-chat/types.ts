@@ -12,6 +12,10 @@ export interface WorkspaceRefItem {
 
 export interface StandaloneRuntimeOptions extends ChatRuntimeOptions {
   workspaceTools?: boolean;
+  isBriefing?: boolean;
+  hasUnreadBriefing?: boolean;
+  scheduledWorkflowId?: string;
+  workspaceRefs?: WorkspaceRefItem[];
 }
 
 export interface StandaloneSessionItem {

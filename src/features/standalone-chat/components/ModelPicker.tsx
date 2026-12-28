@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check, Columns2, Plus, SlidersHorizontal } from "lucide-react";
+import { Check, Columns2, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
 import type { ProviderRow } from "@/features/settings";
 
 interface ModelPickerProps {
@@ -39,6 +39,46 @@ export function ModelPicker({
       </div>
 
       <div className="max-h-56 overflow-y-auto pw-chat-scroll-subtle space-y-0.5">
+        {providers.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => {
+              onSelectProvider("auto");
+              setModelMenuOpen(false);
+            }}
+            className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer hover:bg-[var(--bg-secondary)]"
+            style={{
+              backgroundColor:
+                selectedProviderId === "auto" ? "var(--accent-soft)" : undefined,
+            }}
+          >
+            <div className="min-w-0">
+              <div
+                className="flex items-center gap-1.5 truncate text-xs font-semibold"
+                style={{
+                  color:
+                    selectedProviderId === "auto"
+                      ? "var(--accent)"
+                      : "var(--text-primary)",
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span>{locale === "vi" ? "Tự động (Smart Router)" : "Auto (Smart Router)"}</span>
+              </div>
+              <div
+                className="truncate text-[11px]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {locale === "vi"
+                  ? "Tự chọn Nhanh / Cân bằng / Chuyên sâu"
+                  : "Auto picks Fast / Balanced / Deep tier"}
+              </div>
+            </div>
+            {selectedProviderId === "auto" && (
+              <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+            )}
+          </button>
+        )}
         {providers.length === 0 ? (
           <div
             className="px-2.5 py-3 text-xs text-center"

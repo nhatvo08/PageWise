@@ -1,4 +1,5 @@
 import { resolveAiTaskRuntime, type ResolvedAiTaskRuntime } from "@/features/settings/server";
+import { resolveChatAutoRouting } from "@/features/chat/server";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
@@ -86,9 +87,22 @@ export async function loadStandaloneTurnContext(args: {
     defaults.chatDefaultProviderId ||
     undefined;
 
+  const autoRoute = resolveChatAutoRouting({
+    requestedProviderId,
+    locale: parsed.locale,
+    signals: {
+      message: parsed.message,
+      hasImage: Boolean(parsed.imageDataUrl),
+      attachmentCount: parsed.attachments?.length ?? 0,
+      refCount: parsed.workspaceRefs?.length ?? 0,
+      webSearch: Boolean(parsed.runtimeOptions?.webSearch),
+      codeExecution: Boolean(parsed.runtimeOptions?.codeExecution),
+    },
+  });
+
   const aiTask = resolveAiTaskRuntime("standaloneChat", {
     locale: parsed.locale,
-    explicitProviderId: requestedProviderId,
+    explicitProviderId: autoRoute.explicitProviderId,
     explicitModel: turn.parsed?.model,
   });
   const providerCfg = aiTask.config;
@@ -128,6 +142,8 @@ export async function loadStandaloneTurnContext(args: {
     aiTask,
     providerCfg,
     parsedImage,
+    routedTier: autoRoute.routedTier,
+    routedReason: autoRoute.routedReason,
   };
 }
 

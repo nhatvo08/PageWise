@@ -1,6 +1,7 @@
 import {
   formatToolOutputPreview, getToolLabel, summarizeToolOutput, tryExtractCodeExecution,
 } from "./stream-event-helpers";
+import { saveRunCheckpoint } from "./harness";
 import { createId } from "@/lib/utils";
 import type {
   ChatActionCardPart, ChatCodeExecutionPart, ChatGeneratedFilePart, ChatMessagePart,
@@ -188,6 +189,55 @@ function emitTaskPlanFromOutput(
   emit({ type: "task-plan", part: tp });
 }
 
+function parseWebSourceRecord(rec: Record<string, unknown>): Omit<ChatWebSource, "id"> | null {
+  if (typeof rec.url !== "string" || !rec.url.trim()) return null;
+  const url = rec.url.trim();
+  const title =
+    typeof rec.title === "string" && rec.title.trim() ? rec.title.trim() : url;
+  const snippet =
+    typeof rec.snippet === "string" && rec.snippet.trim()
+      ? rec.snippet.trim().slice(0, 400)
+      : undefined;
+  const domain =
+    typeof rec.domain === "string" && rec.domain.trim()
+      ? rec.domain.trim()
+      : undefined;
+  const publishedDate =
+    typeof rec.publishedDate === "string" && rec.publishedDate.trim()
+      ? rec.publishedDate.trim()
+      : undefined;
+  const author =
+    typeof rec.author === "string" && rec.author.trim()
+      ? rec.author.trim()
+      : undefined;
+  const category =
+    typeof rec.category === "string"
+      ? (rec.category as ChatWebSource["category"])
+      : undefined;
+  const readStatus =
+    typeof rec.readStatus === "string"
+      ? (rec.readStatus as ChatWebSource["readStatus"])
+      : undefined;
+  const qualityScore =
+    typeof rec.qualityScore === "number" ? rec.qualityScore : undefined;
+  const engines = Array.isArray(rec.engines)
+    ? rec.engines.filter((e): e is string => typeof e === "string")
+    : undefined;
+
+  return {
+    url,
+    title,
+    snippet,
+    domain,
+    publishedDate,
+    author,
+    category,
+    readStatus,
+    qualityScore,
+    engines,
+  };
+}
+
 function emitWebSourcesFromOutput(opts: {
   toolName: string;
   outObj: Record<string, unknown>;
@@ -199,31 +249,64 @@ function emitWebSourcesFromOutput(opts: {
   const { toolName, outObj, sourcesByUrl, emittedSourceUrls, searchQueries, emit } = opts;
   if (outObj.ok !== true) return;
 
-  const pushSource = (url: string, title: string) => {
-    if (sourcesByUrl.has(url)) return;
-    const src: ChatWebSource = { id: createId("src"), url, title };
-    sourcesByUrl.set(url, src);
-    emittedSourceUrls.add(url);
+  const upsertSource = (parsed: Omit<ChatWebSource, "id">) => {
+    const existing = sourcesByUrl.get(parsed.url);
+    if (existing) {
+      const upgraded: ChatWebSource = {
+        ...existing,
+        title: existing.title === existing.url ? parsed.title : existing.title,
+        snippet: parsed.snippet || existing.snippet,
+        domain: parsed.domain || existing.domain,
+        publishedDate: parsed.publishedDate || existing.publishedDate,
+        author: parsed.author || existing.author,
+        category: parsed.category || existing.category,
+        readStatus:
+          parsed.readStatus && parsed.readStatus !== "snippet"
+            ? parsed.readStatus
+            : existing.readStatus ?? parsed.readStatus,
+        qualityScore: parsed.qualityScore ?? existing.qualityScore,
+        engines: parsed.engines ?? existing.engines,
+      };
+      sourcesByUrl.set(parsed.url, upgraded);
+      emit({ type: "source", source: upgraded });
+      return;
+    }
+    const src: ChatWebSource = { id: createId("src"), ...parsed };
+    sourcesByUrl.set(parsed.url, src);
+    emittedSourceUrls.add(parsed.url);
     emit({ type: "source", source: src });
   };
 
   if (toolName === "fetch_web_url" && typeof outObj.url === "string") {
-    const title = typeof outObj.title === "string" ? outObj.title : outObj.url;
-    pushSource(outObj.url, title);
+    const parsed = parseWebSourceRecord({ ...outObj, readStatus: outObj.readStatus ?? "full" });
+    if (parsed) upsertSource(parsed);
+    return;
+  }
+
+  if (toolName === "fetch_multiple_urls" && Array.isArray(outObj.results)) {
+    for (const item of outObj.results) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      if (rec.ok !== true) continue;
+      const parsed = parseWebSourceRecord({ ...rec, readStatus: rec.readStatus ?? "full" });
+      if (parsed) upsertSource(parsed);
+    }
     return;
   }
 
   if (toolName === "web_search" && Array.isArray(outObj.results)) {
+    if (Array.isArray(outObj.queries)) {
+      for (const q of outObj.queries) {
+        if (typeof q === "string" && q.trim()) searchQueries.add(q.trim());
+      }
+    }
     if (typeof outObj.query === "string" && outObj.query.trim()) {
       searchQueries.add(outObj.query.trim());
     }
     for (const item of outObj.results) {
       if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      if (typeof rec.url !== "string" || !rec.url) continue;
-      const title =
-        typeof rec.title === "string" && rec.title.trim() ? rec.title.trim() : rec.url;
-      pushSource(rec.url, title);
+      const parsed = parseWebSourceRecord(item as Record<string, unknown>);
+      if (parsed) upsertSource(parsed);
     }
   }
 }
@@ -286,6 +369,59 @@ export function processToolResult({
   emitGeneratedFilesFromOutput(outObj, progress.currentStepIndex, timelineParts, emit);
   emitSubAgentFromOutput(outObj.__pwSubAgent, progress.currentStepIndex, timelineParts, emit);
   emitTaskPlanFromOutput(outObj.__pwTaskPlan, progress.currentStepIndex, timelineParts, emit);
+
+  if (outObj.__pwClientToolRequest && typeof outObj.__pwClientToolRequest === "object") {
+    const req = outObj.__pwClientToolRequest as {
+      toolName: "run_workspace_python";
+      code: string;
+      workspaceFiles?: Array<{ relativePath: string; url: string; size: number }>;
+    };
+    const runId = args.runId || createId("run");
+    if (args.sessionId) {
+      try {
+        saveRunCheckpoint({
+          id: runId,
+          sessionId: args.sessionId,
+          surface: args.surface ?? "reader",
+          assistantMessageId: args.assistantId,
+          status: "awaiting_client_tool",
+          stepIndex: progress.currentStepIndex,
+          pendingApproval: null,
+          checkpointPayload: {
+            toolCallId: id,
+            toolName: req.toolName,
+            code: req.code,
+            workspaceFiles: req.workspaceFiles ?? [],
+          },
+        });
+      } catch {
+        // Non-fatal if DB checkpoint cannot be saved
+      }
+    }
+    const execPart: ChatCodeExecutionPart = {
+      type: "code-execution",
+      id,
+      language: "python",
+      code: req.code,
+      outcome: "running",
+      runId,
+      toolCallId: id,
+      clientToolPending: true,
+      workspaceFiles: req.workspaceFiles,
+      stepIndex: progress.currentStepIndex,
+    };
+    codeParts.push(execPart);
+    timelineParts.push(execPart);
+    emit({ type: "code-exec", part: execPart });
+    emit({
+      type: "client-tool-request",
+      runId,
+      toolCallId: id,
+      toolName: req.toolName,
+      code: req.code,
+      workspaceFiles: req.workspaceFiles,
+    });
+  }
 
   if (outObj.__pwViewerNavigate && typeof outObj.__pwViewerNavigate === "object") {
     const nav = outObj.__pwViewerNavigate as {

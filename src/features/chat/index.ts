@@ -1,4 +1,19 @@
 export { useChatScroll } from "./hooks/useChatScroll";
+export {
+  useChatQueueAndSteer,
+  type QueuedChatMessage,
+  type UseChatQueueAndSteerOptions,
+} from "./hooks/useChatQueueAndSteer";
+export { ChatQueueBar } from "./components/ChatQueueBar";
+export { useVoiceIO } from "./hooks/useVoiceIO";
+export { useChatFollowups } from "./hooks/useChatFollowups";
+export { forkSessionToStandaloneApi } from "./fork-api";
+export type {
+  ChatUsageDayPoint,
+  ChatUsageModelBreakdown,
+  ChatUsageSurfaceBreakdown,
+  ChatUsageSummaryDTO,
+} from "./usage-types";
 export { useNumericParamDrafts } from "./hooks/useNumericParamDrafts";
 export {
   chatRequestSchema,
@@ -21,6 +36,8 @@ export {
   type ChatCodeExecutionPart,
   type ChatToolInvocationPart,
   type ChatReasoningPart,
+  type ChatSteeringPart,
+  type ChatSubAgentPart,
   type ChatTextPart,
   type ChatSourcesPart,
   type ChatStreamEvent,

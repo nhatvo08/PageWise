@@ -3,11 +3,13 @@
 import { useApp } from "@/components/providers/AppProvider";
 import React, { useMemo } from "react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
+import type { WebCitationSource } from "@/components/shared/web-citation-markdown";
 import type { CrossDocCitation } from "../schemas";
 
 interface CourseCitationMarkdownProps {
   content: string;
   citations?: CrossDocCitation[];
+  webSources?: WebCitationSource[];
   onInspectCitation?: (citation: CrossDocCitation) => void;
   className?: string;
 }
@@ -41,6 +43,7 @@ const EMPTY_CITATIONS: CrossDocCitation[] = [];
 export const CourseCitationMarkdown = React.memo(function CourseCitationMarkdown({
   content,
   citations = EMPTY_CITATIONS,
+  webSources,
   onInspectCitation,
   className,
 }: CourseCitationMarkdownProps) {
@@ -109,7 +112,15 @@ export const CourseCitationMarkdown = React.memo(function CourseCitationMarkdown
           </button>
         </div>
       )}
-      <RichMarkdown content={transformed} enableRichBlocks enableUnitLinks={citationByIndex.size > 0} onNavigateUnit={navigate} bare />
+      <RichMarkdown
+        content={transformed}
+        enableRichBlocks
+        enableUnitLinks={citationByIndex.size > 0}
+        onNavigateUnit={navigate}
+        webSources={webSources}
+        webCitationPrefix="W"
+        bare
+      />
     </div>
   );
 });

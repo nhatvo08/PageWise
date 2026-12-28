@@ -4,10 +4,15 @@ import { configureWorkflow, workflowStream } from "./workflow-stream";
 import { repairStudioCall } from "./harness";
 import { getAiFailure } from "@/lib/ai/provider-error";
 import { type ChatSurface, type ToolPermissionPolicy } from "@/core";
+import { createId } from "@/lib/utils";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import type { ChatCitation, ChatMessageMeta, ChatMessagePart } from "./types";
 import { prepareStreamHarness } from "./prepareStreamHarness";
 import { finishChatStream } from "./finishChatStream";
+import {
+  registerSteerableRun,
+  unregisterSteerableRun,
+} from "./steering-queue";
 import {
   appendTimelinePart,
   buildNdjsonStreamResponse,
@@ -38,6 +43,8 @@ export interface StreamRunnerArgs {
   permissionPolicy?: ToolPermissionPolicy;
   pauseOnDangerousTools?: boolean;
   enableSubAgent?: boolean;
+  routedTier?: "fast" | "balanced" | "deep";
+  routedReason?: string;
   userMessageId?: string;
   userRequest?: string;
   currentUnit?: number;
@@ -64,14 +71,22 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   if (workflow) return workflow;
 
   const filterResponse = args.turn?.filterResponse;
+  const effectiveRunId = args.runId || createId("run");
   const state = createStreamRuntimeState(args);
   const { hasTools, harnessTools, harnessController, offloadStore } =
     prepareStreamHarness({
       args,
+      effectiveRunId,
       initialBudget: state.initialBudget,
       timelineParts: state.timelineParts,
       pendingPostFinishEvents: state.pendingPostFinishEvents,
+      emitLiveEvent: state.emitLiveEvent,
     });
+  registerSteerableRun({
+    runId: effectiveRunId,
+    sessionId: args.sessionId,
+    steerable: hasTools && harnessController.maxSteps > 1,
+  });
   const isPlainTextStream = args.streamFormat === "text";
 
   const result = streamText({
@@ -95,6 +110,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     },
     onChunk: ({ chunk }) => handleStreamChunk(state, chunk, isPlainTextStream),
     onError: ({ error }) => {
+      unregisterSteerableRun(effectiveRunId);
       state.progress.streamErrored = true;
       console.warn(
         "[PageWise Chat Stream Error]",
@@ -102,9 +118,12 @@ export function runChatStream(args: StreamRunnerArgs): Response {
           (error instanceof Error ? error.message : error)
       );
     },
-    onAbort: ({ steps }) =>
-      handleStreamAbort(state, args, Boolean(filterResponse), steps),
+    onAbort: ({ steps }) => {
+      unregisterSteerableRun(effectiveRunId);
+      handleStreamAbort(state, args, Boolean(filterResponse), steps);
+    },
     onFinish: async (event) => {
+      unregisterSteerableRun(effectiveRunId);
       await finishChatStream({
         event,
         harnessTools,

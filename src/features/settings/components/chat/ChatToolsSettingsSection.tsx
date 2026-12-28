@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { WorkspaceToolPermissions } from "../../chat-settings-types";
 import type { AppSettingsValues } from "../../types";
+import { WebSearchSettingsCard } from "./WebSearchSettingsCard";
 
 export interface ChatToolsSettingsSectionProps {
   appSettings: AppSettingsValues;
@@ -288,6 +289,8 @@ export function ChatToolsSettingsSection({
           />
         </div>
       </section>
+
+      <WebSearchSettingsCard locale={locale} />
     </div>
   );
 }

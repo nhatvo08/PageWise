@@ -111,6 +111,13 @@ export interface ChatWebSource {
   url: string;
   title: string;
   snippet?: string;
+  domain?: string;
+  publishedDate?: string;
+  author?: string;
+  category?: "official" | "academic" | "docs" | "news" | "reference" | "community" | "web";
+  readStatus?: "full" | "pdf" | "playwright" | "snippet";
+  qualityScore?: number;
+  engines?: string[];
 }
 
 export interface ChatCodeExecutionPart {
@@ -121,6 +128,11 @@ export interface ChatCodeExecutionPart {
   stdout?: string;
   stderr?: string;
   outcome?: "ok" | "error" | "running";
+  runId?: string;
+  toolCallId?: string;
+  clientToolPending?: boolean;
+  images?: Array<{ name: string; dataUrl: string }>;
+  workspaceFiles?: Array<{ relativePath: string; url: string; size: number }>;
   stepIndex?: number;
 }
 
@@ -201,9 +213,24 @@ export interface ChatApprovalPromptPart {
 export interface ChatSubAgentPart {
   type: "subagent";
   id: string;
+  batchId?: string;
   role: string;
   status: "running" | "done" | "error";
   summary?: string;
+  activeTool?: string;
+  toolCalls?: Array<{
+    toolName: string;
+    label?: string;
+    status: "running" | "done" | "error";
+  }>;
+  durationMs?: number;
+  stepIndex?: number;
+}
+
+export interface ChatSteeringPart {
+  type: "steering";
+  id: string;
+  text: string;
   stepIndex?: number;
 }
 
@@ -217,7 +244,8 @@ export type ChatMessagePart =
   | ChatGeneratedFilePart
   | ChatTaskPlanPart
   | ChatApprovalPromptPart
-  | ChatSubAgentPart;
+  | ChatSubAgentPart
+  | ChatSteeringPart;
 
 export type WorkspaceUiAction =
   | {
@@ -277,6 +305,11 @@ export interface ChatMessageMeta {
   savedNoteId?: string;
   /** Real token-budget snapshot computed by the Agent Harness Context Engine. */
   contextBudget?: ContextBudgetSnapshot;
+  /** Deterministic auto-routing decision when Auto model mode is enabled. */
+  routedTier?: "fast" | "balanced" | "deep";
+  routedReason?: string;
+  /** Estimated USD cost for this turn when pricing metadata is available. */
+  estimatedCostUsd?: number;
 }
 
 export interface ChatCitation {
@@ -397,8 +430,22 @@ export type ChatStreamEvent =
       approval: PendingApprovalItem;
     }
   | {
+      type: "client-tool-request";
+      runId: string;
+      toolCallId: string;
+      toolName: "run_workspace_python";
+      code: string;
+      workspaceFiles?: Array<{ relativePath: string; url: string; size: number }>;
+    }
+  | {
       type: "subagent-progress";
       event: SubAgentProgressEvent;
+    }
+  | {
+      type: "steering-applied";
+      id: string;
+      text: string;
+      stepIndex?: number;
     }
   | {
       type: "context-budget";

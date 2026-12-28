@@ -4,8 +4,12 @@ import React from "react";
 import {
   BookmarkCheck,
   Code2,
+  CornerDownRight,
   Globe,
   ImagePlus,
+  ListOrdered,
+  Mic,
+  MicOff,
   Send,
   Sparkles,
   Square,
@@ -145,6 +149,12 @@ export function ComposerActionBar({
   onChangeRuntime,
   streaming,
   stop,
+  locale = "vi",
+  sttSupported = false,
+  listening = false,
+  onToggleListening,
+  canSteer = false,
+  onSteerOrQueue,
   canSubmit,
 }: {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -160,6 +170,12 @@ export function ComposerActionBar({
   onChangeRuntime: (patch: Partial<ChatRuntimeOptions>) => void;
   streaming: boolean;
   stop: () => void;
+  locale?: "vi" | "en";
+  sttSupported?: boolean;
+  listening?: boolean;
+  onToggleListening?: () => void;
+  canSteer?: boolean;
+  onSteerOrQueue?: (mode: "auto" | "queue") => void;
   canSubmit: boolean;
 }) {
   return (
@@ -216,16 +232,70 @@ export function ComposerActionBar({
       </div>
 
       <div className="flex items-center gap-1.5">
-        {streaming ? (
+        {sttSupported && onToggleListening && (
           <button
             type="button"
-            onClick={stop}
-            title={t("nbStop2")}
-            className="inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 font-semibold cursor-pointer"
-            style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            onClick={onToggleListening}
+            title={
+              listening
+                ? locale === "vi"
+                  ? "Dừng nhập giọng nói"
+                  : "Stop voice input"
+                : locale === "vi"
+                  ? "Nhập bằng giọng nói"
+                  : "Voice input"
+            }
+            className="inline-flex items-center justify-center rounded-xl border px-2 py-1.5 cursor-pointer hover:bg-[var(--bg-secondary)]"
+            style={{
+              backgroundColor: listening ? "var(--danger-soft)" : undefined,
+              borderColor: listening ? "var(--danger)" : "var(--border-subtle)",
+              color: listening ? "var(--danger)" : "var(--text-secondary)",
+            }}
           >
-            <Square className="h-3.5 w-3.5 fill-current" />
+            {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
           </button>
+        )}
+        {streaming ? (
+          <>
+            {canSteer && onSteerOrQueue && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSteerOrQueue("auto")}
+                  title={
+                    locale === "vi"
+                      ? "Chỉnh hướng ngay ở bước tiếp theo (hoặc tự xếp hàng đợi)"
+                      : "Steer next step (or auto-queue)"
+                  }
+                  className="inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 font-semibold cursor-pointer"
+                  style={{ backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }}
+                >
+                  <CornerDownRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSteerOrQueue("queue")}
+                  title={locale === "vi" ? "Xếp vào hàng đợi" : "Add to queue"}
+                  className="inline-flex items-center justify-center rounded-xl border px-2 py-1.5 cursor-pointer hover:bg-[var(--bg-secondary)]"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <ListOrdered className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={stop}
+              title={t("nbStop2")}
+              className="inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 font-semibold cursor-pointer"
+              style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
+          </>
         ) : (
           <button
             type="submit"

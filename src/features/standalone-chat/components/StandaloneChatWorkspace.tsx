@@ -70,6 +70,30 @@ function useWorkspaceAutoEffects({
     }
   }, [startNew, architect, chat, locale]);
 
+  // Run one-shot catch-up tick for due scheduled briefings on mount
+  const tickRanRef = useRef(false);
+  useEffect(() => {
+    if (tickRanRef.current) return;
+    tickRanRef.current = true;
+    void fetch("/api/chat/schedules/tick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ran?: unknown[] } | null) => {
+        if (data?.ran?.length) void chat.refreshSessions();
+      })
+      .catch(() => {});
+  }, [chat]);
+
+  // Clear unread briefing indicator when user opens a briefing session
+  useEffect(() => {
+    if (chat.activeSession?.settings?.hasUnreadBriefing) {
+      chat.handleUpdateRuntimeOptions({ hasUnreadBriefing: false });
+    }
+  }, [chat]);
+
   // Auto-collapse left conversation sidebar on < 1440px when Artifact Studio opens
   // so Chat + Artifact Studio get spacious Claude-style width
   const prevShowArtifactRef = useRef(false);

@@ -85,6 +85,23 @@ export function renderSessionRow({
               >
                 {s.title}
               </div>
+              {s.settings?.isBriefing && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  {s.settings.hasUnreadBriefing && (
+                    <span
+                      className="inline-block h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: "var(--accent)" }}
+                    />
+                  )}
+                  Briefing
+                </span>
+              )}
             </div>
             {s.documentTitle && (
               <div

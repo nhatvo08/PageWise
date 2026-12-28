@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { resolveAiTaskRuntime } from "@/features/settings/server";
+import { resolveChatAutoRouting } from "./auto-routing";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import { getDb, schema } from "@/db";
 import {
@@ -48,12 +49,24 @@ export async function resolveChatTurnConfig(
     /^\/summarize\b/i.test(parsed.message.trim());
   const coach =
     parsed.mode === "socratic" || parsed.studioContext?.activeTab === "coach";
+  const autoRoute = resolveChatAutoRouting({
+    requestedProviderId: parsed.providerId,
+    locale: parsed.locale,
+    signals: {
+      message: parsed.message,
+      hasImage: Boolean(parsed.imageDataUrl || parsed.pageSnapshotDataUrl),
+      attachmentCount: parsed.attachments?.length ?? 0,
+      refCount: parsed.runtimeOptions?.pinnedContexts?.length ?? 0,
+      webSearch: Boolean(parsed.runtimeOptions?.webSearch),
+      codeExecution: Boolean(parsed.runtimeOptions?.codeExecution),
+    },
+  });
   const aiTask = resolveAiTaskRuntime(
     summary ? "summary" : coach ? "studyCoach" : "readerChat",
     {
       documentId: parsed.documentId,
       locale: parsed.locale,
-      explicitProviderId: parsed.providerId,
+      explicitProviderId: autoRoute.explicitProviderId,
       explicitModel: turn.parsed?.model,
     }
   );
@@ -93,6 +106,8 @@ export async function resolveChatTurnConfig(
     providerCfg,
     parsedImage,
     parsedPageSnapshot,
+    routedTier: autoRoute.routedTier,
+    routedReason: autoRoute.routedReason,
   };
 }
 

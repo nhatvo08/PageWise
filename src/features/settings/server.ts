@@ -77,6 +77,13 @@ export {
   type DiagnosticsSummaryDTO,
   type RecordAiRequestLogInput,
 } from "./diagnostics-service";
+export { estimateRequestCostUsd } from "./ai-routing-types";
 export * from "./ai-task-runtime";
 export * from "./ai-task-execution";
 export * from "./ai-task-inspector";
+export {
+  readWebSearchSettings,
+  testWebSearchProvider,
+  updateWebSearchSettings,
+  webSearchTestSchema,
+} from "./web-search-service";

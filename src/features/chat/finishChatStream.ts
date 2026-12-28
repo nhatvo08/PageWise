@@ -1,3 +1,4 @@
+import { recordAiRequestLog } from "@/features/settings/server";
 import { hasReplyContent } from "./message-parts";
 import { appendStudioResults } from "./stream-output";
 import { draftNoteFromReply } from "./note-fallback";
@@ -75,6 +76,29 @@ export async function finishChatStream(input: FinishChatStreamArgs) {
     sourcesByUrl
   );
   progress.latestMeta = buildFinishedMeta(input);
+
+  try {
+    const taskName =
+      args.surface === "course"
+        ? "courseChat"
+        : args.surface === "standalone"
+          ? "standaloneChat"
+          : "readerChat";
+    recordAiRequestLog({
+      task: taskName,
+      providerId: args.providerCfg.id,
+      providerName: args.providerCfg.name,
+      model: args.providerCfg.model,
+      status: progress.streamErrored ? "error" : "ok",
+      latencyMs: progress.latestMeta.durationMs ?? 0,
+      inputTokens: progress.latestMeta.inputTokens ?? 0,
+      outputTokens: progress.latestMeta.outputTokens ?? 0,
+      scope: args.sessionId ? "session" : "",
+      scopeId: args.sessionId ?? "",
+    });
+  } catch {
+    // Telemetry must never interrupt chat completion.
+  }
 
   const finalCitations = args.finalizeCitations(finalText);
   const finalParts = buildFinalParts({

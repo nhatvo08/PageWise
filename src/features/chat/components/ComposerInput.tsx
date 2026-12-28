@@ -2,7 +2,7 @@
 
 import { WorkspaceUploadButtons } from "@/components/shared/WorkspaceUploadButtons";
 
-import { FolderOpen, Loader2, Paperclip, Plus, Send, Square } from "lucide-react";
+import { CornerDownRight, FolderOpen, ListOrdered, Loader2, Mic, MicOff, Paperclip, Plus, Send, Square } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { ChatAttachmentItem, ChatWorkspaceFileItem, PinnedContextItem } from "../types";
 import { fileListToWorkspaceEntries, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
@@ -12,6 +12,10 @@ interface ComposerInputProps {
   sessionReady: boolean;
   workspaceUploading: boolean;
   onSend: () => void;
+  onSteerOrQueue?: (mode: "auto" | "queue") => void;
+  sttSupported?: boolean;
+  listening?: boolean;
+  onToggleListening?: () => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onUploadFiles: ((files: File[]) => void) | undefined;
   readImageFile: (file: File) => void;
@@ -241,7 +245,9 @@ function handleTextareaKeyDown(
     | "input"
     | "sessionReady"
     | "workspaceUploading"
+    | "streaming"
     | "onSend"
+    | "onSteerOrQueue"
   >
 ) {
   const hasSlashMenu = Boolean(ctx.slashMatch && ctx.slashItems.length > 0);
@@ -292,15 +298,20 @@ function handleTextareaKeyDown(
 
   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
     e.preventDefault();
+    if (ctx.streaming && ctx.onSteerOrQueue) {
+      if (ctx.input.trim()) ctx.onSteerOrQueue(e.altKey ? "queue" : "auto");
+      return;
+    }
     if (ctx.sessionReady && !ctx.workspaceUploading) ctx.onSend();
   }
 }
 
 export function ComposerInput(props: ComposerInputProps) {
   const {
-    sessionReady, workspaceUploading, onSend, textareaRef, input, setMentionDismissed,
+    sessionReady, workspaceUploading, onSend, onSteerOrQueue, sttSupported, listening,
+    onToggleListening, textareaRef, input, setMentionDismissed,
     setSlashDismissed, onInputChange, handlePaste, t, videoStudy, streaming, onStop,
-    uploadingAttachments, attachedImage, pageSnapshot, attachments,
+    uploadingAttachments, attachedImage, pageSnapshot, attachments, locale,
   } = props;
 
   const canSubmit =
@@ -308,11 +319,16 @@ export function ComposerInput(props: ComposerInputProps) {
     !workspaceUploading &&
     !uploadingAttachments &&
     Boolean(input.trim() || attachedImage || pageSnapshot || attachments.length > 0);
+  const canSteer = streaming && Boolean(onSteerOrQueue) && Boolean(input.trim());
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (streaming && onSteerOrQueue) {
+          if (input.trim()) onSteerOrQueue("auto");
+          return;
+        }
         if (sessionReady && !workspaceUploading) onSend();
       }}
       className="flex items-end gap-2"
@@ -364,16 +380,71 @@ export function ComposerInput(props: ComposerInputProps) {
           maxHeight: "168px",
         }}
       />
-      {streaming ? (
+      {sttSupported && onToggleListening && (
         <button
           type="button"
-          onClick={onStop}
-          className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer"
-          style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
-          title={t("stopGenerating")}
+          onClick={onToggleListening}
+          className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:bg-[var(--bg-secondary)]"
+          style={{
+            backgroundColor: listening ? "var(--danger-soft)" : "var(--bg-primary)",
+            borderColor: listening ? "var(--danger)" : "var(--border-subtle)",
+            color: listening ? "var(--danger)" : "var(--text-secondary)",
+          }}
+          title={
+            listening
+              ? locale === "vi"
+                ? "Dừng nhập giọng nói"
+                : "Stop voice input"
+              : locale === "vi"
+                ? "Nhập bằng giọng nói"
+                : "Voice input"
+          }
         >
-          <Square className="h-4 w-4 fill-current" />
+          {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
         </button>
+      )}
+      {streaming ? (
+        <div className="flex items-center gap-1 shrink-0">
+          {canSteer && (
+            <>
+              <button
+                type="button"
+                onClick={() => onSteerOrQueue?.("auto")}
+                className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }}
+                title={
+                  locale === "vi"
+                    ? "Chỉnh hướng ngay ở bước tiếp theo (hoặc tự xếp hàng đợi)"
+                    : "Steer next step (or auto-queue)"
+                }
+              >
+                <CornerDownRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSteerOrQueue?.("queue")}
+                className="flex h-10 w-9 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:bg-[var(--bg-secondary)]"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+                title={locale === "vi" ? "Xếp vào hàng đợi" : "Add to queue"}
+              >
+                <ListOrdered className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onStop}
+            className="flex h-10 w-10 items-center justify-center rounded-xl shrink-0 cursor-pointer"
+            style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            title={t("stopGenerating")}
+          >
+            <Square className="h-4 w-4 fill-current" />
+          </button>
+        </div>
       ) : (
         <button
           type="submit"

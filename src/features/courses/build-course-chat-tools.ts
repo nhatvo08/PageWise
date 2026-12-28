@@ -14,6 +14,7 @@ import {
 } from "@/features/chat/server";
 import { resolveModelCapabilities } from "@/lib/ai/model-capabilities";
 import { buildNativeProviderTools } from "@/lib/ai/native-tools";
+import { buildWebSearchGuidanceBlock } from "@/lib/ai/web-search";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import type { ParsedImageDataUrl } from "@/lib/ai/vision-utils";
 import { buildCourseAgentTools } from "./course-agent-tools";
@@ -177,6 +178,9 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
 - Navigate UI when asked to view a source passage or Studio view via open_course_source_passage and open_course_studio_panel.
 - To create a Study Guide, Briefing, FAQ, Comparison, Mindmap, Flashcards, or update the Study Plan, call propose_course_studio_artifact / propose_course_flashcards / propose_update_course_study_plan to show a 1-click approval card (say awaiting approval, never claim it is already saved).
 - For complex multi-source synthesis or Deep Research, use update_task_plan and delegate_subagent to analyze sources in parallel.`
+      : "") +
+    (webEnabled || runtimeOpts.webSearch || runtimeOpts.urlContext
+      ? buildWebSearchGuidanceBlock(locale, { isCourseChat: true })
       : "") +
     (skillsSummaryBlock ? `\n\n${skillsSummaryBlock}` : "") +
     (nativeToolsFallback

@@ -15,6 +15,10 @@ import {
 } from "./obsidian-markdown";
 import { splitFirstLineChildren, ObsidianCallout } from "./MarkdownCallout";
 import { configureMarkdownLinks } from "./configureMarkdownLinks";
+import {
+  injectWebCitationTokens,
+  type WebCitationSource,
+} from "./web-citation-markdown";
 
 const MermaidBlock = dynamic(
   () => import("@/components/viewer/MermaidBlock").then((m) => m.MermaidBlock),
@@ -72,6 +76,10 @@ export interface RichMarkdownProps {
     unitIndex: number
   ) => void;
   onOpenCanvas?: (canvas: NoteCanvasItem) => void;
+  /** Optional web sources for clickable inline [1] / [W1] citation pills */
+  webSources?: WebCitationSource[];
+  /** Citation prefix mode: "numeric" for [1], "W" for [W1] (avoids colliding with Course [1]) */
+  webCitationPrefix?: "numeric" | "W";
   /** Optional className for wrapper div (omit wrapper when bare=true) */
   className?: string;
   bare?: boolean;
@@ -102,6 +110,7 @@ interface BuildComponentsArgs {
   enableRichBlocks: boolean;
   enableUnitLinks: boolean;
   enableObsidian: boolean;
+  webSources?: WebCitationSource[];
   onNavigateUnit?: (unitIndex: number) => void;
   resolveNote?: (targetTitle: string) => ResolvedEmbedNote | null;
   extractEmbedSection?: (content: string, heading: string) => string | null;
@@ -294,6 +303,7 @@ function buildMarkdownComponents(args: BuildComponentsArgs): Components {
     map,
     enableUnitLinks: args.enableUnitLinks,
     enableObsidian: args.enableObsidian,
+    webSources: args.webSources,
     onNavigateUnit: args.onNavigateUnit,
     onOpenDocument: args.onOpenDocument,
     onClickTag: args.onClickTag,
@@ -329,17 +339,20 @@ export const RichMarkdown = React.memo(function RichMarkdown({
   onAskTutor,
   onCreateFlashcardFromText,
   onOpenCanvas,
+  webSources,
+  webCitationPrefix = "numeric",
   className = "",
   bare = false,
 }: RichMarkdownProps) {
-  const transformed = useMemo(
-    () =>
-      transformObsidianMarkdown(content, {
-        enableUnitLinks,
-        enableObsidian,
-      }),
-    [content, enableUnitLinks, enableObsidian]
-  );
+  const transformed = useMemo(() => {
+    const obsidian = transformObsidianMarkdown(content, {
+      enableUnitLinks,
+      enableObsidian,
+    });
+    return webSources && webSources.length > 0
+      ? injectWebCitationTokens(obsidian, webSources.length, webCitationPrefix)
+      : obsidian;
+  }, [content, enableUnitLinks, enableObsidian, webSources, webCitationPrefix]);
 
   // Keep the latest source available to memoized renderers without making
   // them remount (and reflash blocks/callouts) on every keystroke.
@@ -363,6 +376,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
         enableRichBlocks,
         enableUnitLinks,
         enableObsidian,
+        webSources,
         onNavigateUnit,
         resolveNote,
         extractEmbedSection,
@@ -381,6 +395,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
       enableRichBlocks,
       enableUnitLinks,
       enableObsidian,
+      webSources,
       onNavigateUnit,
       resolveNote,
       extractEmbedSection,

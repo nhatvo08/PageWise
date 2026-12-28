@@ -7,8 +7,11 @@ import type { HighlightItem, NoteItem } from "@/contracts";
 import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
 import { useChatSession } from "../hooks/useChatSession";
+import { useChatQueueAndSteer } from "../hooks/useChatQueueAndSteer";
+import { useVoiceIO } from "../hooks/useVoiceIO";
 import { useWorkspaceFiles, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
 import { ChatComposer } from "./ChatComposer";
+import { ChatQueueBar } from "./ChatQueueBar";
 import { useArtifactStudio } from "@/features/artifacts";
 
 interface ReaderComposerProps {
@@ -36,6 +39,30 @@ export function ReaderComposer({
 }: ReaderComposerProps) {
   const { locale, workspaceMode } = useApp();
   const showStudyScaffoldBar = workspaceMode === "study" && !videoStudy;
+
+  const queueCtrl = useChatQueueAndSteer({
+    sessionId: chat.activeSessionId,
+    streaming: chat.streaming,
+    onSendQueued: (queuedText) => {
+      stickToBottomRef.current = true;
+      void chat.sendMessage(queuedText, { onStreamChunk: scrollIfNearBottom });
+    },
+    onStop: chat.handleStopStreaming,
+  });
+
+  const voice = useVoiceIO({
+    locale,
+    onTranscript: (chunk) => {
+      chat.setInput((prev) => (prev.trim() ? `${prev.trim()} ${chunk}` : chunk));
+    },
+  });
+
+  const handleSteerOrQueue = async (mode: "auto" | "queue") => {
+    const text = chat.input.trim();
+    if (!text) return;
+    chat.setInput("");
+    await queueCtrl.submitWhileStreaming(text, mode);
+  };
 
   const handleEscapeHatch = () => {
     stickToBottomRef.current = true;
@@ -90,6 +117,17 @@ export function ReaderComposer({
           </button>
         </div>
       )}
+      <div className="px-3 pt-1">
+        <ChatQueueBar
+          queue={queueCtrl.queue}
+          lastSteeredNotice={queueCtrl.lastSteeredNotice}
+          locale={locale}
+          onEdit={queueCtrl.editQueued}
+          onRemove={queueCtrl.removeQueued}
+          onSendNow={queueCtrl.sendQueuedNow}
+          onClearAll={queueCtrl.clearQueue}
+        />
+      </div>
       <ChatComposer
       sessionReady={chat.ready}
       videoStudy={videoStudy}
@@ -167,6 +205,10 @@ export function ReaderComposer({
           onStreamChunk: scrollIfNearBottom,
         });
       }}
+      onSteerOrQueue={(mode) => void handleSteerOrQueue(mode)}
+      sttSupported={voice.sttSupported}
+      listening={voice.listening}
+      onToggleListening={voice.toggleListening}
       onStop={chat.handleStopStreaming}
     />
     </div>

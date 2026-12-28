@@ -9,9 +9,6 @@ import {
   type ToolSet,
 } from "ai";
 import { z } from "zod";
-import { Readability } from "@mozilla/readability";
-import { parseHTML } from "linkedom";
-import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
 import { resolveSdkBaseUrl } from "./provider-endpoint-security";
 import {
   normalizeProviderBaseUrl,
@@ -26,6 +23,14 @@ import {
   createSafeCodeExecutionTool,
   createSafeWebSearchTool,
 } from "./fallback-tools";
+import {
+  classifyDomain,
+  extractHostname,
+  fetchAndExtractPage,
+  getWebSearchRuntimeConfig,
+  shouldUsePageWiseWebSearch,
+  type WebSearchRuntimeConfig,
+} from "./web-search";
 
 export interface NativeToolFlags {
   webSearch?: boolean;
@@ -73,71 +78,53 @@ export function wrapModelForChat(
  * native URL Context / Web Fetch (e.g. OpenAI, OpenRouter, DeepSeek, Ollama).
  * Uses PageWise's SSRF-protected pinned-DNS fetcher + Mozilla Readability.
  */
-function createSafeUrlFetchTool(locale: "vi" | "en") {
+function createSafeUrlFetchTool(locale: "vi" | "en", enablePlaywrightFallback: boolean) {
   return tool({
     description:
       locale === "vi"
-        ? "Truy cập an toàn và đọc nội dung chính của một trang web công khai (HTTP/HTTPS) mà người dùng nhắc tới."
-        : "Safely fetch and extract the main readable content of a public HTTP/HTTPS web page referenced by the user.",
+        ? "Truy cập an toàn và đọc nội dung chính của một trang web công khai (HTML, PDF, bài báo hoặc trang SPA) kèm ngày xuất bản và trích lọc theo trọng tâm."
+        : "Safely fetch and extract the main readable content of a public web page (HTML, PDF, article, or SPA) with publish date and optional focus-query filtering.",
     inputSchema: z.object({
       url: z
         .string()
         .url()
         .describe("The full http:// or https:// URL to fetch and read."),
+      focusQuery: z
+        .string()
+        .max(240)
+        .optional()
+        .describe("Optional topic/question to prioritize the most relevant passages on long pages."),
     }),
-    execute: async ({ url }) => {
-      try {
-        const { response, url: finalUrl } =
-          await fetchExternalFollowingSafeRedirects(url, {
-            headers: {
-              "User-Agent": "PageWise-Reader/1.0 (+https://pagewise.local)",
-              Accept: "text/html, text/plain, application/json;q=0.9",
-            },
-            signal: AbortSignal.timeout(15_000),
-            maxResponseBytes: 4 * 1024 * 1024,
-          });
-
-        if (!response.ok) {
-          return {
-            ok: false,
-            url: finalUrl.toString(),
-            error: `HTTP ${response.status} ${response.statusText}`,
-          };
-        }
-
-        const contentType = response.headers.get("content-type") || "";
-        const rawText = await response.text();
-
-        if (contentType.includes("text/html") || rawText.trimStart().startsWith("<")) {
-          const { document } = parseHTML(rawText);
-          const reader = new Readability(document);
-          const article = reader.parse();
-          const title = article?.title || document.title || finalUrl.hostname;
-          const body = (article?.textContent || document.body?.textContent || "")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 11_000);
-          return {
-            ok: true,
-            url: finalUrl.toString(),
-            title,
-            content: body || "(Empty page content)",
-          };
-        }
-
-        return {
-          ok: true,
-          url: finalUrl.toString(),
-          title: finalUrl.hostname,
-          content: rawText.trim().slice(0, 11_000),
-        };
-      } catch (err) {
+    execute: async ({ url, focusQuery }) => {
+      const extracted = await fetchAndExtractPage(url, {
+        locale,
+        queries: focusQuery ? [focusQuery] : undefined,
+        maxChars: 11_000,
+        enablePlaywrightFallback,
+        timeoutMs: 15_000,
+      });
+      const domain = extractHostname(extracted.finalUrl || url);
+      const { category } = classifyDomain(domain, extracted.finalUrl || url);
+      if (!extracted.ok) {
         return {
           ok: false,
-          url,
-          error: err instanceof Error ? err.message : "Failed to fetch URL",
+          url: extracted.finalUrl || url,
+          domain,
+          error: extracted.error || "Failed to fetch URL",
         };
       }
+      return {
+        ok: true,
+        url: extracted.finalUrl,
+        domain,
+        title: extracted.title,
+        publishedDate: extracted.publishedDate,
+        author: extracted.author,
+        category,
+        readStatus: extracted.readStatus,
+        snippet: extracted.excerpt.slice(0, 320),
+        content: extracted.excerpt || "(Empty page content)",
+      };
     },
   });
 }
@@ -149,6 +136,7 @@ interface ProviderToolContext {
   flags: NativeToolFlags;
   locale: "vi" | "en";
   allowProviderDefined: boolean;
+  webSearchConfig: WebSearchRuntimeConfig;
   cleanBaseUrl: string | undefined;
   headersOption: Record<string, string> | undefined;
 }
@@ -166,7 +154,12 @@ function addGoogleProviderTools(ctx: ProviderToolContext): boolean {
   let hasProviderDefined = false;
 
   if (flags.webSearch) {
-    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+    const usePageWise = shouldUsePageWiseWebSearch(
+      ctx.webSearchConfig,
+      caps.supportsNativeWebSearch,
+      allowProviderDefined
+    );
+    if (!usePageWise) {
       tools.google_search = google.tools.googleSearch({});
       hasProviderDefined = true;
     } else {
@@ -178,7 +171,10 @@ function addGoogleProviderTools(ctx: ProviderToolContext): boolean {
       tools.url_context = google.tools.urlContext({});
       hasProviderDefined = true;
     } else {
-      tools.fetch_web_url = createSafeUrlFetchTool(locale);
+      tools.fetch_web_url = createSafeUrlFetchTool(
+        locale,
+        ctx.webSearchConfig.enablePlaywrightFallback
+      );
     }
   }
   if (flags.codeExecution) {
@@ -202,7 +198,12 @@ function addOpenAiProviderTools(ctx: ProviderToolContext): boolean {
   let hasProviderDefined = false;
 
   if (flags.webSearch) {
-    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+    const usePageWise = shouldUsePageWiseWebSearch(
+      ctx.webSearchConfig,
+      caps.supportsNativeWebSearch,
+      allowProviderDefined
+    );
+    if (!usePageWise) {
       tools.web_search = openai.tools.webSearch({});
       hasProviderDefined = true;
     } else {
@@ -218,7 +219,10 @@ function addOpenAiProviderTools(ctx: ProviderToolContext): boolean {
     }
   }
   if (flags.urlContext) {
-    tools.fetch_web_url = createSafeUrlFetchTool(locale);
+    tools.fetch_web_url = createSafeUrlFetchTool(
+      locale,
+      ctx.webSearchConfig.enablePlaywrightFallback
+    );
   }
   return hasProviderDefined;
 }
@@ -236,7 +240,12 @@ function addAnthropicProviderTools(ctx: ProviderToolContext): boolean {
   let hasProviderDefined = false;
 
   if (flags.webSearch) {
-    if (caps.supportsNativeWebSearch && allowProviderDefined) {
+    const usePageWise = shouldUsePageWiseWebSearch(
+      ctx.webSearchConfig,
+      caps.supportsNativeWebSearch,
+      allowProviderDefined
+    );
+    if (!usePageWise) {
       tools.web_search = anthropic.tools.webSearch_20250305({});
       hasProviderDefined = true;
     } else {
@@ -248,7 +257,10 @@ function addAnthropicProviderTools(ctx: ProviderToolContext): boolean {
       tools.web_fetch = anthropic.tools.webFetch_20250910({});
       hasProviderDefined = true;
     } else {
-      tools.fetch_web_url = createSafeUrlFetchTool(locale);
+      tools.fetch_web_url = createSafeUrlFetchTool(
+        locale,
+        ctx.webSearchConfig.enablePlaywrightFallback
+      );
     }
   }
   if (flags.codeExecution) {
@@ -265,15 +277,19 @@ function addAnthropicProviderTools(ctx: ProviderToolContext): boolean {
 function addFallbackProviderTools(
   tools: ToolSet,
   flags: NativeToolFlags,
-  locale: "vi" | "en"
+  locale: "vi" | "en",
+  webSearchConfig: WebSearchRuntimeConfig
 ): void {
   // OpenAI-compatible (OpenRouter, DeepSeek, Groq, xAI, Ollama, LM Studio, etc.)
-  // Use PageWise safe server-side fallback tools for Web Search, URL Fetch, and Code Execution.
+  // Use PageWise enhanced Web Search, URL Fetch, and Code Execution.
   if (flags.webSearch) {
     tools.web_search = createSafeWebSearchTool(locale);
   }
   if (flags.urlContext) {
-    tools.fetch_web_url = createSafeUrlFetchTool(locale);
+    tools.fetch_web_url = createSafeUrlFetchTool(
+      locale,
+      webSearchConfig.enablePlaywrightFallback
+    );
   }
   if (flags.codeExecution) {
     tools.code_execution = createSafeCodeExecutionTool(locale);
@@ -305,6 +321,7 @@ export function buildNativeProviderTools(
   const headersOption =
     Object.keys(customHeaders).length > 0 ? customHeaders : undefined;
 
+  const webSearchConfig = getWebSearchRuntimeConfig();
   const ctx: ProviderToolContext = {
     tools,
     cfg,
@@ -312,6 +329,7 @@ export function buildNativeProviderTools(
     flags,
     locale,
     allowProviderDefined,
+    webSearchConfig,
     cleanBaseUrl,
     headersOption,
   };
@@ -324,7 +342,7 @@ export function buildNativeProviderTools(
   } else if (cfg.providerType === "anthropic") {
     hasProviderDefinedTools = addAnthropicProviderTools(ctx);
   } else {
-    addFallbackProviderTools(tools, flags, locale);
+    addFallbackProviderTools(tools, flags, locale, webSearchConfig);
   }
 
   return { tools, hasProviderDefinedTools, warnings };

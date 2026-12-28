@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, Code2, Sparkles, XCircle } from "lucide-react";
+import { CheckCircle2, Code2, CornerDownRight, Sparkles, XCircle } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import { ApprovalPromptCard } from "./ApprovalPromptCard";
@@ -9,6 +9,7 @@ import type {
   ChatApprovalPromptPart,
   ChatMessagePart,
   ChatReasoningPart,
+  ChatSteeringPart,
   ChatSubAgentPart,
   ChatTextPart,
   ChatToolInvocationPart,
@@ -18,6 +19,7 @@ type TimelineStepItem =
   | { kind: "reasoning"; key: string; part: ChatReasoningPart }
   | { kind: "tool"; key: string; part: ChatToolInvocationPart }
   | { kind: "subagent"; key: string; part: ChatSubAgentPart }
+  | { kind: "steering"; key: string; part: ChatSteeringPart }
   | { kind: "approval"; key: string; part: ChatApprovalPromptPart }
   | { kind: "note"; key: string; text: string };
 
@@ -58,6 +60,8 @@ export function buildTimelineState(
       if (p.status === "running") runningTool = true;
       if (p.status === "error") toolErr = true;
       timeline.push({ kind: "subagent", key: `sub-${p.id}`, part: p });
+    } else if (p.type === "steering") {
+      timeline.push({ kind: "steering", key: `str-${p.id}`, part: p });
     } else if (p.type === "approval-prompt") {
       const status = decisions[p.id] ?? p.status;
       timeline.push({ kind: "approval", key: `apr-${p.id}`, part: { ...p, status } });
@@ -143,7 +147,8 @@ export function buildTimelineHeaderLabel(args: {
   return summaryParts.join(" · ") || translations[locale].chatTimeline;
 }
 
-function SubagentStepRow({ part }: { part: ChatSubAgentPart }) {
+function SubagentStepRow({ part, locale }: { part: ChatSubAgentPart; locale: "vi" | "en" }) {
+  const isRunning = part.status === "running";
   return (
     <div
       className="rounded-lg border px-2.5 py-1.5 flex items-start gap-2 text-[11.5px]"
@@ -152,17 +157,73 @@ function SubagentStepRow({ part }: { part: ChatSubAgentPart }) {
         borderColor: part.status === "error" ? "var(--danger)" : "var(--border-subtle)",
       }}
     >
-      <Sparkles
-        className="h-3.5 w-3.5 mt-0.5 shrink-0"
-        style={{ color: part.status === "error" ? "var(--danger)" : "var(--accent)" }}
-      />
+      {isRunning ? (
+        <span
+          className="pw-thinking-dot mt-1.5 inline-block h-2 w-2 rounded-full shrink-0"
+          style={{ backgroundColor: "var(--accent)" }}
+        />
+      ) : part.status === "error" ? (
+        <XCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: "var(--danger)" }} />
+      ) : (
+        <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: "var(--accent)" }} />
+      )}
       <div className="min-w-0 flex-1">
-        <div className="font-medium truncate">{`Sub-agent: ${part.role}`}</div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium truncate">{`Sub-agent: ${part.role}`}</span>
+          {typeof part.durationMs === "number" && (
+            <span className="font-mono text-[10px] opacity-70 shrink-0" style={{ color: "var(--text-muted)" }}>
+              {(part.durationMs / 1000).toFixed(1)}s
+            </span>
+          )}
+        </div>
+        {isRunning && part.activeTool && (
+          <div className="mt-0.5 text-[10.5px]" style={{ color: "var(--accent)" }}>
+            {locale === "vi" ? `Đang chạy: ${part.activeTool}...` : `Running: ${part.activeTool}...`}
+          </div>
+        )}
+        {part.toolCalls && part.toolCalls.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {part.toolCalls.map((tc, i) => (
+              <span
+                key={`${tc.toolName}-${i}`}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]"
+                style={{
+                  backgroundColor: "var(--bg-secondary)",
+                  color: tc.status === "error" ? "var(--danger)" : "var(--text-secondary)",
+                }}
+              >
+                {tc.status === "running" ? "…" : tc.status === "error" ? "✕" : "✓"} {tc.label || tc.toolName}
+              </span>
+            ))}
+          </div>
+        )}
         {part.summary && (
           <p className="mt-0.5 text-[11px] break-words" style={{ color: "var(--text-muted)" }}>
             {part.summary}
           </p>
         )}
+      </div>
+    </div>
+  );
+}
+
+function SteeringStepRow({ part, locale }: { part: ChatSteeringPart; locale: "vi" | "en" }) {
+  return (
+    <div
+      className="rounded-lg border px-2.5 py-1.5 flex items-start gap-2 text-[11.5px]"
+      style={{
+        backgroundColor: "var(--accent-soft)",
+        borderColor: "var(--accent)",
+      }}
+    >
+      <CornerDownRight className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: "var(--accent)" }} />
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold text-[10.5px]" style={{ color: "var(--accent)" }}>
+          {locale === "vi" ? "Chỉnh hướng giữa chừng" : "Mid-run steering"}
+        </div>
+        <p className="mt-0.5 text-[11.5px] break-words" style={{ color: "var(--text-primary)" }}>
+          {part.text}
+        </p>
       </div>
     </div>
   );
@@ -353,8 +414,11 @@ export function TimelineStepRow({
       />
     );
   }
+  if (item.kind === "steering") {
+    return <SteeringStepRow part={item.part} locale={locale} />;
+  }
   if (item.kind === "subagent") {
-    return <SubagentStepRow part={item.part} />;
+    return <SubagentStepRow part={item.part} locale={locale} />;
   }
   return (
     <ToolStepRow

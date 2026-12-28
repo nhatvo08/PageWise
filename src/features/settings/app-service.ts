@@ -63,6 +63,7 @@ const updateAppSettingsSchema = z.object({
     .optional(),
   chatWorkspaceToolPermissions: z.string().max(1000).optional(),
   chatCustomRules: z.string().max(48_000).optional(),
+  chatRoutingConfig: z.string().max(4000).optional(),
   chatMemoryItems: z.string().max(96_000).optional(),
   chatCustomSlashCommands: z.string().max(48_000).optional(),
   chatDisabledSlashCommands: z.string().max(4000).optional(),

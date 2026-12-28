@@ -1,4 +1,5 @@
 import { streamText, type ToolSet } from "ai";
+import { estimateRequestCostUsd } from "@/features/settings/server";
 import { hasReplyContent } from "./message-parts";
 import { isDuplicateActionCard, recoverDsmlFromText } from "./dsml-recovery";
 import { runBoundedAutoContinue, ToolOutputOffloadStore } from "./harness";
@@ -401,14 +402,26 @@ export function buildFinishedMeta(input: FinishChatStreamArgs): ChatMessageMeta 
     usage?.inputTokens !== undefined && usage?.outputTokens !== undefined
       ? usage.inputTokens + usage.outputTokens
       : undefined;
+  const estCost =
+    usage?.inputTokens !== undefined || usage?.outputTokens !== undefined
+      ? estimateRequestCostUsd(
+          input.args.providerCfg.model,
+          usage?.inputTokens ?? 0,
+          usage?.outputTokens ?? 0
+        )
+      : null;
 
   return {
     ...progress.latestMeta,
+    providerId: input.args.providerCfg.id,
     inputTokens: usage?.inputTokens,
     outputTokens: usage?.outputTokens,
     totalTokens: usage?.totalTokens ?? computedTotalTokens,
     reasoningTokens: usage?.reasoningTokens,
     cachedTokens: usage?.cachedInputTokens,
+    estimatedCostUsd: estCost ?? undefined,
+    routedTier: input.args.routedTier,
+    routedReason: input.args.routedReason,
     durationMs: Date.now() - startedAt,
     ttftMs: progress.firstTokenAt ? progress.firstTokenAt - startedAt : undefined,
     finishReason: event.finishReason,

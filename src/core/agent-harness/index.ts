@@ -50,11 +50,21 @@ export interface PendingApprovalItem {
   stepIndex: number;
 }
 
+export interface SubAgentToolTrace {
+  toolName: string;
+  label?: string;
+  status: "running" | "done" | "error";
+}
+
 export interface SubAgentProgressEvent {
   subagentId: string;
+  batchId?: string;
   role: string;
   status: "running" | "done" | "error";
   summary?: string;
+  activeTool?: string;
+  toolCalls?: SubAgentToolTrace[];
+  durationMs?: number;
   stepIndex?: number;
 }
 
@@ -122,6 +132,7 @@ const DANGEROUS_TOOL_PATTERNS = [
 const REVIEW_TOOL_PATTERNS = [
   /^propose_/i,
   /^run_workspace_js$/i,
+  /^run_workspace_python$/i,
   /^code_execution$/i,
   /^code_interpreter$/i,
   /^create_artifact_file$/i,

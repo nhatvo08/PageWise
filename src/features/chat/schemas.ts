@@ -16,6 +16,7 @@ export type {
   ChatMessagePart,
   ChatProviderOption,
   ChatReasoningPart,
+  ChatSteeringPart,
   ChatSubAgentPart,
   ChatTaskPlanPart,
   ChatTaskPlanStep,

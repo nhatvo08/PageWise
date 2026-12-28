@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Mic, MicOff, Square } from "lucide-react";
+import { ArrowUp, CornerDownRight, ListOrdered, Mic, MicOff, Square } from "lucide-react";
 
 interface ComposerFooterProps {
   sttSupported: boolean;
@@ -11,10 +11,13 @@ interface ComposerFooterProps {
   onStop: () => void;
   onSend: () => void;
   canSend: boolean;
+  canSteer?: boolean;
+  onSteerOrQueue?: (mode: "auto" | "queue") => void;
 }
 
 export function ComposerFooter({
   sttSupported, onToggleListening, listening, locale, streaming, onStop, onSend, canSend,
+  canSteer = false, onSteerOrQueue,
 }: ComposerFooterProps) {
   return (
     <div className="flex items-center gap-1.5 shrink-0">
@@ -48,18 +51,52 @@ export function ComposerFooter({
       )}
 
       {streaming ? (
-        <button
-          type="button"
-          onClick={onStop}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-opacity hover:opacity-90"
-          style={{
-            backgroundColor: "var(--text-primary)",
-            color: "var(--bg-primary)",
-          }}
-          title={locale === "vi" ? "Dừng tạo phản hồi" : "Stop generating"}
-        >
-          <Square className="h-3.5 w-3.5 fill-current" />
-        </button>
+        <>
+          {canSteer && onSteerOrQueue && (
+            <>
+              <button
+                type="button"
+                onClick={() => onSteerOrQueue("auto")}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--accent)",
+                  color: "var(--accent-foreground)",
+                }}
+                title={
+                  locale === "vi"
+                    ? "Chỉnh hướng ngay ở bước tiếp theo (hoặc tự xếp hàng đợi)"
+                    : "Steer next step (or auto-queue)"
+                }
+              >
+                <CornerDownRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSteerOrQueue("queue")}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+                style={{
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+                title={locale === "vi" ? "Xếp vào hàng đợi" : "Add to queue"}
+              >
+                <ListOrdered className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onStop}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full cursor-pointer transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: "var(--text-primary)",
+              color: "var(--bg-primary)",
+            }}
+            title={locale === "vi" ? "Dừng tạo phản hồi" : "Stop generating"}
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+          </button>
+        </>
       ) : (
         <button
           type="button"

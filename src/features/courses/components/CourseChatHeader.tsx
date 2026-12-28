@@ -1,10 +1,15 @@
 "use client";
 
-import React from "react";
-import { Gauge, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowUpRight, Gauge, Loader2, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
-import type { ChatProviderOption, ChatRuntimeOptions } from "@/features/chat";
+import {
+  forkSessionToStandaloneApi,
+  type ChatProviderOption,
+  type ChatRuntimeOptions,
+} from "@/features/chat";
 import type { ContextBudgetSnapshot } from "@/core";
 import type { CourseChatSessionSummary, CourseDetail } from "../schemas";
 import { CourseChatControlsPopover } from "./CourseChatControlsPopover";
@@ -47,6 +52,23 @@ export function CourseChatHeader({
   onChangeRuntime,
 }: CourseChatHeaderProps) {
   const { locale, t } = useApp();
+  const router = useRouter();
+  const [forking, setForking] = useState(false);
+
+  const handleForkToStandalone = async () => {
+    if (!activeSessionId || forking || streaming) return;
+    setForking(true);
+    try {
+      const res = await forkSessionToStandaloneApi({
+        sourceKind: "course",
+        sourceSessionId: activeSessionId,
+        locale,
+      });
+      router.push(`/chat?session=${encodeURIComponent(res.sessionId)}`);
+    } finally {
+      setForking(false);
+    }
+  };
 
   return (
     <div
@@ -102,16 +124,36 @@ export function CourseChatHeader({
         </button>
 
         {activeSessionId && (
-          <button
-            type="button"
-            disabled={streaming}
-            onClick={onDeleteSession}
-            title={t("delete")}
-            className="rounded-lg p-1 cursor-pointer opacity-60 hover:opacity-100 disabled:opacity-30 shrink-0"
-            style={{ color: "var(--danger)" }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={streaming || forking}
+              onClick={() => void handleForkToStandalone()}
+              title={
+                locale === "vi"
+                  ? "Tiếp tục cuộc trò chuyện này trong Chat AI (giữ nguyên phiên gốc)"
+                  : "Continue this conversation in Standalone Chat (preserves original)"
+              }
+              className="rounded-lg p-1 cursor-pointer opacity-70 hover:opacity-100 disabled:opacity-30 shrink-0"
+              style={{ color: "var(--accent)" }}
+            >
+              {forking ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={streaming}
+              onClick={onDeleteSession}
+              title={t("delete")}
+              className="rounded-lg p-1 cursor-pointer opacity-60 hover:opacity-100 disabled:opacity-30 shrink-0"
+              style={{ color: "var(--danger)" }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </>
         )}
       </div>
 

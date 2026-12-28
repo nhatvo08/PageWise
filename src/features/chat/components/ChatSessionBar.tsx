@@ -2,12 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Plus, Pencil, Trash2, GraduationCap, Loader2, AlertCircle, X, Check, Lightbulb, Target,
-  MessageCircle, Sparkles, ChevronDown, Pin, PanelRightOpen,
+  MessageCircle, Sparkles, ChevronDown, Pin, PanelRightOpen, ArrowUpRight,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
+import { forkSessionToStandaloneApi } from "../fork-api";
 import type { ChatProviderOption, ChatSessionItem } from "../schemas";
 import { SessionPicker } from "./SessionPicker";
 
@@ -230,11 +232,13 @@ export function ChatSessionBar({
   onDeleteSession,
 }: ChatSessionBarProps) {
   const { t, locale } = useApp();
+  const router = useRouter();
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [forking, setForking] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -388,6 +392,44 @@ export function ChatSessionBar({
             >
               <PanelRightOpen className="h-3.5 w-3.5" />
               <span>{artifactCount || "Artifacts"}</span>
+            </button>
+          )}
+
+          {activeSessionId && (
+            <button
+              type="button"
+              disabled={forking}
+              onClick={async () => {
+                if (forking) return;
+                setForking(true);
+                try {
+                  const res = await forkSessionToStandaloneApi({
+                    sourceKind: "document",
+                    sourceSessionId: activeSessionId,
+                    locale,
+                  });
+                  router.push(`/chat?session=${encodeURIComponent(res.sessionId)}`);
+                } finally {
+                  setForking(false);
+                }
+              }}
+              className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--accent)",
+              }}
+              title={
+                locale === "vi"
+                  ? "Tiếp tục trong Chat AI (giữ nguyên phiên tài liệu)"
+                  : "Continue in Standalone Chat (preserves original)"
+              }
+            >
+              {forking ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              )}
             </button>
           )}
 

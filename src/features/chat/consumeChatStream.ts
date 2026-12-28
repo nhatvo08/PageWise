@@ -34,6 +34,7 @@ interface ConsumeChatStreamArgs {
   finishPromise: Promise<void>;
   cleanupFailedUser: () => void;
   pendingPostFinishEvents: ChatStreamEvent[];
+  liveEventSink?: { emit: ((ev: ChatStreamEvent) => void) | null; buffer: ChatStreamEvent[] };
   actionCards: ChatActionCardPart[];
   progress: StreamProgress;
 }
@@ -359,6 +360,13 @@ export async function consumeChatStream(input: ConsumeChatStreamArgs) {
   if (args.initialCitations.length > 0) {
     emit({ type: "citations", citations: args.initialCitations });
   }
+  if (input.liveEventSink) {
+    input.liveEventSink.emit = emit;
+    if (input.liveEventSink.buffer.length > 0) {
+      const buffered = input.liveEventSink.buffer.splice(0, input.liveEventSink.buffer.length);
+      for (const ev of buffered) emit(ev);
+    }
+  }
 
   const partCtx: StreamPartContext = {
     emit,
@@ -378,6 +386,9 @@ export async function consumeChatStream(input: ConsumeChatStreamArgs) {
   } catch (err) {
     await handleStreamError(err, input, emit);
   } finally {
+    if (input.liveEventSink) {
+      input.liveEventSink.emit = null;
+    }
     try {
       controller.close();
     } catch {

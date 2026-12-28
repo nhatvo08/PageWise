@@ -140,6 +140,7 @@ export {
   type ContextBudgetSnapshot,
   type PendingApprovalItem,
   type SubAgentProgressEvent,
+  type SubAgentToolTrace,
   type HarnessToolCallRecord,
   type HarnessLoopState,
   type HarnessMiddleware,

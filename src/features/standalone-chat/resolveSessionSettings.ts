@@ -7,6 +7,7 @@ import { safeJsonParse } from "@/lib/utils";
 import { createLanguageModelFromConfig } from "@/lib/ai/provider-factory";
 import { resolveModelCapabilities } from "@/lib/ai/model-capabilities";
 import { buildNativeProviderTools } from "@/lib/ai/native-tools";
+import { buildWebSearchGuidanceBlock } from "@/lib/ai/web-search";
 import { combineAbortSignals } from "@/lib/ai/abort";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
@@ -340,30 +341,36 @@ export async function resolveSessionSettings({
     .filter((r) => r.enabled && r.content.trim())
     .map((r) => ({ title: r.title, content: r.content }));
 
-  const systemPrompt = buildStandaloneSystemPrompt({
-    locale: parsed.locale,
-    globalSystemPrompt: defaults.chatGlobalSystemPrompt,
-    activeRules,
-    assistantName: builtInAssistant?.name || customAssistant?.name,
-    assistantSystemPrompt: builtInAssistant?.systemPrompt || customAssistant?.systemPrompt,
-    projectName: projectRow?.name,
-    projectSystemPrompt: projectRow?.systemPrompt,
-    sessionCustomSystemPrompt: effectiveCustomPrompt,
-    memoryItems: defaults.chatMemoryItems.filter((item) => item.enabled).map((item) => item.content),
-    learnerProfileBlock,
-    rollingSummaryBlock,
-    workspaceContextBlock: [
-      workspaceContextBlock,
-      workspaceFilesManifest,
-      toolsBundle.skillsSummaryBlock,
-    ]
-      .filter(Boolean)
-      .join("\n\n"),
-    workspaceToolsEnabled: toolsBundle.allowWorkspaceTools,
-    documentScopedNotes: Boolean(toolsBundle.noteDocumentId),
-    nativeToolsDropped: toolsBundle.nativeToolsDropped,
-    workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
-  });
+  const webSearchGuidance =
+    runtimeOpts.webSearch || runtimeOpts.urlContext
+      ? buildWebSearchGuidanceBlock(parsed.locale)
+      : "";
+
+  const systemPrompt =
+    buildStandaloneSystemPrompt({
+      locale: parsed.locale,
+      globalSystemPrompt: defaults.chatGlobalSystemPrompt,
+      activeRules,
+      assistantName: builtInAssistant?.name || customAssistant?.name,
+      assistantSystemPrompt: builtInAssistant?.systemPrompt || customAssistant?.systemPrompt,
+      projectName: projectRow?.name,
+      projectSystemPrompt: projectRow?.systemPrompt,
+      sessionCustomSystemPrompt: effectiveCustomPrompt,
+      memoryItems: defaults.chatMemoryItems.filter((item) => item.enabled).map((item) => item.content),
+      learnerProfileBlock,
+      rollingSummaryBlock,
+      workspaceContextBlock: [
+        workspaceContextBlock,
+        workspaceFilesManifest,
+        toolsBundle.skillsSummaryBlock,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      workspaceToolsEnabled: toolsBundle.allowWorkspaceTools,
+      documentScopedNotes: Boolean(toolsBundle.noteDocumentId),
+      nativeToolsDropped: toolsBundle.nativeToolsDropped,
+      workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
+    }) + webSearchGuidance;
 
   return {
     combinedTools: toolsBundle.combinedTools,

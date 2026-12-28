@@ -24,6 +24,7 @@ export function renderComposer({
   const composerElement = (
     <div className="w-full">
       <StandaloneComposer
+        sessionId={chat.activeSessionId}
         input={chat.input}
         streaming={chat.streaming}
         locale={locale}
@@ -60,6 +61,7 @@ export function renderComposer({
         interimText={voice.interimText}
         onInputChange={chat.setInput}
         onSend={handleSend}
+        onSendQueued={(text) => void chat.sendMessage(text)}
         onStop={() => void chat.handleStop()}
         onUploadFiles={(files) => void chat.handleUploadFiles(files)}
         onUploadWorkspaceEntries={(entries) =>

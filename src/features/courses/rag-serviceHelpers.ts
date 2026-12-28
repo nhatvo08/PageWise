@@ -5,6 +5,7 @@ import { prepareTurn } from "@/features/chat-extensions/server";
 import {
   createChatRunStreamResponse,
   registerChatRun,
+  resolveChatAutoRouting,
   type ChatCitation,
   type ChatRuntimeOptions,
 } from "@/features/chat/server";
@@ -92,11 +93,23 @@ export async function resolveCourseExecutionContext(
   };
 
   const requestedProviderId = parsed.providerId || sessionRow?.providerId || undefined;
+  const autoRoute = resolveChatAutoRouting({
+    requestedProviderId,
+    locale: parsed.locale,
+    signals: {
+      message: parsed.message,
+      hasImage: Boolean(parsed.imageDataUrl),
+      refCount: parsed.documentIds?.length ?? 0,
+      webSearch: Boolean(runtimeOpts.webSearch),
+      codeExecution: Boolean(runtimeOpts.codeExecution),
+      deepResearch: Boolean(parsed.deepResearch),
+    },
+  });
   const taskId = parsed.deepResearch ? "courseDeepResearch" : "courseChat";
   const aiTask = resolveAiTaskRuntime(taskId, {
     courseId,
     locale: parsed.locale,
-    explicitProviderId: requestedProviderId,
+    explicitProviderId: autoRoute.explicitProviderId,
     explicitModel: turn.parsed?.model,
   });
   const providerCfg = aiTask.config;
@@ -167,6 +180,8 @@ export async function resolveCourseExecutionContext(
     targetDocs,
     prepared,
     citationRegistry,
+    routedTier: autoRoute.routedTier,
+    routedReason: autoRoute.routedReason,
   };
 }
 

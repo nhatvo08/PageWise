@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowDown, CheckCircle2, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { ChatHistory, type CanvasArtifact } from "@/features/chat";
+import { ChatHistory, useChatFollowups, type CanvasArtifact } from "@/features/chat";
 import { useArtifactStudio, type VersionedStudioArtifact } from "@/features/artifacts";
 import { getChatWidthClass } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
@@ -13,6 +13,7 @@ import { useVoiceIO } from "../hooks/useVoiceIO";
 import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { StandaloneHeader } from "./StandaloneHeader";
 import { StandaloneMessageList } from "./StandaloneMessageList";
+import { StarterPlaybooksStrip } from "./StarterPlaybooksStrip";
 
 interface ChatStageProps {
   chat: ReturnType<typeof useStandaloneChat>;
@@ -162,6 +163,16 @@ function EmptyHeroView({
           </div>
         )}
 
+        <StarterPlaybooksStrip
+          locale={locale}
+          onActivatePlaybook={(card) => {
+            chat.setInput(card.starterPrompt);
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new Event("pagewise:plugins-changed"));
+            }
+          }}
+        />
+
         {chat.errorMsg && (
           <ChatStageErrorBanner
             errorMsg={chat.errorMsg}
@@ -233,6 +244,18 @@ export function ChatStage({
   retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
   showScrollBottom, scrollToBottom,
 }: ChatStageProps) {
+  const lastAssistant = [...chat.messages].reverse().find((m) => m.role === "assistant");
+  const lastUser = [...chat.messages].reverse().find((m) => m.role === "user");
+  const { suggestions: followups, clearSuggestions } = useChatFollowups({
+    surface: "standalone",
+    sessionId: chat.activeSessionId,
+    streaming: chat.streaming,
+    lastUserText: lastUser?.content,
+    lastAssistantText: lastAssistant?.content,
+    lastAssistantId: lastAssistant?.id,
+    locale,
+  });
+
   return (
     <div
       className="relative flex h-full flex-col min-w-0"
@@ -359,6 +382,32 @@ export function ChatStage({
                 }
                 onSaveMemory={chat.handleSaveMemory}
               />
+            )}
+
+            {!chat.streaming && followups.length > 0 && (
+              <div
+                className={`mx-auto ${getChatWidthClass(chat.appSettings.chatAppearance.contentWidth)} px-4 pb-3 flex flex-wrap gap-1.5`}
+              >
+                {followups.map((q, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      clearSuggestions();
+                      stickToBottomRef.current = true;
+                      void chat.sendMessage(q, { onChunk: scrollIfNearBottom });
+                    }}
+                    className="rounded-full border px-3 py-1 text-xs cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                    style={{
+                      backgroundColor: "var(--bg-elevated)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
             )}
 
             {chat.errorMsg && (

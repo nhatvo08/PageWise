@@ -12,7 +12,9 @@ import { buildDocumentMasteryPromptContext } from "@/lib/ai/mastery-context";
 import { withApiHandler } from "@/shared/api/route-handler";
 
 const followupsSchema = z.object({
-  documentId: z.string().min(1),
+  documentId: z.string().min(1).optional(),
+  courseId: z.string().min(1).optional(),
+  surface: z.enum(["reader", "standalone", "course"]).optional().default("reader"),
   userMessage: z.string().min(1).max(20_000),
   assistantMessage: z.string().min(1).max(50_000),
   tutorMode: z
@@ -31,29 +33,43 @@ export const POST = withApiHandler(async (req: Request) => {
   const body = await req.json();
   const parsed = followupsSchema.parse(body);
 
-  const aiTask = resolveAiTaskRuntime("chatFollowups", { documentId: parsed.documentId, locale: parsed.locale });
+  const aiTask = resolveAiTaskRuntime("chatFollowups", {
+    documentId: parsed.documentId,
+    courseId: parsed.courseId,
+    locale: parsed.locale,
+  });
   const providerCfg = aiTask.config;
   if (!providerCfg || !aiTask.taskParams.enableFollowups) {
     return NextResponse.json({ suggestions: [] });
   }
 
   const db = getDb();
-  const doc = db
-    .select({ title: schema.documents.title, tocJson: schema.documents.tocJson })
-    .from(schema.documents)
-    .where(eq(schema.documents.id, parsed.documentId))
-    .get();
+  const doc = parsed.documentId
+    ? db
+        .select({ title: schema.documents.title, tocJson: schema.documents.tocJson })
+        .from(schema.documents)
+        .where(eq(schema.documents.id, parsed.documentId))
+        .get()
+    : null;
+  const course =
+    !doc && parsed.courseId
+      ? db
+          .select({ title: schema.courses.title })
+          .from(schema.courses)
+          .where(eq(schema.courses.id, parsed.courseId))
+          .get()
+      : null;
 
   try {
     const lang = parsed.locale === "vi" ? "Vietnamese (Tiếng Việt)" : "English";
     const model = createLanguageModelFromConfig(providerCfg);
-    const masteryHint = buildDocumentMasteryPromptContext(
-      parsed.documentId,
-      parsed.locale
-    );
+    const masteryHint = parsed.documentId
+      ? buildDocumentMasteryPromptContext(parsed.documentId, parsed.locale)
+      : "";
     const tocSnippet = doc?.tocJson
       ? formatTocOutline(doc.tocJson, 10, parsed.locale)
       : "";
+    const contextLabel = doc?.title || course?.title || "this conversation";
 
     const modeGuidance =
       parsed.tutorMode === "socratic"
@@ -71,7 +87,7 @@ export const POST = withApiHandler(async (req: Request) => {
       maxOutputTokens: 320,
       abortSignal: req.signal,
       timeoutMs: 25_000,
-      prompt: `Based on the study exchange below about "${doc?.title || "the document"}":
+      prompt: `Based on the study exchange below about "${contextLabel}":
 ${modeGuidance}
 Each suggestion must be concise (< 95 chars).
 Return ONLY valid JSON: {"suggestions": ["...", "...", "..."]}

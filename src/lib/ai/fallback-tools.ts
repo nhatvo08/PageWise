@@ -1,8 +1,10 @@
 import vm from "node:vm";
 import { tool } from "ai";
 import { z } from "zod";
-import { parseHTML } from "linkedom";
-import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
+import {
+  parseDuckDuckGoHtmlResults,
+  runEnhancedWebSearch,
+} from "./web-search";
 import {
   createSandboxOutputAppender,
   createSandboxRenderer,
@@ -23,183 +25,100 @@ export interface WebSearchHit {
 const MAX_SANDBOX_OUTPUT_CHARS = 32_000;
 const DEFAULT_SANDBOX_TIMEOUT_MS = 5_000;
 
-function decodeDuckDuckGoHref(rawHref: string): string | null {
-  const trimmed = rawHref.trim();
-  if (!trimmed) return null;
-
-  try {
-    const normalized = trimmed.startsWith("//")
-      ? `https:${trimmed}`
-      : trimmed.startsWith("/")
-        ? `https://duckduckgo.com${trimmed}`
-        : trimmed;
-    const parsed = new URL(normalized);
-    if (
-      parsed.hostname.endsWith("duckduckgo.com") &&
-      parsed.pathname.startsWith("/l/")
-    ) {
-      const target = parsed.searchParams.get("uddg");
-      if (target && /^https?:\/\//i.test(target)) {
-        return target;
-      }
-      return null;
-    }
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.toString();
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export function parseDuckDuckGoHtml(html: string, limit = 6): WebSearchHit[] {
-  const { document } = parseHTML(html);
-  const results: WebSearchHit[] = [];
-  const seenUrls = new Set<string>();
-
-  const nodes = document.querySelectorAll(".result");
-  for (const node of nodes) {
-    if (results.length >= limit) break;
-    const link =
-      node.querySelector("a.result__a") ??
-      node.querySelector(".result__title a");
-    if (!link) continue;
-
-    const rawHref = link.getAttribute("href") || "";
-    const url = decodeDuckDuckGoHref(rawHref);
-    if (!url || seenUrls.has(url)) continue;
-
-    const title = (link.textContent || "").replace(/\s+/g, " ").trim();
-    const snippetEl = node.querySelector(".result__snippet");
-    const snippet = (snippetEl?.textContent || "").replace(/\s+/g, " ").trim();
-
-    if (!title) continue;
-    seenUrls.add(url);
-    results.push({
-      title: title.slice(0, 200),
-      url,
-      snippet: snippet.slice(0, 400),
-    });
-  }
-
-  return results;
-}
-
-async function searchWikipediaFallback(
-  query: string,
-  limit: number,
-  locale: "vi" | "en"
-): Promise<WebSearchHit[]> {
-  const wikiHost = locale === "vi" ? "vi.wikipedia.org" : "en.wikipedia.org";
-  const apiUrl = `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=${limit}&utf8=1&format=json`;
-  const { response } = await fetchExternalFollowingSafeRedirects(apiUrl, {
-    headers: {
-      "User-Agent": "PageWise-Search/1.0 (+https://pagewise.local)",
-      Accept: "application/json",
-    },
-    signal: AbortSignal.timeout(10_000),
-    maxResponseBytes: 1024 * 1024,
-  });
-  if (!response.ok) return [];
-  const json = (await response.json()) as {
-    query?: {
-      search?: Array<{ title?: string; snippet?: string }>;
-    };
-  };
-  const items = json.query?.search ?? [];
-  return items
-    .filter((item) => typeof item.title === "string" && item.title.trim())
-    .slice(0, limit)
-    .map((item) => {
-      const title = item.title!.trim();
-      const snippet = String(item.snippet || "")
-        .replace(/<[^>]+>/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-      return {
-        title,
-        url: `https://${wikiHost}/wiki/${encodeURIComponent(title.replace(/\s+/g, "_"))}`,
-        snippet: snippet.slice(0, 400),
-      };
-    });
-}
-
-async function searchWebFallback(
-  query: string,
-  maxResults: number,
-  locale: "vi" | "en"
-): Promise<WebSearchHit[]> {
-  const limit = Math.max(1, Math.min(10, Math.round(maxResults || 5)));
-
-  try {
-    const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-    const { response } = await fetchExternalFollowingSafeRedirects(ddgUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en;q=0.8" : "en-US,en;q=0.9",
-      },
-      signal: AbortSignal.timeout(12_000),
-      maxResponseBytes: 2 * 1024 * 1024,
-    });
-    if (response.ok) {
-      const html = await response.text();
-      const hits = parseDuckDuckGoHtml(html, limit);
-      if (hits.length > 0) return hits;
-    }
-  } catch {
-    // Fall through to Wikipedia fallback
-  }
-
-  try {
-    return await searchWikipediaFallback(query, limit, locale);
-  } catch {
-    return [];
-  }
+  return parseDuckDuckGoHtmlResults(html, limit).map((hit) => ({
+    title: hit.title,
+    url: hit.url,
+    snippet: hit.snippet,
+  }));
 }
 
 /**
- * Safe server-side Web Search fallback tool for providers that do not expose
- * native Web Search grounding (e.g. OpenAI-compatible gateways, Ollama, etc.).
+ * High-accuracy multi-source Web Search tool with automatic quality ranking,
+ * domain trust tiering, academic/news verticals, and parallel deep page reading.
  */
 export function createSafeWebSearchTool(locale: "vi" | "en") {
   return tool({
     description:
       locale === "vi"
-        ? "Tìm kiếm thông tin mới nhất trên Internet công khai và trả về danh sách tiêu đề, đường dẫn URL và đoạn trích ngắn."
-        : "Search the public web for up-to-date information and return relevant titles, URLs, and snippets.",
+        ? "Tìm kiếm thông tin chính xác trên Internet đa nguồn, chấm điểm độ uy tín nguồn và TỰ ĐỘNG đọc sâu nội dung các trang chất lượng cao nhất. Hỗ trợ chạy 1–4 truy vấn song song (mảng queries), lọc theo chủ đề (general/news/academic/docs), khung thời gian (day/week/month/year) và tên miền."
+        : "Search the public web across multiple engines, rank by source authority and relevance, and AUTOMATICALLY read full content from the highest-quality pages. Supports 1–4 parallel queries, topic verticals (general/news/academic/docs), recency filtering (day/week/month/year), and domain filtering.",
     inputSchema: z.object({
       query: z
         .string()
         .min(1)
         .max(400)
-        .describe("The search query to look up on the web."),
+        .optional()
+        .describe("Primary search query (use `queries` to run up to 4 complementary queries in parallel)."),
+      queries: z
+        .array(z.string().min(1).max(400))
+        .min(1)
+        .max(4)
+        .optional()
+        .describe("1 to 4 complementary search queries to run in parallel for thorough verification."),
+      topic: z
+        .enum(["general", "news", "academic", "docs"])
+        .optional()
+        .describe("Search vertical: general web, recent news, academic/scientific papers, or official docs."),
+      timeRange: z
+        .enum(["any", "day", "week", "month", "year"])
+        .optional()
+        .describe("Recency filter for time-sensitive queries."),
+      depth: z
+        .enum(["fast", "balanced", "deep"])
+        .optional()
+        .describe("How many top sources to read in full (defaults to user setting)."),
       maxResults: z
         .number()
         .int()
         .min(1)
+        .max(12)
+        .optional()
+        .describe("Maximum number of ranked sources to return (default 6-10 by depth)."),
+      includeDomains: z
+        .array(z.string().min(2).max(160))
         .max(10)
         .optional()
-        .describe("Maximum number of search results to return (default 5)."),
+        .describe("Restrict search results to specific authoritative domains."),
+      excludeDomains: z
+        .array(z.string().min(2).max(160))
+        .max(10)
+        .optional()
+        .describe("Exclude specific domains from search results."),
     }),
-    execute: async ({ query, maxResults }) => {
+    execute: async ({
+      query,
+      queries,
+      topic,
+      timeRange,
+      depth,
+      maxResults,
+      includeDomains,
+      excludeDomains,
+    }) => {
+      const mergedQueries = [
+        ...(queries ?? []),
+        ...(query ? [query] : []),
+      ]
+        .map((q) => q.trim())
+        .filter(Boolean);
+
       try {
-        const results = await searchWebFallback(query, maxResults ?? 5, locale);
-        return {
-          ok: true,
-          query,
-          results,
-          summary:
-            locale === "vi"
-              ? `Tìm thấy ${results.length} kết quả web`
-              : `Found ${results.length} web result(s)`,
-        };
+        return await runEnhancedWebSearch({
+          queries: mergedQueries,
+          topic,
+          timeRange,
+          depth,
+          maxResults,
+          includeDomains,
+          excludeDomains,
+          locale,
+        });
       } catch (err) {
         return {
           ok: false,
-          query,
+          query: mergedQueries[0] ?? "",
+          queries: mergedQueries,
           results: [],
           error:
             err instanceof Error ? err.message : "Failed to perform web search",

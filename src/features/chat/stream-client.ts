@@ -193,9 +193,13 @@ function upsertSubagentPart(
   const nextPart = {
     type: "subagent" as const,
     id: sub.subagentId,
+    batchId: sub.batchId,
     role: sub.role,
     status: sub.status,
     summary: sub.summary,
+    activeTool: sub.activeTool,
+    toolCalls: sub.toolCalls,
+    durationMs: sub.durationMs,
     stepIndex: sub.stepIndex ?? acc.currentStepIndex,
   };
   if (idx >= 0) {
@@ -287,11 +291,17 @@ export function applyStreamEvent(
     case "task-plan":
       upsertTaskPlanPart(acc, ev.part);
       break;
-    case "source":
-      if (!acc.sources.some((s) => s.url === ev.source.url)) {
+    case "source": {
+      const existingIdx = acc.sources.findIndex((s) => s.url === ev.source.url);
+      if (existingIdx < 0) {
         acc.sources = [...acc.sources, ev.source];
+      } else {
+        const next = [...acc.sources];
+        next[existingIdx] = { ...next[existingIdx], ...ev.source };
+        acc.sources = next;
       }
       break;
+    }
     case "action-card":
       if (acc.actionCards.some((part) => part.id === ev.part.id)) break;
       acc.actionCards = [...acc.actionCards, ev.part];
@@ -309,8 +319,43 @@ export function applyStreamEvent(
     case "approval-required":
       applyApprovalRequiredEvent(acc, ev);
       break;
+    case "client-tool-request": {
+      const exists = acc.timelineParts.some(
+        (p) => p.type === "code-execution" && p.toolCallId === ev.toolCallId
+      );
+      if (!exists) {
+        const execPart: ChatCodeExecutionPart = {
+          type: "code-execution",
+          id: ev.toolCallId,
+          language: "python",
+          code: ev.code,
+          outcome: "running",
+          runId: ev.runId,
+          toolCallId: ev.toolCallId,
+          clientToolPending: true,
+          workspaceFiles: ev.workspaceFiles,
+          stepIndex: acc.currentStepIndex,
+        };
+        acc.codeExecs = [...acc.codeExecs, execPart];
+        acc.timelineParts = [...acc.timelineParts, execPart];
+      }
+      break;
+    }
     case "subagent-progress":
       upsertSubagentPart(acc, ev);
+      break;
+    case "steering-applied":
+      if (!acc.timelineParts.some((p) => p.type === "steering" && p.id === ev.id)) {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          {
+            type: "steering",
+            id: ev.id,
+            text: ev.text,
+            stepIndex: ev.stepIndex ?? acc.currentStepIndex,
+          },
+        ];
+      }
       break;
     case "context-budget":
       acc.meta = { ...acc.meta, contextBudget: ev.budget };

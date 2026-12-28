@@ -45,6 +45,12 @@ export {
 export { buildStandaloneSystemPrompt } from "./prompts";
 export { buildWorkspaceAgentTools } from "./workspace-tools";
 export {
+  forkSessionToStandalone,
+  forkToStandaloneSchema,
+  type ForkToStandaloneInput,
+  type ForkToStandaloneResult,
+} from "./fork-session-service";
+export {
   prepareCompareTurn,
   cleanupPreparedCompareUserMessage,
   streamStandaloneChatReply,

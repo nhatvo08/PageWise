@@ -11,6 +11,7 @@ import {
   ModelsDefaultsSection,
   ProviderRowCard,
 } from "./ChatSettingsModelsTabParts";
+import { ChatRoutingSettingsCard } from "./ChatRoutingSettingsCard";
 
 interface ChatSettingsModelsTabProps {
   providers: ProviderRow[];
@@ -76,6 +77,13 @@ export function ChatSettingsModelsTab({
   return (
     <div className="space-y-5">
       <ModelsDefaultsSection
+        isVi={isVi}
+        providers={providers}
+        appSettings={appSettings}
+        onUpdateSettings={onUpdateSettings}
+      />
+
+      <ChatRoutingSettingsCard
         isVi={isVi}
         providers={providers}
         appSettings={appSettings}

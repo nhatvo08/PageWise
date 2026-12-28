@@ -119,7 +119,7 @@ export async function streamChatReply(
   }
 ): Promise<Response> {
   ensureChatPluginsRegistered();
-  const { parsed, turn, aiTask, providerCfg, parsedImage, parsedPageSnapshot } =
+  const { parsed, turn, aiTask, providerCfg, parsedImage, parsedPageSnapshot, routedTier, routedReason } =
     await resolveChatTurnConfig(rawParsed, opts?.turnLock);
 
   const db = getDb();
@@ -214,6 +214,8 @@ export async function streamChatReply(
       },
       pauseOnDangerousTools: true,
       enableSubAgent: allowAgenticDocTools,
+      routedTier,
+      routedReason,
       userMessageId: insertedUserMsgId ?? undefined,
       resolvedSessionTitle,
       initialCitations: allUniqueCitations.slice(0, 5),

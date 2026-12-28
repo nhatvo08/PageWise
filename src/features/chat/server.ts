@@ -47,6 +47,13 @@ export { buildZipBufferFromEntries, resolveGeneratedFile } from "./file-generati
 export { buildFileGenerationTools } from "./file-generation-tools";
 export { buildArtifactTools, registeredArtifactTools } from "./artifact-tools";
 export { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
+export {
+  buildWorkspacePythonTool,
+  clientToolResultSchema,
+  completeClientToolCheckpoint,
+  type ClientToolResultInput,
+  type WorkspacePythonFileRef,
+} from "./workspace-python-tool";
 export { buildAgentResearchTools } from "./agent-research-tools";
 export {
   BUILTIN_SKILL_PRESETS,
@@ -112,6 +119,17 @@ export { noteHistoryText } from "./note-history";
 export { draftNoteFromReply } from "./note-fallback";
 export { DsmlTextStreamFilter, extractDsmlToolCalls } from "./dsml";
 export {
+  registerSteerableRun,
+  setSteerableRunPhase,
+  unregisterSteerableRun,
+  submitRunSteering,
+  drainRunSteering,
+  getAppliedRunSteering,
+  resetSteeringRegistryForTests,
+  type SteeringEntry,
+  type SteerableRunPhase,
+} from "./steering-queue";
+export {
   prepareSessionCompareTurn,
   bindSessionCompareTurn,
   cancelSessionTurn,
@@ -139,6 +157,17 @@ export {
   updateDocumentChatSession,
   deleteDocumentChatSession,
 } from "./sessions-service";
+export {
+  resolveChatAutoRouting,
+  type ResolvedChatAutoRoute,
+} from "./auto-routing";
+export {
+  getChatUsageSummary,
+  type ChatUsageDayPoint,
+  type ChatUsageModelBreakdown,
+  type ChatUsageSurfaceBreakdown,
+  type ChatUsageSummaryDTO,
+} from "./usage-service";
 export { tryExtractCodeExecution } from "./stream-event-helpers";
 export {
   DoomLoopGuard,

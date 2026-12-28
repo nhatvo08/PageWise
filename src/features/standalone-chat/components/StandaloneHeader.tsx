@@ -77,13 +77,17 @@ function HeaderModelSelector({
         style={{ color: "var(--text-primary)" }}
       >
         <span className="min-w-0 flex-1 truncate">
-          {activeProvider
-            ? activeProvider.model
-            : locale === "vi"
-              ? "Chọn AI Model"
-              : "Select Model"}
+          {selectedProviderId === "auto"
+            ? locale === "vi"
+              ? "Auto · Smart Router"
+              : "Auto · Smart Router"
+            : activeProvider
+              ? activeProvider.model
+              : locale === "vi"
+                ? "Chọn AI Model"
+                : "Select Model"}
         </span>
-        {activeProvider && (
+        {selectedProviderId !== "auto" && activeProvider && (
           <span
             className="hidden @2xl:inline min-w-0 shrink truncate text-xs font-normal max-w-[110px]"
             style={{ color: "var(--text-muted)" }}

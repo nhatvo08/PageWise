@@ -3,6 +3,7 @@ import { schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { resolveModelCapabilities, type ModelCapabilities } from "@/lib/ai/model-capabilities";
 import { buildNativeProviderTools } from "@/lib/ai/native-tools";
+import { buildWebSearchGuidanceBlock } from "@/lib/ai/web-search";
 import type { ChatCitation, ChatRequestInput, ChatRuntimeOptions } from "./schemas";
 import { buildChatSystemPrompt } from "./prompts";
 import { videoLessonRules, type VideoTask } from "./video-lesson";
@@ -378,6 +379,11 @@ export async function buildChatTools({
     nativeToolsFallback,
   });
 
+  const webSearchGuidance =
+    runtimeOpts.webSearch || runtimeOpts.urlContext
+      ? buildWebSearchGuidanceBlock(parsed.locale)
+      : "";
+
   const systemPrompt =
     buildChatSystemPrompt({
       locale: parsed.locale,
@@ -395,7 +401,9 @@ export async function buildChatTools({
       selectionBlock,
       userNotesBlock,
       toolsHintBlock,
-    }) + (task ? videoLessonRules(parsed.scope, parsed.locale) : "");
+    }) +
+    webSearchGuidance +
+    (task ? videoLessonRules(parsed.scope, parsed.locale) : "");
 
   return {
     allowAgenticDocTools,

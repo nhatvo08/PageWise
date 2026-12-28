@@ -300,3 +300,32 @@ export const chatArtifactRevisions = sqliteTable(
     ),
   ]
 );
+
+export const chatScheduledWorkflows = sqliteTable(
+  "chat_scheduled_workflows",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    kind: text("kind").default("daily_briefing").notNull(), // daily_briefing | weekly_review | custom_workflow
+    workflowSlug: text("workflow_slug").default("").notNull(),
+    customPrompt: text("custom_prompt").default("").notNull(),
+    scheduleExpr: text("schedule_expr").default("daily@08:00").notNull(), // daily@HH:MM | weekly@mon:HH:MM | interval@Nh
+    timezone: text("timezone").default("local").notNull(),
+    locale: text("locale").default("vi").notNull(),
+    targetProjectId: text("target_project_id").references(() => chatProjects.id, {
+      onDelete: "set null",
+    }),
+    providerId: text("provider_id"),
+    enabled: integer("enabled").default(1).notNull(),
+    lastRunAt: integer("last_run_at"),
+    nextRunAt: integer("next_run_at").notNull(),
+    lastStatus: text("last_status").default("idle").notNull(), // idle | ok | error
+    lastSessionId: text("last_session_id"),
+    lastError: text("last_error").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_scheduled_workflows_due").on(table.enabled, table.nextRunAt),
+  ]
+);

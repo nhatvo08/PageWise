@@ -282,7 +282,10 @@ const MessageRow = React.memo(function MessageRow({
               lineHeight: appearance.lineHeight,
             }}
           >
-            <RichMarkdown content={renderedContent} />
+            <RichMarkdown
+              content={renderedContent}
+              webSources={sources.flatMap((s) => s.sources)}
+            />
           </div>
         ) : streaming && isLast ? (
           <div

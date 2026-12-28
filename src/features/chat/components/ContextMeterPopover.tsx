@@ -26,6 +26,8 @@ interface ContextStats {
   pct: number;
   historyTokens: number;
   offloadedOutputs: number;
+  sessionTotalTokens: number;
+  sessionCostUsd: number;
 }
 
 function estimateTokensFromChars(chars: number): number {
@@ -87,12 +89,28 @@ function computeContextStats(params: {
       : lastBudget?.contextWindow ?? 128_000;
   const pct = Math.min(100, Math.round((estimatedTotal / limit) * 100));
 
+  let sessionTotalTokens = 0;
+  let sessionCostUsd = 0;
+  for (const m of messages) {
+    if (m.role !== "assistant" || !m.meta) continue;
+    const tok =
+      typeof m.meta.totalTokens === "number"
+        ? m.meta.totalTokens
+        : (m.meta.inputTokens ?? 0) + (m.meta.outputTokens ?? 0);
+    sessionTotalTokens += tok;
+    if (typeof m.meta.estimatedCostUsd === "number") {
+      sessionCostUsd += m.meta.estimatedCostUsd;
+    }
+  }
+
   return {
     estimatedTotal,
     limit,
     pct,
     historyTokens,
     offloadedOutputs: lastBudget?.offloadedOutputs ?? 0,
+    sessionTotalTokens,
+    sessionCostUsd,
   };
 }
 
@@ -159,6 +177,18 @@ function ContextDetailsList({
           {messageCount} ({formatCompactTokens(stats.historyTokens)} tok)
         </span>
       </div>
+
+      {stats.sessionTotalTokens > 0 && (
+        <div className="flex items-center justify-between">
+          <span>{locale === "vi" ? "Tổng tiêu thụ phiên" : "Session usage"}</span>
+          <span className="font-mono text-[10.5px]">
+            {formatCompactTokens(stats.sessionTotalTokens)} tok
+            {stats.sessionCostUsd > 0
+              ? ` · $${stats.sessionCostUsd < 0.01 ? stats.sessionCostUsd.toFixed(4) : stats.sessionCostUsd.toFixed(2)}`
+              : ""}
+          </span>
+        </div>
+      )}
 
       {stats.offloadedOutputs > 0 && (
         <div className="flex items-center justify-between">

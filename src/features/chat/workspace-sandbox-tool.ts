@@ -12,6 +12,7 @@ import {
   resolveWorkspaceStoredFile,
 } from "./workspace-files";
 import { saveGeneratedFileBuffer } from "./file-generation";
+import { buildWorkspacePythonTool } from "./workspace-python-tool";
 import type { ChatGeneratedFilePart } from "./types";
 
 const MAX_SANDBOX_READ_BYTES = 2 * 1024 * 1024;
@@ -60,6 +61,7 @@ export function buildWorkspaceSandboxTool(args: {
         };
       },
     }),
+    ...buildWorkspacePythonTool({ sessionId, projectId, locale }),
   };
 }
 

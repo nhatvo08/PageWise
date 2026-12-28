@@ -172,8 +172,8 @@ export const STANDALONE_SLASH_COMMANDS: readonly StandaloneSlashCommand[] = [
     runtimePatch: { webSearch: true, urlContext: true, workspaceTools: true },
     buildPrompt: (arg, locale) =>
       locale === "vi"
-        ? `Hãy nạp skill deep-researcher (nếu có), dùng tìm kiếm web và đọc song song nhiều nguồn để lập báo cáo nghiên cứu sâu có trích dẫn rõ ràng về: ${arg || "..."}`
-        : `Load the deep-researcher skill if available, use web search and parallel URL fetching to produce a well-cited deep research report on: ${arg || "..."}`,
+        ? `Hãy nạp skill deep-researcher (nếu có), dùng delegate_subagents để chia 2–4 Sub-agent chạy song song (tìm kiếm web, đọc nhiều nguồn, tra cứu thư viện) rồi lập báo cáo nghiên cứu sâu có trích dẫn rõ ràng về: ${arg || "..."}`
+        : `Load the deep-researcher skill if available, use delegate_subagents to fan out 2–4 parallel sub-agents (web search, multi-URL reading, library lookup) and produce a well-cited deep research report on: ${arg || "..."}`,
   },
   {
     id: "analyze",

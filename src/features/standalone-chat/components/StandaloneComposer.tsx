@@ -3,8 +3,13 @@
 import { QuickFill } from "@/features/chat-extensions";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  extractDroppedWorkspaceEntries, type ChatAttachmentItem, type ChatWorkspaceFileItem,
-  type ProviderDefaultHints, type UploadableWorkspaceEntry,
+  ChatQueueBar,
+  extractDroppedWorkspaceEntries,
+  useChatQueueAndSteer,
+  type ChatAttachmentItem,
+  type ChatWorkspaceFileItem,
+  type ProviderDefaultHints,
+  type UploadableWorkspaceEntry,
 } from "@/features/chat";
 import { getChatWidthClass, type ChatContentWidth, type ChatSendKeyMode } from "@/features/settings";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
@@ -16,6 +21,7 @@ import { ComposerControls } from "./ComposerControls";
 import { ComposerFooter } from "./ComposerFooter";
 
 interface StandaloneComposerProps {
+  sessionId?: string | null;
   input: string;
   streaming: boolean;
   loadingMessages?: boolean;
@@ -41,6 +47,7 @@ interface StandaloneComposerProps {
   contentWidth?: ChatContentWidth;
   onInputChange: (val: string) => void;
   onSend: () => void;
+  onSendQueued?: (text: string) => void;
   onStop: () => void;
   onUploadFiles: (files: File[]) => void;
   onUploadWorkspaceEntries?: (entries: UploadableWorkspaceEntry[]) => void;
@@ -61,6 +68,7 @@ interface StandaloneComposerProps {
 }
 
 export const StandaloneComposer = React.memo(function StandaloneComposer({
+  sessionId = null,
   input,
   streaming,
   loadingMessages = false,
@@ -86,6 +94,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   contentWidth = "standard",
   onInputChange,
   onSend,
+  onSendQueued,
   onStop,
   onUploadFiles,
   onUploadWorkspaceEntries,
@@ -248,6 +257,22 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const activeChipClass =
     "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors";
 
+  const queueCtrl = useChatQueueAndSteer({
+    sessionId,
+    streaming,
+    onSendQueued: (text) => {
+      if (onSendQueued) onSendQueued(text);
+    },
+    onStop,
+  });
+
+  const handleSteerOrQueue = async (mode: "auto" | "queue") => {
+    const text = input.trim();
+    if (!text) return;
+    onInputChange("");
+    await queueCtrl.submitWhileStreaming(text, mode);
+  };
+
   return (
     <div
       className={`mx-auto w-full ${getChatWidthClass(contentWidth)} shrink-0 ${
@@ -260,6 +285,15 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
     >
+      <ChatQueueBar
+        queue={queueCtrl.queue}
+        lastSteeredNotice={queueCtrl.lastSteeredNotice}
+        locale={locale}
+        onEdit={queueCtrl.editQueued}
+        onRemove={queueCtrl.removeQueued}
+        onSendNow={queueCtrl.sendQueuedNow}
+        onClearAll={queueCtrl.clearQueue}
+      />
       <QuickFill input={input} commands={slashCommands} change={handleInputChange} />
       <div
         className="relative rounded-3xl border px-3.5 pt-3 pb-2.5 shadow-sm transition-all focus-within:shadow-md"
@@ -277,7 +311,9 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
           onClearWorkspaceNotice, workspaceRefs, attachments, attachedImage,
           onRemoveWorkspaceRef, onClearImage, onOpenAttachment, onRemoveAttachment,
           textareaRef, input, handleInputChange, handlePaste, sendKey, streaming, canSend,
-          onSend, listening, interimText, fileInputRef, onUploadFiles,
+          onSend,
+          onSteerOrQueue: onSendQueued ? (mode: "auto" | "queue") => void handleSteerOrQueue(mode) : undefined,
+          listening, interimText, fileInputRef, onUploadFiles,
         }} />
 
         {/* Minimalist Bottom Controls Bar */}
@@ -297,6 +333,8 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
           <ComposerFooter {...{
             sttSupported, onToggleListening, listening, locale, streaming, onStop, onSend,
             canSend,
+            canSteer: streaming && Boolean(onSendQueued) && Boolean(input.trim()),
+            onSteerOrQueue: onSendQueued ? (mode: "auto" | "queue") => void handleSteerOrQueue(mode) : undefined,
           }} />
         </div>
       </div>

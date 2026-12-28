@@ -18,6 +18,11 @@ import type { StreamRunnerArgs } from "./stream-runner";
 import { consumeChatStream } from "./consumeChatStream";
 import { appendStudioResults, plainTextBody } from "./stream-output";
 
+export interface LiveEventSink {
+  emit: ((ev: ChatStreamEvent) => void) | null;
+  buffer: ChatStreamEvent[];
+}
+
 interface StreamRuntimeState {
   startedAt: number;
   cleanupFailedUser: () => void;
@@ -26,6 +31,8 @@ interface StreamRuntimeState {
   onChunkSawToolSinceLastText: boolean;
   timelineParts: ChatMessagePart[];
   pendingPostFinishEvents: ChatStreamEvent[];
+  liveEventSink: LiveEventSink;
+  emitLiveEvent: (ev: ChatStreamEvent) => void;
   toolPartsMap: Map<
     string,
     { part: ChatToolInvocationPart; startedAt: number; rawInput?: unknown }
@@ -88,6 +95,15 @@ export function createStreamRuntimeState(
     args.onCleanupFailedUser();
   };
 
+  const liveEventSink: LiveEventSink = { emit: null, buffer: [] };
+  const emitLiveEvent = (ev: ChatStreamEvent) => {
+    if (liveEventSink.emit) {
+      liveEventSink.emit(ev);
+    } else {
+      liveEventSink.buffer.push(ev);
+    }
+  };
+
   return {
     startedAt,
     cleanupFailedUser,
@@ -96,6 +112,8 @@ export function createStreamRuntimeState(
     onChunkSawToolSinceLastText: false,
     timelineParts: [],
     pendingPostFinishEvents: [],
+    liveEventSink,
+    emitLiveEvent,
     toolPartsMap: new Map(),
     codeParts: [],
     sourcesByUrl: new Map(),
@@ -384,6 +402,7 @@ export function buildNdjsonStreamResponse(
         finishPromise: state.finishPromise,
         cleanupFailedUser: state.cleanupFailedUser,
         pendingPostFinishEvents: state.pendingPostFinishEvents,
+        liveEventSink: state.liveEventSink,
         actionCards: state.actionCards,
         progress: state.progress,
       });

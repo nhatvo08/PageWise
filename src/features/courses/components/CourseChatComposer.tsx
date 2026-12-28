@@ -2,7 +2,12 @@
 
 import React, { useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { ChatRuntimeOptions } from "@/features/chat";
+import {
+  ChatQueueBar,
+  useChatQueueAndSteer,
+  useVoiceIO,
+  type ChatRuntimeOptions,
+} from "@/features/chat";
 import { mentionOptions, mentionedIds, parseCourseCommand } from "../course-commands";
 import type { CourseDetail } from "../schemas";
 import {
@@ -20,6 +25,7 @@ export interface TurnOptions {
 }
 
 interface CourseChatComposerProps {
+  sessionId?: string | null;
   course: CourseDetail;
   input: string;
   setInput: (v: string) => void;
@@ -40,6 +46,7 @@ function readComposerImageFile(file: File, onLoaded: (url: string) => void) {
 }
 
 export function CourseChatComposer({
+  sessionId = null,
   course,
   input,
   setInput,
@@ -79,7 +86,13 @@ export function CourseChatComposer({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (streaming || !input.trim()) return;
+    if (!input.trim()) return;
+    if (streaming) {
+      const text = input.trim();
+      setInput("");
+      void queueCtrl.submitWhileStreaming(text, "auto");
+      return;
+    }
     const payloadImage = imageDataUrl;
     setImageDataUrl(null);
     void sendMessage(cmd.message.slice(0, 8000), {
@@ -90,6 +103,33 @@ export function CourseChatComposer({
       imageDataUrl: payloadImage,
     });
     setTokens([]);
+  };
+
+  const queueCtrl = useChatQueueAndSteer({
+    sessionId,
+    streaming,
+    onSendQueued: (queuedText) => {
+      void sendMessage(queuedText.slice(0, 8000), {
+        deep: isDeep,
+        web: webEnabled,
+        save: saveDeep,
+      });
+    },
+    onStop: stop,
+  });
+
+  const voice = useVoiceIO({
+    locale,
+    onTranscript: (chunk) => {
+      setInput(input.trim() ? `${input.trim()} ${chunk}` : chunk);
+    },
+  });
+
+  const handleSteerOrQueue = (mode: "auto" | "queue") => {
+    const text = input.trim();
+    if (!text) return;
+    setInput("");
+    void queueCtrl.submitWhileStreaming(text, mode);
   };
 
   return (
@@ -122,6 +162,16 @@ export function CourseChatComposer({
         />
       )}
 
+      <ChatQueueBar
+        queue={queueCtrl.queue}
+        lastSteeredNotice={queueCtrl.lastSteeredNotice}
+        locale={locale}
+        onEdit={queueCtrl.editQueued}
+        onRemove={queueCtrl.removeQueued}
+        onSendNow={queueCtrl.sendQueuedNow}
+        onClearAll={queueCtrl.clearQueue}
+      />
+
       <div
         className="rounded-2xl border transition-colors focus-within:border-[var(--accent)]"
         style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
@@ -135,6 +185,10 @@ export function CourseChatComposer({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
+              if (streaming && input.trim()) {
+                handleSteerOrQueue(e.altKey ? "queue" : "auto");
+                return;
+              }
               e.currentTarget.form?.requestSubmit();
             }
           }}
@@ -155,6 +209,12 @@ export function CourseChatComposer({
           onChangeRuntime={onChangeRuntime}
           streaming={streaming}
           stop={stop}
+          locale={locale}
+          sttSupported={voice.sttSupported}
+          listening={voice.listening}
+          onToggleListening={voice.toggleListening}
+          canSteer={streaming && Boolean(input.trim())}
+          onSteerOrQueue={handleSteerOrQueue}
           canSubmit={Boolean(input.trim()) && course.documents.length > 0}
         />
       </div>

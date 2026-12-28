@@ -74,6 +74,10 @@ interface ChatComposerProps {
   onClearImage: () => void;
   onInputChange: (val: string) => void;
   onSend: () => void;
+  onSteerOrQueue?: (mode: "auto" | "queue") => void;
+  sttSupported?: boolean;
+  listening?: boolean;
+  onToggleListening?: () => void;
   onStop: () => void;
 }
 
@@ -134,6 +138,10 @@ export function ChatComposer({
   onClearImage,
   onInputChange,
   onSend,
+  onSteerOrQueue,
+  sttSupported,
+  listening,
+  onToggleListening,
   onStop,
 }: ChatComposerProps) {
   const { t, locale } = useApp();
@@ -299,7 +307,7 @@ export function ChatComposer({
       }} />
 
       <ComposerInput {...{
-        sessionReady, workspaceUploading, onSend, fileInputRef, onUploadFiles, readImageFile,
+        sessionReady, workspaceUploading, onSend, onSteerOrQueue, sttSupported, listening, onToggleListening, fileInputRef, onUploadFiles, readImageFile,
         workspaceFileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
         workspaceFolderInputRef, plusMenuRef, setPlusOpen, streaming, uploadingAttachments,
         plusOpen, locale, workspaceFiles, workspaceDrawerOpen, textareaRef, input,

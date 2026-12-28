@@ -48,6 +48,7 @@ interface ComposerMenusProps {
   streaming: boolean;
   canSend: boolean;
   onSend: () => void;
+  onSteerOrQueue?: (mode: "auto" | "queue") => void;
   listening: boolean;
   interimText: string;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -62,7 +63,7 @@ export function ComposerMenus({
   onPinWorkspaceFileToProject, onClearWorkspaceNotice, workspaceRefs, attachments,
   attachedImage, onRemoveWorkspaceRef, onClearImage, onOpenAttachment, onRemoveAttachment,
   textareaRef, input, handleInputChange, handlePaste, sendKey, streaming, canSend, onSend,
-  listening, interimText, fileInputRef, onUploadFiles,
+  onSteerOrQueue, listening, interimText, fileInputRef, onUploadFiles,
 }: ComposerMenusProps) {
   return (
     <>
@@ -122,14 +123,22 @@ export function ComposerMenus({
           if (sendKey === "ctrl_enter") {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              if (!streaming && canSend) onSend();
+              if (streaming && onSteerOrQueue) {
+                if (input.trim()) onSteerOrQueue(e.altKey ? "queue" : "auto");
+              } else if (!streaming && canSend) {
+                onSend();
+              }
             }
           } else if (
             e.key === "Enter" &&
             !e.shiftKey
           ) {
             e.preventDefault();
-            if (!streaming && canSend) onSend();
+            if (streaming && onSteerOrQueue) {
+              if (input.trim()) onSteerOrQueue(e.altKey ? "queue" : "auto");
+            } else if (!streaming && canSend) {
+              onSend();
+            }
           }
         }}
         placeholder={

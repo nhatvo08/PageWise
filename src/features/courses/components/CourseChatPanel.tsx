@@ -6,6 +6,7 @@ import { useEventCallback } from "@/shared/useEventCallback";
 import type { TutorMode } from "@/contracts";
 import {
   DEFAULT_CHAT_RUNTIME_OPTIONS,
+  useChatFollowups,
   type ChatProviderOption,
   type ChatRuntimeOptions,
   type WorkspaceUiAction,
@@ -255,6 +256,19 @@ export function CourseChatPanel({
     sendMessage,
   });
 
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const { suggestions: followups, clearSuggestions } = useChatFollowups({
+    surface: "course",
+    courseId: course.id,
+    sessionId: activeSessionId,
+    streaming,
+    lastUserText: lastUser?.content,
+    lastAssistantText: lastAssistant?.content,
+    lastAssistantId: lastAssistant?.id,
+    locale,
+  });
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <CourseChatHeader
@@ -298,7 +312,31 @@ export function CourseChatPanel({
         onCourseStudioSaved={onCourseStudioSaved}
       />
 
+      {!streaming && followups.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-3 py-1.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+          {followups.map((q, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => {
+                clearSuggestions();
+                void sendMessage(q, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
+              }}
+              className="rounded-full border px-2.5 py-0.5 text-[11px] cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
       <CourseChatComposer
+        sessionId={activeSessionId}
         course={course}
         input={input}
         setInput={setInput}

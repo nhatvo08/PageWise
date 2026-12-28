@@ -12,6 +12,7 @@ import type { ChatMessagePart, ChatRuntimeOptions } from "../types";
 export type RunCheckpointStatus =
   | "running"
   | "paused_for_approval"
+  | "awaiting_client_tool"
   | "completed"
   | "failed"
   | "aborted";

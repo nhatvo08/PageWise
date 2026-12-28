@@ -5,12 +5,17 @@ import { type Components } from "react-markdown";
 import { ExternalLink } from "lucide-react";
 import { safeDecodeUriComponent } from "./obsidian-markdown";
 import { type ResolvedEmbedNote } from "./RichMarkdown";
+import {
+  formatWebCitationTooltip,
+  type WebCitationSource,
+} from "./web-citation-markdown";
 
 interface ConfigureMarkdownLinksArgs {
   RichMarkdown: React.ComponentType<import("./RichMarkdown").RichMarkdownProps>;
   map: Components;
   enableUnitLinks: boolean;
   enableObsidian: boolean;
+  webSources?: WebCitationSource[];
   onNavigateUnit: ((unitIndex: number) => void) | undefined;
   onOpenDocument: ((documentId: string) => void) | undefined;
   onClickTag: ((tag: string) => void) | undefined;
@@ -267,9 +272,43 @@ function renderStandardLink(href: string | undefined, children: React.ReactNode)
   );
 }
 
+function renderWebCitationLink(
+  href: string,
+  children: React.ReactNode,
+  webSources: WebCitationSource[] | undefined
+) {
+  const idx = parseInt(href.replace("#pw-web-", ""), 10);
+  const src =
+    !Number.isNaN(idx) && idx >= 1 && webSources ? webSources[idx - 1] : undefined;
+  if (!src || !/^https?:\/\//i.test(src.url)) {
+    return <span>[{children}]</span>;
+  }
+  return (
+    <a
+      href={src.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-pw-web-citation={idx}
+      onClick={(e) => e.stopPropagation()}
+      title={formatWebCitationTooltip(src)}
+      className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold align-super no-underline transition-opacity hover:opacity-80"
+      style={{
+        backgroundColor: "var(--accent-soft)",
+        color: "var(--accent)",
+        textDecoration: "none",
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 export function configureMarkdownLinks(args: ConfigureMarkdownLinksArgs) {
   args.map.a = ({ href, children }) => {
     if (typeof href === "string") {
+      if (href.startsWith("#pw-web-") && args.webSources && args.webSources.length > 0) {
+        return renderWebCitationLink(href, children, args.webSources);
+      }
       if ((args.enableUnitLinks || args.enableObsidian) && href.startsWith("#pw-unit-")) {
         return renderUnitLink(href, children, args.onNavigateUnit);
       }

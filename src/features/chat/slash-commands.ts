@@ -131,6 +131,19 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         : `Search the web to verify and enrich with up-to-date information regarding: ${arg || "the current page topic"}, clearly distinguishing document content from web sources.`,
   },
   {
+    id: "research",
+    command: "/research",
+    labelVi: "Nghiên cứu sâu song song (Multi-Agent)",
+    labelEn: "Deep Parallel Research (Multi-Agent)",
+    descVi: "Chia nhánh 2–4 Sub-agent tra cứu đồng thời tài liệu, thư viện & web rồi tổng hợp có trích dẫn",
+    descEn: "Fan out 2–4 read-only sub-agents across documents, library, and web for cited synthesis",
+    runtimePatch: { agenticTools: true, webSearch: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy tiến hành nghiên cứu sâu đa góc nhìn về: ${arg || "chủ đề hiện tại"}. Sử dụng delegate_subagents để chia 2–4 Sub-agent chạy song song (VD: phân tích tài liệu gốc, đối chiếu nguồn khác trong thư viện, kiểm chứng nguồn web mới nhất) rồi tổng hợp báo cáo có cấu trúc kèm trích dẫn rõ ràng.`
+        : `Conduct deep multi-angle research on: ${arg || "the current topic"}. Use delegate_subagents to fan out 2–4 parallel sub-agents (e.g. primary document analysis, library cross-reference, latest web verification) and synthesize a structured, cited report.`,
+  },
+  {
     id: "plan",
     command: "/plan",
     labelVi: "Lập kế hoạch từng bước",

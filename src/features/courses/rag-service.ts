@@ -71,6 +71,8 @@ export async function streamCourseChatReply(
       },
       pauseOnDangerousTools: true,
       enableSubAgent: built.enableSubAgent,
+      routedTier: ctx.routedTier,
+      routedReason: ctx.routedReason,
       userMessageId: prepared.userMessageId,
       resolvedSessionTitle: prepared.resolvedSessionTitle,
       initialCitations: toChatCitations(initialCitations.slice(0, 8)),

@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Loader2, Search, Settings2, X } from "lucide-react";
 import type { AppSettingsValues, ProviderRow, SaveIndicatorState } from "@/features/settings";
@@ -11,8 +12,10 @@ import { ChatSettingsDataTab } from "./ChatSettingsDataTab";
 import { ChatSettingsGeneralTab } from "./ChatSettingsGeneralTab";
 import { ChatSettingsModelsTab } from "./ChatSettingsModelsTab";
 import { ChatSettingsRulesTab } from "./ChatSettingsRulesTab";
+import { ChatSettingsSchedulesTab } from "./ChatSettingsSchedulesTab";
 import { ChatSettingsSkillsTab } from "./ChatSettingsSkillsTab";
 import { ChatSettingsToolsTab } from "./ChatSettingsToolsTab";
+import { ChatSettingsUsageTab } from "./ChatSettingsUsageTab";
 import { ChatSettingsWorkflowsTab } from "./ChatSettingsWorkflowsTab";
 import { type ChatSettingsTabId, TABS } from "./ChatSettingsTabs";
 
@@ -25,6 +28,8 @@ const SETTINGS_HUB_TAB_MAP: Record<ChatSettingsTabId, string> = {
   rules: "/settings?tab=chat-rules",
   workflows: "/settings?tab=chat-workflows",
   models: "/settings?tab=ai",
+  usage: "/settings?tab=diagnostics",
+  schedules: "/settings?tab=chat-workflows",
   general: "/settings?tab=chat-general",
 };
 
@@ -90,23 +95,35 @@ export function SettingsModalSidebar({
       </div>
 
       <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto pw-chat-scroll-subtle px-2.5 pb-2.5 md:flex-1">
-        {filteredTabs.map((tab) => {
+        {filteredTabs.map((tab, idx) => {
           const active = tab.id === activeTab;
+          const prev = idx > 0 ? filteredTabs[idx - 1] : null;
+          const showAdvancedHeader =
+            tab.tier === "advanced" && (!prev || prev.tier !== "advanced");
           return (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelectTab(tab.id)}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium whitespace-nowrap md:whitespace-normal text-left cursor-pointer transition-colors shrink-0"
-              style={{
-                backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                color: active ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              <span className="shrink-0">{tab.icon}</span>
-              <span className="truncate">{isVi ? tab.labelVi : tab.labelEn}</span>
-            </button>
+            <React.Fragment key={tab.id}>
+              {showAdvancedHeader && (
+                <div
+                  className="hidden md:block px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {isVi ? "Nâng cao · Developer Studio" : "Advanced · Developer Studio"}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelectTab(tab.id)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium whitespace-nowrap md:whitespace-normal text-left cursor-pointer transition-colors shrink-0"
+                style={{
+                  backgroundColor: active ? "var(--accent-soft)" : "transparent",
+                  color: active ? "var(--accent)" : "var(--text-secondary)",
+                }}
+              >
+                <span className="shrink-0">{tab.icon}</span>
+                <span className="truncate">{isVi ? tab.labelVi : tab.labelEn}</span>
+              </button>
+            </React.Fragment>
           );
         })}
       </nav>
@@ -280,12 +297,22 @@ export function SettingsModalBody({
           onSetDefaultProvider={onSetDefaultProvider}
         />
       )}
+      {activeTab === "usage" && (
+        <ChatSettingsUsageTab
+          appSettings={appSettings}
+          locale={locale}
+          onUpdateSettings={onUpdateSettings}
+        />
+      )}
       {activeTab === "tools" && (
         <ChatSettingsToolsTab
           appSettings={appSettings}
           locale={locale}
           onUpdate={onUpdateSettings}
         />
+      )}
+      {activeTab === "schedules" && (
+        <ChatSettingsSchedulesTab locale={locale} />
       )}
       {activeTab === "rules" && (
         <ChatSettingsRulesTab

@@ -99,7 +99,15 @@ function partitionMessageParts(parts: NonNullable<ChatMessageItem["parts"]>) {
   };
 }
 
-function AssistantHeader({ model }: { model?: string }) {
+function AssistantHeader({
+  model,
+  routedTier,
+  routedReason,
+}: {
+  model?: string;
+  routedTier?: "fast" | "balanced" | "deep";
+  routedReason?: string;
+}) {
   return (
     <div className="flex items-center gap-2 text-[11px]">
       <span
@@ -117,6 +125,18 @@ function AssistantHeader({ model }: { model?: string }) {
           style={{ color: "var(--text-muted)" }}
         >
           {model}
+        </span>
+      )}
+      {routedTier && (
+        <span
+          title={routedReason}
+          className="rounded-full px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+        >
+          {`Auto · ${routedTier}`}
         </span>
       )}
     </div>
@@ -288,7 +308,11 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
   return (
     <div className="group/assistant w-full space-y-1.5 py-0.5">
-      <AssistantHeader model={meta?.model} />
+      <AssistantHeader
+        model={meta?.model}
+        routedTier={meta?.routedTier}
+        routedReason={meta?.routedReason}
+      />
 
       <div className="pl-7 chat-prose text-[13.5px] leading-[1.7] min-w-0">
         {showTimeline && (
@@ -313,6 +337,7 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
             content={onOpenArtifact && canvasArtifacts.length ? studioChatText(msg.content) : msg.content}
             enableUnitLinks
             onNavigateUnit={navigateToCitation}
+            webSources={sourcesPart?.sources}
             enableRichBlocks
             bare
           />
