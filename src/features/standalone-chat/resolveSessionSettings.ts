@@ -14,6 +14,8 @@ import {
   buildAgentResearchTools, buildExternalMcpTools, registeredArtifactTools,
   buildChatPluginRuntime, buildWorkspaceFileTools, buildWorkspaceManifestPrompt,
   buildWorkspaceSandboxTool, listWorkspaceFilesForContext,
+  buildFullWorkspaceDomainTools, buildWorkspaceHarnessPromptHint,
+  filterToolsByDisabledDomains, inferIntentDomains,
 } from "@/features/chat/server";
 import { sanitizeChatRuntimeOptions } from "@/features/chat";
 import { type StandaloneTurnLock } from "./run-manager";
@@ -236,6 +238,13 @@ async function resolveToolsForSession(params: {
             locale: parsed.locale,
             allowUrlFetch: Boolean(runtimeOpts.urlContext || runtimeOpts.webSearch),
           }),
+          ...buildFullWorkspaceDomainTools({
+            locale: parsed.locale,
+            documentId: preferredFlashcardDocumentId,
+            providerId: providerCfg.id,
+            allowWrites: defaults.chatWorkspaceToolPermissions.proposeWrites !== false,
+            disabledDomains: runtimeOpts.disabledDomains,
+          }),
           ...extensionTools,
         }
       : {}),
@@ -246,7 +255,7 @@ async function resolveToolsForSession(params: {
           locale: parsed.locale,
         })
       : {}),
-    ...(workspaceFiles.length > 0 || runtimeOpts.codeExecution
+    ...(workspaceRequested || workspaceFiles.length > 0 || runtimeOpts.codeExecution
       ? buildWorkspaceSandboxTool({
           sessionId: parsed.sessionId,
           projectId: sessionRow.projectId,
@@ -254,6 +263,11 @@ async function resolveToolsForSession(params: {
         })
       : {}),
   };
+
+  const filteredCombinedTools = filterToolsByDisabledDomains(
+    combinedTools,
+    runtimeOpts.disabledDomains
+  );
 
   return {
     nativeToolsResult,
@@ -263,7 +277,7 @@ async function resolveToolsForSession(params: {
     skillsSummaryBlock,
     priorityTools,
     extensions,
-    combinedTools,
+    combinedTools: filteredCombinedTools,
   };
 }
 
@@ -346,6 +360,23 @@ export async function resolveSessionSettings({
       ? buildWebSearchGuidanceBlock(parsed.locale)
       : "";
 
+  const activatedDomains = inferIntentDomains({
+    userRequest,
+    surface: "standalone",
+    disabledDomains: runtimeOpts.disabledDomains,
+  });
+  const autonomyMode =
+    runtimeOpts.autonomyMode ??
+    (runtimeOpts.autoApproveSafeWrites ? "autonomous" : "guided");
+  const harnessHint = toolsBundle.allowWorkspaceTools
+    ? buildWorkspaceHarnessPromptHint({
+        locale: parsed.locale,
+        autonomyMode,
+        activatedDomains,
+        totalToolCount: Object.keys(toolsBundle.combinedTools).length,
+      })
+    : "";
+
   const systemPrompt =
     buildStandaloneSystemPrompt({
       locale: parsed.locale,
@@ -370,7 +401,9 @@ export async function resolveSessionSettings({
       documentScopedNotes: Boolean(toolsBundle.noteDocumentId),
       nativeToolsDropped: toolsBundle.nativeToolsDropped,
       workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
-    }) + webSearchGuidance;
+    }) +
+    harnessHint +
+    webSearchGuidance;
 
   return {
     combinedTools: toolsBundle.combinedTools,

@@ -30,6 +30,20 @@ export const EVAL_SUITE_MANIFEST: EvalSuiteManifestEntry[] = [
     load: () => import("./codebase-audit").then((m) => m.codebaseAuditSuite),
   },
   {
+    id: "sandbox",
+    name: "Comprehensive Sandbox Security & Bundler Gates",
+    pillar: "engineering",
+    minTier: "quick",
+    load: () => import("./sandbox.eval").then((m) => m.sandboxSuite),
+  },
+  {
+    id: "harness",
+    name: "Agent Harness & 100% Workspace Coverage Gates",
+    pillar: "engineering",
+    minTier: "quick",
+    load: () => import("./harness.eval").then((m) => m.harnessSuite),
+  },
+  {
     id: "ai-quality-offline",
     name: "AI, RAG & Artifact Quality (Offline)",
     pillar: "ai_quality",

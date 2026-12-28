@@ -2,11 +2,12 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Gauge, Loader2, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Gauge, Loader2, MessageSquarePlus, Sparkles, Terminal, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
 import {
   forkSessionToStandaloneApi,
+  HarnessControlPopover,
   type ChatProviderOption,
   type ChatRuntimeOptions,
 } from "@/features/chat";
@@ -24,6 +25,8 @@ interface CourseChatHeaderProps {
   selectedProviderId: string;
   runtimeOptions: ChatRuntimeOptions;
   contextBudget?: ContextBudgetSnapshot;
+  sandboxOpen?: boolean;
+  onToggleSandbox?: () => void;
   onSelectSession: (sessionId: string) => void;
   onNewChat: () => void;
   onDeleteSession: () => void;
@@ -44,6 +47,8 @@ export function CourseChatHeader({
   selectedProviderId,
   runtimeOptions,
   contextBudget,
+  sandboxOpen = false,
+  onToggleSandbox,
   onSelectSession,
   onNewChat,
   onDeleteSession,
@@ -218,6 +223,33 @@ export function CourseChatHeader({
             <Gauge className="h-3 w-3 shrink-0" />
             <span>{Math.min(100, Math.round(contextBudget.utilizationRatio * 100))}%</span>
           </span>
+        )}
+
+        <HarnessControlPopover
+          compact
+          runtimeOptions={runtimeOptions}
+          contextBudget={contextBudget}
+          locale={locale}
+          onChangeRuntimeOptions={onChangeRuntime}
+        />
+
+        {onToggleSandbox && (
+          <button
+            type="button"
+            onClick={onToggleSandbox}
+            title="Sandbox"
+            aria-label="Sandbox"
+            aria-expanded={sandboxOpen}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+            style={{
+              backgroundColor: sandboxOpen ? "var(--accent-soft)" : "var(--bg-elevated)",
+              borderColor: sandboxOpen ? "var(--accent)" : "var(--border-subtle)",
+              color: sandboxOpen ? "var(--accent)" : "var(--text-secondary)",
+            }}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            <span className="hidden 2xl:inline">Sandbox</span>
+          </button>
         )}
 
         <CourseChatControlsPopover

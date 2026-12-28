@@ -38,6 +38,9 @@ export interface StreamRunnerArgs {
   streamFormat: "text" | "events";
   assistantId: string;
   sessionId?: string;
+  projectId?: string | null;
+  documentId?: string;
+  courseId?: string;
   runId?: string;
   surface?: ChatSurface;
   permissionPolicy?: ToolPermissionPolicy;

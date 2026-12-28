@@ -1,6 +1,12 @@
 import type { ReasoningEffortOption } from "@/lib/ai/provider-options";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
-import type { ContextBudgetSnapshot, PendingApprovalItem, SubAgentProgressEvent } from "@/core";
+import type {
+  AutonomyMode,
+  ContextBudgetSnapshot,
+  PendingApprovalItem,
+  SubAgentProgressEvent,
+  WorkspaceDomainId,
+} from "@/core";
 import type { TutorMode } from "@/contracts";
 import type { ChatActionCardPart } from "./action-card-types";
 export {
@@ -14,9 +20,11 @@ export interface ChatRuntimeOptions {
   agenticTools?: boolean;
   followPage?: boolean;
   autoPageVision?: boolean;
+  autonomyMode?: AutonomyMode;
   autoApproveSafeWrites?: boolean;
   alwaysAllowTools?: string[];
   deniedTools?: string[];
+  disabledDomains?: WorkspaceDomainId[];
   reasoningEffort?: ReasoningEffortOption;
   thinkingBudget?: number | null;
   temperature?: number | null;
@@ -267,6 +275,15 @@ export type WorkspaceUiAction =
       kind: "start_flashcard_review";
     }
   | {
+      kind: "open_sandbox_preview";
+      entryFile: string;
+    }
+  | {
+      kind: "navigate_route";
+      route: string;
+      label?: string;
+    }
+  | {
       kind: "course_open_passage";
       documentId: string;
       unitIndex: number;
@@ -402,33 +419,12 @@ export type ChatStreamEvent =
       type: "task-plan";
       part: ChatTaskPlanPart;
     }
-  | {
-      type: "source";
-      source: ChatWebSource;
-    }
-  | {
-      type: "action-card";
-      part: ChatActionCardPart;
-    }
-  | {
-      type: "viewer-navigate";
-      unitIndex: number;
-      snippet?: string;
-      reason?: string;
-    }
-  | {
-      type: "ui-action";
-      action: WorkspaceUiAction;
-    }
-  | {
-      type: "citations";
-      citations: ChatCitation[];
-    }
-  | {
-      type: "approval-required";
-      runId: string;
-      approval: PendingApprovalItem;
-    }
+  | { type: "source"; source: ChatWebSource }
+  | { type: "action-card"; part: ChatActionCardPart }
+  | { type: "viewer-navigate"; unitIndex: number; snippet?: string; reason?: string }
+  | { type: "ui-action"; action: WorkspaceUiAction }
+  | { type: "citations"; citations: ChatCitation[] }
+  | { type: "approval-required"; runId: string; approval: PendingApprovalItem }
   | {
       type: "client-tool-request";
       runId: string;
@@ -437,34 +433,10 @@ export type ChatStreamEvent =
       code: string;
       workspaceFiles?: Array<{ relativePath: string; url: string; size: number }>;
     }
-  | {
-      type: "subagent-progress";
-      event: SubAgentProgressEvent;
-    }
-  | {
-      type: "steering-applied";
-      id: string;
-      text: string;
-      stepIndex?: number;
-    }
-  | {
-      type: "context-budget";
-      budget: ContextBudgetSnapshot;
-    }
-  | {
-      type: "warning";
-      message: string;
-    }
-  | {
-      type: "usage";
-      meta: ChatMessageMeta;
-    }
-  | {
-      type: "error";
-      message: string;
-    }
-  | {
-      type: "done";
-      messageId: string;
-      meta: ChatMessageMeta;
-    };
+  | { type: "subagent-progress"; event: SubAgentProgressEvent }
+  | { type: "steering-applied"; id: string; text: string; stepIndex?: number }
+  | { type: "context-budget"; budget: ContextBudgetSnapshot }
+  | { type: "warning"; message: string }
+  | { type: "usage"; meta: ChatMessageMeta }
+  | { type: "error"; message: string }
+  | { type: "done"; messageId: string; meta: ChatMessageMeta };

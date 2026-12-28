@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { ChatCodeExecutionPart } from "../types";
 import { runPyodidePython } from "../pyodide/pyodide-client";
+import { dispatchSandboxChanged } from "@/features/sandbox";
 
 interface CodeExecutionBlockProps {
   part: ChatCodeExecutionPart;
@@ -104,8 +105,12 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
               outcome: res.outcome,
               images: res.images,
               outputFiles: res.outputFiles,
+              durationMs: res.durationMs,
             }),
           }).catch(() => {});
+        }
+        if (res.outputFiles.length > 0) {
+          dispatchSandboxChanged({ reason: "inline-pyodide" });
         }
       } finally {
         setRunningPy(false);

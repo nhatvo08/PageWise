@@ -37,6 +37,7 @@ export default function nextConfig(phase: string): NextConfig {
         "@/features/chat-extensions",
         "@/features/notes",
         "@/features/artifacts",
+        "@/features/sandbox",
         "@/features/flashcards",
         "@/features/courses",
         "@/features/library",

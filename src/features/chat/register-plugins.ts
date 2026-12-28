@@ -13,6 +13,7 @@ import { buildNoteTools } from "./note-tools";
 import { buildArtifactTools, type ArtifactToolContext } from "./artifact-tools";
 import { buildStudyAgentTools } from "./study-tools";
 import { buildWorkspaceBridgeTools } from "./workspace-bridge-tools";
+import { ensureSandboxPluginsRegistered } from "@/features/sandbox/server";
 
 let registered = false;
 
@@ -23,6 +24,7 @@ let registered = false;
 export function ensureChatPluginsRegistered(): void {
   if (registered) return;
   registered = true;
+  ensureSandboxPluginsRegistered();
   if (!aiToolRegistry.has("chat.artifacts")) {
     aiToolRegistry.register({
       id: "chat.artifacts", scopes: ["reader", "standalone"], order: 35,

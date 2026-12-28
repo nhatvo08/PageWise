@@ -19,6 +19,8 @@ interface ChatStageProps {
   chat: ReturnType<typeof useStandaloneChat>;
   allArtifacts: VersionedStudioArtifact[];
   artifactsOpen: boolean;
+  sandboxOpen: boolean;
+  sandboxFileCount: number;
   locale: "vi" | "en";
   setMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -26,6 +28,7 @@ interface ChatStageProps {
   activeArtifactId: string | null;
   setActiveArtifactId: React.Dispatch<React.SetStateAction<string | null>>;
   setArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onToggleSandbox: () => void;
   openSettings: (tab: ChatSettingsTabId) => void;
   isEmptyHero: boolean;
   composerElement: React.JSX.Element;
@@ -239,13 +242,14 @@ function NoProviderEmptyState({
 }
 
 export function ChatStage({
-  chat, allArtifacts, artifactsOpen, locale, setMobileSidebarOpen, setSidebarOpen,
-  providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
+  chat, allArtifacts, artifactsOpen, sandboxOpen, sandboxFileCount, locale, setMobileSidebarOpen, setSidebarOpen,
+  providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, onToggleSandbox, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
   retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
   showScrollBottom, scrollToBottom,
 }: ChatStageProps) {
   const lastAssistant = [...chat.messages].reverse().find((m) => m.role === "assistant");
   const lastUser = [...chat.messages].reverse().find((m) => m.role === "user");
+  const latestContextBudget = [...chat.messages].reverse().find((m) => m.meta?.contextBudget)?.meta?.contextBudget;
   const { suggestions: followups, clearSuggestions } = useChatFollowups({
     surface: "standalone",
     sessionId: chat.activeSessionId,
@@ -270,6 +274,10 @@ export function ChatStage({
         selectedAssistantId={chat.selectedAssistantId}
         artifactsCount={allArtifacts.length}
         artifactsOpen={artifactsOpen}
+        sandboxOpen={sandboxOpen}
+        sandboxFileCount={sandboxFileCount}
+        runtimeOptions={chat.runtimeOptions}
+        contextBudget={latestContextBudget}
         hasMessages={chat.messages.length > 0}
         locale={locale}
         onToggleSidebar={() => {
@@ -303,6 +311,8 @@ export function ChatStage({
           }
           setArtifactsOpen((v) => !v);
         }}
+        onToggleSandbox={onToggleSandbox}
+        onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
         onOpenSettings={() => {
           openSettings("general");
         }}

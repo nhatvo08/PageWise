@@ -3,8 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bot, Check, ChevronDown, Columns2, Download, PanelLeft, PanelRight, SlidersHorizontal,
-  Sparkles,
+  Sparkles, Terminal,
 } from "lucide-react";
+import type { ContextBudgetSnapshot } from "@/core";
+import { HarnessControlPopover, type ChatRuntimeOptions } from "@/features/chat";
 import type { ProviderRow } from "@/features/settings";
 import type { ChatAssistantItem } from "../types";
 import { ModelPicker } from "./ModelPicker";
@@ -18,6 +20,10 @@ interface StandaloneHeaderProps {
   selectedAssistantId: string;
   artifactsCount: number;
   artifactsOpen: boolean;
+  sandboxOpen: boolean;
+  sandboxFileCount: number;
+  runtimeOptions: ChatRuntimeOptions;
+  contextBudget?: ContextBudgetSnapshot;
   hasMessages: boolean;
   locale: "vi" | "en";
   onToggleSidebar: () => void;
@@ -29,6 +35,8 @@ interface StandaloneHeaderProps {
   onEditActiveProvider: () => void;
   onExportMarkdown: () => void;
   onToggleArtifacts: () => void;
+  onToggleSandbox: () => void;
+  onChangeRuntimeOptions: (patch: Partial<ChatRuntimeOptions>) => void;
   onOpenSettings: () => void;
 }
 
@@ -248,6 +256,10 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
   selectedAssistantId,
   artifactsCount,
   artifactsOpen,
+  sandboxOpen,
+  sandboxFileCount,
+  runtimeOptions,
+  contextBudget,
   hasMessages,
   locale,
   onToggleSidebar,
@@ -259,6 +271,8 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
   onEditActiveProvider,
   onExportMarkdown,
   onToggleArtifacts,
+  onToggleSandbox,
+  onChangeRuntimeOptions,
   onOpenSettings,
 }: StandaloneHeaderProps) {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
@@ -368,6 +382,36 @@ export const StandaloneHeader = React.memo(function StandaloneHeader({
             <Download className="h-4 w-4" />
           </button>
         )}
+
+        <HarnessControlPopover
+          runtimeOptions={runtimeOptions}
+          contextBudget={contextBudget}
+          locale={locale}
+          onChangeRuntimeOptions={onChangeRuntimeOptions}
+        />
+
+        <button
+          type="button"
+          title="Sandbox"
+          aria-label="Sandbox"
+          aria-expanded={sandboxOpen}
+          onClick={onToggleSandbox}
+          className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
+          style={{
+            backgroundColor: sandboxOpen
+              ? "var(--accent-soft)"
+              : "transparent",
+            borderColor: sandboxOpen
+              ? "var(--accent)"
+              : "var(--border-subtle)",
+            color: sandboxOpen ? "var(--accent)" : "var(--text-secondary)",
+          }}
+        >
+          <Terminal className="h-3.5 w-3.5" />
+          <span className="hidden @xl:inline">
+            Sandbox{sandboxFileCount > 0 ? " (" + sandboxFileCount + ")" : ""}
+          </span>
+        </button>
 
         <button
           type="button"

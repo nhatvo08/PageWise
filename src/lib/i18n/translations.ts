@@ -12,6 +12,8 @@ import { viCoach } from "./locales/vi/coach";
 import { viCourses } from "./locales/vi/courses";
 import { viDashboard } from "./locales/vi/dashboard";
 import { viConcepts } from "./locales/vi/concepts";
+import { viSandbox } from "./locales/vi/sandbox";
+import { viHarness } from "./locales/vi/harness";
 
 import { enCommon } from "./locales/en/common";
 import { enReader } from "./locales/en/reader";
@@ -25,6 +27,8 @@ import { enCoach } from "./locales/en/coach";
 import { enCourses } from "./locales/en/courses";
 import { enDashboard } from "./locales/en/dashboard";
 import { enConcepts } from "./locales/en/concepts";
+import { enSandbox } from "./locales/en/sandbox";
+import { enHarness } from "./locales/en/harness";
 
 export const extensionTranslations = { vi: viExtensions, en: enExtensions };
 
@@ -44,6 +48,8 @@ export const translations = {
     ...viCourses,
     ...viDashboard,
     ...viConcepts,
+    ...viSandbox,
+    ...viHarness,
   },
   en: {
     ...enCommon,
@@ -58,6 +64,8 @@ export const translations = {
     ...enCourses,
     ...enDashboard,
     ...enConcepts,
+    ...enSandbox,
+    ...enHarness,
   },
 } as const;
 

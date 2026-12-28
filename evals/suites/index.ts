@@ -6,6 +6,8 @@ import { learningEfficacySuite } from "./learning-efficacy";
 import { engineeringSuite } from "./engineering";
 import { functionalSuite } from "./functional";
 import { performanceMicroSuite, performanceRuntimeSuite } from "./performance";
+import { harnessSuite } from "./harness.eval";
+import { sandboxSuite } from "./sandbox.eval";
 import { uxA11ySuite } from "./ux-a11y";
 
 /**
@@ -16,6 +18,8 @@ import { uxA11ySuite } from "./ux-a11y";
 export const EVAL_SUITES: EvalSuite[] = [
   engineeringSuite,
   codebaseAuditSuite,
+  sandboxSuite,
+  harnessSuite,
   aiQualityOfflineSuite,
   learningEfficacySuite,
   performanceMicroSuite,

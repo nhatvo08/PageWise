@@ -1,0 +1,15 @@
+export const viHarness = {
+  harnessControlLabel: "Điều khiển Agent Harness & Phạm vi Workspace",
+  harnessTitle: "Agent Harness (100% Workspace)",
+  harnessEnableAll: "Bật tất cả (100%)",
+  harnessAutonomyHeading: "Chế độ Tự chủ",
+  harnessModeGuided: "Cân bằng (Guided)",
+  harnessModeGuidedShort: "Guided",
+  harnessModeGuidedDesc: "Tự chạy đọc/phân tích; hỏi duyệt trước khi thay đổi dữ liệu workspace.",
+  harnessModeAuto: "Tự chủ (Autonomous)",
+  harnessModeAutoShort: "Auto",
+  harnessModeAutoDesc: "Tự xâu chuỗi tạo/cập nhật toàn workspace; chỉ hỏi duyệt thao tác xóa & lệnh Local.",
+  harnessContextBudget: "Ngữ cảnh",
+  harnessOffloaded: "đầu ra lưu tạm",
+  harnessDomainsHeading: "Nhóm Domain Workspace",
+} as const;

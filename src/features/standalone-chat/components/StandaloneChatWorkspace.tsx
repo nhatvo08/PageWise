@@ -6,10 +6,11 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
-import { useChatScroll, useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
+import { useChatScroll, useHarnessClientBridge, useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
+import { subscribeOpenSandbox } from "@/features/sandbox";
 import { getChatAccentCssVars } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
@@ -23,6 +24,10 @@ import { WorkspaceDialogs } from "./WorkspaceDialogs";
 
 const ArtifactSplitPane = dynamic(
   () => import("./ArtifactSplitPane").then((m) => m.ArtifactSplitPane),
+  { ssr: false }
+);
+const SandboxWorkbench = dynamic(
+  () => import("@/features/sandbox").then((m) => m.SandboxWorkbench),
   { ssr: false }
 );
 const ProviderDrawer = dynamic(
@@ -258,14 +263,32 @@ export function StandaloneChatWorkspace({
   const setArtifactsOpen = artifactStudio.setOpen;
   const activeArtifactId = artifactStudio.activeArtifactId;
   const setActiveArtifactId = artifactStudio.setActiveArtifactId;
-  const showArtifactPane = artifactsOpen;
+  const [sandboxOpen, setSandboxOpen] = useState(false);
+
+  const handleToggleSandbox = useCallback(() => {
+    setSandboxOpen((prev) => {
+      const next = !prev;
+      if (next) setArtifactsOpen(false);
+      return next;
+    });
+  }, [setArtifactsOpen]);
+  const handleSetArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback(
+    (updater) => setArtifactsOpen((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next) setSandboxOpen(false);
+      return next;
+    }),
+    [setArtifactsOpen]
+  );
+  useEffect(() => subscribeOpenSandbox(() => { setArtifactsOpen(false); setSandboxOpen(true); }), [setArtifactsOpen]);
+  const showRightPane = artifactsOpen || sandboxOpen;
 
   useWorkspaceAutoEffects({
     startNew,
     architect,
     locale,
     chat,
-    showArtifactPane,
+    showArtifactPane: showRightPane,
     setSidebarOpen,
     voice,
   });
@@ -279,28 +302,15 @@ export function StandaloneChatWorkspace({
 
   const handleAskAiFixArtifactError = useCallback(
     (art: VersionedStudioArtifact, errorMessage: string) => {
-      const prompt = buildArtifactRefinePrompt({
-        artifact: art,
-        instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage,
-        latestCode: art.code,
-        locale,
-      });
       stickToBottomRef.current = true;
-      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+      void chat.sendMessage(buildArtifactRefinePrompt({ artifact: art, instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage, latestCode: art.code, locale }), { onChunk: scrollIfNearBottom });
     },
     [chat, locale, scrollIfNearBottom, stickToBottomRef]
   );
-
   const handleRefineArtifact = useCallback(
     (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
-      const prompt = buildArtifactRefinePrompt({
-        artifact: art,
-        instruction,
-        latestCode,
-        locale,
-      });
       stickToBottomRef.current = true;
-      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+      void chat.sendMessage(buildArtifactRefinePrompt({ artifact: art, instruction, latestCode, locale }), { onChunk: scrollIfNearBottom });
     },
     [chat, locale, scrollIfNearBottom, stickToBottomRef]
   );
@@ -348,10 +358,24 @@ export function StandaloneChatWorkspace({
     handleUploadWorkspaceEntries, artifactStudio,
   });
 
+  const handleAskSandboxAi = useCallback(
+    (prompt: string) => {
+      stickToBottomRef.current = true;
+      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+    },
+    [chat, scrollIfNearBottom, stickToBottomRef]
+  );
+  useHarnessClientBridge({ sessionId: chat.activeSessionId || null, streaming: chat.streaming, onAutoResume: handleAskSandboxAi });
+
   const centerStage = (
     <ChatStage {...{
-      chat, allArtifacts, artifactsOpen, locale, setMobileSidebarOpen, setSidebarOpen,
-      providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
+      chat, allArtifacts, artifactsOpen, sandboxOpen,
+      sandboxFileCount: workspaceFiles.files.length,
+      locale, setMobileSidebarOpen, setSidebarOpen,
+      providerDrawer, activeArtifactId, setActiveArtifactId,
+      setArtifactsOpen: handleSetArtifactsOpen,
+      onToggleSandbox: handleToggleSandbox,
+      openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
       retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
       showScrollBottom, scrollToBottom,
     }} />
@@ -384,9 +408,9 @@ export function StandaloneChatWorkspace({
         </div>
       )}
 
-      {/* Center + Right Resizable Artifacts Split-Pane */}
+      {/* Center + Right Resizable Artifacts / Sandbox Split-Pane */}
       <div className="flex-1 min-w-0 h-full">
-        {showArtifactPane ? (
+        {showRightPane ? (
           <PanelGroup direction="horizontal" className="h-full">
             <Panel defaultSize={42} minSize={26}>
               {centerStage}
@@ -397,21 +421,34 @@ export function StandaloneChatWorkspace({
             />
             <Panel defaultSize={58} minSize={35}>
               <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
-                <ArtifactSplitPane
-                  artifacts={allArtifacts}
-                  activeArtifactId={activeArtifactId}
-                  locale={locale}
-                  isDark={theme === "dark"}
-                  loadingFile={artifactStudio.loadingFile}
-                  inspectError={artifactStudio.inspectError}
-                  draftStore={artifactStudio.draftStore}
-                  onCreate={artifactStudio.createArtifact}
-                  onSelectArtifact={artifactStudio.openArtifactById}
-                  onClose={() => setArtifactsOpen(false)}
-                  onAskAiFixError={handleAskAiFixArtifactError}
-                  onRefineArtifact={handleRefineArtifact}
-                  onSaveRevision={artifactStudio.saveUserRevision}
-                />
+                {sandboxOpen ? (
+                  <SandboxWorkbench
+                    sessionId={chat.activeSessionId || null}
+                    projectId={chat.activeSession?.projectId || null}
+                    locale={locale}
+                    isDark={theme === "dark"}
+                    ensureSession={chat.ensureSession}
+                    onFilesMutated={() => void workspaceFiles.refresh()}
+                    onAskAiPrompt={handleAskSandboxAi}
+                    onClose={() => setSandboxOpen(false)}
+                  />
+                ) : (
+                  <ArtifactSplitPane
+                    artifacts={allArtifacts}
+                    activeArtifactId={activeArtifactId}
+                    locale={locale}
+                    isDark={theme === "dark"}
+                    loadingFile={artifactStudio.loadingFile}
+                    inspectError={artifactStudio.inspectError}
+                    draftStore={artifactStudio.draftStore}
+                    onCreate={artifactStudio.createArtifact}
+                    onSelectArtifact={artifactStudio.openArtifactById}
+                    onClose={() => setArtifactsOpen(false)}
+                    onAskAiFixError={handleAskAiFixArtifactError}
+                    onRefineArtifact={handleRefineArtifact}
+                    onSaveRevision={artifactStudio.saveUserRevision}
+                  />
+                )}
               </div>
             </Panel>
           </PanelGroup>

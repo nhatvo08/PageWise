@@ -50,9 +50,28 @@ export const chatRuntimeOptionsSchema = z.object({
   agenticTools: z.boolean().optional(),
   followPage: z.boolean().optional(),
   autoPageVision: z.boolean().optional(),
+  autonomyMode: z.enum(["guided", "autonomous"]).optional(),
   autoApproveSafeWrites: z.boolean().optional(),
   alwaysAllowTools: z.array(z.string().min(1).max(100)).max(50).optional(),
   deniedTools: z.array(z.string().min(1).max(100)).max(50).optional(),
+  disabledDomains: z
+    .array(
+      z.enum([
+        "documents",
+        "notes",
+        "study_fsrs",
+        "concepts_mastery",
+        "courses",
+        "library_ingestion",
+        "dashboard_sessions",
+        "sandbox",
+        "artifacts",
+        "settings_automation",
+        "navigation_ui",
+      ])
+    )
+    .max(11)
+    .optional(),
   reasoningEffort: z
     .enum(["auto", "none", "minimal", "low", "medium", "high"])
     .optional(),

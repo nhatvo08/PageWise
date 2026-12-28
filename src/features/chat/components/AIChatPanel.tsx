@@ -12,12 +12,14 @@ import type {
   ChatAttachmentItem, ChatStudioContext, PendingChatTrigger, WorkspaceUiAction,
 } from "../schemas";
 import { useChatSession } from "../hooks/useChatSession";
+import { useHarnessClientBridge } from "../hooks/useHarnessClientBridge";
 import { useWorkspaceFiles, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
 import { useEventCallback } from "@/shared/useEventCallback";
 import { ChatSessionBar } from "./ChatSessionBar";
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
+import { subscribeOpenSandbox } from "@/features/sandbox";
 import type { CanvasArtifact } from "./ArtifactPreviewCard";
 import { StudyMaterials } from "./StudyMaterials";
 import { ReaderConversation } from "./ReaderConversation";
@@ -25,6 +27,10 @@ import { ReaderComposer } from "./ReaderComposer";
 
 const ArtifactDrawer = dynamic(
   () => import("./ArtifactDrawer").then((m) => m.ArtifactDrawer),
+  { ssr: false }
+);
+const SandboxDrawer = dynamic(
+  () => import("@/features/sandbox").then((m) => m.SandboxDrawer),
   { ssr: false }
 );
 
@@ -198,6 +204,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [pinnedArtifactColumn, setPinnedArtifactColumn] = useState(false);
+  const [sandboxOpen, setSandboxOpen] = useState(false);
 
   const chat = useChatSession({
     videoStudy,
@@ -254,11 +261,22 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   );
 
   useEffect(() => {
-    if (pendingTrigger) setArtifactDrawerOpen(false);
+    if (pendingTrigger) {
+      setArtifactDrawerOpen(false);
+      setSandboxOpen(false);
+    }
   }, [pendingTrigger, setArtifactDrawerOpen]);
 
+  useEffect(() => {
+    return subscribeOpenSandbox(() => {
+      setArtifactDrawerOpen(false);
+      setSandboxOpen(true);
+    });
+  }, [setArtifactDrawerOpen]);
+
   const showPinnedArtifact = !videoStudy && artifactDrawerOpen && pinnedArtifactColumn && canPinColumn;
-  const inlineOpen = artifactDrawerOpen && !showPinnedArtifact;
+  const showPinnedSandbox = !videoStudy && sandboxOpen && pinnedArtifactColumn && canPinColumn;
+  const inlineOpen = (artifactDrawerOpen && !showPinnedArtifact) || (sandboxOpen && !showPinnedSandbox);
   const { handleRegenerateMessage, handleSwitchBranch, sendMessage } = chat;
 
   const handleRegenerateClick = useEventCallback((messageId?: string, overrideProviderId?: string) => {
@@ -285,6 +303,11 @@ export const AIChatPanel = React.memo(function AIChatPanel({
 
   const flashcardLabel = t("actionFlashcard");
   const autoApproveSafeWrites = Boolean(chat.runtimeOptions.autoApproveSafeWrites);
+  const handleAutoResume = useEventCallback((prompt: string) => {
+    stickToBottomRef.current = true;
+    void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+  });
+  useHarnessClientBridge({ sessionId: chat.activeSessionId || null, streaming: chat.streaming, onAutoResume: handleAutoResume });
 
   return (
     <div ref={panelRef} className="relative flex h-full w-full overflow-hidden">
@@ -294,10 +317,21 @@ export const AIChatPanel = React.memo(function AIChatPanel({
           activeSessionId={chat.activeSessionId}
           runningSessionIds={chat.runningSessionIds}
           artifactCount={allArtifacts.length}
+          sandboxOpen={sandboxOpen}
+          runtimeOptions={chat.runtimeOptions}
+          onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
+          onOpenSandbox={() => {
+            setSandboxOpen((v) => {
+              const next = !v;
+              if (next) setArtifactDrawerOpen(false);
+              return next;
+            });
+          }}
           onOpenArtifacts={() => {
             if (!activeArtifactId && allArtifacts.length > 0) {
               setActiveArtifactId(allArtifacts[allArtifacts.length - 1].id);
             }
+            setSandboxOpen(false);
             setArtifactDrawerOpen((v) => !v);
           }}
           onSelectSession={chat.handleSelectSession}
@@ -384,6 +418,23 @@ export const AIChatPanel = React.memo(function AIChatPanel({
           onRefineArtifact={handleRefineArtifact}
           onSaveToNote={onSaveToNote ? handleSaveArtifactToNote : undefined}
           onSaveRevision={artifactStudio.saveUserRevision}
+        />
+      )}
+
+      {sandboxOpen && !artifactDrawerOpen && (
+        <SandboxDrawer
+          sessionId={chat.activeSessionId || null}
+          locale={locale}
+          isDark={theme === "dark"}
+          mode={showPinnedSandbox ? "pinned" : "inline"}
+          ensureSession={chat.handleCreateSession}
+          onFilesMutated={() => void workspaceFiles.refresh()}
+          onAskAiPrompt={(prompt) => {
+            setSandboxOpen(false);
+            stickToBottomRef.current = true;
+            void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+          }}
+          onClose={() => setSandboxOpen(false)}
         />
       )}
     </div>

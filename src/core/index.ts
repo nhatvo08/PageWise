@@ -129,10 +129,14 @@ export {
 } from "./shapes";
 
 export {
+  WORKSPACE_DOMAIN_CATALOG,
   toolRiskRegistry,
   harnessMiddlewareRegistry,
   resolveToolRiskLevel,
   evaluateToolPermission,
+  type AutonomyMode,
+  type WorkspaceDomainId,
+  type WorkspaceDomainDescriptor,
   type ToolRiskLevel,
   type PermissionDecision,
   type ToolRiskDescriptor,

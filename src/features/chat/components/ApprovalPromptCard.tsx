@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Check, CheckCircle2, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { ChatApprovalPromptPart } from "../types";
+import { dispatchHarnessAutoResume } from "../harness-events";
 
 export interface ApprovalPromptCardProps {
   part: ChatApprovalPromptPart;
@@ -23,6 +24,7 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [execSummary, setExecSummary] = useState<string | null>(null);
 
   const handleDecision = async (
     decision: "approve" | "reject" | "approve_always"
@@ -39,12 +41,27 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
           body: JSON.stringify({ decision, approvalId: part.id }),
         }
       );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        checkpoint?: { sessionId?: string };
+        executionResult?: { summary?: string; executed?: boolean };
+        autoResumePrompt?: string;
+      };
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
       setStatus(decision === "reject" ? "rejected" : "approved");
+      if (data.executionResult?.summary) {
+        setExecSummary(data.executionResult.summary);
+      }
       onResolved?.(part.runId, decision);
+      if (decision !== "reject" && data.autoResumePrompt) {
+        dispatchHarnessAutoResume({
+          runId: part.runId,
+          sessionId: data.checkpoint?.sessionId ?? null,
+          prompt: data.autoResumePrompt,
+        });
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -190,6 +207,18 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
             <X className="h-3 w-3" />
             {locale === "vi" ? "Từ chối" : "Reject"}
           </button>
+        </div>
+      )}
+      {execSummary && (
+        <div
+          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px]"
+          style={{
+            backgroundColor: "rgba(16,185,129,0.1)",
+            color: "#10b981",
+          }}
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{execSummary}</span>
         </div>
       )}
     </div>

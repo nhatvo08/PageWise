@@ -15,6 +15,12 @@ import { buildWorkspaceFileTools } from "./workspace-file-tools";
 import { registeredArtifactTools, type ArtifactToolContext } from "./artifact-tools";
 import { buildWorkspaceSandboxTool } from "./workspace-sandbox-tool";
 import { buildAgentResearchTools } from "./agent-research-tools";
+import {
+  buildFullWorkspaceDomainTools,
+  buildWorkspaceHarnessPromptHint,
+  filterToolsByDisabledDomains,
+  inferIntentDomains,
+} from "./harness";
 import { buildChatPluginRuntime } from "./plugins/runtime";
 import { buildExternalMcpTools } from "./mcp-client";
 import { buildWorkspaceManifestPrompt, listWorkspaceFilesForContext } from "./workspace-files";
@@ -175,6 +181,13 @@ async function assembleCombinedTools(args: {
           locale: parsed.locale,
           allowUrlFetch: Boolean(runtimeOpts.urlContext || runtimeOpts.webSearch),
         }),
+        ...buildFullWorkspaceDomainTools({
+          locale: parsed.locale,
+          documentId: doc.id,
+          providerId: parsed.providerId,
+          allowWrites: true,
+          disabledDomains: runtimeOpts.disabledDomains,
+        }),
         ...extensionTools,
       }
     : {};
@@ -189,7 +202,7 @@ async function assembleCombinedTools(args: {
       : {};
 
   const sandboxTools =
-    workspaceFiles.length > 0 || runtimeOpts.codeExecution
+    allowAgenticDocTools || workspaceFiles.length > 0 || runtimeOpts.codeExecution
       ? buildWorkspaceSandboxTool({
           sessionId: parsed.sessionId,
           projectId: null,
@@ -197,13 +210,16 @@ async function assembleCombinedTools(args: {
         })
       : {};
 
-  return {
-    ...nativeToolsResult.tools,
-    ...artifactTools,
-    ...agenticTools,
-    ...wsFileTools,
-    ...sandboxTools,
-  };
+  return filterToolsByDisabledDomains(
+    {
+      ...nativeToolsResult.tools,
+      ...artifactTools,
+      ...agenticTools,
+      ...wsFileTools,
+      ...sandboxTools,
+    },
+    runtimeOpts.disabledDomains
+  );
 }
 
 function buildStudioContextBlock(
@@ -384,6 +400,23 @@ export async function buildChatTools({
       ? buildWebSearchGuidanceBlock(parsed.locale)
       : "";
 
+  const activatedDomains = inferIntentDomains({
+    userRequest: parsed.message,
+    surface: "reader",
+    disabledDomains: runtimeOpts.disabledDomains,
+  });
+  const autonomyMode =
+    runtimeOpts.autonomyMode ??
+    (runtimeOpts.autoApproveSafeWrites ? "autonomous" : "guided");
+  const harnessHint = allowAgenticDocTools
+    ? buildWorkspaceHarnessPromptHint({
+        locale: parsed.locale,
+        autonomyMode,
+        activatedDomains,
+        totalToolCount: Object.keys(combinedTools).length,
+      })
+    : "";
+
   const systemPrompt =
     buildChatSystemPrompt({
       locale: parsed.locale,
@@ -400,7 +433,7 @@ export async function buildChatTools({
       contextBlock,
       selectionBlock,
       userNotesBlock,
-      toolsHintBlock,
+      toolsHintBlock: toolsHintBlock + harnessHint,
     }) +
     webSearchGuidance +
     (task ? videoLessonRules(parsed.scope, parsed.locale) : "");

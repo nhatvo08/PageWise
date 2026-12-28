@@ -129,22 +129,38 @@ export function repairToolArgsObject(
   return repaired;
 }
 
-// Retry only lossless serialization mismatches. The SDK revalidates against
-// the original tool schema and executes through the same permission gate.
+// Retry lossless serialization mismatches across ALL workspace tools (stringified
+// JSON objects/arrays, numeric/boolean strings, and Artifact content objects).
+// The SDK revalidates against the original Zod schema and executes through the same permission gate.
 export const repairStudioCall: ToolCallRepairFunction<ToolSet> = async ({ toolCall, tools }) => {
   const name = toolCall.toolName;
-  if (!["write_artifact", "read_artifact", "create_artifact_file"].includes(name) || !tools[name]) return null;
+  if (!tools[name]) return null;
   try {
-    const args = JSON.parse(toolCall.input);
-    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
-    if (args.content && typeof args.content === "object") args.content = JSON.stringify(args.content);
-    for (const key of ["edits", "slides", "sheets", "events", "chapters", "zipEntries"]) {
-      if (typeof args[key] === "string" && args[key].trim().startsWith("[")) args[key] = JSON.parse(args[key]);
+    const raw = safeParseRepairedJson<Record<string, unknown>>(toolCall.input);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+    let repaired: Record<string, unknown>;
+    if (["write_artifact", "read_artifact", "create_artifact_file"].includes(name)) {
+      repaired = { ...raw };
+      if (repaired.content && typeof repaired.content === "object") {
+        repaired.content = JSON.stringify(repaired.content);
+      }
+      for (const key of ["edits", "slides", "sheets", "events", "chapters", "zipEntries"]) {
+        if (typeof repaired[key] === "string" && (repaired[key] as string).trim().startsWith("[")) {
+          const parsedArr = safeParseRepairedJson<unknown>(repaired[key] as string);
+          if (Array.isArray(parsedArr)) repaired[key] = parsedArr;
+        }
+      }
+      for (const key of ["offset", "limit"]) {
+        if (typeof repaired[key] === "string" && /^\d{1,8}$/.test(repaired[key] as string)) {
+          repaired[key] = Number(repaired[key]);
+        }
+      }
+    } else {
+      repaired = repairToolArgsObject(raw);
     }
-    for (const key of ["offset", "limit"]) {
-      if (typeof args[key] === "string" && /^\d{1,8}$/.test(args[key])) args[key] = Number(args[key]);
-    }
-    const input = JSON.stringify(args);
+
+    const input = JSON.stringify(repaired);
     return input === toolCall.input ? null : { ...toolCall, input };
   } catch {
     return null;
@@ -152,6 +168,7 @@ export const repairStudioCall: ToolCallRepairFunction<ToolSet> = async ({ toolCa
 };
 
 const HIGH_PRIORITY_TOOL_PREFIXES = [
+  "discover_workspace_tools",
   "read_tool_output",
   "read_artifact",
   "write_artifact",
@@ -165,6 +182,11 @@ const HIGH_PRIORITY_TOOL_PREFIXES = [
   "read_user_note",
   "read_workspace_file",
   "list_workspace_files",
+  "sandbox_",
+  "run_workspace_",
+  "get_dashboard_",
+  "get_mastery_",
+  "navigate_workspace_route",
   "web_search",
   "fetch_web_url",
   "update_task_plan",

@@ -8,6 +8,11 @@ export interface SandboxWorkspaceBridge {
     url: string;
     size: number;
   };
+  writeFile?: (relativePath: string, content: string) => {
+    relativePath: string;
+    url: string;
+    size: number;
+  };
 }
 
 export function formatSandboxValue(value: unknown): string {
@@ -122,14 +127,21 @@ export function installSandboxWorkspace(
        return rows;
      };
      const writeOutput = (name, content) => unpack(hostWriteOutputJson(String(name), String(content)));
-     return Object.freeze({ list, readText, readJson, readCsv, writeOutput });`,
-    ["hostListJson", "hostReadText", "hostWriteOutputJson"],
+     const writeFile = (relPath, content) => unpack(hostWriteFileJson(String(relPath), String(content)));
+     return Object.freeze({ list, readText, readJson, readCsv, writeOutput, writeFile });`,
+    ["hostListJson", "hostReadText", "hostWriteOutputJson", "hostWriteFileJson"],
     { parsingContext: context }
   )(
     () => bridgeResult(() => workspaceBridge.list()),
     (p: string) => bridgeResult(() => workspaceBridge.readText(p)),
     (name: string, content: string) =>
-      bridgeResult(() => workspaceBridge.writeOutput(name, content))
+      bridgeResult(() => workspaceBridge.writeOutput(name, content)),
+    (relPath: string, content: string) =>
+      bridgeResult(() =>
+        workspaceBridge.writeFile
+          ? workspaceBridge.writeFile(relPath, content)
+          : workspaceBridge.writeOutput(relPath, content)
+      )
   );
 }
 

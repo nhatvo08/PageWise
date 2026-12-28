@@ -1,0 +1,359 @@
+import { tool, type ToolSet } from "ai";
+import { z } from "zod";
+import {
+  WORKSPACE_DOMAIN_CATALOG,
+  type AutonomyMode,
+  type ChatSurface,
+  type WorkspaceDomainId,
+} from "@/core";
+import { buildConceptsDomainTools } from "../workspace-domains/concepts-domain-tools";
+import { buildCoursesLifecycleDomainTools } from "../workspace-domains/courses-lifecycle-domain-tools";
+import { buildDashboardStudyDomainTools } from "../workspace-domains/dashboard-study-domain-tools";
+import { buildLearningToolsDomainTools } from "../workspace-domains/learning-tools-domain-tools";
+import { buildLibraryIngestionDomainTools } from "../workspace-domains/library-ingestion-domain-tools";
+import { buildNavigationUiDomainTools } from "../workspace-domains/navigation-ui-domain-tools";
+import { buildSettingsAutomationDomainTools } from "../workspace-domains/settings-automation-domain-tools";
+
+export const DIRECT_MUTATION_REVIEW_TOOLS = new Set<string>([
+  "create_course",
+  "update_course",
+  "set_course_documents",
+  "import_library_url",
+  "refresh_web_document",
+  "bulk_organize_documents",
+  "create_document_bookmark",
+  "redetect_document_toc",
+  "ocr_document_page",
+  "create_concept",
+  "update_concept",
+  "seed_concepts_from_toc",
+  "record_misconception",
+  "resolve_misconception",
+  "link_course_concepts",
+  "create_study_session",
+  "unbury_flashcards",
+  "unsuspend_leech_flashcards",
+  "repair_mindmap_mermaid",
+  "create_scheduled_workflow",
+  "toggle_scheduled_workflow",
+]);
+
+export function classifyToolDomain(toolName: string): WorkspaceDomainId {
+  if (/^(?:sandbox_|run_workspace_|code_execution$|code_interpreter$)/.test(toolName)) {
+    return "sandbox";
+  }
+  if (/^(?:read_artifact$|write_artifact$|create_artifact_file$)/.test(toolName)) {
+    return "artifacts";
+  }
+  if (/^(?:navigate_workspace_route$|open_studio_tab$|open_note_in_studio$|launch_remedial_quiz$|start_flashcard_review$|open_course_)/.test(toolName)) {
+    return "navigation_ui";
+  }
+  if (/concept|mastery|misconception/.test(toolName)) {
+    return "concepts_mastery";
+  }
+  if (/dashboard|daily_guided|study_launcher|study_session/.test(toolName)) {
+    return "dashboard_sessions";
+  }
+  if (/course/.test(toolName)) {
+    return "courses";
+  }
+  if (/flashcard|quiz|mindmap|summary|summaries|feynman|fsrs/.test(toolName)) {
+    return "study_fsrs";
+  }
+  if (/note|vault|canvas|folder|daily_note/.test(toolName)) {
+    return "notes";
+  }
+  if (/library|bookmark|toc|ocr|import_library_url|refresh_web_document|bulk_organize_documents/.test(toolName)) {
+    return "library_ingestion";
+  }
+  if (/setting|provider|scheduled_workflow|profile/.test(toolName)) {
+    return "settings_automation";
+  }
+  return "documents";
+}
+
+export function inferIntentDomains(args: {
+  userRequest: string;
+  surface: ChatSurface;
+  disabledDomains?: readonly WorkspaceDomainId[];
+}): WorkspaceDomainId[] {
+  const disabled = new Set<WorkspaceDomainId>(args.disabledDomains ?? []);
+  const active = new Set<WorkspaceDomainId>();
+
+  const defaultsBySurface: Record<ChatSurface, WorkspaceDomainId[]> = {
+    reader: ["documents", "notes", "study_fsrs", "navigation_ui"],
+    standalone: ["documents", "notes", "dashboard_sessions", "artifacts", "navigation_ui"],
+    course: ["courses", "documents", "study_fsrs", "concepts_mastery", "navigation_ui"],
+  };
+  for (const d of defaultsBySurface[args.surface] ?? defaultsBySurface.standalone) {
+    if (!disabled.has(d)) active.add(d);
+  }
+
+  const lower = (args.userRequest || "").toLowerCase();
+  if (lower.trim()) {
+    for (const desc of WORKSPACE_DOMAIN_CATALOG) {
+      if (disabled.has(desc.id)) continue;
+      if (desc.keywords.some((kw) => lower.includes(kw))) {
+        active.add(desc.id);
+      }
+    }
+  }
+  return Array.from(active);
+}
+
+export interface FullWorkspaceDomainToolsContext {
+  locale: "vi" | "en";
+  documentId?: string;
+  courseId?: string;
+  providerId?: string;
+  allowWrites?: boolean;
+  disabledDomains?: readonly WorkspaceDomainId[];
+}
+
+export function buildFullWorkspaceDomainTools(
+  ctx: FullWorkspaceDomainToolsContext
+): ToolSet {
+  const disabled = new Set<WorkspaceDomainId>(ctx.disabledDomains ?? []);
+  const allowWrites = ctx.allowWrites !== false;
+  const assembled: ToolSet = {};
+
+  if (!disabled.has("concepts_mastery")) {
+    Object.assign(
+      assembled,
+      buildConceptsDomainTools({
+        locale: ctx.locale,
+        documentId: ctx.documentId,
+        courseId: ctx.courseId,
+        allowWrites,
+      })
+    );
+  }
+  if (!disabled.has("dashboard_sessions")) {
+    Object.assign(
+      assembled,
+      buildDashboardStudyDomainTools({ locale: ctx.locale, allowWrites })
+    );
+  }
+  if (!disabled.has("library_ingestion")) {
+    Object.assign(
+      assembled,
+      buildLibraryIngestionDomainTools({
+        locale: ctx.locale,
+        documentId: ctx.documentId,
+        providerId: ctx.providerId,
+        allowWrites,
+      })
+    );
+  }
+  if (!disabled.has("courses")) {
+    Object.assign(
+      assembled,
+      buildCoursesLifecycleDomainTools({
+        locale: ctx.locale,
+        courseId: ctx.courseId,
+        allowWrites,
+      })
+    );
+  }
+  if (!disabled.has("study_fsrs")) {
+    Object.assign(
+      assembled,
+      buildLearningToolsDomainTools({
+        locale: ctx.locale,
+        documentId: ctx.documentId,
+        allowWrites,
+      })
+    );
+  }
+  if (!disabled.has("settings_automation")) {
+    Object.assign(
+      assembled,
+      buildSettingsAutomationDomainTools({ locale: ctx.locale, allowWrites })
+    );
+  }
+  if (!disabled.has("navigation_ui")) {
+    Object.assign(assembled, buildNavigationUiDomainTools(ctx.locale));
+  }
+
+  return assembled;
+}
+
+export function filterToolsByDisabledDomains(
+  tools: ToolSet,
+  disabledDomains?: readonly WorkspaceDomainId[]
+): ToolSet {
+  if (!disabledDomains || disabledDomains.length === 0) return tools;
+  const disabled = new Set<WorkspaceDomainId>(disabledDomains);
+  const filtered: ToolSet = {};
+  for (const [name, def] of Object.entries(tools)) {
+    if (
+      name === "discover_workspace_tools" ||
+      name === "read_tool_output" ||
+      name === "update_task_plan" ||
+      name === "delegate_subagent" ||
+      name === "delegate_subagents"
+    ) {
+      filtered[name] = def;
+      continue;
+    }
+    if (!disabled.has(classifyToolDomain(name))) {
+      filtered[name] = def;
+    }
+  }
+  return filtered;
+}
+
+const ALWAYS_ACTIVE_META_TOOLS = new Set([
+  "discover_workspace_tools",
+  "read_tool_output",
+  "update_task_plan",
+  "delegate_subagent",
+  "delegate_subagents",
+  "remember_user_fact",
+  "search_user_memory",
+  "web_search",
+  "google_search",
+  "fetch_web_url",
+  "fetch_multiple_urls",
+  "url_context",
+  "web_fetch",
+  "load_skill",
+  "read_skill_reference",
+]);
+
+export function resolveInitialActiveToolNames(args: {
+  allTools: ToolSet;
+  activatedDomains: readonly WorkspaceDomainId[];
+  priorityTools?: readonly string[];
+  maxInitial?: number;
+}): string[] {
+  const domainSet = new Set<WorkspaceDomainId>(args.activatedDomains);
+  const prioritySet = new Set<string>(args.priorityTools ?? []);
+  const maxInitial = Math.max(12, args.maxInitial ?? 34);
+  const chosen: string[] = [];
+  const rest: string[] = [];
+
+  for (const name of Object.keys(args.allTools)) {
+    if (
+      ALWAYS_ACTIVE_META_TOOLS.has(name) ||
+      prioritySet.has(name) ||
+      domainSet.has(classifyToolDomain(name))
+    ) {
+      chosen.push(name);
+    } else {
+      rest.push(name);
+    }
+  }
+
+  if (chosen.length <= maxInitial) return chosen;
+  // Ensure meta tools + priority tools stay first if over cap
+  const sorted = [...chosen].sort((a, b) => {
+    const score = (n: string) =>
+      n === "discover_workspace_tools" ? 0 : ALWAYS_ACTIVE_META_TOOLS.has(n) ? 1 : prioritySet.has(n) ? 2 : 3;
+    return score(a) - score(b);
+  });
+  return sorted.slice(0, maxInitial);
+}
+
+export function buildDiscoverWorkspaceToolsTool(args: {
+  allTools: ToolSet;
+  locale: "vi" | "en";
+  onActivate: (toolNames: string[], domains: WorkspaceDomainId[]) => void;
+}) {
+  const isVi = args.locale === "vi";
+  return {
+    discover_workspace_tools: tool({
+      description: isVi
+        ? "Tìm kiếm và kích hoạt động thêm công cụ thuộc bất kỳ domain nào trong 100% workspace PageWise (documents, notes, study_fsrs, concepts_mastery, courses, library_ingestion, dashboard_sessions, sandbox, artifacts, settings_automation, navigation_ui) ngay giữa vòng chạy."
+        : "Search and dynamically activate tools from any domain across 100% of the PageWise workspace (documents, notes, study_fsrs, concepts_mastery, courses, library_ingestion, dashboard_sessions, sandbox, artifacts, settings_automation, navigation_ui) mid-run.",
+      inputSchema: z.object({
+        query: z.string().max(160).optional(),
+        domains: z
+          .array(
+            z.enum([
+              "documents",
+              "notes",
+              "study_fsrs",
+              "concepts_mastery",
+              "courses",
+              "library_ingestion",
+              "dashboard_sessions",
+              "sandbox",
+              "artifacts",
+              "settings_automation",
+              "navigation_ui",
+            ])
+          )
+          .max(6)
+          .optional(),
+        activate: z.boolean().optional().default(true),
+      }),
+      execute: async ({ query, domains, activate }) => {
+        const q = (query ?? "").trim().toLowerCase();
+        const domainFilter = domains && domains.length > 0 ? new Set<WorkspaceDomainId>(domains) : null;
+        const matched: Array<{ name: string; domain: WorkspaceDomainId; description: string }> = [];
+
+        for (const [name, raw] of Object.entries(args.allTools)) {
+          if (name === "discover_workspace_tools") continue;
+          const domain = classifyToolDomain(name);
+          const desc =
+            raw && typeof raw === "object" && "description" in raw && typeof raw.description === "string"
+              ? raw.description
+              : "";
+          if (domainFilter && !domainFilter.has(domain)) continue;
+          if (
+            q &&
+            !name.toLowerCase().includes(q) &&
+            !desc.toLowerCase().includes(q) &&
+            !domain.includes(q)
+          ) {
+            continue;
+          }
+          matched.push({ name, domain, description: desc.slice(0, 140) });
+        }
+
+        const limited = matched.slice(0, 24);
+        const matchedNames = limited.map((m) => m.name);
+        const matchedDomains = Array.from(new Set(limited.map((m) => m.domain)));
+        if (activate !== false && matchedNames.length > 0) {
+          args.onActivate(matchedNames, matchedDomains);
+        }
+
+        return {
+          ok: true,
+          activated: activate !== false,
+          matchedCount: matched.length,
+          activatedTools: matchedNames,
+          domains: matchedDomains,
+          tools: limited,
+          availableDomains: WORKSPACE_DOMAIN_CATALOG.map((d) => ({
+            id: d.id,
+            label: isVi ? d.labelVi : d.labelEn,
+          })),
+          summary: isVi
+            ? `Đã kích hoạt ${matchedNames.length} công cụ (${matchedDomains.join(", ") || "all"})`
+            : `Activated ${matchedNames.length} tool(s) (${matchedDomains.join(", ") || "all"})`,
+        };
+      },
+    }),
+  };
+}
+
+export function buildWorkspaceHarnessPromptHint(args: {
+  locale: "vi" | "en";
+  autonomyMode: AutonomyMode;
+  activatedDomains: readonly WorkspaceDomainId[];
+  totalToolCount: number;
+}): string {
+  const activeList = args.activatedDomains.join(", ");
+  if (args.locale === "vi") {
+    return `\n\nHỆ SINH THÁI WORKSPACE HARNESS (100% WORKSPACE):
+- Hiện có ${args.totalToolCount} công cụ toàn hệ thống. Nhóm domain đang kích hoạt sẵn: [${activeList}].
+- Khi cần thao tác ở domain chưa bật sẵn (concepts_mastery, dashboard_sessions, library_ingestion, courses, study_fsrs, sandbox, artifacts, settings_automation, navigation_ui), hãy gọi \`discover_workspace_tools\` để tìm và kích hoạt động ngay bước kế tiếp.
+- Chế độ Tự chủ hiện tại: **${args.autonomyMode === "autonomous" ? "Tự chủ (Autonomous)" : "Cân bằng (Guided)"}**. Các thao tác xóa/cài đặt nhạy cảm/lệnh Local luôn chờ người dùng duyệt và sẽ tự thực thi + tự tiếp tục sau khi duyệt. Dùng \`navigate_workspace_route\` khi người dùng muốn mở trang PageWise bất kỳ.`;
+  }
+  return `\n\nWORKSPACE HARNESS ECOSYSTEM (100% WORKSPACE REACH):
+- ${args.totalToolCount} workspace tools are available. Pre-activated domains: [${activeList}].
+- To access any domain not yet active (concepts_mastery, dashboard_sessions, library_ingestion, courses, study_fsrs, sandbox, artifacts, settings_automation, navigation_ui), call \`discover_workspace_tools\` to dynamically unlock them on the next step.
+- Active Autonomy Mode: **${args.autonomyMode === "autonomous" ? "Autonomous" : "Guided"}**. Destructive actions, sensitive settings changes, and Local OS commands always pause for approval and auto-execute + auto-resume once approved. Use \`navigate_workspace_route\` to open any internal PageWise page.`;
+}

@@ -1,3 +1,5 @@
+import { dispatchOpenSandbox, dispatchSandboxChanged } from "@/features/sandbox";
+import { dispatchWorkspaceNavigate } from "./harness-events";
 import type {
   ChatActionCardPart,
   ChatCitation,
@@ -126,6 +128,14 @@ function applyToolResultEvent(
     typeof window !== "undefined"
   ) {
     window.dispatchEvent(new Event("pagewise:plugins-changed"));
+  }
+  if (
+    typeof window !== "undefined" &&
+    (ev.toolName.startsWith("sandbox_") ||
+      ev.toolName === "run_workspace_js" ||
+      ev.toolName === "run_workspace_python")
+  ) {
+    dispatchSandboxChanged({ reason: ev.toolName });
   }
   const exists = acc.tools.some((t) => t.id === ev.id);
   if (exists) {
@@ -279,11 +289,21 @@ export function applyStreamEvent(
     case "tool-result":
       applyToolResultEvent(acc, ev);
       break;
-    case "code-exec":
-      if (acc.codeExecs.some((part) => part.id === ev.part.id)) break;
-      acc.codeExecs = [...acc.codeExecs, ev.part];
-      acc.timelineParts = [...acc.timelineParts, ev.part];
+    case "code-exec": {
+      const idx = acc.codeExecs.findIndex((part) => part.id === ev.part.id);
+      if (idx >= 0) {
+        const nextExecs = [...acc.codeExecs];
+        nextExecs[idx] = { ...nextExecs[idx], ...ev.part };
+        acc.codeExecs = nextExecs;
+        acc.timelineParts = acc.timelineParts.map((p) =>
+          p.type === "code-execution" && p.id === ev.part.id ? { ...p, ...ev.part } : p
+        );
+      } else {
+        acc.codeExecs = [...acc.codeExecs, ev.part];
+        acc.timelineParts = [...acc.timelineParts, ev.part];
+      }
       break;
+    }
     case "generated-file":
       if (acc.timelineParts.some((p) => p.type === "generated-file" && p.id === ev.part.id)) break;
       acc.timelineParts = [...acc.timelineParts, ev.part];
@@ -311,6 +331,18 @@ export function applyStreamEvent(
       callbacks?.onViewerNavigate?.(ev.unitIndex, ev.snippet, ev.reason);
       break;
     case "ui-action":
+      if (ev.action.kind === "open_sandbox_preview") {
+        dispatchOpenSandbox({
+          entryFile: ev.action.entryFile,
+          mode: "ide",
+          outputTab: "preview",
+        });
+      } else if (ev.action.kind === "navigate_route") {
+        dispatchWorkspaceNavigate({
+          route: ev.action.route,
+          label: ev.action.label,
+        });
+      }
       callbacks?.onUiAction?.(ev.action);
       break;
     case "citations":
@@ -413,7 +445,6 @@ export async function consumeChatEventStream(
     if (!event || typeof event.type !== "string") throw new SyntaxError("Invalid chat event");
     onEvent(event);
   };
-
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -424,10 +455,7 @@ export async function consumeChatEventStream(
       for (const line of lines) dispatch(line);
     }
     dispatch(buffer + decoder.decode());
-  } catch (error) {
-    cancel();
-    throw error;
-  } finally {
+  } catch (error) { cancel(); throw error; } finally {
     signal?.removeEventListener("abort", cancel);
     reader.releaseLock();
   }

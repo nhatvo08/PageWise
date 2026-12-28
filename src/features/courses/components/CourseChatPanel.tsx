@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useApp } from "@/components/providers/AppProvider";
+import { subscribeOpenSandbox } from "@/features/sandbox";
 import { useEventCallback } from "@/shared/useEventCallback";
 import type { TutorMode } from "@/contracts";
 import {
   DEFAULT_CHAT_RUNTIME_OPTIONS,
   useChatFollowups,
+  useHarnessClientBridge,
   type ChatProviderOption,
   type ChatRuntimeOptions,
   type WorkspaceUiAction,
@@ -31,6 +34,11 @@ import { CourseChatComposer, type TurnOptions } from "./CourseChatComposer";
 import { CourseChatHeader } from "./CourseChatHeader";
 import { CourseConversation } from "./CourseConversation";
 import { useCourseSend } from "./useCourseSend";
+
+const SandboxDrawer = dynamic(
+  () => import("@/features/sandbox").then((m) => m.SandboxDrawer),
+  { ssr: false }
+);
 
 interface CourseChatPanelProps {
   course: CourseDetail;
@@ -61,7 +69,8 @@ export function CourseChatPanel({
   onCourseUiAction,
   onCourseStudioSaved,
 }: CourseChatPanelProps) {
-  const { locale } = useApp();
+  const { locale, theme } = useApp();
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const [sessions, setSessions] = useState<CourseChatSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -269,6 +278,12 @@ export function CourseChatPanel({
     locale,
   });
 
+  useEffect(() => subscribeOpenSandbox(() => setSandboxOpen(true)), []);
+  const handleHarnessAutoResume = useEventCallback((prompt: string) => {
+    void sendMessage(prompt, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
+  });
+  useHarnessClientBridge({ sessionId: activeSessionId, streaming, onAutoResume: handleHarnessAutoResume });
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <CourseChatHeader
@@ -281,6 +296,8 @@ export function CourseChatPanel({
         selectedProviderId={selectedProviderId}
         runtimeOptions={runtimeOptions}
         contextBudget={latestContextBudget}
+        sandboxOpen={sandboxOpen}
+        onToggleSandbox={() => setSandboxOpen((v) => !v)}
         onSelectSession={(sid) => void loadSessionDetail(sid)}
         onNewChat={() => void handleNewChat()}
         onDeleteSession={() => void handleDeleteSession()}
@@ -346,6 +363,24 @@ export function CourseChatPanel({
         runtimeOptions={runtimeOptions}
         onChangeRuntime={handleChangeRuntime}
       />
+
+      {sandboxOpen && (
+        <SandboxDrawer
+          sessionId={activeSessionId}
+          locale={locale}
+          isDark={theme === "dark"}
+          mode="drawer"
+          onAskAiPrompt={(prompt) => {
+            setSandboxOpen(false);
+            void sendMessage(prompt, {
+              deep: false,
+              web: Boolean(runtimeOptions.webSearch),
+              save: false,
+            });
+          }}
+          onClose={() => setSandboxOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -381,46 +416,31 @@ function useCourseChatTurnActions(params: {
 
   const handleModeChange = (nextMode: TutorMode) => {
     setMode(nextMode);
-    if (activeSessionId) {
-      void updateCourseChatSessionApi(courseId, activeSessionId, { mode: nextMode }).catch(() => {});
-    }
+    if (activeSessionId) void updateCourseChatSessionApi(courseId, activeSessionId, { mode: nextMode }).catch(() => {});
   };
 
   const handleChangeProvider = (providerId: string) => {
     setSelectedProviderId(providerId);
-    if (activeSessionId) {
-      void updateCourseChatSessionApi(courseId, activeSessionId, {
-        providerId: providerId || null,
-      }).catch(() => {});
-    }
+    if (activeSessionId) void updateCourseChatSessionApi(courseId, activeSessionId, { providerId: providerId || null }).catch(() => {});
   };
 
   const handleChangeRuntime = (patch: Partial<ChatRuntimeOptions>) => {
     setRuntimeOptions((prev) => {
       const next = { ...prev, ...patch };
-      if (activeSessionId) {
-        void updateCourseChatSessionApi(courseId, activeSessionId, { settings: next }).catch(() => {});
-      }
+      if (activeSessionId) void updateCourseChatSessionApi(courseId, activeSessionId, { settings: next }).catch(() => {});
       return next;
     });
   };
 
   const handleSwitchBranch = useEventCallback((targetMessageId: string) => {
     if (!activeSessionId || streaming) return;
-    void switchSessionBranch({
-      courseId,
-      sessionId: activeSessionId,
-      targetMessageId,
-      setMessages,
-      setErrorMsg,
-    });
+    void switchSessionBranch({ courseId, sessionId: activeSessionId, targetMessageId, setMessages, setErrorMsg });
   });
 
   const handlePinMessage = useEventCallback(async (msg: CourseChatMessage, msgIdx: number) => {
     const prevUser = msgIdx > 0 && messages[msgIdx - 1]?.role === "user" ? messages[msgIdx - 1].content : "";
-    const fallbackTitle = prevUser ? prevUser.slice(0, 72) : `${courseTitle} Note`;
     try {
-      await onPinToStudio({ title: fallbackTitle, contentMarkdown: msg.content, citations: msg.citations ?? [] });
+      await onPinToStudio({ title: prevUser ? prevUser.slice(0, 72) : `${courseTitle} Note`, contentMarkdown: msg.content, citations: msg.citations ?? [] });
       setPinnedIds((prev) => new Set(prev).add(msg.id));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to pin note to Studio");
@@ -428,21 +448,11 @@ function useCourseChatTurnActions(params: {
   });
 
   const handleRegenerate = useEventCallback(() => {
-    void sendMessage(undefined, {
-      deep: false,
-      web: Boolean(runtimeOptions.webSearch),
-      save: false,
-      regenerate: true,
-    });
+    void sendMessage(undefined, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false, regenerate: true });
   });
 
   const handleEditMessage = useEventCallback((messageId: string, newContent: string) => {
-    void sendMessage(newContent, {
-      deep: false,
-      web: Boolean(runtimeOptions.webSearch),
-      save: false,
-      editMessageId: messageId,
-    });
+    void sendMessage(newContent, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false, editMessageId: messageId });
   });
 
   const handleSwitchBranchStable = useEventCallback((id: string) => {

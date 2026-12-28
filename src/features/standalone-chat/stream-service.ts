@@ -219,7 +219,7 @@ export async function streamStandaloneChatReply(
   const shapedStandaloneTools = shapeToolsForModel(
     hasTools ? turn.selectTools(combinedTools) : undefined,
     caps,
-    { priorityTools }
+    { maxTools: 120, priorityTools }
   );
 
   let sourceResponse: Response;
@@ -242,12 +242,16 @@ export async function streamStandaloneChatReply(
       streamFormat: "events",
       assistantId,
       sessionId: parsed.sessionId,
+      projectId: sessionRow.projectId,
+      documentId: sessionRow.documentId ?? undefined,
       runId,
       surface: "standalone",
       permissionPolicy: {
+        autonomyMode: runtimeOpts.autonomyMode,
         autoApproveSafeWrites: runtimeOpts.autoApproveSafeWrites,
         alwaysAllowTools: runtimeOpts.alwaysAllowTools,
         deniedTools: runtimeOpts.deniedTools,
+        disabledDomains: runtimeOpts.disabledDomains,
       },
       pauseOnDangerousTools: true,
       enableSubAgent: hasTools,

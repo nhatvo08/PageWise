@@ -48,3 +48,20 @@ export {
   filterSafeSubAgentTools,
   type BuildSubAgentToolOptions,
 } from "./subagent-runner";
+
+export {
+  DIRECT_MUTATION_REVIEW_TOOLS,
+  classifyToolDomain,
+  inferIntentDomains,
+  buildFullWorkspaceDomainTools,
+  filterToolsByDisabledDomains,
+  resolveInitialActiveToolNames,
+  buildDiscoverWorkspaceToolsTool,
+  buildWorkspaceHarnessPromptHint,
+  type FullWorkspaceDomainToolsContext,
+} from "./workspace-orchestrator";
+
+export {
+  executeApprovedCheckpointTool,
+  type ApprovedToolExecutionResult,
+} from "./approval-executor";

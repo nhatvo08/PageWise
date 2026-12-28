@@ -135,6 +135,7 @@ function persistIngestedWorkspaceFile(params: {
   const row = {
     id,
     sessionId: scope === "session" ? sessionId : null,
+    courseSessionId: null,
     projectId: scope === "project" ? projectId : null,
     relativePath: rel,
     originalName,
@@ -349,6 +350,7 @@ export function pinWorkspaceFileToProject(
   const newRow = {
     id: createId("wsf"),
     sessionId: null,
+    courseSessionId: null,
     projectId,
     relativePath: row.relativePath,
     originalName: row.originalName,

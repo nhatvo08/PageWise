@@ -4,9 +4,13 @@ import {
   buildAgentResearchTools,
   buildChatPluginRuntime,
   buildExternalMcpTools,
+  buildFullWorkspaceDomainTools,
   buildNoteTools,
   buildWorkspaceBridgeTools,
+  buildWorkspaceHarnessPromptHint,
   buildWorkspaceSandboxTool,
+  filterToolsByDisabledDomains,
+  inferIntentDomains,
   registeredArtifactTools,
   shapeToolsForModel,
   type ChatAttachmentItem,
@@ -133,18 +137,31 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
             locale,
             allowUrlFetch: Boolean(webEnabled || runtimeOpts.urlContext || runtimeOpts.webSearch),
           }),
+          ...buildFullWorkspaceDomainTools({
+            locale,
+            courseId: course.id,
+            providerId,
+            allowWrites: true,
+            disabledDomains: runtimeOpts.disabledDomains,
+          }),
           ...extensionTools,
         }
       : {}),
-    ...(runtimeOpts.codeExecution && sessionId
+    ...((allowAgenticTools || runtimeOpts.codeExecution) && sessionId
       ? buildWorkspaceSandboxTool({ sessionId, projectId: null, locale })
       : {}),
   };
 
+  const filteredCourseTools = filterToolsByDisabledDomains(
+    combinedTools,
+    runtimeOpts.disabledDomains
+  );
+
   const shaped = shapeToolsForModel(
-    Object.keys(combinedTools).length > 0 ? turn.selectTools(combinedTools) : undefined,
+    Object.keys(filteredCourseTools).length > 0 ? turn.selectTools(filteredCourseTools) : undefined,
     caps,
     {
+      maxTools: 120,
       priorityTools: [
         ...priorityTools,
         "search_course_semantic",
@@ -159,6 +176,23 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
       ],
     }
   );
+
+  const activatedDomains = inferIntentDomains({
+    userRequest: message,
+    surface: "course",
+    disabledDomains: runtimeOpts.disabledDomains,
+  });
+  const autonomyMode =
+    runtimeOpts.autonomyMode ??
+    (runtimeOpts.autoApproveSafeWrites ? "autonomous" : "guided");
+  const harnessHint = allowAgenticTools
+    ? buildWorkspaceHarnessPromptHint({
+        locale,
+        autonomyMode,
+        activatedDomains,
+        totalToolCount: Object.keys(filteredCourseTools).length,
+      })
+    : "";
 
   const isVi = locale === "vi";
   const toolsHintBlock =
@@ -182,6 +216,7 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
     (webEnabled || runtimeOpts.webSearch || runtimeOpts.urlContext
       ? buildWebSearchGuidanceBlock(locale, { isCourseChat: true })
       : "") +
+    harnessHint +
     (skillsSummaryBlock ? `\n\n${skillsSummaryBlock}` : "") +
     (nativeToolsFallback
       ? isVi

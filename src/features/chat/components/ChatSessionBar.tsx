@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus, Pencil, Trash2, GraduationCap, Loader2, AlertCircle, X, Check, Lightbulb, Target,
-  MessageCircle, Sparkles, ChevronDown, Pin, PanelRightOpen, ArrowUpRight,
+  MessageCircle, Sparkles, ChevronDown, Pin, PanelRightOpen, ArrowUpRight, Terminal,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { TutorMode } from "@/contracts";
 import { forkSessionToStandaloneApi } from "../fork-api";
-import type { ChatProviderOption, ChatSessionItem } from "../schemas";
+import type { ChatProviderOption, ChatRuntimeOptions, ChatSessionItem } from "../schemas";
+import { HarnessControlPopover } from "./HarnessControlPopover";
 import { SessionPicker } from "./SessionPicker";
 
 interface ChatSessionBarProps {
@@ -19,6 +20,10 @@ interface ChatSessionBarProps {
   runningSessionIds?: Set<string>;
   artifactCount?: number;
   onOpenArtifacts?: () => void;
+  sandboxOpen?: boolean;
+  onOpenSandbox?: () => void;
+  runtimeOptions?: ChatRuntimeOptions;
+  onChangeRuntimeOptions?: (patch: Partial<ChatRuntimeOptions>) => void;
   onSelectSession: (id: string) => void;
   onTogglePinSession?: (sessionId: string, pinned: boolean) => void;
   providers: ChatProviderOption[];
@@ -213,6 +218,10 @@ export function ChatSessionBar({
   runningSessionIds,
   artifactCount = 0,
   onOpenArtifacts,
+  sandboxOpen = false,
+  onOpenSandbox,
+  runtimeOptions,
+  onChangeRuntimeOptions,
   onSelectSession,
   onTogglePinSession,
   providers,
@@ -378,6 +387,23 @@ export function ChatSessionBar({
             </Link>
           )}
 
+          {runtimeOptions && onChangeRuntimeOptions && (
+            <HarnessControlPopover compact runtimeOptions={runtimeOptions} locale={locale} onChangeRuntimeOptions={onChangeRuntimeOptions} />
+          )}
+
+          {onOpenSandbox && (
+            <button
+              type="button"
+              onClick={onOpenSandbox}
+              className="inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10.5px] font-semibold cursor-pointer hover:opacity-85 shrink-0"
+              style={sandboxOpen ? { backgroundColor: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)" } : { backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+              title="Sandbox"
+              aria-label="Sandbox"
+            >
+              <Terminal className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           {onOpenArtifacts && (
             <button
               type="button"
@@ -403,33 +429,15 @@ export function ChatSessionBar({
                 if (forking) return;
                 setForking(true);
                 try {
-                  const res = await forkSessionToStandaloneApi({
-                    sourceKind: "document",
-                    sourceSessionId: activeSessionId,
-                    locale,
-                  });
+                  const res = await forkSessionToStandaloneApi({ sourceKind: "document", sourceSessionId: activeSessionId, locale });
                   router.push(`/chat?session=${encodeURIComponent(res.sessionId)}`);
-                } finally {
-                  setForking(false);
-                }
+                } finally { setForking(false); }
               }}
               className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80 shrink-0 disabled:opacity-45"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--accent)",
-              }}
-              title={
-                locale === "vi"
-                  ? "Tiếp tục trong Chat AI (giữ nguyên phiên tài liệu)"
-                  : "Continue in Standalone Chat (preserves original)"
-              }
+              style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--accent)" }}
+              title={locale === "vi" ? "Tiếp tục trong Chat AI (giữ nguyên phiên tài liệu)" : "Continue in Standalone Chat (preserves original)"}
             >
-              {forking ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              )}
+              {forking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
             </button>
           )}
 

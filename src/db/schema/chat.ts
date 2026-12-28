@@ -1,5 +1,6 @@
 import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 import { documents } from "./documents";
+import { courseChatSessions } from "./courses";
 
 export const chatProjects = sqliteTable(
   "chat_projects",
@@ -99,6 +100,10 @@ export const chatWorkspaceFiles = sqliteTable(
     sessionId: text("session_id").references(() => chatSessions.id, {
       onDelete: "cascade",
     }),
+    courseSessionId: text("course_session_id").references(
+      () => courseChatSessions.id,
+      { onDelete: "cascade" }
+    ),
     projectId: text("project_id").references(() => chatProjects.id, {
       onDelete: "cascade",
     }),
@@ -113,9 +118,14 @@ export const chatWorkspaceFiles = sqliteTable(
   },
   (table) => [
     index("idx_chat_workspace_files_session").on(table.sessionId),
+    index("idx_chat_workspace_files_course_session").on(table.courseSessionId),
     index("idx_chat_workspace_files_project").on(table.projectId),
     index("idx_chat_workspace_files_session_path").on(
       table.sessionId,
+      table.relativePath
+    ),
+    index("idx_chat_workspace_files_course_path").on(
+      table.courseSessionId,
       table.relativePath
     ),
     index("idx_chat_workspace_files_project_path").on(
@@ -327,5 +337,55 @@ export const chatScheduledWorkflows = sqliteTable(
   },
   (table) => [
     index("idx_chat_scheduled_workflows_due").on(table.enabled, table.nextRunAt),
+  ]
+);
+
+export const chatSandboxSnapshots = sqliteTable(
+  "chat_sandbox_snapshots",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    projectId: text("project_id"),
+    label: text("label").default("").notNull(),
+    source: text("source").default("auto").notNull(), // auto | user | ai
+    filesJson: text("files_json").default("[]").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_sandbox_snapshots_session").on(table.sessionId, table.createdAt),
+  ]
+);
+
+export const chatSandboxRuns = sqliteTable(
+  "chat_sandbox_runs",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    runtime: text("runtime").notNull(), // pyodide | browser_js | server_js | sql | web_preview | local_command
+    trigger: text("trigger").default("user").notNull(), // user | ai
+    entryFile: text("entry_file").default("").notNull(),
+    code: text("code").default("").notNull(),
+    outcome: text("outcome").default("ok").notNull(), // ok | error | timeout
+    stdout: text("stdout").default("").notNull(),
+    stderr: text("stderr").default("").notNull(),
+    durationMs: integer("duration_ms").default(0).notNull(),
+    artifactsJson: text("artifacts_json").default("{}").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_sandbox_runs_session").on(table.sessionId, table.createdAt),
+  ]
+);
+
+export const chatSandboxNotebooks = sqliteTable(
+  "chat_sandbox_notebooks",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    cellsJson: text("cells_json").default("[]").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_sandbox_notebooks_session").on(table.sessionId),
   ]
 );

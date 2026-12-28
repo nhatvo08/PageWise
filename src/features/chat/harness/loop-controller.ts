@@ -3,8 +3,10 @@ import {
   harnessMiddlewareRegistry,
   type HarnessLoopState,
   type HarnessMiddleware,
+  type WorkspaceDomainId,
 } from "@/core";
 import { DoomLoopGuard, type DoomLoopGuardOptions } from "./doom-loop-guard";
+import { computeContextBudget } from "./context-engine";
 import {
   drainRunSteering,
   setSteerableRunPhase,
@@ -16,6 +18,10 @@ export interface HarnessLoopControllerOptions {
   hasTools: boolean;
   locale: "vi" | "en";
   runId?: string;
+  contextWindow?: number | null;
+  /** Initial active tool subset for dynamic tool discovery (when undefined, all tools remain active). */
+  initialActiveTools?: string[];
+  initialActivatedDomains?: WorkspaceDomainId[];
   doomLoop?: DoomLoopGuardOptions;
   extraMiddlewares?: HarnessMiddleware[];
   onSteeringApplied?: (entries: SteeringEntry[], stepNumber: number) => void;
@@ -26,6 +32,8 @@ export interface HarnessLoopController {
   readonly doomLoopGuard: DoomLoopGuard;
   readonly state: HarnessLoopState;
   readonly middlewares: HarnessMiddleware[];
+  /** Dynamically unlocks additional tool names (and optional domain IDs) for subsequent steps. */
+  activateTools: (toolNames: string[], domains?: WorkspaceDomainId[]) => void;
   /** Composite AI SDK `stopWhen` conditions. */
   buildStopConditions: () => StopCondition<ToolSet>[];
   /**
@@ -64,6 +72,50 @@ export function resolveDynamicStepBudget(
   return Number.isFinite(base) ? Math.max(1, Math.min(24, Math.floor(base))) : 12;
 }
 
+function compactMidRunMessages(
+  messages: ModelMessage[],
+  locale: "vi" | "en"
+): ModelMessage[] {
+  if (messages.length <= 8) return messages;
+  const head = messages.slice(0, 2);
+  const middle = messages.slice(2, -6);
+  const tail = messages.slice(-6);
+  const summaryLines = middle
+    .map((m) => {
+      const txt =
+        typeof m.content === "string"
+          ? m.content.slice(0, 200)
+          : Array.isArray(m.content)
+            ? m.content
+                .map((p) => {
+                  if (!p || typeof p !== "object") return "";
+                  const rec = p as Record<string, unknown>;
+                  if (rec.type === "text" && typeof rec.text === "string") return rec.text.slice(0, 160);
+                  if (rec.type === "tool-call" && typeof rec.toolName === "string") return `[call ${rec.toolName}]`;
+                  if (rec.type === "tool-result" && typeof rec.toolName === "string") return `[result ${rec.toolName}]`;
+                  return "";
+                })
+                .filter(Boolean)
+                .join(" ")
+                .slice(0, 240)
+            : "";
+      return txt ? `- ${m.role}: ${txt}` : "";
+    })
+    .filter(Boolean)
+    .slice(0, 16)
+    .join("\n");
+
+  const header =
+    locale === "vi"
+      ? "[Tóm tắt nén ngữ cảnh giữa vòng chạy để bảo vệ cửa sổ context]:"
+      : "[Mid-run compacted context summary to protect context window]:";
+  const digestMsg: ModelMessage = {
+    role: "user",
+    content: `${header}\n${summaryLines || "(earlier tool steps completed)"}`,
+  };
+  return [...head, digestMsg, ...tail];
+}
+
 export function createHarnessLoopController(
   opts: HarnessLoopControllerOptions
 ): HarnessLoopController {
@@ -75,6 +127,13 @@ export function createHarnessLoopController(
     ...(opts.extraMiddlewares ?? []),
   ].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
 
+  const dynamicActiveSet = opts.initialActiveTools
+    ? new Set<string>(opts.initialActiveTools)
+    : null;
+  const activatedDomainSet = new Set<WorkspaceDomainId>(
+    opts.initialActivatedDomains ?? []
+  );
+
   const state: HarnessLoopState = {
     stepIndex: 0,
     maxSteps,
@@ -83,6 +142,22 @@ export function createHarnessLoopController(
     pausedForApproval: false,
     pendingApprovals: [],
     toolHistory: [],
+    activatedDomains: Array.from(activatedDomainSet),
+    dynamicActiveTools: dynamicActiveSet ? Array.from(dynamicActiveSet) : undefined,
+    compactedMidRun: false,
+  };
+
+  const activateTools = (toolNames: string[], domains?: WorkspaceDomainId[]) => {
+    if (dynamicActiveSet) {
+      for (const name of toolNames) {
+        if (name) dynamicActiveSet.add(name);
+      }
+      state.dynamicActiveTools = Array.from(dynamicActiveSet);
+    }
+    if (domains) {
+      for (const d of domains) activatedDomainSet.add(d);
+      state.activatedDomains = Array.from(activatedDomainSet);
+    }
   };
 
   const buildStopConditions = (): StopCondition<ToolSet>[] => {
@@ -108,8 +183,20 @@ export function createHarnessLoopController(
       }
     }
 
-    const steeringEntries = drainRunSteering(opts.runId);
     let nextMessages: ModelMessage[] | undefined;
+    if (Array.isArray(messages) && stepNumber >= 3 && messages.length > 8) {
+      const budget = computeContextBudget({
+        contextWindow: opts.contextWindow,
+        messages,
+      });
+      state.budgetSnapshot = budget;
+      if (budget.utilizationRatio >= 0.72) {
+        nextMessages = compactMidRunMessages(messages, opts.locale);
+        state.compactedMidRun = true;
+      }
+    }
+
+    const steeringEntries = drainRunSteering(opts.runId);
     if (steeringEntries.length > 0 && Array.isArray(messages)) {
       const combined = steeringEntries.map((e) => e.text).join("\n\n");
       const prefix =
@@ -117,7 +204,7 @@ export function createHarnessLoopController(
           ? "[Chỉ dẫn bổ sung giữa chừng từ người dùng — hãy điều chỉnh các bước tiếp theo theo hướng này]:\n"
           : "[Mid-run steering instruction from the user — adjust your remaining steps accordingly]:\n";
       nextMessages = [
-        ...messages,
+        ...(nextMessages ?? messages),
         { role: "user", content: `${prefix}${combined}` },
       ];
       opts.onSteeringApplied?.(steeringEntries, stepNumber);
@@ -132,9 +219,15 @@ export function createHarnessLoopController(
       setSteerableRunPhase(opts.runId, "final");
     }
 
-    if (disableTools || nextMessages) {
+    const activeTools = disableTools
+      ? []
+      : dynamicActiveSet
+        ? Array.from(dynamicActiveSet)
+        : undefined;
+
+    if (activeTools !== undefined || nextMessages) {
       return {
-        ...(disableTools ? { activeTools: [] } : {}),
+        ...(activeTools !== undefined ? { activeTools } : {}),
         ...(nextMessages ? { messages: nextMessages } : {}),
       };
     }
@@ -159,6 +252,7 @@ export function createHarnessLoopController(
     doomLoopGuard,
     state,
     middlewares,
+    activateTools,
     buildStopConditions,
     prepareStep,
     onStepFinish,

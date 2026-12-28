@@ -182,7 +182,7 @@ export async function streamChatReply(
   const shapedToolsResult = shapeToolsForModel(
     Object.keys(combinedTools).length > 0 ? turn.selectTools(combinedTools) : undefined,
     caps,
-    { priorityTools }
+    { maxTools: 120, priorityTools }
   );
   const runId = createId("run");
 
@@ -204,13 +204,16 @@ export async function streamChatReply(
       streamFormat: parsed.streamFormat ?? "text",
       assistantId,
       sessionId: parsed.sessionId,
+      documentId: doc.id,
       runId,
       surface: "reader",
       minAbortPersistChars: 1,
       permissionPolicy: {
+        autonomyMode: runtimeOpts.autonomyMode,
         autoApproveSafeWrites: runtimeOpts.autoApproveSafeWrites,
         alwaysAllowTools: runtimeOpts.alwaysAllowTools,
         deniedTools: runtimeOpts.deniedTools,
+        disabledDomains: runtimeOpts.disabledDomains,
       },
       pauseOnDangerousTools: true,
       enableSubAgent: allowAgenticDocTools,

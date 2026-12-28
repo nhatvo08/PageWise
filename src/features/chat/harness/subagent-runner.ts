@@ -43,7 +43,7 @@ export function filterSafeSubAgentTools(tools: ToolSet): ToolSet {
     }
     // Dynamic extensions and MCP connections need the parent turn's hooks and permission checks.
     if (
-      !/^(?:read_|search_|get_|list_|inspect_|fetch_|web_search$|google_search$|url_context$|load_skill$)/.test(
+      !/^(?:read_|search_|get_|list_|inspect_|fetch_|compare_|sandbox_list_files$|sandbox_read_file$|sandbox_run_sql$|web_search$|google_search$|url_context$|load_skill$)/.test(
         name
       )
     ) {
@@ -253,7 +253,7 @@ async function runWithConcurrency<T, R>(
  */
 export function buildSubAgentTool(opts: BuildSubAgentToolOptions) {
   const safeTools = filterSafeSubAgentTools(opts.availableTools);
-  const maxSteps = Math.max(2, Math.min(6, opts.maxSteps ?? 4));
+  const maxSteps = Math.max(2, Math.min(8, opts.maxSteps ?? 6));
   const isVi = opts.locale === "vi";
 
   return {

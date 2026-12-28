@@ -69,6 +69,19 @@ export {
 } from "./components/MarkdownDiffView";
 export { ContextMeterPopover } from "./components/ContextMeterPopover";
 export {
+  HarnessControlPopover,
+  type HarnessControlPopoverProps,
+} from "./components/HarnessControlPopover";
+export { useHarnessClientBridge } from "./hooks/useHarnessClientBridge";
+export {
+  dispatchHarnessAutoResume,
+  subscribeHarnessAutoResume,
+  dispatchWorkspaceNavigate,
+  subscribeWorkspaceNavigate,
+  type HarnessAutoResumeDetail,
+  type WorkspaceNavigateDetail,
+} from "./harness-events";
+export {
   ArtifactDrawer,
   buildVersionedArtifacts,
   type ArtifactDrawerProps,
