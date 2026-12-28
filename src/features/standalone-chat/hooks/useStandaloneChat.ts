@@ -55,6 +55,7 @@ export function useStandaloneChat(args: StandaloneChatArgs) {
     handleExportAllChats,
   } = useStandaloneCrudActions({
     locale,
+    sessions,
     activeSessionId,
     activeSession,
     activeProjectFilter,

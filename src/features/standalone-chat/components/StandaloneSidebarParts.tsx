@@ -63,6 +63,7 @@ export function SidebarTopSection({
   locale,
   searchQuery,
   sidebarScope,
+  newChatDraftPreview,
   onNewChat,
   onSearchChange,
   onScopeChange,
@@ -70,6 +71,7 @@ export function SidebarTopSection({
   locale: "vi" | "en";
   searchQuery: string;
   sidebarScope: "standalone" | "document";
+  newChatDraftPreview?: string;
   onNewChat: () => void;
   onSearchChange: (q: string) => void;
   onScopeChange: (scope: "standalone" | "document") => void;
@@ -79,14 +81,26 @@ export function SidebarTopSection({
       <button
         type="button"
         onClick={onNewChat}
+        title={newChatDraftPreview ? `${locale === "vi" ? "Bản nháp" : "Draft"}: ${newChatDraftPreview}` : undefined}
         className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
         style={{
           backgroundColor: "var(--accent)",
           color: "var(--accent-foreground)",
         }}
       >
-        <SquarePen className="h-4 w-4" />
-        <span>{locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat"}</span>
+        <SquarePen className="h-4 w-4 shrink-0" />
+        <span className="truncate">{locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat"}</span>
+        {newChatDraftPreview && (
+          <span
+            className="ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
+            style={{
+              backgroundColor: "rgba(255,255,255,0.22)",
+              color: "var(--accent-foreground)",
+            }}
+          >
+            {locale === "vi" ? "Bản nháp" : "Draft"}
+          </span>
+        )}
       </button>
 
       <div className="relative">

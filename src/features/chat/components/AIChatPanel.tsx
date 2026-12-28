@@ -285,11 +285,18 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   });
   const handleSwitchBranchClick = useEventCallback(handleSwitchBranch);
   const handleEditMessage = useEventCallback(chat.handleEditMessage);
-  const handleOpenArtifact = useEventCallback((art: CanvasArtifact) => artifactStudio.openArtifactById(art.id));
-  const handleOpenGeneratedFile = useEventCallback(artifactStudio.openGeneratedFile);
-  const handleOpenAttachment = useEventCallback((att: ChatAttachmentItem) =>
-    artifactStudio.openAttachmentFile(att.url, att.name)
-  );
+  const handleOpenArtifact = useEventCallback((art: CanvasArtifact) => {
+    setSandboxOpen(false);
+    artifactStudio.openArtifactById(art.id);
+  });
+  const handleOpenGeneratedFile = useEventCallback((part: Parameters<typeof artifactStudio.openGeneratedFile>[0]) => {
+    setSandboxOpen(false);
+    artifactStudio.openGeneratedFile(part);
+  });
+  const handleOpenAttachment = useEventCallback((att: ChatAttachmentItem) => {
+    setSandboxOpen(false);
+    artifactStudio.openAttachmentFile(att.url, att.name);
+  });
 
   const { handleAskAiFixError, handleRefineArtifact, handleSaveArtifactToNote } =
     useArtifactPanelActions({

@@ -67,6 +67,7 @@ export const enChat = {
   chatLoadingHistory: "Loading conversation…",
   chatStopFailed: "Could not stop the reply. Check the conversation again.",
   chatMissingPrompt: "Could not find the question to regenerate a reply.",
+  chatDraftBadge: "Draft",
   studioCloseDrafts: "Close Studio and discard all unsaved drafts?",
   studioResetDraft: "Discard changes to this version?",
   studioCopyError: "Could not copy. Check clipboard permissions.",

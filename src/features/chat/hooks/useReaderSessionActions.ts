@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { clearChatDraft, sessionDraftKey } from "../draft-store";
 import type { ReaderChatState } from "./useReaderChatState";
 
 export function useReaderSessionActions({
@@ -67,6 +68,7 @@ export function useReaderSessionActions({
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || `HTTP ${res.status}`);
       }
+      clearChatDraft(sessionDraftKey(toDelete));
       const nextList = sessionsRef.current.filter((s) => s.id !== toDelete);
       const nextActive = nextList[0]?.id || "";
       sessionsRef.current = nextList;

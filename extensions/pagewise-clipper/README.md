@@ -13,3 +13,10 @@
 7. The popup suggests article mode for arXiv abstracts and YouTube transcripts. Leave the selection empty to import a full YouTube transcript.
 
 After a production build, `npm run test:clipper` uses a temporary browser profile with the unpacked extension. It exercises the popup and calls the context menu handler directly.
+
+## Privacy, Permissions & License
+
+- **Local-First & Zero Telemetry:** The extension activates only when you click the toolbar icon or the right-click context menu, stores only your local PageWise URL (`pwServerUrl`) and optional token (`pwClipperToken`) in `chrome.storage.local`, and sends clipped content exclusively to your configured PageWise server.
+- **Privacy Policy (Browser Store Compliance):** [PRIVACY.md](../../PRIVACY.md) · [Bản tiếng Việt](../../docs/policies/PRIVACY.vi.md)
+- **Terms, Disclaimers & Trademark Policy:** [TERMS.md](../../TERMS.md) · [Bản tiếng Việt](../../docs/policies/TERMS.vi.md)
+- **License:** GNU AGPL-3.0 — see [LICENSE](../../LICENSE). Note that unofficial or modified builds must not be published to browser extension stores using the "PageWise" name or logo.

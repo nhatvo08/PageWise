@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
-import { sanitizeChatRuntimeOptions } from "@/features/chat";
+import {
+  clearChatDraft,
+  sanitizeChatRuntimeOptions,
+  sessionDraftKey,
+  standaloneNewDraftKey,
+} from "@/features/chat";
 import {
   createStandaloneSessionApi, fetchSessionDetailApi, StandaloneChatApiError,
 } from "../api";
@@ -22,18 +27,22 @@ interface UseSessionNavigationArgs {
 type SessionResetDeps = Pick<
   StandaloneChatState,
   | "resetView"
+  | "drafts"
+  | "applyRestoredDraft"
   | "setActiveSessionId"
   | "activeSessionIdRef"
   | "syncedMetaSessionIdRef"
   | "syncLocation"
   | "setErrorMsg"
   | "setMessages"
-  | "setWorkspaceRefs"
-  | "setAttachments"
-  | "setAttachedImage"
 >;
 
 function resetSessionSelectionUI(deps: SessionResetDeps, sessionId: string | null) {
+  deps.drafts.flush();
+  const nextDraftKey = sessionId
+    ? sessionDraftKey(sessionId)
+    : standaloneNewDraftKey(deps.syncLocation);
+  const restored = deps.drafts.restoreForKey(nextDraftKey);
   deps.resetView();
   deps.setActiveSessionId(sessionId);
   deps.activeSessionIdRef.current = sessionId;
@@ -41,9 +50,7 @@ function resetSessionSelectionUI(deps: SessionResetDeps, sessionId: string | nul
   persistActiveSessionLocation(sessionId, deps.syncLocation);
   deps.setErrorMsg(null);
   deps.setMessages([]);
-  deps.setWorkspaceRefs([]);
-  deps.setAttachments([]);
-  deps.setAttachedImage(null);
+  deps.applyRestoredDraft(restored);
 }
 
 async function fetchAndHydrateSession(
@@ -67,6 +74,8 @@ async function fetchAndHydrateSession(
     | "providers"
     | "setSelectedProviderId"
     | "locale"
+    | "drafts"
+    | "applyRestoredDraft"
   > & {
     sessionId: string;
     epoch: number;
@@ -103,12 +112,17 @@ async function fetchAndHydrateSession(
   } catch (err) {
     if (params.viewEpochRef.current === params.epoch) {
       if (err instanceof StandaloneChatApiError && err.status === 404) {
-        // Session was deleted; gracefully reset to a new chat.
+        // Session was deleted; clear its stale draft and reset to a new chat.
+        clearChatDraft(sessionDraftKey(params.sessionId));
+        const restored = params.drafts.restoreForKey(
+          standaloneNewDraftKey(params.syncLocation)
+        );
         params.setActiveSessionId(null);
         params.setActiveSessionDetail(null);
         params.activeSessionIdRef.current = null;
         persistActiveSessionLocation(null, params.syncLocation);
         params.setMessages([]);
+        params.applyRestoredDraft(restored);
       } else {
         params.setErrorMsg(
           err instanceof Error
@@ -150,6 +164,7 @@ async function createAndActivateSession(
     | "syncLocation"
     | "setSessions"
     | "setSelectedProviderId"
+    | "drafts"
   > & { overrideRuntime?: StandaloneRuntimeOptions }
 ): Promise<string> {
   if (params.activeSessionIdRef.current) return params.activeSessionIdRef.current;
@@ -179,6 +194,7 @@ async function createAndActivateSession(
   if (epoch !== params.viewEpochRef.current) {
     throw new DOMException("Session changed", "AbortError");
   }
+  params.drafts.migrateTo(sessionDraftKey(created.id));
   params.setActiveSessionId(created.id);
   params.setActiveSessionDetail(created);
   params.activeSessionIdRef.current = created.id;
@@ -191,13 +207,13 @@ async function createAndActivateSession(
 
 export function useSessionNavigation(
   {
-    resetView, viewEpochRef, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
-    syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
-    setActiveSessionDetail, setCustomSystemPrompt, setSelectedAssistantId, appSettings,
-    setRuntimeOptions, setLoadingMessages, edits, sessions, providers, setSelectedProviderId,
-    locale, startNew, initialSessionId, setActiveProjectFilter, assistants, runtimeOptions,
-    activeProjectFilter, projects, selectedAssistantId, providerTouchedRef, compareMode,
-    selectedProviderId, customSystemPrompt, setSessions, creatingRef,
+    resetView, drafts, applyRestoredDraft, viewEpochRef, setActiveSessionId, activeSessionIdRef,
+    syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages, setActiveSessionDetail,
+    setCustomSystemPrompt, setSelectedAssistantId, appSettings, setRuntimeOptions,
+    setLoadingMessages, edits, sessions, providers, setSelectedProviderId, locale, startNew,
+    initialSessionId, setActiveProjectFilter, assistants, runtimeOptions, activeProjectFilter,
+    projects, selectedAssistantId, providerTouchedRef, compareMode, selectedProviderId,
+    customSystemPrompt, setSessions, creatingRef,
   }: StandaloneChatState,
   { attachToActiveRuns }: UseSessionNavigationArgs
 ) {
@@ -205,8 +221,8 @@ export function useSessionNavigation(
     async (sessionId: string | null) => {
       resetSessionSelectionUI(
         {
-          resetView, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
-          syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
+          resetView, drafts, applyRestoredDraft, setActiveSessionId, activeSessionIdRef,
+          syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages,
         },
         sessionId
       );
@@ -223,14 +239,14 @@ export function useSessionNavigation(
         activeSessionIdRef, syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages,
         setActiveSessionDetail, setCustomSystemPrompt, setSelectedAssistantId, appSettings,
         setRuntimeOptions, setLoadingMessages, edits, sessions, providers, setSelectedProviderId,
-        locale,
+        locale, drafts, applyRestoredDraft,
       });
     },
     [
-      resetView, viewEpochRef, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
-      syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
-      setLoadingMessages, setActiveSessionDetail, setCustomSystemPrompt, setSelectedAssistantId,
-      appSettings, setRuntimeOptions, edits, sessions, providers, setSelectedProviderId, locale,
+      resetView, drafts, applyRestoredDraft, viewEpochRef, setActiveSessionId, activeSessionIdRef,
+      syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages, setLoadingMessages,
+      setActiveSessionDetail, setCustomSystemPrompt, setSelectedAssistantId, appSettings,
+      setRuntimeOptions, edits, sessions, providers, setSelectedProviderId, locale,
       attachToActiveRuns,
     ]
   );
@@ -239,8 +255,8 @@ export function useSessionNavigation(
     (opts?: { projectId?: string | null; assistantId?: string }) => {
       resetSessionSelectionUI(
         {
-          resetView, setActiveSessionId, activeSessionIdRef, syncedMetaSessionIdRef,
-          syncLocation, setErrorMsg, setMessages, setWorkspaceRefs, setAttachments, setAttachedImage,
+          resetView, drafts, applyRestoredDraft, setActiveSessionId, activeSessionIdRef,
+          syncedMetaSessionIdRef, syncLocation, setErrorMsg, setMessages,
         },
         null
       );
@@ -263,10 +279,10 @@ export function useSessionNavigation(
       activeSessionIdRef, appSettings.chatDefaultAssistantId,
       appSettings.chatDefaultCodeExecution, appSettings.chatDefaultReasoningEffort,
       appSettings.chatDefaultUrlContext, appSettings.chatDefaultWebSearch,
-      appSettings.chatDefaultWorkspaceTools, assistants, resetView, setActiveProjectFilter,
-      setActiveSessionDetail, setActiveSessionId, setAttachedImage, setAttachments,
+      appSettings.chatDefaultWorkspaceTools, applyRestoredDraft, assistants, drafts, resetView,
+      setActiveProjectFilter, setActiveSessionDetail, setActiveSessionId,
       setCustomSystemPrompt, setErrorMsg, setMessages, setRuntimeOptions, setSelectedAssistantId,
-      setWorkspaceRefs, syncLocation, syncedMetaSessionIdRef,
+      syncLocation, syncedMetaSessionIdRef,
     ]
   );
 
@@ -292,11 +308,12 @@ export function useSessionNavigation(
         activeSessionIdRef, runtimeOptions, activeProjectFilter, projects, assistants,
         selectedAssistantId, providerTouchedRef, compareMode, selectedProviderId, viewEpochRef,
         customSystemPrompt, locale, setActiveSessionId, setActiveSessionDetail,
-        syncedMetaSessionIdRef, syncLocation, setSessions, setSelectedProviderId, overrideRuntime,
+        syncedMetaSessionIdRef, syncLocation, setSessions, setSelectedProviderId, drafts,
+        overrideRuntime,
       }),
     [
       activeProjectFilter, activeSessionIdRef, assistants, compareMode, customSystemPrompt,
-      locale, projects, providerTouchedRef, runtimeOptions, selectedAssistantId,
+      drafts, locale, projects, providerTouchedRef, runtimeOptions, selectedAssistantId,
       selectedProviderId, setActiveSessionDetail, setActiveSessionId, setSelectedProviderId,
       setSessions, syncLocation, syncedMetaSessionIdRef, viewEpochRef,
     ]

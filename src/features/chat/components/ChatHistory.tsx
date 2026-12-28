@@ -63,15 +63,34 @@ function SessionHistory({
 
   const prompts = useMemo(() => messages.filter(m => m.role === "user"), [messages]);
   const showRail = prompts.length > 1;
+  const savedScrollTopRef = useRef(0);
+  const wasHiddenRef = useRef(false);
+
   // The composer, keyboard, images and code blocks can resize independently
-  // of message text. Follow those changes only while the user is at the end.
+  // of message text. Follow those changes only while the user is at the end,
+  // and restore manual scroll position if the container was temporarily hidden.
   useLayoutEffect(() => {
     const view = scrollRef.current;
     if (!view) return;
     stickToBottomRef.current = true;
+    savedScrollTopRef.current = 0;
+    wasHiddenRef.current = false;
     const sync = () => {
-      if (!view.clientHeight) return;
-      if (stickToBottomRef.current) view.scrollTop = view.scrollHeight;
+      if (!view.clientHeight) {
+        wasHiddenRef.current = true;
+        return;
+      }
+      if (wasHiddenRef.current) {
+        wasHiddenRef.current = false;
+        if (stickToBottomRef.current) {
+          view.scrollTop = view.scrollHeight;
+        } else {
+          view.scrollTop = savedScrollTopRef.current;
+        }
+      } else if (stickToBottomRef.current) {
+        view.scrollTop = view.scrollHeight;
+      }
+      savedScrollTopRef.current = view.scrollTop;
       onScroll();
     };
     sync();
@@ -90,6 +109,9 @@ function SessionHistory({
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el) {
+      if (el.clientHeight > 0) {
+        savedScrollTopRef.current = el.scrollTop;
+      }
       if (el.dataset.scrolling !== "true") {
         el.dataset.scrolling = "true";
       }

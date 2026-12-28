@@ -54,6 +54,7 @@
 8. [Khắc phục sự cố thường gặp](#8-khắc-phục-sự-cố-thường-gặp)
 9. [Tùy chỉnh nâng cao và mạng LAN](#9-tùy-chỉnh-nâng-cao-và-mạng-lan)
 10. [Dành cho nhà phát triển](#10-dành-cho-nhà-phát-triển)
+11. [Giấy phép, Quyền riêng tư & Chính sách](#11-giấy-phép-quyền-riêng-tư--chính-sách)
 
 ---
 
@@ -574,3 +575,22 @@ npm run scaffold:feature -- <name> # Tạo khung feature mới theo chuẩn Feat
 - [docs/notes-canvas.vi.md](./docs/notes-canvas.vi.md) — Hướng dẫn tìm kiếm nâng cao, liên kết đoạn và sơ đồ Canvas trong Ghi chú.
 - [docs/chat-plugins.vi.md](./docs/chat-plugins.vi.md) — Hướng dẫn tạo và cài đặt Plugin cho AI Chat.
 - [extensions/pagewise-clipper/README.md](./extensions/pagewise-clipper/README.md) — Hướng dẫn chi tiết tiện ích mở rộng Web Clipper.
+
+---
+
+## 11. Giấy phép, Quyền riêng tư & Chính sách
+
+Mã nguồn **PageWise** được phát hành theo giấy phép **GNU Affero General Public License v3.0 (AGPL-3.0)** — Copyright (C) 2026 `nhatvo08`.
+
+- **Mã nguồn mở Copyleft:** Bạn được tự do sử dụng, học tập, chỉnh sửa và phân phối lại; nếu bạn sửa đổi và phân phối lại hoặc vận hành bản sửa đổi dưới dạng dịch vụ web cho người khác sử dụng, bạn phải công khai mã nguồn đã sửa theo AGPL-3.0.
+- **Thương hiệu độc lập:** Tên gọi **"PageWise"** và logo chính thức không nằm trong phạm vi cấp phép AGPL-3.0 — các bản fork hoặc bản phát hành lại cần đổi tên và biểu trưng riêng.
+- **Thành phần bên thứ ba:** Thư viện npm, phông chữ và bộ icon/shape trong `libs/` & `assets/shape-packs/` giữ nguyên giấy phép và nhãn hiệu của chủ sở hữu gốc.
+
+| Tài liệu | Tiếng Việt | Tiếng Anh *(Bản chuẩn chính thức)* |
+| :--- | :--- | :--- |
+| **Giấy phép mã nguồn (AGPL-3.0)** | *(Xem tóm tắt trong Điều khoản)* | [LICENSE](./LICENSE) |
+| **Chính sách Quyền riêng tư** *(App, Desktop, Web Clipper & Landing)* | [docs/policies/PRIVACY.vi.md](./docs/policies/PRIVACY.vi.md) | [PRIVACY.md](./PRIVACY.md) |
+| **Điều khoản, Miễn trừ AI & Thương hiệu** | [docs/policies/TERMS.vi.md](./docs/policies/TERMS.vi.md) | [TERMS.md](./TERMS.md) |
+| **Chính sách Bảo mật & Báo cáo lỗ hổng** | [docs/policies/SECURITY.vi.md](./docs/policies/SECURITY.vi.md) | [SECURITY.md](./SECURITY.md) |
+| **Đóng góp & Phản hồi (Issues / Fork)** | [docs/policies/CONTRIBUTING.vi.md](./docs/policies/CONTRIBUTING.vi.md) | [CONTRIBUTING.md](./CONTRIBUTING.md) |
+| **Thông báo thành phần bên thứ ba** | [docs/policies/THIRD_PARTY_NOTICES.vi.md](./docs/policies/THIRD_PARTY_NOTICES.vi.md) | [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) |

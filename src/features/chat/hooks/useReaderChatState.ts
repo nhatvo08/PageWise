@@ -17,6 +17,8 @@ import {
   type WorkspaceUiAction,
 } from "../schemas";
 import { translations } from "@/lib/i18n/translations";
+import { sessionDraftKey } from "../draft-store";
+import { useChatDraftSync, type RestoredChatDraft } from "./useChatDraftSync";
 import { usePluginCommands } from "./usePluginCommands";
 import { useSessionEdits, type SessionEdits } from "../session-edits";
 
@@ -240,6 +242,20 @@ export function useReaderChatState(args: UseChatSessionArgs) {
     setErrorMsg(translations[locale].chatSessionSaveFailed)
   );
 
+  const applyRestoredDraft = useCallback((restored: RestoredChatDraft) => {
+    setInput(restored.text);
+    setAttachments(restored.attachments);
+    setAttachedImage(restored.attachedImage);
+  }, []);
+
+  const drafts = useChatDraftSync({
+    draftKey: activeSessionId ? sessionDraftKey(activeSessionId) : null,
+    text: input,
+    attachments,
+    attachedImage,
+    onRestore: applyRestoredDraft,
+  });
+
   const cancelPendingAsync = useCallback(() => {
     edits.flushAll();
     refs.abortControllerRef.current?.abort();
@@ -253,6 +269,7 @@ export function useReaderChatState(args: UseChatSessionArgs) {
   }, [edits, refs.abortControllerRef, refs.beforeSendRef, refs.followupAbortRef, refs.isStreamingRef, refs.stoppingRef]);
 
   const resetComposerContext = useCallback(() => {
+    drafts.prepareForSwitch();
     refs.uploadEpochRef.current += 1;
     refs.branchSwitchRef.current = false;
     refs.sendInFlightRef.current = false;
@@ -274,7 +291,7 @@ export function useReaderChatState(args: UseChatSessionArgs) {
     refs.lastUserSelectionRef.current = null;
     refs.followupAbortRef.current?.abort();
   }, [
-    refs.branchSwitchRef, refs.followupAbortRef, refs.lastNonSelectionScopeRef,
+    drafts, refs.branchSwitchRef, refs.followupAbortRef, refs.lastNonSelectionScopeRef,
     refs.lastUserSelectionRef, refs.sendInFlightRef, refs.uploadCountRef, refs.uploadEpochRef,
   ]);
 
@@ -294,8 +311,8 @@ export function useReaderChatState(args: UseChatSessionArgs) {
     setInput, streaming, setStreaming, failedTurn, setFailedTurn, errorMsg, setErrorMsg,
     followups, setFollowups, loadedSessionId, setLoadedSessionId, loadError, setLoadError,
     listRetry, setListRetry, messageRetry, setMessageRetry, runtimeOptionsRef,
-    studioContextRef, onUiActionRef, edits, cancelPendingAsync, resetComposerContext,
-    localeRef,
+    studioContextRef, onUiActionRef, edits, drafts, applyRestoredDraft, cancelPendingAsync,
+    resetComposerContext, localeRef,
   };
 }
 

@@ -7,6 +7,7 @@ import type { ChatProjectItem, StandaloneSessionItem } from "../types";
 interface RenderSessionRowArgs {
   s: StandaloneSessionItem;
   active: boolean;
+  draftPreview?: string;
   isRenaming: boolean;
   onSelectSession: (sessionId: string) => void;
   renameDraft: string;
@@ -25,7 +26,7 @@ interface RenderSessionRowArgs {
 }
 
 export function renderSessionRow({
-  s, active, isRenaming, onSelectSession, renameDraft, setRenameDraft, onRenameSession,
+  s, active, draftPreview, isRenaming, onSelectSession, renameDraft, setRenameDraft, onRenameSession,
   setRenamingId, isRunning, locale, menuOpen, menuRef, setMenuSessionId, onTogglePin,
   projects, onMoveToProject, onDeleteSession,
 }: RenderSessionRowArgs) {
@@ -85,6 +86,19 @@ export function renderSessionRow({
               >
                 {s.title}
               </div>
+              {draftPreview && (
+                <span
+                  data-testid="session-draft-badge"
+                  title={`${locale === "vi" ? "Bản nháp" : "Draft"}: ${draftPreview}`}
+                  className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  {locale === "vi" ? "Bản nháp" : "Draft"}
+                </span>
+              )}
               {s.settings?.isBriefing && (
                 <span
                   className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
@@ -103,6 +117,15 @@ export function renderSessionRow({
                 </span>
               )}
             </div>
+            {draftPreview && (
+              <div
+                className="truncate text-[10.5px] mt-0.5 italic"
+                style={{ color: "var(--text-muted)" }}
+                title={draftPreview}
+              >
+                {draftPreview}
+              </div>
+            )}
             {s.documentTitle && (
               <div
                 className="truncate text-[10.5px] flex items-center gap-1 mt-0.5"

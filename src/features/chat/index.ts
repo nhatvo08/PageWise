@@ -152,3 +152,29 @@ export { ChatPluginsPanel } from "./components/ChatPluginsPanel";
 export { usePluginCommands } from "./hooks/usePluginCommands";
 export { buildPluginCommands, type PluginSlashCommand } from "./plugins/commands";
 export { chatPluginManifest, type ChatPluginManifest } from "./plugins/manifest";
+export {
+  CHAT_DRAFTS_STORAGE_KEY,
+  sessionDraftKey,
+  standaloneNewDraftKey,
+  readChatDraft,
+  saveChatDraft,
+  clearChatDraft,
+  clearChatDraftsForSessions,
+  clearAllSessionDrafts,
+  migrateChatDraft,
+  readTransientDraftImage,
+  saveTransientDraftImage,
+  clearTransientDraftImage,
+  formatDraftPreview,
+  useChatDraftMap,
+  resetChatDraftStoreForTests,
+  type ChatDraftEntry,
+  type ChatDraftPayload,
+  type ChatDraftWorkspaceRef,
+} from "./draft-store";
+export {
+  useChatDraftSync,
+  readRestoredChatDraft,
+  type RestoredChatDraft,
+  type UseChatDraftSyncOptions,
+} from "./hooks/useChatDraftSync";

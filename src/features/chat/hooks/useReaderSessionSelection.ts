@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { saveReaderPreferences } from "@/shared/reader-prefs";
 import type { TutorMode } from "@/contracts";
+import { sessionDraftKey } from "../draft-store";
 import type { ReaderSendOptions } from "./useReaderChatState";
 import type { ReaderChatState } from "./useReaderChatState";
 
@@ -16,7 +17,7 @@ export function useReaderSessionSelection(
     resetComposerContext, lastUserSelectionRef, setErrorMsg, setMessages, setFollowups,
     setIsEditingTitle, setActiveSessionId, setTutorMode, setSessions, userChangedScopeRef,
     creatingSession, deletingSession, uploadEpochRef, documentId, newSessionLabel, tutorMode,
-    sessionsRef,
+    sessionsRef, drafts, applyRestoredDraft,
   }: ReaderChatState,
   { sendMessage }: UseReaderSessionSelectionArgs
 ) {
@@ -152,6 +153,9 @@ export function useReaderSessionSelection(
       return null;
     } catch (err) {
       if (epoch !== uploadEpochRef.current) return null;
+      if (activeSessionIdRef.current) {
+        applyRestoredDraft(drafts.restoreForKey(sessionDraftKey(activeSessionIdRef.current)));
+      }
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to create session"
       );
@@ -160,9 +164,10 @@ export function useReaderSessionSelection(
       creatingSession.current = false;
     }
   }, [
-    cancelPendingAsync, creatingSession, deletingSession, documentId, lastUserSelectionRef,
-    newSessionLabel, resetComposerContext, sessionsRef, setActiveSessionId, setErrorMsg,
-    setFollowups, setIsEditingTitle, setMessages, setSessions, tutorMode, uploadEpochRef,
+    activeSessionIdRef, applyRestoredDraft, cancelPendingAsync, creatingSession, deletingSession,
+    documentId, drafts, lastUserSelectionRef, newSessionLabel, resetComposerContext, sessionsRef,
+    setActiveSessionId, setErrorMsg, setFollowups, setIsEditingTitle, setMessages, setSessions,
+    tutorMode, uploadEpochRef,
   ]);
 
   return {

@@ -1,6 +1,7 @@
 import type { TutorMode } from "@/contracts";
 import type { ChatCitation, ChatMessageItem, ChatRuntimeOptions } from "../schemas";
 import { translations } from "@/lib/i18n/translations";
+import { sessionDraftKey } from "../draft-store";
 import { consumeChatReply } from "../stream-reply";
 import { matchSlashCommand } from "../slash-commands";
 import type { ReaderChatState, ReaderSendOptions } from "./useReaderChatState";
@@ -18,7 +19,7 @@ type ReaderSendDeps = Pick<
   | "setMessages" | "documentId" | "tutorMode" | "includeNotes" | "customSystemPrompt"
   | "studioContextRef" | "setSessions" | "onNavigate" | "onUiActionRef"
   | "setAttachedSelection" | "setAttachedImage" | "setAttachments" | "setPageSnapshot"
-  | "setPageSnapshotUnit" | "setScope" | "studyMode"
+  | "setPageSnapshotUnit" | "setScope" | "studyMode" | "drafts"
 >;
 
 type FetchFollowupsFn = (
@@ -336,6 +337,7 @@ export async function executeReaderSend(
     if (ctx.isNormalTurn) deps.setInput((current) => current || draft);
   };
   if (ctx.isNormalTurn) {
+    deps.drafts.clear(sessionDraftKey(sessionId));
     deps.setInput((current) => (current === deps.input ? "" : current));
   }
 

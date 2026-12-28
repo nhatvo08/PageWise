@@ -3,6 +3,12 @@
 import { exportAllChats } from "../export-chats";
 import { useCallback } from "react";
 import {
+  clearAllSessionDrafts,
+  clearChatDraft,
+  clearChatDraftsForSessions,
+  sessionDraftKey,
+} from "@/features/chat";
+import {
   cloneProviderApi,
   deleteProviderApi,
   emitAiSettingsUpdated,
@@ -27,6 +33,7 @@ import { downloadTextBlob } from "./standalone-chat-utils";
 
 interface CrudActionsArgs {
   locale: "vi" | "en";
+  sessions: StandaloneSessionItem[];
   activeSessionId: string | null;
   activeSession: StandaloneSessionItem | null;
   activeProjectFilter: string | null;
@@ -84,6 +91,7 @@ function useSessionAndOrgActions({
       if (activeSessionId === sessionId) {
         startNewChat();
       }
+      clearChatDraft(sessionDraftKey(sessionId));
       await Promise.all([refreshSessions(), refreshConfig()]);
     },
     [activeSessionId, refreshConfig, refreshSessions, startNewChat]
@@ -163,6 +171,7 @@ function useSessionAndOrgActions({
 
 function useProviderAndBulkActions({
   locale,
+  sessions,
   activeSession,
   setSelectedProviderId,
   refreshConfig,
@@ -204,6 +213,13 @@ function useProviderAndBulkActions({
       if (scope === "all" || (activeSession && !activeSession.isPinned)) {
         startNewChat();
       }
+      if (scope === "all") {
+        clearAllSessionDrafts();
+      } else {
+        clearChatDraftsForSessions(
+          sessions.filter((s) => !s.isPinned).map((s) => s.id)
+        );
+      }
       await Promise.all([refreshSessions(), refreshConfig()]);
       showToast(
         locale === "vi"
@@ -212,7 +228,7 @@ function useProviderAndBulkActions({
       );
       return res;
     },
-    [activeSession, locale, refreshConfig, refreshSessions, showToast, startNewChat]
+    [activeSession, locale, refreshConfig, refreshSessions, sessions, showToast, startNewChat]
   );
 
   const handleExportAllChats = useCallback(

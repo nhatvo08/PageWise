@@ -65,6 +65,7 @@ export const viChat = {
   chatLoadingHistory: "Đang tải cuộc trò chuyện…",
   chatStopFailed: "Không thể dừng phản hồi. Hãy kiểm tra lại cuộc trò chuyện.",
   chatMissingPrompt: "Không tìm thấy câu hỏi để tạo lại phản hồi.",
+  chatDraftBadge: "Bản nháp",
   studioCloseDrafts: "Đóng Studio và bỏ tất cả bản nháp chưa lưu?",
   studioResetDraft: "Bỏ các thay đổi chưa lưu của bản này?",
   studioCopyError: "Không thể sao chép. Hãy kiểm tra quyền truy cập bảng tạm.",

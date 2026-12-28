@@ -2,6 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pin } from "lucide-react";
+import {
+  formatDraftPreview,
+  sessionDraftKey,
+  standaloneNewDraftKey,
+  useChatDraftMap,
+} from "@/features/chat";
 import { useEventCallback } from "@/shared/useEventCallback";
 import type { ChatProjectItem, StandaloneSessionItem } from "../types";
 import { renderSessionRow } from "./renderSessionRow";
@@ -98,6 +104,13 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
   const [renameDraft, setRenameDraft] = useState("");
   const [menuSessionId, setMenuSessionId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const draftMap = useChatDraftMap();
+  const newChatDraft = activeSessionId
+    ? draftMap[standaloneNewDraftKey(true)]
+    : undefined;
+  const newChatDraftPreview = newChatDraft
+    ? formatDraftPreview(newChatDraft)
+    : undefined;
 
   useEffect(() => {
     if (!menuSessionId) return;
@@ -126,10 +139,14 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
     [locale, sessions]
   );
 
-  const sessionRow = (s: StandaloneSessionItem) =>
-    renderSessionRow({
+  const sessionRow = (s: StandaloneSessionItem) => {
+    const active = s.id === activeSessionId;
+    const savedDraft = active ? undefined : draftMap[sessionDraftKey(s.id)];
+    const draftPreview = savedDraft ? formatDraftPreview(savedDraft) : undefined;
+    return renderSessionRow({
       s,
-      active: s.id === activeSessionId,
+      active,
+      draftPreview,
       isRenaming: renamingId === s.id,
       onSelectSession,
       renameDraft,
@@ -146,6 +163,7 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
       onMoveToProject,
       onDeleteSession,
     });
+  };
 
   return (
     <aside
@@ -159,6 +177,7 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
         locale={locale}
         searchQuery={searchQuery}
         sidebarScope={sidebarScope}
+        newChatDraftPreview={newChatDraftPreview}
         onNewChat={onNewChat}
         onSearchChange={onSearchChange}
         onScopeChange={onScopeChange}

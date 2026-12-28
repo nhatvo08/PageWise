@@ -293,8 +293,17 @@ export function StandaloneChatWorkspace({
     voice,
   });
 
+  const prevArtifactsOpenRef = useRef(artifactsOpen);
+  useEffect(() => {
+    if (artifactsOpen && !prevArtifactsOpenRef.current) {
+      setSandboxOpen(false);
+    }
+    prevArtifactsOpenRef.current = artifactsOpen;
+  }, [artifactsOpen]);
+
   const handleOpenArtifact = useCallback(
     (art: CanvasArtifact) => {
+      setSandboxOpen(false);
       artifactStudio.openArtifactById(art.id);
     },
     [artifactStudio]
@@ -410,51 +419,51 @@ export function StandaloneChatWorkspace({
 
       {/* Center + Right Resizable Artifacts / Sandbox Split-Pane */}
       <div className="flex-1 min-w-0 h-full">
-        {showRightPane ? (
-          <PanelGroup direction="horizontal" className="h-full">
-            <Panel defaultSize={42} minSize={26}>
-              {centerStage}
-            </Panel>
-            <PanelResizeHandle
-              className="w-1.5 transition-colors hover:bg-[var(--accent)]"
-              style={{ backgroundColor: "var(--border-subtle)" }}
-            />
-            <Panel defaultSize={58} minSize={35}>
-              <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
-                {sandboxOpen ? (
-                  <SandboxWorkbench
-                    sessionId={chat.activeSessionId || null}
-                    projectId={chat.activeSession?.projectId || null}
-                    locale={locale}
-                    isDark={theme === "dark"}
-                    ensureSession={chat.ensureSession}
-                    onFilesMutated={() => void workspaceFiles.refresh()}
-                    onAskAiPrompt={handleAskSandboxAi}
-                    onClose={() => setSandboxOpen(false)}
-                  />
-                ) : (
-                  <ArtifactSplitPane
-                    artifacts={allArtifacts}
-                    activeArtifactId={activeArtifactId}
-                    locale={locale}
-                    isDark={theme === "dark"}
-                    loadingFile={artifactStudio.loadingFile}
-                    inspectError={artifactStudio.inspectError}
-                    draftStore={artifactStudio.draftStore}
-                    onCreate={artifactStudio.createArtifact}
-                    onSelectArtifact={artifactStudio.openArtifactById}
-                    onClose={() => setArtifactsOpen(false)}
-                    onAskAiFixError={handleAskAiFixArtifactError}
-                    onRefineArtifact={handleRefineArtifact}
-                    onSaveRevision={artifactStudio.saveUserRevision}
-                  />
-                )}
-              </div>
-            </Panel>
-          </PanelGroup>
-        ) : (
-          centerStage
-        )}
+        <PanelGroup direction="horizontal" className="h-full">
+          <Panel id="standalone-chat-stage" order={1} minSize={26}>
+            {centerStage}
+          </Panel>
+          {showRightPane && (
+            <>
+              <PanelResizeHandle
+                className="w-1.5 transition-colors hover:bg-[var(--accent)]"
+                style={{ backgroundColor: "var(--border-subtle)" }}
+              />
+              <Panel id="standalone-chat-right-pane" order={2} defaultSize={58} minSize={35}>
+                <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
+                  {sandboxOpen ? (
+                    <SandboxWorkbench
+                      sessionId={chat.activeSessionId || null}
+                      projectId={chat.activeSession?.projectId || null}
+                      locale={locale}
+                      isDark={theme === "dark"}
+                      ensureSession={chat.ensureSession}
+                      onFilesMutated={() => void workspaceFiles.refresh()}
+                      onAskAiPrompt={handleAskSandboxAi}
+                      onClose={() => setSandboxOpen(false)}
+                    />
+                  ) : (
+                    <ArtifactSplitPane
+                      artifacts={allArtifacts}
+                      activeArtifactId={activeArtifactId}
+                      locale={locale}
+                      isDark={theme === "dark"}
+                      loadingFile={artifactStudio.loadingFile}
+                      inspectError={artifactStudio.inspectError}
+                      draftStore={artifactStudio.draftStore}
+                      onCreate={artifactStudio.createArtifact}
+                      onSelectArtifact={artifactStudio.openArtifactById}
+                      onClose={() => setArtifactsOpen(false)}
+                      onAskAiFixError={handleAskAiFixArtifactError}
+                      onRefineArtifact={handleRefineArtifact}
+                      onSaveRevision={artifactStudio.saveUserRevision}
+                    />
+                  )}
+                </div>
+              </Panel>
+            </>
+          )}
+        </PanelGroup>
       </div>
 
       {/* Antigravity-Style Chat Settings Modal */}

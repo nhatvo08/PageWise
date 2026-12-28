@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSessionEdits, type ChatAttachmentItem } from "@/features/chat";
+import {
+  sessionDraftKey,
+  standaloneNewDraftKey,
+  useChatDraftSync,
+  useSessionEdits,
+  type ChatAttachmentItem,
+  type RestoredChatDraft,
+} from "@/features/chat";
 import {
   DEFAULT_APP_SETTINGS, type AppSettingsValues, type ProviderRow, type SaveIndicatorState,
 } from "@/features/settings";
@@ -110,6 +117,26 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     () => setErrorMsg(translations[locale].chatSessionSaveFailed)
   );
 
+  const draftKey = activeSessionId
+    ? sessionDraftKey(activeSessionId)
+    : standaloneNewDraftKey(syncLocation);
+
+  const applyRestoredDraft = useCallback((restored: RestoredChatDraft) => {
+    setInput(restored.text);
+    setWorkspaceRefs(restored.workspaceRefs);
+    setAttachments(restored.attachments);
+    setAttachedImage(restored.attachedImage);
+  }, []);
+
+  const drafts = useChatDraftSync({
+    draftKey,
+    text: input,
+    attachments,
+    workspaceRefs,
+    attachedImage,
+    onRestore: applyRestoredDraft,
+  });
+
   const resetView = useCallback(() => {
     edits.flushAll();
     detachViewStreams();
@@ -120,7 +147,6 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     stopPendingRef.current = false;
     setRetryTurn(null);
     setLoadingMessages(false);
-    setInput("");
     uploadCountRef.current = 0;
     setUploadingAttachments(false);
     providerTouchedRef.current = false;
@@ -169,7 +195,7 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     cancelListRequest, creatingRef, branchPendingRef, stopPendingRef, messagesRef,
     viewEpochRef, uploadCountRef, providerTouchedRef, settingsSaveTimerRef,
     pendingSettingsPatchRef, runtimeTouchedRef, runtimeOptionsRef, detachViewStreams, edits,
-    resetView, markSessionRunning, showToast,
+    drafts, applyRestoredDraft, resetView, markSessionRunning, showToast,
   };
 }
 

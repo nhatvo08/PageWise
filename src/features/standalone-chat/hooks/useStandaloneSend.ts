@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { sessionDraftKey, standaloneNewDraftKey } from "@/features/chat";
 import { type ProviderRow } from "@/features/settings";
 import type { StandaloneSlashCommand } from "../presets";
 import type {
@@ -87,6 +88,9 @@ async function runSendMessageTurn(
   );
 
   const newSession = !activeSessionIdRef.current;
+  const draftKeyBeforeSend = activeSessionIdRef.current
+    ? sessionDraftKey(activeSessionIdRef.current)
+    : standaloneNewDraftKey(state.syncLocation);
   const retry = {
     text: rawText,
     regenerate: opts?.regenerate,
@@ -122,6 +126,8 @@ async function runSendMessageTurn(
   };
 
   if (normalTurn) {
+    state.drafts.clear(draftKeyBeforeSend);
+    state.drafts.clear(sessionDraftKey(sessionId));
     setInput((value) => (value === input ? "" : value));
     setAttachments((prev) =>
       prev.filter((item) => !currentAttachments.includes(item))

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Pin, Search } from "lucide-react";
+import { formatDraftPreview, sessionDraftKey, useChatDraftMap } from "../draft-store";
 import type { ChatSessionItem } from "../schemas";
 
 interface SessionPickerProps {
@@ -20,6 +21,7 @@ export function SessionPicker({
   searchQuery, setSearchQuery, locale, filteredSessions, activeSessionId, runningSessionIds,
   setPickerOpen, onSelectSession, onTogglePinSession,
 }: SessionPickerProps) {
+  const draftMap = useChatDraftMap();
   return (
     <div
       className="absolute left-0 right-0 top-full mt-1.5 z-40 min-w-[230px] rounded-xl border shadow-xl overflow-hidden text-xs"
@@ -61,6 +63,8 @@ export function SessionPicker({
           filteredSessions.map((s) => {
             const isActive = s.id === activeSessionId;
             const isRunning = runningSessionIds?.has(s.id);
+            const savedDraft = isActive ? undefined : draftMap[sessionDraftKey(s.id)];
+            const draftPreview = savedDraft ? formatDraftPreview(savedDraft) : undefined;
             return (
               <div
                 key={s.id}
@@ -93,6 +97,19 @@ export function SessionPicker({
                   <span className="truncate font-medium">
                     {s.title}
                   </span>
+                  {draftPreview && (
+                    <span
+                      data-testid="reader-session-draft-badge"
+                      title={`${locale === "vi" ? "Bản nháp" : "Draft"}: ${draftPreview}`}
+                      className="ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--accent-soft)",
+                        color: "var(--accent)",
+                      }}
+                    >
+                      {locale === "vi" ? "Bản nháp" : "Draft"}
+                    </span>
+                  )}
                 </button>
                 {onTogglePinSession && (
                   <button
