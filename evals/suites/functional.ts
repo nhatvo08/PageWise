@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  shouldRunInTier,
   clampScore,
   execCommand,
   roundNum,
@@ -37,7 +38,7 @@ export const functionalSuite: EvalSuite = {
         execCommand("npm", ["run", "build"], {
           cwd: ctx.rootDir,
           env: { PAGEWISE_DATA_DIR: buildDataDir },
-          timeoutMs: 300_000,
+          timeoutMs: 600_000,
           streamOutput: ctx.verbose,
         });
 
@@ -104,7 +105,7 @@ export const functionalSuite: EvalSuite = {
       const canRunOfficeSmoke =
         process.platform === "win32" || Boolean(process.env.PW_BROWSER);
       const officeSmokeRes =
-        ctx.tier === "deep" && canRunOfficeSmoke
+        shouldRunInTier("deep", ctx.tier) && canRunOfficeSmoke
           ? await execCommand("npm", ["run", "smoke:office"], {
               cwd: ctx.rootDir,
               timeoutMs: 180_000,
@@ -118,6 +119,7 @@ export const functionalSuite: EvalSuite = {
           label: "Production `npm run build` succeeds",
           passed: buildRes.exitCode === 0,
           severity: "hard",
+          skipped: skipBuild,
           details: skipBuild
             ? "Reused existing build (EVAL_SKIP_BUILD=1)"
             : `Built in ${(buildRes.durationMs / 1000).toFixed(1)}s`,
@@ -155,11 +157,11 @@ export const functionalSuite: EvalSuite = {
                     : tailSummary(officeSmokeRes.stderr || officeSmokeRes.stdout),
               },
             ]
-          : []),
+          : shouldRunInTier("deep", ctx.tier) ? [{ id: "func.smoke.office", label: "Office smoke requires browser", skipped: true, severity: "hard" as const, passed: false }] : []),
       ];
 
-      const passedCount = gates.filter((g) => g.passed).length;
-      const passRate = roundNum(passedCount / gates.length, 4);
+      const passedCount = gates.filter((g) => !g.skipped && g.passed).length;
+      const passRate = roundNum(passedCount / gates.filter((g) => !g.skipped).length, 4);
 
       const metrics: EvalMetric[] = [
         {
@@ -195,7 +197,7 @@ export const functionalSuite: EvalSuite = {
         },
       ];
 
-      const allHardPassed = gates.every((g) => g.passed);
+      const allHardPassed = gates.every((g) => g.skipped || g.passed);
 
       return {
         suiteId: this.id,

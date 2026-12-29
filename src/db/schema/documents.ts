@@ -30,6 +30,8 @@ export const documents = sqliteTable(
     folder: text("folder").default("").notNull(),
     ocrStatus: text("ocr_status").default("none").notNull(), // none | needed | processing | done | failed
     scannedPagesJson: text("scanned_pages_json").default("[]").notNull(), // JSON array of 1-based page numbers lacking text layer
+    privacyMode: text("privacy_mode").default("standard").notNull(), // standard | local_only
+    provenanceJson: text("provenance_json").default("{}").notNull(),
     createdAt: integer("created_at").notNull(),
     lastOpenedAt: integer("last_opened_at").notNull(),
   },

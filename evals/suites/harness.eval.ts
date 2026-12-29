@@ -8,13 +8,13 @@ import {
   filterSafeSubAgentTools,
   inferIntentDomains,
 } from "../../src/features/chat/server";
-import { isAllowedWorkspaceRoute } from "../../src/features/chat/workspace-domains/navigation-ui-domain-tools";
+import { isAllowedWorkspaceRoute } from "@/features/chat/server";
 import { clampScore, type EvalGate, type EvalMetric, type EvalSuite } from "../core";
 
 export const harnessSuite: EvalSuite = {
   id: "harness",
   name: "Agent Harness & 100% Workspace Coverage Gates",
-  pillar: "engineering",
+  pillar: "security",
   minTier: "quick",
   description:
     "Deterministic verification of 11-domain Workspace catalog, Autonomy/Risk permission policies, Sub-agent read-only isolation, and internal route navigation guards.",
@@ -120,7 +120,7 @@ export const harnessSuite: EvalSuite = {
     return {
       suiteId: "harness",
       name: "Agent Harness & 100% Workspace Coverage Gates",
-      pillar: "engineering",
+      pillar: "security",
       minTier: "quick",
       status: passCount === gates.length ? "pass" : "fail",
       durationMs: Math.round(performance.now() - start),

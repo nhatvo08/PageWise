@@ -1,3 +1,4 @@
+import type { LongitudinalLearnerSnapshot } from "@/core";
 import { apiFetch } from "@/shared/api/http-client";
 import type {
   ConceptDetailResponse,
@@ -126,5 +127,66 @@ export function gradeTransferProbeApi(
   }>(`/api/concepts/${encodeURIComponent(conceptId)}/transfer`, {
     method: "POST",
     body: { action: "grade", ...payload },
+  });
+}
+
+export interface DiagnosticsClientResponse {
+  snapshot: LongitudinalLearnerSnapshot;
+  availableEngines: Array<{
+    id: string;
+    name: string;
+    version: string;
+    description: string;
+  }>;
+  canonicalConcepts: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    documentCount: number;
+    courseCount: number;
+    firstSeenAt: number;
+    lastSeenAt: number;
+  }>;
+}
+
+export interface LearnerBenchmarkClientReport {
+  seed: number;
+  cohortSize: number;
+  totalEventsEvaluated: number;
+  results: Array<{
+    engineId: string;
+    engineVersion: string;
+    predictionsCount: number;
+    aucRoc: number;
+    brierScore: number;
+    ece: number;
+    prereqRootCauseRecall: number;
+  }>;
+}
+
+export function fetchLongitudinalDiagnosticsApi(params?: {
+  engineId?: string;
+  documentId?: string;
+  courseId?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.engineId) qs.set("engineId", params.engineId);
+  if (params?.documentId) qs.set("documentId", params.documentId);
+  if (params?.courseId) qs.set("courseId", params.courseId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<DiagnosticsClientResponse>(`/api/concepts/diagnostics${suffix}`);
+}
+
+export function syncCanonicalConceptsApi() {
+  return apiFetch<{ canonicalCount: number; linkedConceptsCount: number }>(
+    "/api/concepts/diagnostics",
+    { method: "POST", body: JSON.stringify({ action: "sync_canonical" }) }
+  );
+}
+
+export function runLearnerBenchmarkApi(seed = 42) {
+  return apiFetch<LearnerBenchmarkClientReport>("/api/concepts/diagnostics", {
+    method: "POST",
+    body: JSON.stringify({ action: "benchmark", seed }),
   });
 }

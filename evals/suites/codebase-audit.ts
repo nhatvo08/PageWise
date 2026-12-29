@@ -10,6 +10,7 @@ import {
 import { EVAL_BUDGETS } from "../config";
 import {
   clampScore,
+  execCommand,
   roundNum,
   type EvalGate,
   type EvalMetric,
@@ -19,7 +20,7 @@ import {
 export const codebaseAuditSuite: EvalSuite = {
   id: "codebase-audit",
   name: "Codebase Cleanliness & Anti-Bloat Audit",
-  pillar: "engineering",
+  pillar: "architecture",
   minTier: "quick",
   description:
     "AST-driven static audit preventing AI-induced code bloat: dead files, unused exports, code duplication, circular dependencies, function/component complexity, bloated API routes, type escape hatches, and unused npm dependencies.",
@@ -29,6 +30,16 @@ export const codebaseAuditSuite: EvalSuite = {
     const budgets = EVAL_BUDGETS.codebase;
 
     const graph = analyzeModuleGraph(ctx.rootDir);
+    const diff = await execCommand("git", ["diff", "--name-only", "HEAD", "--", "src"], { cwd: ctx.rootDir });
+    const changed = new Set(diff.stdout.split(/\r?\n/).filter(Boolean));
+    const impacted = new Set(changed);
+    let previous = -1;
+    while (previous !== impacted.size) {
+      previous = impacted.size;
+      for (const [file, deps] of graph.runtimeImports) {
+        if ([...deps].some(d => impacted.has(d))) impacted.add(file);
+      }
+    }
     const duplication = analyzeCodeDuplication(graph.srcFiles);
     const complexity = analyzeComplexityAndHygiene(ctx.rootDir, graph.srcFiles, {
       maxFileLoc: budgets.maxFileLoc,
@@ -206,6 +217,10 @@ export const codebaseAuditSuite: EvalSuite = {
     ];
 
     const metrics: EvalMetric[] = [
+      ...(diff.exitCode === 0 ? [
+        { id: "codebase.changed", label: "Tracked source changes vs HEAD", value: changed.size, unit: "files", direction: "neutral" as const },
+        { id: "codebase.impact", label: "Changed and transitive runtime dependents", value: impacted.size, unit: "files", direction: "neutral" as const },
+      ] : []),
       {
         id: "codebase.dead_files",
         label: "Dead / Unreachable Source Files",

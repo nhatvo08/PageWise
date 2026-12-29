@@ -14,6 +14,10 @@ import { viDashboard } from "./locales/vi/dashboard";
 import { viConcepts } from "./locales/vi/concepts";
 import { viSandbox } from "./locales/vi/sandbox";
 import { viHarness } from "./locales/vi/harness";
+import { viSovereignty } from "./locales/vi/sovereignty";
+import { viMemory } from "./locales/vi/memory";
+import { viEpistemic } from "./locales/vi/epistemic";
+import { viEfficacy } from "./locales/vi/efficacy";
 
 import { enCommon } from "./locales/en/common";
 import { enReader } from "./locales/en/reader";
@@ -29,6 +33,10 @@ import { enDashboard } from "./locales/en/dashboard";
 import { enConcepts } from "./locales/en/concepts";
 import { enSandbox } from "./locales/en/sandbox";
 import { enHarness } from "./locales/en/harness";
+import { enSovereignty } from "./locales/en/sovereignty";
+import { enMemory } from "./locales/en/memory";
+import { enEpistemic } from "./locales/en/epistemic";
+import { enEfficacy } from "./locales/en/efficacy";
 
 export const extensionTranslations = { vi: viExtensions, en: enExtensions };
 
@@ -50,6 +58,10 @@ export const translations = {
     ...viConcepts,
     ...viSandbox,
     ...viHarness,
+    ...viSovereignty,
+    ...viMemory,
+    ...viEpistemic,
+    ...viEfficacy,
   },
   en: {
     ...enCommon,
@@ -66,6 +78,10 @@ export const translations = {
     ...enConcepts,
     ...enSandbox,
     ...enHarness,
+    ...enSovereignty,
+    ...enMemory,
+    ...enEpistemic,
+    ...enEfficacy,
   },
 } as const;
 

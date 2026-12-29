@@ -1,4 +1,4 @@
-import { PILLAR_META, PILLAR_ORDER, TIER_ORDER } from "../config";
+import { RELEASE_MIN_SCORE, PILLAR_META, PILLAR_ORDER, TIER_ORDER } from "../config";
 import type {
   BaselineFile,
   EvalRunContext,
@@ -11,6 +11,7 @@ import type {
 } from "./types";
 
 export function shouldRunInTier(minTier: EvalTier, activeTier: EvalTier): boolean {
+  if (activeTier === "longitudinal" || minTier === "longitudinal") return activeTier === minTier;
   return TIER_ORDER[minTier] <= TIER_ORDER[activeTier];
 }
 
@@ -41,7 +42,7 @@ export function compareAgainstBaseline(
   const regressionWarnings: string[] = [];
 
   for (const suite of suites) {
-    if (suite.status === "skip") continue;
+    if (suite.status === "skip" || suite.status === "inconclusive") continue;
     for (const metric of suite.metrics) {
       const baseEntry = baseline.metrics[metric.id];
       if (!baseEntry) continue;
@@ -122,6 +123,9 @@ export function aggregateReport(params: {
   const pillars = {} as Record<PillarId, PillarSummary>;
   const hardGateFailures: string[] = [];
 
+  const planned = suites.filter(s => shouldRunInTier(s.minTier, ctx.tier));
+  const missing = planned.filter(s => s.status === "skip" || s.status === "inconclusive"
+    || s.gates.some(g => g.skipped) || (!s.metrics.length && !s.gates.length));
   for (const pillarId of PILLAR_ORDER) {
     const meta = PILLAR_META[pillarId];
     const pSuites = suites.filter((s) => s.pillar === pillarId);
@@ -150,7 +154,7 @@ export function aggregateReport(params: {
       }
     }
 
-    const scoredSuites = activeSuites.filter((s) => s.score !== null);
+    const scoredSuites = activeSuites.filter(s => s.score !== null && !missing.includes(s));
     const score =
       scoredSuites.length > 0
         ? clampScore(
@@ -162,7 +166,9 @@ export function aggregateReport(params: {
     const anyFailed =
       activeSuites.some((s) => s.status === "fail") || hardPassed < hardTotal;
     const status: PillarSummary["status"] =
-      activeSuites.length === 0 ? "skip" : anyFailed ? "fail" : "pass";
+      anyFailed ? "fail" : missing.some(s => s.pillar === pillarId) ? "inconclusive"
+        : activeSuites.length === 0 ? "skip"
+        : softPassed < softTotal || activeSuites.some(s => s.status === "warn") ? "warn" : "pass";
 
     pillars[pillarId] = {
       pillar: pillarId,
@@ -196,6 +202,28 @@ export function aggregateReport(params: {
   const overallScore =
     weightSum > 0 ? clampScore(weightedScore / weightSum) : null;
 
+  const coverage = {
+    planned: planned.length,
+    completed: planned.length - missing.length,
+    partial: Boolean(ctx.selectedPillars || ctx.selectedSuites),
+    outOfTier: suites.filter(s => !planned.includes(s)).map(s => s.suiteId),
+    missing: missing.map(s => s.suiteId),
+    skippedGates: planned.flatMap(s => s.gates.filter(g => g.skipped).map(g => g.id)),
+    unbaselined: planned.flatMap(s => s.metrics.filter(m => !baseline?.metrics[m.id]).map(m => m.id)),
+    scoredWeight: roundNum(weightSum),
+  };
+  for (const d of deltas) {
+    const p = pillars[d.pillar];
+    if (d.status === "regressed") p.status = "fail";
+    if (d.status === "warn" && p.status === "pass") p.status = "warn";
+  }
+  const release = ctx.tier === "release";
+  const insufficient = !planned.length || !!missing.length ||
+    (release && (coverage.partial || !baseline || ctx.noBaseline || coverage.scoredWeight < 1));
+  if (release && !insufficient && overallScore !== null && overallScore < RELEASE_MIN_SCORE) {
+    hardGateFailures.push(`Release quality score ${overallScore} < ${RELEASE_MIN_SCORE}`);
+  }
+  const warning = regressionWarnings.length || PILLAR_ORDER.some(id => pillars[id].status === "warn");
   const overallFailed =
     hardGateFailures.length > 0 ||
     regressionFailures.length > 0 ||
@@ -211,7 +239,8 @@ export function aggregateReport(params: {
     nodeVersion: process.version,
     platform: `${process.platform}-${process.arch}`,
     tier: ctx.tier,
-    status: overallFailed ? "fail" : "pass",
+    status: overallFailed ? "fail" : insufficient ? "inconclusive" : warning ? "warn" : "pass",
+    coverage,
     overallScore,
     durationMs: totalDurationMs,
     hardGateFailures,
@@ -220,5 +249,6 @@ export function aggregateReport(params: {
     pillars,
     deltas,
     baselineCommit: baseline?.gitCommit ?? null,
+    baselineDisabled: !!ctx.noBaseline,
   };
 }

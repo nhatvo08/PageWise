@@ -6,3 +6,6 @@ export * from "./extraction-service";
 export * from "./evidence-service";
 export * from "./transfer-service";
 export * from "./manual-graph-service";
+export * from "./engines";
+export * from "./longitudinal-service";
+export * from "./research-replay";

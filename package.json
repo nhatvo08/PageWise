@@ -22,6 +22,10 @@
     "eval:codebase": "tsx evals/cli.ts --tier=quick --suite=codebase-audit --verbose",
     "eval:standard": "tsx evals/cli.ts --tier=standard",
     "eval:deep": "tsx evals/cli.ts --tier=deep",
+    "eval:nightly": "tsx evals/cli.ts --tier=nightly",
+    "eval:release": "tsx evals/cli.ts --tier=release",
+    "eval:longitudinal": "tsx evals/cli.ts --tier=longitudinal",
+    "eval:models": "tsx evals/cli.ts models",
     "eval:compare": "tsx evals/cli.ts compare",
     "eval:baseline:update": "tsx evals/cli.ts update-baseline",
     "doctor": "node scripts/doctor.mjs",
@@ -39,6 +43,7 @@
     "shapes:compile": "tsx scripts/shape-library-cli.ts compile",
     "shapes:validate": "tsx scripts/shape-library-cli.ts validate",
     "shapes:export-mxlibrary": "tsx scripts/shape-library-cli.ts export-mxlibrary",
+    "pwkb:verify": "node scripts/verify-pwkb.mjs",
     "postinstall": "node scripts/postinstall.mjs"
   },
   "dependencies": {

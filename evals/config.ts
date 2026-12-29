@@ -1,49 +1,28 @@
 import type { EvalTier, PillarId } from "./core/types";
 
 export const PILLAR_ORDER: PillarId[] = [
-  "engineering",
-  "functional",
-  "ai_quality",
-  "performance",
-  "ux_a11y",
+  "engineering", "architecture", "functional", "security", "integrity",
+  "ai_quality", "learning", "independence", "performance", "ux_a11y",
 ];
 
-export const PILLAR_META: Record<
-  PillarId,
-  { label: string; shortLabel: string; weight: number }
-> = {
-  engineering: {
-    label: "Engineering & Architecture",
-    shortLabel: "Engineering",
-    weight: 0.2,
-  },
-  functional: {
-    label: "Functional & E2E Reliability",
-    shortLabel: "Functional",
-    weight: 0.25,
-  },
-  ai_quality: {
-    label: "AI, RAG & Artifact Quality",
-    shortLabel: "AI Quality",
-    weight: 0.25,
-  },
-  performance: {
-    label: "Performance & Budgets",
-    shortLabel: "Performance",
-    weight: 0.15,
-  },
-  ux_a11y: {
-    label: "UI/UX & Accessibility",
-    shortLabel: "UX & A11y",
-    weight: 0.15,
-  },
+export const PILLAR_META: Record<PillarId, { label: string; shortLabel: string; weight: number }> = {
+  engineering: { label: "Engineering Quality", shortLabel: "Engineering", weight: 0.10 },
+  architecture: { label: "Architecture & Maintenance", shortLabel: "Architecture", weight: 0.10 },
+  functional: { label: "Functional Reliability", shortLabel: "Functional", weight: 0.10 },
+  security: { label: "Security & Privacy", shortLabel: "Security", weight: 0.10 },
+  integrity: { label: "Data Integrity & Longevity", shortLabel: "Integrity", weight: 0.10 },
+  ai_quality: { label: "AI & RAG Quality", shortLabel: "AI Quality", weight: 0.15 },
+  learning: { label: "Learning Efficacy", shortLabel: "Learning", weight: 0.15 },
+  independence: { label: "Cognitive Independence", shortLabel: "Independence", weight: 0.05 },
+  performance: { label: "Performance & Efficiency", shortLabel: "Performance", weight: 0.07 },
+  ux_a11y: { label: "UX & Accessibility", shortLabel: "UX & A11y", weight: 0.08 },
 };
 
 export const TIER_ORDER: Record<EvalTier, number> = {
-  quick: 1,
-  standard: 2,
-  deep: 3,
+  quick: 1, standard: 2, deep: 3, nightly: 4, release: 5, longitudinal: 6,
 };
+
+export const RELEASE_MIN_SCORE = 90;
 
 /**
  * Central quality thresholds & budgets for PageWise.
@@ -110,7 +89,6 @@ export const EVAL_BUDGETS = {
 } as const;
 
 export const LIVE_LLM_DEFAULTS = {
-  maxCases: 6,
   timeoutMsPerCase: 45_000,
   maxTotalTokensBudget: 40_000,
 } as const;

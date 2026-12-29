@@ -35,4 +35,27 @@ export const viConcepts = {
   conceptEdgeRationalePlaceholder: "Lý do liên kết (tùy chọn)...",
   conceptEdgeAddBtn: "Nối cạnh",
   conceptCandidatesOfflineTitle: "Gợi ý khái niệm trích xuất cục bộ (bấm để lưu nhanh):",
+
+  // Longitudinal Learner Model & Research Diagnostics (Pillar 3)
+  diagTabLabel: "Mô hình Người học Dài hạn",
+  diagPageTitle: "Mô hình Người học Dài hạn & Nghiên cứu",
+  diagPageSubtitle:
+    "Ước lượng xác suất hiểu thực sự P(know), ảo giác thông thạo, lỗ hổng tiên quyết gây nghẽn, phân loại lỗi tư duy và so sánh định lượng giữa các Engine.",
+  diagEngineLabel: "Engine ước lượng",
+  diagSyncCanonicalBtn: "Liên kết xuyên khóa học",
+  diagRunBenchmarkBtn: "Chạy Benchmark Nghiên cứu",
+  diagSyncDone: "Đã đồng bộ đồ thị khái niệm xuyên tài liệu/khóa học",
+  diagBenchmarkTitle: "So sánh định lượng Engine (Offline Replay Cohort)",
+  diagPrereqRecallCol: "Phát hiện Tiền đề gốc",
+  diagEmptyTitle: "Chưa có dữ liệu khái niệm để chạy chẩn đoán dài hạn",
+  diagEmptyDesc:
+    "Hãy tạo khái niệm và thực hiện các lượt ôn tập/kiểm tra để mô hình ước lượng xác suất hiểu biết, tiền đề và lỗi tư duy.",
+  diagStatAvgKnow: "Xác suất biết TB P(know)",
+  diagStatIllusion: "Ảo giác thông thạo",
+  diagStatPrereqBlocked: "Bị chặn bởi tiền đề",
+  diagStatCanonical: "Khái niệm xuyên năm",
+  diagMissingPrereqsTitle: "Kiến thức tiên quyết còn thiếu (Nguyên nhân gốc)",
+  diagBlockingLabel: "Đang gây nghẽn",
+  diagRecurringErrorsTitle: "Phân loại lỗi tư duy lặp lại",
+  diagNoneDetected: "Chưa phát hiện vấn đề nào trong nhóm này.",
 } as const;

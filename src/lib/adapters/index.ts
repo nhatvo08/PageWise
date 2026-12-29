@@ -160,6 +160,13 @@ export async function parseDocumentBuffer(
   const resolvedType = fileType || detectFileType(fileName);
 
   if(!buffer.length)throw new Error("Empty file");
+  if (!fileType) {
+    const format = detectFormatByFileName(fileName);
+    if (format && !(format.id in ADAPTER_REGISTRY)) {
+      const plugin = documentAdapterRegistry.list().find(p => p.supportedTypes.includes(format.id));
+      if (plugin) return await plugin.parse(buffer, fileName, sourceUrl) as ParsedDocument;
+    }
+  }
   const adapter = ADAPTER_REGISTRY[resolvedType];
   return adapter.parse(buffer, fileName, sourceUrl);
 }
@@ -212,7 +219,7 @@ export async function ingestDocument(params: DocumentInput) {
   const parsed = await parseDocumentBuffer(
     params.buffer,
     params.fileName,
-    resolvedType,
+    params.fileType,
     params.sourceUrl
   );
 

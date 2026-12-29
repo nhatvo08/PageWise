@@ -78,6 +78,13 @@ export async function runEvalSuites(opts: RunEvalsOptions): Promise<{
     const suiteStart = performance.now();
     try {
       const res = await suite.run(ctx);
+      if (res.suiteId !== suite.id || res.pillar !== suite.pillar || res.minTier !== suite.minTier ||
+          res.metrics.some(m => !Number.isFinite(m.value)) || (res.score !== null && !Number.isFinite(res.score))) {
+        throw new Error("Invalid suite metadata or measurement");
+      }
+      if (res.gates.some(g => !g.skipped && !g.passed && g.severity === "hard")) res.status = "fail";
+      else if (res.status === "pass" && res.gates.some(g => g.skipped)) res.status = "inconclusive";
+      else if (res.status === "pass" && res.gates.some(g => !g.passed)) res.status = "warn";
       results.push(res);
       if (ctx.verbose) {
         console.log(

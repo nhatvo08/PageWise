@@ -1,3 +1,17 @@
+import { scaleSuite } from "./scale";
+import { learningStudy } from "./longitudinal";
+import { independenceStudy } from "./longitudinal";
+import { uxStudy } from "./longitudinal";
+import { simulationSuite } from "./longitudinal";
+import { materialsSuite } from "./materials";
+import { mutationSuite } from "./mutation";
+import { stabilitySuite } from "./mutation";
+import { ingestionSuite } from "./ingestion";
+import { pipelineSuite } from "./pipeline";
+import { pluginSuite } from "./guardrails";
+import { guardSuite } from "./guardrails";
+import { journeySuite } from "./journeys";
+import { durabilitySuite } from "./durability";
 import type { EvalSuite } from "../core";
 import { aiLiveLlmSuite } from "./ai-live-llm";
 import { aiQualityOfflineSuite } from "./ai-quality";
@@ -9,6 +23,11 @@ import { performanceMicroSuite, performanceRuntimeSuite } from "./performance";
 import { harnessSuite } from "./harness.eval";
 import { sandboxSuite } from "./sandbox.eval";
 import { studyCoreOfflineSuite } from "./study-core-offline.eval";
+import { sovereigntySuite } from "./sovereignty.eval";
+import { memorySuite } from "./memory.eval";
+import { learnerModelSuite } from "./learner-model.eval";
+import { epistemicSuite } from "./epistemic.eval";
+import { pedagogyV2Suite } from "./pedagogy-v2.eval";
 import { uxA11ySuite } from "./ux-a11y";
 
 /**
@@ -23,10 +42,29 @@ export const EVAL_SUITES: EvalSuite[] = [
   harnessSuite,
   aiQualityOfflineSuite,
   studyCoreOfflineSuite,
+  sovereigntySuite,
+  memorySuite,
+  learnerModelSuite,
+  epistemicSuite,
+  pedagogyV2Suite,
   learningEfficacySuite,
   performanceMicroSuite,
   functionalSuite,
   performanceRuntimeSuite,
   uxA11ySuite,
   aiLiveLlmSuite,
+  scaleSuite,
+  learningStudy,
+  independenceStudy,
+  uxStudy,
+  simulationSuite,
+  materialsSuite,
+  mutationSuite,
+  stabilitySuite,
+  ingestionSuite,
+  pipelineSuite,
+  pluginSuite,
+  guardSuite,
+  journeySuite,
+  durabilitySuite,
 ];

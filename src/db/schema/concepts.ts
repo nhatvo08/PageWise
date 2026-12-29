@@ -4,6 +4,7 @@ import {
   integer,
   real,
   index,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { documents } from "./documents";
 import { courses } from "./courses";
@@ -46,6 +47,8 @@ export const concepts = sqliteTable(
     calibrationSamples: integer("calibration_samples").default(0).notNull(),
     brierScoreEma: real("brier_score_ema"),
     overconfidenceBias: real("overconfidence_bias").default(0).notNull(),
+    provenanceOrigin: text("provenance_origin").default("ai_inferred").notNull(),
+    provenanceJson: text("provenance_json").default("{}").notNull(),
 
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
@@ -73,6 +76,7 @@ export const conceptEdges = sqliteTable(
     relationType: text("relation_type").notNull(), // prerequisite | confusable | part_of | transfers_to
     weight: real("weight").default(1.0).notNull(),
     rationale: text("rationale").default("").notNull(),
+    provenanceOrigin: text("provenance_origin").default("ai_inferred").notNull(),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [
@@ -98,10 +102,12 @@ export const misconceptions = sqliteTable(
     sourceType: text("source_type").notNull(), // quiz | feynman | chat | leech_card | transfer | manual
     sourceRefId: text("source_ref_id"),
     severity: text("severity").default("medium").notNull(), // low | medium | high
+    errorCategory: text("error_category").default("uncategorized").notNull(), // ErrorTaxonomyCategory
     status: text("status").default("active").notNull(), // active | probing | resolved
     occurrences: integer("occurrences").default(1).notNull(),
     lastSeenAt: integer("last_seen_at").notNull(),
     resolvedAt: integer("resolved_at"),
+    provenanceOrigin: text("provenance_origin").default("ai_inferred").notNull(),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [
@@ -153,6 +159,9 @@ export const learningEvidenceEvents = sqliteTable(
     confidenceLevel: integer("confidence_level"), // 1 (Low=0.25) | 2 (Mid=0.60) | 3 (High=0.92)
     outcomeScore: real("outcome_score"), // 0.0..1.0 (null if ungraded/error)
     delayHoursSincePrev: real("delay_hours_since_prev"),
+    transferScope: text("transfer_scope"), // near | far | null
+    methodTag: text("method_tag"), // fsrs_qa | cloze | occlusion | quiz_mcq | quiz_open | feynman | socratic | retrieval_first | transfer | analyze | evaluate | create
+    bloomStage: integer("bloom_stage"), // 1..7 (Access -> Understand -> Remember -> Apply -> Analyze -> Evaluate -> Create)
     responseMs: integer("response_ms"),
     learningModeSnapshot: text("learning_mode_snapshot")
       .default("deep_mastery")
@@ -165,5 +174,29 @@ export const learningEvidenceEvents = sqliteTable(
     index("idx_evidence_doc").on(table.documentId, table.createdAt),
     index("idx_evidence_session").on(table.sessionId),
     index("idx_evidence_created").on(table.createdAt),
+  ]
+);
+
+/**
+ * Account-wide Longitudinal Canonical Concept Identity — links occurrences of
+ * the same concept across multiple documents, courses, and years.
+ */
+export const canonicalConcepts = sqliteTable(
+  "canonical_concepts",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    domainTag: text("domain_tag").default("").notNull(),
+    documentCount: integer("document_count").default(1).notNull(),
+    courseCount: integer("course_count").default(0).notNull(),
+    firstSeenAt: integer("first_seen_at").notNull(),
+    lastSeenAt: integer("last_seen_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_canonical_concepts_slug").on(table.slug),
+    index("idx_canonical_concepts_seen").on(table.lastSeenAt),
   ]
 );

@@ -20,6 +20,7 @@ import { COURSE_AI_TASKS } from "./course-tasks";
 import { NOTES_AI_TASKS } from "./notes-tasks";
 import { MEDIA_AI_TASKS } from "./media-tasks";
 import { RAG_AI_TASKS } from "./rag-tasks";
+import { EPISTEMIC_AI_TASKS } from "./epistemic-tasks";
 
 export { aiTaskGroupRegistry, aiTaskRegistry } from "@/core";
 export { BUILTIN_AI_TASK_GROUPS } from "./groups";
@@ -41,6 +42,7 @@ const builtins = [
   ...NOTES_AI_TASKS,
   ...MEDIA_AI_TASKS,
   ...RAG_AI_TASKS,
+  ...EPISTEMIC_AI_TASKS,
 ];
 
 export const BUILTIN_AI_TASKS: readonly AiTaskDescriptor[] = builtins;

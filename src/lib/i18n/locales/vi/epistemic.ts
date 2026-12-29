@@ -1,0 +1,28 @@
+export const viEpistemic = {
+  epiTabLabel: "Tư duy Độc lập",
+  epiPageTitle: "Đối tác Phản biện & Tư duy Độc lập",
+  epiPageSubtitle:
+    "Phát triển năng lực suy luận độc lập: phác thảo lập luận của bạn trước (Think-First) để bóc tách Dữ kiện / Suy luận / Suy đoán, chỉ ra giả định ngầm, dựng góc nhìn đối lập và kiểm tra mâu thuẫn với Bộ nhớ Cá nhân.",
+  epiModeCritique: "Phản biện lập luận",
+  epiModeAssumptions: "Vạch giả định ngầm",
+  epiModeSteelman: "Góc nhìn đối lập (Steelman)",
+  epiModeContradictions: "Quét mâu thuẫn Bộ nhớ",
+  epiModeSelfExplain: "Tự giải thích cơ chế",
+  epiArgumentLabel: "Lập luận / Phác thảo tư duy của riêng bạn (Think-First)",
+  epiArgumentPlaceholder:
+    "Viết lập luận, giả thuyết hoặc quyết định của bạn trước khi gọi phản biện...",
+  epiPreferAiLabel: "Dùng AI có cấu trúc nếu khả dụng (tự tôn trọng khóa Local-Only và dự phòng 0-AI)",
+  epiRunBtn: "Phân tích phản biện",
+  epiIndepIndexLabel: "Chỉ số Tự chủ Tư duy (14d)",
+  epiIndepThinkFirst: "Lượt tự suy luận",
+  epiIndepOffload: "Lượt nhờ AI làm thay",
+  epiIndepAvgDraft: "Độ dài phác thảo TB",
+  epiBadgeFact: "Dữ kiện có nguồn",
+  epiBadgeInference: "Suy luận logic",
+  epiBadgeSpeculation: "Suy đoán / Chưa kiểm chứng",
+  epiBadgeLimit: "Giới hạn hiểu biết",
+  epiContradictionsTitle: "Cảnh báo mâu thuẫn với Bộ nhớ Cá nhân",
+  epiSelfExplainBoxTitle: "Thử thách tự giải thích (Tránh lệ thuộc AI)",
+  epiRecentTitle: "Các phiên phản biện gần đây",
+  epiEmptyItem: "Chưa có mục nào trong lớp này.",
+} as const;

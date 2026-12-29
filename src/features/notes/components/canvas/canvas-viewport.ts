@@ -87,11 +87,13 @@ export function cullNodesToViewport(
   });
 }
 
+const EDGE_PADDING = 80;
+
 function getEdgeBoundingRect(
   from: JsonCanvasNode,
   to: JsonCanvasNode,
   edge: JsonCanvasEdge,
-  padding = 80
+  padding = EDGE_PADDING
 ): WorldRect {
   const r1 = getNodeRect(from);
   const r2 = getNodeRect(to);
@@ -135,6 +137,9 @@ export function cullEdgesToViewport(
   const hiddenLayerIds = options?.hiddenLayerIds;
   const defaultLayerId = options?.defaultLayerId ?? "layer_default";
 
+  const right = viewport.x + viewport.width + EDGE_PADDING;
+  const bottom = viewport.y + viewport.height + EDGE_PADDING;
+  const left = viewport.x - EDGE_PADDING;
   return edges.filter((edge) => {
     const edgeLayerId = edge.pwLayerId || defaultLayerId;
     if (hiddenLayerIds?.has(edgeLayerId)) return false;
@@ -151,6 +156,12 @@ export function cullEdgesToViewport(
     }
 
     if (keepEdgeIds?.has(edge.id)) return true;
+    // Most edges during a pan lie entirely outside the viewport. Avoid
+    // calculating effective heights for those, keeping routed edges intact.
+    if (!edge.pwWaypoints?.length && (
+      (from.x > right && to.x > right) || (from.y > bottom && to.y > bottom) ||
+      (from.x + from.width < left && to.x + to.width < left)
+    )) return false;
     return rectsIntersect(getEdgeBoundingRect(from, to, edge), viewport);
   });
 }

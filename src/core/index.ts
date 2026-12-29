@@ -1,5 +1,7 @@
 export * from "./chat-hooks";
 export * from "./ai-tasks";
+export * from "./sovereignty";
+export * from "./learner-model";
 
 /**
  * PageWise Core Plugin Sockets (client-safe barrel).

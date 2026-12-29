@@ -19,7 +19,7 @@ import { clampScore, type EvalGate, type EvalMetric, type EvalSuite } from "../c
 export const sandboxSuite: EvalSuite = {
   id: "sandbox",
   name: "Comprehensive Sandbox Security & Bundler Gates",
-  pillar: "engineering",
+  pillar: "security",
   minTier: "quick",
   description:
     "Deterministic offline verification of Sandbox path-traversal guards, local command blocklists, strict CSP offline mode, multi-file bundling, and Agent Harness tool risk tiers.",
@@ -157,7 +157,7 @@ export const sandboxSuite: EvalSuite = {
     return {
       suiteId: "sandbox",
       name: "Comprehensive Sandbox Security & Bundler Gates",
-      pillar: "engineering",
+      pillar: "security",
       minTier: "quick",
       status: allPassed ? "pass" : "fail",
       durationMs: Math.round(performance.now() - start),

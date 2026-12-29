@@ -37,4 +37,27 @@ export const enConcepts = {
   conceptEdgeRationalePlaceholder: "Link rationale (optional)...",
   conceptEdgeAddBtn: "Add Edge",
   conceptCandidatesOfflineTitle: "Locally extracted concept candidates (click to save):",
+
+  // Longitudinal Learner Model & Research Diagnostics (Pillar 3)
+  diagTabLabel: "Longitudinal Learner Model",
+  diagPageTitle: "Longitudinal Learner Model & Research",
+  diagPageSubtitle:
+    "Estimate true mastery probability P(know), illusion of competence, root-cause prerequisite gaps, recurring cognitive error taxonomy, and benchmark pluggable engines.",
+  diagEngineLabel: "Learner model engine",
+  diagSyncCanonicalBtn: "Sync Cross-Course Graph",
+  diagRunBenchmarkBtn: "Run Research Benchmark",
+  diagSyncDone: "Synchronized cross-document & cross-course canonical concepts",
+  diagBenchmarkTitle: "Engine Benchmark Comparison (Offline Replay Cohort)",
+  diagPrereqRecallCol: "Prereq Root-Cause Recall",
+  diagEmptyTitle: "No concepts available for longitudinal diagnostics yet",
+  diagEmptyDesc:
+    "Extract or create concepts and record unassisted practice events to estimate mastery probabilities, prerequisite gaps, and error patterns.",
+  diagStatAvgKnow: "Avg P(know)",
+  diagStatIllusion: "Illusion of Competence",
+  diagStatPrereqBlocked: "Prerequisite-Blocked",
+  diagStatCanonical: "Canonical Concepts",
+  diagMissingPrereqsTitle: "Missing Prerequisite Foundations (Root Causes)",
+  diagBlockingLabel: "Blocking",
+  diagRecurringErrorsTitle: "Recurring Cognitive Error Taxonomy",
+  diagNoneDetected: "None detected in this scope.",
 } as const satisfies Record<keyof typeof viConcepts, string>;

@@ -18,6 +18,7 @@ import {
 } from "../../src/features/notes";
 import { EVAL_BUDGETS } from "../config";
 import {
+  childEnvironment,
   clampScore,
   roundNum,
   type EvalGate,
@@ -316,7 +317,7 @@ export const performanceRuntimeSuite: EvalSuite = {
       {
         cwd: ctx.rootDir,
         env: {
-          ...process.env,
+          ...childEnvironment(),
           PAGEWISE_DATA_DIR: dataDir,
           PAGEWISE_HOST: host,
           PAGEWISE_SECRET: "",

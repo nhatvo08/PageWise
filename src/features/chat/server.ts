@@ -211,3 +211,4 @@ export {
   type RunCheckpointStatus,
   type RunCheckpointRecord,
 } from "./harness";
+export { isAllowedWorkspaceRoute } from "./workspace-domains/navigation-ui-domain-tools";

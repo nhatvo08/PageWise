@@ -276,6 +276,8 @@ describe("Unified Eval Core", () => {
       totalDurationMs: 100,
     });
 
+    expect(() => promoteBaseline(tmpRoot, { ...report, baselineDisabled: true }))
+      .toThrow("complete passing report");
     promoteBaseline(tmpRoot, report);
     const loaded = loadBaseline(tmpRoot);
     expect(loaded?.gitCommit).toBe("def5678");

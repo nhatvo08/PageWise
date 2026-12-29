@@ -27,6 +27,7 @@ interface VitestJsonReport {
   numPassedTests?: number;
   numFailedTests?: number;
   success?: boolean;
+  testResults?: { status: string; name: string; assertionResults: { fullName: string; status: string }[] }[];
 }
 
 function collectSourceFiles(dir: string, acc: string[] = []): string[] {
@@ -117,26 +118,30 @@ export const engineeringSuite: EvalSuite = {
       const eslintBin = nodeBinScript(ctx.rootDir, "eslint/bin/eslint.js");
       const vitestBin = nodeBinScript(ctx.rootDir, "vitest/vitest.mjs");
 
-      const runTsc = execCommand(process.execPath, [tscBin, "--noEmit"], {
+      const runTsc = execCommand(process.execPath, ["--max-old-space-size=8192", tscBin, "--noEmit"], {
         cwd: ctx.rootDir,
-        timeoutMs: 180_000,
+        timeoutMs: 360_000,
       }).then((res) => {
         if (ctx.verbose) console.log(`[eval]   tsc --noEmit: exit=${res.exitCode} (${res.durationMs}ms)`);
         return res;
       });
 
+      // Allow memory-constrained machines to serialize the three checks.
+      const serial = process.env.EVAL_SERIAL === "1" || os.freemem() < 6 * 1024 ** 3;
+      if (serial) await runTsc;
       const runEslint = execCommand(
         process.execPath,
         [eslintBin, "--format", "json", "--output-file", eslintJsonPath, "."],
         {
           cwd: ctx.rootDir,
-          timeoutMs: 240_000,
+          timeoutMs: 360_000,
         }
       ).then((res) => {
         if (ctx.verbose) console.log(`[eval]   eslint: exit=${res.exitCode} (${res.durationMs}ms)`);
         return res;
       });
 
+      if (serial) await runEslint;
       const runVitest = execCommand(
         process.execPath,
         [
@@ -151,9 +156,10 @@ export const engineeringSuite: EvalSuite = {
             PAGEWISE_DATA_DIR: testDataDir,
             NODE_OPTIONS: "--max-old-space-size=6144",
           },
-          timeoutMs: 420_000,
+          timeoutMs: 720_000,
         }
       ).then((res) => {
+        if (ctx.verbose && res.exitCode) console.log(res.stderr.slice(-1500));
         if (ctx.verbose) console.log(`[eval]   vitest run: exit=${res.exitCode} (${res.durationMs}ms)`);
         return res;
       });
@@ -192,15 +198,22 @@ export const engineeringSuite: EvalSuite = {
       }
 
       // Parse Vitest JSON output
+      const failingTests: string[] = [];
       let testsTotal = 0;
       let testsPassed = 0;
       let testsFailed = 0;
-      let vitestPassed = vitestRes.exitCode === 0;
+      let vitestPassed = false;
       if (fs.existsSync(vitestJsonPath)) {
         try {
           const parsed = JSON.parse(
             fs.readFileSync(vitestJsonPath, "utf8")
           ) as VitestJsonReport;
+          for (const file of parsed.testResults ?? []) {
+            if (file.status === "failed") failingTests.push(path.basename(file.name));
+            for (const test of file.assertionResults) {
+              if (test.status === "failed") failingTests.push(path.basename(file.name) + " / " + test.fullName);
+            }
+          }
           testsTotal = parsed.numTotalTests ?? 0;
           testsPassed = parsed.numPassedTests ?? 0;
           testsFailed = parsed.numFailedTests ?? 0;
@@ -249,7 +262,7 @@ export const engineeringSuite: EvalSuite = {
           label: "Vitest unit & integration suite passes",
           passed: vitestPassed,
           severity: "hard",
-          details: `${testsPassed}/${executedTests} passed, ${testsFailed} failed${skippedTests > 0 ? `, ${skippedTests} skipped` : ""} (${vitestRes.durationMs}ms)`,
+          details: `${testsPassed}/${executedTests} passed, ${testsFailed} failed${skippedTests > 0 ? `, ${skippedTests} skipped` : ""} (${vitestRes.durationMs}ms) ${failingTests.slice(0, 6).join(", ")}`,
         },
         {
           id: "eng.i18n.parity",

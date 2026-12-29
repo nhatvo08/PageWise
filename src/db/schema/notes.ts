@@ -20,6 +20,7 @@ export const highlights = sqliteTable(
     unitIndex: integer("unit_index").default(1).notNull(),
     unitLabel: text("unit_label").default("").notNull(),
     locatorJson: text("locator_json").default("{}").notNull(),
+    provenanceOrigin: text("provenance_origin").default("source").notNull(), // source | human | ai_inferred | ai_verified_by_human
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -86,6 +87,9 @@ export const notes = sqliteTable(
     unitLabel: text("unit_label").default("").notNull(),
     isPinned: integer("is_pinned").default(0).notNull(),
     sourceType: text("source_type").default("manual").notNull(), // manual | ai_chat | summary | merged_highlights | daily | import
+    privacyMode: text("privacy_mode").default("standard").notNull(), // standard | local_only
+    provenanceOrigin: text("provenance_origin").default("human").notNull(), // source | human | ai_inferred | ai_verified_by_human
+    provenanceJson: text("provenance_json").default("{}").notNull(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -157,6 +161,7 @@ export const feynmanChecks = sqliteTable(
     confidenceLevel: integer("confidence_level"),
     verdict: text("verdict").default("").notNull(),
     feedbackMarkdown: text("feedback_markdown").default("").notNull(),
+    provenanceOrigin: text("provenance_origin").default("ai_inferred").notNull(),
     createdAt: integer("created_at").notNull(),
   },
   (table) => [index("idx_feynman_doc").on(table.documentId)]

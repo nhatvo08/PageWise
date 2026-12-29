@@ -246,6 +246,41 @@
       "when": 1798434101532,
       "tag": "0034_lyrical_thundra",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1798460253356,
+      "tag": "0035_far_starfox",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798462322169,
+      "tag": "0036_bright_scarlet_witch",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1798464209597,
+      "tag": "0037_bitter_la_nuit",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798466848263,
+      "tag": "0038_shocking_texas_twister",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798468377710,
+      "tag": "0039_open_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

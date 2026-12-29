@@ -1,0 +1,62 @@
+name: PageWise extended evaluation
+on:
+  schedule:
+    - cron: "15 18 * * *"
+  workflow_dispatch:
+    inputs:
+      tier:
+        type: choice
+        options: [nightly, release, deep]
+        default: nightly
+permissions:
+  contents: read
+concurrency:
+  group: pagewise-extended-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: "--max-old-space-size=8192"
+      TIER: ${{ inputs.tier || 'nightly' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: npm
+      - run: npm ci
+      - run: npm run browser:install
+      - name: Resolve installed Chromium for Office smoke
+        run: node -e "console.log('PW_BROWSER='+require('playwright-core').chromium.executablePath())" >> "$GITHUB_ENV"
+      - name: Load optional human calibration
+        env:
+          RATINGS: ${{ vars.EVAL_HUMAN_RATINGS }}
+        run: |
+          if [ -n "$RATINGS" ]; then
+            printf '%s' "$RATINGS" > "$RUNNER_TEMP/ratings.json"
+            echo "EVAL_HUMAN_FILE=$RUNNER_TEMP/ratings.json" >> "$GITHUB_ENV"
+          fi
+      - name: Run extended gates
+        run: npm run eval -- --tier="$TIER" --verbose
+        env:
+          EVAL_LLM_PROVIDER: ${{ vars.EVAL_LLM_PROVIDER }}
+          EVAL_LLM_MODEL: ${{ vars.EVAL_LLM_MODEL }}
+          EVAL_LLM_API_KEY: ${{ secrets.EVAL_LLM_API_KEY }}
+          EVAL_LLM_BASE_URL: ${{ vars.EVAL_LLM_BASE_URL }}
+          EVAL_JUDGE_PROVIDER: ${{ vars.EVAL_JUDGE_PROVIDER }}
+          EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL }}
+          EVAL_JUDGE_API_KEY: ${{ secrets.EVAL_JUDGE_API_KEY }}
+          EVAL_JUDGE_BASE_URL: ${{ vars.EVAL_JUDGE_BASE_URL }}
+          EVAL_INPUT_USD_PER_MILLION: ${{ vars.EVAL_INPUT_USD_PER_MILLION }}
+          EVAL_OUTPUT_USD_PER_MILLION: ${{ vars.EVAL_OUTPUT_USD_PER_MILLION }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: extended-eval-${{ env.TIER }}
+          path: .eval-results/latest-*
+          retention-days: 14

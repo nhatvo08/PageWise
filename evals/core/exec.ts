@@ -16,6 +16,15 @@ export interface ExecOptions {
   streamOutput?: boolean;
 }
 
+/** Limit model credentials and research file paths to the evaluation process. */
+export function childEnvironment(extra?: ExecOptions["env"]) {
+  const env = { ...process.env, ...extra };
+  for (const key of Object.keys(env)) {
+    if (/^EVAL_(LLM|JUDGE|HUMAN|STUDY|UX)_/i.test(key)) delete env[key];
+  }
+  return env;
+}
+
 /**
  * Runs a command safely across Windows and POSIX without relying on shell quoting.
  */
@@ -37,9 +46,10 @@ export function execCommand(
   const spawnArgs = needsCmdWrapper ? ["/d", "/s", "/c", command, ...args] : args;
 
   return new Promise((resolve) => {
+    const env = childEnvironment(opts.env);
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: opts.cwd,
-      env: { ...process.env, ...opts.env },
+      env,
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],

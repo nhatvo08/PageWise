@@ -1,6 +1,6 @@
 export interface LiveLlmEvalCase {
   id: string;
-  category: "rag_qa" | "quiz_gen" | "flashcard_gen" | "office_authoring";
+  category: "rag_qa" | "quiz_gen" | "flashcard_gen" | "office_authoring" | "agent" | "concept_graph";
   locale: "vi" | "en";
   prompt: string;
   referenceContext: string;

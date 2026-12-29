@@ -20,6 +20,7 @@ import {
 import { listNoteFolders } from "./folder-service";
 import { listNoteCanvases } from "./canvas-service";
 import { assertNoteRelationsExist, buildNoteUpdatePatch } from "./serviceHelpers";
+import { captureNoteRevisionIfChanged } from "@/features/memory/server";
 
 export { runNoteAiAction } from "./note-ai-service";
 
@@ -302,6 +303,17 @@ export function updateNoteWithDetails(
 
   assertNoteRelationsExist(db, input);
   const updates = buildNoteUpdatePatch(existing, input);
+
+  if (input.content !== undefined || input.title !== undefined) {
+    captureNoteRevisionIfChanged({
+      noteId: id,
+      previousTitle: existing.title,
+      previousContent: existing.content,
+      nextTitle: input.title !== undefined ? input.title.trim() : existing.title,
+      nextContent: input.content !== undefined ? input.content : existing.content,
+      triggerType: "manual_edit",
+    });
+  }
 
   db.update(schema.notes).set(updates).where(eq(schema.notes.id, id)).run();
 

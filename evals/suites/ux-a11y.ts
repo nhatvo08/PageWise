@@ -9,6 +9,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright-core";
 import { EVAL_BUDGETS } from "../config";
 import {
+  childEnvironment,
+  shouldRunInTier,
   clampScore,
   execCommand,
   type EvalGate,
@@ -28,13 +30,13 @@ const CORE_ROUTES = [
 ];
 
 function launchBrowser() {
-  return chromium.launch(
+  const options =
     process.env.CHROMIUM_EXECUTABLE_PATH
       ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
       : process.platform === "win32"
         ? { channel: "msedge" }
-        : {}
-  );
+        : {};
+  return chromium.launch({ ...options, env: childEnvironment() });
 }
 
 interface RouteAuditFinding {
@@ -42,6 +44,7 @@ interface RouteAuditFinding {
   route: string;
   viewport: string;
   overflowPx: number;
+  keyboardFocus: boolean;
   consoleErrors: string[];
   pageErrors: string[];
   criticalSeriousA11y: Array<{ id: string; impact: string; nodes: number }>;
@@ -73,7 +76,7 @@ async function auditRoutesWithPlaywright(
     {
       cwd: rootDir,
       env: {
-        ...process.env,
+        ...childEnvironment(),
         PAGEWISE_DATA_DIR: dataDir,
         PAGEWISE_HOST: host,
         PAGEWISE_SECRET: "",
@@ -175,6 +178,9 @@ async function auditRoutesWithPlaywright(
               }
             }
 
+            await page.keyboard.press("Tab");
+            const keyboardFocus = await page.evaluate(() => document.activeElement !== null &&
+              document.activeElement !== document.body && document.activeElement.getClientRects().length > 0);
             page.off("console", onConsole);
             page.off("pageerror", onPageError);
 
@@ -186,6 +192,7 @@ async function auditRoutesWithPlaywright(
               theme,
               route,
               viewport: vp.name,
+              keyboardFocus,
               overflowPx,
               consoleErrors,
               pageErrors,
@@ -259,9 +266,9 @@ export const uxA11ySuite: EvalSuite = {
       streamOutput: ctx.verbose,
     });
 
-    const audit = await auditRoutesWithPlaywright(ctx.rootDir, ctx.tier === "deep");
+    const audit = await auditRoutesWithPlaywright(ctx.rootDir, shouldRunInTier("deep", ctx.tier));
 
-    const auditedThemes = ctx.tier === "deep" ? ["light", "dark", "sepia"] : ["light", "dark"];
+    const auditedThemes = shouldRunInTier("deep", ctx.tier) ? ["light", "dark", "sepia"] : ["light", "dark"];
     const criticalSummary = audit.findings
       .flatMap((f) =>
         f.criticalSeriousA11y.map(
@@ -276,7 +283,10 @@ export const uxA11ySuite: EvalSuite = {
       .map((f) => `${f.theme}:${f.route}@${f.viewport}(+${f.overflowPx}px)`)
       .join(", ");
 
+    const focusFailures = audit.findings.filter(f => !f.keyboardFocus);
     const gates: EvalGate[] = [
+      { id: "ux.keyboard", label: "Tab reaches a visible focus target", severity: "soft",
+        passed: !focusFailures.length, details: focusFailures.map(f => f.route).join(", ") },
       {
         id: "ux.ui_regressions",
         label: "Responsive UI regression suite (`test:ui`)",
@@ -334,6 +344,10 @@ export const uxA11ySuite: EvalSuite = {
     ];
 
     const metrics: EvalMetric[] = [
+      {
+        id: "ux.keyboard.focus_failures", label: "No visible focus after Tab",
+        value: focusFailures.length, unit: "checks", direction: "lower", target: "0",
+      },
       {
         id: "ux.runtime.page_errors",
         label: "Uncaught Page Errors",

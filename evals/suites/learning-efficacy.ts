@@ -40,7 +40,7 @@ const DAY_MS = 86_400_000;
 export const learningEfficacySuite: EvalSuite = {
   id: "learning-efficacy",
   name: "Learning Efficacy & 4 Falsification Tests",
-  pillar: "ai_quality",
+  pillar: "learning",
   minTier: "quick",
   description:
     "Enforces the 4 learning-science falsification tests (Content-Strip Offline Loop, Anti-Review-Debt Triage, Strict 2-Tier Verification, Calibration/Illusion Guard) and Fading Scaffold L4->L1 invariants.",

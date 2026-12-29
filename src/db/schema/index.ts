@@ -5,3 +5,7 @@ export * from "./chat";
 export * from "./settings";
 export * from "./courses";
 export * from "./concepts";
+export * from "./sovereignty";
+export * from "./memory";
+export * from "./epistemic";
+export * from "./experiments";

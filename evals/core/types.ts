@@ -1,7 +1,13 @@
-export type EvalTier = "quick" | "standard" | "deep";
+export type EvalTier = "quick" | "standard" | "deep" | "nightly" | "release" | "longitudinal";
+export type EvalStatus = "pass" | "fail" | "warn" | "skip" | "inconclusive";
 
 export type PillarId =
   | "engineering"
+  | "architecture"
+  | "security"
+  | "integrity"
+  | "learning"
+  | "independence"
   | "functional"
   | "ai_quality"
   | "performance"
@@ -39,7 +45,7 @@ export interface EvalSuiteResult {
   name: string;
   pillar: PillarId;
   minTier: EvalTier;
-  status: "pass" | "fail" | "skip";
+  status: EvalStatus;
   durationMs: number;
   score: number | null;
   metrics: EvalMetric[];
@@ -86,7 +92,7 @@ export interface PillarSummary {
   pillar: PillarId;
   label: string;
   weight: number;
-  status: "pass" | "fail" | "skip";
+  status: EvalStatus;
   score: number | null;
   hardGatesPassed: number;
   hardGatesTotal: number;
@@ -106,7 +112,7 @@ export interface EvalRunReport {
   nodeVersion: string;
   platform: string;
   tier: EvalTier;
-  status: "pass" | "fail";
+  status: EvalStatus;
   overallScore: number | null;
   durationMs: number;
   hardGateFailures: string[];
@@ -114,7 +120,18 @@ export interface EvalRunReport {
   regressionWarnings: string[];
   pillars: Record<PillarId, PillarSummary>;
   deltas: MetricDelta[];
+  coverage: {
+    planned: number;
+    completed: number;
+    partial: boolean;
+    outOfTier: string[];
+    missing: string[];
+    skippedGates: string[];
+    unbaselined: string[];
+    scoredWeight: number;
+  };
   baselineCommit: string | null;
+  baselineDisabled: boolean;
 }
 
 export interface BaselineMetricEntry {
@@ -141,7 +158,7 @@ export interface HistoryRecord {
   gitCommit: string;
   gitBranch: string;
   tier: EvalTier;
-  status: "pass" | "fail";
+  status: EvalStatus;
   overallScore: number | null;
   pillarScores: Partial<Record<PillarId, number>>;
   keyMetrics: Record<string, number>;

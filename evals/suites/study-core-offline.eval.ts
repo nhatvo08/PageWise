@@ -31,7 +31,7 @@ function p95(values: number[]): number {
 export const studyCoreOfflineSuite: EvalSuite = {
   id: "study-core-offline",
   name: "Deterministic 0-AI Study Core & Two-Way Flywheel Gates",
-  pillar: "ai_quality",
+  pillar: "learning",
   minTier: "quick",
   description:
     "Verifies the full 0-AI active learning loop (Capture -> Compile Note -> Offline Quiz -> Rubric Self-Grade -> Deterministic Mindmap -> Concept Graph -> Study Signals -> Unified Offline Search) and latency budgets.",
@@ -328,7 +328,7 @@ export const studyCoreOfflineSuite: EvalSuite = {
       return {
         suiteId: "study-core-offline",
         name: "Deterministic 0-AI Study Core & Two-Way Flywheel Gates",
-        pillar: "ai_quality",
+        pillar: "learning",
         minTier: "quick",
         status: passed ? "pass" : "fail",
         durationMs: Math.round(performance.now() - start),

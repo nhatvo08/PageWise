@@ -5,7 +5,7 @@ import { getSqlite, resetDbForTests } from "@/db";
 import { ingestDocument } from "@/lib/adapters";
 import { extractJsonPayload } from "@/lib/ai/json-repair";
 import { sanitizeMermaidDiagram } from "@/lib/ai/mermaid-repair";
-import { auditOfficeArtifact } from "../../src/features/artifacts/office-qa";
+import { auditOfficeArtifact } from "@/features/artifacts/server";
 import { evaluateRagCases } from "../../tests/evals/rag-eval";
 import { EVAL_BUDGETS } from "../config";
 import {

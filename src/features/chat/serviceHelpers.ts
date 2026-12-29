@@ -137,6 +137,8 @@ export function loadChatDocAndSession(
       folder: schema.documents.folder,
       ocrStatus: schema.documents.ocrStatus,
       scannedPagesJson: schema.documents.scannedPagesJson,
+      privacyMode: schema.documents.privacyMode,
+      provenanceJson: schema.documents.provenanceJson,
       createdAt: schema.documents.createdAt,
       lastOpenedAt: schema.documents.lastOpenedAt,
     })

@@ -17,6 +17,7 @@ import {
   type ResolvedProviderConfig,
 } from "@/lib/ai/provider-factory";
 import { ensureBuiltinAiTasksRegistered } from "./ai-tasks";
+import { enforcePrivacyBoundaryForAiTask } from "@/features/sovereignty/server";
 import { parseAiFallbackChain, parseAiTaskRouting } from "./ai-routing-types";
 import {
   createAiTaskStreamTelemetry,
@@ -393,6 +394,17 @@ export function resolveAiTaskRuntime(
     effectiveConfig,
     options
   );
+  const privacyEnforced = enforcePrivacyBoundaryForAiTask({
+    documentId: context.documentId,
+    courseId: context.courseId,
+    locale,
+    config: effectiveConfig,
+    fallbackProviders,
+    repairConfig,
+  });
+  effectiveConfig = privacyEnforced.config;
+  const scopedFallbackProviders = privacyEnforced.fallbackProviders;
+  const scopedRepairConfig = privacyEnforced.repairConfig;
   const maxRetries =
     typeof merged.maxRetries === "number" ? merged.maxRetries : globalSettings.aiMaxRetries;
   if (!fieldSources.maxRetries) fieldSources.maxRetries = "global";
@@ -407,7 +419,11 @@ export function resolveAiTaskRuntime(
   // Propagate unlimited (0) or extended (>300s) timeout onto effective provider
   // configs so createLanguageModelFromConfig activates the long-timeout HTTP
   // transport and direct callers of getEffectiveTimeoutMs inherit it.
-  effectiveConfig = applyExtendedTimeout(timeoutMs, effectiveConfig, fallbackProviders);
+  effectiveConfig = applyExtendedTimeout(
+    timeoutMs,
+    effectiveConfig,
+    scopedFallbackProviders
+  );
 
   const defaultParams = getTaskDefaultParams(descriptor);
   const taskParams: Record<string, AiTaskParamValue> = {
@@ -442,8 +458,8 @@ export function resolveAiTaskRuntime(
     source,
     override: merged,
     fieldSources,
-    fallbackProviders,
-    repairConfig,
+    fallbackProviders: scopedFallbackProviders,
+    repairConfig: scopedRepairConfig,
     maxRetries,
     timeoutMs,
     includeThoughts: merged.includeThoughts,

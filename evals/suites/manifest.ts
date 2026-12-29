@@ -25,21 +25,21 @@ export const EVAL_SUITE_MANIFEST: EvalSuiteManifestEntry[] = [
   {
     id: "codebase-audit",
     name: "Codebase Cleanliness & Anti-Bloat Audit",
-    pillar: "engineering",
+    pillar: "architecture",
     minTier: "quick",
     load: () => import("./codebase-audit").then((m) => m.codebaseAuditSuite),
   },
   {
     id: "sandbox",
     name: "Comprehensive Sandbox Security & Bundler Gates",
-    pillar: "engineering",
+    pillar: "security",
     minTier: "quick",
     load: () => import("./sandbox.eval").then((m) => m.sandboxSuite),
   },
   {
     id: "harness",
     name: "Agent Harness & 100% Workspace Coverage Gates",
-    pillar: "engineering",
+    pillar: "security",
     minTier: "quick",
     load: () => import("./harness.eval").then((m) => m.harnessSuite),
   },
@@ -53,15 +53,50 @@ export const EVAL_SUITE_MANIFEST: EvalSuiteManifestEntry[] = [
   {
     id: "study-core-offline",
     name: "Deterministic 0-AI Study Core & Two-Way Flywheel Gates",
-    pillar: "ai_quality",
+    pillar: "learning",
     minTier: "quick",
     load: () =>
       import("./study-core-offline.eval").then((m) => m.studyCoreOfflineSuite),
   },
   {
+    id: "sovereignty",
+    name: "Knowledge Sovereignty (pwkb-v1, Local-Only Guard & Cascade Purge)",
+    pillar: "integrity",
+    minTier: "quick",
+    load: () => import("./sovereignty.eval").then((m) => m.sovereigntySuite),
+  },
+  {
+    id: "memory",
+    name: "Personal Intellectual Memory (Claims, Revisions, Contexts & pwkb-v1 Plugin)",
+    pillar: "integrity",
+    minTier: "quick",
+    load: () => import("./memory.eval").then((m) => m.memorySuite),
+  },
+  {
+    id: "learner-model",
+    name: "Longitudinal Learner Model v2 & Research Replay Benchmark",
+    pillar: "learning",
+    minTier: "quick",
+    load: () => import("./learner-model.eval").then((m) => m.learnerModelSuite),
+  },
+  {
+    id: "epistemic",
+    name: "Cognitive Augmentation & Independent Thinking Gates",
+    pillar: "independence",
+    minTier: "quick",
+    load: () => import("./epistemic.eval").then((m) => m.epistemicSuite),
+  },
+  {
+    id: "pedagogy-v2",
+    name: "Higher-Order Bloom (5-7) & Personal Efficacy Lab (N-of-1)",
+    pillar: "learning",
+    minTier: "quick",
+    load: () => import("./pedagogy-v2.eval").then((m) => m.pedagogyV2Suite),
+  },
+  {
     id: "learning-efficacy",
     name: "Learning Efficacy & 4 Falsification Tests",
-    pillar: "ai_quality",
+    pillar: "learning",
     minTier: "quick",
     load: () =>
       import("./learning-efficacy").then((m) => m.learningEfficacySuite),
@@ -101,6 +136,34 @@ export const EVAL_SUITE_MANIFEST: EvalSuiteManifestEntry[] = [
     minTier: "deep",
     load: () => import("./ai-live-llm").then((m) => m.aiLiveLlmSuite),
   },
+  { id: "plugin-contracts", name: "Document plugin compatibility", pillar: "architecture", minTier: "quick",
+    load: () => import("./guardrails").then(m => m.pluginSuite) },
+  { id: "privacy-matrix", name: "Privacy and permissions", pillar: "security", minTier: "quick",
+    load: () => import("./guardrails").then(m => m.guardSuite) },
+  { id: "critical-journeys", name: "Critical study journeys", pillar: "functional", minTier: "quick",
+    load: () => import("./journeys").then(m => m.journeySuite) },
+  { id: "durability", name: "Migration and restore", pillar: "integrity", minTier: "standard",
+    load: () => import("./durability").then(m => m.durabilitySuite) },
+  { id: "rag-pipeline", name: "Hybrid RAG and extraction", pillar: "ai_quality", minTier: "quick",
+    load: () => import("./pipeline").then(m => m.pipelineSuite) },
+  { id: "critical-mutation", name: "Retention mutations", pillar: "engineering", minTier: "quick",
+    load: () => import("./mutation").then(m => m.mutationSuite) },
+  { id: "repeated-tests", name: "Repeated tests", pillar: "engineering", minTier: "nightly",
+    load: () => import("./mutation").then(m => m.stabilitySuite) },
+  { id: "document-ingestion", name: "Document fidelity", pillar: "ai_quality", minTier: "quick",
+    load: () => import("./ingestion").then(m => m.ingestionSuite) },
+  { id: "learning-materials", name: "Material quality", pillar: "ai_quality", minTier: "quick",
+    load: () => import("./materials").then(m => m.materialsSuite) },
+  { id: "scale", name: "Scale budgets", pillar: "performance", minTier: "nightly",
+    load: () => import("./scale").then(m => m.scaleSuite) },
+  { id: "learner-study", name: "Learning outcomes", pillar: "learning", minTier: "longitudinal",
+    load: () => import("./longitudinal").then(m => m.learningStudy) },
+  { id: "independent-study", name: "Independence", pillar: "independence", minTier: "longitudinal",
+    load: () => import("./longitudinal").then(m => m.independenceStudy) },
+  { id: "ux-study", name: "Usability", pillar: "ux_a11y", minTier: "longitudinal",
+    load: () => import("./longitudinal").then(m => m.uxStudy) },
+  { id: "learner-cohorts", name: "Synthetic learner replay", pillar: "learning", minTier: "nightly",
+    load: () => import("./longitudinal").then(m => m.simulationSuite) },
 ];
 
 export async function loadEvalSuites(opts?: {
@@ -116,7 +179,10 @@ export async function loadEvalSuites(opts?: {
     if (opts?.selectedSuites && !opts.selectedSuites.has(entry.id)) {
       continue;
     }
-    suites.push(await entry.load());
+    const suite = await entry.load();
+    if (suite.id !== entry.id || suite.minTier !== entry.minTier || suite.pillar !== entry.pillar)
+      throw new Error("Eval manifest mismatch " + entry.id);
+    suites.push(suite);
   }
   return suites;
 }

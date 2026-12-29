@@ -24,6 +24,7 @@ export interface ModuleGraphAnalysis {
   unusedValueExports: ExportedSymbol[];
   unusedTypeExports: ExportedSymbol[];
   runtimeCycles: string[][];
+  runtimeImports: Map<string, Set<string>>;
   barePackageSpecifiers: Set<string>;
 }
 
@@ -277,6 +278,7 @@ export function analyzeModuleGraph(rootDir: string): ModuleGraphAnalysis {
     unusedExports,
     unusedValueExports: unusedExports.filter((s) => s.kind === "value"),
     unusedTypeExports: unusedExports.filter((s) => s.kind === "type"),
+    runtimeImports: runtimeSrcAdj,
     runtimeCycles: findRuntimeCycles(Array.from(srcRelSet), runtimeSrcAdj),
     barePackageSpecifiers,
   };

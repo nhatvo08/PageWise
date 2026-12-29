@@ -21,9 +21,26 @@ function fmtDelta(d: MetricDelta): string {
   return `${sign}${d.delta}${d.unit ? " " + d.unit : ""}${pct}${tag}`;
 }
 
+function coverageLines(report: EvalRunReport): string[] {
+  const c = report.coverage;
+  const suites = PILLAR_ORDER.flatMap(id => report.pillars[id].suites);
+  return [
+    `Coverage${c.partial ? " (filtered)" : ""} — ${c.completed}/${c.planned} planned suites complete, ${Math.round(c.scoredWeight * 100)}% pillar weight scored. Score covers measured evidence only.`,
+    `Outside tier — ${c.outOfTier.join(", ") || "none"}`,
+    `Skipped gates — ${c.skippedGates.join(", ") || "none"}`,
+    `Metrics without baseline — ${c.unbaselined.length}`,
+    ...(report.baselineDisabled ? ["Baseline comparison disabled. This run cannot be promoted."] : []),
+    ...(report.tier === "release" && c.partial ? ["Filtered Release cannot establish readiness. Run the complete tier."] : []),
+    ...(report.tier === "release" && !report.baselineCommit ? ["Release requires a verified baseline."] : []),
+    ...(report.tier === "release" && c.scoredWeight < 1 ? ["Release requires all ten pillars to be scored."] : []),
+    ...suites.filter(s => c.missing.includes(s.suiteId)).map(s => `INCONCLUSIVE — ${s.suiteId} — ${s.notes?.join(" ") || "Incomplete evidence"}`),
+    ...suites.flatMap(s => s.gates.filter(g => !g.skipped && !g.passed && g.severity === "soft").map(g => `WARN — ${g.label} ${g.details ?? ""}`)),
+  ];
+}
+
 export function formatCliSummary(report: EvalRunReport): string {
   const lines: string[] = [];
-  const badge = report.status === "pass" ? "PASS" : "FAIL";
+  const badge = report.status.toUpperCase();
   const scoreStr =
     report.overallScore !== null ? `${report.overallScore}/100` : "N/A";
 
@@ -37,7 +54,7 @@ export function formatCliSummary(report: EvalRunReport): string {
   );
   lines.push("======================================================================");
   lines.push("");
-  lines.push("Pillar Scorecard:");
+  lines.push(...coverageLines(report), "", "Pillar Scorecard:");
   lines.push(
     "  Pillar                         Status  Score    Hard Gates  Soft Gates  Time"
   );
@@ -96,7 +113,7 @@ export function formatCliSummary(report: EvalRunReport): string {
 
 export function formatMarkdownReport(report: EvalRunReport): string {
   const lines: string[] = [];
-  const icon = report.status === "pass" ? "PASS" : "FAIL";
+  const icon = report.status.toUpperCase();
   const scoreStr =
     report.overallScore !== null ? `**${report.overallScore}/100**` : "N/A";
 
@@ -113,7 +130,7 @@ export function formatMarkdownReport(report: EvalRunReport): string {
   );
   lines.push("");
 
-  lines.push("## Pillar Scorecard");
+  lines.push("## Evidence coverage", "", ...coverageLines(report).map(l => "- " + l), "", "## Pillar Scorecard");
   lines.push("");
   lines.push("| Pillar | Status | Score | Hard Gates | Soft Gates | Duration |");
   lines.push("| :--- | :---: | :---: | :---: | :---: | :---: |");

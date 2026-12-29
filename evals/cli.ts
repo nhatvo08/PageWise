@@ -1,11 +1,12 @@
 #!/usr/bin/env tsx
 import path from "node:path";
-import { PILLAR_ORDER } from "./config";
+import { PILLAR_ORDER, TIER_ORDER } from "./config";
 import {
   compareAgainstBaseline,
   formatCliSummary,
   loadBaseline,
   loadLatestReport,
+  modelComparison,
   promoteBaseline,
   runEvalSuites,
   type EvalTier,
@@ -13,7 +14,7 @@ import {
 } from "./core";
 import { EVAL_SUITE_MANIFEST, loadEvalSuites } from "./suites/manifest";
 
-const VALID_TIERS = new Set<EvalTier>(["quick", "standard", "deep"]);
+const VALID_TIERS = new Set<EvalTier>(Object.keys(TIER_ORDER) as EvalTier[]);
 const VALID_PILLARS = new Set<PillarId>(PILLAR_ORDER);
 const VALID_SUITES = new Set<string>(EVAL_SUITE_MANIFEST.map((s) => s.id));
 
@@ -39,7 +40,7 @@ function parseArgs(argv: string[]) {
 function getTier(flags: Map<string, string | boolean>): EvalTier {
   const raw = String(flags.get("tier") ?? "quick").toLowerCase() as EvalTier;
   if (!VALID_TIERS.has(raw)) {
-    console.error(`[eval] Invalid --tier="${raw}". Use quick, standard, or deep.`);
+    console.error(`[eval] Invalid --tier="${raw}". Use ${[...VALID_TIERS].join(", ")}.`);
     process.exit(2);
   }
   return raw;
@@ -89,11 +90,23 @@ Usage:
   npm run eval:codebase                          Run Codebase Cleanliness & Anti-Bloat Audit only (~5-10s)
   npm run eval:standard                          Run Standard tier (Quick + build/E2E + runtime perf + UX/A11y)
   npm run eval:deep                              Run Deep tier (Standard + Live LLM + expanded UX matrix)
+  npm run eval:nightly                           Deep + repeated tests and scale benchmarks
+  npm run eval:release                           Nightly + held-out cases and strict evidence checks
+  npm run eval:longitudinal                      Consented learning and UX observations
   npm run eval -- --tier=<t> [--pillar=p1,p2] [--suite=s1,s2] [--verbose] [--json] [--no-baseline] [--update-baseline]
-  npm run eval:compare -- [--tier=quick|standard|deep]
-  npm run eval:baseline:update -- [--tier=quick|standard|deep] [--run]
+  npm run eval:compare -- [--tier=quick|standard|deep|nightly|release|longitudinal]
+  npm run eval:baseline:update -- [--tier=quick|standard|deep|nightly|release|longitudinal] [--run]
+  npm run eval:models                            Compare archived live runs by task and locale
   npm run eval -- list                           List all registered eval suites
 `);
+    return;
+  }
+
+  if (command === "models") {
+    const rows = modelComparison(rootDir);
+    if (flags.has("json")) console.log(JSON.stringify(rows));
+    else if (rows.length) console.table(rows);
+    else console.log("No archived live model measurements.");
     return;
   }
 
@@ -123,7 +136,7 @@ Usage:
       );
       process.exit(1);
     }
-    const allSuites = PILLAR_ORDER.flatMap((p) => latest.pillars[p].suites);
+    const allSuites = PILLAR_ORDER.flatMap((p) => latest.pillars[p]?.suites ?? []);
     const { deltas, regressionFailures, regressionWarnings } =
       compareAgainstBaseline(allSuites, baseline);
     console.log(
@@ -157,15 +170,15 @@ Usage:
         tier,
         suites,
         verbose: Boolean(flags.get("verbose")),
-        noBaseline: true,
+        noBaseline: false,
       });
       report = res.report;
       console.log(formatCliSummary(report));
     }
 
-    if (report.status !== "pass" && !flags.get("allow-fail")) {
+    if (report.status !== "pass" || flags.has("no-baseline") || flags.has("suite") || flags.has("pillar")) {
       console.error(
-        `[eval] Refusing to promote failing "${tier}" report to baseline. Fix hard gates first (or pass --allow-fail only if intentional).`
+        `[eval] Refusing to promote failing "${tier}" report to baseline. Require complete PASS.`
       );
       process.exit(1);
     }
@@ -181,7 +194,7 @@ Usage:
   const tier = getTier(flags);
   const selectedPillars = getPillars(flags);
   const selectedSuites = getSuites(flags);
-  const verbose = Boolean(flags.get("verbose"));
+  const verbose = Boolean(flags.get("verbose")) && !flags.has("json");
   const noBaseline = Boolean(flags.get("no-baseline"));
   const asJson = Boolean(flags.get("json"));
 
@@ -215,8 +228,8 @@ Usage:
   }
 
   if (flags.get("update-baseline")) {
-    if (report.status !== "pass") {
-      console.error("[eval] Cannot update baseline because eval status is FAIL.");
+    if (report.status !== "pass" || noBaseline || isPartialRun) {
+      console.error("[eval] Baseline update requires a complete PASS with regression checks.");
       process.exit(1);
     }
     const { baseline } = promoteBaseline(rootDir, report);
@@ -225,9 +238,9 @@ Usage:
     );
   }
 
-  if (report.status !== "pass") {
-    process.exit(1);
-  }
+  if (report.status === "fail" || (report.status === "warn" && flags.has("strict"))) process.exitCode = 1;
+  if (report.status === "inconclusive" &&
+      (tier === "release" || tier === "longitudinal" || !report.coverage.completed || flags.has("strict"))) process.exitCode = 2;
 }
 
 main().catch((err) => {
