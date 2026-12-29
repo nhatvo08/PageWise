@@ -5,13 +5,18 @@ import { createRegistry } from "../registry";
  * Zero DB/fs/feature/lib imports allowed in src/core/.
  */
 
-export type WebArchetype = "article" | "forum" | "qa" | "social" | "docs";
+export type WebArchetype = "article" | "forum" | "qa" | "social" | "docs" | "media";
 
 export type WebPlatformId =
   | "facebook"
   | "x"
+  | "instagram"
+  | "tiktok"
   | "linkedin"
   | "threads"
+  | "youtube"
+  | "vimeo"
+  | "bilibili"
   | "reddit"
   | "hackernews"
   | "stackoverflow"
@@ -19,7 +24,9 @@ export type WebPlatformId =
   | "xenforo"
   | "vbulletin"
   | "github"
+  | "arxiv"
   | "wikipedia"
+  | "notion"
   | "substack"
   | "medium"
   | "devto"
@@ -41,6 +48,50 @@ export type WebCaptureSource =
   | "mhtml"
   | "paste";
 
+export interface WebMediaItem {
+  src: string;
+  originalUrl?: string;
+  alt?: string;
+  caption?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface WebVideoItem {
+  kind: "native" | "embed";
+  src?: string;
+  embedUrl?: string;
+  provider?: string;
+  poster?: string;
+  title?: string;
+  aspectRatio?: "16:9" | "9:16" | "4:3" | "1:1";
+  durationSeconds?: number;
+  originalUrl?: string;
+}
+
+export interface WebAudioItem {
+  src: string;
+  title?: string;
+  mimeType?: string;
+}
+
+export interface WebSharedLinkCard {
+  url: string;
+  title?: string;
+  description?: string;
+  domain?: string;
+  image?: string;
+}
+
+export interface WebQuotedPost {
+  author?: string;
+  authorHandle?: string;
+  text: string;
+  url?: string;
+  timestamp?: string;
+  image?: string;
+}
+
 export interface WebSectionMeta {
   unitIndex: number;
   role: WebSectionRole;
@@ -56,6 +107,12 @@ export interface WebSectionMeta {
   replyCount?: number;
   permalink?: string;
   mediaUrls?: string[];
+  mediaItems?: WebMediaItem[];
+  videos?: WebVideoItem[];
+  audios?: WebAudioItem[];
+  sharedLink?: WebSharedLinkCard;
+  quotedPost?: WebQuotedPost;
+  hashtags?: string[];
   collapsedByDefault?: boolean;
 }
 
@@ -91,6 +148,11 @@ export interface WebDocumentMeta {
   captureSource: WebCaptureSource;
   stats?: WebDocumentStats;
   sectionMeta?: WebSectionMeta[];
+  videos?: WebVideoItem[];
+  audios?: WebAudioItem[];
+  gallery?: WebMediaItem[];
+  hasVideo?: boolean;
+  imageCount?: number;
   aiDiscussionSummary?: WebDiscussionSummaryMeta;
 }
 
@@ -107,6 +169,8 @@ export interface WebDocumentSummary {
   groupName?: string;
   captureSource: WebCaptureSource;
   stats?: WebDocumentStats;
+  hasVideo?: boolean;
+  imageCount?: number;
 }
 
 export interface WebExtractorPlugin<
@@ -162,5 +226,17 @@ export function toWebDocumentSummary(
     groupName: web.groupName,
     captureSource: web.captureSource,
     stats: web.stats,
+    hasVideo: web.hasVideo,
+    imageCount: web.imageCount,
   };
 }
+
+export {
+  detectWebUrlInfo,
+  isAllowedVideoEmbedUrl,
+  isFacebookVideoUrl,
+  isFacebookReelUrl,
+  buildFacebookVideoEmbedUrl,
+  type DirectFileKind,
+  type DetectedUrlInfo,
+} from "./url-detect";

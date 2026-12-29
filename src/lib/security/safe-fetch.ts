@@ -2,15 +2,44 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import { promisify } from "node:util";
-import { brotliDecompress, gunzip, inflate } from "node:zlib";
+import zlib, { brotliDecompress, gunzip, inflate, inflateRaw } from "node:zlib";
 import { resolveSafeExternalUrl } from "./url-guard";
 import { isLocalStdioMcpAllowed } from "./local-tools";
 
-const decoders = new Map([
-  ["gzip", promisify(gunzip)],
-  ["x-gzip", promisify(gunzip)],
-  ["br", promisify(brotliDecompress)],
-  ["deflate", promisify(inflate)],
+type DecoderFn = (buf: Buffer, opts: { maxOutputLength: number }) => Promise<Buffer>;
+
+const inflateAsync = promisify(inflate);
+const inflateRawAsync = promisify(inflateRaw);
+const zstdAsync =
+  typeof (zlib as { zstdDecompress?: unknown }).zstdDecompress === "function"
+    ? promisify(
+        (zlib as unknown as {
+          zstdDecompress: (
+            buf: Buffer,
+            opts: { maxOutputLength: number },
+            cb: (err: Error | null, res: Buffer) => void
+          ) => void;
+        }).zstdDecompress
+      )
+    : null;
+
+const decoders = new Map<string, DecoderFn>([
+  ["gzip", promisify(gunzip) as DecoderFn],
+  ["x-gzip", promisify(gunzip) as DecoderFn],
+  ["br", promisify(brotliDecompress) as DecoderFn],
+  [
+    "deflate",
+    async (buf, opts) => {
+      try {
+        return await inflateAsync(buf, opts);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        if (code === "ERR_BUFFER_TOO_LARGE") throw err;
+        return inflateRawAsync(buf, opts);
+      }
+    },
+  ],
+  ...(zstdAsync ? ([["zstd", zstdAsync as DecoderFn]] as const) : []),
 ]);
 
 // Bound every decoded layer as well as the bytes read from the socket.
@@ -40,47 +69,75 @@ export interface SafeFetchResult {
   url: URL;
 }
 
+function prioritizeAddresses(addresses: string[]): string[] {
+  const v4: string[] = [];
+  const v6: string[] = [];
+  for (const addr of addresses) {
+    const fam = net.isIP(addr);
+    if (fam === 4) v4.push(addr);
+    else if (fam === 6) v6.push(addr);
+  }
+  return [...v4, ...v6];
+}
+
 function createPinnedLookup(addresses: string[]) {
+  const ordered = prioritizeAddresses(addresses);
   return (
     _hostname: string,
     options: unknown,
     callback: (err: Error | null, address?: unknown, family?: number) => void
   ) => {
-    const opts = (options || {}) as { all?: boolean };
+    const opts =
+      typeof options === "number"
+        ? { family: options }
+        : ((options || {}) as { all?: boolean; family?: number });
+    const filtered =
+      opts.family === 4 || opts.family === 6
+        ? ordered.filter((address) => net.isIP(address) === opts.family)
+        : ordered;
+    const list = filtered.length > 0 ? filtered : ordered;
     if (opts.all) {
       callback(
         null,
-        addresses.map((address) => ({
+        list.map((address) => ({
           address,
           family: net.isIP(address),
         }))
       );
       return;
     }
-    const address = addresses[0];
+    const address = list[0];
     callback(null, address, net.isIP(address));
   };
 }
 
-/**
- * Fetches an external HTTP(S) URL after validating every resolved address and
- * pinning the actual TCP connection to that resolved address. This closes the
- * DNS-rebinding window between "check DNS" and "fetch hostname".
- */
-export async function fetchExternalWithPinnedDns(
-  rawUrl: string,
-  options: SafeFetchOptions = {}
-): Promise<SafeFetchResult> {
-  const target = new URL(rawUrl);
-  const resolved = options.loopback && isLocalStdioMcpAllowed() && process.env.PAGEWISE_ALLOW_LOCAL_HTTP === "1"
-    && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
-    ? { url: target, addresses: [target.hostname === "[::1]" ? "::1" : "127.0.0.1"] }
-    : await resolveSafeExternalUrl(rawUrl);
-  if (resolved.addresses.length === 0) {
-    throw new Error("Could not resolve hostname");
+function sanitizeRequestHeaders(
+  headers: Record<string, string> | undefined,
+  host: string
+): Record<string, string> {
+  const clean: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (k.toLowerCase() === "host") continue;
+    clean[k] = v;
   }
-  const { url, addresses } = resolved;
-  if (url.username || url.password) throw new Error("URL credentials are not allowed");
+  clean.Host = host;
+  return clean;
+}
+
+const RETRYABLE_SOCKET_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EPIPE",
+]);
+
+async function executePinnedRequest(
+  url: URL,
+  addresses: string[],
+  options: SafeFetchOptions
+): Promise<SafeFetchResult> {
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const isHttps = url.protocol === "https:";
   const transport = isHttps ? https : http;
@@ -94,14 +151,13 @@ export async function fetchExternalWithPinnedDns(
         port: url.port || undefined,
         path: `${url.pathname}${url.search}`,
         method: options.method ?? "GET",
-        headers: {
-          Host: url.host,
-          ...(options.headers || {}),
-        },
+        headers: sanitizeRequestHeaders(options.headers, url.host),
         lookup: createPinnedLookup(addresses) as unknown as http.RequestOptions["lookup"],
+        autoSelectFamily: true,
+        autoSelectFamilyAttemptTimeout: 1000,
         signal: options.signal,
         agent: false,
-      },
+      } as http.RequestOptions,
       resolve
     );
     req.on("error", reject);
@@ -111,7 +167,22 @@ export async function fetchExternalWithPinnedDns(
   const headers = new Headers();
   for (const [key, value] of Object.entries(incoming.headers)) {
     if (value === undefined) continue;
-    headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+    if (key.toLowerCase() === "set-cookie" && Array.isArray(value)) {
+      for (const cookie of value) headers.append("set-cookie", cookie);
+    } else {
+      headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+    }
+  }
+
+  const status = incoming.statusCode ?? 502;
+  const isRedirect = [301, 302, 303, 307, 308].includes(status) && headers.has("location");
+  if (isRedirect) {
+    incoming.resume();
+    incoming.destroy();
+    return {
+      response: new Response(null, { status, headers }),
+      url,
+    };
   }
 
   const chunks: Buffer[] = [];
@@ -126,7 +197,6 @@ export async function fetchExternalWithPinnedDns(
     chunks.push(buffer);
   }
 
-  const status = incoming.statusCode ?? 502;
   const nullBodyStatus = status === 204 || status === 205 || status === 304;
   let body: Buffer = Buffer.concat(chunks, total);
   const encoding = headers.get("content-encoding");
@@ -144,21 +214,128 @@ export async function fetchExternalWithPinnedDns(
   };
 }
 
+/**
+ * Fetches an external HTTP(S) URL after validating every resolved address and
+ * pinning the actual TCP connection to that resolved address. This closes the
+ * DNS-rebinding window between "check DNS" and "fetch hostname".
+ */
+export async function fetchExternalWithPinnedDns(
+  rawUrl: string,
+  options: SafeFetchOptions = {}
+): Promise<SafeFetchResult> {
+  options.signal?.throwIfAborted();
+  const target = new URL(rawUrl);
+  const resolved = options.loopback && isLocalStdioMcpAllowed() && process.env.PAGEWISE_ALLOW_LOCAL_HTTP === "1"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
+    ? { url: target, addresses: [target.hostname === "[::1]" ? "::1" : "127.0.0.1"] }
+    : await resolveSafeExternalUrl(rawUrl);
+  if (resolved.addresses.length === 0) {
+    throw new Error("Could not resolve hostname");
+  }
+  const { url, addresses } = resolved;
+  if (url.username || url.password) throw new Error("URL credentials are not allowed");
+
+  const ordered = prioritizeAddresses(addresses);
+  try {
+    return await executePinnedRequest(url, ordered, options);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code || "";
+    const fallbackAddresses = ordered.slice(1);
+    if (
+      !options.signal?.aborted &&
+      fallbackAddresses.length > 0 &&
+      RETRYABLE_SOCKET_CODES.has(code)
+    ) {
+      return executePinnedRequest(url, fallbackAddresses, options);
+    }
+    throw err;
+  }
+}
+
+function registrableSiteKey(hostname: string): string {
+  const parts = hostname.toLowerCase().replace(/^\[|\]$/g, "").split(".").filter(Boolean);
+  if (parts.length <= 2) return parts.join(".");
+  const lastTwo = parts.slice(-2).join(".");
+  if (/^(?:co|com|org|net|gov|edu)\.[a-z]{2}$/i.test(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join(".");
+  }
+  return lastTwo;
+}
+
+function collectRedirectCookies(headers: Headers, jar: Map<string, string>) {
+  const list =
+    typeof (headers as { getSetCookie?: () => string[] }).getSetCookie === "function"
+      ? (headers as { getSetCookie: () => string[] }).getSetCookie()
+      : headers.get("set-cookie")
+        ? [headers.get("set-cookie")!]
+        : [];
+  for (const raw of list) {
+    const pair = raw.split(";")[0]?.trim();
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const name = pair.slice(0, eq).trim();
+    const val = pair.slice(eq + 1).trim();
+    if (!name || jar.size >= 24) continue;
+    jar.set(name, val);
+  }
+}
+
 export async function fetchExternalFollowingSafeRedirects(
   rawUrl: string,
   options: SafeFetchOptions = {},
   maxRedirects = 3
 ): Promise<SafeFetchResult> {
   let currentUrl = rawUrl;
+  let currentOptions: SafeFetchOptions = options;
+  const cookieJars = new Map<string, Map<string, string>>();
+
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const result = await fetchExternalWithPinnedDns(currentUrl, options);
+    const hopUrl = new URL(currentUrl);
+    const siteKey = registrableSiteKey(hopUrl.hostname);
+    const jar = cookieJars.get(siteKey);
+    const headers: Record<string, string> = { ...(currentOptions.headers || {}) };
+    if (jar && jar.size > 0 && !Object.keys(headers).some((k) => k.toLowerCase() === "cookie")) {
+      headers.Cookie = Array.from(jar.entries())
+        .map(([k, v]) => `${k}=${v}`)
+        .join("; ");
+    }
+
+    const result = await fetchExternalWithPinnedDns(currentUrl, {
+      ...currentOptions,
+      headers,
+    });
     const { status } = result.response;
-    if (status >= 300 && status < 400) {
+    if ([301, 302, 303, 307, 308].includes(status)) {
       const location = result.response.headers.get("location");
       if (!location) {
         throw new Error("Redirect response missing Location header");
       }
-      currentUrl = new URL(location, result.url).toString();
+      const nextUrl = new URL(location, result.url);
+      const nextSiteKey = registrableSiteKey(nextUrl.hostname);
+      const siteJar = cookieJars.get(siteKey) ?? new Map<string, string>();
+      collectRedirectCookies(result.response.headers, siteJar);
+      if (siteJar.size > 0) cookieJars.set(siteKey, siteJar);
+
+      // Strip sensitive headers on cross-site redirects and convert POST->GET on 301/302/303
+      const nextHeaders: Record<string, string> = {};
+      for (const [k, v] of Object.entries(currentOptions.headers || {})) {
+        const lower = k.toLowerCase();
+        if (nextSiteKey !== siteKey && (lower === "authorization" || lower === "cookie")) {
+          continue;
+        }
+        nextHeaders[k] = v;
+      }
+      const shouldGet =
+        status === 303 ||
+        ((status === 301 || status === 302) && (currentOptions.method || "GET").toUpperCase() === "POST");
+
+      currentOptions = {
+        ...currentOptions,
+        headers: nextHeaders,
+        ...(shouldGet ? { method: "GET", body: undefined } : {}),
+      };
+      currentUrl = nextUrl.toString();
       continue;
     }
     return result;

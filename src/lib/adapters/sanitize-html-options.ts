@@ -24,6 +24,7 @@ export function createDocumentSanitizeOptions(opts?: {
       code: ["mermaid", /^language-[a-z0-9_+-]+$/i],
       pre: ["mermaid", /^language-[a-z0-9_+-]+$/i],
       div: ["mermaid"],
+      mark: ["pw-hashtag"],
     },
     allowedSchemes: ["http", "https", "mailto"],
     allowedSchemesByTag: {

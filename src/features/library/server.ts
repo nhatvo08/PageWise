@@ -1,8 +1,5 @@
-export {
-  importLibraryUrl,
-  refreshWebDocument,
-  batchImportUrls,
-} from "./import-url";
+export { importLibraryUrl } from "./import-url";
+export { refreshWebDocument, batchImportUrls } from "./import-url-batch";
 export {
   findDocumentBySourceUrl,
   runBulkDocumentAction,

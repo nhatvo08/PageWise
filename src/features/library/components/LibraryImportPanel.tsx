@@ -7,6 +7,7 @@ import { extractYouTubeVideoId } from "@/lib/adapters/youtube-url";
 import type { VideoProgress } from "../api";
 import type { UrlRenderMode, VideoOptions } from "../schemas";
 import { VideoImportFields } from "./VideoImportFields";
+import { UrlPreviewBadge } from "./UrlPreviewBadge";
 import {
   ImportFeedbackBanners,
   type BatchResultRow,
@@ -96,8 +97,12 @@ export function LibraryImportPanel({
   const [batchMode, setBatchMode] = useState(false);
   const [batchText, setBatchText] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [maxForumPages, setMaxForumPages] = useState<number>(prefs.webMaxForumPages || 1);
-  const [maxComments, setMaxComments] = useState<number>(prefs.webMaxComments || 100);
+  const [maxForumPages, setMaxForumPages] = useState<number>(
+    Math.max(1, Math.min(5, Number(prefs.webMaxForumPages) || 1))
+  );
+  const [maxComments, setMaxComments] = useState<number>(
+    Math.max(10, Math.min(300, Number(prefs.webMaxComments) || 100))
+  );
   const [archiveImages, setArchiveImages] = useState<boolean>(prefs.webArchiveImages !== false);
   const [autoClassify, setAutoClassify] = useState<boolean>(Boolean(prefs.webAiAutoTag));
   const [pastedHtml, setPastedHtml] = useState<string | undefined>(undefined);
@@ -187,6 +192,10 @@ export function LibraryImportPanel({
                 />
               )}
 
+              {!videoMode && !batchMode && urlInput.trim() && (
+                <UrlPreviewBadge urlInput={urlInput} />
+              )}
+
               <p
                 id="library-url-hint"
                 className={videoMode && urlInput.trim() && !videoId ? "text-xs text-danger" : "text-xs text-text-secondary"}
@@ -273,6 +282,11 @@ export function LibraryImportPanel({
             failedFiles={failedFiles}
             uploading={uploading}
             onRetry={onUploadFiles}
+            onOpenRichPaste={
+              !videoMode && !batchMode && pastedText === null
+                ? () => onPastedTextChange("")
+                : undefined
+            }
           />
         )}
       </div>

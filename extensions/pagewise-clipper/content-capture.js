@@ -141,19 +141,83 @@
     await sleep(150);
   }
 
-  function collectContentImages(root) {
+  function collectContentImages(root, scopeArticle) {
     const urls = [];
     for (const img of root.querySelectorAll("img")) {
-      const src = img.currentSrc || img.getAttribute("src") || "";
+      if (scopeArticle) {
+        const owner = img.closest('[role="article"], article');
+        if (owner && owner !== scopeArticle) continue;
+      }
+      const src =
+        img.getAttribute("data-ploi") ||
+        img.currentSrc ||
+        img.getAttribute("src") ||
+        "";
       if (!src || src.startsWith("data:image/svg")) continue;
       if (/emoji\.php|static\.xx\.fbcdn\.net\/images\/emoji|rsrc\.php\/.*emoji/i.test(src)) continue;
+      if (/\/(?:p|s)(?:24|32|36|40|48|50|60|64|72)x(?:24|32|36|40|48|50|60|64|72)\//i.test(src)) continue;
       const rect = img.getBoundingClientRect();
       const w = img.naturalWidth || rect.width || Number(img.getAttribute("width") || 0);
       const h = img.naturalHeight || rect.height || Number(img.getAttribute("height") || 0);
       if ((w > 0 && w < 72) || (h > 0 && h < 72)) continue;
       if (!urls.includes(src)) urls.push(src);
     }
-    return urls.slice(0, 24);
+    return urls.slice(0, 48);
+  }
+
+  function collectFacebookVideos(node, pageUrl) {
+    const videos = [];
+    const seen = new Set();
+    const isReel = /\/(?:reel|reels|share\/r)\b/i.test(pageUrl);
+    const embedUrl = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(pageUrl)}&show_text=false&t=0`;
+    for (const vid of node.querySelectorAll("video")) {
+      const owner = vid.closest('[role="article"], article');
+      if (owner && owner !== node) continue;
+      const src = vid.currentSrc || vid.getAttribute("src") || vid.querySelector("source[src]")?.getAttribute("src") || "";
+      const poster = vid.getAttribute("poster") || undefined;
+      const rect = vid.getBoundingClientRect();
+      const ratio =
+        rect.width > 0 && rect.height > 0 && rect.width / rect.height < 0.78
+          ? "9:16"
+          : isReel
+            ? "9:16"
+            : "16:9";
+      if (src && /^https?:\/\//i.test(src) && !seen.has(src)) {
+        seen.add(src);
+        videos.push({
+          kind: "native",
+          src,
+          embedUrl,
+          provider: "facebook",
+          poster,
+          aspectRatio: ratio,
+          originalUrl: pageUrl,
+        });
+      } else if (!seen.has(embedUrl)) {
+        seen.add(embedUrl);
+        videos.push({
+          kind: "embed",
+          embedUrl,
+          provider: "facebook",
+          poster,
+          aspectRatio: ratio,
+          originalUrl: pageUrl,
+        });
+      }
+    }
+    if (
+      videos.length === 0 &&
+      /\/(?:watch|reel|reels|videos|share\/[vr])\b|fb\.watch/i.test(pageUrl)
+    ) {
+      videos.push({
+        kind: "embed",
+        embedUrl,
+        provider: "facebook",
+        aspectRatio: isReel ? "9:16" : "16:9",
+        originalUrl: pageUrl,
+      });
+    }
+    return videos;
   }
 
   function extractFacebookStructured(root) {
@@ -197,9 +261,10 @@
     const opNode = articles[0];
     const opAuthor = readAuthor(opNode);
     const opText = readBody(opNode);
-    const opMedia = collectContentImages(opNode);
+    const opMedia = collectContentImages(opNode, opNode);
+    const opVideos = collectFacebookVideos(opNode, location.href);
     const items = [];
-    if (opText || opMedia.length > 0) {
+    if (opText || opMedia.length > 0 || opVideos.length > 0) {
       items.push({
         id: "fb-op",
         role: "op",
@@ -207,7 +272,8 @@
         author: opAuthor || undefined,
         isOp: true,
         text: opText,
-        mediaUrls: opMedia,
+        mediaUrls: opMedia.length > 0 ? opMedia : undefined,
+        videos: opVideos.length > 0 ? opVideos : undefined,
       });
     }
 
@@ -215,7 +281,7 @@
       const node = articles[i];
       const author = readAuthor(node);
       const text = readBody(node);
-      const media = collectContentImages(node);
+      const media = collectContentImages(node, node);
       if (!text && media.length === 0) continue;
       if (text && text === opText) continue;
       const aria = (node.getAttribute("aria-label") || "").toLowerCase();
@@ -241,13 +307,13 @@
         : undefined;
     const firstSnippet = (opText || "").replace(/\s+/g, " ").slice(0, 85);
     return {
-      kind: "social",
+      kind: opVideos.length > 0 && !opText && items.length === 1 ? "media" : "social",
       platform: "facebook",
-      title: opAuthor ? `${opAuthor}: ${firstSnippet}` : firstSnippet || document.title,
+      title: opAuthor ? `${opAuthor}: ${firstSnippet || "Facebook Post"}` : firstSnippet || document.title,
       author: opAuthor || undefined,
       siteName: groupName ? `Facebook · ${groupName}` : "Facebook",
       groupName,
-      coverImage: opMedia[0],
+      coverImage: opVideos[0]?.poster || opMedia[0],
       stats: { comments: Math.max(0, items.length - 1) },
       items,
     };
@@ -331,14 +397,14 @@
     }
 
     const imageUrls = structured
-      ? Array.from(new Set(structured.items.flatMap((i) => i.mediaUrls || []))).slice(0, 20)
-      : collectContentImages(root).slice(0, 15);
+      ? Array.from(new Set(structured.items.flatMap((i) => i.mediaUrls || []))).slice(0, 40)
+      : collectContentImages(root).slice(0, 24);
 
     const assets = [];
     let totalChars = 0;
     if (archiveImages && imageUrls.length > 0) {
       for (const u of imageUrls) {
-        if (totalChars > 7_500_000) break;
+        if (totalChars > 14_000_000) break;
         const dataUrl = await fetchImageAsDataUrl(u);
         if (dataUrl && dataUrl.length < 3_500_000) {
           assets.push({ originalUrl: u, dataUrl });

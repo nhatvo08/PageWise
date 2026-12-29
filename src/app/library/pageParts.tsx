@@ -85,12 +85,16 @@ export function validateSingleImportInput({
     renderMode,
     folder: folderInput.trim(),
     tags: tagsInput.split(",").map((s) => s.trim()).filter(Boolean),
-    pastedText: pastedText ?? undefined,
+    pastedText: pastedText?.trim() ? pastedText : undefined,
     pastedHtml: webAdvanced?.pastedHtml,
     duplicateAction: videoMode ? "create" : duplicateAction,
     existingDocId,
-    maxComments: webAdvanced?.maxComments,
-    maxForumPages: webAdvanced?.maxForumPages,
+    maxComments: webAdvanced?.maxComments !== undefined
+      ? Math.max(10, Math.min(300, Math.round(webAdvanced.maxComments)))
+      : undefined,
+    maxForumPages: webAdvanced?.maxForumPages !== undefined
+      ? Math.max(1, Math.min(5, Math.round(webAdvanced.maxForumPages)))
+      : undefined,
     archiveImages: webAdvanced?.archiveImages,
     autoClassify: webAdvanced?.autoClassify,
   });

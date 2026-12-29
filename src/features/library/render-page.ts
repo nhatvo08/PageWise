@@ -14,7 +14,7 @@ async function launchBrowser() {
     executablePath,
     headless: true,
     chromiumSandbox: true,
-    timeout: 6000,
+    timeout: 10_000,
     env: Object.fromEntries(
       ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "LANG"]
         .filter(key => process.env[key]).map(key => [key, process.env[key]!])
@@ -30,7 +30,11 @@ async function launchBrowser() {
     return await chromium.launch(options);
   } catch (error) {
     if (executablePath || process.platform !== "win32") throw error;
-    return chromium.launch({ ...options, channel: "msedge" });
+    try {
+      return await chromium.launch({ ...options, channel: "msedge" });
+    } catch {
+      return chromium.launch({ ...options, channel: "chrome" });
+    }
   }
 }
 
@@ -114,20 +118,80 @@ export async function renderPage(
         const pending = await routePublicPage(page, url, html, headers, locale, signal);
         await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 10_000 });
         await waitForArticle(page, pending, signal);
+        const currentUrl = page.url();
+        if (currentUrl.startsWith("chrome-error://") || currentUrl.startsWith("edge-error://")) {
+          throw new ApiError(422, messages.importUrlRenderError);
+        }
         const snapshot = await page.evaluate(() => {
+          if (
+            document.getElementById("main-frame-error") ||
+            document.body?.classList.contains("neterror") ||
+            /^(?:hmmm… can't reach this page|this site can't be reached|this page isn't working)$/i.test(
+              (document.title || "").trim()
+            )
+          ) {
+            return "__PW_BROWSER_ERROR__";
+          }
           const root = document.documentElement.cloneNode(true) as HTMLElement;
-          // Drop CSS-hidden placeholders before discarding the stylesheets.
           const live = document.body.querySelectorAll("*");
           const copy = root.querySelectorAll("body *");
+          const embedHostRe =
+            /(?:facebook\.com\/plugins\/(?:video|post)\.php|youtube(?:-nocookie)?\.com\/embed\/|player\.vimeo\.com\/video\/|tiktok\.com\/embed\/|instagram\.com\/(?:p|reel|tv)\/[^/]+\/embed|player\.bilibili\.com\/player\.html|loom\.com\/embed\/|dailymotion\.com|streamable\.com\/e\/)/i;
+
           for (let i = 0; i < live.length; i++) {
-            const style = getComputedStyle(live[i]);
-            if (style.display === "none" || style.visibility === "hidden") copy[i]?.remove();
+            const liveEl = live[i];
+            const copyEl = copy[i];
+            if (!copyEl) continue;
+            const style = getComputedStyle(liveEl);
+            if (style.display === "none" || style.visibility === "hidden") {
+              copyEl.remove();
+              continue;
+            }
+            const tag = liveEl.tagName.toLowerCase();
+            if (tag === "img") {
+              const img = liveEl as HTMLImageElement;
+              if (img.currentSrc && !copyEl.getAttribute("src")) {
+                copyEl.setAttribute("src", img.currentSrc);
+              }
+            } else if (tag === "video") {
+              const vid = liveEl as HTMLVideoElement;
+              const src =
+                vid.currentSrc ||
+                vid.getAttribute("src") ||
+                vid.querySelector("source[src]")?.getAttribute("src") ||
+                "";
+              const poster = vid.getAttribute("poster") || "";
+              const rect = vid.getBoundingClientRect();
+              if (src && /^https?:\/\//i.test(src)) {
+                const marker = document.createElement("div");
+                marker.setAttribute("data-pw-video", "1");
+                marker.setAttribute("data-src", src);
+                if (poster) marker.setAttribute("data-poster", poster);
+                if (rect.width > 0) marker.setAttribute("data-width", String(Math.round(rect.width)));
+                if (rect.height > 0) marker.setAttribute("data-height", String(Math.round(rect.height)));
+                copyEl.replaceWith(marker);
+              }
+            } else if (tag === "iframe") {
+              const iframeSrc = liveEl.getAttribute("src") || "";
+              if (iframeSrc && embedHostRe.test(iframeSrc)) {
+                const rect = liveEl.getBoundingClientRect();
+                const marker = document.createElement("div");
+                marker.setAttribute("data-pw-video", "1");
+                marker.setAttribute("data-embed-url", iframeSrc);
+                if (rect.width > 0) marker.setAttribute("data-width", String(Math.round(rect.width)));
+                if (rect.height > 0) marker.setAttribute("data-height", String(Math.round(rect.height)));
+                copyEl.replaceWith(marker);
+              }
+            }
           }
           for (const el of root.querySelectorAll("script, noscript, style, iframe, template, object, embed")) el.remove();
           const markup = root.outerHTML;
           return markup.length <= 10 * 1024 * 1024 ? markup : null;
         });
         signal.throwIfAborted();
+        if (snapshot === "__PW_BROWSER_ERROR__") {
+          throw new ApiError(422, messages.importUrlRenderError);
+        }
         if (snapshot === null || Buffer.byteLength(snapshot) > 10 * 1024 * 1024) {
           throw new ApiError(413, messages.importUrlLarge);
         }

@@ -1,5 +1,4 @@
-import { eq } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { extractWebMeta, isFacebookVideoUrl } from "@/core";
 import { resolveSetting } from "@/features/settings/server";
 import {
   parseDocumentBuffer,
@@ -19,10 +18,17 @@ import { viCommon } from "@/lib/i18n/locales/vi/common";
 import { fetchExternalFollowingSafeRedirects } from "@/lib/security/safe-fetch";
 import { validateExternalUrlSyntax } from "@/lib/security/url-guard";
 import { ApiError } from "@/shared/api/route-handler";
+import {
+  DIRECT_AUDIO_PATH_RE,
+  DIRECT_VIDEO_PATH_RE,
+  isFacebookHost,
+  prepareDirectRemoteMediaPayload,
+  prepareFacebookVideoFallbackPayload,
+} from "./import-url-media";
 import { importMedia } from "./import-video";
 import { documentName, readRemoteDocument, type RemoteDocument } from "./remote-document";
 import { renderPage } from "./render-page";
-import type { BatchImportUrlInput, ImportUrlInput } from "./schemas";
+import type { ImportUrlInput } from "./schemas";
 import {
   classifyWebDocumentWithAi,
   findDocumentBySourceUrl,
@@ -43,25 +49,50 @@ export interface ImportUrlResult {
   existing?: DuplicateDocumentMatch;
 }
 
+async function persistDirectMedia(
+  url: URL,
+  kind: "video" | "audio",
+  mimeType: string | undefined,
+  input: ImportUrlInput,
+  locale: "vi" | "en"
+): Promise<ImportUrlResult> {
+  const { file, parsed } = await prepareDirectRemoteMediaPayload(url, kind, mimeType, locale);
+  return persistDocument(file, url, parsed, input, locale);
+}
+
+async function persistFacebookVideoFallback(
+  url: URL,
+  input: ImportUrlInput,
+  locale: "vi" | "en"
+): Promise<ImportUrlResult> {
+  const { file, parsed } = await prepareFacebookVideoFallbackPayload(url, locale);
+  return persistDocument(file, url, parsed, input, locale);
+}
+
 function needsJavaScript(parsed: ParsedDocument, messages: typeof viCommon | typeof enCommon) {
   if (parsed.fileType === "pdf" && parsed.totalUnits > 0) return false;
+  if (parsed.fileType === "image" || parsed.fileType === "code" || parsed.fileType === "xlsx") return false;
+  const webMeta = extractWebMeta(parsed.mediaMeta);
+  if (webMeta?.hasVideo || (webMeta?.videos && webMeta.videos.length > 0)) return false;
   const sample = parsed.chunks.slice(0, 4).map((chunk) => chunk.content).join("\n").trim();
   if (parsed.fileType !== "html") return !sample;
+  if ((webMeta?.imageCount ?? 0) >= 2) return false;
   const title = parsed.title.trim();
   const short = parsed.chunks.length <= 4 && sample.length < 1000;
   const wall =
-    /^(just a moment|attention required|access denied|security check|verify you are human|sign in|log in|đăng nhập|truy cập bị từ chối|403 forbidden|404 not found)(?:[.!…\s|:-]|$)/i;
+    /^(just a moment|attention required|access denied|security check|verify you are human|sign in|log in|log into facebook|đăng nhập|truy cập bị từ chối|403 forbidden|404 not found|hmmm… can't reach this page|this site can't be reached)(?:[.!…\s|:-]|$)/i;
   const challenge =
-    /checking your browser|verify (?:that )?you(?:'re| are) (?:a )?human|enable javascript and cookies|xác minh bạn là con người/i;
+    /checking your browser|verify (?:that )?you(?:'re| are) (?:a )?human|enable javascript and cookies|xác minh bạn là con người|javascript is not available|you must log in to continue|đăng nhập hoặc đăng ký để xem/i;
   if (short && (wall.test(title) || wall.test(sample) || challenge.test(sample))) {
     throw new ApiError(422, messages.importUrlDenied);
   }
   return (
     !sample ||
     (short &&
-      /(?:^|\n)(?:loading|đang tải|please wait)(?: (?:content|article|page|nội dung))?[\s.…!]*$|(?:enable|requires?) javascript|javascript (?:is )?(?:disabled|required)|bật javascript/i.test(
+      (/(?:^|\n)(?:loading|đang tải|please wait)(?: (?:content|article|page|nội dung))?[\s.…!]*$|(?:enable|requires?) javascript|javascript (?:is )?(?:disabled|required)|bật javascript/i.test(
         sample
-      ))
+      ) ||
+        sample.toLowerCase() === title.toLowerCase() && sample.length < 40))
   );
 }
 
@@ -201,7 +232,15 @@ export async function importLibraryUrl(
     return importFile(file, url, input, locale, signal);
   }
 
-  // Try structured Public JSON/API extractors first (Reddit, HN, Discourse, GitHub Issues/PRs, X oEmbed)
+  // Direct remote video/audio URLs (streamed cleanly via player without downloading huge binaries)
+  if (DIRECT_VIDEO_PATH_RE.test(url.pathname)) {
+    return persistDirectMedia(url, "video", undefined, input, locale);
+  }
+  if (DIRECT_AUDIO_PATH_RE.test(url.pathname)) {
+    return persistDirectMedia(url, "audio", undefined, input, locale);
+  }
+
+  // Try structured Public JSON/API extractors first (Reddit, HN, Discourse, GitHub Issues/PRs, X, TikTok, Vimeo)
   const apiParsed = await tryExtractWebViaPublicApi(url, webOpts);
   if (apiParsed) {
     const articleHtml = apiParsed.sections.map((s) => s.content).join("\n");
@@ -213,21 +252,33 @@ export async function importLibraryUrl(
     return persistDocument(file, url, apiParsed, input, locale);
   }
 
-  const timeout = AbortSignal.timeout(25_000);
-  const result = await fetchExternalFollowingSafeRedirects(
-    url.href,
-    {
-      headers: {
-        "User-Agent": "PageWise/1.0",
-        "Accept-Language": locale === "vi" ? "vi,en;q=0.8" : "en,vi;q=0.8",
-        "Accept-Encoding": "gzip, deflate, br",
-        Accept: "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.8",
+  const browserHeaders: Record<string, string> = {
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7" : "en-US,en;q=0.9,vi;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    Accept:
+      "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.8,*/*;q=0.7",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+  };
+  const fetchWithHeaders = (headers: Record<string, string>, sig: AbortSignal) =>
+    fetchExternalFollowingSafeRedirects(
+      url.href,
+      {
+        headers,
+        signal: sig,
+        maxResponseBytes: MAX_BYTES,
       },
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      maxResponseBytes: MAX_BYTES,
-    },
-    6
-  ).catch((error: unknown) => {
+      6
+    );
+
+  const timeout = AbortSignal.timeout(25_000);
+  const fetchSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let result = await fetchWithHeaders(browserHeaders, fetchSignal).catch((error: unknown) => {
     const reason = error instanceof Error ? error.message : "";
     if (/exceeds maximum/i.test(reason) || (error as NodeJS.ErrnoException)?.code === "ERR_BUFFER_TOO_LARGE") {
       throw new ApiError(413, messages.importUrlLarge);
@@ -239,13 +290,47 @@ export async function importLibraryUrl(
     throw new ApiError(400, messages.importUrlFetchError);
   });
 
+  // Some APIs/CDNs (e.g. Wikimedia) reject Sec-Fetch-* browser headers; retry once with clean reader headers.
+  if (
+    !result.response.ok &&
+    [400, 403, 406, 429, 503].includes(result.response.status) &&
+    !isFacebookHost(result.url) &&
+    !fetchSignal.aborted
+  ) {
+    const fallbackResult = await fetchWithHeaders(
+      {
+        "User-Agent": "PageWise/1.0 (+https://pagewise.local; Educational Reader)",
+        "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en;q=0.8" : "en-US,en;q=0.9,vi;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
+        Accept:
+          "text/html,application/xhtml+xml,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.9,*/*;q=0.8",
+      },
+      fetchSignal
+    ).catch(() => null);
+    if (fallbackResult && fallbackResult.response.ok) {
+      result = fallbackResult;
+    }
+  }
+
   url = result.url;
   const { response } = result;
   if (!response.ok || response.status === 206) {
-    const message = [401, 403, 407, 429, 451].includes(response.status)
-      ? messages.importUrlDenied
-      : messages.importUrlFetchError;
+    if (isFacebookVideoUrl(url.href)) {
+      return persistFacebookVideoFallback(url, input, locale);
+    }
+    const isAuth = [401, 403, 407, 429, 451].includes(response.status);
+    if (isAuth && isFacebookHost(url)) {
+      throw new ApiError(422, messages.importUrlFacebookLogin, "FACEBOOK_LOGIN_REQUIRED");
+    }
+    const message = isAuth ? messages.importUrlDenied : messages.importUrlFetchError;
     throw new ApiError(400, `${message} (HTTP ${response.status})`);
+  }
+  const respMime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (respMime.startsWith("video/")) {
+    return persistDirectMedia(url, "video", respMime, input, locale);
+  }
+  if (respMime.startsWith("audio/")) {
+    return persistDirectMedia(url, "audio", respMime, input, locale);
   }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > MAX_BYTES) throw new ApiError(413, messages.importUrlLarge);
@@ -254,7 +339,17 @@ export async function importLibraryUrl(
   if (youtubeHost(url)) throw new ApiError(400, messages.videoInvalid);
   const remote = readRemoteDocument(url, response.headers, bytes);
   if (!remote) throw new ApiError(415, messages.importUrlUnsupported);
-  return importFile(remote, url, input, locale, signal, response.headers);
+  try {
+    return await importFile(remote, url, input, locale, signal, response.headers);
+  } catch (err) {
+    if (isFacebookVideoUrl(url.href)) {
+      return persistFacebookVideoFallback(url, input, locale);
+    }
+    if (isFacebookHost(url) && err instanceof ApiError && err.status === 422) {
+      throw new ApiError(422, messages.importUrlFacebookLogin, "FACEBOOK_LOGIN_REQUIRED");
+    }
+    throw err;
+  }
 }
 
 async function parseRemoteFile(
@@ -331,111 +426,4 @@ async function importFile(
 
   if (signal?.aborted) throw new ApiError(408, messages.importUrlTimeout);
   return persistDocument(file, url, parsed, input, locale);
-}
-
-export async function refreshWebDocument(
-  docId: string,
-  locale: "vi" | "en",
-  signal?: AbortSignal
-): Promise<ImportUrlResult> {
-  const db = getDb();
-  const doc = db
-    .select({
-      id: schema.documents.id,
-      sourceUrl: schema.documents.sourceUrl,
-      folder: schema.documents.folder,
-      tagsJson: schema.documents.tagsJson,
-    })
-    .from(schema.documents)
-    .where(eq(schema.documents.id, docId))
-    .get();
-  if (!doc) throw new ApiError(404, "Document not found");
-  if (!doc.sourceUrl) {
-    throw new ApiError(
-      400,
-      locale === "vi" ? "Tài liệu không có liên kết gốc để cập nhật." : "Document has no source URL to refresh."
-    );
-  }
-  const result = await importLibraryUrl(
-    {
-      url: doc.sourceUrl,
-      renderMode: "auto",
-      folder: doc.folder,
-      tags: [],
-      duplicateAction: "update",
-      existingDocId: doc.id,
-    },
-    locale,
-    signal
-  );
-  if ("duplicate" in result && result.duplicate) {
-    throw new ApiError(500, "Unexpected duplicate response during refresh");
-  }
-  return result as ImportUrlResult;
-}
-
-export interface BatchImportItemResult {
-  url: string;
-  status: "created" | "updated" | "duplicate" | "failed";
-  id?: string;
-  title?: string;
-  error?: string;
-}
-
-export async function batchImportUrls(
-  input: BatchImportUrlInput,
-  locale: "vi" | "en",
-  signal?: AbortSignal
-): Promise<{ items: BatchImportItemResult[] }> {
-  const results: BatchImportItemResult[] = [];
-  const deduped = Array.from(new Set(input.urls.map((u) => u.trim()).filter(Boolean))).slice(0, 20);
-
-  for (const rawUrl of deduped) {
-    if (signal?.aborted) break;
-    try {
-      const action =
-        input.duplicateAction === "skip"
-          ? "check"
-          : input.duplicateAction === "update"
-            ? "update"
-            : "create";
-      const res = await importLibraryUrl(
-        {
-          url: rawUrl,
-          renderMode: input.renderMode,
-          folder: input.folder,
-          tags: input.tags,
-          duplicateAction: action,
-          maxComments: input.maxComments,
-          maxForumPages: input.maxForumPages,
-          archiveImages: input.archiveImages,
-          autoClassify: input.autoClassify,
-        },
-        locale,
-        signal
-      );
-      if (res.duplicate && res.existing) {
-        results.push({
-          url: rawUrl,
-          status: "duplicate",
-          id: res.existing.id,
-          title: res.existing.title,
-        });
-      } else {
-        results.push({
-          url: rawUrl,
-          status: res.updated ? "updated" : "created",
-          id: res.id,
-          title: res.title,
-        });
-      }
-    } catch (err) {
-      results.push({
-        url: rawUrl,
-        status: "failed",
-        error: err instanceof Error ? err.message : "Failed to import",
-      });
-    }
-  }
-  return { items: results };
 }

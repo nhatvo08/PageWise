@@ -394,17 +394,32 @@ export function ImportErrorBanner({
   failedFiles,
   uploading,
   onRetry,
+  onOpenRichPaste,
 }: {
   errorMsg: string;
   failedFiles: File[];
   uploading: boolean;
   onRetry: (files: File[]) => void;
+  onOpenRichPaste?: () => void;
 }) {
   const { t } = useApp();
+  const suggestPaste = Boolean(
+    onOpenRichPaste &&
+      /facebook|đăng nhập|sign-in|login|dán|paste|chromium|javascript|clipper/i.test(errorMsg)
+  );
   return (
-    <div role="alert" className="flex items-center gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
+    <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
       <AlertCircle className="h-4 w-4 shrink-0" />
-      <span className="break-words min-w-0">{errorMsg}</span>
+      <span className="min-w-0 flex-1 break-words">{errorMsg}</span>
+      {suggestPaste && (
+        <button
+          type="button"
+          onClick={onOpenRichPaste}
+          className="shrink-0 cursor-pointer rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-foreground hover:bg-accent-hover"
+        >
+          {t("webQuickRichPaste")}
+        </button>
+      )}
       {failedFiles.length > 0 && (
         <button
           type="button"

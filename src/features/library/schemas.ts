@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 function normalizeWebUrl(input: string): string {
-  const raw = input.trim();
+  const raw = input
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .trim()
+    .replace(/^<(.+)>$/, "$1")
+    .trim();
   if (!raw || /[\r\n\\]/.test(raw)) return "";
   if (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw)
     && !/^[^/:]+\.[^/:]+:\d+(?:[/?#]|$)/.test(raw)) return "";

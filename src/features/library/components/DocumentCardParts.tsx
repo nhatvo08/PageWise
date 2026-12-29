@@ -8,9 +8,11 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileText,
+  Film,
   FolderOpen,
   Globe,
   Highlighter,
+  Images,
   Layers,
   MessageSquare,
   Pencil,
@@ -311,6 +313,18 @@ export function DocumentCardMeta({
       {web ? (
         <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-text-secondary">
           <span className="truncate max-w-[170px]">{web.groupName || web.domain}</span>
+          {web.hasVideo ? (
+            <span className="inline-flex items-center gap-0.5 font-medium text-accent">
+              <Film className="h-3 w-3" />
+              Video
+            </span>
+          ) : null}
+          {web.imageCount && web.imageCount > 1 ? (
+            <span className="inline-flex items-center gap-0.5">
+              <Images className="h-3 w-3" />
+              {web.imageCount}
+            </span>
+          ) : null}
           {web.stats?.comments ? (
             <span className="inline-flex items-center gap-0.5">
               <MessageSquare className="h-3 w-3" />

@@ -11,13 +11,21 @@ import {
   StickyNote,
   User,
 } from "lucide-react";
-import type { WebArchetype, WebSectionMeta } from "@/core";
+import type { WebArchetype, WebMediaItem, WebSectionMeta } from "@/core";
 import { useApp } from "@/components/providers/AppProvider";
 import type { RenderedSection } from "@/lib/adapters/types";
 import { applyUnitDomDecorations, unwrapManagedMarks } from "../dom-highlights";
 import type { HighlightAnchorRect } from "../HighlightPopover";
 import { HtmlRichContent } from "../HtmlRichContent";
 import type { HighlightItem } from "../types";
+import { WebMediaGallery } from "./WebMediaGallery";
+import {
+  WebAudioPlayerView,
+  WebHashtagBar,
+  WebQuotedPostCardView,
+  WebSharedLinkCardView,
+} from "./WebSocialCards";
+import { WebVideoPlayer } from "./WebVideoPlayer";
 
 interface WebSectionUnitProps {
   section: RenderedSection;
@@ -33,7 +41,8 @@ interface WebSectionUnitProps {
   isFlashed: boolean;
   collapsed: boolean;
   onToggleCollapse?: () => void;
-  onOpenLightbox?: (images: string[], index: number) => void;
+  onOpenLightbox?: (images: WebMediaItem[], index: number) => void;
+  documentGallery?: WebMediaItem[];
   onQuickNote?: (unitIndex: number) => void;
   onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void;
   onNavigateUnit?: (unitIndex: number) => void;
@@ -41,11 +50,32 @@ interface WebSectionUnitProps {
   onCreateFlashcard?: (front: string, back: string, unitIndex: number) => void;
 }
 
+function resolveSectionGallery(meta?: WebSectionMeta): WebMediaItem[] {
+  if (meta?.mediaItems && meta.mediaItems.length > 0) return meta.mediaItems;
+  if (meta?.mediaUrls && meta.mediaUrls.length > 0) {
+    return meta.mediaUrls.map((src) => ({ src }));
+  }
+  return [];
+}
+
+function stripGalleryFiguresFromHtml(html: string, gallery: WebMediaItem[]): string {
+  if (!html || gallery.length === 0) return html;
+  const srcs = new Set(gallery.map((g) => g.src));
+  return html.replace(
+    /<figure\b[^>]*>\s*<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*\/?>\s*<\/figure>/gi,
+    (full, dSrc?: string, sSrc?: string) => {
+      const raw = (dSrc || sSrc || "").replace(/&amp;/g, "&");
+      return srcs.has(raw) ? "" : full;
+    }
+  ).trim();
+}
+
 function handleSectionInteraction(
   e: React.MouseEvent<HTMLDivElement>,
   meta: WebSectionMeta | undefined,
+  documentGallery: WebMediaItem[] | undefined,
   sectionHighlights: HighlightItem[] | undefined,
-  onOpenLightbox?: (images: string[], index: number) => void,
+  onOpenLightbox?: (images: WebMediaItem[], index: number) => void,
   onInspectHighlight?: (item: HighlightItem, rect: HighlightAnchorRect) => void
 ) {
   const sel = window.getSelection();
@@ -55,9 +85,19 @@ function handleSectionInteraction(
   if (img && onOpenLightbox && !hasSelection) {
     const src = img.getAttribute("src") || "";
     if (src) {
-      const gallery = meta?.mediaUrls?.length ? meta.mediaUrls : [src];
-      const idx = Math.max(0, gallery.indexOf(src));
-      onOpenLightbox(gallery.includes(src) ? gallery : [src, ...gallery], idx);
+      const sectionGallery = resolveSectionGallery(meta);
+      const baseGallery =
+        sectionGallery.length > 0
+          ? sectionGallery
+          : documentGallery && documentGallery.length > 0
+            ? documentGallery
+            : [{ src, alt: img.getAttribute("alt") || undefined }];
+      const idx = baseGallery.findIndex((g) => g.src === src);
+      if (idx >= 0) {
+        onOpenLightbox(baseGallery, idx);
+      } else {
+        onOpenLightbox([{ src, alt: img.getAttribute("alt") || undefined }, ...baseGallery], 0);
+      }
       return;
     }
   }
@@ -249,6 +289,7 @@ export const WebSectionUnit = React.memo(function WebSectionUnit({
   collapsed,
   onToggleCollapse,
   onOpenLightbox,
+  documentGallery,
   onQuickNote,
   onInspectHighlight,
   onNavigateUnit,
@@ -256,6 +297,8 @@ export const WebSectionUnit = React.memo(function WebSectionUnit({
   onCreateFlashcard,
 }: WebSectionUnitProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const galleryItems = resolveSectionGallery(meta);
+  const proseHtml = stripGalleryFiguresFromHtml(section.content, galleryItems);
 
   useLayoutEffect(() => {
     const container = contentRef.current;
@@ -270,7 +313,7 @@ export const WebSectionUnit = React.memo(function WebSectionUnit({
       unwrapManagedMarks(container);
     };
   }, [
-    section.content,
+    proseHtml,
     sectionHighlights,
     activeHighlightId,
     searchQuery,
@@ -284,8 +327,6 @@ export const WebSectionUnit = React.memo(function WebSectionUnit({
   const depth = Math.min(3, Math.max(0, meta?.depth || 0));
   const indentPx = isDiscussion && !isOp ? depth * 20 : 0;
   const hlCount = sectionHighlights?.length || 0;
-  const mediaGallery =
-    meta?.mediaUrls && meta.mediaUrls.length > 1 ? meta.mediaUrls : undefined;
 
   return (
     <section
@@ -309,43 +350,58 @@ export const WebSectionUnit = React.memo(function WebSectionUnit({
 
       {!collapsed && (
         <div className="px-4 py-3.5 sm:px-5">
-          <div
-            ref={contentRef}
-            onClick={(e) =>
-              handleSectionInteraction(
-                e,
-                meta,
-                sectionHighlights,
-                onOpenLightbox,
-                onInspectHighlight
-              )
-            }
-            className="[&_img]:cursor-zoom-in [&_img]:rounded-xl"
-          >
-            <HtmlRichContent
-              html={section.content}
-              documentId={documentId}
-              documentTitle={section.heading || documentTitle}
-              unitIndex={section.unitIndex}
-              onNavigateUnit={onNavigateUnit}
-              onAskTutor={onAskTutor}
-              onCreateFlashcard={onCreateFlashcard}
-            />
-          </div>
-
-          {mediaGallery && onOpenLightbox && (
-            <div className="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-3 font-sans">
-              {mediaGallery.slice(0, 6).map((src, i) => (
-                <button
-                  key={`${src}-${i}`}
-                  type="button"
-                  onClick={() => onOpenLightbox(mediaGallery, i)}
-                  className="relative h-16 w-16 cursor-pointer overflow-hidden rounded-lg border border-border-subtle hover:border-accent"
-                >
-                  <img src={src} alt={`Thumbnail ${i + 1}`} className="h-full w-full object-cover" />
-                </button>
-              ))}
+          {proseHtml && (
+            <div
+              ref={contentRef}
+              onClick={(e) =>
+                handleSectionInteraction(
+                  e,
+                  meta,
+                  documentGallery,
+                  sectionHighlights,
+                  onOpenLightbox,
+                  onInspectHighlight
+                )
+              }
+              className="[&_img]:cursor-zoom-in [&_img]:rounded-xl [&_mark.pw-hashtag]:rounded [&_mark.pw-hashtag]:bg-accent-soft [&_mark.pw-hashtag]:px-1 [&_mark.pw-hashtag]:font-medium [&_mark.pw-hashtag]:text-accent"
+            >
+              <HtmlRichContent
+                html={proseHtml}
+                documentId={documentId}
+                documentTitle={section.heading || documentTitle}
+                unitIndex={section.unitIndex}
+                onNavigateUnit={onNavigateUnit}
+                onAskTutor={onAskTutor}
+                onCreateFlashcard={onCreateFlashcard}
+              />
             </div>
+          )}
+
+          {meta?.videos && meta.videos.length > 0 && (
+            <WebVideoPlayer videos={meta.videos} />
+          )}
+
+          {meta?.audios && meta.audios.length > 0 && (
+            <WebAudioPlayerView audios={meta.audios} />
+          )}
+
+          {galleryItems.length > 0 && onOpenLightbox && (
+            <WebMediaGallery
+              images={galleryItems}
+              onOpenLightbox={onOpenLightbox}
+            />
+          )}
+
+          {meta?.quotedPost && (
+            <WebQuotedPostCardView quote={meta.quotedPost} />
+          )}
+
+          {meta?.sharedLink && (
+            <WebSharedLinkCardView card={meta.sharedLink} />
+          )}
+
+          {meta?.hashtags && meta.hashtags.length > 0 && (
+            <WebHashtagBar hashtags={meta.hashtags} />
           )}
         </div>
       )}

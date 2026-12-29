@@ -95,6 +95,7 @@ export function LibraryFilterBar({
           <option value="forum">{t("webKindForum")}</option>
           <option value="qa">{t("webKindQa")}</option>
           <option value="social">{t("webKindSocial")}</option>
+          <option value="media">{t("webKindMedia")}</option>
           <option value="docs">{t("webKindDocs")}</option>
         </select>
       )}

@@ -5,10 +5,15 @@ import {
   BookOpen,
   Clock,
   ExternalLink,
+  Eye,
+  Film,
   Filter,
+  Heart,
+  Images,
   Loader2,
   MessageSquare,
   RefreshCw,
+  Share2,
   Sparkles,
   User,
 } from "lucide-react";
@@ -36,6 +41,20 @@ interface WebHeaderCardProps {
   onCleanMode: () => void;
   onThreadFilterChange: (f: ThreadFilter) => void;
   onThreadSortChange: (s: ThreadSort) => void;
+}
+
+export function formatCompactStat(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (value >= 10_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return value.toLocaleString();
+}
+
+export function formatReadableDate(raw?: string): string | null {
+  if (!raw) return null;
+  const ts = Date.parse(raw);
+  if (!Number.isFinite(ts)) return raw.slice(0, 16).replace("T", " ");
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 export function WebHeaderCard({
@@ -146,10 +165,40 @@ export function WebHeaderCard({
               {webMeta.readingTimeMinutes} {t("webReadingMin")}
             </span>
           )}
+          {webMeta.stats?.views !== undefined && webMeta.stats.views > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Eye className="h-3.5 w-3.5 opacity-70" />
+              {formatCompactStat(webMeta.stats.views)} {t("webViewsCount")}
+            </span>
+          )}
+          {webMeta.stats?.likes !== undefined && webMeta.stats.likes > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Heart className="h-3.5 w-3.5 opacity-70" />
+              {formatCompactStat(webMeta.stats.likes)}
+            </span>
+          )}
           {webMeta.stats?.comments !== undefined && webMeta.stats.comments > 0 && (
             <span className="inline-flex items-center gap-1">
               <MessageSquare className="h-3.5 w-3.5 opacity-70" />
-              {webMeta.stats.comments} {t("webCommentsCount")}
+              {formatCompactStat(webMeta.stats.comments)} {t("webCommentsCount")}
+            </span>
+          )}
+          {webMeta.stats?.shares !== undefined && webMeta.stats.shares > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Share2 className="h-3.5 w-3.5 opacity-70" />
+              {formatCompactStat(webMeta.stats.shares)} {t("webSharesCount")}
+            </span>
+          )}
+          {webMeta.hasVideo && (
+            <span className="inline-flex items-center gap-1 font-medium text-accent">
+              <Film className="h-3.5 w-3.5" />
+              <span>Video</span>
+            </span>
+          )}
+          {webMeta.imageCount !== undefined && webMeta.imageCount > 1 && (
+            <span className="inline-flex items-center gap-1 font-medium text-text-primary">
+              <Images className="h-3.5 w-3.5 opacity-75" />
+              {webMeta.imageCount} {t("webPhotosCount")}
             </span>
           )}
           {sourceUrl && /^https?:\/\//i.test(sourceUrl) && (

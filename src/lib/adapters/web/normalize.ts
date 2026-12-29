@@ -1,6 +1,6 @@
 import { parseHTML } from "linkedom";
 import sanitizeHtml from "sanitize-html";
-import type { WebDocumentMeta, WebSectionMeta } from "@/core";
+import type { WebDocumentMeta, WebMediaItem, WebSectionMeta, WebVideoItem } from "@/core";
 import {
   cleanHeadingTitle,
   collectHtmlBlocks,
@@ -36,6 +36,7 @@ const WEB_SANITIZE_OPTS = createDocumentSanitizeOptions({
   extraAttributes: {
     a: ["href", "title", "target", "rel"],
     ol: ["start"],
+    mark: ["class"],
   },
 });
 
@@ -86,11 +87,20 @@ function estimateReadingMinutes(wordCount: number): number {
 
 function collectCandidateImageUrls(payload: ExtractedWebPayload): string[] {
   const allImgUrls: string[] = [];
-  if (payload.coverImage) allImgUrls.push(payload.coverImage);
+  const push = (u?: string) => {
+    if (u && u.trim()) allImgUrls.push(u.trim());
+  };
+  push(payload.coverImage);
   if (payload.articleHtml) allImgUrls.push(...extractImgSrcsFromHtml(payload.articleHtml));
+  for (const g of payload.gallery || []) push(g.src);
+  for (const v of payload.videos || []) push(v.poster);
   for (const item of payload.items || []) {
     allImgUrls.push(...extractImgSrcsFromHtml(item.html));
-    for (const m of item.mediaUrls || []) allImgUrls.push(m);
+    for (const m of item.mediaUrls || []) push(m);
+    for (const m of item.mediaItems || []) push(m.src);
+    for (const v of item.videos || []) push(v.poster);
+    push(item.sharedLink?.image);
+    push(item.quotedPost?.image);
   }
   return allImgUrls;
 }
@@ -98,6 +108,39 @@ function collectCandidateImageUrls(payload: ExtractedWebPayload): string[] {
 function mapArchivedUrl(urlMap: Map<string, string>, raw?: string): string | undefined {
   if (!raw) return undefined;
   return urlMap.get(raw) || urlMap.get(raw.replace(/&amp;/g, "&")) || raw;
+}
+
+function mapMediaItems(
+  items: WebMediaItem[] | undefined,
+  fallbackUrls: string[] | undefined,
+  urlMap: Map<string, string>
+): WebMediaItem[] | undefined {
+  const out: WebMediaItem[] = [];
+  const seen = new Set<string>();
+  const add = (entry: WebMediaItem) => {
+    const mapped = mapArchivedUrl(urlMap, entry.src);
+    if (!mapped || seen.has(mapped)) return;
+    seen.add(mapped);
+    out.push({
+      ...entry,
+      originalUrl: entry.originalUrl || (entry.src.startsWith("http") ? entry.src : undefined),
+      src: mapped,
+    });
+  };
+  for (const m of items || []) add(m);
+  for (const u of fallbackUrls || []) add({ src: u });
+  return out.length > 0 ? out : undefined;
+}
+
+function mapVideos(
+  videos: WebVideoItem[] | undefined,
+  urlMap: Map<string, string>
+): WebVideoItem[] | undefined {
+  if (!videos || videos.length === 0) return undefined;
+  return videos.map((v) => ({
+    ...v,
+    poster: mapArchivedUrl(urlMap, v.poster),
+  }));
 }
 
 function buildStructuredWebSections(
@@ -120,9 +163,15 @@ function buildStructuredWebSections(
     const unitIndex = idx + 1;
     if (item.role !== "op") commentCounter++;
     const cleanHtml = sanitizeWithMediaPlaceholders(rewriteHtmlMediaUrls(item.html, urlMap));
-    const mappedMedia = (item.mediaUrls || [])
-      .map((m) => mapArchivedUrl(urlMap, m))
-      .filter((m): m is string => Boolean(m));
+    const mappedMediaItems = mapMediaItems(item.mediaItems, item.mediaUrls, urlMap);
+    const mappedMedia = mappedMediaItems?.map((m) => m.src) || [];
+    const mappedVideos = mapVideos(item.videos, urlMap);
+    const mappedSharedLink = item.sharedLink
+      ? { ...item.sharedLink, image: mapArchivedUrl(urlMap, item.sharedLink.image) }
+      : undefined;
+    const mappedQuotedPost = item.quotedPost
+      ? { ...item.quotedPost, image: mapArchivedUrl(urlMap, item.quotedPost.image) }
+      : undefined;
 
     const unitLabel = roleLabel(item.role, locale, item.role === "op" ? 1 : commentCounter);
     const scorePart = item.score !== undefined ? `${item.score >= 0 ? "+" : ""}${item.score}` : "";
@@ -136,7 +185,9 @@ function buildStructuredWebSections(
     const metaTag = `[${unitLabel}${item.author ? ` - ${item.author}` : ""}${
       item.score !== undefined ? ` | score: ${item.score}` : ""
     }${item.timestamp ? ` | ${item.timestamp}` : ""}]`;
-    const ragHeader = [metaTag, plainBody].filter(Boolean).join("\n");
+    const quotedPlain = mappedQuotedPost?.text ? `\n[Quote] ${mappedQuotedPost.text}` : "";
+    const linkPlain = mappedSharedLink?.title ? `\n[Link] ${mappedSharedLink.title}` : "";
+    const ragHeader = [metaTag, plainBody, quotedPlain, linkPlain].filter(Boolean).join("\n");
 
     sections.push({
       unitIndex,
@@ -161,6 +212,12 @@ function buildStructuredWebSections(
       replyCount: item.replyCount,
       permalink: item.permalink,
       mediaUrls: mappedMedia.length > 0 ? mappedMedia : undefined,
+      mediaItems: mappedMediaItems,
+      videos: mappedVideos,
+      audios: item.audios && item.audios.length > 0 ? item.audios : undefined,
+      sharedLink: mappedSharedLink,
+      quotedPost: mappedQuotedPost,
+      hashtags: item.hashtags && item.hashtags.length > 0 ? item.hashtags : undefined,
       collapsedByDefault: item.collapsedByDefault,
     });
 
@@ -239,6 +296,10 @@ function buildArticleWebSections(
     idPrefix: "html-sec",
   });
 
+  const fallbackBody =
+    cleanHtml ||
+    (payload.excerpt ? `<p>${escapeHtml(payload.excerpt)}</p>` : `<p>${escapeHtml(payload.title)}</p>`);
+
   const sections =
     split.sections.length > 0
       ? split.sections
@@ -247,8 +308,8 @@ function buildArticleWebSections(
             unitIndex: 1,
             unitLabel: locale === "vi" ? "Mục 1" : "Section 1",
             heading: payload.title,
-            content: cleanHtml,
-            plainText: normalizeWhitespace(stripHtmlToText(cleanHtml)),
+            content: fallbackBody,
+            plainText: normalizeWhitespace(stripHtmlToText(fallbackBody)) || payload.title,
           },
         ];
   return { sections, toc: split.toc };
@@ -273,8 +334,28 @@ function buildWebDocumentMeta(opts: {
   const firstArchivedImg = firstAssetRelativePath
     ? `__PW_MEDIA__/${firstAssetRelativePath}`
     : undefined;
-  const coverImage = mapArchivedUrl(urlMap, payload.coverImage) || firstArchivedImg;
+  const mappedVideos = mapVideos(payload.videos, urlMap);
+  const mappedGallery = mapMediaItems(payload.gallery, undefined, urlMap);
+  const coverImage =
+    mapArchivedUrl(urlMap, payload.coverImage) ||
+    mappedVideos?.[0]?.poster ||
+    mappedGallery?.[0]?.src ||
+    firstArchivedImg;
   const canonicalSource = payload.canonicalUrl || sourceUrl;
+  const hasVideo = Boolean(
+    (mappedVideos && mappedVideos.length > 0) ||
+      sectionMeta.some((s) => Boolean(s.videos && s.videos.length > 0))
+  );
+  const uniqueImages = new Set<string>();
+  for (const g of mappedGallery || []) uniqueImages.add(g.src);
+  for (const s of sectionMeta) {
+    for (const m of s.mediaUrls || []) uniqueImages.add(m);
+  }
+  if (uniqueImages.size === 0) {
+    for (const s of sections) {
+      for (const src of extractImgSrcsFromHtml(s.content)) uniqueImages.add(src);
+    }
+  }
 
   return {
     version: 1,
@@ -299,6 +380,11 @@ function buildWebDocumentMeta(opts: {
         (sectionMeta.length > 1 ? sectionMeta.length - 1 : undefined),
     },
     sectionMeta: sectionMeta.length > 0 ? sectionMeta : undefined,
+    videos: mappedVideos,
+    audios: payload.audios && payload.audios.length > 0 ? payload.audios : undefined,
+    gallery: mappedGallery,
+    hasVideo: hasVideo || undefined,
+    imageCount: uniqueImages.size > 0 ? uniqueImages.size : undefined,
   };
 }
 

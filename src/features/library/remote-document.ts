@@ -1,5 +1,6 @@
 import { detectFileType, type SupportedFileType } from "@/lib/adapters";
 import { convertSubtitleBufferToMarkdown } from "@/lib/adapters/media";
+import { detectImageExtFromMagic } from "@/lib/adapters/web/media-archiver";
 import { documentFormatRegistry } from "@/core";
 
 export interface RemoteDocument {
@@ -26,12 +27,13 @@ function remoteName(url: URL, headers: Headers) {
 }
 
 export function documentName(name: string, fileType: SupportedFileType) {
-  const stem = name.replace(/\.(?:pdf|mdx?|markdown|txt|docx|pptx|epub|html?|srt|vtt)$/i, "")
+  const stem = name.replace(/\.(?:pdf|mdx?|markdown|txt|docx|pptx|epub|xlsx|xls|csv|tsv|html?|srt|vtt|png|jpe?g|webp|gif|avif|json|ya?ml|xml)$/i, "")
     .normalize().replace(/[^\p{L}\p{M}\p{N}_. -]+/gu, "_").slice(0, 120).trim();
-  return (stem || "Document") + "." + fileType;
+  const ext = fileType === "image" ? "png" : fileType === "code" ? "txt" : fileType;
+  return (stem || "Document") + "." + ext;
 }
 
-function decodeText(bytes: Buffer, contentType: string) {
+function decodeText(bytes: Buffer, contentType: string, allowLossyUtf8: boolean) {
   const prefix = bytes.subarray(0, 4096).toString("latin1");
   const charset = /charset\s*=\s*["']?([\w.-]+)/i;
   const meta = prefix.match(/<meta\b[^>]*charset\s*=[^>]*>/i)?.[0] || "";
@@ -46,8 +48,26 @@ function decodeText(bytes: Buffer, contentType: string) {
       // Unknown or inconsistent labels can still have a valid UTF-8 body.
     }
   }
+  if (allowLossyUtf8 && !bytes.subarray(0, 4096).includes(0)) {
+    try {
+      return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    } catch {
+      return null;
+    }
+  }
   return null;
 }
+
+const CODE_MIMES = new Set([
+  "application/json",
+  "text/json",
+  "application/javascript",
+  "text/javascript",
+  "application/x-yaml",
+  "text/yaml",
+  "text/x-python",
+  "text/css",
+]);
 
 export function readRemoteDocument(url: URL, headers: Headers, bytes: Buffer): RemoteDocument | null {
   const name = remoteName(url, headers);
@@ -55,34 +75,68 @@ export function readRemoteDocument(url: URL, headers: Headers, bytes: Buffer): R
   const mime = contentType.split(";")[0].trim().toLowerCase();
   const generic = !mime || mime === "application/octet-stream";
   const byName = detectFileType(name);
-  const asFile = (fileType: SupportedFileType, buffer = bytes) => ({
-    fileName: documentName(name, fileType), fileType, buffer,
+  const asFile = (fileType: SupportedFileType, buffer = bytes, explicitName?: string) => ({
+    fileName: explicitName || documentName(name, fileType), fileType, buffer,
   });
 
   if (bytes.subarray(0, 5).toString() === "%PDF-") return asFile("pdf");
   if (bytes.subarray(0, 4).toString() === "PK\x03\x04") {
     const format = documentFormatRegistry.list().find((fmt) => fmt.mimeTypes.includes(mime));
     const type = format?.id || byName;
-    if (type === "epub" || type === "docx" || type === "pptx") return asFile(type);
+    if (type === "epub" || type === "docx" || type === "pptx" || type === "xlsx") return asFile(type);
     return null;
   }
 
-  const markup = ["text/html", "application/xhtml+xml", "application/xml", "text/xml"].includes(mime);
-  const textType = ["text/plain", "text/markdown", "text/x-markdown", "text/vtt",
-    "application/x-subrip", "text/csv", "text/tab-separated-values"].includes(mime);
-  if (!generic && !markup && !textType) return null;
-  const text = decodeText(bytes, contentType);
-  if (!text?.trim() || Array.from(text.slice(0, 4096)).some((ch) => ch < " " && !/\s/.test(ch))) return null;
+  // Valid raster images (validated strictly by magic bytes so corrupt payloads are rejected)
+  const imageExt = detectImageExtFromMagic(bytes);
+  if (imageExt && (mime.startsWith("image/") || generic || byName === "image")) {
+    const stem = name.replace(/\.[^.]+$/, "").slice(0, 120) || "Image";
+    return asFile("image", bytes, `${stem}.${imageExt}`);
+  }
+
+  const markup = [
+    "text/html",
+    "application/xhtml+xml",
+    "application/xml",
+    "text/xml",
+    "application/rss+xml",
+    "application/atom+xml",
+  ].includes(mime);
+  const textType = [
+    "text/plain",
+    "text/markdown",
+    "text/x-markdown",
+    "text/vtt",
+    "application/x-subrip",
+    "text/csv",
+    "text/tab-separated-values",
+  ].includes(mime);
+  const isCodeMime = CODE_MIMES.has(mime);
+
+  if (!generic && !markup && !textType && !isCodeMime) return null;
+  const text = decodeText(bytes, contentType, markup || textType || isCodeMime);
+  if (!text?.trim() || text.slice(0, 4096).includes("\u0000")) return null;
+  if (!markup && Array.from(text.slice(0, 4096)).some((ch) => ch < " " && !/\s/.test(ch))) return null;
   const buffer = Buffer.from(text);
-  if (markup || ((generic || mime === "text/plain") &&
-    /<(?:!doctype\s+html|html|body|head|article|main|section|h1|p)\b/i.test(text.slice(0, 2048)))) {
+
+  if (
+    markup ||
+    ((generic || mime === "text/plain") &&
+      /<(?:!doctype\s+html|html|body|head|article|main|section|h1|p|rss|feed)\b/i.test(text.slice(0, 2048)))
+  ) {
     return asFile("html", buffer);
   }
   if (mime === "text/vtt" || mime === "application/x-subrip" || /\.(srt|vtt)$/i.test(name)) {
     const converted = convertSubtitleBufferToMarkdown(buffer, name);
     return converted.cueCount ? asFile("md", Buffer.from(converted.markdown)) : null;
   }
+  if (mime === "text/csv" || mime === "text/tab-separated-values") {
+    return asFile("txt", buffer);
+  }
+  if (isCodeMime || byName === "code") {
+    const safeFileName = name.includes(".") ? name.slice(0, 120) : `${name.slice(0, 110)}.json`;
+    return asFile("code", buffer, safeFileName);
+  }
   if (generic && byName !== "md" && byName !== "txt") return null;
-  return asFile(byName === "txt" || mime === "text/csv" || mime === "text/tab-separated-values"
-    ? "txt" : "md", buffer);
+  return asFile(byName === "txt" ? "txt" : "md", buffer);
 }

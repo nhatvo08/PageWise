@@ -1,9 +1,14 @@
 import type {
   WebArchetype,
+  WebAudioItem,
   WebCaptureSource,
   WebDocumentStats,
+  WebMediaItem,
   WebPlatformId,
+  WebQuotedPost,
   WebSectionRole,
+  WebSharedLinkCard,
+  WebVideoItem,
 } from "@/core";
 
 export interface ClientAssetInput {
@@ -30,6 +35,12 @@ export interface StructuredWebItem {
   heading?: string;
   html: string;
   mediaUrls?: string[];
+  mediaItems?: WebMediaItem[];
+  videos?: WebVideoItem[];
+  audios?: WebAudioItem[];
+  sharedLink?: WebSharedLinkCard;
+  quotedPost?: WebQuotedPost;
+  hashtags?: string[];
   collapsedByDefault?: boolean;
 }
 
@@ -51,6 +62,11 @@ export interface ExtractedWebPayload {
   items?: StructuredWebItem[];
   /** Used for article, docs (split into sections by headings) */
   articleHtml?: string;
+  /** Top-level videos & audio for article/media pages */
+  videos?: WebVideoItem[];
+  audios?: WebAudioItem[];
+  /** Top-level multi-image gallery for article/media pages */
+  gallery?: WebMediaItem[];
   /** Extra auto-generated source tags (e.g. ["reddit", "forum"]) */
   suggestedTags?: string[];
 }
@@ -157,6 +173,53 @@ export function plainTextToHtml(text: string): string {
   return clean
     .split(/\n{2,}/)
     .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`)
+    .join("\n");
+}
+
+export function extractHashtags(text: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  const re = /(?:^|[\s(])#([\p{L}\p{N}_]{2,40})/gu;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const tag = m[1];
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+    if (tags.length >= 12) break;
+  }
+  return tags;
+}
+
+/**
+ * Formats social post text into clean HTML paragraphs with clickable external links
+ * and highlighted hashtags while keeping text XSS-safe via strict escaping.
+ */
+export function formatRichSocialHtml(text: string): string {
+  const clean = text.replace(/\r\n/g, "\n").trim();
+  if (!clean) return "";
+  const linkify = (raw: string): string => {
+    const escaped = escapeHtml(raw);
+    return escaped
+      .replace(
+        /\b(https?:\/\/[^\s<>"')]+[^\s<>"'.,;:!?)\]])/gi,
+        (match) => {
+          const safe = safeExternalUrl(match.replace(/&amp;/g, "&"));
+          if (!safe) return match;
+          const label = match.length > 64 ? `${match.slice(0, 61)}…` : match;
+          return `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        }
+      )
+      .replace(
+        /(^|[\s(>])(#[\p{L}\p{N}_]{2,40})/gu,
+        '$1<mark class="pw-hashtag">$2</mark>'
+      );
+  };
+  return clean
+    .split(/\n{2,}/)
+    .map((para) => `<p>${linkify(para).replace(/\n/g, "<br/>")}</p>`)
     .join("\n");
 }
 

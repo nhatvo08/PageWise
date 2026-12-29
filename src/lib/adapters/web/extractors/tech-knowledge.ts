@@ -11,8 +11,10 @@ import {
   type WebExtractContext,
 } from "../types";
 
-const GITHUB_RE = /^github\.com$/i;
+const GITHUB_RE = /(^|\.)github\.com$/i;
+const ARXIV_RE = /(^|\.)arxiv\.org$/i;
 const WIKI_RE = /(^|\.)wikipedia\.org$/i;
+const NOTION_RE = /(^|\.)notion\.site$/i;
 const DOC_PLATFORM_RE =
   /(^|\.)(substack\.com|medium\.com|dev\.to|hashnode\.dev|readthedocs\.io|developer\.mozilla\.org|docs\.github\.com)$/i;
 
@@ -183,17 +185,82 @@ function extractGitHubFromHtml(html: string, url: string, maxComments: number): 
   return null;
 }
 
+function extractArxivFromHtml(html: string, url: string): ExtractedWebPayload | null {
+  const { document } = parseHTML(html);
+  const absId = /\/abs\/([0-9]+\.[0-9]+(?:v\d+)?|[a-z-]+\/[0-9]+)/i.exec(url)?.[1];
+  const title = (
+    document.querySelector("h1.title")?.textContent?.replace(/^Title:\s*/i, "").trim() ||
+    document.querySelector('meta[name="citation_title"]')?.getAttribute("content")?.trim() ||
+    document.querySelector("title")?.textContent?.trim() ||
+    ""
+  );
+  const abstractText = (
+    document.querySelector("blockquote.abstract")?.textContent?.replace(/^Abstract:\s*/i, "").trim() ||
+    document.querySelector('meta[name="citation_abstract"]')?.getAttribute("content")?.trim() ||
+    ""
+  );
+  if (!title && !abstractText) return null;
+
+  const authors = Array.from(document.querySelectorAll('.authors a, meta[name="citation_author"]'))
+    .map((el) => el.getAttribute("content")?.trim() || el.textContent?.trim() || "")
+    .filter(Boolean);
+  const uniqueAuthors = Array.from(new Set(authors)).slice(0, 12);
+  const subjects = document.querySelector(".tablecell.subjects")?.textContent?.trim() || "";
+  const publishedAt =
+    document.querySelector('meta[name="citation_date"]')?.getAttribute("content")?.trim() ||
+    document.querySelector(".dateline")?.textContent?.trim() ||
+    undefined;
+  const pdfUrl =
+    safeExternalUrl(
+      document.querySelector('meta[name="citation_pdf_url"]')?.getAttribute("content") ||
+        (absId ? `https://arxiv.org/pdf/${absId}.pdf` : ""),
+      url
+    ) || "";
+
+  const htmlParts: string[] = [
+    `<h1>${escapeHtml(title)}</h1>`,
+    uniqueAuthors.length > 0 ? `<p><strong>Authors:</strong> ${escapeHtml(uniqueAuthors.join(", "))}</p>` : "",
+    subjects ? `<p><strong>Subjects:</strong> ${escapeHtml(subjects)}</p>` : "",
+    pdfUrl
+      ? `<p><a href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener noreferrer">Download / Open Full PDF (${escapeHtml(absId || "arXiv")})</a></p>`
+      : "",
+    abstractText ? `<h2>Abstract</h2><p>${escapeHtml(abstractText)}</p>` : "",
+  ].filter(Boolean);
+
+  return {
+    kind: "docs",
+    platform: "arxiv",
+    title: title || `arXiv:${absId || "Paper"}`,
+    author: uniqueAuthors.join(", "),
+    siteName: "arXiv",
+    domain: "arxiv.org",
+    canonicalUrl: absId ? `https://arxiv.org/abs/${absId}` : url,
+    publishedAt,
+    excerpt: abstractText.slice(0, 260) || undefined,
+    articleHtml: htmlParts.join("\n"),
+    suggestedTags: ["arxiv", "paper", "research"],
+  };
+}
+
 export const techKnowledgeExtractorPlugin: WebExtractorPlugin<
   WebExtractContext,
   ExtractedWebPayload
 > = {
   id: "web.tech.knowledge",
-  platforms: ["github", "wikipedia", "substack", "medium", "devto"],
+  platforms: ["github", "arxiv", "wikipedia", "notion", "substack", "medium", "devto"],
   order: 25,
   matches: (url, htmlHint) => {
     try {
       const host = new URL(url).hostname;
-      if (GITHUB_RE.test(host) || WIKI_RE.test(host) || DOC_PLATFORM_RE.test(host)) return true;
+      if (
+        GITHUB_RE.test(host) ||
+        ARXIV_RE.test(host) ||
+        WIKI_RE.test(host) ||
+        NOTION_RE.test(host) ||
+        DOC_PLATFORM_RE.test(host)
+      ) {
+        return true;
+      }
       if (/^docs\./i.test(host)) return true;
     } catch {
       // ignore
@@ -201,15 +268,19 @@ export const techKnowledgeExtractorPlugin: WebExtractorPlugin<
     return Boolean(htmlHint && /mw-parser-output|substackcdn\.com|dev-to-uploads/i.test(htmlHint.slice(0, 12000)));
   },
   fetchStructured: async (url, ctx) => {
-    if (GITHUB_RE.test(url.hostname)) {
+    if (/^github\.com$/i.test(url.hostname)) {
       return fetchGitHubIssueOrPr(url, ctx);
     }
     return null;
   },
   extractFromHtml: async (html, url, ctx) => {
     const domain = extractDomain(url);
+    if (ARXIV_RE.test(domain) && /\/abs\//i.test(url)) {
+      return extractArxivFromHtml(html, url);
+    }
     if (GITHUB_RE.test(domain)) {
-      return extractGitHubFromHtml(html, url, ctx.maxComments);
+      const gh = extractGitHubFromHtml(html, url, ctx.maxComments);
+      if (gh) return gh;
     }
 
     const { document } = parseHTML(html);
@@ -223,6 +294,22 @@ export const techKnowledgeExtractorPlugin: WebExtractorPlugin<
     const prepared = prepareWebPage(document, url);
     const bodyHtml = prepared.primary?.innerHTML?.trim() || "";
     if (!bodyHtml) return null;
+
+    if (NOTION_RE.test(domain)) {
+      return {
+        kind: "docs",
+        platform: "notion",
+        title: prepared.title || siteName || "Notion Page",
+        author: prepared.author || "",
+        siteName: "Notion",
+        domain,
+        canonicalUrl: url,
+        coverImage,
+        publishedAt,
+        articleHtml: bodyHtml,
+        suggestedTags: ["notion", "docs"],
+      };
+    }
 
     if (WIKI_RE.test(domain) || Boolean(document.querySelector(".mw-parser-output"))) {
       return {

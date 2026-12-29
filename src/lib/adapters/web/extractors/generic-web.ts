@@ -1,8 +1,9 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import type { WebArchetype, WebExtractorPlugin } from "@/core";
+import type { WebArchetype, WebExtractorPlugin, WebMediaItem } from "@/core";
 import { prepareWebPage } from "../../web-page";
 import {
+  escapeHtml,
   extractDomain,
   plainTextToHtml,
   safeExternalUrl,
@@ -10,6 +11,7 @@ import {
   type StructuredWebItem,
   type WebExtractContext,
 } from "../types";
+import { extractMediaFromDocument } from "../video-embed-utils";
 
 interface JsonLdDetection {
   kind?: WebArchetype;
@@ -236,6 +238,86 @@ function resolveArticleRelativeUrls(articleHtml: string, baseUrl: string): strin
   return root.innerHTML;
 }
 
+function tryExtractRssOrAtomFeed(raw: string, url: string): ExtractedWebPayload | null {
+  const head = raw.slice(0, 1200).trim();
+  if (!/<(?:rss|feed|rdf:RDF)\b/i.test(head)) return null;
+  const itemMatches = Array.from(raw.matchAll(/<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi));
+  if (itemMatches.length === 0) return null;
+
+  const stripCdata = (s: string) => s.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, "$1").trim();
+  const readTag = (xml: string, tag: string) => {
+    const m = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i").exec(xml);
+    return m?.[1] ? stripCdata(m[1]) : "";
+  };
+
+  const feedTitle = readTag(raw.slice(0, 4000), "title") || extractDomain(url);
+  const parts: string[] = [];
+  for (const [, block] of itemMatches.slice(0, 30)) {
+    const itemTitle = readTag(block, "title");
+    const linkMatch =
+      /<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i.exec(block)?.[1] || readTag(block, "link");
+    const safeLink = safeExternalUrl(linkMatch, url);
+    const body =
+      readTag(block, "content:encoded") ||
+      readTag(block, "content") ||
+      readTag(block, "description") ||
+      readTag(block, "summary");
+    const pubDate = readTag(block, "pubDate") || readTag(block, "published") || readTag(block, "updated");
+    if (!itemTitle && !body) continue;
+    const heading = safeLink
+      ? `<h2><a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(itemTitle || safeLink)}</a></h2>`
+      : `<h2>${escapeHtml(itemTitle)}</h2>`;
+    const dateLine = pubDate ? `<p><small>${escapeHtml(pubDate)}</small></p>` : "";
+    const bodyHtml = /<[a-z][\s\S]*>/i.test(body) ? body : plainTextToHtml(body);
+    parts.push(`${heading}${dateLine}${bodyHtml}`);
+  }
+  if (parts.length === 0) return null;
+  const domain = extractDomain(url);
+  return {
+    kind: "article",
+    platform: "generic",
+    title: feedTitle,
+    siteName: domain,
+    domain,
+    canonicalUrl: url,
+    articleHtml: parts.join("\n<hr/>\n"),
+    suggestedTags: ["rss", "feed"],
+  };
+}
+
+function collectExtraGalleryImages(
+  articleHtml: string,
+  harvested: ReturnType<typeof extractMediaFromDocument>,
+  url: string
+): WebMediaItem[] | undefined {
+  const { document } = parseHTML(`<div id="g">${articleHtml}</div>`);
+  const root = document.getElementById("g");
+  const items: WebMediaItem[] = [];
+  const seen = new Set<string>();
+  const add = (src: string, alt?: string) => {
+    const resolved = safeExternalUrl(src, url);
+    if (!resolved || seen.has(resolved)) return;
+    if (/emoji|icon|avatar|pixel|tracker|1x1/i.test(resolved)) return;
+    seen.add(resolved);
+    items.push({ src: resolved, originalUrl: resolved, alt: alt || undefined });
+  };
+
+  if (root) {
+    for (const img of Array.from(root.querySelectorAll("img"))) {
+      const w = Number(img.getAttribute("width") || 0);
+      const h = Number(img.getAttribute("height") || 0);
+      if ((w > 0 && w < 80) || (h > 0 && h < 80)) continue;
+      const src = img.getAttribute("src") || "";
+      if (src) add(src, img.getAttribute("alt")?.trim());
+    }
+  }
+  for (const u of harvested.ldImages) add(u);
+  if (items.length === 0) {
+    for (const u of harvested.ogImages) add(u);
+  }
+  return items.length >= 2 ? items.slice(0, 60) : undefined;
+}
+
 export const genericWebExtractorPlugin: WebExtractorPlugin<
   WebExtractContext,
   ExtractedWebPayload
@@ -245,10 +327,16 @@ export const genericWebExtractorPlugin: WebExtractorPlugin<
   order: 999,
   matches: () => true,
   extractFromHtml: async (html, url, ctx) => {
+    const rss = tryExtractRssOrAtomFeed(html, url);
+    if (rss) return rss;
+
     const fragment = url && !/<(?:html|body)\b/i.test(html);
     const { document } = parseHTML(fragment ? `<html><body>${html}</body></html>` : html);
     const { domain, meta, siteName, coverImage, publishedAt, excerpt, canonicalUrl } =
       readDocumentMeta(document, url);
+
+    // Harvest embedded videos, audios, and metadata images BEFORE prepareWebPage strips iframes/scripts
+    const harvested = extractMediaFromDocument(document, url);
 
     const ld = inspectJsonLd(document, ctx.maxComments);
     if (ld.items && ld.items.length > 0) {
@@ -268,6 +356,8 @@ export const genericWebExtractorPlugin: WebExtractorPlugin<
         publishedAt: ld.publishedAt || publishedAt,
         excerpt,
         items: ld.items,
+        videos: harvested.videos.length > 0 ? harvested.videos : undefined,
+        audios: harvested.audios.length > 0 ? harvested.audios : undefined,
         stats: { comments: Math.max(0, ld.items.length - 1) },
         suggestedTags: [ld.kind === "qa" ? "qa" : "forum"],
       };
@@ -292,24 +382,30 @@ export const genericWebExtractorPlugin: WebExtractorPlugin<
 
     // Resolve relative links/images against base before returning
     articleHtml = resolveArticleRelativeUrls(articleHtml, prepared.base || url);
+    const gallery = collectExtraGalleryImages(articleHtml, harvested, prepared.base || url);
 
     const isDocs =
       ld.kind === "docs" ||
       /^docs\.|wiki\./i.test(domain) ||
       /\/(docs|documentation|reference|guide)\//i.test(url);
+    const isMediaHeavy =
+      harvested.videos.length > 0 && articleHtml.replace(/<[^>]+>/g, " ").trim().length < 240;
 
     return {
-      kind: ld.kind || (isDocs ? "docs" : "article"),
+      kind: ld.kind || (isMediaHeavy ? "media" : isDocs ? "docs" : "article"),
       platform: "generic",
       title,
       author,
       siteName,
       domain,
       canonicalUrl,
-      coverImage,
+      coverImage: coverImage || harvested.videos[0]?.poster || gallery?.[0]?.src,
       publishedAt,
       excerpt,
       articleHtml,
+      videos: harvested.videos.length > 0 ? harvested.videos : undefined,
+      audios: harvested.audios.length > 0 ? harvested.audios : undefined,
+      gallery,
       suggestedTags: [],
     };
   },

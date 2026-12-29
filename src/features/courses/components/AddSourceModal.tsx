@@ -184,7 +184,7 @@ export function AddSourceModal({
       const input = importUrlSchema.safeParse({
         url: trimmed,
         renderMode,
-        ...(videoId ? { videoMode: "auto", ...video, pastedText: transcript ?? undefined } : {}),
+        ...(videoId ? { videoMode: "auto", ...video, pastedText: transcript?.trim() ? transcript : undefined } : {}),
       });
       if (!input.success) {
         throw new Error(

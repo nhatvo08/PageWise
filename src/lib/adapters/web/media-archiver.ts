@@ -3,10 +3,10 @@ import type { ExtractedMediaAsset } from "../types";
 import type { ClientAssetInput } from "./types";
 
 const PW_MEDIA_PREFIX = "__PW_MEDIA__/";
-const MAX_IMAGES = 30;
-const MAX_SINGLE_BYTES = 3 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
-const FETCH_CONCURRENCY = 4;
+const MAX_IMAGES = 60;
+const MAX_SINGLE_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
+const FETCH_CONCURRENCY = 5;
 
 const EXT_BY_MIME: Record<string, string> = {
   "image/png": "png",
@@ -17,7 +17,7 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/avif": "avif",
 };
 
-function detectImageExtFromMagic(buf: Buffer): string | null {
+export function detectImageExtFromMagic(buf: Buffer): string | null {
   if (buf.length < 12) return null;
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpg";

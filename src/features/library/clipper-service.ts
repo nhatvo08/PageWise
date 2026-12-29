@@ -21,6 +21,44 @@ const assetSchema = z.object({
   dataUrl: z.string().max(4_500_000),
 });
 
+const mediaItemSchema = z.object({
+  src: z.string().max(2048),
+  originalUrl: z.string().max(2048).optional(),
+  alt: z.string().max(500).optional(),
+  caption: z.string().max(500).optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+});
+
+const videoItemSchema = z.object({
+  kind: z.enum(["native", "embed"]),
+  src: z.string().max(2048).optional(),
+  embedUrl: z.string().max(2048).optional(),
+  provider: z.string().max(60).optional(),
+  poster: z.string().max(2048).optional(),
+  title: z.string().max(300).optional(),
+  aspectRatio: z.enum(["16:9", "9:16", "4:3", "1:1"]).optional(),
+  durationSeconds: z.number().nonnegative().optional(),
+  originalUrl: z.string().max(2048).optional(),
+});
+
+const sharedLinkSchema = z.object({
+  url: z.string().max(2048),
+  title: z.string().max(300).optional(),
+  description: z.string().max(600).optional(),
+  domain: z.string().max(160).optional(),
+  image: z.string().max(2048).optional(),
+});
+
+const quotedPostSchema = z.object({
+  author: z.string().max(160).optional(),
+  authorHandle: z.string().max(120).optional(),
+  text: z.string().max(10_000),
+  url: z.string().max(2048).optional(),
+  timestamp: z.string().max(120).optional(),
+  image: z.string().max(2048).optional(),
+});
+
 const structuredItemSchema = z.object({
   id: z.string().max(120).optional(),
   parentId: z.string().max(120).optional(),
@@ -34,16 +72,22 @@ const structuredItemSchema = z.object({
   score: z.number().finite().optional(),
   html: z.string().max(500_000).optional(),
   text: z.string().max(200_000).optional(),
-  mediaUrls: z.array(z.string().max(2048)).max(20).optional(),
+  mediaUrls: z.array(z.string().max(2048)).max(60).optional(),
+  mediaItems: z.array(mediaItemSchema).max(60).optional(),
+  videos: z.array(videoItemSchema).max(12).optional(),
+  sharedLink: sharedLinkSchema.optional(),
+  quotedPost: quotedPostSchema.optional(),
+  hashtags: z.array(z.string().max(60)).max(20).optional(),
 });
 
 const structuredClipSchema = z.object({
-  kind: z.enum(["article", "forum", "qa", "social", "docs"]).optional(),
+  kind: z.enum(["article", "forum", "qa", "social", "docs", "media"]).optional(),
   platform: z
     .enum([
-      "facebook", "x", "linkedin", "threads", "reddit", "hackernews",
+      "facebook", "x", "instagram", "tiktok", "linkedin", "threads",
+      "youtube", "vimeo", "bilibili", "reddit", "hackernews",
       "stackoverflow", "discourse", "xenforo", "vbulletin", "github",
-      "wikipedia", "substack", "medium", "devto", "generic",
+      "arxiv", "wikipedia", "notion", "substack", "medium", "devto", "generic",
     ])
     .optional(),
   title: z.string().max(300).optional(),
@@ -73,7 +117,7 @@ export const clipperRequestSchema = z.object({
   title: z.string().trim().max(300).optional().default(""),
   html: z.string().max(8_000_000).optional(),
   structured: structuredClipSchema.optional(),
-  assets: z.array(assetSchema).max(30).optional().default([]),
+  assets: z.array(assetSchema).max(60).optional().default([]),
   archiveImages: z.boolean().optional(),
   duplicateAction: z.enum(["create", "check", "update"]).optional().default("create"),
   selectedText: z.string().max(100_000).optional().default(""),

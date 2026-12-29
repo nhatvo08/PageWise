@@ -1,5 +1,5 @@
 import { parseHTML } from "linkedom";
-import type { WebExtractorPlugin } from "@/core";
+import type { WebExtractorPlugin, WebMediaItem, WebVideoItem } from "@/core";
 import {
   escapeHtml,
   extractDomain,
@@ -9,6 +9,8 @@ import {
   type StructuredWebItem,
   type WebExtractContext,
 } from "../types";
+import { buildSafeEmbedFromUrl } from "../video-embed-utils";
+import { fetchStackExchangeStructured } from "./stackexchange-api";
 
 const REDDIT_RE = /(^|\.)reddit\.com$/i;
 const HN_RE = /^news\.ycombinator\.com$/i;
@@ -49,25 +51,76 @@ async function fetchRedditStructured(
     ? new Date(postListing.created_utc * 1000).toISOString()
     : undefined;
 
-  const mediaUrls: string[] = [];
+  const mediaItems: WebMediaItem[] = [];
+  const seenImg = new Set<string>();
+  const addMedia = (raw: string | undefined, caption?: string, width?: number, height?: number) => {
+    const clean = safeExternalUrl(raw ? raw.replace(/&amp;/g, "&") : "");
+    if (!clean || seenImg.has(clean)) return;
+    seenImg.add(clean);
+    mediaItems.push({ src: clean, originalUrl: clean, caption, width, height });
+  };
+
+  // Multi-image Reddit gallery (is_gallery + gallery_data + media_metadata)
+  const galleryItems = (
+    postListing.gallery_data as { items?: Array<{ media_id?: string; caption?: string }> } | undefined
+  )?.items;
+  const mediaMetadata = postListing.media_metadata as
+    | Record<string, { s?: { u?: string; gif?: string; x?: number; y?: number } }>
+    | undefined;
+  if (Array.isArray(galleryItems) && mediaMetadata) {
+    for (const gi of galleryItems) {
+      const meta = gi.media_id ? mediaMetadata[gi.media_id] : undefined;
+      const src = meta?.s?.u || meta?.s?.gif;
+      if (src) addMedia(src, gi.caption?.trim() || undefined, meta?.s?.x, meta?.s?.y);
+    }
+  }
+
   const postUrl = safeExternalUrl(String(postListing.url || ""));
-  if (postUrl && /\.(?:png|jpe?g|webp|gif)(?:\?|$)/i.test(postUrl)) {
-    mediaUrls.push(postUrl);
+  if (mediaItems.length === 0 && postUrl && /\.(?:png|jpe?g|webp|gif)(?:\?|$)/i.test(postUrl)) {
+    addMedia(postUrl);
   }
   const previewUrl = safeExternalUrl(
     (postListing.preview as { images?: Array<{ source?: { url?: string } }> } | undefined)?.images?.[0]
       ?.source?.url
   );
-  if (previewUrl && !mediaUrls.includes(previewUrl)) mediaUrls.push(previewUrl);
+  if (mediaItems.length === 0 && previewUrl) addMedia(previewUrl);
 
+  // Reddit native video (v.redd.it) or embedded external video link
+  const videos: WebVideoItem[] = [];
+  const redditVideo = (
+    (postListing.secure_media as { reddit_video?: Record<string, unknown> } | undefined)?.reddit_video ||
+    (postListing.media as { reddit_video?: Record<string, unknown> } | undefined)?.reddit_video
+  );
+  if (redditVideo && typeof redditVideo.fallback_url === "string") {
+    const vSrc = safeExternalUrl(redditVideo.fallback_url.replace(/&amp;/g, "&"));
+    if (vSrc) {
+      const vw = typeof redditVideo.width === "number" ? redditVideo.width : undefined;
+      const vh = typeof redditVideo.height === "number" ? redditVideo.height : undefined;
+      videos.push({
+        kind: "native",
+        src: vSrc,
+        provider: "reddit",
+        poster: previewUrl || undefined,
+        title,
+        aspectRatio: vw && vh && vw / vh < 0.8 ? "9:16" : "16:9",
+        durationSeconds: typeof redditVideo.duration === "number" ? redditVideo.duration : undefined,
+        originalUrl: `https://www.reddit.com${cleanPath}`,
+      });
+    }
+  } else if (postUrl && !REDDIT_RE.test(extractDomain(postUrl))) {
+    const embed = buildSafeEmbedFromUrl(postUrl, { poster: previewUrl || undefined, title });
+    if (embed) videos.push(embed);
+  }
+
+  const mediaUrls = mediaItems.map((m) => m.src);
   const selftextHtml = unescapeRedditHtml(String(postListing.selftext_html || ""));
   const selftext = String(postListing.selftext || "");
   const linkNote =
-    postUrl && !REDDIT_RE.test(extractDomain(postUrl)) && !mediaUrls.includes(postUrl)
+    postUrl && !REDDIT_RE.test(extractDomain(postUrl)) && !mediaUrls.includes(postUrl) && videos.length === 0
       ? `<p><a href="${escapeHtml(postUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(postUrl)}</a></p>`
       : "";
-  const imgHtml = mediaUrls
-    .map((u) => `<figure><img src="${escapeHtml(u)}" alt="${escapeHtml(title)}" /></figure>`)
+  const imgHtml = mediaItems
+    .map((m) => `<figure><img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.caption || title)}" /></figure>`)
     .join("\n");
 
   const items: StructuredWebItem[] = [
@@ -81,6 +134,8 @@ async function fetchRedditStructured(
       score,
       html: `${selftextHtml || plainTextToHtml(selftext)}\n${linkNote}\n${imgHtml}`.trim() || `<p>${escapeHtml(title)}</p>`,
       mediaUrls: mediaUrls.length > 0 ? mediaUrls : undefined,
+      mediaItems: mediaItems.length > 0 ? mediaItems : undefined,
+      videos: videos.length > 0 ? videos : undefined,
     },
   ];
 
@@ -399,6 +454,7 @@ export const globalForumApiExtractorPlugin: WebExtractorPlugin<
   fetchStructured: async (url, ctx) => {
     if (REDDIT_RE.test(url.hostname)) return fetchRedditStructured(url, ctx);
     if (HN_RE.test(url.hostname)) return fetchHackerNewsStructured(url, ctx);
+    if (SO_RE.test(url.hostname)) return fetchStackExchangeStructured(url, ctx);
     if (/\/t\/(?:[^/]+\/)?\d+/.test(url.pathname)) return fetchDiscourseStructured(url, ctx);
     return null;
   },

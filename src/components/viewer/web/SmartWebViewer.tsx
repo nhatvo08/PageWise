@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
-import type { WebDocumentMeta, WebSectionMeta } from "@/core";
+import type { WebDocumentMeta, WebMediaItem, WebSectionMeta } from "@/core";
 import { useApp } from "@/components/providers/AppProvider";
 import { usePreferences } from "@/features/settings";
 import { fetchDiscussionSummary, refreshDocumentFromUrl } from "@/features/library";
@@ -17,6 +17,9 @@ import { DiscussionSummaryCard } from "./DiscussionSummaryCard";
 import { WebHeaderCard, type ThreadFilter, type ThreadSort } from "./WebHeaderCard";
 import { WebMediaLightbox } from "./WebMediaLightbox";
 import { WebSectionUnit } from "./WebSectionUnit";
+import { WebAudioPlayerView } from "./WebSocialCards";
+import { WebReelTheater } from "./WebReelTheater";
+import { WebVideoPlayer } from "./WebVideoPlayer";
 
 const WINDOW_BATCH = 12;
 
@@ -169,7 +172,7 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
   const [threadFilter, setThreadFilter] = useState<ThreadFilter>("all");
   const [threadSort, setThreadSort] = useState<ThreadSort>("default");
   const [collapsedUnits, setCollapsedUnits] = useState<Set<number>>(() => new Set());
-  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: WebMediaItem[]; index: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(Boolean(webMeta.aiDiscussionSummary?.markdown));
@@ -268,84 +271,46 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
         : "font-sans";
   const resolvedActiveHighlightId = externalActiveHighlightId || flashHighlightId;
 
+  const isUnifiedHero =
+    sections.length === 1 &&
+    (webMeta.kind === "media" ||
+      (webMeta.kind === "social" && Boolean(metaByUnit.get(sections[0].unitIndex))));
+  const containerMaxWidth =
+    isUnifiedHero &&
+    (webMeta.videos?.[0]?.aspectRatio === "9:16" ||
+      metaByUnit.get(sections[0].unitIndex)?.videos?.[0]?.aspectRatio === "9:16")
+      ? "max-w-5xl"
+      : "max-w-3xl";
+
   return (
     <div ref={containerRef} style={{ scrollbarGutter: "stable" }} className="h-full overflow-y-auto px-4 py-6 sm:px-8">
       <div
-        className={`mx-auto max-w-3xl reader-prose ${fontClass}`}
+        className={`mx-auto ${containerMaxWidth} reader-prose ${fontClass}`}
         style={{ fontSize: `${typography.fontSize}px`, lineHeight: typography.lineHeight }}
       >
-        <WebHeaderCard
-          documentId={documentId}
-          documentTitle={documentTitle}
-          author={author}
-          webMeta={webMeta}
-          sourceUrl={sourceUrl}
-          isDiscussion={isDiscussion}
-          summaryLoading={summaryLoading}
-          refreshing={refreshing}
-          refreshMsg={refreshMsg}
-          threadFilter={threadFilter}
-          threadSort={threadSort}
-          onSummarize={() => void handleSummarize(false)}
-          onRefresh={() => void handleRefresh()}
-          onCleanMode={() => setViewMode("clean")}
-          onThreadFilterChange={setThreadFilter}
-          onThreadSortChange={setThreadSort}
-        />
-
-        {summaryOpen && (
-          <DiscussionSummaryCard
+        {isUnifiedHero ? (
+          <WebReelTheater
             documentId={documentId}
             documentTitle={documentTitle}
-            markdown={summaryMarkdown}
-            loading={summaryLoading}
-            error={summaryError}
-            onRegenerate={() => void handleSummarize(true)}
-            onClose={() => setSummaryOpen(false)}
-            onNavigateUnit={onNavigateUnit}
-          />
-        )}
-
-        {range[0] > 0 && (
-          <div className="mb-4 flex justify-center font-sans">
-            <button
-              type="button"
-              onClick={() => setRange(([s, e]) => [Math.max(0, s - WINDOW_BATCH), e])}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-bg-elevated px-4 py-2 text-xs font-medium"
-            >
-              <ChevronUp className="h-3.5 w-3.5" />
-              <span>{t("webShowReplies")}</span>
-            </button>
-          </div>
-        )}
-
-        {visibleSections.map((sec) => (
-          <WebSectionUnit
-            key={sec.unitIndex}
-            section={sec}
-            meta={metaByUnit.get(sec.unitIndex)}
-            webKind={webMeta.kind}
-            documentId={documentId}
-            documentTitle={documentTitle}
-            sectionHighlights={highlightsByUnit.get(sec.unitIndex)}
+            author={author}
+            webMeta={webMeta}
+            section={sections[0]}
+            meta={metaByUnit.get(sections[0].unitIndex)}
+            sourceUrl={sourceUrl}
+            sectionHighlights={highlightsByUnit.get(sections[0].unitIndex)}
             activeHighlightId={resolvedActiveHighlightId}
             searchQuery={searchQuery}
             activeSearchIndex={
-              activeSearchTarget?.unitIndex === sec.unitIndex
+              activeSearchTarget?.unitIndex === sections[0].unitIndex
                 ? activeSearchTarget.occurrenceInUnit
                 : -1
             }
-            noteCount={noteCounts?.get(sec.unitIndex) || 0}
-            isFlashed={flashUnit === sec.unitIndex}
-            collapsed={collapsedUnits.has(sec.unitIndex)}
-            onToggleCollapse={() =>
-              setCollapsedUnits((prev) => {
-                const next = new Set(prev);
-                if (next.has(sec.unitIndex)) next.delete(sec.unitIndex);
-                else next.add(sec.unitIndex);
-                return next;
-              })
-            }
+            noteCount={noteCounts?.get(sections[0].unitIndex) || 0}
+            isFlashed={flashUnit === sections[0].unitIndex}
+            refreshing={refreshing}
+            refreshMsg={refreshMsg}
+            onRefresh={() => void handleRefresh()}
+            onCleanMode={() => setViewMode("clean")}
             onOpenLightbox={(images, index) => setLightbox({ images, index })}
             onQuickNote={onQuickNoteForUnit}
             onInspectHighlight={onInspectHighlight}
@@ -353,22 +318,122 @@ export const SmartWebViewer = React.memo(function SmartWebViewer(props: SmartWeb
             onAskTutor={onAskTutor}
             onCreateFlashcard={onCreateFlashcard}
           />
-        ))}
+        ) : (
+          <>
+            <WebHeaderCard
+              documentId={documentId}
+              documentTitle={documentTitle}
+              author={author}
+              webMeta={webMeta}
+              sourceUrl={sourceUrl}
+              isDiscussion={isDiscussion}
+              summaryLoading={summaryLoading}
+              refreshing={refreshing}
+              refreshMsg={refreshMsg}
+              threadFilter={threadFilter}
+              threadSort={threadSort}
+              onSummarize={() => void handleSummarize(false)}
+              onRefresh={() => void handleRefresh()}
+              onCleanMode={() => setViewMode("clean")}
+              onThreadFilterChange={setThreadFilter}
+              onThreadSortChange={setThreadSort}
+            />
 
-        {range[1] < filteredSections.length && (
-          <div className="mt-6 mb-8 flex justify-center font-sans">
-            <button
-              type="button"
-              onClick={() => setRange(([s, e]) => [s, Math.min(filteredSections.length, e + WINDOW_BATCH)])}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-foreground"
-            >
-              <span>
-                {range[1] + 1}–{Math.min(filteredSections.length, range[1] + WINDOW_BATCH)} /{" "}
-                {filteredSections.length}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
+            {summaryOpen && (
+              <DiscussionSummaryCard
+                documentId={documentId}
+                documentTitle={documentTitle}
+                markdown={summaryMarkdown}
+                loading={summaryLoading}
+                error={summaryError}
+                onRegenerate={() => void handleSummarize(true)}
+                onClose={() => setSummaryOpen(false)}
+                onNavigateUnit={onNavigateUnit}
+              />
+            )}
+
+            {webMeta.videos && webMeta.videos.length > 0 && (
+              <div className="mb-5">
+                <WebVideoPlayer
+                  videos={webMeta.videos}
+                  onRefreshSource={sourceUrl && documentId ? () => void handleRefresh() : undefined}
+                  refreshing={refreshing}
+                />
+              </div>
+            )}
+
+            {webMeta.audios && webMeta.audios.length > 0 && (
+              <div className="mb-5">
+                <WebAudioPlayerView audios={webMeta.audios} />
+              </div>
+            )}
+
+            {range[0] > 0 && (
+              <div className="mb-4 flex justify-center font-sans">
+                <button
+                  type="button"
+                  onClick={() => setRange(([s, e]) => [Math.max(0, s - WINDOW_BATCH), e])}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-strong bg-bg-elevated px-4 py-2 text-xs font-medium"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  <span>{t("webShowReplies")}</span>
+                </button>
+              </div>
+            )}
+
+            {visibleSections.map((sec) => (
+              <WebSectionUnit
+                key={sec.unitIndex}
+                section={sec}
+                meta={metaByUnit.get(sec.unitIndex)}
+                webKind={webMeta.kind}
+                documentId={documentId}
+                documentTitle={documentTitle}
+                sectionHighlights={highlightsByUnit.get(sec.unitIndex)}
+                activeHighlightId={resolvedActiveHighlightId}
+                searchQuery={searchQuery}
+                activeSearchIndex={
+                  activeSearchTarget?.unitIndex === sec.unitIndex
+                    ? activeSearchTarget.occurrenceInUnit
+                    : -1
+                }
+                noteCount={noteCounts?.get(sec.unitIndex) || 0}
+                isFlashed={flashUnit === sec.unitIndex}
+                collapsed={collapsedUnits.has(sec.unitIndex)}
+                onToggleCollapse={() =>
+                  setCollapsedUnits((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(sec.unitIndex)) next.delete(sec.unitIndex);
+                    else next.add(sec.unitIndex);
+                    return next;
+                  })
+                }
+                onOpenLightbox={(images, index) => setLightbox({ images, index })}
+                documentGallery={webMeta.gallery}
+                onQuickNote={onQuickNoteForUnit}
+                onInspectHighlight={onInspectHighlight}
+                onNavigateUnit={onNavigateUnit}
+                onAskTutor={onAskTutor}
+                onCreateFlashcard={onCreateFlashcard}
+              />
+            ))}
+
+            {range[1] < filteredSections.length && (
+              <div className="mt-6 mb-8 flex justify-center font-sans">
+                <button
+                  type="button"
+                  onClick={() => setRange(([s, e]) => [s, Math.min(filteredSections.length, e + WINDOW_BATCH)])}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-foreground"
+                >
+                  <span>
+                    {range[1] + 1}–{Math.min(filteredSections.length, range[1] + WINDOW_BATCH)} /{" "}
+                    {filteredSections.length}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
