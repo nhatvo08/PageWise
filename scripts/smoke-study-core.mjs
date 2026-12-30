@@ -243,7 +243,7 @@ try {
   });
 
   await page.goto(`/reader/${doc.id}`);
-  await page.locator('[data-self-study-focus]').waitFor();
+  await page.locator('[data-self-study-focus="1"]').waitFor({ timeout: 10000 });
 
   // Verify Focus Mode is active (no AI provider configured)
   const focusAttr = await page

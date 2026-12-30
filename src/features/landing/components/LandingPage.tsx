@@ -4,9 +4,11 @@ import { useApp } from "@/components/providers/AppProvider";
 import { LANDING_COPY } from "../data/landing-content";
 import { LandingNavbar } from "./LandingNavbar";
 import { HeroSection } from "./HeroSection";
-import { BentoFeaturesSection } from "./BentoFeaturesSection";
-import { WorkflowSection } from "./WorkflowSection";
-import { LocalFirstSection } from "./LocalFirstSection";
+import { AppMapSection } from "./AppMapSection";
+import { FivePillarsSection } from "./FivePillarsSection";
+import { HandbookSection } from "./HandbookSection";
+import { CommandReferenceSection } from "./CommandReferenceSection";
+import { QuickstartArchSection } from "./QuickstartArchSection";
 import { UseCasesAndFaqSection } from "./UseCasesAndFaqSection";
 import { LandingCtaFooter } from "./LandingCtaFooter";
 
@@ -19,9 +21,11 @@ export function LandingPage() {
       <LandingNavbar copy={copy.nav} />
       <main>
         <HeroSection locale={locale} copy={copy.hero} />
-        <BentoFeaturesSection copy={copy.bento} />
-        <WorkflowSection copy={copy.workflow} />
-        <LocalFirstSection copy={copy.architecture} />
+        <AppMapSection copy={copy.appMap} />
+        <FivePillarsSection copy={copy.pillars} />
+        <HandbookSection copy={copy.handbook} />
+        <CommandReferenceSection copy={copy.commands} />
+        <QuickstartArchSection copy={copy.quickstart} />
         <UseCasesAndFaqSection copy={copy.useCases} />
       </main>
       <LandingCtaFooter copy={copy.ctaFooter} />

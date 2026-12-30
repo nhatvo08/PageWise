@@ -7,6 +7,7 @@ import {
   createHarnessLoopController,
   DIRECT_MUTATION_REVIEW_TOOLS,
   filterSafeSubAgentTools,
+  inferExplicitIntentDomains,
   inferIntentDomains,
   resolveInitialActiveToolNames,
   saveRunCheckpoint,
@@ -66,6 +67,10 @@ export function prepareStreamHarness({
   const hasTools = Object.keys(available).length > 0;
   const offloadStore = new ToolOutputOffloadStore();
 
+  const explicitDomains = inferExplicitIntentDomains({
+    userRequest: args.userRequest ?? "",
+    disabledDomains: args.permissionPolicy?.disabledDomains,
+  });
   const activatedDomains = inferIntentDomains({
     userRequest: args.userRequest ?? "",
     surface: args.surface ?? "standalone",
@@ -126,6 +131,7 @@ export function prepareStreamHarness({
           discover_workspace_tools: {} as ToolSet[string],
         },
         activatedDomains,
+        explicitDomains,
         maxInitial: args.providerCfg.providerType === "openai-compatible" ? 28 : 38,
       })
     : undefined;

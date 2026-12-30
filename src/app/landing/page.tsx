@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { LandingPage } from "@/features/landing";
 
 export const metadata: Metadata = {
-  title: "PageWise — Không gian đọc sâu & học tập chủ động tích hợp AI",
+  title: "PageWise — Hướng dẫn chi tiết & Không gian học tập chủ động 5 Trụ cột",
   description:
-    "Không gian học tập Local-First tích hợp AI: đọc đa định dạng (PDF, EPUB, PPTX, DOCX, Markdown, YouTube), hỏi đáp RAG có trích dẫn, Notes Canvas, Artifact Studio và thẻ nhớ FSRS.",
+    "Không gian học tập Local-First bền vững 20 năm: đọc đa định dạng, phiên học Fading Scaffold (/study), trung tâm Năng lực 5 trụ cột (/mastery), Artifact Studio, Code Sandbox, Notes Canvas và gói mở pwkb-v1.",
   openGraph: {
-    title: "PageWise — AI Deep Reading & Active Learning Workspace",
+    title: "PageWise — 20-Year Local-First AI Learning Workspace & Interactive Handbook",
     description:
-      "Turn every book, deck, and video into living knowledge with local SQLite Hybrid RAG, Canvas notes, Artifact Studio, and FSRS spaced repetition.",
+      "Deep reading, Fading Scaffold study sessions, 5-pillar Mastery hub, Artifact Studio, Code Sandbox, and open pwkb-v1 knowledge sovereignty.",
     type: "website",
   },
 };

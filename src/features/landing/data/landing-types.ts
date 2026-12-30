@@ -1,15 +1,69 @@
-export type PreviewTabId = "studio" | "artifacts" | "notes" | "fsrs";
-export type QuickStartOsId = "windows" | "unix" | "terminal";
+export type PreviewTabId =
+  | "studio"
+  | "study"
+  | "mastery"
+  | "artifacts"
+  | "sandbox"
+  | "notes";
+
+export type QuickStartOsId = "windows" | "macos" | "linux" | "cli";
+export type RouteCategoryId = "all" | "study" | "create" | "system";
+export type CommandCategoryId = "all" | "chat" | "courses" | "epistemic" | "fts" | "shortcuts";
+
+export interface NavChapterItem {
+  id: string;
+  label: string;
+}
+
+export interface RouteAtlasItem {
+  route: string;
+  title: string;
+  category: Exclude<RouteCategoryId, "all">;
+  modeBadge: string;
+  summary: string;
+  highlights: string[];
+  ctaLabel: string;
+}
+
+export interface PillarItem {
+  number: string;
+  code: string;
+  title: string;
+  tagline: string;
+  desc: string;
+  routeHref: string;
+  routeLabel: string;
+  capabilities: string[];
+  highlightMetric: string;
+}
+
+export interface HandbookChapter {
+  id: string;
+  number: string;
+  shortTitle: string;
+  title: string;
+  subtitle: string;
+  routeHref: string;
+  routeLabel: string;
+  callouts: { label: string; value: string }[];
+  steps: { title: string; detail: string }[];
+  proTip: string;
+}
+
+export interface CommandRefItem {
+  syntax: string;
+  category: Exclude<CommandCategoryId, "all">;
+  scope: string;
+  desc: string;
+}
 
 export interface LandingCopy {
   nav: {
-    features: string;
-    workflow: string;
-    architecture: string;
-    useCases: string;
+    brandSub: string;
     openWorkspace: string;
     themeLabel: string;
     langToggleAria: string;
+    chapters: NavChapterItem[];
   };
   hero: {
     badge: string;
@@ -27,94 +81,71 @@ export interface LandingCopy {
       badge: string;
     }[];
   };
-  bento: {
+  appMap: {
     eyebrow: string;
     title: string;
     subtitle: string;
-    cards: {
-      reader: {
-        tag: string;
-        title: string;
-        desc: string;
-        formats: string[];
-      };
-      courses: {
-        tag: string;
-        title: string;
-        desc: string;
-        sampleDocs: string[];
-        sampleBadge: string;
-      };
-      notes: {
-        tag: string;
-        title: string;
-        desc: string;
-        sampleQuery: string;
-      };
-      fsrs: {
-        tag: string;
-        title: string;
-        desc: string;
-        retentionLabel: string;
-        dueLabel: string;
-      };
-      artifacts: {
-        tag: string;
-        title: string;
-        desc: string;
-        types: string[];
-      };
-      video: {
-        tag: string;
-        title: string;
-        desc: string;
-        timestampLabel: string;
-        captionSample: string;
-      };
-    };
+    modesTitle: string;
+    studyModeTitle: string;
+    studyModeDesc: string;
+    studyModeRoutes: string[];
+    workspaceModeTitle: string;
+    workspaceModeDesc: string;
+    workspaceModeRoutes: string[];
+    filterLabels: Record<RouteCategoryId, string>;
+    routes: RouteAtlasItem[];
+    firstRunTitle: string;
+    firstRunSubtitle: string;
+    firstRunSteps: { step: string; title: string; desc: string }[];
   };
-  workflow: {
+  pillars: {
     eyebrow: string;
     title: string;
     subtitle: string;
-    steps: {
-      number: string;
-      title: string;
-      shortTitle: string;
-      desc: string;
-      highlights: string[];
-      routeHref: string;
-      routeLabel: string;
-    }[];
+    quote: string;
+    items: PillarItem[];
   };
-  architecture: {
+  handbook: {
     eyebrow: string;
     title: string;
     subtitle: string;
-    pillars: {
-      title: string;
-      desc: string;
-      metric: string;
-    }[];
+    tipLabel: string;
+    chapters: HandbookChapter[];
+  };
+  commands: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    emptyText: string;
+    filterLabels: Record<CommandCategoryId, string>;
+    items: CommandRefItem[];
+  };
+  quickstart: {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    stats: { value: string; label: string }[];
     providersTitle: string;
     providersSubtitle: string;
-    providers: {
-      name: string;
-      role: string;
-      badge: string;
+    providers: { name: string; role: string; badge: string }[];
+    installTitle: string;
+    installSubtitle: string;
+    copied: string;
+    copy: string;
+    updateLabel: string;
+    updateCommand: string;
+    updateWarning: string;
+    extraToolsLabel: string;
+    extraTools: { label: string; cmd: string; note: string }[];
+    tabs: {
+      id: QuickStartOsId;
+      label: string;
+      command: string;
+      note: string;
     }[];
-    quickstart: {
-      title: string;
-      subtitle: string;
-      copied: string;
-      copy: string;
-      tabs: {
-        id: QuickStartOsId;
-        label: string;
-        command: string;
-        note: string;
-      }[];
-    };
+    handbookCalloutTitle: string;
+    handbookCalloutDesc: string;
   };
   useCases: {
     eyebrow: string;
@@ -129,10 +160,8 @@ export interface LandingCopy {
       ctaLabel: string;
     }[];
     faqTitle: string;
-    faqs: {
-      q: string;
-      a: string;
-    }[];
+    faqSubtitle: string;
+    faqs: { q: string; a: string }[];
   };
   ctaFooter: {
     badge: string;

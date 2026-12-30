@@ -66,10 +66,30 @@ export function classifyToolDomain(toolName: string): WorkspaceDomainId {
   if (/library|bookmark|toc|ocr|import_library_url|refresh_web_document|bulk_organize_documents/.test(toolName)) {
     return "library_ingestion";
   }
-  if (/setting|provider|scheduled_workflow|profile/.test(toolName)) {
+  if (
+    /setting|provider|scheduled_workflow|profile/.test(toolName) ||
+    /^(?:inspect_chat_extensions$|test_custom_tool_draft$|propose_upsert_)/.test(toolName)
+  ) {
     return "settings_automation";
   }
   return "documents";
+}
+
+export function inferExplicitIntentDomains(args: {
+  userRequest: string;
+  disabledDomains?: readonly WorkspaceDomainId[];
+}): WorkspaceDomainId[] {
+  const disabled = new Set<WorkspaceDomainId>(args.disabledDomains ?? []);
+  const matched: WorkspaceDomainId[] = [];
+  const lower = (args.userRequest || "").toLowerCase();
+  if (!lower.trim()) return matched;
+  for (const desc of WORKSPACE_DOMAIN_CATALOG) {
+    if (disabled.has(desc.id)) continue;
+    if (desc.keywords.some((kw) => lower.includes(kw))) {
+      matched.push(desc.id);
+    }
+  }
+  return matched;
 }
 
 export function inferIntentDomains(args: {
@@ -89,14 +109,8 @@ export function inferIntentDomains(args: {
     if (!disabled.has(d)) active.add(d);
   }
 
-  const lower = (args.userRequest || "").toLowerCase();
-  if (lower.trim()) {
-    for (const desc of WORKSPACE_DOMAIN_CATALOG) {
-      if (disabled.has(desc.id)) continue;
-      if (desc.keywords.some((kw) => lower.includes(kw))) {
-        active.add(desc.id);
-      }
-    }
+  for (const d of inferExplicitIntentDomains(args)) {
+    active.add(d);
   }
   return Array.from(active);
 }
@@ -224,32 +238,38 @@ const ALWAYS_ACTIVE_META_TOOLS = new Set([
 export function resolveInitialActiveToolNames(args: {
   allTools: ToolSet;
   activatedDomains: readonly WorkspaceDomainId[];
+  explicitDomains?: readonly WorkspaceDomainId[];
   priorityTools?: readonly string[];
   maxInitial?: number;
 }): string[] {
   const domainSet = new Set<WorkspaceDomainId>(args.activatedDomains);
+  const explicitSet = new Set<WorkspaceDomainId>(args.explicitDomains ?? []);
   const prioritySet = new Set<string>(args.priorityTools ?? []);
   const maxInitial = Math.max(12, args.maxInitial ?? 34);
   const chosen: string[] = [];
-  const rest: string[] = [];
 
   for (const name of Object.keys(args.allTools)) {
+    const isUserExtension = /^(?:custom_|plugin_|mcp_)/.test(name);
     if (
       ALWAYS_ACTIVE_META_TOOLS.has(name) ||
       prioritySet.has(name) ||
+      isUserExtension ||
       domainSet.has(classifyToolDomain(name))
     ) {
       chosen.push(name);
-    } else {
-      rest.push(name);
     }
   }
 
   if (chosen.length <= maxInitial) return chosen;
-  // Ensure meta tools + priority tools stay first if over cap
+  // Ensure meta tools, user extensions, and explicitly requested domains stay first when capped
   const sorted = [...chosen].sort((a, b) => {
-    const score = (n: string) =>
-      n === "discover_workspace_tools" ? 0 : ALWAYS_ACTIVE_META_TOOLS.has(n) ? 1 : prioritySet.has(n) ? 2 : 3;
+    const score = (n: string) => {
+      if (n === "discover_workspace_tools") return 0;
+      if (ALWAYS_ACTIVE_META_TOOLS.has(n)) return 1;
+      if (prioritySet.has(n) || /^(?:custom_|plugin_|mcp_)/.test(n)) return 2;
+      if (explicitSet.has(classifyToolDomain(n))) return 3;
+      return 4;
+    };
     return score(a) - score(b);
   });
   return sorted.slice(0, maxInitial);

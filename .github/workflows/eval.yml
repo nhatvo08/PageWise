@@ -31,8 +31,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run browser:install
-      - name: Resolve installed Chromium for Office smoke
-        run: node -e "console.log('PW_BROWSER='+require('playwright-core').chromium.executablePath())" >> "$GITHUB_ENV"
       - name: Load optional human calibration
         env:
           RATINGS: ${{ vars.EVAL_HUMAN_RATINGS }}
@@ -59,4 +57,5 @@ jobs:
         with:
           name: extended-eval-${{ env.TIER }}
           path: .eval-results/latest-*
+          include-hidden-files: true
           retention-days: 14

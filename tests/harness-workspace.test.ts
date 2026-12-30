@@ -122,6 +122,33 @@ describe("Workspace Agent Harness Ecosystem (100% Workspace)", () => {
     expect(filtered.create_course).toBeUndefined();
     expect(filtered.list_scheduled_workflows).toBeUndefined();
     expect(filtered.get_mastery_overview).toBeDefined();
+
+    // Explicitly requested extension-builder intent must survive tight openai-compatible tool caps
+    const extDomains = inferIntentDomains({
+      userRequest: "Tạo và thử công cụ tính lãi kép và lệnh /compound",
+      surface: "standalone",
+    });
+    expect(extDomains).toContain("settings_automation");
+    const cappedTools: ToolSet = {
+      ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`read_doc_item_${i}`, {} as ToolSet[string]])),
+      ...allTools,
+      test_custom_tool_draft: {} as ToolSet[string],
+      propose_upsert_custom_tool: {} as ToolSet[string],
+      propose_upsert_command: {} as ToolSet[string],
+      custom_compound: {} as ToolSet[string],
+      discover_workspace_tools: {} as ToolSet[string],
+    };
+    const cappedActive = resolveInitialActiveToolNames({
+      allTools: cappedTools,
+      activatedDomains: extDomains,
+      explicitDomains: ["settings_automation"],
+      maxInitial: 28,
+    });
+    expect(cappedActive.length).toBeLessThanOrEqual(28);
+    expect(cappedActive).toContain("test_custom_tool_draft");
+    expect(cappedActive).toContain("propose_upsert_custom_tool");
+    expect(cappedActive).toContain("propose_upsert_command");
+    expect(cappedActive).toContain("custom_compound");
   });
 
   it("compacts bulky messages mid-run when context utilization crosses 72%", async () => {

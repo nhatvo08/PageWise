@@ -114,7 +114,13 @@ try {
   console.log("Provider requests",turn,"stream ended",events.slice(-340));
   assert.match(events,/upsert_custom_tool/);
   assert.match(events,/upsert_command/);
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
+  browser = await chromium.launch(
+    process.env.CHROMIUM_EXECUTABLE_PATH
+      ? { headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
+      : process.platform === "win32"
+        ? { headless: true, channel: "msedge" }
+        : { headless: true }
+  );
   page = await browser.newPage({ viewport: { width: 1360, height: 920 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror",e => console.error("Page error",e.message));
@@ -195,7 +201,7 @@ try {
   console.log("Git confirmation and replay protection passed");
   await openStudio();
   await studio.getByRole("button",{name:/Plugin/}).click();
-  await studio.getByRole("button",{ name:/^Cài đặt$|^Install$/ }).first().click();
+  await studio.locator("button:not([data-playbook])",{ hasText:/^Cài đặt$|^Install$/ }).first().click();
   await studio.getByText(/Đã cài|Installed/).first().waitFor();
   page.on("dialog",d => d.accept());
   const sync = async name => {

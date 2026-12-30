@@ -50,8 +50,15 @@ const result = await build({
   loader:{".woff2":"empty",".ttf":"empty",".woff":"empty"},
 });
 const asset = ext=>result.outputFiles.find(f=>f.path.endsWith(ext))?.text ?? "";
-const browser = await chromium.launch(process.env.PW_BROWSER
-  ? {executablePath:process.env.PW_BROWSER} : {channel:"msedge"});
+const executablePath =
+  process.env.PW_BROWSER || process.env.CHROMIUM_EXECUTABLE_PATH || undefined;
+const browser = await chromium.launch(
+  executablePath
+    ? { executablePath }
+    : process.platform === "win32"
+      ? { channel: process.env.PW_BROWSER_CHANNEL || "msedge" }
+      : {}
+);
 try {
   const page=await browser.newPage({viewport:{width:850,height:760}});
   const errors=[];

@@ -41,6 +41,7 @@ jobs:
         with:
           name: pagewise-eval-reports
           path: .eval-results/
+          include-hidden-files: true
           retention-days: 14
 
   install-matrix:

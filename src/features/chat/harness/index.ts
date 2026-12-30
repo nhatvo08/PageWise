@@ -52,6 +52,7 @@ export {
 export {
   DIRECT_MUTATION_REVIEW_TOOLS,
   classifyToolDomain,
+  inferExplicitIntentDomains,
   inferIntentDomains,
   buildFullWorkspaceDomainTools,
   filterToolsByDisabledDomains,

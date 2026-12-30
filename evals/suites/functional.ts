@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { chromium } from "playwright-core";
 import {
   shouldRunInTier,
   clampScore,
@@ -10,6 +11,32 @@ import {
   type EvalMetric,
   type EvalSuite,
 } from "../core";
+
+function hasPlaywrightChromium(): boolean {
+  try {
+    if (fs.existsSync(chromium.executablePath())) return true;
+  } catch {
+    // Fall back to Playwright browser cache inspection (e.g., --only-shell installs).
+  }
+  const cacheDirs = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    process.platform === "win32"
+      ? path.join(process.env.LOCALAPPDATA || os.homedir(), "ms-playwright")
+      : process.platform === "darwin"
+        ? path.join(os.homedir(), "Library", "Caches", "ms-playwright")
+        : path.join(os.homedir(), ".cache", "ms-playwright"),
+  ].filter((d): d is string => Boolean(d));
+  for (const dir of cacheDirs) {
+    try {
+      if (fs.existsSync(dir) && fs.readdirSync(dir).some((entry) => entry.startsWith("chromium"))) {
+        return true;
+      }
+    } catch {
+      // Ignore unreadable cache dirs.
+    }
+  }
+  return false;
+}
 
 function tailSummary(output: string): string {
   const lines = output
@@ -103,7 +130,10 @@ export const functionalSuite: EvalSuite = {
       });
 
       const canRunOfficeSmoke =
-        process.platform === "win32" || Boolean(process.env.PW_BROWSER);
+        process.platform === "win32" ||
+        Boolean(process.env.PW_BROWSER) ||
+        Boolean(process.env.CHROMIUM_EXECUTABLE_PATH) ||
+        hasPlaywrightChromium();
       const officeSmokeRes =
         shouldRunInTier("deep", ctx.tier) && canRunOfficeSmoke
           ? await execCommand("npm", ["run", "smoke:office"], {
