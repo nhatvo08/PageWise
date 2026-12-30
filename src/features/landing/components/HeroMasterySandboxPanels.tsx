@@ -57,17 +57,19 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
           </button>
         </div>
 
-        <span className="font-mono text-[11px] text-text-muted">/mastery · 5 Pillars</span>
+        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-text-muted">
+          /mastery · 5 Pillars
+        </span>
       </div>
 
       {sub === "learner" && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           <div className="lg:col-span-7 space-y-2.5 rounded-xl border border-border-subtle bg-bg-elevated p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold text-text-primary">
                 {isVi ? "Graph-Bayesian Engine v2 · Trạng thái Khái niệm" : "Graph-Bayesian Engine v2 · Concept Status"}
               </span>
-              <span className="rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] text-accent">
+              <span className="shrink-0 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] text-accent">
                 learnerModelRegistry
               </span>
             </div>
@@ -89,13 +91,13 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
                 name: isVi ? "Suy luận Bayes liên tiếp" : "Sequential Bayes Updating",
                 pknow: 58,
                 tier: isVi ? "Bị chặn bởi tiền đề" : "Prereq Blocked",
-                color: "bg-amber-500",
+                color: "bg-warning",
               },
             ].map((item) => (
               <div key={item.name} className="rounded-lg border border-border-subtle bg-bg-secondary/60 p-2.5">
-                <div className="flex items-center justify-between text-[12px]">
+                <div className="flex flex-col gap-0.5 text-[12px] sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                   <span className="font-medium text-text-primary">{item.name}</span>
-                  <span className="font-mono text-[11px] text-text-secondary">
+                  <span className="shrink-0 font-mono text-[11px] text-text-secondary">
                     P(know) = {item.pknow}% · {item.tier}
                   </span>
                 </div>
@@ -161,8 +163,8 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
                 ? "FSRS tối ưu khoảng cách ôn tập tốt hơn lịch cố định trên dữ liệu lặp lại ngắt quãng."
                 : "FSRS optimizes spacing intervals better than fixed schedules on recall logs."}
             </div>
-            <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-text-secondary">
-              <strong className="mr-1.5 font-mono text-[10.5px] text-amber-500">[Speculation]</strong>
+            <div className="rounded-lg border border-warning/35 bg-warning-soft p-2.5 text-text-secondary">
+              <strong className="mr-1.5 font-mono text-[10.5px] text-warning">[Speculation]</strong>
               {isVi
                 ? "“Chỉ cần tạo nhiều thẻ là đủ điểm cao” bỏ qua bài tập chuyển giao & Bloom bậc 5–7."
                 : "“Just creating lots of cards guarantees high scores” ignores transfer tasks and Bloom 5–7."}
@@ -183,7 +185,7 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
             <div className="text-[12.5px] font-semibold text-text-primary">
               {isVi ? "Thang Năng lực 7 Bậc (Bloom v2)" : "7-Stage Bloom Mastery Ladder"}
             </div>
-            <div className="mt-3 grid grid-cols-7 gap-1.5 text-center font-mono text-[10px]">
+            <div className="mt-3 grid grid-cols-4 gap-1.5 text-center font-mono text-[10.5px] sm:grid-cols-7 sm:text-[10px]">
               {(isVi
                 ? ["1.Tiếp", "2.Hiểu", "3.Nhớ", "4.Dụng", "5.Tích", "6.Giá", "7.Tạo"]
                 : ["1.Exp", "2.Und", "3.Rem", "4.App", "5.Ana", "6.Eva", "7.Cre"]
@@ -191,10 +193,10 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
                 <div
                   key={lbl}
                   className={cn(
-                    "rounded-lg border py-2.5 font-semibold",
+                    "rounded-lg border px-1 py-2.5 font-semibold",
                     idx < 5
-                      ? "border-accent/40 bg-accent-soft text-accent"
-                      : "border-border-subtle bg-bg-secondary text-text-muted"
+                      ? "border-accent/45 bg-accent-soft text-accent"
+                      : "border-border-strong/75 bg-bg-secondary text-text-secondary"
                   )}
                 >
                   {lbl}
@@ -212,30 +214,32 @@ export function MasteryPillarsPanel({ locale }: { locale: Locale }) {
             <div className="text-[12.5px] font-semibold text-text-primary">
               {isVi ? "Hiệu quả Thực nghiệm (N-of-1 Method Lift)" : "Empirical Method Attribution (N-of-1)"}
             </div>
-            <div className="mt-2.5 space-y-1.5 font-mono text-[11.5px]">
-              <div className="grid grid-cols-4 border-b border-border-subtle pb-1 text-text-muted">
-                <span>{isVi ? "Phương pháp" : "Method"}</span>
-                <span>n</span>
-                <span>≥7d</span>
-                <span>Lift</span>
-              </div>
-              <div className="grid grid-cols-4 py-1 text-text-primary">
-                <span>Feynman</span>
-                <span>14</span>
-                <span>89%</span>
-                <span className="text-success">+14.2%</span>
-              </div>
-              <div className="grid grid-cols-4 py-1 text-text-primary">
-                <span>FSRS Cloze</span>
-                <span>38</span>
-                <span>84%</span>
-                <span className="text-accent">+8.6%</span>
-              </div>
-              <div className="grid grid-cols-4 py-1 text-text-secondary">
-                <span>Re-read</span>
-                <span>11</span>
-                <span>61%</span>
-                <span className="text-danger">-9.4%</span>
+            <div className="mt-2.5 overflow-x-auto">
+              <div className="min-w-[240px] space-y-1.5 font-mono text-[11.5px]">
+                <div className="grid grid-cols-4 gap-2 border-b border-border-subtle pb-1 text-text-muted">
+                  <span>{isVi ? "Phương pháp" : "Method"}</span>
+                  <span>n</span>
+                  <span>≥7d</span>
+                  <span>Lift</span>
+                </div>
+                <div className="grid grid-cols-4 gap-2 py-1 text-text-primary">
+                  <span>Feynman</span>
+                  <span>14</span>
+                  <span>89%</span>
+                  <span className="text-success">+14.2%</span>
+                </div>
+                <div className="grid grid-cols-4 gap-2 py-1 text-text-primary">
+                  <span>FSRS Cloze</span>
+                  <span>38</span>
+                  <span>84%</span>
+                  <span className="text-accent">+8.6%</span>
+                </div>
+                <div className="grid grid-cols-4 gap-2 py-1 text-text-secondary">
+                  <span>Re-read</span>
+                  <span>11</span>
+                  <span>61%</span>
+                  <span className="text-danger">-9.4%</span>
+                </div>
               </div>
             </div>
           </div>
@@ -294,7 +298,7 @@ export function SandboxIdePanel({ locale }: { locale: Locale }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-        <pre className="lg:col-span-6 overflow-x-auto rounded-xl border border-border-subtle bg-bg-elevated p-4 font-mono text-[11.5px] leading-relaxed text-text-primary">
+        <pre className="lg:col-span-6 min-w-0 max-w-full overflow-x-auto rounded-xl border border-border-subtle bg-bg-elevated p-4 font-mono text-[11.5px] leading-relaxed text-text-primary">
           {mode === "python"
             ? `import numpy as np\nimport matplotlib.pyplot as plt\n\nprior = 0.0001\nsens, spec = 0.99, 0.99\npost = (sens*prior) / (sens*prior + (1-spec)*(1-prior))\nprint(f"Posterior P(Disease|+) = {post:.2%}")\nplt.bar(["False +", "True +"], [99.9, 0.99])`
             : mode === "web"
@@ -315,7 +319,7 @@ export function SandboxIdePanel({ locale }: { locale: Locale }) {
               </div>
               <div className="rounded-lg border border-border-subtle bg-bg-secondary/50 p-3">
                 <div className="text-[11px] font-mono text-text-muted">matplotlib auto-capture</div>
-                <div className="mt-2 flex items-end gap-4 h-16">
+                <div className="mt-2 flex h-20 items-end gap-4">
                   <div className="flex-1 flex flex-col items-center gap-1">
                     <div className="w-full rounded-t bg-danger/70 h-12" />
                     <span className="font-mono text-[10px] text-text-muted">False + (99)</span>
@@ -340,26 +344,28 @@ export function SandboxIdePanel({ locale }: { locale: Locale }) {
           )}
 
           {mode === "sql" && (
-            <div className="my-3 space-y-1.5 font-mono text-[11.5px]">
-              <div className="grid grid-cols-3 border-b border-border-subtle pb-1 text-text-muted">
-                <span>method_tag</span>
-                <span>samples</span>
-                <span>retention_7d</span>
-              </div>
-              <div className="grid grid-cols-3 text-text-primary">
-                <span>feynman</span>
-                <span>14</span>
-                <span className="text-success">89.2%</span>
-              </div>
-              <div className="grid grid-cols-3 text-text-primary">
-                <span>fsrs_cloze</span>
-                <span>38</span>
-                <span className="text-accent">84.1%</span>
-              </div>
-              <div className="grid grid-cols-3 text-text-secondary">
-                <span>reread</span>
-                <span>11</span>
-                <span>61.0%</span>
+            <div className="my-3 overflow-x-auto">
+              <div className="min-w-[230px] space-y-1.5 font-mono text-[11.5px]">
+                <div className="grid grid-cols-3 gap-2 border-b border-border-subtle pb-1 text-text-muted">
+                  <span>method_tag</span>
+                  <span>samples</span>
+                  <span>retention_7d</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-text-primary">
+                  <span>feynman</span>
+                  <span>14</span>
+                  <span className="text-success">89.2%</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-text-primary">
+                  <span>fsrs_cloze</span>
+                  <span>38</span>
+                  <span className="text-accent">84.1%</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-text-secondary">
+                  <span>reread</span>
+                  <span>11</span>
+                  <span>61.0%</span>
+                </div>
               </div>
             </div>
           )}

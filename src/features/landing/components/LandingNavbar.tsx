@@ -31,11 +31,17 @@ export function LandingNavbar({ copy }: LandingNavbarProps) {
       setProgress(Math.min(100, Math.max(0, (window.scrollY / total) * 100)));
 
       const offset = 150;
+      const atBottom =
+        window.innerHeight + window.scrollY >= doc.scrollHeight - 24;
       let current = copy.chapters[0]?.id ?? "overview";
-      for (const ch of copy.chapters) {
-        const el = document.getElementById(ch.id);
-        if (el && el.getBoundingClientRect().top <= offset) {
-          current = ch.id;
+      if (atBottom && copy.chapters.length > 0) {
+        current = copy.chapters[copy.chapters.length - 1].id;
+      } else {
+        for (const ch of copy.chapters) {
+          const el = document.getElementById(ch.id);
+          if (el && el.getBoundingClientRect().top <= offset) {
+            current = ch.id;
+          }
         }
       }
       setActiveId(current);
@@ -45,6 +51,23 @@ export function LandingNavbar({ copy }: LandingNavbarProps) {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [copy.chapters]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onMediaChange = () => {
+      if (mq.matches) setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    mq.addEventListener("change", onMediaChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      mq.removeEventListener("change", onMediaChange);
+    };
+  }, [mobileOpen]);
 
   return (
     <>
@@ -59,17 +82,12 @@ export function LandingNavbar({ copy }: LandingNavbarProps) {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <Link
             href="/landing"
-            className="group flex shrink-0 items-center gap-2.5 focus-visible:outline-none"
+            className="group flex shrink-0 items-center gap-2.5 rounded-lg py-1"
           >
             <PageWiseMark className="h-8 w-8 rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105" />
-            <div className="flex flex-col leading-none">
-              <span className="font-sans text-[16px] font-semibold tracking-tight text-text-primary">
-                PageWise
-              </span>
-              <span className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                {copy.brandSub}
-              </span>
-            </div>
+            <span className="font-sans text-[16px] font-semibold tracking-tight text-text-primary">
+              PageWise
+            </span>
           </Link>
 
           {/* Desktop Primary Chapter Nav (Scroll-Spy) */}
@@ -113,7 +131,7 @@ export function LandingNavbar({ copy }: LandingNavbarProps) {
                     aria-label={label}
                     aria-pressed={active}
                     className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer",
+                      "flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-offset-0",
                       active
                         ? "bg-bg-elevated text-accent shadow-sm ring-1 ring-border-strong/60"
                         : "text-text-muted hover:text-text-primary"
@@ -224,7 +242,7 @@ export function LandingNavbar({ copy }: LandingNavbarProps) {
                       aria-label={label}
                       aria-pressed={active}
                       className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-full cursor-pointer",
+                        "flex h-8 w-8 items-center justify-center rounded-full cursor-pointer focus-visible:outline-offset-0",
                         active ? "bg-bg-elevated text-accent shadow-sm" : "text-text-muted"
                       )}
                     >

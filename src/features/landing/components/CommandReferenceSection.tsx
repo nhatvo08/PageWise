@@ -38,7 +38,7 @@ export function CommandReferenceSection({ copy }: CommandReferenceSectionProps) 
   return (
     <section
       id="commands"
-      className="border-t border-border-subtle/80 bg-bg-secondary/35 py-20 sm:py-24"
+      className="scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 border-t border-border-subtle/80 bg-bg-secondary/35 py-20 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -94,26 +94,36 @@ export function CommandReferenceSection({ copy }: CommandReferenceSectionProps) 
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => (
-              <div
-                key={`${item.category}-${item.syntax}`}
-                className="flex flex-col justify-between rounded-xl border border-border-subtle bg-bg-elevated p-4 transition-colors hover:border-accent/45"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <code className="rounded-lg bg-accent-soft px-2.5 py-1 font-mono text-[12px] font-semibold text-accent">
-                      {item.syntax}
-                    </code>
-                    <span className="font-mono text-[10.5px] text-text-muted">
-                      {item.scope}
-                    </span>
+            {filtered.map((item, idx) => {
+              const spanFullLg =
+                filtered.length % 3 === 1 && idx === filtered.length - 1;
+              const spanFullMd =
+                filtered.length % 2 === 1 && idx === filtered.length - 1;
+              return (
+                <div
+                  key={`${item.category}-${item.syntax}`}
+                  className={cn(
+                    "flex flex-col justify-between rounded-xl border border-border-subtle bg-bg-elevated p-4 transition-colors hover:border-accent/45",
+                    spanFullMd && "md:col-span-2 lg:col-span-1",
+                    spanFullLg && "lg:col-span-3"
+                  )}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <code className="rounded-lg bg-accent-soft px-2.5 py-1 font-mono text-[12px] font-semibold text-accent break-all sm:break-normal">
+                        {item.syntax}
+                      </code>
+                      <span className="shrink-0 font-mono text-[10.5px] text-text-muted">
+                        {item.scope}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-[13px] leading-relaxed text-text-secondary">
+                      {item.desc}
+                    </p>
                   </div>
-                  <p className="mt-3 text-[13px] leading-relaxed text-text-secondary">
-                    {item.desc}
-                  </p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

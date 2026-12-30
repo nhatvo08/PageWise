@@ -23,7 +23,7 @@ export const LANDING_VI_PART1: Pick<
     badge: "Local-First · 5 Trụ cột Bền vững 20 Năm · Hybrid RAG · FSRS · Sandbox",
     titleStart: "Biến mọi trang sách thành ",
     titleEmphasis: "tri thức sống",
-    titleEnd: " — sở hữu trọn đời cùng gia sư AI",
+    titleEnd: " — sở hữu trọn đời cùng gia\u00A0sư\u00A0AI",
     subtitle:
       "PageWise hợp nhất đọc sâu đa định dạng, phiên học chủ động Fading Scaffold, bản đồ năng lực 5 trụ cột, Artifact Studio chuẩn Office, Code Sandbox và chuẩn xuất mở pwkb-v1 — chạy 100% riêng tư trên máy tính của bạn.",
     primaryCta: "Vào không gian học tập",

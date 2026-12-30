@@ -16,7 +16,7 @@ export function UseCasesAndFaqSection({ copy }: UseCasesAndFaqSectionProps) {
   return (
     <section
       id="faq"
-      className="border-t border-border-subtle/80 bg-bg-secondary/35 py-20 sm:py-24"
+      className="scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 border-t border-border-subtle/80 bg-bg-secondary/35 py-20 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Personas Header */}

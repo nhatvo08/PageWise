@@ -87,30 +87,30 @@ export function ArtifactStudioPanel({ locale }: { locale: Locale }) {
               <table className="w-full border-collapse font-mono text-[11.5px]">
                 <thead>
                   <tr className="border-b border-border-subtle text-left text-text-muted">
-                    <th className="py-1.5 pr-3">{isVi ? "Chủ đề" : "Topic"}</th>
-                    <th className="py-1.5 pr-3">{isVi ? "Giờ học" : "Hours"}</th>
-                    <th className="py-1.5 pr-3">{isVi ? "Nhớ 7d" : "7d Recall"}</th>
-                    <th className="py-1.5">{isVi ? "Công thức" : "Formula"}</th>
+                    <th className="whitespace-nowrap py-1.5 pr-4">{isVi ? "Chủ đề" : "Topic"}</th>
+                    <th className="whitespace-nowrap py-1.5 pr-4">{isVi ? "Giờ học" : "Hours"}</th>
+                    <th className="whitespace-nowrap py-1.5 pr-4">{isVi ? "Nhớ 7d" : "7d Recall"}</th>
+                    <th className="whitespace-nowrap py-1.5">{isVi ? "Công thức" : "Formula"}</th>
                   </tr>
                 </thead>
                 <tbody className="text-text-primary">
                   <tr className="border-b border-border-subtle/60">
-                    <td className="py-2 pr-3">Bayes &amp; Prior</td>
-                    <td className="py-2 pr-3">4.5</td>
-                    <td className="py-2 pr-3 text-success">92%</td>
-                    <td className="py-2 text-text-muted">IF(C2&gt;0.85,&quot;Pass&quot;)</td>
+                    <td className="whitespace-nowrap py-2 pr-4">Bayes &amp; Prior</td>
+                    <td className="whitespace-nowrap py-2 pr-4">4.5</td>
+                    <td className="whitespace-nowrap py-2 pr-4 text-success">92%</td>
+                    <td className="whitespace-nowrap py-2 text-text-muted">IF(C2&gt;0.85,&quot;Pass&quot;)</td>
                   </tr>
                   <tr className="border-b border-border-subtle/60">
-                    <td className="py-2 pr-3">Hybrid RAG</td>
-                    <td className="py-2 pr-3">3.0</td>
-                    <td className="py-2 pr-3 text-accent">88%</td>
-                    <td className="py-2 text-text-muted">VLOOKUP(A3,Ref,2)</td>
+                    <td className="whitespace-nowrap py-2 pr-4">Hybrid RAG</td>
+                    <td className="whitespace-nowrap py-2 pr-4">3.0</td>
+                    <td className="whitespace-nowrap py-2 pr-4 text-accent">88%</td>
+                    <td className="whitespace-nowrap py-2 text-text-muted">VLOOKUP(A3,Ref,2)</td>
                   </tr>
                   <tr className="font-semibold">
-                    <td className="py-2 pr-3">{isVi ? "Tổng cộng" : "Total"}</td>
-                    <td className="py-2 pr-3 text-accent">7.5</td>
-                    <td className="py-2 pr-3 text-success">90%</td>
-                    <td className="py-2 text-accent">=SUM(B2:B3)</td>
+                    <td className="whitespace-nowrap py-2 pr-4">{isVi ? "Tổng cộng" : "Total"}</td>
+                    <td className="whitespace-nowrap py-2 pr-4 text-accent">7.5</td>
+                    <td className="whitespace-nowrap py-2 pr-4 text-success">90%</td>
+                    <td className="whitespace-nowrap py-2 text-accent">=SUM(B2:B3)</td>
                   </tr>
                 </tbody>
               </table>
@@ -148,7 +148,7 @@ export function ArtifactStudioPanel({ locale }: { locale: Locale }) {
               <h4 className="mt-2 text-[16px] font-semibold text-text-primary">
                 {isVi ? "Vì sao 99% chính xác vẫn có thể báo nhầm?" : "Why Can 99% Accuracy Still Mislead?"}
               </h4>
-              <div className="mt-3 grid grid-cols-2 gap-2.5 text-[11.5px]">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 text-[11.5px] sm:grid-cols-2">
                 <div className="rounded-lg border border-border-subtle bg-bg-elevated p-2.5">
                   <div className="font-mono text-[10px] text-danger">BASE RATE = 0.01%</div>
                   <div className="mt-1 text-text-secondary">100 False Positives vs 1 True Positive</div>
@@ -215,9 +215,9 @@ export function NotesCanvasPanel({ locale }: { locale: Locale }) {
   return (
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-elevated px-3.5 py-2.5">
-        <div className="flex items-center gap-2 font-mono text-[11.5px] text-accent">
+        <div className="flex min-w-0 items-center gap-2 font-mono text-[11.5px] text-accent">
           <Search className="h-3.5 w-3.5 shrink-0" />
-          <span>{queryMap[filter]}</span>
+          <span className="truncate">{queryMap[filter]}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1">

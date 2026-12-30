@@ -21,7 +21,7 @@ export function AppMapSection({ copy }: AppMapSectionProps) {
       : copy.routes.filter((item) => item.category === category);
 
   return (
-    <section id="map" className="border-t border-border-subtle/80 py-20 sm:py-24">
+    <section id="map" className="scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 border-t border-border-subtle/80 py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="max-w-3xl">
@@ -106,12 +106,20 @@ export function AppMapSection({ copy }: AppMapSectionProps) {
 
         {/* Filterable Route Atlas Grid */}
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => {
+          {filtered.map((item, idx) => {
             const href = item.route === "/reader/[id]" ? "/library" : item.route;
+            const spanFullLg =
+              filtered.length % 3 === 1 && idx === filtered.length - 1;
+            const spanFullMd =
+              filtered.length % 2 === 1 && idx === filtered.length - 1;
             return (
               <article
                 key={item.route}
-                className="group flex flex-col justify-between rounded-2xl border border-border-subtle bg-bg-elevated p-5 transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md"
+                className={cn(
+                  "group flex flex-col justify-between rounded-2xl border border-border-subtle bg-bg-elevated p-5 transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md",
+                  spanFullMd && "md:col-span-2 lg:col-span-1",
+                  spanFullLg && "lg:col-span-3"
+                )}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -165,11 +173,15 @@ export function AppMapSection({ copy }: AppMapSectionProps) {
             </p>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-3.5 md:grid-cols-5">
-            {copy.firstRunSteps.map((s) => (
+          <div className="mt-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+            {copy.firstRunSteps.map((s, idx) => (
               <div
                 key={s.step}
-                className="rounded-xl border border-border-subtle bg-bg-elevated p-4"
+                className={cn(
+                  "rounded-xl border border-border-subtle bg-bg-elevated p-4",
+                  idx === copy.firstRunSteps.length - 1 &&
+                    "sm:col-span-2 lg:col-span-1"
+                )}
               >
                 <div className="font-mono text-[11.5px] font-bold text-accent">
                   STEP {s.step}

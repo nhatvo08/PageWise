@@ -57,12 +57,14 @@ export function ReaderStudioPanel({ locale }: { locale: Locale }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Deep Reader */}
       <div className="lg:col-span-7 rounded-xl border border-border-subtle bg-bg-elevated p-4 sm:p-5">
-        <div className="flex items-center justify-between border-b border-border-subtle pb-2.5 text-[11px] text-text-muted">
-          <span className="inline-flex items-center gap-1.5 font-mono text-text-secondary">
-            <BookOpen className="h-3.5 w-3.5 text-accent" />
-            Giao_trinh_Xac_suat_Thong_ke.pdf
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border-subtle pb-2.5 text-[11px] text-text-muted">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-text-secondary">
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <span className="truncate">Giao_trinh_Xac_suat_Thong_ke.pdf</span>
           </span>
-          <span className="font-mono">{isVi ? "Chương 4 · Tr. 112" : "Ch. 4 · P. 112"}</span>
+          <span className="shrink-0 whitespace-nowrap font-mono">
+            {isVi ? "Chương 4 · Tr. 112" : "Ch. 4 · P. 112"}
+          </span>
         </div>
 
         <h3
@@ -118,12 +120,12 @@ export function ReaderStudioPanel({ locale }: { locale: Locale }) {
       {/* Right: 4-Mode Grounded AI Tutor */}
       <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-border-subtle bg-bg-elevated p-4">
         <div>
-          <div className="flex items-center justify-between border-b border-border-subtle pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
             <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-text-primary">
-              <Sparkles className="h-3.5 w-3.5 text-accent" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
               {isVi ? "Gia sư AI · Hybrid RAG" : "AI Tutor · Hybrid RAG"}
             </span>
-            <span className="rounded-full border border-success/35 bg-bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-text-primary">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-success/35 bg-bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-text-primary">
               FTS5 + Vector
             </span>
           </div>
@@ -210,13 +212,13 @@ export function StudyFsrsPanel({ locale }: { locale: Locale }) {
   const ratings = isVi
     ? [
         { label: "Quên", next: "10 phút", tone: "text-danger border-danger/30 bg-danger-soft/60" },
-        { label: "Khó", next: "2 ngày", tone: "text-amber-500 border-amber-500/30 bg-amber-500/10" },
+        { label: "Khó", next: "2 ngày", tone: "text-warning border-warning/35 bg-warning-soft" },
         { label: "Tốt", next: "6 ngày", tone: "text-accent border-accent/35 bg-accent-soft/70" },
         { label: "Dễ", next: "14 ngày", tone: "text-success border-success/35 bg-success-soft/70" },
       ]
     : [
         { label: "Again", next: "10m", tone: "text-danger border-danger/30 bg-danger-soft/60" },
-        { label: "Hard", next: "2d", tone: "text-amber-500 border-amber-500/30 bg-amber-500/10" },
+        { label: "Hard", next: "2d", tone: "text-warning border-warning/35 bg-warning-soft" },
         { label: "Good", next: "6d", tone: "text-accent border-accent/35 bg-accent-soft/70" },
         { label: "Easy", next: "14d", tone: "text-success border-success/35 bg-success-soft/70" },
       ];
@@ -296,9 +298,11 @@ export function StudyFsrsPanel({ locale }: { locale: Locale }) {
 
       {/* Right: Interactive FSRS Flashcard */}
       <div className="lg:col-span-7 flex flex-col justify-between rounded-xl border border-border-subtle bg-bg-elevated p-4 sm:p-5">
-        <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono text-text-muted">
           <span>ts-fsrs · Q&amp;A · PROBABILITY</span>
-          <span className="text-success">{isVi ? "Mục tiêu nhớ 94%" : "94% target retention"}</span>
+          <span className="shrink-0 whitespace-nowrap text-success">
+            {isVi ? "Mục tiêu nhớ 94%" : "94% target retention"}
+          </span>
         </div>
 
         <button
@@ -327,7 +331,7 @@ export function StudyFsrsPanel({ locale }: { locale: Locale }) {
         </button>
 
         <div className="mt-3">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {ratings.map((r) => (
               <button
                 key={r.label}

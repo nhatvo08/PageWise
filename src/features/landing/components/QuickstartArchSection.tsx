@@ -24,7 +24,7 @@ export function QuickstartArchSection({ copy }: QuickstartArchSectionProps) {
   };
 
   return (
-    <section id="quickstart" className="border-t border-border-subtle/80 py-20 sm:py-24">
+    <section id="quickstart" className="scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 border-t border-border-subtle/80 py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="max-w-3xl">
@@ -92,14 +92,18 @@ export function QuickstartArchSection({ copy }: QuickstartArchSectionProps) {
             <p className="mt-1.5 text-[13.5px] text-text-secondary">{copy.installSubtitle}</p>
 
             {/* OS Tabs */}
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            <div role="tablist" aria-label={copy.installTitle} className="mt-4 flex flex-wrap gap-1.5">
               {copy.tabs.map((tab) => (
                 <button
                   key={tab.id}
+                  id={`quickstart-tab-${tab.id}`}
                   type="button"
+                  role="tab"
+                  aria-selected={osTab === tab.id}
+                  aria-controls={`quickstart-panel-${tab.id}`}
                   onClick={() => setOsTab(tab.id)}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer",
+                    "rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer focus-visible:outline-offset-0",
                     osTab === tab.id
                       ? "border-accent bg-accent text-accent-foreground"
                       : "border-border-subtle bg-bg-secondary text-text-secondary hover:text-text-primary"
@@ -110,22 +114,32 @@ export function QuickstartArchSection({ copy }: QuickstartArchSectionProps) {
               ))}
             </div>
 
-            <div className="relative mt-3.5 rounded-xl border border-border-subtle bg-bg-primary p-4">
-              <pre className="overflow-x-auto pr-20 font-mono text-[12.5px] leading-relaxed text-text-primary">
+            <div
+              id={`quickstart-panel-${activeOs.id}`}
+              role="tabpanel"
+              aria-labelledby={`quickstart-tab-${activeOs.id}`}
+              className="mt-3.5 overflow-hidden rounded-xl border border-border-subtle bg-bg-primary"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border-subtle/80 bg-bg-secondary/60 px-3.5 py-2">
+                <span className="font-mono text-[11px] font-medium text-text-muted">
+                  {activeOs.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy("install", activeOs.command)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-strong bg-bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-text-primary transition-colors hover:border-accent cursor-pointer"
+                >
+                  {copiedKey === "install" ? (
+                    <Check className="h-3.5 w-3.5 text-success" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-text-muted" />
+                  )}
+                  <span>{copiedKey === "install" ? copy.copied : copy.copy}</span>
+                </button>
+              </div>
+              <pre className="overflow-x-auto p-4 font-mono text-[12.5px] leading-relaxed text-text-primary">
                 {activeOs.command}
               </pre>
-              <button
-                type="button"
-                onClick={() => handleCopy("install", activeOs.command)}
-                className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg border border-border-strong bg-bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-text-primary hover:border-accent cursor-pointer"
-              >
-                {copiedKey === "install" ? (
-                  <Check className="h-3.5 w-3.5 text-success" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-text-muted" />
-                )}
-                <span>{copiedKey === "install" ? copy.copied : copy.copy}</span>
-              </button>
             </div>
             <p className="mt-2.5 text-[12.5px] text-text-secondary">{activeOs.note}</p>
 
@@ -134,14 +148,14 @@ export function QuickstartArchSection({ copy }: QuickstartArchSectionProps) {
               <div className="text-[13.5px] font-semibold text-text-primary">
                 {copy.updateLabel}
               </div>
-              <div className="relative mt-2.5 rounded-xl border border-border-subtle bg-bg-primary px-4 py-3">
-                <pre className="overflow-x-auto pr-20 font-mono text-[12.5px] text-accent">
+              <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-bg-primary px-3.5 py-2.5">
+                <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-[12.5px] text-accent">
                   {copy.updateCommand}
                 </pre>
                 <button
                   type="button"
                   onClick={() => handleCopy("update", copy.updateCommand)}
-                  className="absolute top-2.5 right-3 inline-flex items-center gap-1 rounded-lg border border-border-strong bg-bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-text-primary hover:border-accent cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-strong bg-bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-text-primary transition-colors hover:border-accent cursor-pointer"
                 >
                   {copiedKey === "update" ? (
                     <Check className="h-3.5 w-3.5 text-success" />
@@ -173,15 +187,15 @@ export function QuickstartArchSection({ copy }: QuickstartArchSectionProps) {
                     <div className="text-[12.5px] font-semibold text-text-primary">
                       {tool.label}
                     </div>
-                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-bg-primary px-3 py-2">
-                      <code className="truncate font-mono text-[11.5px] text-accent">
+                    <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-bg-primary px-3 py-2">
+                      <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-0.5 font-mono text-[11.5px] text-accent">
                         {tool.cmd}
                       </code>
                       <button
                         type="button"
                         onClick={() => handleCopy(`extra-${idx}`, tool.cmd)}
                         aria-label={`${copy.copy} ${tool.cmd}`}
-                        className="shrink-0 text-text-muted hover:text-text-primary cursor-pointer"
+                        className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-bg-elevated hover:text-text-primary cursor-pointer"
                       >
                         {copiedKey === `extra-${idx}` ? (
                           <Check className="h-3.5 w-3.5 text-success" />

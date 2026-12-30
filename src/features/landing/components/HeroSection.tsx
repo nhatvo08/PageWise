@@ -26,7 +26,7 @@ const SUPPORTED_FORMATS = [
 
 export function HeroSection({ locale, copy }: HeroSectionProps) {
   return (
-    <section id="overview" className="relative overflow-hidden pt-12 pb-20 sm:pt-18 sm:pb-24">
+    <section id="overview" className="relative scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 overflow-hidden pt-12 pb-20 sm:pt-18 sm:pb-24">
       {/* Subtle Editorial Backdrop */}
       <div
         aria-hidden="true"
@@ -56,7 +56,7 @@ export function HeroSection({ locale, copy }: HeroSectionProps) {
         </div>
 
         {/* Display Headline */}
-        <h1 className="mx-auto mt-6 max-w-4xl text-4xl font-semibold tracking-tight text-text-primary sm:text-5xl lg:text-[58px] lg:leading-[1.09]">
+        <h1 className="mx-auto mt-6 max-w-4xl text-balance text-4xl font-semibold tracking-tight text-text-primary sm:text-5xl lg:text-[58px] lg:leading-[1.09]">
           {copy.titleStart}
           <span
             className="italic font-medium text-accent"

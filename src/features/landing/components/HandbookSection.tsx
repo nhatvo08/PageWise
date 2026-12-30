@@ -16,7 +16,7 @@ export function HandbookSection({ copy }: HandbookSectionProps) {
     copy.chapters.find((c) => c.id === activeId) ?? copy.chapters[0];
 
   return (
-    <section id="handbook" className="border-t border-border-subtle/80 py-20 sm:py-24">
+    <section id="handbook" className="scroll-mt-20 md:scroll-mt-28 xl:scroll-mt-20 border-t border-border-subtle/80 py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-1.5 font-mono text-[11.5px] font-semibold uppercase tracking-widest text-accent">
@@ -32,23 +32,25 @@ export function HandbookSection({ copy }: HandbookSectionProps) {
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Chapter Rail */}
+          {/* Left Chapter Rail (balanced grid on mobile/tablet, vertical rail on desktop) */}
           <div
             role="tablist"
             aria-label={copy.title}
-            className="lg:col-span-4 flex flex-row gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible"
+            className="lg:col-span-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:flex-col"
           >
             {copy.chapters.map((chapter) => {
               const isSelected = chapter.id === active.id;
               return (
                 <button
                   key={chapter.id}
+                  id={`handbook-tab-${chapter.id}`}
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
+                  aria-controls={`handbook-panel-${chapter.id}`}
                   onClick={() => setActiveId(chapter.id)}
                   className={cn(
-                    "shrink-0 lg:shrink rounded-xl border p-4 text-left transition-all cursor-pointer",
+                    "min-w-0 rounded-xl border p-3.5 sm:p-4 text-left transition-all cursor-pointer focus-visible:outline-offset-0",
                     isSelected
                       ? "border-accent bg-accent-soft/65 shadow-xs"
                       : "border-border-subtle bg-bg-elevated hover:border-border-strong hover:bg-bg-hover/50"
@@ -57,7 +59,7 @@ export function HandbookSection({ copy }: HandbookSectionProps) {
                   <div className="font-mono text-[10.5px] font-bold tracking-wider text-accent">
                     {chapter.number}
                   </div>
-                  <div className="mt-1 text-[14px] font-semibold text-text-primary">
+                  <div className="mt-1 text-[13px] sm:text-[14px] font-semibold leading-snug text-text-primary">
                     {chapter.shortTitle}
                   </div>
                 </button>
@@ -66,7 +68,12 @@ export function HandbookSection({ copy }: HandbookSectionProps) {
           </div>
 
           {/* Right Detailed Chapter Reader */}
-          <div className="lg:col-span-8 rounded-2xl border border-border-strong/75 bg-bg-elevated p-6 sm:p-8 shadow-sm">
+          <div
+            id={`handbook-panel-${active.id}`}
+            role="tabpanel"
+            aria-labelledby={`handbook-tab-${active.id}`}
+            className="lg:col-span-8 rounded-2xl border border-border-strong/75 bg-bg-elevated p-6 sm:p-8 shadow-sm"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
               <span className="rounded-full bg-accent-soft px-3 py-1 font-mono text-[11px] font-semibold text-accent">
                 {active.number} · {active.shortTitle}

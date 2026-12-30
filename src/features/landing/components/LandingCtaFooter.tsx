@@ -75,9 +75,14 @@ export function LandingCtaFooter({ copy }: LandingCtaFooterProps) {
               <p className="mt-3 max-w-md text-[13.5px] leading-relaxed text-text-secondary">
                 {copy.tagline}
               </p>
-              <p className="mt-3 font-mono text-[11px] text-text-muted">
-                {copy.stackNote}
-              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[11px] text-text-muted">
+                {copy.stackNote.split(" · ").map((token, idx) => (
+                  <span key={token} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    {idx > 0 && <span aria-hidden="true">·</span>}
+                    <span>{token}</span>
+                  </span>
+                ))}
+              </div>
             </div>
 
             <div className="md:col-span-7">
