@@ -19,7 +19,9 @@ export type SettingsCategoryId =
   | "learning"
   | "knowledge"
   | "appearance"
+  | "governance"
   | "data"
+  | "system"
   | "developer";
 
 export interface SettingEnumOption {
@@ -123,12 +125,28 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDescriptor[] = [
     order: 60,
   },
   {
+    id: "governance",
+    labelVi: "Quản trị & Bảo mật",
+    labelEn: "Governance & Security",
+    descVi: "Ngân sách AI, Air-Gap, chính sách mạng, khóa quyền & Agent",
+    descEn: "AI budgets, Air-Gap, network policy, master locks & agents",
+    order: 65,
+  },
+  {
     id: "data",
     labelVi: "Dữ liệu & cấu hình",
     labelEn: "Data & Profiles",
     descVi: "Bộ cấu hình mẫu, JSON Editor & xuất/nhập",
     descEn: "Profiles, raw JSON editor & export/import",
     order: 70,
+  },
+  {
+    id: "system",
+    labelVi: "Hệ thống & Kiểm toán",
+    labelEn: "System Engine & Audit",
+    descVi: "SQLite, chỉ mục FTS5/Vector, dọn tệp, sức khỏe & lịch sử Rollback",
+    descEn: "SQLite engine, FTS5/Vector indexes, storage cleanup, health & rollback",
+    order: 75,
   },
   {
     id: "developer",

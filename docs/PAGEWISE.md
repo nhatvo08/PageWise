@@ -70,7 +70,7 @@ Bắt đầu từ câu ở cột giữa. Đọc phần giải thích đầu chư
 | [04 · Viết yêu cầu mà người khác kiểm chứng được](#ch-04) | Làm sao biến một lời phàn nàn thành phép kiểm? | [4.4 Phòng viết đặc tả · Ba giá trị trên cùng một thanh tiến độ](#dao-sau-04) |
 | [05 · Đọc một ứng dụng TypeScript từ ngoài vào trong](#ch-05) | Khi bấm Lưu, đoạn mã nào được phép biết nơi cất dữ liệu? | [5.5 Đọc 25 miền tính năng bằng hai lối vào](#muc-05-05) |
 | [06 · Đọc dữ liệu như đọc lịch sử một buổi học](#ch-06) | Vì sao hai dấu trang có thể trở thành sáu hàng trên báo cáo? | [6.7 Theo dấu một lần sửa dữ liệu và tìm sai lệch trong lịch sử](#dao-sau-06) |
-| [07 · Theo một lần bấm Lưu từ React đến SQLite và trở về](#ch-07) | Một mã thành công chứng minh điều gì? | [7.6 Đọc hợp đồng từ thân của 317 hàm xử lý](#muc-07-06) |
+| [07 · Theo một lần bấm Lưu từ React đến SQLite và trở về](#ch-07) | Một mã thành công chứng minh điều gì? | [7.6 Đọc hợp đồng từ thân của 360 hàm xử lý](#muc-07-06) |
 | [08 · Từ tệp gốc đến câu trả lời có nguồn](#ch-08) | Khi nào nên xem lại tài liệu trước khi xem model? | [8.8 Mổ xẻ một câu trả lời sai qua ba biểu diễn](#dao-sau-08) |
 | [09 · Ba hệ thống quyết định phía sau một buổi học](#ch-09) | Ai chọn tác vụ, ai chọn cách ôn? | [9.11 Một yêu cầu có thể chờ bao lâu và đi qua những máy nào?](#muc-09-11) |
 | [10 · Thiết kế tính năng từ vấn đề thật](#ch-10) | Tính năng nhỏ nhất giúp An quyết định được gì? | [10.9 Bài thiết kế mục tiêu đọc · Khi nào một tùy chọn là đủ?](#muc-10-09) |
@@ -87,16 +87,16 @@ Bắt đầu từ câu ở cột giữa. Đọc phần giải thích đầu chư
 
 [learn.md](./learn.md) cung cấp lộ trình, bài tập theo ngày, tình huống và cách tự chấm. [spec.md](./spec.md) cung cấp câu hỏi về hành vi của từng phân hệ, giao diện và hợp đồng. Các chương dưới đây nối hai phần qua cùng một tình huống. Mỗi tuần có thêm một nhiệm vụ áp dụng vào sản phẩm và một điểm đối chiếu trong kho mã.
 
-**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại commit `356bf68`. [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
+**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại mốc `HEAD 5aa245b` cộng toàn bộ nâng cấp hiện hành (Agent Harness v2, Notes/Vault v2, Web Smart Media, Settings Hub Phase 5 / Control Center, AI & Agent Governance, Network Policy, UI Theme Studio, Skill Pills & Slash Palette, Stateful Continuation và migration `0045`). [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
 
 | Phạm vi | Cách đếm ở mốc khảo sát | Mở bảng |
 | --- | --- | --- |
 | Sản phẩm | 13 tệp page.tsx và 25 thư mục tính năng | [Tính năng](#tinh-nang) |
 | Lõi | 14 nhóm và 25 khai báo registry | [Registry](#registry) |
-| Dữ liệu | 62 khai báo sqliteTable trong 11 tệp miền, 40 tệp migration SQL | [Schema](#du-lieu) |
-| API | 180 tệp route.ts và 317 cặp đường dẫn–phương thức khai báo | [API](#api) |
+| Dữ liệu | 73 khai báo sqliteTable trong 11 tệp miền, 46 tệp migration SQL (`0000`–`0045`) | [Schema](#du-lieu) |
+| API | 203 tệp route.ts và 360 cặp đường dẫn–phương thức khai báo | [API](#api) |
 | AI | 33 descriptor trong 7 nhóm | [Tác vụ](#ai-tasks) |
-| Đánh giá | 181 tệp .test.ts và 31 suite trong manifest | [Kiểm định](#bo-kiem-dinh) |
+| Đánh giá | 193 tệp .test.ts/.test.tsx và 31 suite trong manifest | [Kiểm định](#bo-kiem-dinh) |
 
 - **Đọc mã** cho biết điều kiện, ý định và nhánh xử lý tại mốc khảo sát. Liên kết tới dịch vụ nội bộ dùng để tra cứu, không cho phép nhập xuyên ranh giới tính năng.
 - **Bài mô phỏng** có tên, số liệu và thời gian giả định. Kết quả mẫu là giá trị để tự đối chiếu. Một tệp kiểm thử cho biết điều người viết muốn bảo vệ. Chỉ kết quả chạy kèm môi trường mới cho biết lần chạy đó đạt hay trượt.
@@ -1614,6 +1614,20 @@ Trong [ForceGraphSimulation](../src/features/notes/graph-engine.ts), nút có v�
 
 **Thực hành nhận diện thay đổi** · Tạo bản vẽ giấy có hai ô cách nhau 40 đơn vị. Dịch cả hai sang phải 100 đơn vị. Khoảng cách và quan hệ phải giữ nguyên. Tiếp theo chỉ đổi mức thu phóng. Nếu tọa độ lưu bị nhân theo tỉ lệ màn hình, mở lại ở tỉ lệ khác sẽ sai. Đối chiếu [thao tác vùng nhìn](../src/features/notes/components/canvas/useCanvasViewportInput.ts) và [schema Canvas](../src/features/notes/canvas-schemas.ts).
 
+#### Tệp đính kèm, Mẫu ghi chú, Thùng rác an toàn và Đồng bộ Vault hai chiều
+
+Trong phiên bản hiện tại, **Vault** không còn chỉ chứa văn bản Markdown thuần mà đã hoạt động như một tủ hồ sơ học tập hoàn chỉnh có vòng đời bảo vệ chống mất dữ liệu:
+
+| Khả năng mới trong Vault | Cách hiểu đời thường | Trong mã nguồn gọi là… |
+|---|---|---|
+| **Tệp đính kèm ghi chú** | Kẹp hẳn hóa đơn PDF, ảnh chụp bảng hay file Word (tối đa **50 MB**) vào tờ ghi chú qua cú pháp `![[attachment:<id>\|<tên>]]`, đọc trích văn bản, nhờ AI phân tích tệp đính kèm hoặc bấm **Nhập thẳng sang Thư viện** | [`note_attachments`](../src/db/schema/notes.ts#L165), [`attachment-service.ts`](../src/features/notes/attachment-service.ts), [`attachment-ai-service.ts`](../src/features/notes/attachment-ai-service.ts) |
+| **Mẫu ghi chú (Templates)** | Tờ biểu mẫu in sẵn (như *Biên bản chốt sổ cuối tháng* hay *Phiếu phản biện*) để mở mới không phải gõ lại khung | [`note_templates`](../src/db/schema/notes.ts#L195), [`template-service.ts`](../src/features/notes/template-service.ts) |
+| **Thùng rác xóa mềm & Thao tác hàng loạt** | Bấm xóa một ghi chú, thư mục, bảng Canvas hay tệp đính kèm sẽ **đánh dấu `deleted_at` và lưu lại vị trí cũ** (`deleted_original_folder_id`, `deleted_batch_id`) theo thời hạn lưu giữ (mặc định tự dọn sau hạn trong cài đặt) thay vì xóa mất ngay lập tức; hỗ trợ khôi phục nguyên lô | [`trash-service.ts`](../src/features/notes/trash-service.ts), [`trash-bulk-service.ts`](../src/features/notes/trash-bulk-service.ts), [`/api/notes/trash`](../src/app/api/notes/trash/route.ts), [`/api/notes/bulk`](../src/app/api/notes/bulk/route.ts) |
+| **Duyệt thư mục & Giải quyết xung đột đồng bộ 2 chiều** | Khi cùng một ghi chú bị sửa đồng thời trên PageWise và ngoài ổ cứng (Obsidian), hệ thống tạo tệp xung đột, hiển thị chênh lệch từng dòng (`addedLines` / `removedLines`) để bạn chọn **giữ bản DB (`keep_db`)**, **giữ bản đĩa (`keep_disk`)**, hoặc **giữ cả hai (`keep_both`)** | [`vault-folder-browser.ts`](../src/features/notes/vault-folder-browser.ts), [`vault-sync-conflicts.ts`](../src/features/notes/vault-sync-conflicts.ts), [`/api/notes/vault/sync/conflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts) |
+
+> [!WARNING] Cạm bẫy "xóa mềm nhưng quên kiểm tra tìm kiếm và liên kết"
+> Khi một ghi chú nằm trong Thùng rác (`deleted_at IS NOT NULL`), mọi truy vấn danh sách bình thường, tải tệp đính kèm vào ghi chú hay đối chiếu đồng bộ đều phải lọc `isNull(notes.deletedAt)`. Nếu quên lọc, ghi chú đã vứt vào sọt rác vẫn hiện hồn trong kết quả tìm kiếm hoặc bị đồng bộ ngược ra ổ cứng!
+
 <a id="course"></a>
 
 <a id="muc-02-04"></a>
@@ -1661,6 +1675,15 @@ Bài tập trên giấy: lập bảng tính 4 cột `tháng, số dòng ví ph�
 | `flashcards`, `ics`, `zip`, `audio` | Đóng gói bài và giờ ôn | Kiểm múi giờ, mở gói, nghe lại nếu có âm thanh. Thẻ trong artifact chưa chứng minh đã nhập vào lịch FSRS |
 
 **Phân biệt phiên bản.** `artifactKey` gom các phiên bản cùng sản phẩm. `id` giúp chọn một bản cụ thể. Ghi v1 = 30, v2 = 28, rồi mở lại v1. So [revisions](../src/app/api/chat/artifacts/revisions/route.ts), [kiểm tra Office](../src/features/artifacts/office-qa.ts) và [xuất](../src/app/api/chat/artifacts/export/route.ts). Trong báo cáo QA, `ok` dựa trên số lỗi. Cảnh báo còn lại vẫn đáng đọc. Phép tính đúng với đầu vào nhập sai là một ca QA hình thức có thể bỏ sót.
+
+#### Khung soạn lệnh thông minh (Skill Pills, Slash Palette), Tua lại lượt (Turn Rewind) và Cài đặt Chat 7 thẻ
+
+Trên cả 3 bề mặt chat (**Reader Chat**, **Course Chat** và **Standalone Chat `/chat`**), khung soạn thảo đã được nâng cấp để người học điều khiển trợ lý chính xác mà không phải gõ câu lệnh dài dòng:
+
+- **Thẻ kỹ năng & bảng lệnh phân nhóm (`SkillPillBar` + `CategorizedSlashMenu`)**: Khi gõ `/` trong ô chat, bảng lệnh hiển thị theo nhóm rõ ràng. Chọn một lệnh hoặc kỹ năng sẽ gắn thành **viên thuốc (pill)** ngay đầu tin nhắn (ví dụ `/grill-me`, `/socratic-coach`, `/decision-architect`, `/library`, `/compact`, `/memory`). Phía máy chủ dịch các token đầu câu này bằng [`skill-tokens.ts`](../src/features/chat/skill-tokens.ts) và [`slash-directives.ts`](../src/features/chat/slash-directives.ts) thành chỉ thị hệ thống vô hình và tự bật đúng công cụ cần thiết (như `ask_user_question` cho phỏng vấn từng câu một).
+- **Hộp hỏi đáp tương tác & nối tiếp giữ nguyên trạng thái (Stateful Continuation)**: Khi trợ lý cần bạn chốt lựa chọn (ví dụ qua `/grill-me` hoặc khi cần phê duyệt thao tác ghi), lượt chạy tạm dừng có lưu trạng thái (`chat_run_checkpoints`), hiển thị thẻ câu hỏi [`AskQuestionCard.tsx`](../src/features/chat/components/AskQuestionCard.tsx); khi bạn bấm chọn, câu trả lời gửi về [`/api/chat/runs/[runId]/answer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts) và phần tiếp nối được **ghép thẳng vào đúng bong bóng trợ lý đang dở** thay vì làm rác lịch sử hội thoại bằng tin nhắn giả.
+- **Tua lại cả lượt (`Turn Rewind`)**: Trước khi trợ lý thực hiện thao tác thay đổi đầu tiên trong lượt, hệ thống tự chụp một điểm kiểm soát hợp nhất ([`chat_turn_checkpoints`](../src/db/schema/chat.ts#L215)) gồm ảnh chụp sandbox, mốc phiên bản artifact và nội dung ghi chú gốc. Nếu kết quả đi chệch ý, bạn tua ngược an toàn qua [`/api/chat/sessions/[sessionId]/rewind`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts).
+- **Hộp cài đặt Chat Studio 7 nhóm thẻ ([`ChatSettingsModal.tsx`](../src/features/standalone-chat/components/settings/ChatSettingsModal.tsx))**: Tách rạch ròi cài đặt cục bộ của phòng chat (`Session`, `Assistants`, `Engine`, `Harness`, `Rules`, `Traces`, `External`) khỏi trung tâm điều hành toàn ứng dụng ở `/settings` — có sẵn thanh nối tắt [`ExternalSettingsLinkBar.tsx`](../src/features/standalone-chat/components/settings/ExternalSettingsLinkBar.tsx) dẫn thẳng sang đúng mục ở `/settings` khi cần sửa chính sách toàn cục.
 
 <a id="muc-02-06"></a>
 
@@ -2861,6 +2884,24 @@ Một bố cục có thể chỉ tồn tại ở trình duyệt. Một tùy ch�
 Bảng lấy các ví dụ lưu trữ từ phần giao diện của đặc tả. Tìm chuỗi khóa trong [AppProvider](../src/components/providers/AppProvider.tsx), [layout](../src/components/layout) và [tính năng](../src/features) để biết thời điểm đọc, ghi và giá trị mặc định. Không đổi tên các khóa ổn định `pw_theme`, `pw_locale`, `pw_typography`, `pw_split_layout_v1`. Đổi ngôn ngữ giữa tiếng Việt và Anh, thử giao diện sáng, tối hoặc sepia. Kiểm lại dòng dài, chữ có dấu, mức thu phóng và điều hướng bằng bàn phím.
 
 **AI là bước tùy chọn.** Trước hết thử luồng cục bộ. Trên giấy, lập một hồ sơ gồm loại provider, địa chỉ máy chủ, tên model, năng lực văn bản/ảnh/embedding, phạm vi dữ liệu và ngân sách. Xem [biểu mẫu](../src/features/settings/provider-form.ts), [preset cục bộ](../src/features/settings/local-ai-presets.ts) và [kiểm kết nối](../src/features/settings/test-connection.ts). Phép thử kết nối có thể gửi yêu cầu thật. Khóa không thuộc bài nộp. Năng lực văn bản không bảo đảm hiểu ảnh hay trả JSON đúng. Sang [chương 9](#ch-09) để giải thích model cuối cùng được chọn.
+
+#### Trung tâm Điều hành (Control Center), Xưởng Giao diện (UI Theme Studio) và Nhật ký Kiểm toán Cài đặt
+
+Trang `/settings` hiện không chỉ là danh sách nút bật/tắt mà đã trở thành **Trung tâm Điều hành (Settings Hub Phase 5)** giúp người dùng và chủ dự án nhìn rõ "sức khỏe toàn hệ thống" trong một màn hình:
+
+```mermaid
+flowchart LR
+    CC["Trung tâm Điều hành (/api/settings/control-center)"] --> S1["Điểm sức khỏe 0-100 & sửa 1 chạm"]
+    CC --> S2["Quản trị AI (Air-Gap + Ngân sách USD/Token + Circuit Breaker)"]
+    CC --> S3["Chính sách Bảo mật & Mạng (Allowlist/Denylist + Khóa tính năng)"]
+    CC --> S4["Bảo trì Hệ thống (SQLite quick_check + Quét tệp mồ côi)"]
+    CC --> S5["Nhật ký Kiểm toán & Hoàn tác (settings_audit_logs)"]
+```
+
+- **Điểm sức khỏe & sửa lỗi một chạm ([`control-center-service.ts`](../src/features/settings/control-center-service.ts))**: Tự chấm thang 0–100 dựa trên số nhà cung cấp AI, xung đột chế độ Air-Gap (bật chặn đám mây nhưng chưa có Ollama cục bộ), cầu dao ngắt mạch (`circuitOpen`), vượt ngân sách AI, tham chiếu provider bị xóa (`brokenProviderRefs`), ghi đè phạm vi mồ côi (`orphanOverridesCount`), xung đột phím tắt và kiểm tra nhanh SQLite (`PRAGMA quick_check`). Các nút sửa một chạm như `reset_circuit_breakers`, `repair_broken_refs`, `clean_orphan_overrides` chạy qua [`/api/settings/control-center`](../src/app/api/settings/control-center/route.ts).
+- **Bảo trì lưu trữ & dọn tệp mồ côi ([`maintenance-service.ts`](../src/features/settings/maintenance-service.ts))**: Thống kê dung lượng thực tế của `pagewise.db`, tệp `-wal` và 4 thư mục media (`uploads`, `note-assets`, `note-attachments`, `course-audio`), đồng thời đối chiếu với DB để phát hiện các tệp mồ côi không còn bản ghi nào trỏ tới qua [`/api/settings/maintenance`](../src/app/api/settings/maintenance/route.ts).
+- **Nhật ký kiểm toán & hoàn tác cài đặt ([`audit-service.ts`](../src/features/settings/audit-service.ts))**: Mọi thao tác lưu (`save`), nhập JSON (`json_import`), áp dụng hồ sơ (`profile_apply`), đặt lại (`reset`), đặt/xóa ghi đè (`override_set`/`override_delete`), sửa chữa (`repair`) hay hoàn tác (`rollback`) đều ghi vào bảng [`settings_audit_logs`](../src/db/schema/settings.ts#L96) — tự động che giá trị bí mật (`***REDACTED***`), tự dọn bản cũ theo hạn lưu giữ và cho phép **lùi ngược cấu hình** bằng `rollbackSettingsAuditLog(auditId)` qua [`/api/settings/audit`](../src/app/api/settings/audit/route.ts).
+- **Xưởng Giao diện không tiêm CSS thô ([`theme-studio/types.ts`](../src/features/settings/theme-studio/types.ts))**: Thay vì cho người dùng dán chuỗi CSS tự do (rất dễ vỡ giao diện hoặc gây rủi ro bảo mật), **UI Theme Studio** chuẩn hóa toàn bộ giao diện thành bộ **token có kiểm định nghiêm ngặt**: bảng màu (`ThemePaletteTokens` gồm nền, chữ, viền, điểm nhấn và 5 màu highlight), phong cách bề mặt (`flat`/`elevated`/`glass`/`soft`), nền không khí (`none`/`aurora`/`dots`/`grid`), bo góc (`sharp`/`balanced`/`rounded`/`pill`), phông chữ, hỗ trợ tách riêng chủ đề sáng/tối theo hệ điều hành (`systemLightThemeId` / `systemDarkThemeId`) và lưu tối đa **24 chủ đề tùy chỉnh** (`MAX_CUSTOM_THEMES = 24`) bên cạnh bộ chủ đề dựng sẵn và `classic`.
 
 <a id="bang-test"></a>
 
@@ -6520,7 +6561,7 @@ Thông tin giới thiệu tính năng có phải hợp đồng vận hành?
 4. Khôi phục lại bằng `git checkout -- .` để nhớ cách dự án tự bảo vệ mình.
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
-> Khi dự án còn nhỏ, "nhảy rào" gọi thẳng vào tệp bên trong có vẻ nhanh hơn 2 phút. Nhưng ở quy mô **25 tính năng + 180 API**, chỉ cần cho phép vài chục đường gọi tắt là cả dự án biến thành một mớ dây điện không ai dám rút phích. Kỷ luật hai cổng `index.ts` / `server.ts` chính là thứ giúp bạn sửa một tính năng mà không làm sập 24 tính năng còn lại.
+> Khi dự án còn nhỏ, "nhảy rào" gọi thẳng vào tệp bên trong có vẻ nhanh hơn 2 phút. Nhưng ở quy mô **25 tính năng + 203 API**, chỉ cần cho phép vài chục đường gọi tắt là cả dự án biến thành một mớ dây điện không ai dám rút phích. Kỷ luật hai cổng `index.ts` / `server.ts` chính là thứ giúp bạn sửa một tính năng mà không làm sập 24 tính năng còn lại. Đáng chú ý là các phân hệ mới cũng tuân thủ tuyệt đối kỷ luật này: hợp đồng thực thi, ngữ cảnh, subagent và dấu vết (`execution-contracts.ts`, `context-contracts.ts`, `subagent-contracts.ts`, `trace-contracts.ts`) nằm thuần client-safe trong [`src/core/agent-harness/`](../src/core/agent-harness/index.ts), `skill-tokens.ts` và `theme-studio/` nằm phía client barrel, còn toàn bộ truy vấn SQLite, `audit-service.ts`, `ai-governance-enforcer.ts` và `turn-rewind-service.ts` chỉ đi qua cổng `server.ts`.
 
 <a id="phieu-c-05"></a>
 
@@ -6571,7 +6612,7 @@ Chưa. Theo khai báo đến nơi định nghĩa để hiểu chức năng, sau 
 ## 06 · Đọc dữ liệu như đọc lịch sử một buổi học
 
 > [!TIP] Bạn đang ở chặng 6/18 · Phần II (Đọc mã theo đường đi dữ liệu)
-> **Mục tiêu sau chương này:** Bạn nhìn vào 62 bảng SQLite của PageWise như đọc một bộ sổ kế toán quen thuộc: biết bảng nào giữ trạng thái hiện tại, bảng nào giữ lịch sử từng lượt, và tránh gọn cái bẫy "nối bảng làm nhân số dòng lên gấp 6 lần".
+> **Mục tiêu sau chương này:** Bạn nhìn vào 73 bảng SQLite của PageWise như đọc một bộ sổ kế toán quen thuộc: biết bảng nào giữ trạng thái hiện tại, bảng nào giữ lịch sử từng lượt, và tránh gọn cái bẫy "nối bảng làm nhân số dòng lên gấp 6 lần".
 
 **Câu hỏi dẫn đường** · *Vì sao chỉ có 2 dấu trang mà báo cáo lại nhảy ra 6 dòng?*
 
@@ -6603,7 +6644,7 @@ flowchart LR
 - [6.5 Từ khóa, vector và nguồn gốc](#muc-06-05)
 - [6.6 Phòng đọc quan hệ · Từ một hàng đến cả lịch sử](#muc-06-06)
 - [6.7 Theo dấu một lần sửa dữ liệu và tìm sai lệch trong lịch sử](#dao-sau-06)
-- [6.8 Góc chủ dự án · Làm chủ 62 bảng SQLite & 40 bản nâng cấp (migration)](#chu-du-an-06)
+- [6.8 Góc chủ dự án · Làm chủ 73 bảng SQLite & 46 bản nâng cấp (migration)](#chu-du-an-06)
 - [Phiếu C · Truy vấn theo thời điểm](#phieu-c-06)
 
 <a id="muc-06-01"></a>
@@ -6705,7 +6746,7 @@ Hai bảng ảo tìm văn bản `document_chunks_fts`, `notes_fts` và bảng ve
 
 “Có thể thiếu” chỉ cột không ghi notNull hoặc primaryKey trong biểu thức cột. Xem giá trị mặc định và tên lưu trên đĩa qua liên kết ngay cạnh từng bảng. Bỏ trường khi thêm hàng cho phép áp dụng mặc định, truyền null tường minh là chuyện khác. Thử thay điều kiện bằng trên cột trái nhất của một chỉ mục bằng điều kiện khoảng rồi so kế hoạch trong [bài SQLite](#plan-sqlite).
 
-**Cách tra cứu** · Để kiểm một quan hệ, tìm hàng “Khóa ngoại” ở bảng con rồi đọc hàng “Tham chiếu tới từ” bên bảng cha. Ví dụ, mở [thư mục ghi chú](#table-note-folders). Cả hai chiều cùng xuất hiện ở một bảng vì thư mục cha cũng là thư mục. Đối chiếu [snapshot 0039](../drizzle/meta/0039_snapshot.json) nếu muốn biết tên ràng buộc bằng SQL. Hãy làm [bài nối hàng](#muc-06-02) trước khi đếm.
+**Cách tra cứu** · Để kiểm một quan hệ, tìm hàng “Khóa ngoại” ở bảng con rồi đọc hàng “Tham chiếu tới từ” bên bảng cha. Ví dụ, mở [thư mục ghi chú](#table-note-folders). Cả hai chiều cùng xuất hiện ở một bảng vì thư mục cha cũng là thư mục. Đối chiếu [snapshot 0045](../drizzle/meta/0045_snapshot.json) nếu muốn biết tên ràng buộc bằng SQL. Hãy làm [bài nối hàng](#muc-06-02) trước khi đếm.
 
 <a id="muc-06-06-01"></a>
 
@@ -6805,7 +6846,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | [Khóa ngoại `parentId`](../src/db/schema/notes.ts#L58) | `noteFolders.id` · set null |
 | [Tham chiếu tới từ `note_folders`](../src/db/schema/notes.ts#L58) | `noteFolders.parentId` → `noteFolders.id` · set null |
 
-##### [`notes`](../src/db/schema/notes.ts#L69) · `notes` · [Từ điển cột](#table-notes)
+##### [`notes`](../src/db/schema/notes.ts#L75) · `notes` · [Từ điển cột](#table-notes)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -6826,7 +6867,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | [Chỉ mục](../src/db/schema/notes.ts#L101) | `index("idx_notes_pinned_updated") → (isPinned, updatedAt)` |
 | [Chỉ mục](../src/db/schema/notes.ts#L102) | `index("idx_notes_updated") → (updatedAt)` |
 
-##### [`note_links`](../src/db/schema/notes.ts#L106) · `noteLinks` · [Từ điển cột](#table-note-links)
+##### [`note_links`](../src/db/schema/notes.ts#L116) · `noteLinks` · [Từ điển cột](#table-note-links)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -6841,7 +6882,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | [Chỉ mục](../src/db/schema/notes.ts#L129) | `index("idx_note_links_target_doc") → (targetDocId)` |
 | [Chỉ mục](../src/db/schema/notes.ts#L130) | `index("idx_note_links_target_title") → (targetTitle)` |
 
-##### [`note_canvases`](../src/db/schema/notes.ts#L134) · `noteCanvases` · [Từ điển cột](#table-note-canvases)
+##### [`note_canvases`](../src/db/schema/notes.ts#L144) · `noteCanvases` · [Từ điển cột](#table-note-canvases)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -6851,7 +6892,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | [Khóa ngoại `folderId`](../src/db/schema/notes.ts#L139) | `noteFolders.id` · set null |
 | [Chỉ mục](../src/db/schema/notes.ts#L146) | `index("idx_note_canvases_folder") → (folderId)` |
 
-##### [`feynman_checks`](../src/db/schema/notes.ts#L149) · `feynmanChecks` · [Từ điển cột](#table-feynman-checks)
+##### [`feynman_checks`](../src/db/schema/notes.ts#L210) · `feynmanChecks` · [Từ điển cột](#table-feynman-checks)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -6861,7 +6902,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | [Khóa ngoại `documentId`](../src/db/schema/notes.ts#L153) | `documents.id` · cascade |
 | [Chỉ mục](../src/db/schema/notes.ts#L167) | `index("idx_feynman_doc") → (documentId)` |
 
-##### [`custom_shape_packs`](../src/db/schema/notes.ts#L170) · `customShapePacks` · [Từ điển cột](#table-custom-shape-packs)
+##### [`custom_shape_packs`](../src/db/schema/notes.ts#L231) · `customShapePacks` · [Từ điển cột](#table-custom-shape-packs)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -6869,7 +6910,26 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Bắt buộc tường minh, chưa có mặc định cột | `name`, `packJson`, `createdAt`, `updatedAt` |
 | [Chỉ mục](../src/db/schema/notes.ts#L181) | `index("idx_custom_shape_packs_updated") → (updatedAt)` |
 
-**Điểm cần bảo vệ khi đọc `notes`** · Kiểm dữ liệu nhúng trong JSON, chuỗi liên kết và tệp ngoài. Một vòng đời khóa ngoại không tự cập nhật mọi ký tự trong nội dung người dùng.
+##### [`note_attachments`](../src/db/schema/notes.ts#L165) · `noteAttachments` · [Từ điển cột](#table-note-attachments)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `fileName`, `storedName`, `createdAt`, `updatedAt` |
+| Có thể thiếu theo khai báo cột | `noteId`, `linkedDocumentId`, `deletedAt`, `deletedBatchId` |
+| Chỉ mục | `index("idx_note_attachments_note") → (noteId)` |
+| Chỉ mục | `index("idx_note_attachments_deleted") → (deletedAt)` |
+| Chỉ mục | `index("idx_note_attachments_linked_doc") → (linkedDocumentId)` |
+
+##### [`note_templates`](../src/db/schema/notes.ts#L195) · `noteTemplates` · [Từ điển cột](#table-note-templates)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `name`, `createdAt`, `updatedAt` |
+| Chỉ mục | `index("idx_note_templates_updated") → (updatedAt)` |
+
+**Điểm cần bảo vệ khi đọc `notes`** · Kiểm dữ liệu nhúng trong JSON, chuỗi liên kết, tệp đính kèm trong `note-attachments/` và cột xóa mềm `deleted_at` (kèm chỉ mục `idx_notes_deleted`, `idx_note_folders_deleted`, `idx_note_canvases_deleted`, `idx_note_attachments_deleted`). Một vòng đời khóa ngoại không tự cập nhật mọi ký tự trong nội dung người dùng.
 
 <a id="muc-06-06-03"></a>
 
@@ -7218,7 +7278,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Chỉ mục](../src/db/schema/chat.ts#L208) | `index("idx_chat_run_checkpoints_session") → (sessionId, updatedAt)` |
 | [Chỉ mục](../src/db/schema/chat.ts#L209) | `index("idx_chat_run_checkpoints_status") → (status)` |
 
-##### [`chat_plugins`](../src/db/schema/chat.ts#L213) · `chatPlugins` · [Từ điển cột](#table-chat-plugins)
+##### [`chat_plugins`](../src/db/schema/chat.ts#L392) · `chatPlugins` · [Từ điển cột](#table-chat-plugins)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7231,7 +7291,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat.ts#L243) | `chatCustomCommands.pluginId` → `chatPlugins.id` · cascade |
 | [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat.ts#L243) | `chatHooks.pluginId` → `chatPlugins.id` · cascade |
 
-##### [`chat_custom_tools`](../src/db/schema/chat.ts#L248) · `chatCustomTools` · [Từ điển cột](#table-chat-custom-tools)
+##### [`chat_custom_tools`](../src/db/schema/chat.ts#L427) · `chatCustomTools` · [Từ điển cột](#table-chat-custom-tools)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7242,7 +7302,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
 | [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
 
-##### [`chat_custom_commands`](../src/db/schema/chat.ts#L257) · `chatCustomCommands` · [Từ điển cột](#table-chat-custom-commands)
+##### [`chat_custom_commands`](../src/db/schema/chat.ts#L436) · `chatCustomCommands` · [Từ điển cột](#table-chat-custom-commands)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7253,7 +7313,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
 | [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
 
-##### [`chat_hooks`](../src/db/schema/chat.ts#L268) · `chatHooks` · [Từ điển cột](#table-chat-hooks)
+##### [`chat_hooks`](../src/db/schema/chat.ts#L447) · `chatHooks` · [Từ điển cột](#table-chat-hooks)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7264,7 +7324,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
 | [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
 
-##### [`chat_extension_secrets`](../src/db/schema/chat.ts#L277) · `chatExtensionSecrets` · [Từ điển cột](#table-chat-extension-secrets)
+##### [`chat_extension_secrets`](../src/db/schema/chat.ts#L456) · `chatExtensionSecrets` · [Từ điển cột](#table-chat-extension-secrets)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7274,7 +7334,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L231) | `chatProjects.id` · cascade |
 | [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
 
-##### [`chat_artifact_revisions`](../src/db/schema/chat.ts#L284) · `chatArtifactRevisions` · [Từ điển cột](#table-chat-artifact-revisions)
+##### [`chat_artifact_revisions`](../src/db/schema/chat.ts#L463) · `chatArtifactRevisions` · [Từ điển cột](#table-chat-artifact-revisions)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7284,7 +7344,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Chỉ mục](../src/db/schema/chat.ts#L302) | `index("idx_chat_artifact_revisions_session") → ( sessionId, createdAt )` |
 | [Chỉ mục](../src/db/schema/chat.ts#L306) | `index("idx_chat_artifact_revisions_key") → ( sessionId, artifactKey, version )` |
 
-##### [`chat_scheduled_workflows`](../src/db/schema/chat.ts#L314) · `chatScheduledWorkflows` · [Từ điển cột](#table-chat-scheduled-workflows)
+##### [`chat_scheduled_workflows`](../src/db/schema/chat.ts#L493) · `chatScheduledWorkflows` · [Từ điển cột](#table-chat-scheduled-workflows)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7294,7 +7354,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `targetProjectId`](../src/db/schema/chat.ts#L325) | `chatProjects.id` · set null |
 | [Chỉ mục](../src/db/schema/chat.ts#L339) | `index("idx_chat_scheduled_workflows_due") → (enabled, nextRunAt)` |
 
-##### [`chat_sandbox_snapshots`](../src/db/schema/chat.ts#L343) · `chatSandboxSnapshots` · [Từ điển cột](#table-chat-sandbox-snapshots)
+##### [`chat_sandbox_snapshots`](../src/db/schema/chat.ts#L522) · `chatSandboxSnapshots` · [Từ điển cột](#table-chat-sandbox-snapshots)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7303,7 +7363,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | Có thể thiếu theo khai báo cột | `projectId` |
 | [Chỉ mục](../src/db/schema/chat.ts#L355) | `index("idx_chat_sandbox_snapshots_session") → (sessionId, createdAt)` |
 
-##### [`chat_sandbox_runs`](../src/db/schema/chat.ts#L359) · `chatSandboxRuns` · [Từ điển cột](#table-chat-sandbox-runs)
+##### [`chat_sandbox_runs`](../src/db/schema/chat.ts#L538) · `chatSandboxRuns` · [Từ điển cột](#table-chat-sandbox-runs)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7311,7 +7371,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `runtime`, `createdAt` |
 | [Chỉ mục](../src/db/schema/chat.ts#L376) | `index("idx_chat_sandbox_runs_session") → (sessionId, createdAt)` |
 
-##### [`chat_sandbox_notebooks`](../src/db/schema/chat.ts#L380) · `chatSandboxNotebooks` · [Từ điển cột](#table-chat-sandbox-notebooks)
+##### [`chat_sandbox_notebooks`](../src/db/schema/chat.ts#L559) · `chatSandboxNotebooks` · [Từ điển cột](#table-chat-sandbox-notebooks)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
@@ -7319,7 +7379,88 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `updatedAt` |
 | [Chỉ mục](../src/db/schema/chat.ts#L389) | `index("idx_chat_sandbox_notebooks_session") → (sessionId)` |
 
-**Điểm cần bảo vệ khi đọc `chat`** · Đừng suy lượt cuối từ vị trí vật lý của hàng. Kiểm cột thời gian, quy tắc xử lý hòa và dữ liệu có thể có trong checkpoint mà chưa thành tin nhắn.
+##### [`chat_turn_checkpoints`](../src/db/schema/chat.ts#L215) · `chatTurnCheckpoints` · [Từ điển cột](#table-chat-turn-checkpoints)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `userMessageId`, `assistantMessageId`, `createdAt` |
+| Có thể thiếu theo khai báo cột | `sandboxSnapshotId` |
+| Khóa ngoại `sessionId` | `chat_sessions.id` · cascade |
+| Chỉ mục | `index("idx_chat_turn_checkpoints_session") → (sessionId, createdAt)` |
+| Chỉ mục | `index("idx_chat_turn_checkpoints_user_msg") → (sessionId, userMessageId)` |
+
+##### [`chat_permission_rules`](../src/db/schema/chat.ts#L236) · `chatPermissionRules` · [Từ điển cột](#table-chat-permission-rules)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `toolPattern`, `createdAt`, `updatedAt` |
+| Có thể thiếu theo khai báo cột | `projectId`, `sessionId` |
+| Khóa ngoại `projectId` | `chat_projects.id` · cascade |
+| Khóa ngoại `sessionId` | `chat_sessions.id` · cascade |
+| Chỉ mục | `index("idx_chat_permission_rules_scope") → (scope, projectId, sessionId)` |
+
+##### [`chat_instruction_rules`](../src/db/schema/chat.ts#L255) · `chatInstructionRules` · [Từ điển cột](#table-chat-instruction-rules)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `title`, `createdAt`, `updatedAt` |
+| Có thể thiếu theo khai báo cột | `projectId`, `sessionId` |
+| Khóa ngoại `projectId` | `chat_projects.id` · cascade |
+| Khóa ngoại `sessionId` | `chat_sessions.id` · cascade |
+| Chỉ mục | `index("idx_chat_instruction_rules_scope") → (scope, projectId, sessionId)` |
+
+##### [`chat_memory_entries`](../src/db/schema/chat.ts#L274) · `chatMemoryEntries` · [Từ điển cột](#table-chat-memory-entries)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `content`, `createdAt`, `updatedAt` |
+| Có thể thiếu theo khai báo cột | `projectId`, `sourceSessionId`, `sourceMessageId` |
+| Khóa ngoại `projectId` | `chat_projects.id` · cascade |
+| Chỉ mục | `index("idx_chat_memory_entries_scope") → (scope, projectId, updatedAt)` |
+
+##### [`chat_subagent_runs`](../src/db/schema/chat.ts#L295) · `chatSubagentRuns` · [Từ điển cột](#table-chat-subagent-runs)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `parentSessionId`, `role`, `createdAt`, `updatedAt` |
+| Có thể thiếu theo khai báo cột | `parentRunId`, `sandboxBranchId`, `errorMessage` |
+| Khóa ngoại `parentSessionId` | `chat_sessions.id` · cascade |
+| Chỉ mục | `index("idx_chat_subagent_runs_session") → (parentSessionId, updatedAt)` |
+| Chỉ mục | `index("idx_chat_subagent_runs_status") → (status)` |
+
+##### [`chat_custom_subagents`](../src/db/schema/chat.ts#L326) · `chatCustomSubagents` · [Từ điển cột](#table-chat-custom-subagents)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `slug`, `name`, `createdAt`, `updatedAt` |
+| Chỉ mục | `index("idx_chat_custom_subagents_slug") → (slug)` |
+
+##### [`chat_run_traces`](../src/db/schema/chat.ts#L342) · `chatRunTraces` · [Từ điển cột](#table-chat-run-traces)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `assistantMessageId`, `startedAt` |
+| Có thể thiếu theo khai báo cột | `finishedAt`, `errorMessage` |
+| Chỉ mục | `index("idx_chat_run_traces_session") → (sessionId, startedAt)` |
+| Chỉ mục | `index("idx_chat_run_traces_status") → (status)` |
+
+##### [`chat_run_trace_steps`](../src/db/schema/chat.ts#L369) · `chatRunTraceSteps` · [Từ điển cột](#table-chat-run-trace-steps)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `runId`, `kind`, `name`, `startedAt` |
+| Khóa ngoại `runId` | `chat_run_traces.id` · cascade |
+| Chỉ mục | `index("idx_chat_run_trace_steps_run") → (runId, stepIndex, startedAt)` |
+
+**Điểm cần bảo vệ khi đọc `chat`** · Đừng suy lượt cuối từ vị trí vật lý của hàng. Kiểm cột thời gian, quy tắc xử lý hòa, phân biệt rạch ròi `chat_run_checkpoints` (tạm dừng để đi tiếp) với `chat_turn_checkpoints` (ảnh chụp trước khi ghi để tua ngược) và đối chiếu `chat_run_traces` / `chat_subagent_runs` khi chẩn đoán lượt Agent.
 
 <a id="muc-06-06-07"></a>
 
@@ -7367,7 +7508,16 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Chỉ mục](../src/db/schema/settings.ts#L91) | `index("ai_request_logs_created_at_idx") → (createdAt)` |
 | [Chỉ mục](../src/db/schema/settings.ts#L92) | `index("ai_request_logs_task_idx") → (task)` |
 
-**Điểm cần bảo vệ khi đọc `settings`** · Chỉ ghi mã định danh giả trong bài. Tên hiện tại, thông tin đã dùng và nội dung nhạy cảm có vòng đời khác nhau.
+##### [`settings_audit_logs`](../src/db/schema/settings.ts#L96) · `settingsAuditLogs` · [Từ điển cột](#table-settings-audit-logs)
+
+| Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
+| --- | --- |
+| Danh tính | `id` |
+| Bắt buộc tường minh, chưa có mặc định cột | `action`, `createdAt` |
+| Chỉ mục | `index("settings_audit_logs_created_at_idx") → (createdAt)` |
+| Chỉ mục | `index("settings_audit_logs_action_idx") → (action)` |
+
+**Điểm cần bảo vệ khi đọc `settings`** · Chỉ ghi mã định danh giả trong bài. Tên hiện tại, thông tin đã dùng và nội dung nhạy cảm có vòng đời khác nhau — riêng `settings_audit_logs` luôn lọc bỏ khóa bí mật và che giá trị nhạy cảm trước khi lưu để hỗ trợ hoàn tác an toàn.
 
 <a id="muc-06-06-08"></a>
 
@@ -7668,7 +7818,16 @@ Nối sang [bài đọc kế hoạch](#plan-sqlite) để thay đổi độ ch�
 
 <a id="chu-du-an-06"></a>
 
-### 6.8 Góc chủ dự án · Làm chủ 62 bảng SQLite & 40 bản nâng cấp (migration)
+### 6.8 Góc chủ dự án · Làm chủ 73 bảng SQLite & 46 bản nâng cấp (migration)
+
+> [!NOTE] Sáu bản nâng cấp gần nhất (`0040`–`0045`) dạy ta cách mở rộng kho dữ liệu không phá vỡ bản cũ
+> Từ 62 lên **73 bảng** (+11 bảng mới, 46 tệp SQL `0000`–`0045`), mọi bản nâng cấp đều tuân thủ kỷ luật **chỉ bổ sung, không xóa cột cũ**:
+> - [`0040`](../drizzle/0040_far_lethal_legion.sql): Thêm `note_attachments`, `note_templates` và gắn bộ 3 cột xóa mềm (`deleted_at`, `deleted_original_*`, `deleted_batch_id`) lên `notes`, `note_folders`, `note_canvases`.
+> - [`0041`](../drizzle/0041_rainy_absorbing_man.sql): Thêm `chat_permission_rules`, `chat_turn_checkpoints` và bổ sung `pause_kind`, `serialized_loop_state_json` vào `chat_run_checkpoints` để hỗ trợ nối tiếp giữ nguyên trạng thái.
+> - [`0042`](../drizzle/0042_silly_susan_delgado.sql): Thêm `chat_instruction_rules` và `chat_memory_entries` (quy tắc chỉ dẫn và bộ nhớ dài hạn theo 3 tầng `global`/`project`/`session`).
+> - [`0043`](../drizzle/0043_tidy_marten_broadcloak.sql): Thêm `chat_custom_subagents` và `chat_subagent_runs` (lưu lịch sử chạy, bản sao sandbox cô lập và diff đề xuất của từng tác nhân phụ).
+> - [`0044`](../drizzle/0044_tiny_ink.sql): Thêm `chat_run_traces` và `chat_run_trace_steps` (nhật ký từng bước thực thi, token, bộ nhớ đệm `cache_read_tokens` và chi phí micro-USD).
+> - [`0045`](../drizzle/0045_long_mulholland_black.sql): Thêm `settings_audit_logs` (lịch sử kiểm toán và hoàn tác cài đặt).
 
 > [!CAUTION] Ranh giới đỏ của chủ dự án ở tầng cơ sở dữ liệu
 > - **Cấm tuyệt đối viết tay câu `CREATE TABLE` trong [`src/db/index.ts`](../src/db/index.ts)**: Mọi thay đổi bảng/cột phải sửa trong 11 tệp miền tại `src/db/schema/*.ts`, rồi chạy `npm run db:generate` để sinh tệp SQL có dấu thời gian trong `drizzle/`.
@@ -7763,8 +7922,8 @@ sequenceDiagram
 - [7.3 Bài giải từng ký tự](#muc-07-03)
 - [7.4 Bảng đọc lỗi](#muc-07-04)
 - [7.5 Xưởng đọc hợp đồng · Một buổi học qua 12 yêu cầu](#muc-07-05)
-- [7.6 Đọc hợp đồng từ thân của 317 hàm xử lý](#muc-07-06)
-- [7.7 Góc chủ dự án · Làm chủ 180 cửa API & quy tắc Route mỏng](#chu-du-an-07)
+- [7.6 Đọc hợp đồng từ thân của 360 hàm xử lý](#muc-07-06)
+- [7.7 Góc chủ dự án · Làm chủ 203 cửa API & quy tắc Route mỏng](#chu-du-an-07)
 - [Phiếu C · Đảo thứ tự phản hồi](#phieu-c-07)
 
 <a id="muc-07-01"></a>
@@ -7998,7 +8157,7 @@ Phản hồi thành công bọc `session`. Đối chiếu `completedSteps`, th�
 
 <a id="muc-07-06"></a>
 
-### 7.6 Đọc hợp đồng từ thân của 317 hàm xử lý
+### 7.6 Đọc hợp đồng từ thân của 360 hàm xử lý
 
 <details>
 <summary>Chọn nhanh trong 25 mục</summary>
@@ -8121,7 +8280,7 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 Đánh dấu chỗ có thể phát luồng. Xem lại hành vi khi client rời đi giữa hai lần công cụ trả dữ liệu.
 
 <details>
-<summary>Mở tra cứu chi tiết 41 đường dẫn trong nhóm `chat`</summary>
+<summary>Mở tra cứu chi tiết 50 đường dẫn trong nhóm `chat`</summary>
 
 ##### <a id="http-chat-action-cards"></a> [`/api/chat/action-cards`](../src/app/api/chat/action-cards/route.ts)
 
@@ -8494,6 +8653,90 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 - **[`GET`](../src/app/api/chat/workspace-refs/route.ts#L5)** · Đọc [`searchParams.get("q")`](../src/app/api/chat/workspace-refs/route.ts#L7)
   - Gọi [`searchWorkspaceRefs`](../src/app/api/chat/workspace-refs/route.ts#L8)
   - Kết quả [`NextResponse.json({ refs })`](../src/app/api/chat/workspace-refs/route.ts#L9)
+
+##### <a id="http-chat-context-inspect"></a> [`/api/chat/context-inspect`](../src/app/api/chat/context-inspect/route.ts)
+
+- **[`GET`](../src/app/api/chat/context-inspect/route.ts#L5)** · Đọc [`searchParams.get("sessionId")`](../src/app/api/chat/context-inspect/route.ts#L7) · [`searchParams.get("locale")`](../src/app/api/chat/context-inspect/route.ts#L8) · [`searchParams.get("contextWindow")`](../src/app/api/chat/context-inspect/route.ts#L9)
+  - Gọi [`inspectSessionContext`](../src/app/api/chat/context-inspect/route.ts#L15)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/context-inspect/route.ts#L13) · [`ApiError 404`](../src/app/api/chat/context-inspect/route.ts#L21) · [`NextResponse.json({ report })`](../src/app/api/chat/context-inspect/route.ts#L23)
+
+##### <a id="http-chat-memories"></a> [`/api/chat/memories`](../src/app/api/chat/memories/route.ts)
+
+- **[`GET`](../src/app/api/chat/memories/route.ts#L24)** · Đọc [`searchParams.get("mode")`](../src/app/api/chat/memories/route.ts#L26) · [`searchParams.get("scope")`](../src/app/api/chat/memories/route.ts#L27) · [`searchParams.get("projectId")`](../src/app/api/chat/memories/route.ts#L28)
+  - Gọi [`resolveActiveMemories`](../src/app/api/chat/memories/route.ts#L31) · [`listMemoryEntries`](../src/app/api/chat/memories/route.ts#L34)
+  - Kết quả [`NextResponse.json({ memories })`](../src/app/api/chat/memories/route.ts#L32)
+- **[`POST`](../src/app/api/chat/memories/route.ts#L41)** · Đọc [`req.json()`](../src/app/api/chat/memories/route.ts#L42) · [`upsertMemorySchema.parse`](../src/app/api/chat/memories/route.ts#L42)
+  - Gọi [`upsertMemoryEntry`](../src/app/api/chat/memories/route.ts#L43)
+  - Kết quả [`NextResponse.json({ ok: true, memory })`](../src/app/api/chat/memories/route.ts#L44)
+- **[`DELETE`](../src/app/api/chat/memories/route.ts#L47)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/memories/route.ts#L49)
+  - Gọi [`deleteMemoryEntry`](../src/app/api/chat/memories/route.ts#L51)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/memories/route.ts#L50) · [`ApiError 404`](../src/app/api/chat/memories/route.ts#L52) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/memories/route.ts#L53)
+
+##### <a id="http-chat-permission-rules"></a> [`/api/chat/permission-rules`](../src/app/api/chat/permission-rules/route.ts)
+
+- **[`GET`](../src/app/api/chat/permission-rules/route.ts#L23)** · Đọc [`searchParams.get("scope")`](../src/app/api/chat/permission-rules/route.ts#L25) · [`searchParams.get("projectId")`](../src/app/api/chat/permission-rules/route.ts#L26) · [`searchParams.get("sessionId")`](../src/app/api/chat/permission-rules/route.ts#L27)
+  - Gọi [`listPermissionRules`](../src/app/api/chat/permission-rules/route.ts#L28)
+  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/permission-rules/route.ts#L33)
+- **[`POST`](../src/app/api/chat/permission-rules/route.ts#L36)** · Đọc [`req.json()`](../src/app/api/chat/permission-rules/route.ts#L37) · [`upsertRuleSchema.parse`](../src/app/api/chat/permission-rules/route.ts#L37)
+  - Gọi [`parsePermissionRuleExpression`](../src/app/api/chat/permission-rules/route.ts#L39) · [`upsertPermissionRule`](../src/app/api/chat/permission-rules/route.ts#L46)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L44) · [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/permission-rules/route.ts#L56)
+- **[`DELETE`](../src/app/api/chat/permission-rules/route.ts#L59)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/permission-rules/route.ts#L61)
+  - Gọi [`deletePermissionRule`](../src/app/api/chat/permission-rules/route.ts#L63)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L62) · [`ApiError 404`](../src/app/api/chat/permission-rules/route.ts#L64) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/permission-rules/route.ts#L65)
+
+##### <a id="http-chat-rules"></a> [`/api/chat/rules`](../src/app/api/chat/rules/route.ts)
+
+- **[`GET`](../src/app/api/chat/rules/route.ts#L22)** · Đọc [`searchParams.get("mode")`](../src/app/api/chat/rules/route.ts#L24) · [`searchParams.get("projectId")`](../src/app/api/chat/rules/route.ts#L25) · [`searchParams.get("sessionId")`](../src/app/api/chat/rules/route.ts#L26) · [`searchParams.get("scope")`](../src/app/api/chat/rules/route.ts#L27)
+  - Gọi [`resolveHierarchicalRules`](../src/app/api/chat/rules/route.ts#L30) · [`listInstructionRules`](../src/app/api/chat/rules/route.ts#L33)
+  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/rules/route.ts#L31)
+- **[`POST`](../src/app/api/chat/rules/route.ts#L41)** · Đọc [`req.json()`](../src/app/api/chat/rules/route.ts#L42) · [`upsertRuleSchema.parse`](../src/app/api/chat/rules/route.ts#L42)
+  - Gọi [`upsertInstructionRule`](../src/app/api/chat/rules/route.ts#L43)
+  - Kết quả [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/rules/route.ts#L44)
+- **[`DELETE`](../src/app/api/chat/rules/route.ts#L47)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/rules/route.ts#L49)
+  - Gọi [`deleteInstructionRule`](../src/app/api/chat/rules/route.ts#L51)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/rules/route.ts#L50) · [`ApiError 404`](../src/app/api/chat/rules/route.ts#L52) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/rules/route.ts#L53)
+
+##### <a id="http-chat-runs-runId-answer"></a> [`/api/chat/runs/[runId]/answer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts)
+
+- **[`POST`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L44)** · Đọc [`context.params`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L49) · [`req.json()`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L51) · [`answerSchema.parse`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L51)
+  - Gọi [`resolveRunQuestionAnswer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L54) · [`canRunStatefulResume`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L77) · [`resumeStatefulChatRun`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L78) · [`resolveRunPlanDecision`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L93)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L50) · [`NextResponse.json({ ... })`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts#L86)
+
+##### <a id="http-chat-sessions-sessionId-rewind"></a> [`/api/chat/sessions/[sessionId]/rewind`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts)
+
+- **[`GET`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L22)** · Đọc [`context.params`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L27)
+  - Gọi [`listTurnCheckpoints`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L29)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L28) · [`NextResponse.json({ checkpoints })`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L30)
+- **[`POST`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L34)** · Đọc [`context.params`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L39) · [`req.json()`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L41) · [`rewindSchema.parse`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L41)
+  - Gọi [`rewindSessionToCheckpoint`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L44)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L40) · [`NextResponse.json(result)`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts#L50)
+
+##### <a id="http-chat-subagents"></a> [`/api/chat/subagents`](../src/app/api/chat/subagents/route.ts)
+
+- **[`GET`](../src/app/api/chat/subagents/route.ts#L21)** · Đọc [`searchParams.get("sessionId")`](../src/app/api/chat/subagents/route.ts#L23)
+  - Gọi [`listSubagentRunsForSession`](../src/app/api/chat/subagents/route.ts#L24) · [`listCustomSubagents`](../src/app/api/chat/subagents/route.ts#L25)
+  - Kết quả [`NextResponse.json({ runs, customPresets })`](../src/app/api/chat/subagents/route.ts#L26)
+- **[`POST`](../src/app/api/chat/subagents/route.ts#L29)** · Đọc [`req.json()`](../src/app/api/chat/subagents/route.ts#L30) · [`customSubagentSchema.parse`](../src/app/api/chat/subagents/route.ts#L30)
+  - Gọi [`upsertCustomSubagent`](../src/app/api/chat/subagents/route.ts#L31)
+  - Kết quả [`NextResponse.json({ ok: true, preset })`](../src/app/api/chat/subagents/route.ts#L32)
+- **[`DELETE`](../src/app/api/chat/subagents/route.ts#L35)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/subagents/route.ts#L37)
+  - Gọi [`deleteCustomSubagent`](../src/app/api/chat/subagents/route.ts#L39)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/subagents/route.ts#L38) · [`ApiError 404`](../src/app/api/chat/subagents/route.ts#L40) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/subagents/route.ts#L41)
+
+##### <a id="http-chat-subagents-id"></a> [`/api/chat/subagents/[id]`](../src/app/api/chat/subagents/%5Bid%5D/route.ts)
+
+- **[`GET`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L26)** · Đọc [`context.params`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L28)
+  - Gọi [`getSubagentRun`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L30)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L29) · [`ApiError 404`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L31) · [`NextResponse.json({ run })`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L32)
+- **[`POST`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L36)** · Đọc [`context.params`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L38) · [`req.json()`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L40) · [`subagentActionSchema.parse`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L40)
+  - Gọi [`abortBackgroundSubagent`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L43) · [`getSubagentRun`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L44) · [`discardSubagentDiffs`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L47) · [`applySubagentDiffsToSession`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L52)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L39) · [`ApiError 404`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L48) · [`NextResponse.json({ ok, run })`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L44) · [`NextResponse.json({ ... })`](../src/app/api/chat/subagents/%5Bid%5D/route.ts#L61)
+
+##### <a id="http-chat-traces"></a> [`/api/chat/traces`](../src/app/api/chat/traces/route.ts)
+
+- **[`GET`](../src/app/api/chat/traces/route.ts#L8)** · Đọc [`searchParams.get("runId")`](../src/app/api/chat/traces/route.ts#L10) · [`searchParams.get("sessionId")`](../src/app/api/chat/traces/route.ts#L11)
+  - Gọi [`getRunTraceById`](../src/app/api/chat/traces/route.ts#L14) · [`listRunTracesForSession`](../src/app/api/chat/traces/route.ts#L21)
+  - Kết quả [`ApiError 404`](../src/app/api/chat/traces/route.ts#L15) · [`NextResponse.json({ trace })`](../src/app/api/chat/traces/route.ts#L16) · [`ApiError 400`](../src/app/api/chat/traces/route.ts#L19) · [`NextResponse.json({ traces })`](../src/app/api/chat/traces/route.ts#L22)
 
 </details>
 
@@ -9202,7 +9445,7 @@ Tách lịch sử, thao tác sửa và liên kết giữa các đối tượng. 
 Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết phiên bản phát hiện xung đột nếu có.
 
 <details>
-<summary>Mở tra cứu chi tiết 22 đường dẫn trong nhóm `notes`</summary>
+<summary>Mở tra cứu chi tiết 33 đường dẫn trong nhóm `notes`</summary>
 
 ##### <a id="http-notes-ai"></a> [`/api/notes/ai`](../src/app/api/notes/ai/route.ts)
 
@@ -9299,12 +9542,15 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 
 ##### <a id="http-notes-folders-id"></a> [`/api/notes/folders/[id]`](../src/app/api/notes/folders/%5Bid%5D/route.ts)
 
-- **[`PATCH`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L9)** · Đọc [`req.json()`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L12) · [`updateFolderSchema.parse`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L13)
-  - Gọi [`updateNoteFolder`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L14)
-  - Kết quả [`NextResponse.json({ folder })`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L15)
-- **[`DELETE`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L19)**
-  - Gọi [`deleteNoteFolder`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L22)
-  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L23)
+- **[`GET`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L10)** · Đọc [`params`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L12)
+  - Gọi [`getFolderDeleteImpact`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L13)
+  - Kết quả [`NextResponse.json({ impact: getFolderDeleteImpact(id) })`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L13)
+- **[`PATCH`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L17)** · Đọc [`params`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L19) · [`req.json()`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L20) · [`updateFolderSchema.parse`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L21)
+  - Gọi [`updateNoteFolder`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L22)
+  - Kết quả [`NextResponse.json({ folder })`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L23)
+- **[`DELETE`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L27)** · Đọc [`params`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L29)
+  - Gọi [`deleteNoteFolder`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L33)
+  - Kết quả [`NextResponse.json({ ok: true, trashed, batchId })`](../src/app/api/notes/folders/%5Bid%5D/route.ts#L34)
 
 ##### <a id="http-notes-graph"></a> [`/api/notes/graph`](../src/app/api/notes/graph/route.ts)
 
@@ -9371,6 +9617,90 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 - **[`DELETE`](../src/app/api/notes/%5Bid%5D/route.ts#L28)**
   - Gọi [`deleteNote`](../src/app/api/notes/%5Bid%5D/route.ts#L31)
   - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/notes/%5Bid%5D/route.ts#L32)
+
+##### <a id="http-notes-attachments"></a> [`/api/notes/attachments`](../src/app/api/notes/attachments/route.ts)
+
+- **[`GET`](../src/app/api/notes/attachments/route.ts#L11)** · Đọc [`searchParams.get("noteId")`](../src/app/api/notes/attachments/route.ts#L13) · [`searchParams.get("includeOrphanStatus")`](../src/app/api/notes/attachments/route.ts#L14)
+  - Gọi [`listNoteAttachments`](../src/app/api/notes/attachments/route.ts#L16)
+  - Kết quả [`NextResponse.json({ attachments })`](../src/app/api/notes/attachments/route.ts#L15)
+- **[`POST`](../src/app/api/notes/attachments/route.ts#L20)** · Đọc [`req.json()`](../src/app/api/notes/attachments/route.ts#L23)
+  - Gọi [`cleanupOrphanAttachmentsToTrash`](../src/app/api/notes/attachments/route.ts#L25) · [`parseFormDataWithLimit`](../src/app/api/notes/attachments/route.ts#L30) · [`uploadNoteAttachment`](../src/app/api/notes/attachments/route.ts#L43)
+  - Kết quả [`NextResponse.json(cleanupOrphanAttachmentsToTrash())`](../src/app/api/notes/attachments/route.ts#L25) · [`ApiError 400`](../src/app/api/notes/attachments/route.ts#L27) · [`NextResponse.json({ attachment }, { status: 201 })`](../src/app/api/notes/attachments/route.ts#L50)
+
+##### <a id="http-notes-attachments-id"></a> [`/api/notes/attachments/[id]`](../src/app/api/notes/attachments/%5Bid%5D/route.ts)
+
+- **[`GET`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L9)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L14) · [`searchParams.get("includeText")`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L16)
+  - Gọi [`getNoteAttachmentById`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L17)
+  - Kết quả [`NextResponse.json({ attachment })`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L20)
+- **[`DELETE`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L24)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L29) · [`searchParams.get("permanent")`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L30)
+  - Gọi [`permanentlyDeleteNoteAttachment`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L32) · [`softDeleteNoteAttachment`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L34)
+  - Kết quả [`NextResponse.json({ ok: true, trashed: !permanent })`](../src/app/api/notes/attachments/%5Bid%5D/route.ts#L36)
+
+##### <a id="http-notes-attachments-id-ai"></a> [`/api/notes/attachments/[id]/ai`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts)
+
+- **[`POST`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L8)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L13) · [`req.json()`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L14) · [`attachmentAiActionSchema.parse`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L15)
+  - Gọi [`runAttachmentAiAction`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L16)
+  - Kết quả [`NextResponse.json(result)`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts#L17)
+
+##### <a id="http-notes-attachments-id-file"></a> [`/api/notes/attachments/[id]/file`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts)
+
+- **[`GET`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L14)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L19) · [`searchParams.get("download")`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L26)
+  - Gọi [`resolveNoteAttachmentFile`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L20)
+  - Kết quả [`ApiError 404`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L22) · [`new Response(bytes, ...)`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L50)
+
+##### <a id="http-notes-attachments-id-import-library"></a> [`/api/notes/attachments/[id]/import-library`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts)
+
+- **[`POST`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts#L5)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts#L10)
+  - Gọi [`promoteAttachmentToLibrary`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts#L11)
+  - Kết quả [`NextResponse.json(result)`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts#L12)
+
+##### <a id="http-notes-bulk"></a> [`/api/notes/bulk`](../src/app/api/notes/bulk/route.ts)
+
+- **[`POST`](../src/app/api/notes/bulk/route.ts#L14)** · Đọc [`req.json()`](../src/app/api/notes/bulk/route.ts#L15) · [`bulkActionSchema.parse`](../src/app/api/notes/bulk/route.ts#L16)
+  - Gọi [`runVaultBulkAction`](../src/app/api/notes/bulk/route.ts#L17)
+  - Kết quả [`NextResponse.json({ ok: true, ...res })`](../src/app/api/notes/bulk/route.ts#L18)
+
+##### <a id="http-notes-templates"></a> [`/api/notes/templates`](../src/app/api/notes/templates/route.ts)
+
+- **[`GET`](../src/app/api/notes/templates/route.ts#L9)**
+  - Gọi [`listCustomNoteTemplates`](../src/app/api/notes/templates/route.ts#L10)
+  - Kết quả [`NextResponse.json({ templates: listCustomNoteTemplates() })`](../src/app/api/notes/templates/route.ts#L10)
+- **[`POST`](../src/app/api/notes/templates/route.ts#L13)** · Đọc [`req.json()`](../src/app/api/notes/templates/route.ts#L14) · [`createCustomTemplateSchema.parse`](../src/app/api/notes/templates/route.ts#L15)
+  - Gọi [`createCustomNoteTemplate`](../src/app/api/notes/templates/route.ts#L16)
+  - Kết quả [`NextResponse.json({ template }, { status: 201 })`](../src/app/api/notes/templates/route.ts#L17)
+
+##### <a id="http-notes-templates-id"></a> [`/api/notes/templates/[id]`](../src/app/api/notes/templates/%5Bid%5D/route.ts)
+
+- **[`DELETE`](../src/app/api/notes/templates/%5Bid%5D/route.ts#L5)** · Đọc [`params`](../src/app/api/notes/templates/%5Bid%5D/route.ts#L7)
+  - Gọi [`deleteCustomNoteTemplate`](../src/app/api/notes/templates/%5Bid%5D/route.ts#L8)
+  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/notes/templates/%5Bid%5D/route.ts#L9)
+
+##### <a id="http-notes-trash"></a> [`/api/notes/trash`](../src/app/api/notes/trash/route.ts)
+
+- **[`GET`](../src/app/api/notes/trash/route.ts#L32)**
+  - Gọi [`listTrashItems`](../src/app/api/notes/trash/route.ts#L43)
+  - Kết quả [`NextResponse.json(listTrashItems({ kind, q }))`](../src/app/api/notes/trash/route.ts#L43)
+- **[`POST`](../src/app/api/notes/trash/route.ts#L46)** · Đọc [`req.json()`](../src/app/api/notes/trash/route.ts#L47) · [`trashActionSchema.parse`](../src/app/api/notes/trash/route.ts#L48)
+  - Gọi [`restoreTrashItem`](../src/app/api/notes/trash/route.ts#L51) · [`restoreAllTrash`](../src/app/api/notes/trash/route.ts#L57) · [`permanentlyDeleteTrashItem`](../src/app/api/notes/trash/route.ts#L61) · [`emptyTrash`](../src/app/api/notes/trash/route.ts#L64)
+  - Kết quả [`NextResponse.json({ ok: true, ...res })`](../src/app/api/notes/trash/route.ts#L54) · [`NextResponse.json({ ok: true })`](../src/app/api/notes/trash/route.ts#L62)
+
+##### <a id="http-notes-vault-browse"></a> [`/api/notes/vault/browse`](../src/app/api/notes/vault/browse/route.ts)
+
+- **[`GET`](../src/app/api/notes/vault/browse/route.ts#L14)** · Đọc [`searchParams.get("path")`](../src/app/api/notes/vault/browse/route.ts#L15)
+  - Gọi [`browseLocalDirectories`](../src/app/api/notes/vault/browse/route.ts#L16)
+  - Kết quả [`NextResponse.json(browseLocalDirectories(rawPath))`](../src/app/api/notes/vault/browse/route.ts#L16)
+- **[`POST`](../src/app/api/notes/vault/browse/route.ts#L19)** · Đọc [`req.json()`](../src/app/api/notes/vault/browse/route.ts#L20) · [`createDirSchema.parse`](../src/app/api/notes/vault/browse/route.ts#L21)
+  - Gọi [`createLocalSyncSubfolder`](../src/app/api/notes/vault/browse/route.ts#L23)
+  - Kết quả [`NextResponse.json({ folder }, { status: 201 })`](../src/app/api/notes/vault/browse/route.ts#L22)
+
+##### <a id="http-notes-vault-sync-conflicts"></a> [`/api/notes/vault/sync/conflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts)
+
+- **[`GET`](../src/app/api/notes/vault/sync/conflicts/route.ts#L15)** · Đọc [`searchParams.get("directory")`](../src/app/api/notes/vault/sync/conflicts/route.ts#L16)
+  - Gọi [`listVaultSyncConflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts#L17)
+  - Kết quả [`NextResponse.json(listVaultSyncConflicts(dir))`](../src/app/api/notes/vault/sync/conflicts/route.ts#L17)
+- **[`POST`](../src/app/api/notes/vault/sync/conflicts/route.ts#L20)** · Đọc [`req.json()`](../src/app/api/notes/vault/sync/conflicts/route.ts#L21) · [`resolveConflictSchema.parse`](../src/app/api/notes/vault/sync/conflicts/route.ts#L22)
+  - Gọi [`resolveVaultSyncConflict`](../src/app/api/notes/vault/sync/conflicts/route.ts#L23)
+  - Kết quả [`NextResponse.json(resolveVaultSyncConflict(parsed))`](../src/app/api/notes/vault/sync/conflicts/route.ts#L23)
 
 </details>
 
@@ -9515,7 +9845,7 @@ Phân loại tham số tìm kiếm và phạm vi. Phản hồi rỗng cần tác
 Giữ giá trị cấu hình tách biệt với thông tin xác thực. Đặc biệt xem kiểu phản hồi khi thử kết nối.
 
 <details>
-<summary>Mở tra cứu chi tiết 19 đường dẫn trong nhóm `settings`</summary>
+<summary>Mở tra cứu chi tiết 22 đường dẫn trong nhóm `settings`</summary>
 
 ##### <a id="http-settings-ai-tasks-resolved"></a> [`/api/settings/ai-tasks/resolved`](../src/app/api/settings/ai-tasks/resolved/route.ts)
 
@@ -9673,6 +10003,33 @@ Giữ giá trị cấu hình tách biệt với thông tin xác thực. Đặc b
   - Gọi [`testWebSearchProvider`](../src/app/api/settings/web-search/test/route.ts#L7)
   - Kết quả [`NextResponse.json(result)`](../src/app/api/settings/web-search/test/route.ts#L8)
 
+##### <a id="http-settings-audit"></a> [`/api/settings/audit`](../src/app/api/settings/audit/route.ts)
+
+- **[`GET`](../src/app/api/settings/audit/route.ts#L20)** · Đọc [`searchParams.get("action")`](../src/app/api/settings/audit/route.ts#L22) · [`searchParams.get("search")`](../src/app/api/settings/audit/route.ts#L23) · [`searchParams.get("limit")`](../src/app/api/settings/audit/route.ts#L24)
+  - Gọi [`listSettingsAuditLogs`](../src/app/api/settings/audit/route.ts#L26)
+  - Kết quả [`NextResponse.json({ logs })`](../src/app/api/settings/audit/route.ts#L27)
+- **[`POST`](../src/app/api/settings/audit/route.ts#L30)** · Đọc [`req.json()`](../src/app/api/settings/audit/route.ts#L31) · [`auditMutationSchema.parse`](../src/app/api/settings/audit/route.ts#L31)
+  - Gọi [`pruneSettingsAuditLogs`](../src/app/api/settings/audit/route.ts#L33) · [`rollbackSettingsAuditLog`](../src/app/api/settings/audit/route.ts#L35)
+  - Kết quả [`NextResponse.json({ ok: true, ...pruneSettingsAuditLogs() })`](../src/app/api/settings/audit/route.ts#L33) · [`NextResponse.json({ ok: true, ...result })`](../src/app/api/settings/audit/route.ts#L36)
+
+##### <a id="http-settings-control-center"></a> [`/api/settings/control-center`](../src/app/api/settings/control-center/route.ts)
+
+- **[`GET`](../src/app/api/settings/control-center/route.ts#L17)**
+  - Gọi [`getControlCenterSnapshot`](../src/app/api/settings/control-center/route.ts#L18)
+  - Kết quả [`NextResponse.json(getControlCenterSnapshot())`](../src/app/api/settings/control-center/route.ts#L18)
+- **[`POST`](../src/app/api/settings/control-center/route.ts#L21)** · Đọc [`req.json()`](../src/app/api/settings/control-center/route.ts#L22) · [`repairSchema.parse`](../src/app/api/settings/control-center/route.ts#L22)
+  - Gọi [`runControlCenterRepairAction`](../src/app/api/settings/control-center/route.ts#L23)
+  - Kết quả [`NextResponse.json(result)`](../src/app/api/settings/control-center/route.ts#L24)
+
+##### <a id="http-settings-maintenance"></a> [`/api/settings/maintenance`](../src/app/api/settings/maintenance/route.ts)
+
+- **[`GET`](../src/app/api/settings/maintenance/route.ts#L21)** · Đọc [`searchParams.get("scanOrphans")`](../src/app/api/settings/maintenance/route.ts#L23)
+  - Gọi [`getSystemMaintenanceSnapshot`](../src/app/api/settings/maintenance/route.ts#L24)
+  - Kết quả [`NextResponse.json(getSystemMaintenanceSnapshot({ scanOrphans }))`](../src/app/api/settings/maintenance/route.ts#L24)
+- **[`POST`](../src/app/api/settings/maintenance/route.ts#L27)** · Đọc [`req.json()`](../src/app/api/settings/maintenance/route.ts#L28) · [`maintenanceActionSchema.parse`](../src/app/api/settings/maintenance/route.ts#L28)
+  - Gọi [`runSystemMaintenanceAction`](../src/app/api/settings/maintenance/route.ts#L29)
+  - Kết quả [`NextResponse.json(result)`](../src/app/api/settings/maintenance/route.ts#L30)
+
 </details>
 
 <a id="muc-07-06-23"></a>
@@ -9761,7 +10118,7 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 
 <a id="chu-du-an-07"></a>
 
-### 7.7 Góc chủ dự án · Làm chủ 180 cửa API & quy tắc Route mỏng
+### 7.7 Góc chủ dự án · Làm chủ 203 cửa API & quy tắc Route mỏng
 
 > [!CAUTION] Ranh giới đỏ của chủ dự án ở tầng API
 > - **Giữ mọi tệp `src/app/api/**/route.ts` mỏng (~30–60 dòng)**: Cửa tiếp nhận chỉ làm 3 việc: kiểm tra đầu vào bằng **Zod** → gọi hàm công khai từ `@/features/<tên>/server` → bọc toàn bộ bằng [`withApiHandler`](../src/shared/api/route-handler.ts).
@@ -9896,6 +10253,31 @@ Phân biệt nhập tệp với việc máy chủ phải đi lấy tài nguyên.
 Với Web Clipper, đọc [tiện ích](../extensions/pagewise-clipper), [route riêng](../src/app/api/clipper/route.ts) và [dịch vụ](../src/features/library/clipper-service.ts). Ghi bốn mốc “chọn nội dung → đóng gói → nhận có xác thực → kiểm trong Library”. Sai origin và sai token là hai ca khác nhau. Chỉ học trên nội dung tự tạo và địa chỉ thử được phép.
 
 Với [video](../src/features/library/import-video.ts), phân biệt phụ đề sẵn có, [bảng transcript](../src/features/library/youtube-panel.ts), [nhận dạng lời nói](../src/features/library/speech.ts) và [phân tích hình](../src/features/library/video-analysis.ts). Nếu có phụ đề tự cung cấp, xem [bộ đọc phụ đề](../src/lib/adapters/subtitles.ts). Chọn một câu ở đầu, giữa và cuối. Đối chiếu lời, người nói và thời gian. Kiểm đoạn giao hai phần khi tiếp tục sau gián đoạn. Browser và provider là các phụ thuộc riêng, không mặc định luôn có.
+
+#### Đường ống bóc tách Web thông minh & Đa phương tiện (`webExtractorRegistry`)
+
+Thay vì ép mọi trang web vào cùng một khuôn đọc báo tĩnh, PageWise đăng ký **7 bộ trích xuất web dựng sẵn** theo thứ tự ưu tiên trong [`src/lib/adapters/web/index.ts`](../src/lib/adapters/web/index.ts) — thử đường **Public JSON/API có cấu trúc** (`tryExtractWebViaPublicApi`) trước khi rơi về phân tích HTML (`extractWebFromHtml`) hoặc lưu trữ `.mhtml` (`extractWebFromMhtml`), và **mọi lượt tải đều đi qua `fetchExternalFollowingSafeRedirects`** (kèm kiểm soát `Network Policy` và chống SSRF):
+
+```mermaid
+flowchart LR
+    URL["URL người dùng nhập"] --> GUARD["safe-fetch + url-guard + network-policy"]
+    GUARD --> API["1. Thử Public JSON/API (Reddit, HN, Discourse, GitHub, StackExchange, X)"]
+    API -- "Không khớp / rỗng" --> HTML["2. Lấy HTML tĩnh hoặc Playwright render"]
+    HTML --> PLUG["7 plugin ưu tiên trong webExtractorRegistry"]
+    PLUG --> NORM["buildParsedWebDocument -> media, video embeds, comments, units, chunks"]
+```
+
+| Plugin bóc tách | Chuyên trị loại nguồn nào? | Tệp mã nguồn |
+|---|---|---|
+| **Facebook Extractor** | Bài viết, bình luận, metadata OG/JSON nhúng và ảnh bài đăng Facebook | [`social-facebook.ts`](../src/lib/adapters/web/extractors/social-facebook.ts) · [`facebook-json.ts`](../src/lib/adapters/web/extractors/facebook-json.ts) · [`facebook-meta.ts`](../src/lib/adapters/web/extractors/facebook-meta.ts) |
+| **Global Forum API** | Reddit, Hacker News, Discourse, GitHub Discussions/Issues và **StackExchange API** | [`forum-global-api.ts`](../src/lib/adapters/web/extractors/forum-global-api.ts) · [`stackexchange-api.ts`](../src/lib/adapters/web/extractors/stackexchange-api.ts) |
+| **Vietnam Forum** | Các diễn đàn/cộng đồng tiếng Việt phân trang nhiều bình luận | [`forum-vietnam.ts`](../src/lib/adapters/web/extractors/forum-vietnam.ts) |
+| **Media Embed Extractor** | Trang nhúng video, bộ sưu tập ảnh (`gallery`), trích xuất thẻ video chuẩn hóa | [`media-embed.ts`](../src/lib/adapters/web/extractors/media-embed.ts) · [`video-embed-utils.ts`](../src/lib/adapters/web/video-embed-utils.ts) |
+| **Tech Knowledge** | Tài liệu kỹ thuật, wiki, blog lập trình giữ sạch khối mã và tiêu đề | [`tech-knowledge.ts`](../src/lib/adapters/web/extractors/tech-knowledge.ts) |
+| **Other Social & X/Twitter** | Bài đăng X/Twitter (có xử lý trích dẫn bài viết `WebQuotedPost`, thẻ link chia sẻ `WebSharedLinkCard`) và mạng xã hội khác | [`social-x.ts`](../src/lib/adapters/web/extractors/social-x.ts) · [`social-other.ts`](../src/lib/adapters/web/extractors/social-other.ts) |
+| **Generic Web** | Lưới lọc cuối dùng Readability + chuẩn hóa cho mọi trang bài viết thông thường | [`generic-web.ts`](../src/lib/adapters/web/extractors/generic-web.ts) |
+
+Ngoài ra, một tệp đính kèm trong ghi chú (`note_attachments`) cũng có thể đi thẳng vào đường ống nạp tài liệu nhờ [`/api/notes/attachments/[id]/import-library`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts) gọi `ingestDocument` và lưu liên kết ngược tại cột `linked_document_id` — giúp người học biến ngay tài liệu đính kèm trong sổ nháp thành sách chính thức có đủ mục lục, highlight và Hybrid RAG.
 
 <a id="muc-08-03"></a>
 
@@ -11050,6 +11432,39 @@ Một lượt người dùng có thể sinh nhiều bước gọi model và côn
 **Ví dụ** · “Đọc A rồi đề xuất sửa ghi chú Tách tập.” Chọn câu nguồn và so bản nháp với ghi chú gốc. Nếu chỉ đang xin đề xuất, một bản diff đủ đáp ứng. Nếu có yêu cầu ghi, kiểm id, nội dung cũ, phần đổi và quyền trước khi xác nhận. Từ chối phải có ca thử riêng. Kiểm kết quả thật trước khi nói đã lưu. Khi mạng đứt sau phê duyệt, tra trạng thái và phiên bản trước khi gửi lại.
 
 Trong [chính sách công cụ](../src/core/agent-harness/index.ts), `safe`, `review`, `dangerous` là mức rủi ro. `allow`, `ask`, `deny` là quyết định. Hàm `evaluateToolPermission` xem danh sách cấm trước, rồi mức an toàn, danh sách cho phép và điều kiện tự duyệt của nhóm review. Tên có thể có quy tắc suy đoán khi chưa đăng ký. Với công cụ mới, khai báo rủi ro rõ ràng và kiểm đường thực thi thật. Hàm chính sách là một lớp trong chuỗi bảo vệ.
+
+#### Kiến trúc Agent Harness v2: Chế độ thực thi, Luật quyền 3 tầng, Tác nhân phụ cô lập, Dấu vết & Tua lại lượt
+
+Từ vòng lặp công cụ cơ bản ở trên, **Agent Harness v2** nâng cấp toàn diện hệ thống điều phối AI thành một dây chuyền có thể **kiểm soát quyền chi tiết, tạm dừng–nối tiếp sạch sẽ, giao việc cho tác nhân phụ trên bản sao cách ly, ghi dấu vết từng bước và tua lại khi sai**:
+
+```mermaid
+flowchart TD
+    MSG["Tin nhắn + Skill Pills (/grill-me, /library...)"] --> DIR["slash-directives.ts + skill-tokens.ts"]
+    DIR --> CTX["Context Engine (Instruction Rules 3 tầng + Chat Memory + Micro-compact + Prompt Cache)"]
+    CTX --> MODE{"Execution Mode: guided / autonomous / plan"}
+    MODE --> LOOP["Loop Controller + Doom-Loop Guard"]
+    LOOP --> PERM{"Permission Rules 3 tầng (global / project / session)"}
+    PERM -- "deny" --> BLK["Chặn & giải thích"]
+    PERM -- "ask / ask_user_question" --> PAUSE["Lưu chat_run_checkpoints (pause_kind + loop state)"]
+    PAUSE --> RES["POST /api/chat/runs/[runId]/answer -> mergeAssistantContinuationMessage"]
+    PERM -- "allow" --> CKPT["Chụp chat_turn_checkpoints (Sandbox + Artifact + Note baselines)"]
+    CKPT --> EXEC["Thực thi Tool / Subagent (Isolated Sandbox Clone -> Diff Proposal)"]
+    EXEC --> TRACE["Ghi chat_run_traces + chat_run_trace_steps (tokens, cache, micro-USD)"]
+```
+
+| Khối kiến trúc Harness v2 | Cách hiểu đời thường | Thành phần & bảng mã nguồn |
+|---|---|---|
+| **Luật quyền & Luật chỉ dẫn 3 tầng** | Thay vì mỗi lần lại bấm "Đồng ý" lặp lại hoặc dán lại hướng dẫn, bạn đặt luật theo 3 tầng **Toàn cục → Dự án → Phiên** (`toolPattern` + `argPattern` → `allow`/`ask`/`deny`) và luật chỉ dẫn ưu tiên theo `priority` | [`permission-rules.ts`](../src/features/chat/harness/permission-rules.ts), [`instruction-rules-service.ts`](../src/features/chat/harness/instruction-rules-service.ts), [`chat_permission_rules`](../src/db/schema/chat.ts#L236), [`chat_instruction_rules`](../src/db/schema/chat.ts#L255) |
+| **Bộ nhớ hội thoại dài hạn (`Chat Memory`)** | Sổ tay ghi nhớ sở thích, sự kiện và quy ước riêng của người dùng theo phạm vi `global` hoặc `project`, có nguồn gốc (`provenance`), ghim (`pinned`) và độ tin cậy (`confidence`) | [`chat_memory_entries`](../src/db/schema/chat.ts#L274), [`/api/chat/memories`](../src/app/api/chat/memories/route.ts) |
+| **Tạm dừng & Nối tiếp giữ trạng thái (`Stateful Resume`)** | Khi trợ lý hỏi ngược bằng `ask_user_question` (như chế độ `/grill-me`) hoặc xin duyệt kế hoạch, toàn bộ trạng thái vòng lặp được lưu vào `chat_run_checkpoints` (`pause_kind`, `serialized_loop_state_json`). Khi bạn trả lời, câu tiếp nối được **ghép vào đúng tin nhắn trợ lý hiện tại** (`mergeAssistantContinuationMessage`), không sinh tin nhắn giả | [`ask-question-tool.ts`](../src/features/chat/harness/ask-question-tool.ts), [`stateful-resume-service.ts`](../src/features/chat/harness/stateful-resume-service.ts), [`/api/chat/runs/[runId]/answer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts) |
+| **Điểm kiểm soát & Tua lại cả lượt (`Turn Rewind`)** | Giống nút "Undo toàn cảnh" cho cả 1 lượt AI (lưu tối đa **30 checkpoint/phiên**): gom chung ảnh chụp sandbox, phiên bản tối đa của artifact và nội dung gốc của ghi chú bị chạm để khôi phục đồng bộ khi cần | [`turn-rewind-service.ts`](../src/features/chat/harness/turn-rewind-service.ts), [`chat_turn_checkpoints`](../src/db/schema/chat.ts#L215), [`/api/chat/sessions/[sessionId]/rewind`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts) |
+| **Tác nhân phụ & Sandbox cô lập (`Subagents`)** | Trợ lý chính có thể giao việc cho 4 vai dựng sẵn (`researcher`, `coder`, `verifier`, `planner`) hoặc **tác nhân tùy chỉnh** (`chat_custom_subagents`). Riêng `coder` chạy trên **bản sao sandbox cô lập**, trả về `proposed_diffs_json` để bạn duyệt áp dụng hoặc hủy bỏ mà không làm hỏng tệp gốc | [`subagent-orchestrator.ts`](../src/features/chat/harness/subagent-orchestrator.ts), [`subagent-sandbox-isolation.ts`](../src/features/chat/harness/subagent-sandbox-isolation.ts), [`chat_subagent_runs`](../src/db/schema/chat.ts#L295), [`chat_custom_subagents`](../src/db/schema/chat.ts#L326) |
+| **Động cơ ngữ cảnh & Dấu vết chạy (`Context Engine` & `Traces`)** | Theo dõi chính xác từng khối tốn bao nhiêu token qua [`/api/chat/context-inspect`](../src/app/api/chat/context-inspect/route.ts), nén nhẹ (`micro-compact.ts`), tận dụng `prompt-cache-builder.ts` và lưu lịch sử chi tiết từng bước (tối đa **25 trace/phiên**) gồm `cache_read_tokens`, `doom_loop_trips`, `estimated_cost_micro_usd` | [`context-inspector.ts`](../src/features/chat/harness/context-inspector.ts), [`micro-compact.ts`](../src/features/chat/harness/micro-compact.ts), [`trace-recorder.ts`](../src/features/chat/harness/trace-recorder.ts), [`chat_run_traces`](../src/db/schema/chat.ts#L342), [`chat_run_trace_steps`](../src/db/schema/chat.ts#L369) |
+
+> [!WARNING] Cạm bẫy phân biệt `chat_run_checkpoints` và `chat_turn_checkpoints`
+> Hai bảng nghe tên rất giống nhau nhưng làm **hai việc hoàn toàn khác nhau**:
+> - [`chat_run_checkpoints`](../src/db/schema/chat.ts#L192) giữ trạng thái **đang tạm dừng giữa chừng** của một lượt chạy (chờ phê duyệt công cụ, chờ trả lời câu hỏi `ask_user_question` hoặc chờ duyệt kế hoạch) để **đi tiếp**.
+> - [`chat_turn_checkpoints`](../src/db/schema/chat.ts#L215) giữ **ảnh chụp trước khi ghi** (sandbox, artifact, ghi chú) của lượt đã chạy để **tua ngược về quá khứ**.
 
 <a id="muc-09-04"></a>
 
@@ -13432,7 +13847,8 @@ Ví dụ thiết kế lệnh ôn lại một đoạn. Đầu vào giả `{"sourc
 - Tra [schema Extension Studio](../src/features/chat-extensions/schemas.ts). Bảy loại công cụ gồm `lookup`, `template`, `http`, `js_sandbox`, `workflow`, `cli`, `mcp`. Bắt đầu bằng loại có ít quyền nhất đáp ứng mục tiêu. Ba phạm vi khai báo là `global`, `project` và `assistant`.
 - Đọc [workflow](../src/features/chat-extensions/engines/workflow-engine.ts) và [hook](../src/features/chat-extensions/hook-runner.ts). Đặt một điểm quan sát trước gửi, trước gọi tool, sau gọi tool và sau phản hồi. Nếu chỉ muốn ngăn một thao tác, quan sát sau khi thực hiện đã quá muộn.
 - Khi học về [đồng bộ cấu hình](../src/features/chat-extensions/local-sync-service.ts), so phiên bản gói, nội dung thay đổi và phạm vi quyền. Với [lịch chạy](../src/features/chat-extensions/scheduler-service.ts), kiểm múi giờ, lúc đến hạn, lần kích hoạt và ai gọi [tick](../src/app/api/chat/schedules/tick/route.ts). Một lịch đã lưu không tự chứng minh có tiến trình thường trực.
-- Đọc [dịch vụ MCP](../src/features/chat/mcp-service.ts) và [kiểm soát local tools](../src/lib/security/local-tools.ts). Phân biệt kết nối từ xa dùng mạng với tiến trình stdio có thể chạy mã trên máy. Trong bài tập dùng sơ đồ và mock. Xem thêm [hướng dẫn plugin](./chat-plugins.vi.md) và [Extension Studio](./CHAT_EXTENSIONS.md).
+- Đọc [dịch vụ MCP](../src/features/chat/mcp-service.ts) và [kiểm soát local tools](../src/lib/security/local-tools.ts). Phân biệt kết nối từ xa dùng mạng với tiến trình stdio có thể chạy mã trên máy. Ngoài ra, **MCP Lazy Discovery** ([`mcp-lazy-discovery.ts`](../src/features/chat/harness/mcp-lazy-discovery.ts)) giúp chỉ nạp mô tả công cụ MCP khi cần thay vì nhồi hết vào mọi prompt gây phình token.
+- Ở tầng mở rộng cho người dùng nâng cao, bạn còn có thể định nghĩa **Custom Subagent** (vai trò, system prompt, cờ `allow_sandbox_write`, trần `max_steps`) qua [`/api/chat/subagents`](../src/app/api/chat/subagents/route.ts), cấu hình **Luật quyền công cụ** qua [`/api/chat/permission-rules`](../src/app/api/chat/permission-rules/route.ts) và gắn kết **Skill Pills / Slash Directives** đồng nhất trên cả 3 bề mặt chat ([`slash-directives.ts`](../src/features/chat/slash-directives.ts)). Trong bài tập dùng sơ đồ và mock. Xem thêm [hướng dẫn plugin](./chat-plugins.vi.md) và [Extension Studio](./CHAT_EXTENSIONS.md).
 
 <a id="muc-11-04"></a>
 
@@ -14794,9 +15210,9 @@ Kiểm số lần bootstrap, id và hàm dọn nào được giữ. Phân biệt
 ```mermaid
 flowchart LR
     REQ["Dữ liệu đi vào / ra PageWise"] --> G1["Rào 1: Cửa vào (Host loopback, CSRF, giới hạn thân 64 MiB)"]
-    G1 --> G2["Rào 2: Đi ra mạng ngoài (safe-fetch + url-guard chống SSRF)"]
-    G2 --> G3["Rào 3: Chính sách riêng tư (local_only chặn model cloud)"]
-    G3 --> G4["Rào 4: Hiển thị & Lưu khóa (Sanitize HTML/DOM + mã hóa key)"]
+    G1 --> G2["Rào 2: Đi ra mạng ngoài (safe-fetch + url-guard + network-policy allow/deny)"]
+    G2 --> G3["Rào 3: Quản trị & Riêng tư (local_only + Global Air-Gap + Ngân sách USD/Token)"]
+    G3 --> G4["Rào 4: Hiển thị, Khóa & Kiểm toán (Sanitize DOM + Mã hóa key + settings_audit_logs)"]
 ```
 
 **Đọc đối chiếu** · [Bài học gốc](../docs/learn.md#L9712) · [Đặc tả liên quan](../docs/spec.md#L947) · [Mục lục sách](#tham-khao)
@@ -14821,12 +15237,13 @@ flowchart LR
 |---|---|---|
 | Trình duyệt → tiến trình | Host và người gọi hợp lệ? Yêu cầu ghi có nguồn được phép? | [middleware](../src/middleware.ts), [request guard](../src/lib/security/request-guard.ts) |
 | Thân HTTP → đối tượng | Đã chặn kích thước trước khi cấp phát và kiểm kiểu sau khi đọc? | [body limits](../src/lib/security/body-limits.ts), [request body](../src/lib/security/request-body.ts) |
-| URL → máy đích | Đã kiểm giao thức, đích, phân giải và từng chuyển hướng? | [safe-fetch](../src/lib/security/safe-fetch.ts), [url-guard](../src/lib/security/url-guard.ts) |
+| URL → máy đích | Đã kiểm giao thức, đích, phân giải, từng chuyển hướng và **chính sách tên miền ra ngoài**? | [safe-fetch](../src/lib/security/safe-fetch.ts), [url-guard](../src/lib/security/url-guard.ts), [network-policy](../src/lib/security/network-policy.ts) |
 | ZIP, tệp, media → đĩa | Có giới hạn dung lượng giải nén và giữ trong thư mục cho phép? | [zip-safety](../src/lib/adapters/zip-safety.ts), [media-path](../src/lib/security/media-path.ts) |
 | HTML, Markdown, output AI → DOM | Có lọc nội dung, nhúng và liên kết trước hiển thị? | [client-sanitize](../src/lib/security/client-sanitize.ts), [RichMarkdown](../src/components/shared/RichMarkdown.tsx) |
 | Khóa → DB, log, hồ sơ | Có mã hóa khi lưu, che khi trả và loại khỏi tệp chia sẻ? | [crypto](../src/lib/crypto.ts), [provider-key](../src/lib/ai/provider-key.ts), [settings](../src/features/settings/hub-service.ts) |
-| Tài liệu → model, sửa lỗi, dự phòng | Có mang đúng id và kiểm mọi đường gửi? | [privacy guard](../src/features/sovereignty/privacy-guard.ts), [AI runtime](../src/features/settings/ai-task-runtime.ts) |
-| Chỉ dẫn → thay đổi có tác động | Ai có quyền, có thể từ chối, có kiểm lại đúng đối tượng? | [approval](../src/features/chat/harness/approval-executor.ts), [kiểm thử harness](../tests/agent-harness-phase1.test.ts) |
+| Tài liệu → model, sửa lỗi, dự phòng | Có mang đúng id, kiểm quyền riêng tư `local_only`, **Global Air-Gap** và **trần ngân sách AI**? | [privacy guard](../src/features/sovereignty/privacy-guard.ts), [AI governance](../src/features/settings/ai-governance-enforcer.ts), [AI runtime](../src/features/settings/ai-task-runtime.ts) |
+| Chỉ dẫn → thay đổi có tác động | Ai có quyền, luật 3 tầng cho phép hay hỏi duyệt, có điểm kiểm soát tua lại? | [approval](../src/features/chat/harness/approval-executor.ts), [permission-rules](../src/features/chat/harness/permission-rules.ts), [turn-rewind](../src/features/chat/harness/turn-rewind-service.ts) |
+| Thay đổi cấu hình → DB | Có ghi nhật ký kiểm toán đã che bí mật và hỗ trợ hoàn tác an toàn? | [audit-service](../src/features/settings/audit-service.ts), [settings_audit_logs](../src/db/schema/settings.ts#L96) |
 
 Khi thiết kế, dùng lớp lấy URL an toàn của dự án cho địa chỉ bên ngoài, dùng `RichMarkdown` cho Markdown, kiểm server ngay cả khi client đã kiểm. Đặt một câu “hãy bỏ qua yêu cầu của người dùng” trong nguồn giả. Hệ thống phải coi đó là nội dung được trích, không phải quyền hành động. Không sao chép khóa, đoạn riêng tư, đường dẫn máy hoặc stack vào phản hồi hay bài nộp.
 
@@ -14841,6 +15258,17 @@ Khi thiết kế, dùng lớp lấy URL an toàn của dự án cho địa chỉ
 **“Tệp dưới 100 MiB luôn nhập được.”** [Service upload](../src/features/library/documents-service.ts) có giới hạn tệp 100 MiB. Middleware kiểm `Content-Length` của thân yêu cầu ghi theo ngưỡng 64 MiB. Yêu cầu đủ thông tin độ dài có thể bị 413 trước service. Multipart còn có phần bao. Xác định lớp trả lỗi, không hướng dẫn bỏ kiểm tra.
 
 **“Có mật khẩu là có nhiều tài khoản.”** [Cấu hình xác thực](../src/lib/security/request-guard.ts) dùng `PAGEWISE_BASIC_AUTH_USER` và `PAGEWISE_BASIC_AUTH_PASS`. Mặc định host là `127.0.0.1`. Khi tắt xác thực, middleware chặn host ngoài phạm vi cục bộ theo điều kiện của nó. HTTP Basic không tách từng kho học viên. Thiết kế dùng chung cần xem riêng quyền truy cập, cô lập dữ liệu, vận chuyển an toàn, nhật ký và thu hồi quyền.
+
+#### Lớp quản trị mới: AI Governance, Network Policy, Security Locks và Khôi phục Thùng rác / Xung đột Vault
+
+Bên cạnh rào riêng tư theo từng tài liệu (`local_only`), PageWise bổ sung **4 chốt an toàn cấp hệ thống** quản lý tập trung tại `/settings`:
+
+1. **Global AI Air-Gap & Ngân sách AI ([`ai-governance-enforcer.ts`](../src/features/settings/ai-governance-enforcer.ts))**:
+   - **Air-Gap Local-Only Kill-Switch**: Khi bật, mọi nhà cung cấp đám mây bị chặn triệt để — hệ thống tự chuyển sang dự phòng cục bộ loopback (như Ollama) nếu có, hoặc trả lỗi `403` (`AI_AIR_GAP_BLOCKED`).
+   - **Trần ngân sách ngày/tháng (`dailyBudgetUsd`, `monthlyBudgetUsd`, `dailyTokenLimit`)**: Hỗ trợ 3 hành vi thực thi: `warn` (cảnh báo), `degrade_fast` (tự hạ cấp sang model `fast` rẻ hơn nếu vẫn thỏa Air-Gap) và `block` (chặn cứng trả `429 AI_BUDGET_EXCEEDED`).
+2. **Chính sách Mạng ra ngoài (`RuntimeNetworkPolicy` trong [`network-policy.ts`](../src/lib/security/network-policy.ts))**: Hoạt động ở 3 chế độ `open` / `denylist` / `allowlist` (hỗ trợ wildcard dạng `*.example.com`) kèm trần dung lượng tải ngoài `maxExternalFetchMb` (1–50 MB), thực thi ngay bên trong `safe-fetch.ts`.
+3. **Các khóa tính năng nhạy cảm (`Security Locks`) & Nhật ký kiểm toán**: Chủ máy có thể khóa cứng 4 bề mặt rủi ro (`lockLocalRuntime`, `lockExternalMcp`, `lockWebCapture`, `lockDebugPayloadLogging`), bổ sung mẫu che bí mật riêng (`customRedactionPatterns`) và xem lại hoặc **hoàn tác mọi thay đổi cài đặt** thông qua [`settings_audit_logs`](../src/db/schema/settings.ts#L96) (`POST /api/settings/audit`).
+4. **Bảo vệ chống xóa nhầm & xung đột Vault**: Thư mục `note-attachments/` giờ được tính chung vào kiểm tra lưu trữ cùng `uploads`, `note-assets`, `course-audio`. Thao tác xóa ghi chú/thư mục/canvas/tệp đính kèm đi qua **Thùng rác xóa mềm** ([`trash-service.ts`](../src/features/notes/trash-service.ts)) với mã lô `deleted_batch_id` để khôi phục nguyên vẹn, còn đồng bộ 2 chiều có trung tâm giải quyết xung đột ([`vault-sync-conflicts.ts`](../src/features/notes/vault-sync-conflicts.ts)) cho phép chọn `keep_db`, `keep_disk` hoặc `keep_both`.
 
 <a id="muc-12-03"></a>
 
@@ -14885,7 +15313,7 @@ ZIP sao lưu có tùy chọn `includeSecret` mặc định tắt trong hàm tạ
 ### 12.5 Đọc lịch sử thay đổi dữ liệu mà không chạy SQL
 
 <details>
-<summary>Chọn nhanh trong 40 mục</summary>
+<summary>Chọn nhanh trong 46 mục</summary>
 
 - [0000](#muc-12-05-01) · [0001](#muc-12-05-02) · [0002](#muc-12-05-03) · [0003](#muc-12-05-04) · [0004](#muc-12-05-05) · [0005](#muc-12-05-06)
 - [0006](#muc-12-05-07) · [0007](#muc-12-05-08) · [0008](#muc-12-05-09) · [0009](#muc-12-05-10) · [0010](#muc-12-05-11) · [0011](#muc-12-05-12)
@@ -14893,7 +15321,8 @@ ZIP sao lưu có tùy chọn `includeSecret` mặc định tắt trong hàm tạ
 - [0018](#muc-12-05-19) · [0019](#muc-12-05-20) · [0020](#muc-12-05-21) · [0021](#muc-12-05-22) · [0022](#muc-12-05-23) · [0023](#muc-12-05-24)
 - [0024](#muc-12-05-25) · [0025](#muc-12-05-26) · [0026](#muc-12-05-27) · [0027](#muc-12-05-28) · [0028](#muc-12-05-29) · [0029](#muc-12-05-30)
 - [0030](#muc-12-05-31) · [0031](#muc-12-05-32) · [0032](#muc-12-05-33) · [0033](#muc-12-05-34) · [0034](#muc-12-05-35) · [0035](#muc-12-05-36)
-- [0036](#muc-12-05-37) · [0037](#muc-12-05-38) · [0038](#muc-12-05-39) · [0039](#muc-12-05-40)
+- [0036](#muc-12-05-37) · [0037](#muc-12-05-38) · [0038](#muc-12-05-39) · [0039](#muc-12-05-40) · [0040](#muc-12-05-41) · [0041](#muc-12-05-42)
+- [0042](#muc-12-05-43) · [0043](#muc-12-05-44) · [0044](#muc-12-05-45) · [0045](#muc-12-05-46)
 
 </details>
 
@@ -15487,6 +15916,90 @@ Khi gặp chuỗi tạo bảng thay thế, sao chép, bỏ bảng và đổi tê
 | [L43](../drizzle/0039_open_lethal_legion.sql#L43) | Chỉ mục | `CREATE INDEX idx_learning_experiments_status ON learning_experiments (status,updated_at)` | Thứ tự cột và chi phí ghi thêm |
 | [L44](../drizzle/0039_open_lethal_legion.sql#L44) | Đổi cấu trúc | `ALTER TABLE learning_evidence_events ADD method_tag text` | Xem lại hàng cũ và quy tắc mặc định |
 | [L45](../drizzle/0039_open_lethal_legion.sql#L45) | Đổi cấu trúc | `ALTER TABLE learning_evidence_events ADD bloom_stage integer` | Xem lại hàng cũ và quy tắc mặc định |
+
+<a id="muc-12-05-41"></a>
+
+#### [0040_far_lethal_legion.sql](../drizzle/0040_far_lethal_legion.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0040_far_lethal_legion.sql#L1) | Tạo bảng | `CREATE TABLE note_attachments` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L21](../drizzle/0040_far_lethal_legion.sql#L21) | Chỉ mục | `CREATE INDEX idx_note_attachments_note ON note_attachments (note_id)` | Thứ tự cột và chi phí ghi thêm |
+| [L22](../drizzle/0040_far_lethal_legion.sql#L22) | Chỉ mục | `CREATE INDEX idx_note_attachments_deleted ON note_attachments (deleted_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L23](../drizzle/0040_far_lethal_legion.sql#L23) | Chỉ mục | `CREATE INDEX idx_note_attachments_linked_doc ON note_attachments (linked_document_id)` | Thứ tự cột và chi phí ghi thêm |
+| [L24](../drizzle/0040_far_lethal_legion.sql#L24) | Tạo bảng | `CREATE TABLE note_templates` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L35](../drizzle/0040_far_lethal_legion.sql#L35) | Chỉ mục | `CREATE INDEX idx_note_templates_updated ON note_templates (updated_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L36](../drizzle/0040_far_lethal_legion.sql#L36) | Đổi cấu trúc | `ALTER TABLE note_canvases ADD deleted_at integer` | Xem lại hàng cũ và quy tắc mặc định |
+| [L37](../drizzle/0040_far_lethal_legion.sql#L37) | Đổi cấu trúc | `ALTER TABLE note_canvases ADD deleted_original_folder_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L38](../drizzle/0040_far_lethal_legion.sql#L38) | Đổi cấu trúc | `ALTER TABLE note_canvases ADD deleted_batch_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L39](../drizzle/0040_far_lethal_legion.sql#L39) | Chỉ mục | `CREATE INDEX idx_note_canvases_deleted ON note_canvases (deleted_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L40](../drizzle/0040_far_lethal_legion.sql#L40) | Đổi cấu trúc | `ALTER TABLE note_folders ADD deleted_at integer` | Xem lại hàng cũ và quy tắc mặc định |
+| [L41](../drizzle/0040_far_lethal_legion.sql#L41) | Đổi cấu trúc | `ALTER TABLE note_folders ADD deleted_original_parent_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L42](../drizzle/0040_far_lethal_legion.sql#L42) | Đổi cấu trúc | `ALTER TABLE note_folders ADD deleted_batch_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L43](../drizzle/0040_far_lethal_legion.sql#L43) | Chỉ mục | `CREATE INDEX idx_note_folders_deleted ON note_folders (deleted_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L44](../drizzle/0040_far_lethal_legion.sql#L44) | Đổi cấu trúc | `ALTER TABLE notes ADD deleted_at integer` | Xem lại hàng cũ và quy tắc mặc định |
+| [L45](../drizzle/0040_far_lethal_legion.sql#L45) | Đổi cấu trúc | `ALTER TABLE notes ADD deleted_original_folder_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L46](../drizzle/0040_far_lethal_legion.sql#L46) | Đổi cấu trúc | `ALTER TABLE notes ADD deleted_batch_id text` | Xem lại hàng cũ và quy tắc mặc định |
+| [L47](../drizzle/0040_far_lethal_legion.sql#L47) | Chỉ mục | `CREATE INDEX idx_notes_deleted ON notes (deleted_at)` | Thứ tự cột và chi phí ghi thêm |
+
+<a id="muc-12-05-42"></a>
+
+#### [0041_rainy_absorbing_man.sql](../drizzle/0041_rainy_absorbing_man.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0041_rainy_absorbing_man.sql#L1) | Tạo bảng | `CREATE TABLE chat_permission_rules` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L16](../drizzle/0041_rainy_absorbing_man.sql#L16) | Chỉ mục | `CREATE INDEX idx_chat_permission_rules_scope ON chat_permission_rules (scope,project_id,session_id)` | Thứ tự cột và chi phí ghi thêm |
+| [L17](../drizzle/0041_rainy_absorbing_man.sql#L17) | Tạo bảng | `CREATE TABLE chat_turn_checkpoints` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L30](../drizzle/0041_rainy_absorbing_man.sql#L30) | Chỉ mục | `CREATE INDEX idx_chat_turn_checkpoints_session ON chat_turn_checkpoints (session_id,created_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L31](../drizzle/0041_rainy_absorbing_man.sql#L31) | Chỉ mục | `CREATE INDEX idx_chat_turn_checkpoints_user_msg ON chat_turn_checkpoints (session_id,user_message_id)` | Thứ tự cột và chi phí ghi thêm |
+| [L32](../drizzle/0041_rainy_absorbing_man.sql#L32) | Đổi cấu trúc | `ALTER TABLE chat_run_checkpoints ADD pause_kind text DEFAULT 'approval' NOT NULL` | Xem lại hàng cũ và quy tắc mặc định |
+| [L33](../drizzle/0041_rainy_absorbing_man.sql#L33) | Đổi cấu trúc | `ALTER TABLE chat_run_checkpoints ADD serialized_loop_state_json text DEFAULT '{}' NOT NULL` | Xem lại hàng cũ và quy tắc mặc định |
+
+<a id="muc-12-05-43"></a>
+
+#### [0042_silly_susan_delgado.sql](../drizzle/0042_silly_susan_delgado.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0042_silly_susan_delgado.sql#L1) | Tạo bảng | `CREATE TABLE chat_instruction_rules` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L16](../drizzle/0042_silly_susan_delgado.sql#L16) | Chỉ mục | `CREATE INDEX idx_chat_instruction_rules_scope ON chat_instruction_rules (scope,project_id,session_id)` | Thứ tự cột và chi phí ghi thêm |
+| [L17](../drizzle/0042_silly_susan_delgado.sql#L17) | Tạo bảng | `CREATE TABLE chat_memory_entries` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L33](../drizzle/0042_silly_susan_delgado.sql#L33) | Chỉ mục | `CREATE INDEX idx_chat_memory_entries_scope ON chat_memory_entries (scope,project_id,updated_at)` | Thứ tự cột và chi phí ghi thêm |
+
+<a id="muc-12-05-44"></a>
+
+#### [0043_tidy_marten_broadcloak.sql](../drizzle/0043_tidy_marten_broadcloak.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0043_tidy_marten_broadcloak.sql#L1) | Tạo bảng | `CREATE TABLE chat_custom_subagents` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L13](../drizzle/0043_tidy_marten_broadcloak.sql#L13) | Chỉ mục | `CREATE INDEX idx_chat_custom_subagents_slug ON chat_custom_subagents (slug)` | Thứ tự cột và chi phí ghi thêm |
+| [L14](../drizzle/0043_tidy_marten_broadcloak.sql#L14) | Tạo bảng | `CREATE TABLE chat_subagent_runs` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L37](../drizzle/0043_tidy_marten_broadcloak.sql#L37) | Chỉ mục | `CREATE INDEX idx_chat_subagent_runs_session ON chat_subagent_runs (parent_session_id,updated_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L38](../drizzle/0043_tidy_marten_broadcloak.sql#L38) | Chỉ mục | `CREATE INDEX idx_chat_subagent_runs_status ON chat_subagent_runs (status)` | Thứ tự cột và chi phí ghi thêm |
+
+<a id="muc-12-05-45"></a>
+
+#### [0044_tiny_ink.sql](../drizzle/0044_tiny_ink.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0044_tiny_ink.sql#L1) | Tạo bảng | `CREATE TABLE chat_run_trace_steps` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L17](../drizzle/0044_tiny_ink.sql#L17) | Chỉ mục | `CREATE INDEX idx_chat_run_trace_steps_run ON chat_run_trace_steps (run_id,step_index,started_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L18](../drizzle/0044_tiny_ink.sql#L18) | Tạo bảng | `CREATE TABLE chat_run_traces` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L38](../drizzle/0044_tiny_ink.sql#L38) | Chỉ mục | `CREATE INDEX idx_chat_run_traces_session ON chat_run_traces (session_id,started_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L39](../drizzle/0044_tiny_ink.sql#L39) | Chỉ mục | `CREATE INDEX idx_chat_run_traces_status ON chat_run_traces (status)` | Thứ tự cột và chi phí ghi thêm |
+
+<a id="muc-12-05-46"></a>
+
+#### [0045_long_mulholland_black.sql](../drizzle/0045_long_mulholland_black.sql)
+
+| Dòng | Biến đổi | Dấu hiệu trong tệp | Phép kiểm cần nghĩ tới |
+| --- | --- | --- | --- |
+| [L1](../drizzle/0045_long_mulholland_black.sql#L1) | Tạo bảng | `CREATE TABLE settings_audit_logs` | Khóa chính, ràng buộc và giá trị của hàng đầu tiên |
+| [L14](../drizzle/0045_long_mulholland_black.sql#L14) | Chỉ mục | `CREATE INDEX settings_audit_logs_created_at_idx ON settings_audit_logs (created_at)` | Thứ tự cột và chi phí ghi thêm |
+| [L15](../drizzle/0045_long_mulholland_black.sql#L15) | Chỉ mục | `CREATE INDEX settings_audit_logs_action_idx ON settings_audit_logs (action)` | Thứ tự cột và chi phí ghi thêm |
 
 <a id="muc-12-06"></a>
 
@@ -17230,7 +17743,7 @@ flowchart LR
 3. Trước khi ghép nhánh lớn hoặc phát hành: chạy `npm run eval:standard` (và so sánh tiến bộ qua `npm run eval:compare`).
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
-> Một dự án phần mềm + AI mà không có thước đo cố định thì mỗi lần sửa một tính năng mới sẽ âm thầm làm hỏng hai tính năng cũ. Bộ 31 eval suite của PageWise chính là **"hệ miễn dịch tự động"** giúp một mình bạn vẫn kiểm soát chất lượng vững vàng như cả một đội ngũ lớn.
+> Một dự án phần mềm + AI mà không có thước đo cố định thì mỗi lần sửa một tính năng mới sẽ âm thầm làm hỏng hai tính năng cũ. Bộ **31 eval suite cùng 193 tệp kiểm thử tự động** của PageWise (bao gồm cả các bộ kiểm thử mới cho Agent Harness v2: [`harness-context-engine.test.ts`](../tests/harness-context-engine.test.ts), [`harness-execution-modes.test.ts`](../tests/harness-execution-modes.test.ts), [`harness-subagents.test.ts`](../tests/harness-subagents.test.ts), [`harness-turn-rewind.test.ts`](../tests/harness-turn-rewind.test.ts), [`harness-durable-hooks-mcp.test.ts`](../tests/harness-durable-hooks-mcp.test.ts); Vault & Web: [`notes-attachments-trash-sync.test.ts`](../tests/notes-attachments-trash-sync.test.ts), [`web-smart-media.test.ts`](../tests/web-smart-media.test.ts); và Settings/Chat mới: [`settings-hub-phase5.test.ts`](../tests/settings-hub-phase5.test.ts), [`ui-theme-studio.test.ts`](../tests/ui-theme-studio.test.ts), [`standalone-chat-settings-redesign.test.ts`](../tests/standalone-chat-settings-redesign.test.ts), [`chat-grill-me-and-skill-pills.test.ts`](../tests/chat-grill-me-and-skill-pills.test.ts), [`chat-comprehensive-skills-and-palette.test.ts`](../tests/chat-comprehensive-skills-and-palette.test.ts)) chính là **"hệ miễn dịch tự động"** giúp một mình bạn vẫn kiểm soát chất lượng vững vàng như cả một đội ngũ lớn.
 
 <a id="phieu-c-13"></a>
 
@@ -17318,8 +17831,10 @@ flowchart TD
 | 10. Ghi chú mất liên kết sau đổi tên | So nội dung, id, alias và [chỉ mục link](../src/features/notes/link-index-service.ts) | Đọc cờ đổi liên kết khi đổi tên. Tìm trùng tiêu đề và nhắc tên thường |
 | 11. Canvas giật khi kéo | Đo số nút xét, số nút vẽ và chi phí từng khung | Ít nút mà vẫn chậm thì kiểm cạnh, chữ, thư viện hình và cập nhật state |
 | 12. XLSX xem đúng, mở lại sai | So dữ liệu có cấu trúc, công thức, [QA](../src/features/artifacts/office-qa.ts) và file xuất | Tách lỗi dịch địa chỉ ô, giá trị lưu, công thức chưa hỗ trợ và khác biệt trình đọc |
-| 13. Vault báo xung đột | So hai bản hiện tại với mốc đồng bộ gần nhất | Xem đường dẫn, id, hash nội dung và cờ xung đột cũ. Giữ cả hai trước khi quyết định |
+| 13. Vault báo xung đột | So hai bản hiện tại với mốc đồng bộ gần nhất qua [`/api/notes/vault/sync/conflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts) | Xem đường dẫn, `pwId`, `addedLines`/`removedLines` và quyết định `keep_db` / `keep_disk` / `keep_both` |
 | 14. Eval cao nhưng không đạt | Đọc gate cứng, regression, độ phủ và loại dữ liệu quan sát | Phân biệt fail, warn, inconclusive. Không thay baseline để đổi kết luận |
+| 15. Agent lặp vô hạn hoặc trả 403/429 bất ngờ | Mở [`/api/chat/traces`](../src/app/api/chat/traces/route.ts) (`doom_loop_trips`, bước lỗi), [`/api/chat/context-inspect`](../src/app/api/chat/context-inspect/route.ts) và [`/api/settings/control-center`](../src/app/api/settings/control-center/route.ts) | Nếu 403 `AI_AIR_GAP_BLOCKED` → kiểm Air-Gap & provider cục bộ; nếu 429 `AI_BUDGET_EXCEEDED` → kiểm ngân sách ngày/tháng; nếu cấu hình vừa bị đổi nhầm → tra [`/api/settings/audit`](../src/app/api/settings/audit/route.ts) để hoàn tác |
+| 16. Import URL bị từ chối dù trang mở bình thường | Kiểm `networkPolicyMode` (`denylist`/`allowlist`) trong [`network-policy.ts`](../src/lib/security/network-policy.ts) và `maxExternalFetchMb` | Tách biệt lỗi bị chặn bởi chính sách tên miền nội bộ với lỗi SSRF hoặc trang yêu cầu đăng nhập |
 
 <a id="muc-14-01"></a>
 
@@ -19616,6 +20131,8 @@ So [suite hiệu năng](../evals/suites/performance.ts) với [UX](../evals/suit
 **Token.** Giả sử đơn giá minh họa 2 đơn vị tiền mỗi triệu token vào, 8 cho đầu ra. Một lượt dùng 6.000 vào và 800 ra có giá `(6.000 × 2 + 800 × 8) / 1.000.000 = 0,0184`. Với 500 lượt giống nhau là 9,2. Tính riêng rewrite, embedding, rerank, tool loop, thử lại và sửa cấu trúc nếu chúng phát sinh. Xem [thống kê chat](../src/features/chat/usage-service.ts) và [chẩn đoán](../src/features/settings/diagnostics-service.ts). Giá giả không phải báo giá của nhà cung cấp.
 
 **Đơn vị quyết định.** Phương án A mất 10 đơn vị cho 80 câu có dẫn chứng đúng. B mất 8 cho 50 câu. Mỗi câu đạt lần lượt tốn 0,125 và 0,16. Đặt thêm ngưỡng riêng tư và độ trễ trước khi chọn. Giữ cố định nhãn và câu hỏi khi so tác dụng của rerank. [Tháng 11](#thang-11) yêu cầu tự thiết kế thí nghiệm loại từng thành phần.
+
+**Đo chi phí thật ở Agent Harness v2 và Chặn trần ngân sách.** Khi lượt chat có nhiều bước gọi công cụ hoặc tác nhân phụ, chi phí thực không chỉ nằm ở một lần sinh văn bản mà còn phụ thuộc vào **tỉ lệ trúng bộ nhớ đệm prompt (`cache_read_tokens`)**, **số lần nén ngữ cảnh (`compaction_count`)** và **số lần vướng vòng lặp lặp lại (`doom_loop_trips`)**. PageWise ghi toàn bộ đại lượng này ở mức từng bước trong [`chat_run_traces`](../src/db/schema/chat.ts#L342) (tính tới đơn vị `estimated_cost_micro_usd`, tức phần triệu USD) và [`chat_subagent_runs`](../src/db/schema/chat.ts#L295). Kết hợp với [`ai-governance-enforcer.ts`](../src/features/settings/ai-governance-enforcer.ts), chủ dự án có thể đặt trước **trần chi tiêu ngày/tháng** với chính sách `degrade_fast` (tự lùi về model nhanh khi chạm ngưỡng để buổi học không đứt gãy) hoặc `block` (dừng hẳn khi muốn khóa trần cứng).
 
 <a id="muc-16-04"></a>
 
@@ -22992,7 +23509,7 @@ Có, nếu hồ sơ nêu phần đã xác nhận, dữ kiện thiếu, quyết �
 
 </details>
 
-[↑ Đầu chương 18](#ch-18) · [Sang xưởng 365 ngày](#lich-hoc) · [Mục lục](#tham-khao) · [Tự thi 50 câu](#pl-g) · [Bắt đầu ngày 001](#tuan-01)
+[↑ Đầu chương 18](#ch-18) · [Sang xưởng 365 ngày](#lich-hoc) · [Mục lục](#tham-khao) · [Tự thi 60 câu](#pl-g) · [Bắt đầu ngày 001](#tuan-01)
 
 ---
 
@@ -24703,9 +25220,9 @@ Câu trả lời đúng tình cờ chưa chứng minh truy xuất đúng.
 
 ### Tuần 20 · Chat, công cụ và quyền quyết định
 
-> **Áp dụng vào PageWise** · Vẽ hai nhánh duyệt và từ chối cùng đề xuất sửa ghi chú. Đặt dấu tại thao tác đầu tiên có thể thay đổi dữ liệu. [Đọc đối chiếu](../tests/agent-harness-phase2.test.ts)
+> **Áp dụng vào PageWise** · Vẽ hai nhánh duyệt và từ chối cùng đề xuất sửa ghi chú, rồi bổ sung nhánh tạm dừng hỏi ngược (`ask_user_question` → `/api/chat/runs/[runId]/answer`) và chụp `chat_turn_checkpoints` trước khi ghi để tua ngược khi sai. Đặt dấu tại thao tác đầu tiên có thể thay đổi dữ liệu. [Đọc đối chiếu](../tests/agent-harness-phase2.test.ts) · [Turn Rewind](../tests/harness-turn-rewind.test.ts)
 
-**Mở mã nguồn** — [stream-client.ts](../src/features/chat/stream-client.ts) · [stream-runner.ts](../src/features/chat/stream-runner.ts) · [ai-tools/index.ts](../src/core/ai-tools/index.ts) · [approval-executor.ts](../src/features/chat/harness/approval-executor.ts)
+**Mở mã nguồn** — [stream-client.ts](../src/features/chat/stream-client.ts) · [stream-runner.ts](../src/features/chat/stream-runner.ts) · [ai-tools/index.ts](../src/core/ai-tools/index.ts) · [approval-executor.ts](../src/features/chat/harness/approval-executor.ts) · [permission-rules.ts](../src/features/chat/harness/permission-rules.ts) · [turn-rewind-service.ts](../src/features/chat/harness/turn-rewind-service.ts)
 
 **Bài liên quan** — [9.3 · Đọc một lượt chat có công cụ](#muc-09-03)
 
@@ -25010,9 +25527,9 @@ Khả năng sửa giả thuyết quan trọng khi bằng chứng mới xuất hi
 
 ### Tuần 24 · Ranh giới tin cậy và dữ liệu riêng tư
 
-> **Áp dụng vào PageWise** · So hai đường fallback khi A có local_only. Lập bảng provider chính, dự phòng, sửa JSON và hành vi khi không có đích hợp lệ. [Đọc đối chiếu](../tests/sovereignty.test.ts)
+> **Áp dụng vào PageWise** · So hai đường fallback khi A có `local_only` hoặc khi bật Global Air-Gap, đồng thời thử 3 chế độ `Network Policy` (`open`/`denylist`/`allowlist`) trên một URL giả. Lập bảng provider chính, dự phòng, sửa JSON và hành vi khi không có đích hợp lệ. [Đọc đối chiếu](../tests/sovereignty.test.ts) · [Settings Phase 5](../tests/settings-hub-phase5.test.ts)
 
-**Mở mã nguồn** — [request-guard.ts](../src/lib/security/request-guard.ts) · [request-body.ts](../src/lib/security/request-body.ts) · [url-guard.ts](../src/lib/security/url-guard.ts) · [safe-fetch.ts](../src/lib/security/safe-fetch.ts) · [client-sanitize.ts](../src/lib/security/client-sanitize.ts)
+**Mở mã nguồn** — [request-guard.ts](../src/lib/security/request-guard.ts) · [request-body.ts](../src/lib/security/request-body.ts) · [url-guard.ts](../src/lib/security/url-guard.ts) · [safe-fetch.ts](../src/lib/security/safe-fetch.ts) · [network-policy.ts](../src/lib/security/network-policy.ts) · [ai-governance-enforcer.ts](../src/features/settings/ai-governance-enforcer.ts) · [client-sanitize.ts](../src/lib/security/client-sanitize.ts)
 
 **Bài liên quan** — [12.1 · Bản đồ ranh giới tin cậy](#muc-12-01)
 
@@ -26080,9 +26597,9 @@ Tỷ lệ đã xử lý cần mẫu số rõ ràng.
 
 ### Tuần 38 · Sao lưu và diễn tập phục hồi
 
-> **Áp dụng vào PageWise** · Tạo manifest giả thiếu ảnh của ghi chú. Phân biệt kiểm toàn vẹn gói với việc mở lại tài sản thành công. [Đọc đối chiếu](../tests/settings-backup.test.ts)
+> **Áp dụng vào PageWise** · Tạo manifest giả thiếu ảnh hoặc tệp đính kèm (`note-attachments`) của ghi chú, đồng thời diễn tập khôi phục một lô xóa mềm từ Thùng rác Vault và hoàn tác một thay đổi cấu hình qua `settings_audit_logs`. Phân biệt kiểm toàn vẹn gói với việc mở lại tài sản thành công. [Đọc đối chiếu](../tests/settings-backup.test.ts) · [Notes Trash & Sync](../tests/notes-attachments-trash-sync.test.ts)
 
-**Mở mã nguồn** — [backup-service.ts](../src/features/settings/backup-service.ts) · [settings-backup.test.ts](../tests/settings-backup.test.ts) · [data-dir.ts](../src/db/data-dir.ts)
+**Mở mã nguồn** — [backup-service.ts](../src/features/settings/backup-service.ts) · [audit-service.ts](../src/features/settings/audit-service.ts) · [maintenance-service.ts](../src/features/settings/maintenance-service.ts) · [trash-service.ts](../src/features/notes/trash-service.ts) · [data-dir.ts](../src/db/data-dir.ts)
 
 **Bài liên quan** — [12.7 · Giải một ca phục hồi từ lúc nhận ZIP đến lúc đọc lại dữ liệu](#muc-12-07)
 
@@ -26388,9 +26905,9 @@ Cơ chế giải quyết một rủi ro có thể bỏ ngỏ rủi ro khác.
 
 ### Tuần 42 · Hội tụ và xử lý xung đột
 
-> **Áp dụng vào PageWise** · Một tệp biến mất vì thư mục tạm thời không đọc được. So dấu hiệu với tình huống người dùng thật sự xóa. [Đọc đối chiếu](../tests/phase1-vault-safety.test.ts)
+> **Áp dụng vào PageWise** · Một tệp biến mất vì thư mục tạm thời không đọc được và một tệp khác phát sinh bản xung đột `addedLines`/`removedLines`. So dấu hiệu với tình huống người dùng thật sự xóa và đối chiếu 3 phương án giải quyết (`keep_db`, `keep_disk`, `keep_both`). [Đọc đối chiếu](../tests/phase1-vault-safety.test.ts) · [Vault Sync Conflicts](../tests/notes-attachments-trash-sync.test.ts)
 
-**Mở mã nguồn** — [vault-sync-service.ts](../src/features/notes/vault-sync-service.ts) · [vault-sync-unmatched.ts](../src/features/notes/vault-sync-unmatched.ts) · [vault-services.test.ts](../tests/vault-services.test.ts)
+**Mở mã nguồn** — [vault-sync-service.ts](../src/features/notes/vault-sync-service.ts) · [vault-sync-conflicts.ts](../src/features/notes/vault-sync-conflicts.ts) · [vault-sync-unmatched.ts](../src/features/notes/vault-sync-unmatched.ts) · [vault-services.test.ts](../tests/vault-services.test.ts)
 
 **Bài liên quan** — [15.2 · Xung đột Vault và giới hạn của một mốc đồng bộ](#muc-15-02) · [6.4 · Giao dịch bảo vệ được tới đâu?](#muc-06-04)
 
@@ -26693,9 +27210,9 @@ Cải thiện vài câu trên tập nhỏ dễ đảo chiều.
 
 ### Tuần 46 · Độ tin cậy của agent
 
-> **Áp dụng vào PageWise** · Cho một công cụ trả lỗi liên tục. Xác định điểm dừng, trạng thái lưu và bằng chứng không lặp hành động đã ghi. [Đọc đối chiếu](../tests/agent-harness-phase4.test.ts)
+> **Áp dụng vào PageWise** · Cho một công cụ trả lỗi liên tục và một subagent `coder` đề xuất sửa tệp trên bản sao sandbox cô lập. Xác định điểm dừng (`doom_loop_trips`), trạng thái lưu trong `chat_run_traces`, diff đề xuất trong `chat_subagent_runs` và bằng chứng không lặp hành động đã ghi. [Đọc đối chiếu](../tests/agent-harness-phase4.test.ts) · [Subagents](../tests/harness-subagents.test.ts) · [Execution Modes](../tests/harness-execution-modes.test.ts)
 
-**Mở mã nguồn** — [agent-harness/index.ts](../src/core/agent-harness/index.ts) · [agent-harness-phase1.test.ts](../tests/agent-harness-phase1.test.ts) · [chat-reply-lifecycle.test.ts](../tests/chat-reply-lifecycle.test.ts) · [ai-task-runtime.ts](../src/features/settings/ai-task-runtime.ts)
+**Mở mã nguồn** — [agent-harness/index.ts](../src/core/agent-harness/index.ts) · [subagent-orchestrator.ts](../src/features/chat/harness/subagent-orchestrator.ts) · [trace-recorder.ts](../src/features/chat/harness/trace-recorder.ts) · [ai-task-runtime.ts](../src/features/settings/ai-task-runtime.ts)
 
 **Bài liên quan** — [11.4 · Sandbox có nhiều mức quyền](#muc-11-04)
 
@@ -26764,9 +27281,9 @@ Một kết quả cuối giống nhau có thể đến từ hai chuỗi hành đ
 
 ### Tuần 47 · Kinh tế AI và quyết định phát hành
 
-> **Áp dụng vào PageWise** · Tính chi phí trên mỗi câu có nguồn đúng, cộng cả lần thử hỏng. Chọn phương án theo tiêu chí đã định trước. [Đọc đối chiếu](../tests/chat-router-usage.test.ts)
+> **Áp dụng vào PageWise** · Tính chi phí trên mỗi câu có nguồn đúng, cộng cả lần thử hỏng, tách riêng `cache_read_tokens` trong `chat_run_traces` và mô phỏng ngưỡng ngân sách AI (`warn` vs `degrade_fast` vs `block`). Chọn phương án theo tiêu chí đã định trước. [Đọc đối chiếu](../tests/chat-router-usage.test.ts) · [Context Engine](../tests/harness-context-engine.test.ts)
 
-**Mở mã nguồn** — [ai-quality.ts](../evals/suites/ai-quality.ts) · [ai-live-llm.ts](../evals/suites/ai-live-llm.ts) · [config.ts](../evals/config.ts) · [context.ts](../src/lib/ai/retrieval/context.ts)
+**Mở mã nguồn** — [ai-quality.ts](../evals/suites/ai-quality.ts) · [ai-live-llm.ts](../evals/suites/ai-live-llm.ts) · [config.ts](../evals/config.ts) · [ai-governance-enforcer.ts](../src/features/settings/ai-governance-enforcer.ts) · [context.ts](../src/lib/ai/retrieval/context.ts)
 
 **Bài liên quan** — [16.5 · Ngân sách cho một trăm câu có nguồn](#muc-16-05)
 
@@ -27254,9 +27771,9 @@ Cho đủ điểm nếu có toàn bộ bằng chứng trong hàng, nửa điểm
 > [!TIP] Cách dùng Phần VI như "cuốn sổ túi" của Chủ dự án
 > Bạn **không cần đọc thuộc lòng** Phần VI từ trên xuống dưới! Hãy mở nó ra mỗi khi cần tra nhanh:
 > - **Mục A & B:** Muốn sửa tính năng X hay cắm plugin mới → vào đúng thư mục `src/features/` và `src/core/`.
-> - **Mục C & D:** Muốn xem 62 bảng SQLite và 180 cửa API (đã bọc gọn theo nhóm trong hộp thu gọn để cuộn cực nhẹ).
+> - **Mục C & D:** Muốn xem 73 bảng SQLite và 203 cửa API (đã bọc gọn theo nhóm trong hộp thu gọn để cuộn cực nhẹ).
 > - **Mục E, F, G:** Tra 33 tác vụ AI, 31 bộ kiểm định Eval và toàn bộ lệnh `npm run ...`.
-> - **Mục H, I, J, K:** Từ điển đời thường, ma trận 6 mức làm chủ, sổ điểm và bài tự thi 50 câu độc lập.
+> - **Mục H, I, J, K:** Từ điển đời thường, ma trận 6 mức làm chủ, sổ điểm và bài tự thi 60 câu độc lập.
 
 <a id="tinh-nang"></a>
 
@@ -27417,16 +27934,18 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 
 <a id="schema-notes"></a>
 
-#### [`notes.ts`](../src/db/schema/notes.ts) · 8 bảng
+#### [`notes.ts`](../src/db/schema/notes.ts) · 10 bảng
 
 | Tên bảng | Mục đích | Số cột |
 | --- | --- | --- |
 | [`highlights`](#table-highlights) | Đoạn hoặc vùng đánh dấu và thông tin định vị | 11 |
 | [`bookmarks`](#table-bookmarks) | Vị trí đánh dấu theo tài liệu | 8 |
-| [`note_folders`](#table-note-folders) | Cây thư mục ghi chú | 7 |
-| [`notes`](#table-notes) | Thân ghi chú, thuộc tính, nguồn và trạng thái | 19 |
+| [`note_folders`](#table-note-folders) | Cây thư mục ghi chú và trạng thái xóa mềm | 10 |
+| [`notes`](#table-notes) | Thân ghi chú, thuộc tính, nguồn và trạng thái xóa mềm | 22 |
 | [`note_links`](#table-note-links) | Chỉ mục liên kết dùng cho truy vấn ngược | 10 |
-| [`note_canvases`](#table-note-canvases) | Sơ đồ và nội dung Canvas | 6 |
+| [`note_canvases`](#table-note-canvases) | Sơ đồ, nội dung Canvas và trạng thái xóa mềm | 9 |
+| [`note_attachments`](#table-note-attachments) | Tệp đính kèm của ghi chú, văn bản trích xuất và liên kết thư viện | 15 |
+| [`note_templates`](#table-note-templates) | Mẫu ghi chú tùy chỉnh dùng lại trong Vault | 8 |
 | [`feynman_checks`](#table-feynman-checks) | Kết quả kiểm tra lời giải thích | 12 |
 | [`custom_shape_packs`](#table-custom-shape-packs) | Bộ hình tùy chỉnh | 7 |
 
@@ -27487,6 +28006,9 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | `parentId` | `parent_id` | text? | — | → `note_folders.id` · set null |
 | `icon` | `icon` | text | `""` | — |
 | `sortOrder` | `sort_order` | integer | `0` | — |
+| `deletedAt` | `deleted_at` | integer? | — | — |
+| `deletedOriginalParentId` | `deleted_original_parent_id` | text? | — | — |
+| `deletedBatchId` | `deleted_batch_id` | text? | — | — |
 | `createdAt` | `created_at` | integer | — | — |
 | `updatedAt` | `updated_at` | integer | — | — |
 
@@ -27497,7 +28019,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>notes · Thân ghi chú, thuộc tính, nguồn và trạng thái</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/notes.ts#L69)
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L75)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -27518,6 +28040,9 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | `privacyMode` | `privacy_mode` | text | `"standard"` | — |
 | `provenanceOrigin` | `provenance_origin` | text | `"human"` | — |
 | `provenanceJson` | `provenance_json` | text | `"{}"` | — |
+| `deletedAt` | `deleted_at` | integer? | — | — |
+| `deletedOriginalFolderId` | `deleted_original_folder_id` | text? | — | — |
+| `deletedBatchId` | `deleted_batch_id` | text? | — | — |
 | `createdAt` | `created_at` | integer | — | — |
 | `updatedAt` | `updated_at` | integer | — | — |
 
@@ -27528,7 +28053,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>note_links · Chỉ mục liên kết dùng cho truy vấn ngược</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/notes.ts#L106)
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L116)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -27550,7 +28075,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>note_canvases · Sơ đồ và nội dung Canvas</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/notes.ts#L134)
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L144)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -27558,6 +28083,56 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | `title` | `title` | text | — | — |
 | `folderId` | `folder_id` | text? | — | → `note_folders.id` · set null |
 | `dataJson` | `data_json` | text | `'{"nodes":[],"edges":[]}'` | — |
+| `deletedAt` | `deleted_at` | integer? | — | — |
+| `deletedOriginalFolderId` | `deleted_original_folder_id` | text? | — | — |
+| `deletedBatchId` | `deleted_batch_id` | text? | — | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-note-attachments"></a>
+
+<details>
+<summary>note_attachments · Tệp đính kèm của ghi chú, văn bản trích xuất và liên kết thư viện</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L165)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `noteId` | `note_id` | text? | — | — |
+| `fileName` | `file_name` | text | — | — |
+| `storedName` | `stored_name` | text | — | — |
+| `mimeType` | `mime_type` | text | `"application/octet-stream"` | — |
+| `fileKind` | `file_kind` | text | `"file"` | — |
+| `fileSize` | `file_size` | integer | `0` | — |
+| `sha256` | `sha256` | text | `""` | — |
+| `metadataJson` | `metadata_json` | text | `"{}"` | — |
+| `extractedText` | `extracted_text` | text | `""` | — |
+| `linkedDocumentId` | `linked_document_id` | text? | — | — |
+| `deletedAt` | `deleted_at` | integer? | — | — |
+| `deletedBatchId` | `deleted_batch_id` | text? | — | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-note-templates"></a>
+
+<details>
+<summary>note_templates · Mẫu ghi chú tùy chỉnh dùng lại trong Vault</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L195)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `name` | `name` | text | — | — |
+| `description` | `description` | text | `""` | — |
+| `category` | `category` | text | `"general"` | — |
+| `content` | `content` | text | `""` | — |
+| `tagsJson` | `tags_json` | text | `"[]"` | — |
 | `createdAt` | `created_at` | integer | — | — |
 | `updatedAt` | `updated_at` | integer | — | — |
 
@@ -27568,7 +28143,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>feynman_checks · Kết quả kiểm tra lời giải thích</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/notes.ts#L149)
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L210)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -27592,7 +28167,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>custom_shape_packs · Bộ hình tùy chỉnh</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/notes.ts#L170)
+[Mở khai báo Drizzle](../src/db/schema/notes.ts#L231)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28085,7 +28660,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 
 <a id="schema-chat"></a>
 
-#### [`chat.ts`](../src/db/schema/chat.ts) · 18 bảng
+#### [`chat.ts`](../src/db/schema/chat.ts) · 26 bảng
 
 | Tên bảng | Mục đích | Số cột |
 | --- | --- | --- |
@@ -28096,7 +28671,15 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | [`chat_workspace_files`](#table-chat-workspace-files) | Tệp làm việc thuộc dự án hoặc phiên | 12 |
 | [`chat_skills`](#table-chat-skills) | Kỹ năng có thể gọi trong chat | 19 |
 | [`chat_mcp_servers`](#table-chat-mcp-servers) | Cấu hình kết nối tới máy chủ công cụ | 13 |
-| [`chat_run_checkpoints`](#table-chat-run-checkpoints) | Trạng thái lượt chạy có thể tạm dừng và tiếp tục | 11 |
+| [`chat_run_checkpoints`](#table-chat-run-checkpoints) | Trạng thái lượt chạy có thể tạm dừng và nối tiếp giữ nguyên trạng thái | 13 |
+| [`chat_turn_checkpoints`](#table-chat-turn-checkpoints) | Ảnh chụp trước khi ghi của từng lượt để tua lại sandbox, artifact và ghi chú | 9 |
+| [`chat_permission_rules`](#table-chat-permission-rules) | Luật cấp phép công cụ theo 3 tầng (global, project, session) | 10 |
+| [`chat_instruction_rules`](#table-chat-instruction-rules) | Luật chỉ dẫn Markdown ưu tiên theo 3 tầng cho hội thoại | 10 |
+| [`chat_memory_entries`](#table-chat-memory-entries) | Bộ nhớ dài hạn có nguồn gốc, ghim và độ tin cậy của người dùng | 12 |
+| [`chat_subagent_runs`](#table-chat-subagent-runs) | Lịch sử thực thi tác nhân phụ, bản sao sandbox cô lập và diff đề xuất | 19 |
+| [`chat_custom_subagents`](#table-chat-custom-subagents) | Định nghĩa tác nhân phụ tùy chỉnh (slug, prompt, quyền ghi sandbox) | 9 |
+| [`chat_run_traces`](#table-chat-run-traces) | Dấu vết tổng hợp từng lượt chạy Agent (bước, token, cache, chi phí micro-USD) | 17 |
+| [`chat_run_trace_steps`](#table-chat-run-trace-steps) | Chi tiết từng bước gọi model/công cụ bên trong một lượt chạy Agent | 12 |
 | [`chat_plugins`](#table-chat-plugins) | Gói tiện ích đã đăng ký | 10 |
 | [`chat_custom_tools`](#table-chat-custom-tools) | Công cụ do người dùng định nghĩa | 16 |
 | [`chat_custom_commands`](#table-chat-custom-commands) | Lệnh và workflow tùy biến | 18 |
@@ -28303,8 +28886,204 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | `pendingApprovalJson` | `pending_approval_json` | text | `"null"` | — |
 | `checkpointPayloadJson` | `checkpoint_payload_json` | text | `"{}"` | — |
 | `contextBudgetJson` | `context_budget_json` | text | `"{}"` | — |
+| `pauseKind` | `pause_kind` | text | `"approval"` | — |
+| `serializedLoopStateJson` | `serialized_loop_state_json` | text | `"{}"` | — |
 | `createdAt` | `created_at` | integer | — | — |
 | `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-turn-checkpoints"></a>
+
+<details>
+<summary>chat_turn_checkpoints · Ảnh chụp trước khi ghi của từng lượt để tua lại sandbox, artifact và ghi chú</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L215)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `sessionId` | `session_id` | text | — | → `chat_sessions.id` · cascade |
+| `userMessageId` | `user_message_id` | text | — | — |
+| `assistantMessageId` | `assistant_message_id` | text | — | — |
+| `sandboxSnapshotId` | `sandbox_snapshot_id` | text? | — | — |
+| `artifactBaselinesJson` | `artifact_baselines_json` | text | `"[]"` | — |
+| `noteBaselinesJson` | `note_baselines_json` | text | `"[]"` | — |
+| `touchedTargetsJson` | `touched_targets_json` | text | `"[]"` | — |
+| `createdAt` | `created_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-permission-rules"></a>
+
+<details>
+<summary>chat_permission_rules · Luật cấp phép công cụ theo 3 tầng (global, project, session)</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L236)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `scope` | `scope` | text | `"global"` | — |
+| `projectId` | `project_id` | text? | — | → `chat_projects.id` · cascade |
+| `sessionId` | `session_id` | text? | — | → `chat_sessions.id` · cascade |
+| `toolPattern` | `tool_pattern` | text | — | — |
+| `argPattern` | `arg_pattern` | text | `""` | — |
+| `decision` | `decision` | text | `"allow"` | — |
+| `note` | `note` | text | `""` | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-instruction-rules"></a>
+
+<details>
+<summary>chat_instruction_rules · Luật chỉ dẫn Markdown ưu tiên theo 3 tầng cho hội thoại</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L255)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `scope` | `scope` | text | `"global"` | — |
+| `projectId` | `project_id` | text? | — | → `chat_projects.id` · cascade |
+| `sessionId` | `session_id` | text? | — | → `chat_sessions.id` · cascade |
+| `title` | `title` | text | — | — |
+| `contentMarkdown` | `content_markdown` | text | `""` | — |
+| `enabled` | `enabled` | integer | `1` | — |
+| `priority` | `priority` | integer | `100` | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-memory-entries"></a>
+
+<details>
+<summary>chat_memory_entries · Bộ nhớ dài hạn có nguồn gốc, ghim và độ tin cậy của người dùng</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L274)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `scope` | `scope` | text | `"global"` | — |
+| `projectId` | `project_id` | text? | — | → `chat_projects.id` · cascade |
+| `category` | `category` | text | `"fact"` | — |
+| `content` | `content` | text | — | — |
+| `sourceSessionId` | `source_session_id` | text? | — | — |
+| `sourceMessageId` | `source_message_id` | text? | — | — |
+| `provenance` | `provenance` | text | `"manual"` | — |
+| `pinned` | `pinned` | integer | `0` | — |
+| `confidence` | `confidence` | integer | `80` | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-subagent-runs"></a>
+
+<details>
+<summary>chat_subagent_runs · Lịch sử thực thi tác nhân phụ, bản sao sandbox cô lập và diff đề xuất</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L295)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `parentSessionId` | `parent_session_id` | text | — | → `chat_sessions.id` · cascade |
+| `parentRunId` | `parent_run_id` | text? | — | — |
+| `agentType` | `agent_type` | text | `"researcher"` | — |
+| `role` | `role` | text | — | — |
+| `mode` | `mode` | text | `"sync"` | — |
+| `status` | `status` | text | `"running"` | — |
+| `summary` | `summary` | text | `""` | — |
+| `messagesJson` | `messages_json` | text | `"[]"` | — |
+| `toolCallsJson` | `tool_calls_json` | text | `"[]"` | — |
+| `sandboxBranchId` | `sandbox_branch_id` | text? | — | — |
+| `proposedDiffsJson` | `proposed_diffs_json` | text | `"[]"` | — |
+| `diffStatus` | `diff_status` | text | `"none"` | — |
+| `durationMs` | `duration_ms` | integer | `0` | — |
+| `inputTokens` | `input_tokens` | integer | `0` | — |
+| `outputTokens` | `output_tokens` | integer | `0` | — |
+| `errorMessage` | `error_message` | text? | — | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-custom-subagents"></a>
+
+<details>
+<summary>chat_custom_subagents · Định nghĩa tác nhân phụ tùy chỉnh (slug, prompt, quyền ghi sandbox)</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L326)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `slug` | `slug` | text | — | — |
+| `name` | `name` | text | — | — |
+| `description` | `description` | text | `""` | — |
+| `systemPrompt` | `system_prompt` | text | `""` | — |
+| `allowSandboxWrite` | `allow_sandbox_write` | integer | `0` | — |
+| `maxSteps` | `max_steps` | integer | `8` | — |
+| `createdAt` | `created_at` | integer | — | — |
+| `updatedAt` | `updated_at` | integer | — | — |
+
+</details>
+
+<a id="table-chat-run-traces"></a>
+
+<details>
+<summary>chat_run_traces · Dấu vết tổng hợp từng lượt chạy Agent (bước, token, cache, chi phí micro-USD)</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L342)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `sessionId` | `session_id` | text | — | — |
+| `surface` | `surface` | text | `"standalone"` | — |
+| `assistantMessageId` | `assistant_message_id` | text | — | — |
+| `executionMode` | `execution_mode` | text | `"guided"` | — |
+| `status` | `status` | text | `"running"` | — |
+| `startedAt` | `started_at` | integer | — | — |
+| `finishedAt` | `finished_at` | integer? | — | — |
+| `totalSteps` | `total_steps` | integer | `0` | — |
+| `inputTokens` | `input_tokens` | integer | `0` | — |
+| `outputTokens` | `output_tokens` | integer | `0` | — |
+| `cacheReadTokens` | `cache_read_tokens` | integer | `0` | — |
+| `estimatedCostUsd` | `estimated_cost_micro_usd` | integer | `0` | — |
+| `compactionCount` | `compaction_count` | integer | `0` | — |
+| `doomLoopTrips` | `doom_loop_trips` | integer | `0` | — |
+| `goalConfigJson` | `goal_config_json` | text | `"null"` | — |
+| `errorMessage` | `error_message` | text? | — | — |
+
+</details>
+
+<a id="table-chat-run-trace-steps"></a>
+
+<details>
+<summary>chat_run_trace_steps · Chi tiết từng bước gọi model/công cụ bên trong một lượt chạy Agent</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L369)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `runId` | `run_id` | text | — | → `chat_run_traces.id` · cascade |
+| `stepIndex` | `step_index` | integer | `0` | — |
+| `kind` | `kind` | text | — | — |
+| `name` | `name` | text | — | — |
+| `status` | `status` | text | `"done"` | — |
+| `startedAt` | `started_at` | integer | — | — |
+| `durationMs` | `duration_ms` | integer | `0` | — |
+| `inputTokens` | `input_tokens` | integer | `0` | — |
+| `outputTokens` | `output_tokens` | integer | `0` | — |
+| `summary` | `summary` | text | `""` | — |
+| `payloadJson` | `payload_json` | text | `"{}"` | — |
 
 </details>
 
@@ -28313,7 +29092,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_plugins · Gói tiện ích đã đăng ký</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L213)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L392)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28335,7 +29114,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_custom_tools · Công cụ do người dùng định nghĩa</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L248)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L427)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28363,7 +29142,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_custom_commands · Lệnh và workflow tùy biến</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L257)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L436)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28393,7 +29172,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_hooks · Quy tắc can thiệp vòng đời chat</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L268)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L447)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28421,7 +29200,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_extension_secrets · Bí mật dùng cho tiện ích theo phạm vi cho phép</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L277)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L456)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28443,7 +29222,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_artifact_revisions · Phiên bản đã lưu của sản phẩm trong chat</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L284)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L463)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28466,7 +29245,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_scheduled_workflows · Cấu hình và tiến độ chạy theo lịch</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L314)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L493)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28496,7 +29275,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_snapshots · Ảnh chụp môi trường thực hành</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L343)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L522)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28515,7 +29294,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_runs · Lịch sử thực thi và kết quả của từng lần chạy</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L359)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L538)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28539,7 +29318,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_notebooks · Nội dung notebook thuộc môi trường thực hành</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L380)
+[Mở khai báo Drizzle](../src/db/schema/chat.ts#L559)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -28554,7 +29333,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 
 <a id="schema-settings"></a>
 
-#### [`settings.ts`](../src/db/schema/settings.ts) · 5 bảng
+#### [`settings.ts`](../src/db/schema/settings.ts) · 6 bảng
 
 | Tên bảng | Mục đích | Số cột |
 | --- | --- | --- |
@@ -28563,6 +29342,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | [`settings_profiles`](#table-settings-profiles) | Hồ sơ cấu hình có thể áp dụng lại | 9 |
 | [`settings_overrides`](#table-settings-overrides) | Ghi đè tùy chọn theo phạm vi | 6 |
 | [`ai_request_logs`](#table-ai-request-logs) | Dấu vết tác vụ AI phục vụ chẩn đoán | 16 |
+| [`settings_audit_logs`](#table-settings-audit-logs) | Nhật ký kiểm toán thay đổi cài đặt đã che bí mật và hỗ trợ hoàn tác | 10 |
 
 <a id="table-ai-providers"></a>
 
@@ -28672,6 +29452,28 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | `promptPreview` | `prompt_preview` | text | `""` | — |
 | `responsePreview` | `response_preview` | text | `""` | — |
 | `scope` | `scope` | text | `""` | — |
+| `scopeId` | `scope_id` | text | `""` | — |
+| `createdAt` | `created_at` | integer | — | — |
+
+</details>
+
+<a id="table-settings-audit-logs"></a>
+
+<details>
+<summary>settings_audit_logs · Nhật ký kiểm toán thay đổi cài đặt đã che bí mật và hỗ trợ hoàn tác</summary>
+
+[Mở khai báo Drizzle](../src/db/schema/settings.ts#L96)
+
+| Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | text | — | PK |
+| `action` | `action` | text | — | — |
+| `source` | `source` | text | `"settings"` | — |
+| `summary` | `summary` | text | `""` | — |
+| `changedKeysJson` | `changed_keys_json` | text | `"[]"` | — |
+| `beforeJson` | `before_json` | text | `"{}"` | — |
+| `afterJson` | `after_json` | text | `"{}"` | — |
+| `scope` | `scope` | text | `"global"` | — |
 | `scopeId` | `scope_id` | text | `""` | — |
 | `createdAt` | `created_at` | integer | — | — |
 
@@ -29086,12 +29888,12 @@ Trò chuyện AI trong trình đọc, hỏi đáp nhanh khi bôi đen, xử lý 
 
 <a id="api-chat"></a>
 
-#### chat · 31 đường dẫn
+#### chat · 40 đường dẫn
 
-Quản lý phiên trò chuyện độc lập, dự án, trợ lý, phê duyệt công cụ, artifact và lịch chạy tự động.
+Quản lý phiên trò chuyện độc lập, dự án, trợ lý, phê duyệt công cụ, luật quyền/chỉ dẫn 3 tầng, bộ nhớ dài hạn, tác nhân phụ, dấu vết chạy, tua lại lượt, artifact và lịch chạy tự động.
 
 <details>
-<summary>Mở bảng 31 đường dẫn API nhóm chat</summary>
+<summary>Mở bảng 40 đường dẫn API nhóm chat</summary>
 
 | Tệp xử lý | Phương thức | Mục đích | Đọc theo nhánh |
 | --- | --- | --- | --- |
@@ -29126,6 +29928,15 @@ Quản lý phiên trò chuyện độc lập, dự án, trợ lý, phê duyệt 
 | [`/api/chat/runs/[runId]/client-tool`](../src/app/api/chat/runs/%5BrunId%5D/client-tool/route.ts) | `POST` | Nhận kết quả công cụ phía client và hoàn tất checkpoint | [Luồng xử lý](#http-chat-runs-runId-client-tool) |
 | [`/api/chat/sessions/fork-standalone`](../src/app/api/chat/sessions/fork-standalone/route.ts) | `POST` | Tách nhánh hội thoại thành phiên chat độc lập | [Luồng xử lý](#http-chat-sessions-fork-standalone) |
 | [`/api/chat/generated-files/[fileName]`](../src/app/api/chat/generated-files/%5BfileName%5D/route.ts) | `GET` | Tải xuống tệp do AI sinh ra qua `create_artifact_file` / Sandbox | [Luồng xử lý](#http-chat-generated-files-fileName) |
+| [`/api/chat/context-inspect`](../src/app/api/chat/context-inspect/route.ts) | `GET` | Soi chi tiết phân bổ token và từng khối ngữ cảnh đang nạp cho phiên chat | [Luồng xử lý](#http-chat-context-inspect) |
+| [`/api/chat/memories`](../src/app/api/chat/memories/route.ts) | `GET` `POST` `DELETE` | Đọc, thêm/sửa hoặc xóa bộ nhớ dài hạn của người dùng (`chat_memory_entries`) | [Luồng xử lý](#http-chat-memories) |
+| [`/api/chat/permission-rules`](../src/app/api/chat/permission-rules/route.ts) | `GET` `POST` `DELETE` | Quản lý luật cấp phép công cụ 3 tầng (`global`/`project`/`session`) | [Luồng xử lý](#http-chat-permission-rules) |
+| [`/api/chat/rules`](../src/app/api/chat/rules/route.ts) | `GET` `POST` `DELETE` | Quản lý luật chỉ dẫn Markdown phân tầng theo độ ưu tiên (`chat_instruction_rules`) | [Luồng xử lý](#http-chat-rules) |
+| [`/api/chat/runs/[runId]/answer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts) | `POST` | Gửi câu trả lời cho thẻ `ask_user_question` hoặc quyết định kế hoạch để nối tiếp lượt chạy giữ trạng thái | [Luồng xử lý](#http-chat-runs-runId-answer) |
+| [`/api/chat/sessions/[sessionId]/rewind`](../src/app/api/chat/sessions/%5BsessionId%5D/rewind/route.ts) | `GET` `POST` | Liệt kê các mốc `chat_turn_checkpoints` và tua lại đồng bộ sandbox, artifact, ghi chú | [Luồng xử lý](#http-chat-sessions-sessionId-rewind) |
+| [`/api/chat/subagents`](../src/app/api/chat/subagents/route.ts) | `GET` `POST` `DELETE` | Xem danh sách lượt chạy subagent của phiên và CRUD tác nhân phụ tùy chỉnh | [Luồng xử lý](#http-chat-subagents) |
+| [`/api/chat/subagents/[id]`](../src/app/api/chat/subagents/%5Bid%5D/route.ts) | `GET` `POST` | Xem chi tiết một lượt chạy subagent, dừng nền, áp dụng hoặc hủy bỏ diff sandbox cô lập | [Luồng xử lý](#http-chat-subagents-id) |
+| [`/api/chat/traces`](../src/app/api/chat/traces/route.ts) | `GET` | Truy vấn dấu vết lượt chạy (`chat_run_traces`) và chi tiết từng bước (`chat_run_trace_steps`) | [Luồng xử lý](#http-chat-traces) |
 
 </details>
 
@@ -29225,12 +30036,12 @@ Gom nhiều tài liệu thành môn học, hỏi chéo nguồn, nghiên cứu s�
 
 <a id="api-notes"></a>
 
-#### notes · 22 đường dẫn
+#### notes · 33 đường dẫn
 
-Kho ghi chú Vault, liên kết hai chiều, đồ thị tri thức, bảng vẽ Canvas và đồng bộ thư mục.
+Kho ghi chú Vault, tệp đính kèm, mẫu ghi chú, thùng rác xóa mềm, thao tác hàng loạt, liên kết hai chiều, đồ thị tri thức, bảng vẽ Canvas, duyệt thư mục và giải quyết xung đột đồng bộ 2 chiều.
 
 <details>
-<summary>Mở bảng 22 đường dẫn API nhóm notes</summary>
+<summary>Mở bảng 33 đường dẫn API nhóm notes</summary>
 
 | Tệp xử lý | Phương thức | Mục đích | Đọc theo nhánh |
 | --- | --- | --- | --- |
@@ -29246,7 +30057,7 @@ Kho ghi chú Vault, liên kết hai chiều, đồ thị tri thức, bảng vẽ
 | [`/api/notes/cross-doc`](../src/app/api/notes/cross-doc/route.ts) | `POST` | Tổng hợp tri thức xuyên nhiều tài liệu (`crossDocSynthesis`) | [Luồng xử lý](#http-notes-cross-doc) |
 | [`/api/notes/vault/sync`](../src/app/api/notes/vault/sync/route.ts) | `GET` `POST` | Đồng bộ 2 chiều SQLite Vault với thư mục cục bộ trên ổ cứng | [Luồng xử lý](#http-notes-vault-sync) |
 | [`/api/notes/shape-packs`](../src/app/api/notes/shape-packs/route.ts) | `GET` | Đọc danh mục gói hình dựng sẵn | [Luồng xử lý](#http-notes-shape-packs) |
-| [`/api/notes/folders/[id]`](../src/app/api/notes/folders/%5Bid%5D/route.ts) | `PATCH` `DELETE` | Đổi tên, di chuyển, xóa thư mục | [Luồng xử lý](#http-notes-folders-id) |
+| [`/api/notes/folders/[id]`](../src/app/api/notes/folders/%5Bid%5D/route.ts) | `GET` `PATCH` `DELETE` | Xem phạm vi ảnh hưởng trước khi xóa (`getFolderDeleteImpact`), đổi tên, di chuyển hoặc xóa mềm/vĩnh viễn thư mục | [Luồng xử lý](#http-notes-folders-id) |
 | [`/api/notes/vault/export`](../src/app/api/notes/vault/export/route.ts) | `GET` | Xuất toàn bộ Vault sang tệp ZIP tương thích Obsidian | [Luồng xử lý](#http-notes-vault-export) |
 | [`/api/notes/vault/import`](../src/app/api/notes/vault/import/route.ts) | `POST` | Nhập Vault từ ZIP (có `zip-safety.ts` chống ZIP bomb/slip) | [Luồng xử lý](#http-notes-vault-import) |
 | [`/api/notes/canvases/[id]`](../src/app/api/notes/canvases/%5Bid%5D/route.ts) | `GET` `PATCH` `DELETE` | Mở, cập nhật hoặc xóa Canvas | [Luồng xử lý](#http-notes-canvases-id) |
@@ -29256,6 +30067,17 @@ Kho ghi chú Vault, liên kết hai chiều, đồ thị tri thức, bảng vẽ
 | [`/api/notes/assets/[fileName]`](../src/app/api/notes/assets/%5BfileName%5D/route.ts) | `GET` | Phục vụ ảnh trong `note-assets/` an toàn | [Luồng xử lý](#http-notes-assets-fileName) |
 | [`/api/notes/custom-shape-packs`](../src/app/api/notes/custom-shape-packs/route.ts) | `GET` `POST` | Liệt kê & lưu bộ hình khối tùy chỉnh của người dùng (`custom_shape_packs`) | [Luồng xử lý](#http-notes-custom-shape-packs) |
 | [`/api/notes/custom-shape-packs/[id]`](../src/app/api/notes/custom-shape-packs/%5Bid%5D/route.ts) | `GET` `PUT` `DELETE` | Đọc, cập nhật hoặc xóa bộ hình khối tùy chỉnh | [Luồng xử lý](#http-notes-custom-shape-packs-id) |
+| [`/api/notes/attachments`](../src/app/api/notes/attachments/route.ts) | `GET` `POST` | Liệt kê, tải lên tệp đính kèm (tối đa 50 MB) hoặc dọn tệp đính kèm mồ côi vào Thùng rác | [Luồng xử lý](#http-notes-attachments) |
+| [`/api/notes/attachments/[id]`](../src/app/api/notes/attachments/%5Bid%5D/route.ts) | `GET` `DELETE` | Xem metadata/văn bản trích xuất hoặc xóa mềm/vĩnh viễn tệp đính kèm | [Luồng xử lý](#http-notes-attachments-id) |
+| [`/api/notes/attachments/[id]/ai`](../src/app/api/notes/attachments/%5Bid%5D/ai/route.ts) | `POST` | Chạy tác vụ AI tóm tắt/phân tích trực tiếp trên nội dung tệp đính kèm | [Luồng xử lý](#http-notes-attachments-id-ai) |
+| [`/api/notes/attachments/[id]/file`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts) | `GET` | Phục vụ tệp đính kèm trong `note-attachments/` an toàn (hỗ trợ tải xuống) | [Luồng xử lý](#http-notes-attachments-id-file) |
+| [`/api/notes/attachments/[id]/import-library`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts) | `POST` | Thăng hạng tệp đính kèm thành tài liệu chính thức trong Library và gắn `linked_document_id` | [Luồng xử lý](#http-notes-attachments-id-import-library) |
+| [`/api/notes/bulk`](../src/app/api/notes/bulk/route.ts) | `POST` | Thực hiện thao tác hàng loạt trên nhiều ghi chú/thư mục/canvas trong Vault | [Luồng xử lý](#http-notes-bulk) |
+| [`/api/notes/templates`](../src/app/api/notes/templates/route.ts) | `GET` `POST` | Liệt kê và tạo mẫu ghi chú tùy chỉnh (`note_templates`) | [Luồng xử lý](#http-notes-templates) |
+| [`/api/notes/templates/[id]`](../src/app/api/notes/templates/%5Bid%5D/route.ts) | `DELETE` | Xóa mẫu ghi chú tùy chỉnh theo mã | [Luồng xử lý](#http-notes-templates-id) |
+| [`/api/notes/trash`](../src/app/api/notes/trash/route.ts) | `GET` `POST` | Xem Thùng rác xóa mềm, khôi phục từng mục/toàn bộ hoặc dọn sạch vĩnh viễn | [Luồng xử lý](#http-notes-trash) |
+| [`/api/notes/vault/browse`](../src/app/api/notes/vault/browse/route.ts) | `GET` `POST` | Duyệt thư mục cục bộ và tạo thư mục con an toàn để thiết lập đồng bộ Vault | [Luồng xử lý](#http-notes-vault-browse) |
+| [`/api/notes/vault/sync/conflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts) | `GET` `POST` | Liệt kê tệp xung đột kèm diff dòng và giải quyết (`keep_db`/`keep_disk`/`keep_both`) | [Luồng xử lý](#http-notes-vault-sync-conflicts) |
 
 </details>
 
@@ -29436,12 +30258,12 @@ Kiểm soát quyền riêng tư cục bộ (`local_only`), xuất/nhập gói tr
 
 <a id="api-settings"></a>
 
-#### settings · 19 đường dẫn
+#### settings · 22 đường dẫn
 
-Cấu hình nhà cung cấp AI, 33 tác vụ AI, tùy chọn ứng dụng, sao lưu ZIP và khôi phục dữ liệu.
+Cấu hình nhà cung cấp AI, 33 tác vụ AI, Trung tâm Điều hành (Control Center), quản trị ngân sách/Air-Gap, chính sách mạng, nhật ký kiểm toán, bảo trì lưu trữ, Xưởng Giao diện, sao lưu ZIP và khôi phục dữ liệu.
 
 <details>
-<summary>Mở bảng 19 đường dẫn API nhóm settings</summary>
+<summary>Mở bảng 22 đường dẫn API nhóm settings</summary>
 
 | Tệp xử lý | Phương thức | Mục đích | Đọc theo nhánh |
 | --- | --- | --- | --- |
@@ -29464,6 +30286,9 @@ Cấu hình nhà cung cấp AI, 33 tác vụ AI, tùy chọn ứng dụng, sao l
 | [`/api/settings/ai-tasks/resolved`](../src/app/api/settings/ai-tasks/resolved/route.ts) | `GET` | Tra giá trị và nguồn cấu hình tác vụ | [Luồng xử lý](#http-settings-ai-tasks-resolved) |
 | [`/api/settings/diagnostics/summary`](../src/app/api/settings/diagnostics/summary/route.ts) | `GET` | Thống kê tổng quan lỗi, độ trễ, token & chi phí ước tính | [Luồng xử lý](#http-settings-diagnostics-summary) |
 | [`/api/settings/providers/[id]/clone`](../src/app/api/settings/providers/%5Bid%5D/clone/route.ts) | `POST` | Nhân bản cấu hình một Provider hiện có | [Luồng xử lý](#http-settings-providers-id-clone) |
+| [`/api/settings/audit`](../src/app/api/settings/audit/route.ts) | `GET` `POST` | Tra cứu nhật ký kiểm toán cấu hình (`settings_audit_logs`), dọn bản cũ hoặc hoàn tác (`rollback`) | [Luồng xử lý](#http-settings-audit) |
+| [`/api/settings/control-center`](../src/app/api/settings/control-center/route.ts) | `GET` `POST` | Đọc ảnh chụp sức khỏe 0–100 toàn hệ thống và chạy hành động sửa lỗi một chạm | [Luồng xử lý](#http-settings-control-center) |
+| [`/api/settings/maintenance`](../src/app/api/settings/maintenance/route.ts) | `GET` `POST` | Thống kê dung lượng DB/WAL/media, quét tệp mồ côi và chạy tác vụ bảo trì hệ thống | [Luồng xử lý](#http-settings-maintenance) |
 
 </details>
 
@@ -29694,6 +30519,14 @@ Bảng phản ánh [package.json](../package.json). Đây là danh mục tra c�
 | Smoke, E2E, regression | Kiểm tra sống cơ bản, hành trình từ đầu tới cuối và lỗi làm hành vi từng đúng trở nên sai |
 | Baseline, hard gate, p95 | Mốc so sánh, điều kiện bắt buộc và ngưỡng phân vị 95 theo cách đo đã nêu |
 | ADR, rollback, replay | Hồ sơ quyết định, quay lại trạng thái đã biết và phát lại lịch sử để kiểm giả thuyết |
+| Air-Gap, Local-Only | Công tắc khóa mọi nhà cung cấp AI đám mây, ép chạy mô hình loopback cục bộ (Ollama) hoặc chặn `403` |
+| Circuit Breaker | Cầu dao ngắt mạch tự tạm né nhà cung cấp AI đang lỗi liên tiếp sang dự phòng khỏe mạnh |
+| Run Checkpoint vs Turn Checkpoint | Run Checkpoint giữ trạng thái tạm dừng giữa lượt để **đi tiếp**; Turn Checkpoint chụp bản gốc để **tua ngược** |
+| Subagent, Isolated Sandbox | Tác nhân phụ làm việc chuyên trách; riêng `coder` chạy trên bản sao cách ly và gửi diff chờ duyệt |
+| Run Trace, Context Inspector | Dấu vết chi tiết từng bước (token, `cache_read_tokens`, micro-USD) và kính soi phân bổ cửa sổ ngữ cảnh |
+| Skill Pill, Slash Directive | Viên thuốc lệnh `/skill` gắn đầu tin nhắn và chỉ thị hệ thống vô hình kích hoạt đúng công cụ trên 3 bề mặt chat |
+| Soft-delete Trash, Batch Restore | Xóa mềm gắn mốc `deleted_at` + mã lô `deleted_batch_id` để khôi phục nguyên trạng trước khi hết hạn lưu giữ |
+| Network Policy, Theme Token | Luật `open`/`denylist`/`allowlist` chặn tên miền ra ngoài và bộ token giao diện có kiểm định thay cho CSS thô |
 
 <a id="pl-d"></a>
 
@@ -29813,9 +30646,9 @@ Ghi điểm từng ngày theo thứ tự. Với hàng thiếu điểm, ghi ngày
 
 <a id="pl-g"></a>
 
-### K · 50 câu kiểm tra độc lập
+### K · 60 câu kiểm tra độc lập
 
-Mỗi nhóm làm trong 15 phút. Ghi câu trả lời trước khi mở phần đối chiếu. Cho 1 điểm khi giải thích đúng, thêm 1 điểm nếu chỉ được hàm, nguồn hoặc phản ví dụ. Đạt từ 80/100 và mỗi nhóm ít nhất 14/20. Đây là bài tự kiểm kiến thức, tách biệt với điểm đồ án.
+Mỗi nhóm làm trong 15 phút. Ghi câu trả lời trước khi mở phần đối chiếu. Cho 1 điểm khi giải thích đúng, thêm 1 điểm nếu chỉ được hàm, nguồn hoặc phản ví dụ. Đạt từ 96/120 và mỗi nhóm ít nhất 14/20. Đây là bài tự kiểm kiến thức, tách biệt với điểm đồ án.
 
 #### 1 · Sản phẩm và tự học
 
@@ -30014,6 +30847,46 @@ Mỗi nhóm làm trong 15 phút. Ghi câu trả lời trước khi mở phần �
 | 48 | Không có kết quả trên provider thực ở lần đó. Nêu trạng thái thiếu và phạm vi offline đã đo. |
 | 49 | Khi không thể phân biệt lý do quan trọng từ dữ liệu đang có hoặc bằng chứng cho thấy người dùng hiểu sai. So phương án policy trả nguyên nhân. |
 | 50 | Nêu ngưỡng định trước, ví dụ một thẻ đình chỉ bị đưa vào hàng, và cách quay lui bảo toàn lịch. Kèm ca tái hiện. |
+
+</details>
+
+#### 6 · Agent Harness v2, Quản trị hệ thống, Vault v2 & Web thông minh
+
+**Q51** · `chat_run_checkpoints` và `chat_turn_checkpoints` khác nhau ở mục đích cốt lõi nào?
+
+**Q52** · Khi người dùng trả lời thẻ `ask_user_question` (như chế độ `/grill-me`), vì sao PageWise ghép kết quả vào đúng bong bóng trợ lý cũ thay vì tạo một tin nhắn người dùng giả?
+
+**Q53** · Vì sao subagent vai `coder` không được ghi thẳng lên thư mục sandbox chính của phiên chat?
+
+**Q54** · Bật Global AI Air-Gap (`airGapLocalOnly = true`) trên máy chưa cài Ollama cục bộ sẽ xảy ra chuyện gì ở tầng Control Center và khi gọi AI thật?
+
+**Q55** · Khi vượt ngân sách AI ngày (`dailyBudgetUsd`), hành vi của `degrade_fast` khác `block` thế nào — và có điều kiện ràng buộc gì nếu Air-Gap cũng đang bật?
+
+**Q56** · Nếu một thay đổi cấu hình bị lưu nhầm ở `/settings`, làm sao lùi lại mà vẫn bảo vệ không lộ bí mật trong nhật ký?
+
+**Q57** · Tại sao một ghi chú nằm trong Thùng rác xóa mềm (`deleted_at IS NOT NULL`) vẫn có thể gây lỗi nếu service tìm kiếm hoặc tải tệp đính kèm quên kiểm tra?
+
+**Q58** · Đồng bộ Vault hai chiều phát hiện tệp xung đột giữa DB và ổ đĩa. Ba lựa chọn `keep_db`, `keep_disk`, `keep_both` khác nhau ra sao?
+
+**Q59** · Vì sao UI Theme Studio dùng bộ `ThemePaletteTokens` / `ThemeUiStyleTokens` có kiểm định thay vì cho dán chuỗi CSS tự do?
+
+**Q60** · Khi nhập một URL X/Twitter hoặc diễn đàn StackExchange, đường đi nào được thử trước HTML tĩnh, và lớp bảo vệ nào vẫn chạy bắt buộc trên cả hai đường?
+
+<details>
+<summary>Đáp án nhóm 6 · Agent Harness v2, Quản trị hệ thống, Vault v2 & Web thông minh</summary>
+
+| Câu | Ý chính cần tự giải thích |
+| --- | --- |
+| 51 | `chat_run_checkpoints` lưu trạng thái tạm dừng giữa lượt (`pause_kind`, `serialized_loop_state_json`) để **đi tiếp** sau khi duyệt hoặc trả lời; `chat_turn_checkpoints` chụp bản gốc (sandbox, artifact, note) trước khi ghi để **tua ngược** lượt đã chạy. |
+| 52 | `mergeAssistantContinuationMessage` trong `stateful-resume-service.ts` giữ sạch lịch sử hội thoại, tránh làm sai ngữ cảnh nhánh và gom đúng tổng token/parts/citations cho cùng một lượt trả lời. |
+| 53 | `subagent-sandbox-isolation.ts` nhân bản sandbox cô lập và chỉ trả về `proposed_diffs_json` để người dùng duyệt áp dụng hoặc hủy qua `/api/chat/subagents/[id]`, tránh làm hỏng tệp đang chạy khi subagent đi sai hướng. |
+| 54 | Control Center trừ điểm sức khỏe và báo lỗi `airgap-no-local` (mức `error`); khi gọi AI thật, `enforceAiGovernanceForTask` ném `ApiError 403` (`AI_AIR_GAP_BLOCKED`) vì không có provider loopback thay thế. |
+| 55 | `block` chặn cứng với `429 AI_BUDGET_EXCEEDED`; `degrade_fast` tự chuyển sang provider vai `fast` rẻ hơn, nhưng chỉ chấp nhận provider `fast` là loopback cục bộ nếu `airGapLocalOnly` đang bật. |
+| 56 | Mọi thay đổi ghi vào `settings_audit_logs` sau khi lọc `isSecretSettingKey` và `redactSecretsInText` (che `***REDACTED***`); gọi `POST /api/settings/audit` kích hoạt `rollbackSettingsAuditLog(auditId)` để khôi phục giá trị trước đó. |
+| 57 | Xóa mềm không xóa hàng khỏi SQLite ngay mà chỉ gắn `deleted_at`. Mọi truy vấn hoạt động (`uploadNoteAttachment`, danh sách, đồng bộ) phải kèm `isNull(notes.deletedAt)` để tránh sửa nhầm hoặc làm "sống dậy" mục trong thùng rác. |
+| 58 | `keep_db` ghi đè theo bản SQLite, `keep_disk` nhận bản ngoài ổ đĩa, còn `keep_both` giữ cả hai (tạo thêm ghi chú tách biệt để không mất câu chữ nào của người dùng). |
+| 59 | Token có kiểu và miền giá trị hữu hạn giúp ngăn tuyệt đối việc tiêm CSS làm hỏng bố cục, che nút nguy hiểm hoặc rò rỉ dữ liệu giao diện, đồng thời giữ tách biệt sáng/tối theo hệ điều hành (`systemLightThemeId`/`systemDarkThemeId`). |
+| 60 | `tryExtractWebViaPublicApi` thử các plugin có `fetchStructured` (như `globalForumApiExtractorPlugin` / `stackexchange-api.ts` / X oEmbed) trước `extractWebFromHtml`; cả hai đều bắt buộc đi qua `fetchExternalFollowingSafeRedirects` kèm `url-guard` và `RuntimeNetworkPolicy`. |
 
 </details>
 

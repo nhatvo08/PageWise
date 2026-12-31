@@ -183,6 +183,10 @@ export {
 } from "./harness/stateful-resume-service";
 export { tryExtractCodeExecution } from "./stream-event-helpers";
 export {
+  buildSlashCommandDirectivesBlock,
+  type SlashDirectiveResolution,
+} from "./slash-directives";
+export {
   DoomLoopGuard,
   fingerprintToolCall,
   wrapToolsWithHarness,
@@ -273,3 +277,9 @@ export {
   type RunCheckpointRecord,
 } from "./harness";
 export { isAllowedWorkspaceRoute } from "./workspace-domains/navigation-ui-domain-tools";
+export {
+  buildLearningMistakesTool,
+  collectLearningMistakesSummary,
+  type LearningMistakesQuery,
+  type LearningMistakesSummaryResult,
+} from "./workspace-domains/learning-mistakes-tool";

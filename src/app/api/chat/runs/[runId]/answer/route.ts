@@ -14,6 +14,7 @@ const answerSchema = z.discriminatedUnion("kind", [
     questionId: z.string().min(1).max(120).optional(),
     answers: z.record(z.string(), z.array(z.string().max(400)).max(10)),
     dismissed: z.boolean().optional().default(false),
+    proceedNow: z.boolean().optional().default(false),
     streamContinuation: z.boolean().optional().default(true),
   }),
   z.object({
@@ -25,6 +26,20 @@ const answerSchema = z.discriminatedUnion("kind", [
     streamContinuation: z.boolean().optional().default(true),
   }),
 ]);
+
+function attachResumeHeaders(
+  res: Response,
+  checkpoint: { sessionId: string; assistantMessageId: string }
+): Response {
+  const headers = new Headers(res.headers);
+  headers.set("X-Pagewise-Session-Id", checkpoint.sessionId);
+  headers.set("X-Pagewise-Assistant-Id", checkpoint.assistantMessageId);
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
+}
 
 export const POST = withApiHandler(
   async (
@@ -50,10 +65,14 @@ export const POST = withApiHandler(
       }
 
       const locale = resolved.checkpoint.checkpointPayload?.locale === "en" ? "en" : "vi";
-      const continuationNote =
-        locale === "vi"
-          ? `Người dùng đã trả lời câu hỏi làm rõ:\n${resolved.formattedAnswers}\nHãy tiếp tục hoàn tất yêu cầu dựa trên các lựa chọn này.`
-          : `The user answered your clarification questions:\n${resolved.formattedAnswers}\nContinue completing the task using these selections.`;
+      const hasAnswers = Object.values(parsed.answers).some((vals) => vals.length > 0);
+      const continuationNote = parsed.proceedNow
+        ? locale === "vi"
+          ? `Người dùng muốn kết thúc phần phỏng vấn và tiến hành thực thi ngay.${hasAnswers ? `\nCác lựa chọn kèm theo:\n${resolved.formattedAnswers}` : ""}\nHãy tóm tắt ngắn gọn các quyết định đã thống nhất rồi thực thi ngay yêu cầu ban đầu (không gọi \`ask_user_question\` nữa).`
+          : `The user wants to finish the interview and proceed immediately.${hasAnswers ? `\nIncluded selections:\n${resolved.formattedAnswers}` : ""}\nConcisely summarize the agreed decisions and immediately execute the original request without calling \`ask_user_question\` again.`
+        : locale === "vi"
+          ? `Người dùng đã trả lời:\n${resolved.formattedAnswers}\nNếu bạn đang phỏng vấn làm rõ (như \`/grill-me\`) và vẫn còn nhánh quyết định quan trọng chưa chốt, hãy tiếp tục gọi \`ask_user_question\` cho câu hỏi kế tiếp (từng câu một kèm phương án đề xuất). Nếu mọi quyết định đã rõ, hãy tóm tắt ngắn gọn những điểm đã thống nhất rồi thực thi ngay yêu cầu.`
+          : `The user answered:\n${resolved.formattedAnswers}\nIf you are running an interview (such as \`/grill-me\`) and key decision branches remain unresolved, call \`ask_user_question\` for the next single focused question (with a recommended option). Once all decisions are settled, concisely summarize the agreed decisions and immediately execute the request.`;
 
       if (!parsed.dismissed && parsed.streamContinuation && canRunStatefulResume(resolved.checkpoint)) {
         const streamRes = resumeStatefulChatRun({
@@ -61,7 +80,7 @@ export const POST = withApiHandler(
           continuationNote,
           abortSignal: req.signal,
         });
-        if (streamRes) return streamRes;
+        if (streamRes) return attachResumeHeaders(streamRes, resolved.checkpoint);
       }
 
       return NextResponse.json({

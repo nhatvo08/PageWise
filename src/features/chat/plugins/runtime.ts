@@ -103,6 +103,7 @@ export async function buildChatPluginRuntime(args: TurnContext) {
   });
   return {
     extensions,
+    activeSkillSlugs: [...new Set(activeSkillSlugs)],
     skillsSummaryBlock: buildSkillsSummaryPrompt({ skills, activeSkillSlugs, locale, allowTools }),
     tools: {
       ...(allowTools ? mcp : {}),

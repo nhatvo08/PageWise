@@ -3,8 +3,19 @@ import type {
   SettingsSectionDescriptor,
 } from "@/core";
 import { DEFAULT_APP_APPEARANCE_SETTINGS } from "./appearance-keybindings-types";
+import { DEFAULT_UI_THEME_STUDIO_SETTINGS } from "./theme-studio";
 
 export const PHASE4_SETTINGS_SECTIONS: readonly SettingsSectionDescriptor[] = [
+  {
+    id: "theme-studio",
+    category: "appearance",
+    labelVi: "Studio Giao diện",
+    labelEn: "UI Theme Studio",
+    descVi: "12+ chủ đề nghệ thuật, bảng màu tùy biến, chất liệu bề mặt, không gian nền, bo góc & theme riêng.",
+    descEn: "12+ curated themes, custom color palettes, surface materials, backdrop atmosphere, geometry & custom themes.",
+    order: 60.5,
+    keywords: "theme studio custom ui palette color glass aurora gradient radius font preset remix export import giao dien mau sac",
+  },
   {
     id: "keybindings",
     category: "appearance",
@@ -43,6 +54,20 @@ export const PHASE4_SETTING_DEFINITIONS: readonly SettingDefinition[] = [
     defaultValue: DEFAULT_APP_APPEARANCE_SETTINGS,
     scopes: ["global"],
     keywords: "accent hex color density compact font reduced motion system theme",
+  },
+  {
+    id: "uiThemeStudio",
+    category: "appearance",
+    section: "theme-studio",
+    labelVi: "Studio Giao diện tùy chỉnh",
+    labelEn: "Custom UI Theme Studio",
+    descVi: "Chọn chủ đề nghệ thuật, tạo/sửa theme riêng, chất liệu bề mặt, không gian nền & ghép cặp Sáng/Tối theo hệ thống.",
+    descEn: "Curated presets, custom theme builder, surface materials, backdrop atmosphere & OS light/dark pairing.",
+    tier: "basic",
+    valueType: "json",
+    defaultValue: DEFAULT_UI_THEME_STUDIO_SETTINGS,
+    scopes: ["global"],
+    keywords: "theme studio preset custom palette glass aurora dots grid radius contrast export import giao dien",
   },
   {
     id: "keybindingsMap",

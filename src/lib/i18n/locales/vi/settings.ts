@@ -446,4 +446,13 @@ export const viSettings = {
   quickAiVisibleActionsTitle: "Nút hiển thị trên thanh bôi đen",
   quickAiVisibleActionsDesc:
     "Chọn các tác vụ AI xuất hiện nhanh khi bạn bôi đen văn bản (luôn giữ lại ít nhất 1 nút).",
+
+  // UI Theme Studio
+  themeStudioTitle: "Studio Giao diện",
+  themeStudioSubtitle:
+    "Khám phá 12 chủ đề nghệ thuật, chất liệu kính/bento, không gian nền, bo góc & tạo bộ giao diện riêng.",
+  themeStudioOpenBtn: "Mở Studio Giao diện",
+  themeStudioGalleryTab: "Thư viện Theme",
+  themeStudioPairingTab: "Tự động Sáng/Tối OS",
+  themeStudioNewBtn: "Tạo Theme mới",
 } as const;

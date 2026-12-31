@@ -18,7 +18,7 @@ import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useTurnCheckpoints } from "../hooks/useTurnCheckpoints";
 import { useVoiceIO } from "../hooks/useVoiceIO";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
-import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
+import { isValidChatSettingsTabId, type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { createSidebar } from "./createSidebar";
 import { renderComposer } from "./renderComposer";
 import { ChatStage } from "./ChatStage";
@@ -246,7 +246,24 @@ export function StandaloneChatWorkspace({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   // Keep dialog visibility local so toggling settings doesn't render the conversation.
   const settingsRef = useRef<((tab: ChatSettingsTabId) => void) | null>(null);
-  const openSettings = useCallback((tab: ChatSettingsTabId) => settingsRef.current?.(tab), []);
+  const lastSettingsTabRef = useRef<ChatSettingsTabId>("session");
+  const openSettings = useCallback((tab?: ChatSettingsTabId) => {
+    const target = tab ?? lastSettingsTabRef.current;
+    lastSettingsTabRef.current = target;
+    settingsRef.current?.(target);
+  }, []);
+  const handleSettingsTabChange = useCallback((tab: ChatSettingsTabId) => {
+    lastSettingsTabRef.current = tab;
+  }, []);
+  const initialOpenSettingsParam = params.get("openSettings");
+  const appliedOpenSettingsRef = useRef(false);
+  useEffect(() => {
+    if (appliedOpenSettingsRef.current) return;
+    if (isValidChatSettingsTabId(initialOpenSettingsParam)) {
+      appliedOpenSettingsRef.current = true;
+      openSettings(initialOpenSettingsParam);
+    }
+  }, [initialOpenSettingsParam, openSettings]);
 
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ChatProjectItem | null>(
@@ -386,7 +403,7 @@ export function StandaloneChatWorkspace({
 
   const { sidebarNode } = createSidebar({
     chat, locale, setArtifactsOpen, setMobileSidebarOpen, setEditingProject,
-    setProjectModalOpen, openSettings,
+    setProjectModalOpen,
   });
 
   const scopedAccentVars = useMemo(
@@ -429,10 +446,18 @@ export function StandaloneChatWorkspace({
     },
     [chat, scrollIfNearBottom, stickToBottomRef]
   );
+  const handleStatefulResume = useCallback(
+    (detail: Parameters<typeof chat.resumeStatefulRun>[0]) => {
+      stickToBottomRef.current = true;
+      void chat.resumeStatefulRun(detail, scrollIfNearBottom);
+    },
+    [chat, scrollIfNearBottom, stickToBottomRef]
+  );
   useHarnessClientBridge({
     sessionId: chat.activeSessionId || null,
     streaming: chat.streaming,
     onAutoResume: handleAskSandboxAi,
+    onStatefulResume: handleStatefulResume,
     onTurnRewound: ({ restoredPrompt }) => {
       if (chat.activeSessionId) void chat.selectSession(chat.activeSessionId);
       void workspaceFiles.refresh();
@@ -571,6 +596,7 @@ export function StandaloneChatWorkspace({
         settingsRef, providerDrawer, projectModalOpen, assistantModalOpen,
         locale, chat, setEditingAssistant, setAssistantModalOpen,
         setEditingProject, setProjectModalOpen,
+        onSettingsTabChange: handleSettingsTabChange,
       }} />
 
       {/* Synced Provider Drawer (exact same component as /settings) */}

@@ -6,6 +6,7 @@ import {
   buildExternalMcpTools,
   buildFullWorkspaceDomainTools,
   buildNoteTools,
+  buildSlashCommandDirectivesBlock,
   buildWorkspaceBridgeTools,
   buildWorkspaceHarnessPromptHint,
   buildWorkspaceSandboxTool,
@@ -67,11 +68,25 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
     options: providerCfg.options,
   });
 
-  const allowAgenticTools = deepResearch || runtimeOpts.agenticTools !== false;
+  const preSlash = buildSlashCommandDirectivesBlock({
+    userRequest: message,
+    locale,
+    surface: "course",
+  });
+  const allowAgenticTools =
+    deepResearch || preSlash.requiresTools || runtimeOpts.agenticTools !== false;
+  const effectiveWebSearch = Boolean(
+    webEnabled || runtimeOpts.webSearch || preSlash.runtimePatch.webSearch
+  );
+  const effectiveUrlContext = Boolean(
+    webEnabled || runtimeOpts.urlContext || preSlash.runtimePatch.urlContext
+  );
   const nativeToolFlags = {
-    webSearch: Boolean(webEnabled || runtimeOpts.webSearch),
-    urlContext: Boolean(webEnabled || runtimeOpts.urlContext),
-    codeExecution: Boolean(runtimeOpts.codeExecution),
+    webSearch: effectiveWebSearch,
+    urlContext: effectiveUrlContext,
+    codeExecution: Boolean(
+      runtimeOpts.codeExecution || preSlash.runtimePatch.codeExecution
+    ),
   };
 
   let nativeToolsResult = buildNativeProviderTools(providerCfg, nativeToolFlags, locale);
@@ -89,7 +104,7 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
     nativeToolsFallback = true;
   }
 
-  const { tools: extensionTools, skillsSummaryBlock, priorityTools, extensions } =
+  const { tools: extensionTools, activeSkillSlugs, skillsSummaryBlock, priorityTools, extensions } =
     await buildChatPluginRuntime({
       turn,
       fileKinds: [
@@ -103,6 +118,12 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
       allowTools: allowAgenticTools && caps.supportsFunctionCalling,
       mcp: allowAgenticTools && caps.supportsFunctionCalling ? await buildExternalMcpTools() : {},
     });
+  const slashDirectives = buildSlashCommandDirectivesBlock({
+    userRequest: message,
+    locale,
+    surface: "course",
+    activeSkillSlugs,
+  });
 
   const canAttachArtifacts =
     allowAgenticTools ||
@@ -135,7 +156,7 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
           }),
           ...buildAgentResearchTools({
             locale,
-            allowUrlFetch: Boolean(webEnabled || runtimeOpts.urlContext || runtimeOpts.webSearch),
+            allowUrlFetch: Boolean(effectiveUrlContext || effectiveWebSearch),
           }),
           ...buildFullWorkspaceDomainTools({
             locale,
@@ -213,11 +234,12 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
 - To create a Study Guide, Briefing, FAQ, Comparison, Mindmap, Flashcards, or update the Study Plan, call propose_course_studio_artifact / propose_course_flashcards / propose_update_course_study_plan to show a 1-click approval card (say awaiting approval, never claim it is already saved).
 - For complex multi-source synthesis or Deep Research, use update_task_plan and delegate_subagent to analyze sources in parallel.`
       : "") +
-    (webEnabled || runtimeOpts.webSearch || runtimeOpts.urlContext
+    (effectiveWebSearch || effectiveUrlContext
       ? buildWebSearchGuidanceBlock(locale, { isCourseChat: true })
       : "") +
     harnessHint +
     (skillsSummaryBlock ? `\n\n${skillsSummaryBlock}` : "") +
+    (slashDirectives.block ? `\n\n${slashDirectives.block}` : "") +
     (nativeToolsFallback
       ? isVi
         ? "\nLƯU Ý: Model này không hỗ trợ trộn công cụ native với công cụ khóa học nên web/code đang dùng công cụ thay thế an toàn của PageWise."

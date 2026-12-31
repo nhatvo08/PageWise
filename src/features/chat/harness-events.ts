@@ -13,6 +13,15 @@ export interface HarnessStatefulResumeDetail {
   endpoint: string;
   body: Record<string, unknown>;
   fallbackPrompt?: string;
+  /** Optional already-opened NDJSON continuation Response to consume in-place */
+  response?: Response;
+  /** Optional question part update to reflect immediately in client state */
+  answeredQuestion?: {
+    partId: string;
+    runId: string;
+    status: "answered" | "dismissed";
+    answers: Record<string, string[]>;
+  };
 }
 
 export interface HarnessTurnRewoundDetail {

@@ -8,10 +8,12 @@ import {
   unburyFlashcards,
 } from "@/features/flashcards/server";
 import { repairSummaryMermaid } from "@/features/mindmap/server";
+import { buildLearningMistakesTool } from "./learning-mistakes-tool";
 
 export interface LearningToolsDomainOptions {
   locale: "vi" | "en";
   documentId?: string;
+  courseId?: string;
   allowWrites?: boolean;
 }
 
@@ -22,6 +24,11 @@ export function buildLearningToolsDomainTools(
   const allowWrites = opts.allowWrites !== false;
 
   const readTools: ToolSet = {
+    ...buildLearningMistakesTool({
+      locale: opts.locale,
+      documentId: opts.documentId,
+      courseId: opts.courseId,
+    }),
     get_fsrs_policy_and_daily_progress: tool({
       description: isVi
         ? "Đọc cấu hình thuật toán FSRS hiện hành (mục tiêu ghi nhớ, giới hạn thẻ mới/ôn mỗi ngày, ngưỡng leech) và tiến độ ôn thẻ hôm nay."

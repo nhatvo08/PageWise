@@ -7,6 +7,7 @@ import { safeJsonParse } from "@/lib/utils";
 import type { ExecutionMode } from "@/core";
 import type { ChatCitation, ChatMessageMeta, ChatMessagePart, ChatRuntimeOptions } from "../types";
 import { runChatStream } from "../stream-runner";
+import { buildSkillAgentTools } from "../skills-tools";
 import { buildWorkspaceSandboxTool } from "../workspace-sandbox-tool";
 import { resolveActivePermissionRules } from "./permission-rules";
 import {
@@ -67,7 +68,18 @@ function mergeAssistantContinuationMessage(args: {
   const mergedText = [existing.content.trim(), args.newText.trim()]
     .filter(Boolean)
     .join("\n\n");
-  const mergedParts = [...prevParts, ...args.newParts];
+  const existingPartIds = new Set(
+    prevParts
+      .map((p) => ("id" in p && typeof p.id === "string" ? `${p.type}:${p.id}` : null))
+      .filter((k): k is string => Boolean(k))
+  );
+  const dedupedNewParts = args.newParts.filter((p) => {
+    if ("id" in p && typeof p.id === "string") {
+      return !existingPartIds.has(`${p.type}:${p.id}`);
+    }
+    return true;
+  });
+  const mergedParts = [...prevParts, ...dedupedNewParts];
   const mergedCitations = [...prevCitations, ...args.newCitations];
   const mergedMeta: ChatMessageMeta = {
     ...prevMeta,
@@ -174,6 +186,10 @@ export function resumeStatefulChatRun(args: StatefulResumeArgs): Response | null
       allowWrites: executionMode === "guided" || executionMode === "autonomous",
       disabledDomains: sessionOpts.disabledDomains,
     }),
+    ...buildSkillAgentTools({
+      projectId,
+      locale,
+    }),
     ...buildWorkspaceSandboxTool({
       sessionId: checkpoint.sessionId,
       projectId,
@@ -182,9 +198,16 @@ export function resumeStatefulChatRun(args: StatefulResumeArgs): Response | null
   };
 
   const remainingSteps = Math.max(
-    3,
+    4,
     (loopState.maxSteps ?? 16) - Math.max(0, checkpoint.stepIndex)
   );
+
+  const originalUserText = (() => {
+    const firstUser = (loopState.messages ?? []).find((m) => m.role === "user");
+    if (!firstUser) return "";
+    if (typeof firstUser.content === "string") return firstUser.content;
+    return "";
+  })();
 
   const continuationMessages: ModelMessage[] = [
     ...(loopState.messages ?? []),
@@ -215,6 +238,7 @@ export function resumeStatefulChatRun(args: StatefulResumeArgs): Response | null
     providerCfg,
     system: baseSystem || undefined,
     messages: continuationMessages,
+    userRequest: originalUserText || continuationNote,
     callParams: {},
     maxOutputTokens: Math.max(1024, providerCfg.maxTokens || 4096),
     tools,

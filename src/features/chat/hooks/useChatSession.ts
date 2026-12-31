@@ -1,6 +1,9 @@
 import { useCallback } from "react";
 import { translations } from "@/lib/i18n/translations";
-import { SLASH_COMMANDS } from "../slash-commands";
+import { SLASH_COMMANDS, type SlashCommandDef } from "../slash-commands";
+import { consumeStatefulContinuationStream } from "./useStatefulContinuation";
+import { useEnabledSkills } from "./useEnabledSkills";
+import type { HarnessStatefulResumeDetail } from "../harness-events";
 import type { ChatMessageItem } from "../schemas";
 import { useChatExtrasActions } from "./useChatExtrasActions";
 import { useReaderSessionHistory } from "./useReaderSessionHistory";
@@ -73,11 +76,16 @@ function assembleSessionReturn(
   state: ReaderChatState,
   handlers: {
     activeSession: ReturnType<typeof useReaderSessionActions>["activeSession"];
+    skillSlashCommands: SlashCommandDef[];
     handleSaveRename: ReturnType<typeof useReaderSessionActions>["handleSaveRename"];
     handleDeleteSession: ReturnType<typeof useReaderSessionActions>["handleDeleteSession"];
     extras: ReturnType<typeof useChatExtrasActions>;
     selection: ReturnType<typeof useReaderSessionSelection>;
     sendMessage: ReturnType<typeof useReaderSend>["sendMessage"];
+    resumeStatefulRun: (
+      detail: HarnessStatefulResumeDetail,
+      onStreamChunk?: () => void
+    ) => Promise<void>;
     handleStopStreaming: ReturnType<typeof useReaderFollowups>["handleStopStreaming"];
     handleEditMessage: (messageId: string, nextContent: string) => void;
     handleRegenerateLast: (onStreamChunk?: () => void) => void;
@@ -98,8 +106,13 @@ function assembleSessionReturn(
   return {
     slashCommands: [
       ...SLASH_COMMANDS,
-      ...state.pluginCommands.filter(
+      ...handlers.skillSlashCommands.filter(
         (cmd) => !SLASH_COMMANDS.some((item) => item.command === cmd.command)
+      ),
+      ...state.pluginCommands.filter(
+        (cmd) =>
+          !SLASH_COMMANDS.some((item) => item.command === cmd.command) &&
+          !handlers.skillSlashCommands.some((item) => item.command === cmd.command)
       ),
     ],
     providers: state.providers,
@@ -158,6 +171,7 @@ function assembleSessionReturn(
       : null,
     followups: state.followups,
     sendMessage,
+    resumeStatefulRun: handlers.resumeStatefulRun,
     handleStopStreaming: handlers.handleStopStreaming,
     handleSelectSession: selection.handleSelectSession,
     handleSelectTutorMode: selection.handleSelectTutorMode,
@@ -179,6 +193,26 @@ function assembleSessionReturn(
 export function useChatSession(args: UseChatSessionArgs) {
   const state = useReaderChatState(args);
   const { messagesRef, isStreamingRef } = state;
+  const enabledSkills = useEnabledSkills();
+  const skillSlashCommands: SlashCommandDef[] = enabledSkills.map((s) => ({
+    id: `skill:${s.slug}`,
+    command: `/${s.slug.toLowerCase()}`,
+    labelVi: s.name,
+    labelEn: s.name,
+    descVi: s.description || `Skill: ${s.name}`,
+    descEn: s.description || `Skill: ${s.name}`,
+    isSkill: true,
+    skillSlug: s.slug,
+    runtimePatch: {
+      agenticTools: true,
+      ...(s.toolPresets?.webSearch ? { webSearch: true } : {}),
+      ...(s.toolPresets?.codeExecution ? { codeExecution: true } : {}),
+    },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy áp dụng Skill ${s.slug} (${s.name}) cho: ${arg || "tài liệu hiện tại"}`
+        : `Apply Skill ${s.slug} (${s.name}) for: ${arg || "the current document"}`,
+  }));
 
   useReaderSessionHistory(state);
   const { fetchFollowups, handleStopStreaming } = useReaderFollowups(state);
@@ -217,13 +251,75 @@ export function useChatSession(args: UseChatSessionArgs) {
     [isStreamingRef, sendMessage]
   );
 
+  const resumeStatefulRun = useCallback(
+    async (detail: HarnessStatefulResumeDetail, onStreamChunk?: () => void) => {
+      if (isStreamingRef.current) return;
+      const sid = detail.sessionId || state.activeSessionIdRef.current;
+      if (!sid) return;
+      isStreamingRef.current = true;
+      state.setStreaming(true);
+      state.setRunningSessionIds((prev) => {
+        if (prev.has(sid)) return prev;
+        const next = new Set(prev);
+        next.add(sid);
+        return next;
+      });
+      state.setErrorMsg(null);
+      const ctrl = new AbortController();
+      state.abortControllerRef.current = ctrl;
+      try {
+        const res = await consumeStatefulContinuationStream({
+          detail,
+          locale: state.locale,
+          signal: ctrl.signal,
+          setMessages: state.setMessages,
+          onChunk: onStreamChunk,
+        });
+        if (!ctrl.signal.aborted && res.error) state.setErrorMsg(res.error);
+        if (!ctrl.signal.aborted) {
+          const histRes = await fetch(
+            `/api/ai/sessions/${encodeURIComponent(sid)}/messages`,
+            { signal: ctrl.signal }
+          ).catch(() => null);
+          if (histRes?.ok) {
+            const data = (await histRes.json().catch(() => null)) as {
+              messages?: typeof state.messages;
+            } | null;
+            if (Array.isArray(data?.messages) && state.activeSessionIdRef.current === sid) {
+              state.setMessages(data.messages);
+            }
+          }
+        }
+      } catch (err) {
+        if (!ctrl.signal.aborted) {
+          state.setErrorMsg(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (state.abortControllerRef.current === ctrl) {
+          state.abortControllerRef.current = null;
+        }
+        isStreamingRef.current = false;
+        state.setStreaming(false);
+        state.setRunningSessionIds((prev) => {
+          if (!prev.has(sid)) return prev;
+          const next = new Set(prev);
+          next.delete(sid);
+          return next;
+        });
+      }
+    },
+    [isStreamingRef, state]
+  );
+
   return assembleSessionReturn(state, {
     activeSession,
+    skillSlashCommands,
     handleSaveRename,
     handleDeleteSession,
     extras,
     selection,
     sendMessage,
+    resumeStatefulRun,
     handleStopStreaming,
     handleEditMessage,
     handleRegenerateLast,

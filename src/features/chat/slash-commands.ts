@@ -8,6 +8,8 @@ export interface SlashCommandDef {
   labelEn: string;
   descVi: string;
   descEn: string;
+  isSkill?: boolean;
+  skillSlug?: string;
   runtimePatch?: Partial<ChatRuntimeOptions>;
   overrideScope?: "unit" | "book";
   capturePageIfPossible?: boolean;
@@ -158,14 +160,15 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
   {
     id: "grill-me",
     command: "/grill-me",
-    labelVi: "Phỏng vấn kiểm tra sâu",
-    labelEn: "Deep Interview",
-    descVi: "AI hỏi từng câu một để làm rõ yêu cầu hoặc kiểm tra hiểu sâu",
-    descEn: "Have AI ask one targeted question at a time to clarify or probe understanding",
+    labelVi: "Phỏng vấn làm rõ (Grill Me)",
+    labelEn: "Grill Me Interview",
+    descVi: "AI hỏi từng câu một bằng thẻ trắc nghiệm kèm gợi ý Recommended trước khi làm",
+    descEn: "Interactive 1-by-1 multiple-choice interview with recommended options before executing",
+    runtimePatch: { agenticTools: true },
     buildPrompt: (arg, locale) =>
       locale === "vi"
-        ? `Hãy hỏi tôi từng câu một (mỗi lượt 1 câu kèm gợi ý) để làm rõ hoặc kiểm tra sâu về: ${arg || "chủ đề đang mở"}`
-        : `Ask me one targeted question at a time (with a recommended option) to clarify or test deep understanding of: ${arg || "the current topic"}`,
+        ? `Hãy gọi công cụ ask_user_question để phỏng vấn tôi từng câu một (mỗi lượt 1 câu kèm phương án đề xuất recommendedIndex: 0) nhằm làm rõ mọi nhánh quyết định trước khi làm: ${arg || "chủ đề đang mở"}`
+        : `Call ask_user_question to interview me one focused question at a time (with recommendedIndex: 0) to resolve every branch before executing: ${arg || "the current topic"}`,
   },
   {
     id: "analyze",
@@ -279,6 +282,58 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         : `[GOAL MODE /goal]: Create an explicit step checklist with update_task_plan, execute systematically, and invoke a verifier sub-agent to audit acceptance criteria before concluding for: ${arg || "(specify the goal)"}`,
   },
   {
+    id: "explain-diagram",
+    command: "/explain-diagram",
+    labelVi: "Giải thích sơ đồ, hình vẽ & công thức",
+    labelEn: "Explain diagram, figure & formula",
+    descVi: "Phân tích từng thành phần hình vẽ, biểu đồ hoặc công thức trên trang hiện tại và ý nghĩa thực tiễn",
+    descEn: "Break down every component of diagrams, charts, or formulas on the current page with practical intuition",
+    overrideScope: "unit",
+    capturePageIfPossible: true,
+    buildPrompt: (arg, locale, unit) =>
+      locale === "vi"
+        ? `Hãy phân tích kỹ từng thành phần của sơ đồ, biểu đồ, hình vẽ hoặc công thức chính trên trang ${unit} hiện tại${arg ? ` (tập trung vào: ${arg})` : ""}: (1) Tổng quan mục đích của hình/công thức, (2) Giải thích từng thành phần/trục/ký hiệu/luồng dữ liệu, (3) Ý nghĩa thực tiễn và điểm dễ hiểu nhầm khi đọc.`
+        : `Break down every component of the key diagram, chart, figure, or formula on current page ${unit}${arg ? ` (focusing on: ${arg})` : ""}: (1) Overall purpose, (2) Component-by-component / axis / symbol / flow walkthrough, (3) Practical meaning and common misreadings.`,
+  },
+  {
+    id: "tldr",
+    command: "/tldr",
+    labelVi: "Tóm tắt siêu nhanh (TL;DR 30s)",
+    labelEn: "30-second TL;DR summary",
+    descVi: "3–5 gạch đầu dòng cốt lõi đọc trong 30 giây kèm 1 kết luận hành động",
+    descEn: "3–5 ultra-crisp core bullets readable in 30 seconds plus 1 actionable takeaway",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy tóm tắt siêu nhanh kiểu TL;DR (đọc trong 30 giây) gồm đúng 3–5 gạch đầu dòng cốt lõi nhất và chốt lại bằng 1 kết luận/hành động cụ thể${arg ? ` cho: ${arg}` : " cho nội dung hiện tại"}. Không dài dòng.`
+        : `Give an ultra-concise 30-second TL;DR with 3–5 high-signal core bullets followed by 1 concrete takeaway/action${arg ? ` for: ${arg}` : " for the current content"}. Zero fluff.`,
+  },
+  {
+    id: "verify",
+    command: "/verify",
+    labelVi: "Kiểm chứng nhận định (Fact-Check)",
+    labelEn: "Fact-check & verify claims",
+    descVi: "Đối chiếu tài liệu & Web để phân loại từng nhận định: Đúng / Sai / Thiếu bằng chứng",
+    descEn: "Cross-check claims against documents & web into a Verified / False / Insufficient Evidence table",
+    runtimePatch: { webSearch: true, agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy đối chiếu tài liệu nguồn và tìm kiếm trên web để kiểm chứng từng nhận định trong: ${arg || "nội dung hiện tại"}. Bắt buộc trình bày bảng Markdown gồm các cột: Nhận định | Kết luận (Đúng / Sai / Thiếu bằng chứng) | Giải thích ngắn gọn | Nguồn dẫn chứng.`
+        : `Cross-check against source documents and web search to fact-check every claim in: ${arg || "the current context"}. Present a Markdown table with columns: Claim | Verdict (True / False / Insufficient Evidence) | Brief Rationale | Cited Source.`,
+  },
+  {
+    id: "review-mistakes",
+    command: "/review-mistakes",
+    labelVi: "Ôn lại lỗi sai & lỗ hổng học tập",
+    labelEn: "Review learning mistakes & gaps",
+    descVi: "Tổng hợp thẻ hay quên (Leech), câu Quiz sai, đoạn Chưa hiểu & Feynman thấp điểm",
+    descEn: "Aggregate FSRS leech cards, missed quiz items, Confusion highlights & low-score Feynman checks",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi công cụ get_learning_mistakes_summary để tổng hợp toàn bộ thẻ FSRS hay quên (leech), câu Quiz sai gần nhất, highlight Chưa hiểu và bài Feynman điểm thấp${arg ? ` liên quan đến: ${arg}` : ""}. Sau đó gom lỗi theo chủ đề, phân tích nguyên nhân gốc dễ nhầm và đề xuất bài luyện lại hoặc thẻ sửa hiểu nhầm.`
+        : `Call get_learning_mistakes_summary to aggregate FSRS leech/high-lapse cards, recent missed quiz questions, Confusion highlights, and low-score Feynman checks${arg ? ` related to: ${arg}` : ""}. Group recurring mistakes by theme, explain root misconceptions, and propose targeted drills or remedial flashcards.`,
+  },
+  {
     id: "compact",
     command: "/compact",
     labelVi: "Nén ngữ cảnh hội thoại (/compact)",
@@ -298,7 +353,7 @@ for (const cmd of SLASH_COMMANDS) {
     slashCommandRegistry.register({
       id: cmd.id,
       command: cmd.command,
-      surfaces: ["reader", "standalone"],
+      surfaces: cmd.id === "explain-diagram" ? ["reader"] : ["reader", "standalone"],
       labelVi: cmd.labelVi,
       labelEn: cmd.labelEn,
       descVi: cmd.descVi,

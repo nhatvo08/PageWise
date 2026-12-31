@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowUpRight, Check, ChevronRight, Languages, Monitor, Moon, Sun, BookOpen } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, Languages, Monitor, Moon, Sparkles, Sun, BookOpen } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { CLASSIC_THEME_ID } from "../theme-studio";
 import type { Group } from "../navigation";
 import type { useSettingsWorkspace } from "../hooks/useSettingsWorkspace";
+import { ControlCenterOverviewBand } from "./ControlCenterOverviewBand";
 import { categoryIcons } from "./SettingsTreeSidebar";
 
 const themes = [
@@ -16,16 +18,34 @@ export function SettingsOverview({ ws, groups, select }: {
   ws: ReturnType<typeof useSettingsWorkspace>; groups: Group[]; select: (tab: string) => void;
 }) {
   const { t, locale, setLocale, theme, setTheme } = useApp();
-  const { appAppearanceSettings: appearance } = ws.appSettings;
+  const { appAppearanceSettings: appearance, uiThemeStudio: studio } = ws.appSettings;
   const follow = (followSystemTheme: boolean) => ws.updateAppField("profile", {
     appAppearanceSettings: { ...appearance, followSystemTheme },
   }, { immediate: true });
   const label = locale === "vi" ? "labelVi" : "labelEn";
   const sections = groups.flatMap(g => g.items);
   const pins = sections.filter(section => ws.appSettings[("pin." + section.tab) as keyof typeof ws.appSettings] === true);
-  const shortcuts = [...pins.map(section => section.tab), "ai", "study", "knowledge-workspace", "json-editor"];
+  const shortcuts = Array.from(
+    new Set([
+      ...pins.map((section) => section.tab),
+      "ai",
+      "theme-studio",
+      "ai-governance",
+      "security-policies",
+      "system-engine",
+      "audit-health",
+      "study",
+      "knowledge-workspace",
+      "json-editor",
+    ])
+  );
   return (
     <div className="space-y-7">
+      <ControlCenterOverviewBand
+        locale={locale}
+        onSelectTab={select}
+        onRefreshSettings={() => ws.loadData(false)}
+      />
       <section className="rounded-2xl border border-border-subtle bg-bg-elevated px-4 py-5 sm:px-6">
         <div className="flex flex-wrap justify-between gap-3 items-center">
           <h2 className="text-base font-semibold">{t("settingsTheme")}</h2>
@@ -40,8 +60,20 @@ export function SettingsOverview({ ws, groups, select }: {
         </div>
         <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-4">
           {themes.map(({ mode, label, icon: Icon, bg, rail, ink }) => (
-            <button key={mode} type="button" aria-pressed={theme === mode}
-              onClick={() => { if (appearance.followSystemTheme) follow(false); setTheme(mode); }}
+            <button key={mode} type="button" aria-pressed={studio.activeThemeId === CLASSIC_THEME_ID && theme === mode}
+              onClick={() => {
+                const patch: Partial<typeof ws.appSettings> = {};
+                if (appearance.followSystemTheme) {
+                  patch.appAppearanceSettings = { ...appearance, followSystemTheme: false };
+                }
+                if (studio.activeThemeId !== CLASSIC_THEME_ID) {
+                  patch.uiThemeStudio = { ...studio, activeThemeId: CLASSIC_THEME_ID };
+                }
+                if (Object.keys(patch).length > 0) {
+                  ws.updateAppField("profile", patch, { immediate: true });
+                }
+                setTheme(mode);
+              }}
               className="rounded-xl border border-border-subtle p-1.5 text-xs sm:text-sm hover:border-accent aria-pressed:ring-1 aria-pressed:ring-accent aria-pressed:border-accent">
               <span className="flex h-16 sm:h-20 rounded-lg overflow-hidden border border-black/10" style={{ background: bg }}>
                 <span className="w-1/4 px-1.5 py-3 space-y-2" style={{ background: rail }}>
@@ -65,9 +97,14 @@ export function SettingsOverview({ ws, groups, select }: {
             <select value={locale} aria-label={t("settingsLanguage")} onChange={e => setLocale(e.target.value === "vi" ? "vi" : "en")}
               className="rounded-lg py-1 bg-bg-elevated"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
           </label>
-          <button type="button" onClick={() => select("appearance")} className="flex items-center gap-1 text-accent font-medium">
-            {sections.find(s => s.tab === "appearance")?.[label]}<ChevronRight size={16} />
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => select("theme-studio")} className="flex items-center gap-1 text-accent font-semibold cursor-pointer">
+              <Sparkles size={14} />{sections.find(s => s.tab === "theme-studio")?.[label]}<ChevronRight size={16} />
+            </button>
+            <button type="button" onClick={() => select("appearance")} className="flex items-center gap-1 text-text-secondary hover:text-accent font-medium cursor-pointer">
+              {sections.find(s => s.tab === "appearance")?.[label]}<ChevronRight size={16} />
+            </button>
+          </div>
         </div>
       </section>
       <section>

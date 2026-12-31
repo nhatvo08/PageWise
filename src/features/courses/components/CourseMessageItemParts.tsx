@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { UserSkillMessageBody } from "@/features/chat";
 import type { CourseChatMessage, CrossDocCitation } from "../schemas";
 
 interface BranchNavigatorProps {
@@ -144,9 +145,11 @@ export function UserCourseMessage({
             </div>
           </div>
         ) : (
-          <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
-            {msg.content}
-          </p>
+          <UserSkillMessageBody
+            content={msg.content}
+            variant="on-accent"
+            className="whitespace-pre-wrap text-[13.5px] leading-relaxed"
+          />
         )}
       </div>
       <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">

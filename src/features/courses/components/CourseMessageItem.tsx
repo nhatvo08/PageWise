@@ -5,17 +5,23 @@ import { Loader2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import {
   AgenticTimeline,
+  ApprovalPromptCard,
   ArtifactPreviewCard,
+  AskQuestionCard,
   ChatActionCard,
   CodeExecutionBlock,
   GeneratedFileCard,
+  InteractivePlanCard,
   TaskPlanCard,
   WebSourcesBar,
   detectArtifactsInMarkdown,
   hasTimelineParts,
   type ChatActionCardPart,
+  type ChatApprovalPromptPart,
+  type ChatAskQuestionPart,
   type ChatCodeExecutionPart,
   type ChatGeneratedFilePart,
+  type ChatInteractivePlanPart,
   type ChatSourcesPart,
   type ChatTaskPlanPart,
 } from "@/features/chat";
@@ -68,22 +74,37 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
   const isActiveStream = streaming && isLast && msg.role === "assistant";
   const parts = useMemo(() => msg.parts ?? [], [msg.parts]);
 
-  const { taskPlan, codeParts, generatedFiles, actionCards, sourcesPart, showTimeline } =
-    useMemo(() => {
-      const tp = parts.find((p): p is ChatTaskPlanPart => p.type === "task-plan");
-      const code = parts.filter((p): p is ChatCodeExecutionPart => p.type === "code-execution");
-      const files = parts.filter((p): p is ChatGeneratedFilePart => p.type === "generated-file");
-      const cards = parts.filter((p): p is ChatActionCardPart => p.type === "action-card");
-      const srcs = parts.find((p): p is ChatSourcesPart => p.type === "sources");
-      return {
-        taskPlan: tp,
-        codeParts: code,
-        generatedFiles: files,
-        actionCards: cards,
-        sourcesPart: srcs,
-        showTimeline: hasTimelineParts(parts),
-      };
-    }, [parts]);
+  const {
+    taskPlan,
+    codeParts,
+    generatedFiles,
+    actionCards,
+    approvalParts,
+    questionParts,
+    planProposalParts,
+    sourcesPart,
+    showTimeline,
+  } = useMemo(() => {
+    const tp = parts.find((p): p is ChatTaskPlanPart => p.type === "task-plan");
+    const code = parts.filter((p): p is ChatCodeExecutionPart => p.type === "code-execution");
+    const files = parts.filter((p): p is ChatGeneratedFilePart => p.type === "generated-file");
+    const cards = parts.filter((p): p is ChatActionCardPart => p.type === "action-card");
+    const approvals = parts.filter((p): p is ChatApprovalPromptPart => p.type === "approval-prompt");
+    const questions = parts.filter((p): p is ChatAskQuestionPart => p.type === "ask-question");
+    const plans = parts.filter((p): p is ChatInteractivePlanPart => p.type === "plan-proposal");
+    const srcs = parts.find((p): p is ChatSourcesPart => p.type === "sources");
+    return {
+      taskPlan: tp,
+      codeParts: code,
+      generatedFiles: files,
+      actionCards: cards,
+      approvalParts: approvals,
+      questionParts: questions,
+      planProposalParts: plans,
+      sourcesPart: srcs,
+      showTimeline: hasTimelineParts(parts),
+    };
+  }, [parts]);
 
   const detectedArtifacts = useMemo(() => {
     if (msg.role !== "assistant" || !msg.content || isActiveStream) return [];
@@ -172,6 +193,15 @@ export const CourseMessageItem = React.memo(function CourseMessageItem({
             autoApproveSafeWrites={autoApproveSafeWrites}
             onCourseStudioSaved={onCourseStudioSaved}
           />
+        ))}
+        {approvalParts.map((ap) => (
+          <ApprovalPromptCard key={ap.id} part={ap} locale={locale} />
+        ))}
+        {questionParts.map((qp) => (
+          <AskQuestionCard key={qp.id} part={qp} locale={locale} />
+        ))}
+        {planProposalParts.map((pp) => (
+          <InteractivePlanCard key={pp.id} part={pp} locale={locale} />
         ))}
 
         {msg.content && !isActiveStream && (

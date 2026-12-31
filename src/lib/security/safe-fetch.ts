@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import zlib, { brotliDecompress, gunzip, inflate, inflateRaw } from "node:zlib";
 import { resolveSafeExternalUrl } from "./url-guard";
 import { isLocalStdioMcpAllowed } from "./local-tools";
+import { assertOutboundHostAllowed } from "./network-policy";
 
 type DecoderFn = (buf: Buffer, opts: { maxOutputLength: number }) => Promise<Buffer>;
 
@@ -225,8 +226,13 @@ export async function fetchExternalWithPinnedDns(
 ): Promise<SafeFetchResult> {
   options.signal?.throwIfAborted();
   const target = new URL(rawUrl);
-  const resolved = options.loopback && isLocalStdioMcpAllowed() && process.env.PAGEWISE_ALLOW_LOCAL_HTTP === "1"
-    && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
+  const isExplicitLoopback =
+    options.loopback &&
+    isLocalStdioMcpAllowed() &&
+    process.env.PAGEWISE_ALLOW_LOCAL_HTTP === "1" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  const netPolicy = isExplicitLoopback ? null : assertOutboundHostAllowed(target.hostname);
+  const resolved = isExplicitLoopback
     ? { url: target, addresses: [target.hostname === "[::1]" ? "::1" : "127.0.0.1"] }
     : await resolveSafeExternalUrl(rawUrl);
   if (resolved.addresses.length === 0) {
@@ -235,9 +241,21 @@ export async function fetchExternalWithPinnedDns(
   const { url, addresses } = resolved;
   if (url.username || url.password) throw new Error("URL credentials are not allowed");
 
+  const policyMaxBytes = netPolicy ? netPolicy.maxExternalFetchMb * 1024 * 1024 : undefined;
+  const effectiveOptions: SafeFetchOptions =
+    policyMaxBytes !== undefined
+      ? {
+          ...options,
+          maxResponseBytes:
+            options.maxResponseBytes !== undefined
+              ? Math.min(options.maxResponseBytes, policyMaxBytes)
+              : policyMaxBytes,
+        }
+      : options;
+
   const ordered = prioritizeAddresses(addresses);
   try {
-    return await executePinnedRequest(url, ordered, options);
+    return await executePinnedRequest(url, ordered, effectiveOptions);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code || "";
     const fallbackAddresses = ordered.slice(1);
@@ -246,7 +264,7 @@ export async function fetchExternalWithPinnedDns(
       fallbackAddresses.length > 0 &&
       RETRYABLE_SOCKET_CODES.has(code)
     ) {
-      return executePinnedRequest(url, fallbackAddresses, options);
+      return executePinnedRequest(url, fallbackAddresses, effectiveOptions);
     }
     throw err;
   }

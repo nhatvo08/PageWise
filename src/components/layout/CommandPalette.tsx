@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightSemanticRole } from "@/contracts";
+import { usePreferences } from "@/features/settings";
 import { CommandResults } from "./CommandResults";
 import {
+  applyPaletteStudioTheme,
   buildPaletteEntries,
   CommandPaletteFooter,
   filterPaletteEntries,
@@ -71,6 +73,7 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const router = useRouter();
   const { t, theme, setTheme, locale, setLocale } = useApp();
+  const { uiThemeStudio, appAppearanceSettings } = usePreferences();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -190,23 +193,15 @@ export function CommandPalette({
   }, [open, query, entityFilter, roleFilter, scopeCurrentDocOnly, documentId]);
 
   const entries = useMemo<PaletteEntry[]>(() => {
-    const navigate = (href: string) => {
-      onClose();
-      router.push(href);
-    };
+    const navigate = (href: string) => { onClose(); router.push(href); };
     return buildPaletteEntries({
-      docs,
-      courses,
-      notes,
-      t,
-      theme,
-      locale,
-      setTheme,
-      setLocale,
-      navigate,
-      onClose,
+      docs, courses, notes, t, theme, locale, setTheme, setLocale,
+      activeStudioThemeId: uiThemeStudio.activeThemeId,
+      customThemes: uiThemeStudio.customThemes,
+      onSelectStudioTheme: (id) => applyPaletteStudioTheme(id, uiThemeStudio, appAppearanceSettings),
+      navigate, onClose,
     });
-  }, [docs, courses, notes, t, theme, locale, router, onClose, setTheme, setLocale]);
+  }, [docs, courses, notes, t, theme, locale, router, onClose, setTheme, setLocale, uiThemeStudio, appAppearanceSettings]);
 
   const unifiedEntries = useMemo<PaletteEntry[]>(() => {
     const iconByType = {

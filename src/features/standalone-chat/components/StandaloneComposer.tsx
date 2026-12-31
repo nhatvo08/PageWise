@@ -1,11 +1,13 @@
 "use client";
 
 import { QuickFill } from "@/features/chat-extensions";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ChatQueueBar,
   extractDroppedWorkspaceEntries,
   useChatQueueAndSteer,
+  usePopoverKeyboardNav,
+  useSkillPillInput,
   type ChatAttachmentItem,
   type ChatWorkspaceFileItem,
   type ProviderDefaultHints,
@@ -128,6 +130,64 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
   const [mentionResults, setMentionResults] = useState<WorkspaceRefItem[]>([]);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [slashPickerOpen, setSlashPickerOpen] = useState(false);
+
+  const skillInput = useSkillPillInput({
+    input,
+    commands: slashCommands,
+    onInputChange,
+    slashDismissed: slashDismissed || mentionOpen,
+    forceOpen: slashPickerOpen && !mentionOpen,
+  });
+
+  const handleSelectSlashCommand = (command: string) => {
+    setSlashDismissed(true);
+    setSlashPickerOpen(false);
+    skillInput.attachCommand(command);
+    textareaRef.current?.focus();
+  };
+
+  const handleSelectMention = (ref: WorkspaceRefItem) => {
+    onAddWorkspaceRef(ref);
+    const cleaned = skillInput.draftText.replace(/(?:^|\s)@[^\s@]*$/, " ").trimStart();
+    skillInput.setDraftText(cleaned);
+    setMentionOpen(false);
+    setMentionQuery("");
+    textareaRef.current?.focus();
+  };
+
+  const hasSlashMenu = !mentionOpen && skillInput.slashMatches.length > 0;
+  const slashNav = usePopoverKeyboardNav({
+    isOpen: hasSlashMenu,
+    itemCount: skillInput.slashMatches.length,
+    resetKey: `${skillInput.slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
+    onSelectIndex: (idx) => {
+      const chosen = skillInput.slashMatches[idx];
+      if (chosen) handleSelectSlashCommand(chosen.command);
+    },
+    onClose: () => {
+      setSlashDismissed(true);
+      setSlashPickerOpen(false);
+    },
+  });
+
+  const mentionNav = usePopoverKeyboardNav({
+    isOpen: mentionOpen,
+    itemCount: mentionResults.length,
+    resetKey: mentionQuery,
+    onSelectIndex: (idx) => {
+      const chosen = mentionResults[idx];
+      if (chosen) handleSelectMention(chosen);
+    },
+    onClose: () => setMentionOpen(false),
+  });
+
+  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
+    if (mentionOpen && mentionNav.handleKeyDown(e)) return true;
+    return false;
+  };
 
   // Auto-resize textarea smoothly
   useEffect(() => {
@@ -136,7 +196,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     el.style.height = "auto";
     const nextHeight = Math.min(200, Math.max(centered ? 56 : 44, el.scrollHeight));
     el.style.height = `${nextHeight}px`;
-  }, [input, centered]);
+  }, [skillInput.draftText, centered]);
 
   // Close popovers on outside click / Escape
   useEffect(() => {
@@ -167,13 +227,6 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     };
   }, [plusOpen, toolsOpen]);
 
-  const slashMatches = useMemo(() => {
-    const trimmed = input.trimStart();
-    if (!trimmed.startsWith("/") || trimmed.includes(" ")) return [];
-    const q = trimmed.toLowerCase();
-    return slashCommands.filter((c) => c.command.startsWith(q));
-  }, [input, slashCommands]);
-
   useEffect(() => {
     if (!mentionOpen) return;
     let cancelled = false;
@@ -188,23 +241,18 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     };
   }, [mentionOpen, mentionQuery]);
 
-  const handleInputChange = (val: string) => {
-    onInputChange(val);
+  const handleDraftChange = (val: string) => {
+    setSlashDismissed(false);
+    if (slashPickerOpen && !val.includes("/")) setSlashPickerOpen(false);
+    skillInput.setDraftText(val);
     const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(val);
     if (atMatch) {
       setMentionOpen(true);
       setMentionQuery(atMatch[1]);
+      setSlashPickerOpen(false);
     } else if (mentionOpen) {
       setMentionOpen(false);
     }
-  };
-
-  const handleSelectMention = (ref: WorkspaceRefItem) => {
-    onAddWorkspaceRef(ref);
-    const cleaned = input.replace(/(?:^|\s)@[^\s@]*$/, " ").trimStart();
-    onInputChange(cleaned);
-    setMentionOpen(false);
-    setMentionQuery("");
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -294,7 +342,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
         onSendNow={queueCtrl.sendQueuedNow}
         onClearAll={queueCtrl.clearQueue}
       />
-      <QuickFill input={input} commands={slashCommands} change={handleInputChange} />
+      <QuickFill input={input} commands={slashCommands} change={onInputChange} />
       <div
         className="relative rounded-3xl border px-3.5 pt-3 pb-2.5 shadow-sm transition-all focus-within:shadow-md"
         style={{
@@ -303,15 +351,31 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
         }}
       >
         <ComposerMenus {...{
-          slashMatches, locale, onInputChange, mentionOpen, mentionResults, setMentionOpen,
+          slashMatches: skillInput.slashMatches,
+          slashActiveIndex: slashNav.activeIndex,
+          slashInteractionSource: slashNav.interactionSource,
+          onSlashPointerMove: slashNav.onItemPointerMove,
+          onSelectSlashCommand: handleSelectSlashCommand,
+          onCloseSlashMenu: () => {
+            setSlashDismissed(true);
+            setSlashPickerOpen(false);
+          },
+          mentionActiveIndex: mentionNav.activeIndex,
+          mentionInteractionSource: mentionNav.interactionSource,
+          onMentionPointerMove: mentionNav.onItemPointerMove,
+          onPopoverKeyDown: handlePopoverKeyDown,
+          attachedSkillPills: skillInput.attachedMeta,
+          onRemoveSkillPill: skillInput.removeCommand,
+          onPopLastSkillPill: skillInput.popLastCommand,
+          locale, mentionOpen, mentionResults, setMentionOpen,
           handleSelectMention, onUploadWorkspaceEntries, onRemoveWorkspaceFile,
           workspaceFiles, workspaceUploading, workspaceNotice, workspaceProjectId,
           workspaceDrawerOpen, setWorkspaceDrawerOpen, workspaceFileInputRef,
           workspaceFolderInputRef, onOpenWorkspaceFile, onPinWorkspaceFileToProject,
           onClearWorkspaceNotice, workspaceRefs, attachments, attachedImage,
           onRemoveWorkspaceRef, onClearImage, onOpenAttachment, onRemoveAttachment,
-          textareaRef, input, handleInputChange, handlePaste, sendKey, streaming, canSend,
-          onSend,
+          textareaRef, draftText: skillInput.draftText, handleDraftChange, handlePaste,
+          sendKey, streaming, canSend, onSend,
           onSteerOrQueue: onSendQueued ? (mode: "auto" | "queue") => void handleSteerOrQueue(mode) : undefined,
           listening, interimText, fileInputRef, onUploadFiles,
         }} />
@@ -327,6 +391,15 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
             providerDefaults, runtimeOptions, customSystemPrompt, toolsOpenAdvanced,
             onChangeCustomSystemPrompt, onSaveAsDefault, thinkingActive, activeChipClass,
             hasCustomParams,
+            slashPickerOpen,
+            onToggleSlashPicker: () => {
+              setPlusOpen(false);
+              setToolsOpen(false);
+              setMentionOpen(false);
+              setSlashDismissed(false);
+              setSlashPickerOpen((v) => !v);
+              textareaRef.current?.focus();
+            },
           }} />
 
           {/* Right: Mode/Permissions + Mic + Send/Stop */}

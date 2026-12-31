@@ -29,10 +29,13 @@ interface WorkspaceDialogsProps {
 export function WorkspaceDialogs({
   settingsRef, providerDrawer, projectModalOpen, assistantModalOpen, locale,
   chat, setEditingAssistant, setAssistantModalOpen, setEditingProject,
-  setProjectModalOpen,
-}: WorkspaceDialogsProps) {
+  setProjectModalOpen, onSettingsTabChange,
+}: WorkspaceDialogsProps & { onSettingsTabChange?: (tab: ChatSettingsTabId) => void }) {
   const [tab, setTab] = React.useState<ChatSettingsTabId | null>(null);
-  React.useImperativeHandle(settingsRef, () => setTab, []);
+  React.useImperativeHandle(settingsRef, () => (nextTab: ChatSettingsTabId) => {
+    onSettingsTabChange?.(nextTab);
+    setTab(nextTab);
+  }, [onSettingsTabChange]);
   if (!tab) return null;
 
   return (
@@ -42,12 +45,24 @@ export function WorkspaceDialogs({
         providerDrawer.open || projectModalOpen || assistantModalOpen
       }
       initialTab={tab}
+      onTabChange={onSettingsTabChange}
       locale={locale}
       appSettings={chat.appSettings}
       saveStatus={chat.settingsSaveStatus}
       providers={chat.providers}
       assistants={chat.assistants}
       projects={chat.projects}
+      activeSessionId={chat.activeSessionId || null}
+      activeSessionTitle={chat.activeSession?.title ?? null}
+      activeProjectId={chat.activeSession?.projectId ?? null}
+      activeAssistantId={chat.selectedAssistantId}
+      activeProvider={chat.activeProvider}
+      runtimeOptions={chat.runtimeOptions}
+      customSystemPrompt={chat.customSystemPrompt}
+      onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
+      onChangeCustomSystemPrompt={chat.handleUpdateCustomSystemPrompt}
+      onSaveControlsAsDefault={chat.handleSaveControlsAsDefault}
+      onSelectAssistant={chat.handleSelectAssistant}
       onClose={() => setTab(null)}
       {...chatSettingsActions({
         chat, providerDrawer, locale, setEditingAssistant, setAssistantModalOpen,

@@ -1,12 +1,10 @@
 "use client";
 
-import { WorkspaceUploadButtons } from "@/components/shared/WorkspaceUploadButtons";
-
-import { CornerDownRight, FolderOpen, ListOrdered, Loader2, Mic, MicOff, Paperclip, Plus, Send, Square } from "lucide-react";
+import { CornerDownRight, ListOrdered, Mic, MicOff, Send, Square } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import type { ChatAttachmentItem, ChatWorkspaceFileItem, PinnedContextItem } from "../types";
-import { fileListToWorkspaceEntries, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
-import type { SlashCommandDef } from "../slash-commands";
+import type { ChatAttachmentItem, ChatWorkspaceFileItem } from "../types";
+import type { UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
+import { HiddenUploadInputs, PlusAttachMenu } from "./ComposerInputMenus";
 
 interface ComposerInputProps {
   sessionReady: boolean;
@@ -33,17 +31,12 @@ interface ComposerInputProps {
   workspaceDrawerOpen: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   input: string;
-  setMentionDismissed: React.Dispatch<React.SetStateAction<boolean>>;
-  setSlashDismissed: React.Dispatch<React.SetStateAction<boolean>>;
-  onInputChange: (val: string) => void;
+  hasAttachedSkills?: boolean;
+  primarySkillCommand?: string;
+  onPopLastSkillPill?: () => boolean;
+  onPopoverKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  onDraftChange: (val: string) => void;
   handlePaste: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
-  slashMatch: RegExpExecArray | null;
-  slashItems: SlashCommandDef[];
-  mentionMatch: RegExpExecArray | null;
-  mentionItems: PinnedContextItem[];
-  setMenuActiveIndex: React.Dispatch<React.SetStateAction<number>>;
-  menuActiveIndex: number;
-  onAddPinnedContext: ((item: PinnedContextItem) => void) | undefined;
   t: ReturnType<typeof useApp>["t"];
   videoStudy: boolean | undefined;
   onStop: () => void;
@@ -52,196 +45,13 @@ interface ComposerInputProps {
   attachments: ChatAttachmentItem[];
 }
 
-function HiddenUploadInputs({
-  fileInputRef, onUploadFiles, readImageFile, workspaceFileInputRef,
-  workspaceFolderInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
-}: Pick<
-  ComposerInputProps,
-  | "fileInputRef"
-  | "onUploadFiles"
-  | "readImageFile"
-  | "workspaceFileInputRef"
-  | "workspaceFolderInputRef"
-  | "onUploadWorkspaceEntries"
-  | "setWorkspaceDrawerOpen"
->) {
-  const handleWorkspaceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files?.length && onUploadWorkspaceEntries) {
-      onUploadWorkspaceEntries(fileListToWorkspaceEntries(e.target.files));
-      setWorkspaceDrawerOpen(true);
-    }
-    e.target.value = "";
-  };
-
-  return (
-    <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.csv,.json,.docx,audio/mpeg,audio/wav,audio/webm,audio/ogg"
-        className="hidden"
-        onChange={(e) => {
-          const list = e.target.files ? Array.from(e.target.files) : [];
-          if (list.length > 0) {
-            if (onUploadFiles) onUploadFiles(list);
-            else if (list[0]) readImageFile(list[0]);
-          }
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={workspaceFileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={handleWorkspaceChange}
-      />
-      <input
-        ref={workspaceFolderInputRef}
-        type="file"
-        multiple
-        webkitdirectory=""
-        className="hidden"
-        onChange={handleWorkspaceChange}
-      />
-    </>
-  );
-}
-
-function PlusAttachMenu({
-  plusMenuRef, plusOpen, setPlusOpen, streaming, uploadingAttachments, workspaceUploading,
-  locale, fileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
-  workspaceFiles, workspaceDrawerOpen, workspaceFileInputRef, workspaceFolderInputRef,
-}: Pick<
-  ComposerInputProps,
-  | "plusMenuRef"
-  | "plusOpen"
-  | "setPlusOpen"
-  | "streaming"
-  | "uploadingAttachments"
-  | "workspaceUploading"
-  | "locale"
-  | "fileInputRef"
-  | "onUploadWorkspaceEntries"
-  | "setWorkspaceDrawerOpen"
-  | "workspaceFiles"
-  | "workspaceDrawerOpen"
-  | "workspaceFileInputRef"
-  | "workspaceFolderInputRef"
->) {
-  return (
-    <div ref={plusMenuRef} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setPlusOpen((v) => !v)}
-        disabled={streaming || uploadingAttachments || workspaceUploading}
-        className="flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-45"
-        style={{
-          backgroundColor: plusOpen ? "var(--bg-secondary)" : "var(--bg-primary)",
-          borderColor: "var(--border-subtle)",
-          color: "var(--text-secondary)",
-        }}
-        title={
-          locale === "vi"
-            ? "Đính kèm tệp, Workspace Tệp/Thư mục, ZIP"
-            : "Attach files, Workspace Files/Folders, ZIP"
-        }
-      >
-        {uploadingAttachments || workspaceUploading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Plus className="h-4 w-4" />
-        )}
-      </button>
-
-      {plusOpen && (
-        <div
-          className="absolute bottom-full left-0 mb-2 z-40 w-60 rounded-2xl border p-1.5 shadow-xl space-y-0.5"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setPlusOpen(false);
-              fileInputRef.current?.click();
-            }}
-            className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-            style={{ color: "var(--text-primary)" }}
-          >
-            <Paperclip className="h-4 w-4 opacity-75" />
-            <span>
-              {locale === "vi" ? "Tải tệp / ảnh / PDF" : "Upload files / images / PDF"}
-            </span>
-          </button>
-
-          {onUploadWorkspaceEntries && (
-            <>
-              <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
-              <button
-                type="button"
-                onClick={() => {
-                  setPlusOpen(false);
-                  setWorkspaceDrawerOpen((v) => !v);
-                }}
-                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-                style={{ color: "var(--text-primary)" }}
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <FolderOpen
-                    className="h-4 w-4"
-                    style={{
-                      color:
-                        workspaceFiles.length > 0 || workspaceDrawerOpen
-                          ? "var(--accent)"
-                          : "var(--text-secondary)",
-                    }}
-                  />
-                  <span>{locale === "vi" ? "Workspace Tệp/Thư mục" : "Workspace Files"}</span>
-                </span>
-                {workspaceFiles.length > 0 && (
-                  <span
-                    className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                    style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-                  >
-                    {workspaceFiles.length}
-                  </span>
-                )}
-              </button>
-
-              <WorkspaceUploadButtons
-                disabled={workspaceUploading}
-                onPick={(kind) => {
-                  setPlusOpen(false);
-                  const input = kind === "file" ? workspaceFileInputRef : workspaceFolderInputRef;
-                  input.current?.click();
-                }}
-              />
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function handleTextareaKeyDown(
   e: React.KeyboardEvent<HTMLTextAreaElement>,
   ctx: Pick<
     ComposerInputProps,
-    | "slashMatch"
-    | "slashItems"
-    | "mentionMatch"
-    | "mentionItems"
-    | "setMenuActiveIndex"
-    | "menuActiveIndex"
-    | "setMentionDismissed"
-    | "setSlashDismissed"
-    | "onInputChange"
-    | "onAddPinnedContext"
+    | "onPopoverKeyDown"
+    | "onPopLastSkillPill"
+    | "hasAttachedSkills"
     | "input"
     | "sessionReady"
     | "workspaceUploading"
@@ -250,56 +60,18 @@ function handleTextareaKeyDown(
     | "onSteerOrQueue"
   >
 ) {
-  const hasSlashMenu = Boolean(ctx.slashMatch && ctx.slashItems.length > 0);
-  const hasMentionMenu = Boolean(ctx.mentionMatch && ctx.mentionItems.length > 0);
+  if (ctx.onPopoverKeyDown?.(e)) return;
 
-  if (hasSlashMenu || hasMentionMenu) {
-    const count = hasSlashMenu ? ctx.slashItems.length : ctx.mentionItems.length;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      ctx.setMenuActiveIndex((i) => (i + 1) % count);
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      ctx.setMenuActiveIndex((i) => (i - 1 + count) % count);
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      ctx.setMentionDismissed(true);
-      ctx.setSlashDismissed(true);
-      return;
-    }
-    if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      if (hasSlashMenu) {
-        const chosen = ctx.slashItems[ctx.menuActiveIndex % ctx.slashItems.length];
-        if (chosen) {
-          ctx.setSlashDismissed(true);
-          ctx.onInputChange(`${chosen.command} `);
-        }
-      } else if (hasMentionMenu && ctx.onAddPinnedContext) {
-        const chosen = ctx.mentionItems[ctx.menuActiveIndex % ctx.mentionItems.length];
-        if (chosen) {
-          ctx.onAddPinnedContext(chosen);
-          const cleaned = ctx.input.replace(/(?:^|\s)@[^\s@]{0,40}$/, " ").trimStart();
-          ctx.onInputChange(cleaned);
-        }
-      }
-      return;
-    }
-  } else if (e.key === "Escape" && (ctx.mentionMatch || ctx.slashMatch)) {
+  if (e.key === "Backspace" && !ctx.input && ctx.hasAttachedSkills && ctx.onPopLastSkillPill) {
     e.preventDefault();
-    ctx.setMentionDismissed(true);
-    ctx.setSlashDismissed(true);
+    ctx.onPopLastSkillPill();
     return;
   }
 
   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
     e.preventDefault();
     if (ctx.streaming && ctx.onSteerOrQueue) {
-      if (ctx.input.trim()) ctx.onSteerOrQueue(e.altKey ? "queue" : "auto");
+      if (ctx.input.trim() || ctx.hasAttachedSkills) ctx.onSteerOrQueue(e.altKey ? "queue" : "auto");
       return;
     }
     if (ctx.sessionReady && !ctx.workspaceUploading) ctx.onSend();
@@ -309,17 +81,23 @@ function handleTextareaKeyDown(
 export function ComposerInput(props: ComposerInputProps) {
   const {
     sessionReady, workspaceUploading, onSend, onSteerOrQueue, sttSupported, listening,
-    onToggleListening, textareaRef, input, setMentionDismissed,
-    setSlashDismissed, onInputChange, handlePaste, t, videoStudy, streaming, onStop,
-    uploadingAttachments, attachedImage, pageSnapshot, attachments, locale,
+    onToggleListening, textareaRef, input, onDraftChange, handlePaste, t, videoStudy,
+    streaming, onStop, uploadingAttachments, attachedImage, pageSnapshot, attachments, locale,
   } = props;
 
   const canSubmit =
     sessionReady &&
     !workspaceUploading &&
     !uploadingAttachments &&
-    Boolean(input.trim() || attachedImage || pageSnapshot || attachments.length > 0);
-  const canSteer = streaming && Boolean(onSteerOrQueue) && Boolean(input.trim());
+    Boolean(
+      input.trim() ||
+        props.hasAttachedSkills ||
+        attachedImage ||
+        pageSnapshot ||
+        attachments.length > 0
+    );
+  const canSteer =
+    streaming && Boolean(onSteerOrQueue) && Boolean(input.trim() || props.hasAttachedSkills);
 
   return (
     <form
@@ -364,14 +142,16 @@ export function ComposerInput(props: ComposerInputProps) {
         rows={1}
         maxLength={32000}
         value={input}
-        onChange={(e) => {
-          setMentionDismissed(false);
-          setSlashDismissed(false);
-          onInputChange(e.target.value);
-        }}
+        onChange={(e) => onDraftChange(e.target.value)}
         onPaste={handlePaste}
         onKeyDown={(e) => handleTextareaKeyDown(e, props)}
-        placeholder={t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")}
+        placeholder={
+          props.primarySkillCommand
+            ? locale === "vi"
+              ? `Nhập yêu cầu cho ${props.primarySkillCommand}... (gõ / để thêm skill)`
+              : `Describe your request for ${props.primarySkillCommand}... (type / to add skill)`
+            : t(videoStudy ? "videoAiQuestion" : "chatPlaceholder")
+        }
         className="flex-1 resize-none overflow-y-auto pw-chat-scroll-subtle rounded-xl border px-3 py-2 text-sm outline-none"
         style={{
           backgroundColor: "var(--bg-primary)",

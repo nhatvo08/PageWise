@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { BookOpen, FileText, Highlighter, StickyNote } from "lucide-react";
 import type { TocItem } from "@/lib/adapters/types";
 import type { UnitOption } from "@/lib/learning/units";
 import type { HighlightItem, NoteItem } from "@/contracts";
+import type { PopoverInteractionSource } from "../hooks/usePopoverKeyboardNav";
 import type { PinnedContextItem } from "../types";
 
 export function filterMentionItems(params: {
@@ -103,7 +104,10 @@ interface ContextMentionMenuProps {
   pinnedIds: Set<string>;
   locale: "vi" | "en";
   activeIndex?: number;
+  interactionSource?: PopoverInteractionSource;
+  listboxId?: string;
   onSelect: (item: PinnedContextItem) => void;
+  onItemPointerMove?: (index: number) => void;
   onClose: () => void;
 }
 
@@ -116,9 +120,13 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
   pinnedIds,
   locale,
   activeIndex = 0,
+  interactionSource = "keyboard",
+  listboxId = "pw-reader-mention-menu",
   onSelect,
+  onItemPointerMove,
   onClose,
 }: ContextMentionMenuProps) {
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const items = useMemo(
     () =>
       filterMentionItems({
@@ -132,6 +140,17 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
       }),
     [highlights, locale, notes, pinnedIds, query, toc, units]
   );
+
+  const clampedIndex =
+    items.length > 0 ? Math.max(0, Math.min(activeIndex, items.length - 1)) : 0;
+
+  useEffect(() => {
+    if (interactionSource !== "keyboard" || items.length === 0) return;
+    const el = optionRefs.current[clampedIndex];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [clampedIndex, interactionSource, items.length]);
 
   if (items.length === 0) return null;
 
@@ -165,8 +184,8 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
       >
         <span>
           {locale === "vi"
-            ? "Ghim ngữ cảnh tài liệu (@mention)"
-            : "Pin document context (@mention)"}
+            ? "Ghim ngữ cảnh tài liệu (@mention · ↑↓ chọn · Enter gắn)"
+            : "Pin document context (@mention · ↑↓ navigate · Enter pin)"}
         </span>
         <button
           type="button"
@@ -176,13 +195,27 @@ export const ContextMentionMenu = React.memo(function ContextMentionMenu({
           Esc
         </button>
       </div>
-      <div className="max-h-48 overflow-y-auto pw-chat-scroll-subtle divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label={locale === "vi" ? "Ghim ngữ cảnh tài liệu" : "Pin document context"}
+        aria-activedescendant={`${listboxId}-opt-${clampedIndex}`}
+        className="max-h-48 overflow-y-auto pw-chat-scroll-subtle divide-y"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
         {items.map((item, idx) => {
-          const isActive = idx === activeIndex % items.length;
+          const isActive = idx === clampedIndex;
           return (
             <button
               key={item.id}
+              ref={(el) => {
+                optionRefs.current[idx] = el;
+              }}
+              id={`${listboxId}-opt-${idx}`}
+              role="option"
+              aria-selected={isActive}
               type="button"
+              onMouseMove={() => onItemPointerMove?.(idx)}
               onMouseDown={(e) => {
                 e.preventDefault();
                 onSelect(item);

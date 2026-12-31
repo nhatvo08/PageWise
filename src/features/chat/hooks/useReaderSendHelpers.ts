@@ -3,7 +3,8 @@ import type { ChatCitation, ChatMessageItem, ChatRuntimeOptions } from "../schem
 import { translations } from "@/lib/i18n/translations";
 import { sessionDraftKey } from "../draft-store";
 import { consumeChatReply } from "../stream-reply";
-import { matchSlashCommand } from "../slash-commands";
+import { SLASH_COMMANDS, matchSlashCommand } from "../slash-commands";
+import { extractLeadingSkillTokens } from "../skill-tokens";
 import type { ReaderChatState, ReaderSendOptions } from "./useReaderChatState";
 
 type ReaderSendDeps = Pick<
@@ -47,12 +48,25 @@ function resolveSendContext(
         : null;
   const useAttachments = isNormalTurn ? deps.attachments : [];
   const usePinnedContexts = isNormalTurn ? deps.pinnedContexts : [];
+  const parsedLeading = isNormalTurn ? extractLeadingSkillTokens(textToSend) : null;
   const slashParsed = isNormalTurn
     ? matchSlashCommand(textToSend, deps.pluginCommands)
     : null;
-  const expandedText = slashParsed
-    ? slashParsed.cmd.buildPrompt(slashParsed.arg, deps.locale, deps.currentUnit)
-    : textToSend;
+  const isBuiltInOrSkill = Boolean(
+    parsedLeading &&
+      parsedLeading.commands.length > 0 &&
+      parsedLeading.commands.every(
+        (cmd) =>
+          SLASH_COMMANDS.some((s) => s.command === cmd) ||
+          !deps.pluginCommands.some((p) => p.command === cmd)
+      )
+  );
+  // Keep built-in commands & skills clean (`"/grill-me ..."`) so user bubbles show pills
+  // and backend injects the full directives invisibly; keep buildPrompt for plugin templates.
+  const expandedText =
+    slashParsed && !isBuiltInOrSkill
+      ? slashParsed.cmd.buildPrompt(slashParsed.arg, deps.locale, deps.currentUnit)
+      : textToSend;
 
   const initialPageSnapshot = isNormalTurn ? deps.pageSnapshot : null;
   const effectiveSnapshotUnit = isNormalTurn ? deps.pageSnapshotUnit : null;
@@ -65,9 +79,24 @@ function resolveSendContext(
       : "Analyze and explain the attached file(s)/image in context of the document.";
   const trimmed = expandedText.trim() || (hasVisualOrFile ? defaultAttachmentPrompt : "");
 
-  const effectiveRuntimeOpts: ChatRuntimeOptions = slashParsed?.cmd.runtimePatch
-    ? { ...deps.runtimeOptions, ...slashParsed.cmd.runtimePatch }
-    : deps.runtimeOptions;
+  const mergedRuntimePatch: Partial<ChatRuntimeOptions> = {};
+  if (parsedLeading?.commands.length) {
+    for (const token of parsedLeading.commands) {
+      const def =
+        SLASH_COMMANDS.find((c) => c.command === token) ||
+        deps.pluginCommands.find((c) => c.command === token);
+      if (def && "runtimePatch" in def && def.runtimePatch) {
+        Object.assign(mergedRuntimePatch, def.runtimePatch);
+      }
+      if (!def) mergedRuntimePatch.agenticTools = true;
+    }
+  } else if (slashParsed?.cmd.runtimePatch) {
+    Object.assign(mergedRuntimePatch, slashParsed.cmd.runtimePatch);
+  }
+  const effectiveRuntimeOpts: ChatRuntimeOptions =
+    Object.keys(mergedRuntimePatch).length > 0
+      ? { ...deps.runtimeOptions, ...mergedRuntimePatch }
+      : deps.runtimeOptions;
 
   const useSelection =
     opts?.overrideSelection !== undefined

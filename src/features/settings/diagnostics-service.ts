@@ -7,6 +7,10 @@ import {
   redactSecretsInText,
   type ExperimentalFlagsMap,
 } from "./ai-routing-types";
+import {
+  parseAiGovernanceSettings,
+  parseSecurityPolicySettings,
+} from "./governance-types";
 import { resolveSetting } from "./hub-service";
 
 export type AiRequestLogStatus = "ok" | "error" | "fallback" | "aborted";
@@ -105,10 +109,13 @@ export function pruneAiRequestLogs(options?: {
 export function recordAiRequestLog(input: RecordAiRequestLogInput): AiRequestLogDTO {
   const db = getDb();
   const cfg = getRetentionConfig();
+  const gov = parseAiGovernanceSettings(resolveSetting("aiGovernanceSettings").value);
+  const sec = parseSecurityPolicySettings(resolveSetting("securityPolicySettings").value);
   const now = input.createdAt ?? Date.now();
   const inputTokens = Math.max(0, Math.trunc(input.inputTokens ?? 0));
   const outputTokens = Math.max(0, Math.trunc(input.outputTokens ?? 0));
   const model = (input.model ?? "").slice(0, 200);
+  const extraRedactions = sec.customRedactionPatterns;
 
   const row = {
     id: `log_${crypto.randomUUID().slice(0, 14)}`,
@@ -120,13 +127,18 @@ export function recordAiRequestLog(input: RecordAiRequestLogInput): AiRequestLog
     latencyMs: Math.max(0, Math.trunc(input.latencyMs ?? 0)),
     inputTokens,
     outputTokens,
-    estimatedCostUsd: estimateRequestCostUsd(model, inputTokens, outputTokens),
-    errorMessage: redactSecretsInText(input.errorMessage ?? "", 500),
+    estimatedCostUsd: estimateRequestCostUsd(
+      model,
+      inputTokens,
+      outputTokens,
+      gov.customModelPricing
+    ),
+    errorMessage: redactSecretsInText(input.errorMessage ?? "", 500, extraRedactions),
     promptPreview: cfg.debugPayload
-      ? redactSecretsInText(input.promptPreview ?? "", 1600)
+      ? redactSecretsInText(input.promptPreview ?? "", 1600, extraRedactions)
       : "",
     responsePreview: cfg.debugPayload
-      ? redactSecretsInText(input.responsePreview ?? "", 1600)
+      ? redactSecretsInText(input.responsePreview ?? "", 1600, extraRedactions)
       : "",
     scope: (input.scope ?? "").slice(0, 32),
     scopeId: (input.scopeId ?? "").slice(0, 120),

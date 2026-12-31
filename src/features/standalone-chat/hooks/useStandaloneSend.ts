@@ -1,5 +1,11 @@
 import { useCallback } from "react";
-import { sessionDraftKey, standaloneNewDraftKey } from "@/features/chat";
+import {
+  consumeStatefulContinuationStream,
+  sessionDraftKey,
+  standaloneNewDraftKey,
+  type HarnessStatefulResumeDetail,
+} from "@/features/chat";
+import { fetchSessionDetailApi } from "../api";
 import { type ProviderRow } from "@/features/settings";
 import type { StandaloneSlashCommand } from "../presets";
 import type {
@@ -238,5 +244,44 @@ export function useStandaloneSend(
     ]
   );
 
-  return { sendMessage };
+  const resumeStatefulRun = useCallback(
+    async (detail: HarnessStatefulResumeDetail, onChunk?: () => void) => {
+      if (sendInFlightRef.current) return;
+      const sessionId = detail.sessionId || state.activeSessionIdRef.current;
+      if (!sessionId) return;
+      const epoch = viewEpochRef.current;
+      sendInFlightRef.current = true;
+      state.setErrorMsg(null);
+      state.markSessionRunning(sessionId, true);
+      const ctrl = new AbortController();
+      state.viewStreamControllersRef.current = [ctrl];
+      try {
+        const res = await consumeStatefulContinuationStream({
+          detail,
+          locale: state.locale,
+          signal: ctrl.signal,
+          setMessages: state.setMessages,
+          onChunk,
+        });
+        if (ctrl.signal.aborted || epoch !== viewEpochRef.current) return;
+        if (res.error) state.setErrorMsg(res.error);
+        const updated = await fetchSessionDetailApi(sessionId).catch(() => null);
+        if (!ctrl.signal.aborted && updated && !updated.activeRuns.length) {
+          state.setMessages(updated.messages);
+        }
+        void refreshSessions();
+      } catch (err) {
+        if (!ctrl.signal.aborted && epoch === viewEpochRef.current) {
+          state.setErrorMsg(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        state.viewStreamControllersRef.current = [];
+        state.markSessionRunning(sessionId, false);
+        if (epoch === viewEpochRef.current) sendInFlightRef.current = false;
+      }
+    },
+    [refreshSessions, sendInFlightRef, state, viewEpochRef]
+  );
+
+  return { sendMessage, resumeStatefulRun };
 }

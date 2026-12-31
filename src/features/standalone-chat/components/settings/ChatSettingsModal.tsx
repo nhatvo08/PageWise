@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import type { ChatRuntimeOptions } from "@/features/chat";
 import type { AppSettingsValues, ProviderRow, SaveIndicatorState } from "@/features/settings";
 import type { ChatAssistantItem, ChatProjectItem } from "../../types";
 import {
@@ -9,18 +10,33 @@ import {
   SettingsModalSidebar,
 } from "./ChatSettingsModalParts";
 import { type ChatSettingsTabId, TABS } from "./ChatSettingsTabs";
-export { type ChatSettingsTabId } from "./ChatSettingsTabs";
+export {
+  type ChatSettingsTabId,
+  isValidChatSettingsTabId,
+} from "./ChatSettingsTabs";
 
-interface ChatSettingsModalProps {
+export interface ChatSettingsModalProps {
   open: boolean;
   suspendEscape?: boolean;
   initialTab?: ChatSettingsTabId;
+  onTabChange?: (tab: ChatSettingsTabId) => void;
   locale: "vi" | "en";
   appSettings: AppSettingsValues;
   saveStatus: SaveIndicatorState;
   providers: ProviderRow[];
   assistants: ChatAssistantItem[];
   projects: ChatProjectItem[];
+  activeSessionId?: string | null;
+  activeSessionTitle?: string | null;
+  activeProjectId?: string | null;
+  activeAssistantId?: string;
+  activeProvider?: ProviderRow | null;
+  runtimeOptions?: ChatRuntimeOptions;
+  customSystemPrompt?: string;
+  onChangeRuntimeOptions?: (patch: Partial<ChatRuntimeOptions>) => void;
+  onChangeCustomSystemPrompt?: (value: string) => void;
+  onSaveControlsAsDefault?: () => void;
+  onSelectAssistant?: (id: string) => void;
   onClose: () => void;
   onUpdateSettings: (
     patch: Partial<AppSettingsValues>,
@@ -47,18 +63,30 @@ interface ChatSettingsModalProps {
 
 export function ChatSettingsModal(props: ChatSettingsModalProps) {
   if (!props.open) return null;
-  return <SettingsDialog key={props.initialTab ?? "general"} {...props} />;
+  return <SettingsDialog key={props.initialTab ?? "session"} {...props} />;
 }
 
 function SettingsDialog({
   suspendEscape = false,
-  initialTab = "general",
+  initialTab = "session",
+  onTabChange,
   locale,
   appSettings,
   saveStatus,
   providers,
   assistants,
   projects,
+  activeSessionId,
+  activeSessionTitle,
+  activeProjectId,
+  activeAssistantId,
+  activeProvider,
+  runtimeOptions,
+  customSystemPrompt,
+  onChangeRuntimeOptions,
+  onChangeCustomSystemPrompt,
+  onSaveControlsAsDefault,
+  onSelectAssistant,
   onClose,
   onUpdateSettings,
   onAddProvider,
@@ -107,19 +135,37 @@ function SettingsDialog({
     : filteredTabs[0]?.id ?? selectedTab;
   const currentTabDef = TABS.find((t) => t.id === activeTab) ?? TABS[0];
 
+  const handleSelectTab = (tabId: ChatSettingsTabId) => {
+    onTabChange?.(tabId);
+    startTransition(() => setSelectedTab(tabId));
+  };
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  );
+  const activeAssistant = useMemo(
+    () =>
+      assistants.find((a) => a.id === activeAssistantId) ??
+      assistants.find((a) => a.id === appSettings.chatDefaultAssistantId) ??
+      assistants[0] ??
+      null,
+    [assistants, activeAssistantId, appSettings.chatDefaultAssistantId]
+  );
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? "Cài đặt Chat AI" : "AI Chat Settings"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
       }}
     >
       <div
-        className="flex h-[88vh] max-h-[760px] w-full max-w-4xl flex-col md:flex-row overflow-hidden rounded-3xl border shadow-2xl"
+        className="flex h-[90vh] max-h-[840px] w-[95vw] max-w-[1150px] flex-col md:flex-row overflow-hidden rounded-3xl border shadow-2xl"
         style={{
           backgroundColor: "var(--bg-elevated)",
           borderColor: "var(--border-strong)",
@@ -132,7 +178,8 @@ function SettingsDialog({
           setSearch={setSearch}
           filteredTabs={filteredTabs}
           activeTab={activeTab}
-          onSelectTab={(tabId) => startTransition(() => setSelectedTab(tabId))}
+          activeSessionId={activeSessionId}
+          onSelectTab={handleSelectTab}
           onClose={onClose}
         />
 
@@ -140,6 +187,7 @@ function SettingsDialog({
           <SettingsModalHeader
             isVi={isVi}
             currentTabDef={currentTabDef}
+            activeSessionId={activeSessionId}
             saveStatus={saveStatus}
             onClose={onClose}
           />
@@ -152,6 +200,20 @@ function SettingsDialog({
             providers={providers}
             assistants={assistants}
             projects={projects}
+            activeSessionId={activeSessionId}
+            activeSessionTitle={activeSessionTitle}
+            activeProjectId={activeProjectId}
+            activeProject={activeProject}
+            activeAssistant={activeAssistant}
+            activeAssistantId={activeAssistantId}
+            activeProvider={activeProvider}
+            runtimeOptions={runtimeOptions}
+            customSystemPrompt={customSystemPrompt}
+            onChangeRuntimeOptions={onChangeRuntimeOptions}
+            onChangeCustomSystemPrompt={onChangeCustomSystemPrompt}
+            onSaveControlsAsDefault={onSaveControlsAsDefault}
+            onSelectAssistant={onSelectAssistant}
+            onNavigateExternal={onClose}
             onUpdateSettings={onUpdateSettings}
             onAddProvider={onAddProvider}
             onEditProvider={onEditProvider}

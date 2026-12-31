@@ -23,6 +23,7 @@ import {
   inferIntentDomains,
 } from "./harness";
 import { buildChatPluginRuntime } from "./plugins/runtime";
+import { buildSlashCommandDirectivesBlock } from "./slash-directives";
 import { buildExternalMcpTools } from "./mcp-client";
 import { buildWorkspaceManifestPrompt, listWorkspaceFilesForContext } from "./workspace-files";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
@@ -304,9 +305,18 @@ export async function buildChatTools({
   task,
 }: BuildChatToolsArgs) {
   const sessionSettings = safeJsonParse<ChatRuntimeOptions>(sessionRow.settingsJson, {});
+  const preSlash = buildSlashCommandDirectivesBlock({
+    userRequest: parsed.message,
+    locale: parsed.locale,
+    surface: "reader",
+    currentUnit: parsed.currentUnit,
+  });
   const runtimeOpts: ChatRuntimeOptions = {
     ...sessionSettings,
     ...(parsed.runtimeOptions || {}),
+    ...(preSlash.runtimePatch.agenticTools ? { agenticTools: true } : {}),
+    ...(preSlash.runtimePatch.webSearch ? { webSearch: true } : {}),
+    ...(preSlash.runtimePatch.codeExecution ? { codeExecution: true } : {}),
   };
   const effectiveCustomSystemPrompt =
     parsed.customSystemPrompt !== undefined
@@ -360,7 +370,7 @@ export async function buildChatTools({
   );
 
   const allowExternalTools = allowAgenticDocTools && caps.supportsFunctionCalling;
-  const { tools: extensionTools, skillsSummaryBlock, priorityTools, extensions } =
+  const { tools: extensionTools, activeSkillSlugs, skillsSummaryBlock, priorityTools, extensions } =
     await buildChatPluginRuntime({
       turn,
       fileKinds: collectPluginFileKinds(parsedImage, parsed.attachments, workspaceFiles),
@@ -371,6 +381,13 @@ export async function buildChatTools({
       allowTools: allowExternalTools,
       mcp: allowExternalTools ? await buildExternalMcpTools() : {},
     });
+  const slashDirectives = buildSlashCommandDirectivesBlock({
+    userRequest: parsed.message,
+    locale: parsed.locale,
+    surface: "reader",
+    currentUnit: parsed.currentUnit,
+    activeSkillSlugs,
+  });
 
   const canAttachFileGenTools =
     !lessonOnly &&
@@ -438,7 +455,10 @@ export async function buildChatTools({
       contextBlock,
       selectionBlock,
       userNotesBlock,
-      toolsHintBlock: toolsHintBlock + harnessHint,
+      toolsHintBlock:
+        toolsHintBlock +
+        harnessHint +
+        (slashDirectives.block ? `\n\n${slashDirectives.block}` : ""),
     }) +
     webSearchGuidance +
     (task ? videoLessonRules(parsed.scope, parsed.locale) : "");

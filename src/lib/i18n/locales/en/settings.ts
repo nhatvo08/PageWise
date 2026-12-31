@@ -448,4 +448,13 @@ export const enSettings = {
   quickAiVisibleActionsTitle: "Visible selection popover buttons",
   quickAiVisibleActionsDesc:
     "Choose which quick AI actions appear when selecting text (at least 1 must remain visible).",
+
+  // UI Theme Studio
+  themeStudioTitle: "UI Theme Studio",
+  themeStudioSubtitle:
+    "Explore 12 handcrafted themes, glass/bento surfaces, atmospheric backdrops, corner geometry & custom palettes.",
+  themeStudioOpenBtn: "Open Theme Studio",
+  themeStudioGalleryTab: "Theme Gallery",
+  themeStudioPairingTab: "OS Auto Pairing",
+  themeStudioNewBtn: "New Theme",
 } as const satisfies Record<keyof typeof viSettings, string>;

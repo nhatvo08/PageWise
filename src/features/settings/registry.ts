@@ -10,6 +10,7 @@ import {
 import { PHASE2_SETTINGS_SECTIONS, PHASE2_SETTING_DEFINITIONS } from "./registry-phase2";
 import { PHASE3_SETTINGS_SECTIONS, PHASE3_SETTING_DEFINITIONS } from "./registry-phase3";
 import { PHASE4_SETTINGS_SECTIONS, PHASE4_SETTING_DEFINITIONS } from "./registry-phase4";
+import { PHASE5_SETTINGS_SECTIONS, PHASE5_SETTING_DEFINITIONS } from "./registry-phase5";
 import { featureDefinitions, featureDescriptors } from "./feature-catalog";
 import { DEFAULT_APP_SETTINGS } from "./types";
 import { GENERAL_DEFINITIONS } from "./general-definitions";
@@ -158,6 +159,7 @@ export function ensureBuiltinSettingsRegistered(): void {
     ...PHASE2_SETTINGS_SECTIONS,
     ...PHASE3_SETTINGS_SECTIONS,
     ...PHASE4_SETTINGS_SECTIONS,
+    ...PHASE5_SETTINGS_SECTIONS,
     ...featureDescriptors,
   ]);
   settingsRegistry.registerMany([
@@ -165,6 +167,7 @@ export function ensureBuiltinSettingsRegistered(): void {
     ...PHASE2_SETTING_DEFINITIONS,
     ...PHASE3_SETTING_DEFINITIONS,
     ...PHASE4_SETTING_DEFINITIONS,
+    ...PHASE5_SETTING_DEFINITIONS,
     ...featureDefinitions,
   ].map(def => ({
     ...def,

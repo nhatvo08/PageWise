@@ -37,9 +37,10 @@ describe("Phase 3: Customizable Skills (Progressive Disclosure) & Upgraded Slash
     else process.env.PAGEWISE_DATA_DIR = prevDir;
   });
 
-  it("seeds 6 built-in skills, allows editing & resetting built-ins, and round-trips SKILL.md & ZIP", async () => {
+  it("seeds 13 built-in skills, allows editing & resetting built-ins, and round-trips SKILL.md & ZIP", async () => {
     const initial = listChatSkills({ includeDisabled: true });
     expect(initial).toHaveLength(BUILTIN_SKILL_PRESETS.length);
+    expect(initial).toHaveLength(13);
 
     const reviewer = initial.find((s) => s.slug === "codebase-reviewer")!;
     expect(reviewer.isBuiltIn).toBe(true);
@@ -141,8 +142,11 @@ describe("Phase 3: Customizable Skills (Progressive Disclosure) & Upgraded Slash
     // /new was disabled
     expect(resolved.some((c) => c.command === "/new")).toBe(false);
 
-    // Claude suite commands exist
+    // Claude suite & Phase 1 commands exist
     expect(resolved.some((c) => c.command === "/grill-me")).toBe(true);
+    expect(resolved.some((c) => c.command === "/verify")).toBe(true);
+    expect(resolved.some((c) => c.command === "/review-mistakes")).toBe(true);
+    expect(resolved.some((c) => c.command === "/tldr")).toBe(true);
     expect(resolved.some((c) => c.command === "/research")).toBe(true);
     expect(resolved.some((c) => c.command === "/analyze")).toBe(true);
     expect(resolved.some((c) => c.command === "/export")).toBe(true);

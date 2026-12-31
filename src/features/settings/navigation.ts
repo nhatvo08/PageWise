@@ -5,6 +5,7 @@ const aliases = new Map([
   ["prompt-templates", "ai-routing"],
   ["ai-providers", "ai"], ["appearance-general", "appearance"],
   ["learner-profile", "profile"], ["fsrs-study", "study"],
+  ["rag", "rag-ingestion"],
 ]);
 
 export const tabFor = (section: string) => aliases.get(section) ?? section;

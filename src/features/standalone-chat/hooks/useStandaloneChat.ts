@@ -30,7 +30,7 @@ export function useStandaloneChat(args: StandaloneChatArgs) {
   const { attachToActiveRuns } = useChatReconnection(state, { refreshSessions });
   const { ensureSession, startNewChat, selectSession } = useSessionNavigation(state, { attachToActiveRuns });
   const { handleStop, handleUploadFiles } = useChatUploads(state, { refreshSessions });
-  const { sendMessage } = useStandaloneSend(state, {
+  const { sendMessage, resumeStatefulRun } = useStandaloneSend(state, {
     effectiveSlashCommands, ensureSession, activeProvider, compareProvider, refreshSessions,
     attachToActiveRuns,
   });
@@ -125,6 +125,7 @@ export function useStandaloneChat(args: StandaloneChatArgs) {
     startNewChat,
     ensureSession,
     sendMessage,
+    resumeStatefulRun,
     retryFailedTurn: retryTurn && !loadingMessages && !streaming &&
       (retryTurn.regenerate || retryTurn.editMessageId || input === retryTurn.text)
       ? (onChunk?: () => void) => sendMessage(retryTurn.text, { ...retryTurn, onChunk })

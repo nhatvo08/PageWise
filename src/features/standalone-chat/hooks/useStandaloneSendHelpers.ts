@@ -1,4 +1,8 @@
-import { type ChatAttachmentItem, sanitizeChatRuntimeOptions } from "@/features/chat";
+import {
+  extractLeadingSkillTokens,
+  sanitizeChatRuntimeOptions,
+  type ChatAttachmentItem,
+} from "@/features/chat";
 import { type ProviderRow } from "@/features/settings";
 import { fetchSessionDetailApi } from "../api";
 import { matchStandaloneSlashCommand, type StandaloneSlashCommand } from "../presets";
@@ -91,16 +95,43 @@ export function expandSlashCommand(
   if (opts?.regenerate || opts?.editMessageId) {
     return { messageToSend, effectiveRuntime };
   }
-  const matched = matchStandaloneSlashCommand(trimmed, effectiveSlashCommands);
-  if (matched) {
-    messageToSend = matched.cmd.buildPrompt(matched.arg, locale);
-    if (matched.cmd.runtimePatch) {
+  const parsed = extractLeadingSkillTokens(trimmed);
+  if (parsed.commands.length === 0) {
+    return { messageToSend, effectiveRuntime };
+  }
+
+  const matchedCmds = parsed.commands
+    .map((token) => effectiveSlashCommands.find((c) => c.command === token))
+    .filter((c): c is StandaloneSlashCommand => Boolean(c));
+
+  if (matchedCmds.length === 0) {
+    return { messageToSend, effectiveRuntime };
+  }
+
+  for (const cmd of matchedCmds) {
+    if (cmd.runtimePatch) {
       effectiveRuntime = sanitizeChatRuntimeOptions({
         ...effectiveRuntime,
-        ...matched.cmd.runtimePatch,
+        ...cmd.runtimePatch,
       });
     }
   }
+
+  // Pure user-defined custom slash templates (without a backend skill/built-in directive)
+  // still expand client-side so custom promptTemplate placeholders continue working.
+  const first = matchedCmds[0];
+  const isCustomOnly =
+    matchedCmds.length === 1 &&
+    (first.category === "custom" || first.isCustomized) &&
+    !first.isSkill &&
+    !first.skillSlug;
+  if (isCustomOnly) {
+    const matched = matchStandaloneSlashCommand(trimmed, effectiveSlashCommands);
+    if (matched) {
+      messageToSend = matched.cmd.buildPrompt(matched.arg, locale);
+    }
+  }
+
   return { messageToSend, effectiveRuntime };
 }
 

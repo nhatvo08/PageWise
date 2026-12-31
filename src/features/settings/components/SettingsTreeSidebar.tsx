@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import {
-  Activity, BookOpen, ChevronDown, Cpu, Database, GraduationCap, LayoutGrid, MessageSquare,
-  Palette, Sparkles,
+  Activity, BookOpen, ChevronDown, Cpu, Database, GraduationCap, HardDrive, LayoutGrid, MessageSquare,
+  Palette, ShieldCheck, Sparkles,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { Group } from "../navigation";
 
 export const categoryIcons = {
   ai: Cpu, chat: MessageSquare, "quick-ai": Sparkles, knowledge: BookOpen,
-  appearance: Palette, learning: GraduationCap, data: Database, developer: Activity,
+  appearance: Palette, learning: GraduationCap, governance: ShieldCheck,
+  data: Database, system: HardDrive, developer: Activity,
 };
 
 export function SettingsTreeSidebar({ groups, active, counts, select }: {

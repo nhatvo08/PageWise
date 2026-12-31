@@ -1,5 +1,6 @@
 "use client";
 
+import React, { useEffect, useRef } from "react";
 import {
   AtSign,
   BookOpen,
@@ -8,7 +9,11 @@ import {
   StickyNote,
   X,
 } from "lucide-react";
-import type { ChatAttachmentItem } from "@/features/chat";
+import {
+  CategorizedSlashMenu,
+  type ChatAttachmentItem,
+  type PopoverInteractionSource,
+} from "@/features/chat";
 import type { Locale } from "@/lib/i18n/translations";
 import type { WorkspaceRefItem } from "../types";
 
@@ -19,53 +24,41 @@ export interface SlashCommandEntry {
   labelEn: string;
   descVi: string;
   descEn: string;
+  category?: string;
+  isSkill?: boolean;
+  skillSlug?: string;
+  isCustomized?: boolean;
 }
 
 export function StandaloneSlashPopover({
   matches,
   locale,
+  activeIndex = 0,
+  interactionSource = "keyboard",
   onSelectCommand,
+  onItemPointerMove,
+  onClose,
 }: {
-  matches: SlashCommandEntry[];
+  matches: readonly SlashCommandEntry[];
   locale: Locale;
+  activeIndex?: number;
+  interactionSource?: PopoverInteractionSource;
   onSelectCommand: (command: string) => void;
+  onItemPointerMove?: (index: number) => void;
+  onClose?: () => void;
 }) {
-  if (matches.length === 0) return null;
   return (
-    <div
-      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-60 overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl space-y-0.5"
-      style={{
-        backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      {matches.map((cmd) => (
-        <button
-          key={cmd.id}
-          type="button"
-          onClick={() => onSelectCommand(`${cmd.command} `)}
-          className="w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-secondary)] cursor-pointer"
-        >
-          <div className="min-w-0">
-            <span
-              className="font-mono font-semibold mr-2"
-              style={{ color: "var(--accent)" }}
-            >
-              {cmd.command}
-            </span>
-            <span className="font-medium">
-              {locale === "vi" ? cmd.labelVi : cmd.labelEn}
-            </span>
-            <div
-              className="text-[11px] truncate mt-0.5"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {locale === "vi" ? cmd.descVi : cmd.descEn}
-            </div>
-          </div>
-        </button>
-      ))}
-    </div>
+    <CategorizedSlashMenu
+      items={matches}
+      locale={locale}
+      activeIndex={activeIndex}
+      interactionSource={interactionSource}
+      listboxId="pw-standalone-slash-menu"
+      maxHeightClass="max-h-72"
+      onSelect={(cmd) => onSelectCommand(cmd.command)}
+      onItemPointerMove={onItemPointerMove}
+      onClose={onClose}
+    />
   );
 }
 
@@ -73,37 +66,62 @@ export function StandaloneMentionPopover({
   open,
   results,
   locale,
+  activeIndex = 0,
+  interactionSource = "keyboard",
   onClose,
   onSelectMention,
+  onItemPointerMove,
 }: {
   open: boolean;
   results: WorkspaceRefItem[];
   locale: Locale;
+  activeIndex?: number;
+  interactionSource?: PopoverInteractionSource;
   onClose: () => void;
   onSelectMention: (ref: WorkspaceRefItem) => void;
+  onItemPointerMove?: (index: number) => void;
 }) {
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const clampedIndex =
+    results.length > 0 ? Math.max(0, Math.min(activeIndex, results.length - 1)) : 0;
+
+  useEffect(() => {
+    if (!open || interactionSource !== "keyboard" || results.length === 0) return;
+    const el = optionRefs.current[clampedIndex];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [clampedIndex, interactionSource, open, results.length]);
+
   if (!open) return null;
+
+  const listboxId = "pw-standalone-mention-menu";
+
   return (
     <div
-      className="absolute bottom-full left-0 right-0 mb-2 z-40 max-h-64 overflow-y-auto pw-chat-scroll-subtle rounded-2xl border p-1.5 shadow-xl space-y-1"
+      className="absolute bottom-full left-0 right-0 mb-2 z-40 rounded-2xl border shadow-xl overflow-hidden"
       style={{
         backgroundColor: "var(--bg-elevated)",
-        borderColor: "var(--border-subtle)",
+        borderColor: "var(--border-strong)",
       }}
     >
       <div
-        className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold"
-        style={{ color: "var(--text-muted)" }}
+        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px] font-semibold"
+        style={{
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-muted)",
+        }}
       >
         <span>
           {locale === "vi"
-            ? "Đính kèm từ PageWise (@ Tài liệu / Ghi chú / Khóa học)"
-            : "Attach from PageWise (@ Documents / Notes / Courses)"}
+            ? "Đính kèm từ PageWise (@ Tài liệu / Ghi chú / Khóa học · ↑↓ chọn)"
+            : "Attach from PageWise (@ Documents / Notes / Courses · ↑↓ navigate)"}
         </span>
         <button
           type="button"
           onClick={onClose}
           className="cursor-pointer rounded-lg p-0.5 hover:bg-[var(--bg-secondary)]"
+          aria-label="Close"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -116,42 +134,67 @@ export function StandaloneMentionPopover({
           {locale === "vi" ? "Không tìm thấy kết quả" : "No matches"}
         </div>
       ) : (
-        results.map((ref) => (
-          <button
-            key={`${ref.kind}:${ref.id}`}
-            type="button"
-            onClick={() => onSelectMention(ref)}
-            className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
-          >
-            {ref.kind === "document" ? (
-              <BookOpen
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: "var(--accent)" }}
-              />
-            ) : ref.kind === "note" ? (
-              <StickyNote
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: "#10b981" }}
-              />
-            ) : (
-              <FolderKanban
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: "#f59e0b" }}
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{ref.title}</div>
-              {ref.subtitle && (
-                <div
-                  className="truncate text-[10.5px]"
-                  style={{ color: "var(--text-muted)" }}
-                >
-                  {ref.subtitle}
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={locale === "vi" ? "Đính kèm từ PageWise" : "Attach from PageWise"}
+          aria-activedescendant={`${listboxId}-opt-${clampedIndex}`}
+          className="max-h-60 overflow-y-auto pw-chat-scroll-subtle p-1.5 space-y-0.5"
+        >
+          {results.map((ref, idx) => {
+            const isActive = idx === clampedIndex;
+            return (
+              <button
+                key={`${ref.kind}:${ref.id}`}
+                ref={(el) => {
+                  optionRefs.current[idx] = el;
+                }}
+                id={`${listboxId}-opt-${idx}`}
+                role="option"
+                aria-selected={isActive}
+                type="button"
+                onMouseMove={() => onItemPointerMove?.(idx)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelectMention(ref);
+                }}
+                className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs cursor-pointer transition-colors"
+                style={{
+                  color: "var(--text-primary)",
+                  backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+                }}
+              >
+                {ref.kind === "document" ? (
+                  <BookOpen
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: "var(--accent)" }}
+                  />
+                ) : ref.kind === "note" ? (
+                  <StickyNote
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: "#10b981" }}
+                  />
+                ) : (
+                  <FolderKanban
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: "#f59e0b" }}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{ref.title}</div>
+                  {ref.subtitle && (
+                    <div
+                      className="truncate text-[10.5px]"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {ref.subtitle}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </button>
-        ))
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );

@@ -64,8 +64,9 @@ try {
   await page.keyboard.press("Escape");
   const input = page.locator("textarea:visible").first();
   await input.fill("/study-q");
-  await click(/\/study-quiz/);
-  assert.equal(await input.inputValue(), "/study-quiz ");
+  await page.getByRole("option", { name: /\/study-quiz/ }).first().click();
+  await page.getByText("/study-quiz", { exact: true }).first().waitFor();
+  assert.equal(await input.inputValue(), "");
   await open();
   await click(/Sửa JSON|Edit JSON/);
   await json.fill(JSON.stringify({ ...sample, version: "1.1.0" }));

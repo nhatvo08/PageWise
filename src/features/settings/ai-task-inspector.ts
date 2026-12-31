@@ -32,7 +32,7 @@ export const taskTestSchema = taskRequestSchema
   .refine((v) => !v.scope || v.scope === "global" || !!v.scopeId, "Missing scope ID");
 
 export function inspectAiTask(taskId: string, ctx: AiTaskContext) {
-  const r = resolveAiTaskRuntime(taskId, ctx);
+  const r = resolveAiTaskRuntime(taskId, ctx, { skipGovernance: true });
   const cfg = r.config;
   const logs = listAiRequestLogs({ task: taskId, limit: 100 });
   const count = logs.length;

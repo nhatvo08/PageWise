@@ -1,6 +1,10 @@
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { ApiError } from "@/shared/api/route-handler";
+import { recordSettingsAudit } from "./audit-service";
 import { featureSchemas } from "./feature-values";
+import { parseSecurityPolicySettings } from "./governance-types";
 
 const updateAppSettingsSchema = z.object({
   ...Object.fromEntries(Object.entries(featureSchemas).map(([key, schema]) => [key, schema.optional()])),
@@ -90,18 +94,110 @@ const updateAppSettingsSchema = z.object({
   fsrsAdvancedSettings: z.string().max(4000).optional(),
   knowledgeWorkspaceSettings: z.string().max(4000).optional(),
   appAppearanceSettings: z.string().max(4000).optional(),
+  uiThemeStudio: z.string().max(96_000).optional(),
   keybindingsMap: z.string().max(4000).optional(),
+  aiGovernanceSettings: z.string().max(16_000).optional(),
+  securityPolicySettings: z.string().max(16_000).optional(),
+  systemMaintenanceSettings: z.string().max(4000).optional(),
 });
 
 export function saveAppSettings(raw: unknown) {
   const parsed = updateAppSettingsSchema.parse(raw);
+  const db = getDb();
+  const existingSecRow = db
+    .select({ value: schema.appSettings.value })
+    .from(schema.appSettings)
+    .where(eq(schema.appSettings.key, "securityPolicySettings"))
+    .get();
+  const effectiveSec = parseSecurityPolicySettings(
+    parsed.securityPolicySettings ?? existingSecRow?.value
+  );
+
+  // Enforce Master Capability Locks set in /settings -> Security Policies
+  const tryingEnableDebug =
+    parsed.diagDebugPayloadLogging === true || parsed.diagDebugPayloadLogging === "true";
+  if (effectiveSec.lockDebugPayloadLogging && tryingEnableDebug) {
+    throw new ApiError(
+      403,
+      "Debug payload logging is locked by Security Policy in /settings.",
+      "SECURITY_POLICY_LOCKED"
+    );
+  }
+  const tryingEnableLocal =
+    (parsed as Record<string, unknown>).sandboxEnableLocalRuntime === true ||
+    (parsed as Record<string, unknown>).sandboxEnableLocalRuntime === "true";
+  if (effectiveSec.lockLocalRuntime && tryingEnableLocal) {
+    throw new ApiError(
+      403,
+      "Local Runtime is locked by Security Policy in /settings.",
+      "SECURITY_POLICY_LOCKED"
+    );
+  }
+
   const now = Date.now();
-  getDb().transaction(tx => {
+  const before: Record<string, string | null> = {};
+  const after: Record<string, string | null> = {};
+
+  db.transaction((tx) => {
     for (const [key, value] of Object.entries(parsed)) {
       if (value === undefined) continue;
-      const row = { value: String(value), updatedAt: now };
-      tx.insert(schema.appSettings).values({ key, ...row })
-        .onConflictDoUpdate({ target: schema.appSettings.key, set: row }).run();
+      const prev = tx
+        .select({ value: schema.appSettings.value })
+        .from(schema.appSettings)
+        .where(eq(schema.appSettings.key, key))
+        .get();
+      before[key] = prev?.value ?? null;
+      const strVal = String(value);
+      after[key] = strVal;
+      const row = { value: strVal, updatedAt: now };
+      tx.insert(schema.appSettings)
+        .values({ key, ...row })
+        .onConflictDoUpdate({ target: schema.appSettings.key, set: row })
+        .run();
     }
+    // If a master lock was just enabled, immediately turn off locked flags
+    if (effectiveSec.lockDebugPayloadLogging) {
+      const prev = tx
+        .select({ value: schema.appSettings.value })
+        .from(schema.appSettings)
+        .where(eq(schema.appSettings.key, "diagDebugPayloadLogging"))
+        .get();
+      if (prev && prev.value !== "false") {
+        before.diagDebugPayloadLogging = prev.value;
+        after.diagDebugPayloadLogging = "false";
+        tx.insert(schema.appSettings)
+          .values({ key: "diagDebugPayloadLogging", value: "false", updatedAt: now })
+          .onConflictDoUpdate({
+            target: schema.appSettings.key,
+            set: { value: "false", updatedAt: now },
+          })
+          .run();
+      }
+    }
+    if (effectiveSec.lockLocalRuntime) {
+      const prev = tx
+        .select({ value: schema.appSettings.value })
+        .from(schema.appSettings)
+        .where(eq(schema.appSettings.key, "sandboxEnableLocalRuntime"))
+        .get();
+      if (prev && prev.value !== "false") {
+        before.sandboxEnableLocalRuntime = prev.value;
+        after.sandboxEnableLocalRuntime = "false";
+        tx.insert(schema.appSettings)
+          .values({ key: "sandboxEnableLocalRuntime", value: "false", updatedAt: now })
+          .onConflictDoUpdate({
+            target: schema.appSettings.key,
+            set: { value: "false", updatedAt: now },
+          })
+          .run();
+      }
+    }
+  });
+
+  recordSettingsAudit({
+    action: "save",
+    source: "settings-api",
+    before,
+    after,
   });
 }

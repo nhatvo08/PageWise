@@ -3,6 +3,7 @@
 import React from "react";
 import { Paperclip } from "lucide-react";
 import { PromptActions } from "./PromptActions";
+import { UserSkillMessageBody } from "./SkillPillBar";
 import type { ChatAttachmentItem, ChatMessageItem } from "../schemas";
 
 interface UserMessageProps {
@@ -149,7 +150,11 @@ export function UserMessage({
             </div>
           </div>
         ) : (
-          <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+          <UserSkillMessageBody
+            content={msg.content}
+            variant="on-accent"
+            className="whitespace-pre-wrap break-words"
+          />
         )}
       </div>
       {!isEditingUser && (

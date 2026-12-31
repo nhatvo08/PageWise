@@ -13,7 +13,6 @@ import type { ChatProjectItem, StandaloneSessionItem } from "../types";
 import { renderSessionRow } from "./renderSessionRow";
 import {
   groupUnpinnedSessions,
-  SidebarFooterSection,
   SidebarProjectsSection,
   SidebarTopSection,
 } from "./StandaloneSidebarParts";
@@ -38,8 +37,6 @@ interface StandaloneSidebarProps {
   onDeleteSession: (sessionId: string) => void;
   onOpenNewProject: () => void;
   onEditProject: (proj: ChatProjectItem) => void;
-  onOpenManageAssistants: () => void;
-  onOpenSettings: () => void;
 }
 
 export function StandaloneSidebar(props: StandaloneSidebarProps) {
@@ -54,8 +51,6 @@ export function StandaloneSidebar(props: StandaloneSidebarProps) {
   const onDeleteSession = useEventCallback(props.onDeleteSession);
   const onOpenNewProject = useEventCallback(props.onOpenNewProject);
   const onEditProject = useEventCallback(props.onEditProject);
-  const onOpenManageAssistants = useEventCallback(props.onOpenManageAssistants);
-  const onOpenSettings = useEventCallback(props.onOpenSettings);
 
   return (
     <StandaloneSidebarInner
@@ -71,8 +66,6 @@ export function StandaloneSidebar(props: StandaloneSidebarProps) {
       onDeleteSession={onDeleteSession}
       onOpenNewProject={onOpenNewProject}
       onEditProject={onEditProject}
-      onOpenManageAssistants={onOpenManageAssistants}
-      onOpenSettings={onOpenSettings}
     />
   );
 }
@@ -97,8 +90,6 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
   onDeleteSession,
   onOpenNewProject,
   onEditProject,
-  onOpenManageAssistants,
-  onOpenSettings,
 }: StandaloneSidebarProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -231,12 +222,6 @@ const StandaloneSidebarInner = React.memo(function StandaloneSidebarInner({
           </p>
         )}
       </div>
-
-      <SidebarFooterSection
-        locale={locale}
-        onOpenManageAssistants={onOpenManageAssistants}
-        onOpenSettings={onOpenSettings}
-      />
     </aside>
   );
 });

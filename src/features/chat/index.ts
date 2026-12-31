@@ -80,6 +80,10 @@ export {
 } from "./components/HarnessControlPopover";
 export { useHarnessClientBridge } from "./hooks/useHarnessClientBridge";
 export {
+  consumeStatefulContinuationStream,
+  type StatefulContinuableMessage,
+} from "./hooks/useStatefulContinuation";
+export {
   dispatchHarnessAutoResume,
   subscribeHarnessAutoResume,
   dispatchHarnessStatefulResume,
@@ -93,6 +97,9 @@ export {
   type HarnessTurnRewoundDetail,
   type WorkspaceNavigateDetail,
 } from "./harness-events";
+export {
+  ApprovalPromptCard,
+} from "./components/ApprovalPromptCard";
 export {
   AskQuestionCard,
   type AskQuestionCardProps,
@@ -148,7 +155,55 @@ export {
   matchSlashCommand,
   type SlashCommandDef,
 } from "./slash-commands";
+export {
+  extractLeadingSkillTokens,
+  formatWithSkillTokens,
+  hasGrillMeToken,
+  hasInteractiveQuestionSkillToken,
+  mergeUniqueSkillCommands,
+  normalizeSkillCommand,
+  stripActiveSlashToken,
+  type ParsedSkillMessage,
+} from "./skill-tokens";
+export {
+  useSkillPillInput,
+  parseComposerSkillPills,
+  composeComposerSkillInput,
+  type SkillPillCommandOption,
+} from "./hooks/useSkillPillInput";
+export {
+  usePopoverKeyboardNav,
+  clampPopoverIndex,
+  computeNextPopoverIndex,
+  type PopoverInteractionSource,
+  type PopoverKeyboardNavController,
+  type UsePopoverKeyboardNavOptions,
+} from "./hooks/usePopoverKeyboardNav";
+export {
+  SLASH_PALETTE_GROUP_ORDER,
+  SLASH_PALETTE_GROUP_LABELS,
+  classifySlashPaletteGroup,
+  filterAndRankSlashCommands,
+  groupSlashPaletteItems,
+  flattenGroupedPalette,
+  type SlashPaletteGroupId,
+  type SlashPaletteGroup,
+  type SlashPaletteItemLike,
+} from "./slash-palette-utils";
+export {
+  CategorizedSlashMenu,
+  type CategorizedSlashMenuProps,
+} from "./components/CategorizedSlashMenu";
+export { useEnabledSkills } from "./hooks/useEnabledSkills";
+export {
+  ActiveSkillPillsBar,
+  UserSkillMessageBody,
+  type ActiveSkillPillsBarProps,
+  type AttachedSkillPillItem,
+  type UserSkillMessageBodyProps,
+} from "./components/SkillPillBar";
 export type {
+  ChatApprovalPromptPart,
   ChatWorkspaceFileItem,
   ChatGeneratedFilePart,
   ChatTaskPlanPart,

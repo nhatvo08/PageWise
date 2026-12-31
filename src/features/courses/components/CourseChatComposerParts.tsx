@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   BookmarkCheck,
   Code2,
@@ -17,37 +17,132 @@ import {
   X,
 } from "lucide-react";
 import type { useApp } from "@/components/providers/AppProvider";
-import type { ChatRuntimeOptions } from "@/features/chat";
-import { courseCommands, mentionOptions } from "../course-commands";
-import type { CourseDetail } from "../schemas";
+import {
+  CategorizedSlashMenu,
+  type ChatRuntimeOptions,
+  type PopoverInteractionSource,
+  type SkillPillCommandOption,
+} from "@/features/chat";
+import { mentionOptions } from "../course-commands";
 
 export function ComposerAutocompletePopover({
-  course,
-  input,
   locale,
-  mention,
+  mentionItems,
+  slashMatches = [],
+  slashActiveIndex = 0,
+  slashInteractionSource = "keyboard",
+  onSlashPointerMove,
+  mentionActiveIndex = 0,
+  mentionInteractionSource = "keyboard",
+  onMentionPointerMove,
   onSelectMention,
   onSelectCommand,
+  onClose,
 }: {
-  course: CourseDetail;
-  input: string;
   locale: "vi" | "en";
-  mention: RegExpMatchArray | null;
+  mentionItems: ReturnType<typeof mentionOptions> | null;
+  slashMatches?: readonly SkillPillCommandOption[];
+  slashActiveIndex?: number;
+  slashInteractionSource?: PopoverInteractionSource;
+  onSlashPointerMove?: (index: number) => void;
+  mentionActiveIndex?: number;
+  mentionInteractionSource?: PopoverInteractionSource;
+  onMentionPointerMove?: (index: number) => void;
   onSelectMention: (token: string) => void;
   onSelectCommand: (command: string) => void;
+  onClose?: () => void;
 }) {
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const mentionList = mentionItems ?? [];
+  const clampedMention =
+    mentionList.length > 0
+      ? Math.max(0, Math.min(mentionActiveIndex, mentionList.length - 1))
+      : 0;
+
+  useEffect(() => {
+    if (!mentionItems || mentionInteractionSource !== "keyboard" || mentionList.length === 0) {
+      return;
+    }
+    const el = optionRefs.current[clampedMention];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [clampedMention, mentionInteractionSource, mentionItems, mentionList.length]);
+
+  if (!mentionItems) {
+    return (
+      <div className="absolute inset-x-3 bottom-full z-30">
+        <CategorizedSlashMenu
+          items={slashMatches}
+          locale={locale}
+          activeIndex={slashActiveIndex}
+          interactionSource={slashInteractionSource}
+          listboxId="pw-course-slash-menu"
+          maxHeightClass="max-h-60"
+          compact
+          onSelect={(c) => onSelectCommand(c.command)}
+          onItemPointerMove={onSlashPointerMove}
+          onClose={onClose}
+        />
+      </div>
+    );
+  }
+
+  const listboxId = "pw-course-mention-menu";
+
   return (
     <div
-      className="absolute inset-x-3 bottom-full mb-1.5 z-30 max-h-56 overflow-y-auto rounded-2xl border p-1.5 shadow-xl"
+      className="absolute inset-x-3 bottom-full mb-1.5 z-30 rounded-2xl border shadow-xl overflow-hidden"
       style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-strong)" }}
     >
-      {mention
-        ? mentionOptions(course, mention[1]).map((v) => (
+      <div
+        className="flex items-center justify-between border-b px-2.5 py-1.5 text-[10.5px] font-semibold"
+        style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+      >
+        <span>
+          {locale === "vi"
+            ? "Chọn nguồn khóa học (@ · ↑↓ di chuyển · Enter gắn)"
+            : "Pick course source (@ · ↑↓ navigate · Enter attach)"}
+        </span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer opacity-70 hover:opacity-100"
+          >
+            Esc
+          </button>
+        )}
+      </div>
+      <div
+        id={listboxId}
+        role="listbox"
+        aria-label={locale === "vi" ? "Nguồn khóa học" : "Course sources"}
+        aria-activedescendant={`${listboxId}-opt-${clampedMention}`}
+        className="max-h-52 overflow-y-auto pw-chat-scroll-subtle p-1.5 space-y-0.5"
+      >
+        {mentionList.map((v, idx) => {
+          const isActive = idx === clampedMention;
+          return (
             <button
               type="button"
               key={v.id}
-              onClick={() => onSelectMention(v.token)}
-              className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer"
+              ref={(el) => {
+                optionRefs.current[idx] = el;
+              }}
+              id={`${listboxId}-opt-${idx}`}
+              role="option"
+              aria-selected={isActive}
+              onMouseMove={() => onMentionPointerMove?.(idx)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSelectMention(v.token);
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left cursor-pointer transition-colors"
+              style={{
+                color: "var(--text-primary)",
+                backgroundColor: isActive ? "var(--accent-soft)" : "transparent",
+              }}
             >
               <span className="truncate font-medium">
                 {v.kind === "group" ? "▣ " : "▤ "}
@@ -57,31 +152,9 @@ export function ComposerAutocompletePopover({
                 {v.role}
               </span>
             </button>
-          ))
-        : courseCommands()
-            .filter((c) => c.command.startsWith(input.toLowerCase()))
-            .map((c) => (
-              <button
-                type="button"
-                key={c.id}
-                onClick={() => onSelectCommand(c.command)}
-                className="block w-full rounded-xl px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold" style={{ color: "var(--accent)" }}>
-                    {c.command}
-                  </span>
-                  <span className="font-medium">
-                    {locale === "vi" ? c.labelVi : c.labelEn}
-                  </span>
-                </div>
-                {(locale === "vi" ? c.descVi : c.descEn) && (
-                  <div className="text-[11px] opacity-70 truncate mt-0.5">
-                    {locale === "vi" ? c.descVi : c.descEn}
-                  </div>
-                )}
-              </button>
-            ))}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -139,6 +212,8 @@ export function ComposerActionBar({
   fileInputRef,
   onSelectImage,
   t,
+  slashPickerOpen = false,
+  onToggleSlashPicker,
   isDeep,
   onToggleDeep,
   saveDeep,
@@ -160,6 +235,8 @@ export function ComposerActionBar({
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectImage: (file: File) => void;
   t: ReturnType<typeof useApp>["t"];
+  slashPickerOpen?: boolean;
+  onToggleSlashPicker?: () => void;
   isDeep: boolean;
   onToggleDeep: () => void;
   saveDeep: boolean;
@@ -201,6 +278,15 @@ export function ComposerActionBar({
         >
           <ImagePlus className="h-3.5 w-3.5" />
         </button>
+
+        {onToggleSlashPicker && (
+          <ComposerChip
+            active={slashPickerOpen}
+            icon={<Sparkles className="h-3 w-3" />}
+            label="/ Skills"
+            onClick={onToggleSlashPicker}
+          />
+        )}
 
         <ComposerChip active={isDeep} icon={<Sparkles className="h-3 w-3" />} label={t("nbDeep")} onClick={onToggleDeep} />
         {isDeep && (

@@ -37,7 +37,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const themeInitScript = `(function(){try{var t=localStorage.getItem("pw_theme");if(t==="light"||t==="dark"||t==="sepia"){document.documentElement.setAttribute("data-theme",t);}var l=localStorage.getItem("pw_locale");if(l==="vi"||l==="en"){document.documentElement.lang=l;}}catch(e){}})();`;
+  const themeInitScript = `(function(){try{var r=document.documentElement;var t=localStorage.getItem("pw_theme");if(t==="light"||t==="dark"||t==="sepia"){r.setAttribute("data-theme",t);}var s=localStorage.getItem("pw_theme_studio_v1");if(s){var p=JSON.parse(s);if(p&&typeof p==="object"){if(p.baseMode==="light"||p.baseMode==="dark"||p.baseMode==="sepia"){r.setAttribute("data-theme",p.baseMode);}if(p.vars&&typeof p.vars==="object"){for(var k in p.vars){if(/^--[a-z0-9-]+$/i.test(k)&&typeof p.vars[k]==="string"&&p.vars[k].length<64){r.style.setProperty(k,p.vars[k]);}}}if(p.attrs&&typeof p.attrs==="object"){for(var a in p.attrs){if(/^data-ui-[a-z-]+$/i.test(a)&&typeof p.attrs[a]==="string"&&p.attrs[a].length<64){r.setAttribute(a,p.attrs[a]);}}}}}var l=localStorage.getItem("pw_locale");if(l==="vi"||l==="en"){r.lang=l;}}catch(e){}})();`;
 
   return (
     <html

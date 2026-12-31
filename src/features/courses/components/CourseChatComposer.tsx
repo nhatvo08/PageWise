@@ -1,14 +1,24 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import {
+  ActiveSkillPillsBar,
   ChatQueueBar,
   useChatQueueAndSteer,
+  useEnabledSkills,
+  usePopoverKeyboardNav,
+  useSkillPillInput,
   useVoiceIO,
   type ChatRuntimeOptions,
+  type SkillPillCommandOption,
 } from "@/features/chat";
-import { mentionOptions, mentionedIds, parseCourseCommand } from "../course-commands";
+import {
+  courseCommands,
+  mentionOptions,
+  mentionedIds,
+  parseCourseCommand,
+} from "../course-commands";
 import type { CourseDetail } from "../schemas";
 import {
   ComposerActionBar,
@@ -61,16 +71,111 @@ export function CourseChatComposer({
   const [deep, setDeep] = useState(false);
   const [saveDeep, setSaveDeep] = useState(false);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [slashPickerOpen, setSlashPickerOpen] = useState(false);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const enabledSkills = useEnabledSkills();
 
-  const mention = input.match(/(?:^|\s)@([^@]*)$/);
-  const slash = /^\/[\w-]*$/.test(input);
+  const effectiveCommands = useMemo<SkillPillCommandOption[]>(() => {
+    const base: SkillPillCommandOption[] = courseCommands().map((c) => ({
+      id: c.id,
+      command: c.command,
+      labelVi: c.labelVi,
+      labelEn: c.labelEn,
+      descVi: c.descVi,
+      descEn: c.descEn,
+      isSkill: c.command === "/grill-me",
+      skillSlug: c.command === "/grill-me" ? "grill-me" : undefined,
+    }));
+    const used = new Set(base.map((c) => c.command.toLowerCase()));
+    const skillEntries: SkillPillCommandOption[] = enabledSkills
+      .filter((s) => !used.has(`/${s.slug.toLowerCase()}`))
+      .map((s) => ({
+        id: `skill:${s.slug}`,
+        command: `/${s.slug.toLowerCase()}`,
+        labelVi: s.name,
+        labelEn: s.name,
+        descVi: s.description || `Skill: ${s.name}`,
+        descEn: s.description || `Skill: ${s.name}`,
+        isSkill: true,
+        skillSlug: s.slug,
+      }));
+    return [...base, ...skillEntries];
+  }, [enabledSkills]);
+
+  const skillInput = useSkillPillInput({
+    input,
+    commands: effectiveCommands,
+    onInputChange: setInput,
+    slashDismissed,
+    forceOpen: slashPickerOpen,
+  });
+
+  const mention = !mentionDismissed
+    ? skillInput.draftText.match(/(?:^|\s)@([^@]*)$/)
+    : null;
+  const mentionItems = useMemo(
+    () => (mention ? mentionOptions(course, mention[1]) : []),
+    [course, mention]
+  );
+  const hasMentionMenu = Boolean(mention && mentionItems.length > 0);
+  const hasSlashMenu = !mention && skillInput.slashMatches.length > 0;
   const cmd = parseCourseCommand(input, locale);
-  const isDeep = deep || cmd.deep;
+  const isDeep = deep || cmd.deep || skillInput.attachedCommands.includes("/deep-research");
   const webEnabled = Boolean(runtimeOptions.webSearch);
   const codeEnabled = Boolean(runtimeOptions.codeExecution);
   const toolsEnabled = runtimeOptions.agenticTools !== false;
   const options = mentionOptions(course, "");
+
+  const handleSelectSlashCommand = (command: string) => {
+    setSlashDismissed(true);
+    setSlashPickerOpen(false);
+    skillInput.attachCommand(command);
+    textareaRef.current?.focus();
+  };
+
+  const handleSelectMention = (token: string) => {
+    setTokens((prev) => [...new Set([...prev, token])]);
+    const atIdx = skillInput.draftText.lastIndexOf("@");
+    if (atIdx >= 0) {
+      skillInput.setDraftText(skillInput.draftText.slice(0, atIdx));
+    }
+    setMentionDismissed(true);
+    textareaRef.current?.focus();
+  };
+
+  const slashNav = usePopoverKeyboardNav({
+    isOpen: hasSlashMenu,
+    itemCount: skillInput.slashMatches.length,
+    resetKey: `${skillInput.slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
+    onSelectIndex: (idx) => {
+      const chosen = skillInput.slashMatches[idx];
+      if (chosen) handleSelectSlashCommand(chosen.command);
+    },
+    onClose: () => {
+      setSlashDismissed(true);
+      setSlashPickerOpen(false);
+    },
+  });
+
+  const mentionNav = usePopoverKeyboardNav({
+    isOpen: Boolean(mention),
+    itemCount: mentionItems.length,
+    resetKey: mention?.[1] ?? "",
+    onSelectIndex: (idx) => {
+      const chosen = mentionItems[idx];
+      if (chosen) handleSelectMention(chosen.token);
+    },
+    onClose: () => setMentionDismissed(true),
+  });
+
+  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
+    if (mention && mentionNav.handleKeyDown(e)) return true;
+    return false;
+  };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData?.items ?? []);
@@ -95,7 +200,9 @@ export function CourseChatComposer({
     }
     const payloadImage = imageDataUrl;
     setImageDataUrl(null);
-    void sendMessage(cmd.message.slice(0, 8000), {
+    // Keep clean `/skill ...` message so user bubble renders pills while backend injects directives
+    const outgoing = input.trim().slice(0, 8000);
+    void sendMessage(outgoing, {
       ids: tokens.length ? mentionedIds(course, tokens) : undefined,
       deep: isDeep,
       web: webEnabled,
@@ -138,17 +245,24 @@ export function CourseChatComposer({
       className="relative border-t p-2.5 sm:p-3 text-xs space-y-2"
       style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-elevated)" }}
     >
-      {(mention || slash) && (
+      {(hasMentionMenu || hasSlashMenu) && (
         <ComposerAutocompletePopover
-          course={course}
-          input={input}
           locale={locale}
-          mention={mention}
-          onSelectMention={(token) => {
-            setTokens((prev) => [...new Set([...prev, token])]);
-            setInput(input.slice(0, input.lastIndexOf("@")));
+          mentionItems={hasMentionMenu ? mentionItems : null}
+          slashMatches={skillInput.slashMatches}
+          slashActiveIndex={slashNav.activeIndex}
+          slashInteractionSource={slashNav.interactionSource}
+          onSlashPointerMove={slashNav.onItemPointerMove}
+          mentionActiveIndex={mentionNav.activeIndex}
+          mentionInteractionSource={mentionNav.interactionSource}
+          onMentionPointerMove={mentionNav.onItemPointerMove}
+          onSelectMention={handleSelectMention}
+          onSelectCommand={handleSelectSlashCommand}
+          onClose={() => {
+            setSlashDismissed(true);
+            setSlashPickerOpen(false);
+            setMentionDismissed(true);
           }}
-          onSelectCommand={(cmdText) => setInput(cmdText + " ")}
         />
       )}
 
@@ -176,14 +290,38 @@ export function CourseChatComposer({
         className="rounded-2xl border transition-colors focus-within:border-[var(--accent)]"
         style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
       >
+        <ActiveSkillPillsBar
+          pills={skillInput.attachedMeta}
+          locale={locale}
+          onRemove={skillInput.removeCommand}
+          compact
+        />
         <textarea
+          ref={textareaRef}
           rows={2}
           maxLength={8000}
-          value={input}
+          value={skillInput.draftText}
           onPaste={handlePaste}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setSlashDismissed(false);
+            setMentionDismissed(false);
+            if (slashPickerOpen && !val.includes("/")) setSlashPickerOpen(false);
+            skillInput.setDraftText(val);
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.nativeEvent.isComposing) return;
+            if (handlePopoverKeyDown(e)) return;
+            if (
+              e.key === "Backspace" &&
+              !skillInput.draftText &&
+              skillInput.attachedCommands.length > 0
+            ) {
+              e.preventDefault();
+              skillInput.popLastCommand();
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               if (streaming && input.trim()) {
                 handleSteerOrQueue(e.altKey ? "queue" : "auto");
@@ -192,13 +330,26 @@ export function CourseChatComposer({
               e.currentTarget.form?.requestSubmit();
             }
           }}
-          placeholder={t("nbAsk2")}
+          placeholder={
+            skillInput.attachedCommands[0]
+              ? locale === "vi"
+                ? `Nhập yêu cầu cho ${skillInput.attachedCommands[0]}... (gõ / để gắn thêm skill)`
+                : `Describe your request for ${skillInput.attachedCommands[0]}... (type / to add skill)`
+              : t("nbAsk2")
+          }
           className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1.5 text-[13px] leading-relaxed outline-none max-h-40"
         />
         <ComposerActionBar
           fileInputRef={fileInputRef}
           onSelectImage={(file) => readComposerImageFile(file, setImageDataUrl)}
           t={t}
+          slashPickerOpen={slashPickerOpen}
+          onToggleSlashPicker={() => {
+            setMentionDismissed(true);
+            setSlashDismissed(false);
+            setSlashPickerOpen((v) => !v);
+            textareaRef.current?.focus();
+          }}
           isDeep={isDeep}
           onToggleDeep={() => setDeep((v) => !v)}
           saveDeep={saveDeep}

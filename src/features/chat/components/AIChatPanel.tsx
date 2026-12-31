@@ -314,7 +314,18 @@ export const AIChatPanel = React.memo(function AIChatPanel({
     stickToBottomRef.current = true;
     void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
   });
-  useHarnessClientBridge({ sessionId: chat.activeSessionId || null, streaming: chat.streaming, onAutoResume: handleAutoResume });
+  const handleStatefulResume = useEventCallback(
+    (detail: Parameters<typeof chat.resumeStatefulRun>[0]) => {
+      stickToBottomRef.current = true;
+      void chat.resumeStatefulRun(detail, scrollIfNearBottom);
+    }
+  );
+  useHarnessClientBridge({
+    sessionId: chat.activeSessionId || null,
+    streaming: chat.streaming,
+    onAutoResume: handleAutoResume,
+    onStatefulResume: handleStatefulResume,
+  });
 
   return (
     <div ref={panelRef} className="relative flex h-full w-full overflow-hidden">

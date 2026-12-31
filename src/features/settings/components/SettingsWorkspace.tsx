@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronRight, CloudCheck, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, CloudCheck, Loader2, SlidersHorizontal } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui";
 import { useApp } from "@/components/providers/AppProvider";
 import { isSettingModified, settingsRegistry, type SettingTier } from "@/core";
@@ -23,7 +24,21 @@ export function SettingsWorkspace({ slots }: { slots?: SettingsWorkspaceSlots } 
   const label = isVi ? "labelVi" : "labelEn";
   const groups = useMemo(getSettingsGroups, []);
   const sections = groups.flatMap(g => g.items);
-  const param = useSearchParams().get("tab");
+  const searchParams = useSearchParams();
+  const param = searchParams.get("tab");
+  const fromChat = searchParams.get("from") === "chat";
+  const returnSession = searchParams.get("session");
+  const returnChatTab = searchParams.get("chatTab");
+  const backToChatHref = returnSession
+    ? `/chat?session=${encodeURIComponent(returnSession)}`
+    : "/chat";
+  const reopenChatSettingsHref = (() => {
+    const p = new URLSearchParams();
+    if (returnSession) p.set("session", returnSession);
+    if (returnChatTab) p.set("openSettings", returnChatTab);
+    const qs = p.toString();
+    return qs ? `/chat?${qs}` : "/chat";
+  })();
   const tab = sections.find(s => s.tab === tabFor(param??"") || s.id === param)?.tab ?? "overview";
   const ws = useSettingsWorkspace(tab);
   const active = sections.find(s => s.tab === ws.activeTab);
@@ -54,6 +69,47 @@ export function SettingsWorkspace({ slots }: { slots?: SettingsWorkspaceSlots } 
 
   return (
     <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-5 sm:p-7 xl:p-9 space-y-5 [&_button:enabled]:cursor-pointer">
+      {fromChat && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--accent)",
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Link
+              href={backToChatHref}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--accent)",
+                color: "var(--accent-foreground)",
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{isVi ? "Quay lại Chat AI" : "Back to AI Chat"}</span>
+            </Link>
+            <span className="hidden sm:inline text-[11.5px]" style={{ color: "var(--text-secondary)" }}>
+              {isVi
+                ? "Mọi thay đổi ở đây được đồng bộ tự động với phiên Chat AI của bạn."
+                : "Changes here sync automatically with your AI Chat session."}
+            </span>
+          </div>
+          {returnChatTab && (
+            <Link
+              href={reopenChatSettingsHref}
+              className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-secondary)]"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{isVi ? "Mở lại Cài đặt Chat" : "Reopen Chat Settings"}</span>
+            </Link>
+          )}
+        </div>
+      )}
       <header className="flex items-center gap-4 justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t("settingsTitle")}</h1>

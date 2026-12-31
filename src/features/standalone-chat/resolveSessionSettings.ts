@@ -12,8 +12,8 @@ import { combineAbortSignals } from "@/lib/ai/abort";
 import { buildLearnerProfilePrompt, getLearnerProfile } from "@/lib/ai/learner-profile";
 import {
   buildAgentResearchTools, buildExternalMcpTools, registeredArtifactTools,
-  buildChatPluginRuntime, buildWorkspaceFileTools, buildWorkspaceManifestPrompt,
-  buildWorkspaceSandboxTool, listWorkspaceFilesForContext,
+  buildChatPluginRuntime, buildSlashCommandDirectivesBlock, buildWorkspaceFileTools,
+  buildWorkspaceManifestPrompt, buildWorkspaceSandboxTool, listWorkspaceFilesForContext,
   buildExecutionModePromptHint, buildFullWorkspaceDomainTools, buildPromptCacheEnvelope,
   buildWorkspaceHarnessPromptHint, filterToolsByDisabledDomains, formatHierarchicalRulesBlock,
   inferIntentDomains, resolveActiveMemories, resolveHierarchicalRules,
@@ -199,7 +199,7 @@ async function resolveToolsForSession(params: {
   const preferredFlashcardDocumentId =
     sessionRow.documentId ?? allRefs.find((ref) => ref.kind === "document")?.id;
 
-  const { tools: extensionTools, skillsSummaryBlock, priorityTools, extensions } =
+  const { tools: extensionTools, activeSkillSlugs, skillsSummaryBlock, priorityTools, extensions } =
     await buildChatPluginRuntime({
       turn,
       fileKinds: [
@@ -276,6 +276,7 @@ async function resolveToolsForSession(params: {
     nativeToolsDropped,
     allowWorkspaceTools: workspaceRequested,
     noteDocumentId,
+    activeSkillSlugs,
     skillsSummaryBlock,
     priorityTools,
     extensions,
@@ -298,9 +299,17 @@ export async function resolveSessionSettings({
   });
 
   const sessionSettings = safeJsonParse<StandaloneRuntimeOptions>(sessionRow.settingsJson, {});
+  const preSlashCheck = buildSlashCommandDirectivesBlock({
+    userRequest,
+    locale: parsed.locale,
+    surface: "standalone",
+  });
   const runtimeOpts: StandaloneRuntimeOptions = sanitizeChatRuntimeOptions({
     ...sessionSettings,
     ...(parsed.runtimeOptions || {}),
+    ...(preSlashCheck.runtimePatch.workspaceTools ? { workspaceTools: true } : {}),
+    ...(preSlashCheck.runtimePatch.webSearch ? { webSearch: true } : {}),
+    ...(preSlashCheck.runtimePatch.codeExecution ? { codeExecution: true } : {}),
   });
 
   const effectiveCustomPrompt =
@@ -426,6 +435,13 @@ export async function resolveSessionSettings({
     workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
   });
 
+  const slashDirectives = buildSlashCommandDirectivesBlock({
+    userRequest,
+    locale: parsed.locale,
+    surface: "standalone",
+    activeSkillSlugs: toolsBundle.activeSkillSlugs,
+  });
+
   // Assemble with deterministic Static Cache Prefix before Dynamic Suffix
   const cacheEnvelope = buildPromptCacheEnvelope({
     staticBlocks: [baseSystemPrompt, staticHierarchicalRules],
@@ -433,6 +449,7 @@ export async function resolveSessionSettings({
       sessionHierarchicalRules,
       executionModeHint,
       harnessHint,
+      slashDirectives.block,
       webSearchGuidance,
     ],
     providerType: providerCfg.providerType,

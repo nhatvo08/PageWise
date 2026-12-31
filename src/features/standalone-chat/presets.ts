@@ -151,14 +151,58 @@ export const STANDALONE_SLASH_COMMANDS: readonly StandaloneSlashCommand[] = [
     id: "grill-me",
     command: "/grill-me",
     category: "workflow",
-    labelVi: "Phỏng vấn làm rõ yêu cầu",
-    labelEn: "Interview & Clarify",
-    descVi: "AI hỏi ngược từng câu một kèm gợi ý để chốt chặt thiết kế trước khi làm",
-    descEn: "Have AI interview you one question at a time to clarify requirements",
+    skillSlug: "grill-me",
+    isSkill: true,
+    labelVi: "Phỏng vấn làm rõ (Grill Me)",
+    labelEn: "Grill Me Interview",
+    descVi: "AI hỏi từng câu một bằng thẻ trắc nghiệm kèm gợi ý Recommended trước khi làm",
+    descEn: "Interactive 1-by-1 multiple-choice interview with recommended options before executing",
+    runtimePatch: { workspaceTools: true },
     buildPrompt: (arg, locale) =>
       locale === "vi"
-        ? `Hãy phỏng vấn tôi từng câu một (mỗi lượt chỉ hỏi 1 câu quan trọng nhất kèm phương án bạn đề xuất) để làm rõ toàn bộ yêu cầu và quyết định thiết kế trước khi bắt tay làm cho: ${arg || "ý tưởng này"}`
-        : `Interview me one question at a time (provide your recommended option for each question) to clarify all requirements and design trade-offs before building: ${arg || "this idea"}`,
+        ? `Hãy dùng công cụ ask_user_question để phỏng vấn tôi từng câu một (kèm phương án đề xuất recommendedIndex: 0) nhằm chốt chặt mọi yêu cầu và nhánh thiết kế trước khi làm cho: ${arg || "ý tưởng này"}`
+        : `Use ask_user_question to interview me one focused question at a time (with recommendedIndex: 0) to resolve every requirement and design trade-off before executing: ${arg || "this idea"}`,
+  },
+  {
+    id: "tldr",
+    command: "/tldr",
+    category: "content",
+    labelVi: "Tóm tắt siêu nhanh (TL;DR 30s)",
+    labelEn: "30-second TL;DR Summary",
+    descVi: "3–5 gạch đầu dòng cốt lõi đọc trong 30 giây kèm 1 kết luận hành động",
+    descEn: "3–5 ultra-crisp bullets readable in 30 seconds plus 1 actionable takeaway",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy tóm tắt siêu nhanh kiểu TL;DR (đọc trong 30 giây) gồm 3–5 gạch đầu dòng cốt lõi nhất và chốt 1 kết luận hành động cho:\n${arg || "nội dung hiện tại"}`
+        : `Give an ultra-concise 30-second TL;DR with 3–5 core bullets plus 1 concrete actionable takeaway for:\n${arg || "the current content"}`,
+  },
+  {
+    id: "verify",
+    command: "/verify",
+    category: "workflow",
+    labelVi: "Kiểm chứng nhận định (Fact-Check)",
+    labelEn: "Fact-Check & Verify Claims",
+    descVi: "Đối chiếu tài liệu & Web để phân loại từng nhận định: Đúng / Sai / Thiếu bằng chứng",
+    descEn: "Cross-check claims against documents & web into a True / False / Insufficient Evidence table",
+    runtimePatch: { webSearch: true, workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy đối chiếu tài liệu trong workspace và tìm kiếm trên web để kiểm chứng từng nhận định sau, trình bày bảng Markdown gồm Nhận định | Kết luận (Đúng / Sai / Thiếu bằng chứng) | Giải thích | Nguồn:\n${arg || "..."}`
+        : `Cross-check workspace documents and web search to fact-check each claim below in a Markdown table (Claim | Verdict: True / False / Insufficient Evidence | Rationale | Source):\n${arg || "..."}`,
+  },
+  {
+    id: "review-mistakes",
+    command: "/review-mistakes",
+    category: "workflow",
+    labelVi: "Ôn lại lỗi sai & lỗ hổng học tập",
+    labelEn: "Review Learning Mistakes & Gaps",
+    descVi: "Tổng hợp thẻ FSRS hay quên, câu Quiz sai, highlight Chưa hiểu & Feynman điểm thấp",
+    descEn: "Aggregate FSRS leech cards, missed quiz items, Confusion highlights & low-score Feynman checks",
+    runtimePatch: { workspaceTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy gọi get_learning_mistakes_summary để tổng hợp thẻ FSRS hay quên (leech), câu Quiz sai gần nhất, highlight Chưa hiểu và bài Feynman điểm thấp${arg ? ` về: ${arg}` : ""}. Gom lỗi theo chủ đề, giải thích nguyên nhân gốc và đề xuất bài luyện lại hoặc thẻ sửa hiểu nhầm.`
+        : `Call get_learning_mistakes_summary to aggregate FSRS leech cards, recent missed quiz questions, Confusion highlights, and low-score Feynman checks${arg ? ` on: ${arg}` : ""}. Group mistakes by theme, explain root causes, and propose targeted drills or remedial flashcards.`,
   },
   {
     id: "research",

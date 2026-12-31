@@ -22,14 +22,14 @@ afterEach(() => {
 
 it.each(["vi", "en"] as const)("installs and invokes all %s playbooks once", locale => {
   const presets = playbooks(locale);
-  expect(new Set(presets.map(p => p.id)).size).toBe(5);
+  expect(new Set(presets.map(p => p.id)).size).toBe(8);
   for (const spec of presets) {
     saveItem("plugins", pluginManifestV2.parse(spec), true);
     expect(() => saveItem("plugins", spec, true)).toThrow(/Duplicate/);
   }
-  expect(listItems("plugins")).toHaveLength(5);
+  expect(listItems("plugins")).toHaveLength(8);
   const { commands, skills } = resolveExtensions({ surface: "standalone" });
-  expect(new Set(commands.map(c => c.slug)).size).toBe(10);
+  expect(new Set(commands.map(c => c.slug)).size).toBe(18);
   for (const command of commands) {
     expect(skills.some(s => s.slug === command.skillSlug)).toBe(true);
     expect(parseTypedCommand("/" + command.slug + " Example", commands)?.message).toContain("Example");

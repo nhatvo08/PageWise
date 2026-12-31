@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Check, RotateCcw, Sliders } from "lucide-react";
+import { ArrowRight, BookOpen, Check, RotateCcw, Sliders, Sparkles } from "lucide-react";
 import {
   useApp,
   type ReaderFont,
@@ -61,8 +61,10 @@ const FONT_OPTIONS: Array<{
 
 function ThemeAndLanguageSection({
   onManualTheme,
+  onOpenThemeStudio,
 }: {
   onManualTheme?: () => void;
+  onOpenThemeStudio?: () => void;
 }) {
   const { theme, setTheme, locale, setLocale, t } = useApp();
 
@@ -173,6 +175,53 @@ function ThemeAndLanguageSection({
           })}
         </div>
       </div>
+
+      {/* Theme Studio Shortcut Banner */}
+      {onOpenThemeStudio && (
+        <div
+          className="rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+            >
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold">
+                {locale === "vi"
+                  ? "Muốn giao diện sáng tạo & cá tính hơn?"
+                  : "Want more creative & custom UI themes?"}
+              </div>
+              <p className="text-[11px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {locale === "vi"
+                  ? "Mở Studio Giao diện với 12 chủ đề nghệ thuật, hiệu ứng kính mờ, không gian nền & trình tạo theme riêng."
+                  : "Open UI Theme Studio with 12 handcrafted presets, glass/bento surfaces, backdrops & custom palette builder."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenThemeStudio}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer shrink-0"
+            style={{
+              backgroundColor: "var(--accent)",
+              color: "var(--accent-foreground)",
+            }}
+          >
+            <span>{locale === "vi" ? "Mở Studio Giao diện" : "Open Theme Studio"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Language */}
       <div className="space-y-2">
@@ -364,10 +413,17 @@ function ReaderTypographySection() {
 
 export function AppearanceSection({
   onManualTheme,
-}: { onManualTheme?: () => void } = {}) {
+  onOpenThemeStudio,
+}: {
+  onManualTheme?: () => void;
+  onOpenThemeStudio?: () => void;
+} = {}) {
   return (
     <div className="space-y-6">
-      <ThemeAndLanguageSection onManualTheme={onManualTheme} />
+      <ThemeAndLanguageSection
+        onManualTheme={onManualTheme}
+        onOpenThemeStudio={onOpenThemeStudio}
+      />
       <ReaderTypographySection />
     </div>
   );

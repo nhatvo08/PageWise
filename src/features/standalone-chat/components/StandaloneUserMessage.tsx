@@ -1,7 +1,7 @@
 "use client";
 
 import { Paperclip, RotateCcw } from "lucide-react";
-import { PromptActions, type ChatAttachmentItem } from "@/features/chat";
+import { PromptActions, UserSkillMessageBody, type ChatAttachmentItem } from "@/features/chat";
 import { type ChatAppearanceSettings } from "@/features/settings";
 import type { StandaloneMessageItem } from "../types";
 
@@ -139,9 +139,7 @@ export function StandaloneUserMessage({
             </div>
           </div>
         ) : (
-          <div className="whitespace-pre-wrap break-words leading-relaxed">
-            {msg.content}
-          </div>
+          <UserSkillMessageBody content={msg.content} variant="surface" />
         )}
       </div>
 

@@ -23,6 +23,7 @@ import {
   type HarnessPauseContext,
 } from "./prepareStreamHarnessHelpers";
 import { resolveExecutionMode, type ContextBudgetSnapshot } from "@/core";
+import { hasInteractiveQuestionSkillToken } from "./skill-tokens";
 import type { ChatMessagePart, ChatStreamEvent } from "./types";
 import type { StreamRunnerArgs } from "./stream-runner";
 
@@ -71,9 +72,19 @@ export function prepareStreamHarness({
   const unfilteredAvailable = Object.fromEntries(
     rawEntries.filter(([name, tool]) => !denied(name) || tool.execute)
   );
+  const interactiveQuestionSkillRequested = hasInteractiveQuestionSkillToken(
+    args.userRequest ?? ""
+  );
   // Physically strip mutating tools in `ask` and `plan` modes
   const available = applyExecutionModeToolFilter(unfilteredAvailable, executionMode);
-  const hasTools = Object.keys(available).length > 0 || executionMode === "plan";
+  const canAttachAskQuestion =
+    Boolean(args.sessionId) &&
+    Boolean(args.pauseOnDangerousTools) &&
+    !denied("ask_user_question");
+  const hasTools =
+    Object.keys(available).length > 0 ||
+    executionMode === "plan" ||
+    (interactiveQuestionSkillRequested && canAttachAskQuestion);
 
   const offloadStore = new ToolOutputOffloadStore();
   if (args.initialOffloadedEntries?.length) {
@@ -95,7 +106,8 @@ export function prepareStreamHarness({
   );
   const hasLocal =
     Object.values(allowed).some((t) => typeof t.execute === "function") ||
-    executionMode === "plan";
+    executionMode === "plan" ||
+    (interactiveQuestionSkillRequested && canAttachAskQuestion);
   const safeTools = filterSafeSubAgentTools(allowed);
 
   // Lazy holder initialized once harnessController exists

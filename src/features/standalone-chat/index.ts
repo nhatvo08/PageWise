@@ -13,6 +13,9 @@ export type {
 
 export { ChatSettingsSkillsTab } from "./components/settings/ChatSettingsSkillsTab";
 export { ChatSettingsDataTab } from "./components/settings/ChatSettingsDataTab";
+export { ChatSettingsHarnessTab } from "./components/settings/ChatSettingsHarnessTab";
+export { ChatSettingsSchedulesTab } from "./components/settings/ChatSettingsSchedulesTab";
+export { ChatSettingsUsageTab } from "./components/settings/ChatSettingsUsageTab";
 export { exportAllChats } from "./export-chats";
 export { bulkDeleteStandaloneSessionsApi } from "./api";
 export { McpServersSection } from "./components/settings/McpServersSection";

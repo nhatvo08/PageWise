@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Loader2, StickyNote } from "lucide-react";
+import { Eye, Loader2, Sparkles, StickyNote } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightItem, NoteItem, TextSelectionInfo } from "@/contracts";
 import type { TocItem } from "@/lib/adapters/types";
@@ -9,6 +9,7 @@ import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type {
   ChatAttachmentItem, ChatMessageItem, ChatRuntimeOptions, PinnedContextItem,
 } from "../types";
+import type { PopoverInteractionSource } from "../hooks/usePopoverKeyboardNav";
 import { ModelControlsPopover, type ProviderDefaultHints } from "./ModelControlsPopover";
 import { ContextMentionMenu } from "./ContextMentionMenu";
 import { SlashCommandMenu } from "./SlashCommandMenu";
@@ -33,11 +34,18 @@ interface ComposerPickersProps {
   locale: "vi" | "en";
   onToggleIncludeNotes: () => void;
   includeNotes: boolean;
-  slashMatch: RegExpExecArray | null;
-  slashItems: SlashCommandDef[];
-  menuActiveIndex: number;
-  setSlashDismissed: React.Dispatch<React.SetStateAction<boolean>>;
-  onInputChange: (val: string) => void;
+  hasSlashQuery: boolean;
+  slashPickerOpen: boolean;
+  onToggleSlashPicker: () => void;
+  slashItems: readonly SlashCommandDef[];
+  slashActiveIndex: number;
+  slashInteractionSource: PopoverInteractionSource;
+  onSlashPointerMove: (index: number) => void;
+  mentionActiveIndex: number;
+  mentionInteractionSource: PopoverInteractionSource;
+  onMentionPointerMove: (index: number) => void;
+  onCloseSlashMenu: () => void;
+  onSelectSlashCommand: (cmd: SlashCommandDef) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   mentionMatch: RegExpExecArray | null;
   onAddPinnedContext: ((item: PinnedContextItem) => void) | undefined;
@@ -46,7 +54,7 @@ interface ComposerPickersProps {
   notes: NoteItem[];
   highlights: HighlightItem[];
   pinnedIds: Set<string>;
-  input: string;
+  onSelectMention: (item: PinnedContextItem) => void;
   setMentionDismissed: React.Dispatch<React.SetStateAction<boolean>>;
   capabilities: ModelCapabilities | undefined;
   providerDefaults: ProviderDefaultHints | undefined;
@@ -65,12 +73,14 @@ interface ComposerPickersProps {
 export function ComposerPickers({
   t, videoStudy, currentUnitLabel, currentUnit, onScopeChange, attachedSelection, scope,
   canCapturePage, canVision, onCapturePage, streaming, capturingPage, pageSnapshot,
-  runtimeOptions, locale, onToggleIncludeNotes, includeNotes, slashMatch, slashItems,
-  menuActiveIndex, setSlashDismissed, onInputChange, textareaRef, mentionMatch,
-  onAddPinnedContext, units, toc, notes, highlights, pinnedIds, input, setMentionDismissed,
-  capabilities, providerDefaults, customSystemPrompt, onChangeRuntimeOptions,
-  onChangeCustomSystemPrompt, messages, pinnedContexts, attachments, contextWindow, sessionId,
-  onRemovePinnedContext, onClearAllPinnedContexts,
+  runtimeOptions, locale, onToggleIncludeNotes, includeNotes, hasSlashQuery,
+  slashPickerOpen, onToggleSlashPicker, slashItems, slashActiveIndex, slashInteractionSource,
+  onSlashPointerMove, mentionActiveIndex, mentionInteractionSource, onMentionPointerMove,
+  onCloseSlashMenu, onSelectSlashCommand, mentionMatch,
+  onAddPinnedContext, units, toc, notes, highlights, pinnedIds, onSelectMention,
+  setMentionDismissed, capabilities, providerDefaults, customSystemPrompt,
+  onChangeRuntimeOptions, onChangeCustomSystemPrompt, messages, pinnedContexts, attachments,
+  contextWindow, sessionId, onRemovePinnedContext, onClearAllPinnedContexts,
 }: ComposerPickersProps) {
   return (
     <>
@@ -147,6 +157,26 @@ export function ComposerPickers({
 
         <button
           type="button"
+          onClick={onToggleSlashPicker}
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium cursor-pointer transition-colors"
+          style={{
+            backgroundColor: slashPickerOpen ? "var(--accent-soft)" : "var(--bg-primary)",
+            borderColor: slashPickerOpen ? "var(--accent)" : "var(--border-subtle)",
+            color: slashPickerOpen ? "var(--accent)" : "var(--text-secondary)",
+          }}
+          title={
+            locale === "vi"
+              ? "Mở menu chọn nhanh Skills & Lệnh (/)"
+              : "Open quick Skills & Commands picker (/)"
+          }
+        >
+          <Sparkles className="h-3 w-3" />
+          <span className="font-mono">/</span>
+          <span>Skills</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onToggleIncludeNotes}
           className="ml-auto inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium cursor-pointer transition-colors"
           style={{
@@ -166,17 +196,15 @@ export function ComposerPickers({
       </div>
 
       <div className="relative">
-        {slashMatch && (
+        {hasSlashQuery && (
           <SlashCommandMenu
             matches={slashItems}
             locale={locale}
-            activeIndex={menuActiveIndex}
-            onSelect={(cmd) => {
-              setSlashDismissed(true);
-              onInputChange(`${cmd.command} `);
-              textareaRef.current?.focus();
-            }}
-            onClose={() => setSlashDismissed(true)}
+            activeIndex={slashActiveIndex}
+            interactionSource={slashInteractionSource}
+            onSelect={onSelectSlashCommand}
+            onItemPointerMove={onSlashPointerMove}
+            onClose={onCloseSlashMenu}
           />
         )}
 
@@ -189,13 +217,10 @@ export function ComposerPickers({
             highlights={highlights}
             pinnedIds={pinnedIds}
             locale={locale}
-            activeIndex={menuActiveIndex}
-            onSelect={(item) => {
-              onAddPinnedContext(item);
-              const cleaned = input.replace(/(?:^|\s)@[^\s@]{0,40}$/, " ").trimStart();
-              onInputChange(cleaned);
-              textareaRef.current?.focus();
-            }}
+            activeIndex={mentionActiveIndex}
+            interactionSource={mentionInteractionSource}
+            onSelect={onSelectMention}
+            onItemPointerMove={onMentionPointerMove}
             onClose={() => setMentionDismissed(true)}
           />
         )}

@@ -5,6 +5,13 @@ import Link from "next/link";
 import { BookMarked, Languages, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import {
+  CLASSIC_THEME_ID,
+  emitAiSettingsUpdated,
+  findStudioThemeById,
+  updateAppSettingsApi,
+  usePreferences,
+} from "@/features/settings";
+import {
   STUDY_PRIMARY_NAV_ITEMS,
   PRIMARY_NAV_ITEMS,
   MORE_NAV_ITEMS,
@@ -218,6 +225,22 @@ function MobileNavFooter({
 }) {
   const SettingsIcon = SETTINGS_NAV_ITEM.icon;
   const settingsActive = isNavItemActive(pathname, SETTINGS_NAV_ITEM);
+  const { uiThemeStudio, appAppearanceSettings } = usePreferences();
+  const activeStudioTheme = findStudioThemeById(uiThemeStudio, uiThemeStudio.activeThemeId);
+  const handleClassicTheme = (mode: AppContextValue["theme"]) => {
+    const patch: Record<string, unknown> = {};
+    if (uiThemeStudio.activeThemeId !== CLASSIC_THEME_ID) {
+      patch.uiThemeStudio = { ...uiThemeStudio, activeThemeId: CLASSIC_THEME_ID };
+    }
+    if (appAppearanceSettings.followSystemTheme) {
+      patch.appAppearanceSettings = { ...appAppearanceSettings, followSystemTheme: false };
+    }
+    if (Object.keys(patch).length > 0) {
+      emitAiSettingsUpdated(patch);
+      void updateAppSettingsApi(patch).catch(() => {});
+    }
+    setTheme(mode);
+  };
 
   return (
     <div
@@ -235,12 +258,12 @@ function MobileNavFooter({
         }}
       >
         {THEME_OPTIONS.map((opt) => {
-          const active = theme === opt.id;
+          const active = !activeStudioTheme && theme === opt.id;
           return (
             <button
               key={opt.id}
               type="button"
-              onClick={() => setTheme(opt.id)}
+              onClick={() => handleClassicTheme(opt.id)}
               className="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer"
               style={{
                 backgroundColor: active
@@ -262,6 +285,30 @@ function MobileNavFooter({
           );
         })}
       </div>
+
+      <Link
+        href="/settings?tab=theme-studio"
+        onClick={onClose}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors"
+        style={{
+          backgroundColor: activeStudioTheme ? "var(--accent-soft)" : "var(--bg-elevated)",
+          borderColor: activeStudioTheme ? "var(--accent)" : "var(--border-subtle)",
+          color: activeStudioTheme ? "var(--accent)" : "var(--text-secondary)",
+        }}
+      >
+        <span className="truncate">
+          {locale === "vi" ? "Studio Giao diện" : "UI Theme Studio"}
+        </span>
+        <span className="text-[11px] font-semibold truncate max-w-[120px]">
+          {activeStudioTheme
+            ? locale === "vi" && activeStudioTheme.nameVi
+              ? activeStudioTheme.nameVi
+              : activeStudioTheme.name
+            : locale === "vi"
+              ? "12+ chủ đề →"
+              : "12+ themes →"}
+        </span>
+      </Link>
 
       <div className="flex items-center gap-2">
         <button

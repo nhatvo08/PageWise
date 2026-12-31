@@ -92,3 +92,23 @@ export const aiRequestLogs = sqliteTable(
     index("ai_request_logs_task_idx").on(table.task),
   ]
 );
+
+export const settingsAuditLogs = sqliteTable(
+  "settings_audit_logs",
+  {
+    id: text("id").primaryKey(),
+    action: text("action").notNull(), // save | json_import | profile_apply | reset | override_set | override_delete | rollback | repair
+    source: text("source").default("settings").notNull(),
+    summary: text("summary").default("").notNull(),
+    changedKeysJson: text("changed_keys_json").default("[]").notNull(),
+    beforeJson: text("before_json").default("{}").notNull(),
+    afterJson: text("after_json").default("{}").notNull(),
+    scope: text("scope").default("global").notNull(),
+    scopeId: text("scope_id").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("settings_audit_logs_created_at_idx").on(table.createdAt),
+    index("settings_audit_logs_action_idx").on(table.action),
+  ]
+);

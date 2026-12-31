@@ -55,18 +55,21 @@ const TRANSIENT_FAILURE_CATEGORIES = new Set<ProviderHealthFailureKind>([
 export function recordProviderFailure(
   providerId?: string | null,
   category?: ProviderHealthFailureKind,
-  now = Date.now()
+  now = Date.now(),
+  options?: { threshold?: number; cooldownMs?: number }
 ): void {
   if (!providerId || !category || !TRANSIENT_FAILURE_CATEGORIES.has(category)) {
     return;
   }
+  const threshold = Math.max(1, Math.min(10, Math.trunc(options?.threshold ?? TRANSIENT_FAILURE_THRESHOLD)));
+  const cooldownMs = Math.max(5_000, Math.min(600_000, Math.trunc(options?.cooldownMs ?? TRANSIENT_COOLDOWN_MS)));
   const store = getHealthStore();
   const prev = store.get(providerId);
   const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
   let openUntil = prev?.openUntil ?? 0;
 
-  if (consecutiveFailures >= TRANSIENT_FAILURE_THRESHOLD) {
-    openUntil = Math.max(openUntil, now + TRANSIENT_COOLDOWN_MS);
+  if (consecutiveFailures >= threshold) {
+    openUntil = Math.max(openUntil, now + cooldownMs);
   }
 
   store.delete(providerId);
@@ -122,4 +125,43 @@ export function resetProviderHealth(providerId?: string | null): void {
     return;
   }
   store.delete(providerId);
+}
+
+export interface ProviderHealthSnapshot {
+  providerId: string;
+  consecutiveFailures: number;
+  circuitOpen: boolean;
+  cooldownRemainingSec: number;
+  lastFailureAt: number;
+  lastCategory?: ProviderHealthFailureKind;
+}
+
+export function getProviderHealthSnapshot(
+  providerId: string,
+  now = Date.now()
+): ProviderHealthSnapshot {
+  const entry = getHealthStore().get(providerId);
+  if (!entry) {
+    return {
+      providerId,
+      consecutiveFailures: 0,
+      circuitOpen: false,
+      cooldownRemainingSec: 0,
+      lastFailureAt: 0,
+    };
+  }
+  const remainingMs = Math.max(0, entry.openUntil - now);
+  return {
+    providerId,
+    consecutiveFailures: entry.consecutiveFailures,
+    circuitOpen: remainingMs > 0,
+    cooldownRemainingSec: Math.ceil(remainingMs / 1000),
+    lastFailureAt: entry.lastFailureAt,
+    lastCategory: entry.lastCategory,
+  };
+}
+
+export function listProviderHealthSnapshots(now = Date.now()): ProviderHealthSnapshot[] {
+  const store = getHealthStore();
+  return Array.from(store.keys()).map((id) => getProviderHealthSnapshot(id, now));
 }

@@ -18,6 +18,7 @@ import {
 } from "@/lib/ai/provider-factory";
 import { ensureBuiltinAiTasksRegistered } from "./ai-tasks";
 import { enforcePrivacyBoundaryForAiTask } from "@/features/sovereignty/server";
+import { enforceAiGovernanceForTask } from "./ai-governance-enforcer";
 import { parseAiFallbackChain, parseAiTaskRouting } from "./ai-routing-types";
 import {
   createAiTaskStreamTelemetry,
@@ -345,7 +346,7 @@ function buildResolvedPromptTemplate(
 export function resolveAiTaskRuntime(
   taskId: AiTaskId,
   rawContext?: AiTaskContext,
-  options?: { skipRepairRecursion?: boolean }
+  options?: { skipRepairRecursion?: boolean; skipGovernance?: boolean }
 ): ResolvedAiTaskRuntime {
   ensureBuiltinAiTasksRegistered();
   const context = normalizeContext(rawContext);
@@ -395,35 +396,21 @@ export function resolveAiTaskRuntime(
     options
   );
   const privacyEnforced = enforcePrivacyBoundaryForAiTask({
-    documentId: context.documentId,
-    courseId: context.courseId,
-    locale,
-    config: effectiveConfig,
-    fallbackProviders,
-    repairConfig,
+    documentId: context.documentId, courseId: context.courseId, locale,
+    config: effectiveConfig, fallbackProviders, repairConfig,
   });
-  effectiveConfig = privacyEnforced.config;
-  const scopedFallbackProviders = privacyEnforced.fallbackProviders;
-  const scopedRepairConfig = privacyEnforced.repairConfig;
-  const maxRetries =
-    typeof merged.maxRetries === "number" ? merged.maxRetries : globalSettings.aiMaxRetries;
+  const govEnforced = enforceAiGovernanceForTask({
+    locale, config: privacyEnforced.config, fallbackProviders: privacyEnforced.fallbackProviders,
+    repairConfig: privacyEnforced.repairConfig, fastProvider: getActiveFastProvider(privacyEnforced.config?.id),
+    skipGovernance: options?.skipGovernance || options?.skipRepairRecursion,
+  });
+  effectiveConfig = govEnforced.config;
+  const scopedFallbackProviders = govEnforced.fallbackProviders;
+  const scopedRepairConfig = govEnforced.repairConfig;
+  const maxRetries = typeof merged.maxRetries === "number" ? merged.maxRetries : globalSettings.aiMaxRetries;
   if (!fieldSources.maxRetries) fieldSources.maxRetries = "global";
-
-  const timeoutMs = resolveEffectiveTimeoutMs(
-    descriptor,
-    merged,
-    effectiveConfig,
-    globalSettings,
-    fieldSources
-  );
-  // Propagate unlimited (0) or extended (>300s) timeout onto effective provider
-  // configs so createLanguageModelFromConfig activates the long-timeout HTTP
-  // transport and direct callers of getEffectiveTimeoutMs inherit it.
-  effectiveConfig = applyExtendedTimeout(
-    timeoutMs,
-    effectiveConfig,
-    scopedFallbackProviders
-  );
+  const timeoutMs = resolveEffectiveTimeoutMs(descriptor, merged, effectiveConfig, globalSettings, fieldSources);
+  effectiveConfig = applyExtendedTimeout(timeoutMs, effectiveConfig, scopedFallbackProviders);
 
   const defaultParams = getTaskDefaultParams(descriptor);
   const taskParams: Record<string, AiTaskParamValue> = {

@@ -2,8 +2,14 @@
 
 import React from "react";
 import {
-  fileListToWorkspaceEntries, WorkspaceFilesDrawer, type ChatAttachmentItem,
-  type ChatWorkspaceFileItem, type UploadableWorkspaceEntry,
+  ActiveSkillPillsBar,
+  fileListToWorkspaceEntries,
+  WorkspaceFilesDrawer,
+  type AttachedSkillPillItem,
+  type ChatAttachmentItem,
+  type ChatWorkspaceFileItem,
+  type PopoverInteractionSource,
+  type UploadableWorkspaceEntry,
 } from "@/features/chat";
 import { type ChatSendKeyMode } from "@/features/settings";
 import { type StandaloneSlashCommand } from "../presets";
@@ -13,9 +19,20 @@ import {
 } from "./StandaloneComposerPopovers";
 
 interface ComposerMenusProps {
-  slashMatches: StandaloneSlashCommand[];
+  slashMatches: readonly StandaloneSlashCommand[];
+  slashActiveIndex: number;
+  slashInteractionSource: PopoverInteractionSource;
+  onSlashPointerMove: (index: number) => void;
+  onSelectSlashCommand: (command: string) => void;
+  onCloseSlashMenu: () => void;
+  mentionActiveIndex: number;
+  mentionInteractionSource: PopoverInteractionSource;
+  onMentionPointerMove: (index: number) => void;
+  onPopoverKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  attachedSkillPills: readonly AttachedSkillPillItem[];
+  onRemoveSkillPill: (command: string) => void;
+  onPopLastSkillPill: () => boolean;
   locale: 'vi' | 'en';
-  onInputChange: (val: string) => void;
   mentionOpen: boolean;
   mentionResults: WorkspaceRefItem[];
   setMentionOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -41,8 +58,8 @@ interface ComposerMenusProps {
   onOpenAttachment: ((att: ChatAttachmentItem) => void) | undefined;
   onRemoveAttachment: (id: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
-  input: string;
-  handleInputChange: (val: string) => void;
+  draftText: string;
+  handleDraftChange: (val: string) => void;
   handlePaste: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
   sendKey: ChatSendKeyMode;
   streaming: boolean;
@@ -56,29 +73,42 @@ interface ComposerMenusProps {
 }
 
 export function ComposerMenus({
-  slashMatches, locale, onInputChange, mentionOpen, mentionResults, setMentionOpen,
+  slashMatches, slashActiveIndex, slashInteractionSource, onSlashPointerMove,
+  onSelectSlashCommand, onCloseSlashMenu, mentionActiveIndex, mentionInteractionSource,
+  onMentionPointerMove, onPopoverKeyDown, attachedSkillPills, onRemoveSkillPill,
+  onPopLastSkillPill, locale, mentionOpen, mentionResults, setMentionOpen,
   handleSelectMention, onUploadWorkspaceEntries, onRemoveWorkspaceFile, workspaceFiles,
   workspaceUploading, workspaceNotice, workspaceProjectId, workspaceDrawerOpen,
-  setWorkspaceDrawerOpen, workspaceFileInputRef, workspaceFolderInputRef, onOpenWorkspaceFile,
-  onPinWorkspaceFileToProject, onClearWorkspaceNotice, workspaceRefs, attachments,
-  attachedImage, onRemoveWorkspaceRef, onClearImage, onOpenAttachment, onRemoveAttachment,
-  textareaRef, input, handleInputChange, handlePaste, sendKey, streaming, canSend, onSend,
-  onSteerOrQueue, listening, interimText, fileInputRef, onUploadFiles,
+  setWorkspaceDrawerOpen, workspaceFileInputRef, workspaceFolderInputRef,
+  onOpenWorkspaceFile, onPinWorkspaceFileToProject, onClearWorkspaceNotice,
+  workspaceRefs, attachments, attachedImage, onRemoveWorkspaceRef, onClearImage,
+  onOpenAttachment, onRemoveAttachment, textareaRef, draftText, handleDraftChange,
+  handlePaste, sendKey, streaming, canSend, onSend, onSteerOrQueue, listening,
+  interimText, fileInputRef, onUploadFiles,
 }: ComposerMenusProps) {
+  const primarySkill = attachedSkillPills[0]?.command;
+
   return (
     <>
       <StandaloneSlashPopover
         matches={slashMatches}
         locale={locale}
-        onSelectCommand={onInputChange}
+        activeIndex={slashActiveIndex}
+        interactionSource={slashInteractionSource}
+        onSelectCommand={onSelectSlashCommand}
+        onItemPointerMove={onSlashPointerMove}
+        onClose={onCloseSlashMenu}
       />
 
       <StandaloneMentionPopover
         open={mentionOpen}
         results={mentionResults}
         locale={locale}
+        activeIndex={mentionActiveIndex}
+        interactionSource={mentionInteractionSource}
         onClose={() => setMentionOpen(false)}
         onSelectMention={handleSelectMention}
+        onItemPointerMove={onMentionPointerMove}
       />
 
       {/* Workspace Files Drawer (shown when opened, uploading, or has files) */}
@@ -100,6 +130,12 @@ export function ComposerMenus({
         />
       )}
 
+      <ActiveSkillPillsBar
+        pills={attachedSkillPills}
+        locale={locale}
+        onRemove={onRemoveSkillPill}
+      />
+
       <StandaloneAttachmentChips
         workspaceRefs={workspaceRefs}
         attachments={attachments}
@@ -115,27 +151,34 @@ export function ComposerMenus({
       <textarea
         ref={textareaRef}
         rows={1}
-        value={input}
-        onChange={(e) => handleInputChange(e.target.value)}
+        value={draftText}
+        onChange={(e) => handleDraftChange(e.target.value)}
         onPaste={handlePaste}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
+          if (onPopoverKeyDown(e)) return;
+          if (e.key === "Backspace" && !draftText && attachedSkillPills.length > 0) {
+            e.preventDefault();
+            onPopLastSkillPill();
+            return;
+          }
           if (sendKey === "ctrl_enter") {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               if (streaming && onSteerOrQueue) {
-                if (input.trim()) onSteerOrQueue(e.altKey ? "queue" : "auto");
+                if (draftText.trim() || attachedSkillPills.length > 0) {
+                  onSteerOrQueue(e.altKey ? "queue" : "auto");
+                }
               } else if (!streaming && canSend) {
                 onSend();
               }
             }
-          } else if (
-            e.key === "Enter" &&
-            !e.shiftKey
-          ) {
+          } else if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             if (streaming && onSteerOrQueue) {
-              if (input.trim()) onSteerOrQueue(e.altKey ? "queue" : "auto");
+              if (draftText.trim() || attachedSkillPills.length > 0) {
+                onSteerOrQueue(e.altKey ? "queue" : "auto");
+              }
             } else if (!streaming && canSend) {
               onSend();
             }
@@ -144,13 +187,17 @@ export function ComposerMenus({
         placeholder={
           listening && interimText
             ? interimText
-            : locale === "vi"
-              ? sendKey === "ctrl_enter"
-                ? "Hỏi bất cứ điều gì... (Ctrl+Enter để gửi, / lệnh nhanh, @ gắn Tài liệu)"
-                : "Hỏi bất cứ điều gì... (gõ / lệnh nhanh, @ gắn Tài liệu)"
-              : sendKey === "ctrl_enter"
-                ? "Ask anything... (Ctrl+Enter to send, / commands, @ attach Docs)"
-                : "Ask anything... (type / for commands, @ to attach Docs)"
+            : primarySkill
+              ? locale === "vi"
+                ? `Nhập yêu cầu cho ${primarySkill}... (gõ / để gắn thêm skill)`
+                : `Describe your request for ${primarySkill}... (type / to add another skill)`
+              : locale === "vi"
+                ? sendKey === "ctrl_enter"
+                  ? "Hỏi bất cứ điều gì... (Ctrl+Enter để gửi, / skills & lệnh, @ gắn Tài liệu)"
+                  : "Hỏi bất cứ điều gì... (gõ / skills & lệnh, @ gắn Tài liệu)"
+                : sendKey === "ctrl_enter"
+                  ? "Ask anything... (Ctrl+Enter to send, / skills & commands, @ attach Docs)"
+                  : "Ask anything... (type / for skills & commands, @ to attach Docs)"
         }
         className="w-full resize-none bg-transparent px-1.5 py-1 text-[14.5px] leading-relaxed outline-none! overflow-y-auto pw-chat-scroll-subtle"
         style={{ color: "var(--text-primary)" }}

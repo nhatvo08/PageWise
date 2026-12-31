@@ -67,6 +67,22 @@ import {
   type AppAppearanceSettings,
   type KeybindingsMap,
 } from "./appearance-keybindings-types";
+import {
+  DEFAULT_UI_THEME_STUDIO_SETTINGS,
+  parseUiThemeStudioSettings,
+  type UiThemeStudioSettings,
+} from "./theme-studio";
+import {
+  DEFAULT_AI_GOVERNANCE_SETTINGS,
+  DEFAULT_SECURITY_POLICY_SETTINGS,
+  DEFAULT_SYSTEM_MAINTENANCE_SETTINGS,
+  parseAiGovernanceSettings,
+  parseSecurityPolicySettings,
+  parseSystemMaintenanceSettings,
+  type AiGovernanceSettings,
+  type SecurityPolicySettings,
+  type SystemMaintenanceSettings,
+} from "./governance-types";
 
 import type { FeatureValues } from "./feature-catalog";
 import { parseFeatureValues } from "./feature-values";
@@ -196,7 +212,11 @@ export interface AppSettingsValues extends FeatureValues {
   fsrsAdvancedSettings: FsrsAdvancedSettings;
   knowledgeWorkspaceSettings: KnowledgeWorkspaceSettings;
   appAppearanceSettings: AppAppearanceSettings;
+  uiThemeStudio: UiThemeStudioSettings;
   keybindingsMap: KeybindingsMap;
+  aiGovernanceSettings: AiGovernanceSettings;
+  securityPolicySettings: SecurityPolicySettings;
+  systemMaintenanceSettings: SystemMaintenanceSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
@@ -252,7 +272,18 @@ export const DEFAULT_APP_SETTINGS: AppSettingsValues = {
   fsrsAdvancedSettings: { ...DEFAULT_FSRS_ADVANCED_SETTINGS },
   knowledgeWorkspaceSettings: { ...DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS },
   appAppearanceSettings: { ...DEFAULT_APP_APPEARANCE_SETTINGS },
+  uiThemeStudio: { ...DEFAULT_UI_THEME_STUDIO_SETTINGS, customThemes: [] },
   keybindingsMap: {},
+  aiGovernanceSettings: {
+    ...DEFAULT_AI_GOVERNANCE_SETTINGS,
+    customModelPricing: {},
+  },
+  securityPolicySettings: {
+    ...DEFAULT_SECURITY_POLICY_SETTINGS,
+    networkDomains: [],
+    customRedactionPatterns: [],
+  },
+  systemMaintenanceSettings: { ...DEFAULT_SYSTEM_MAINTENANCE_SETTINGS },
 };
 
 function parseBoolSetting(
@@ -368,7 +399,11 @@ export function parseAppSettingsRecord(
       raw.knowledgeWorkspaceSettings
     ),
     appAppearanceSettings: parseAppAppearanceSettings(raw.appAppearanceSettings),
+    uiThemeStudio: parseUiThemeStudioSettings(raw.uiThemeStudio),
     keybindingsMap: parseKeybindingsMap(raw.keybindingsMap),
+    aiGovernanceSettings: parseAiGovernanceSettings(raw.aiGovernanceSettings),
+    securityPolicySettings: parseSecurityPolicySettings(raw.securityPolicySettings),
+    systemMaintenanceSettings: parseSystemMaintenanceSettings(raw.systemMaintenanceSettings),
   };
 }
 

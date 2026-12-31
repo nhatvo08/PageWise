@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Bot, Folder, FolderPlus, Pencil, Search, Settings, SquarePen } from "lucide-react";
+import { Folder, FolderPlus, Pencil, Search, SquarePen } from "lucide-react";
 import type { ChatProjectItem, StandaloneSessionItem } from "../types";
 
 function getDateBucket(
@@ -258,44 +258,6 @@ export function SidebarProjectsSection({
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-export function SidebarFooterSection({
-  locale,
-  onOpenManageAssistants,
-  onOpenSettings,
-}: {
-  locale: "vi" | "en";
-  onOpenManageAssistants: () => void;
-  onOpenSettings: () => void;
-}) {
-  return (
-    <div
-      className="border-t p-2 flex items-center gap-1 shrink-0"
-      style={{ borderColor: "var(--border-subtle)" }}
-    >
-      <button
-        type="button"
-        onClick={onOpenManageAssistants}
-        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-        style={{ color: "var(--text-secondary)" }}
-      >
-        <Bot className="h-3.5 w-3.5" />
-        <span>{locale === "vi" ? "Trợ lý AI" : "Assistants"}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-elevated)]"
-        style={{ color: "var(--text-secondary)" }}
-        title={locale === "vi" ? "Cài đặt Chat AI" : "AI Chat Settings"}
-      >
-        <Settings className="h-3.5 w-3.5" />
-        <span>{locale === "vi" ? "Cài đặt" : "Settings"}</span>
-      </button>
     </div>
   );
 }

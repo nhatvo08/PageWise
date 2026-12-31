@@ -180,6 +180,57 @@ export {
   type VaultSyncMode,
 } from "./domain-settings-types";
 export { AppearanceSection } from "./components/AppearanceSection";
+export { ThemeStudioSection } from "./components/theme-studio/ThemeStudioSection";
+export {
+  CLASSIC_THEME_ID,
+  CLASSIC_THEME_PALETTES,
+  CURATED_UI_THEMES,
+  DEFAULT_THEME_UI_STYLE,
+  DEFAULT_UI_THEME_STUDIO_SETTINGS,
+  MAX_CUSTOM_THEMES,
+  THEME_STUDIO_CACHE_KEY,
+  applyUiThemeStudioToDom,
+  autoFixPaletteContrast,
+  buildStudioCssVars,
+  buildStudioDataAttrs,
+  cacheStudioThemeSnapshot,
+  classifyContrast,
+  clearStudioDomTokens,
+  contrastRatio,
+  createCustomThemeFromSource,
+  deriveAccentHover,
+  deriveAccentSoft,
+  deriveDefaultHighlights,
+  evaluatePaletteContrast,
+  findCuratedThemeById,
+  findStudioThemeById,
+  getAllStudioThemes,
+  harmonizeSurfacesFromBase,
+  isSafeHex6,
+  isSafeHighlightColor,
+  parseImportedThemePayload,
+  parseUiThemeStudioSettings,
+  pickAccessibleForeground,
+  resolveActiveStudioTheme,
+  sanitizeCustomTheme,
+  serializeThemeExport,
+  type ContrastCheckItem,
+  type ContrastLevel,
+  type ThemeAtmosphere,
+  type ThemeAtmosphereIntensity,
+  type ThemeBaseMode,
+  type ThemeBorderContrast,
+  type ThemeCategory,
+  type ThemeExportBundle,
+  type ThemeFontChoice,
+  type ThemePaletteTokens,
+  type ThemeRadiusScale,
+  type ThemeScrollbarStyle,
+  type ThemeSurfaceStyle,
+  type ThemeUiStyleTokens,
+  type UiThemeDefinition,
+  type UiThemeStudioSettings,
+} from "./theme-studio";
 export {
   BUILTIN_PROFILE_PRESETS,
   DEFAULT_APP_APPEARANCE_SETTINGS,
@@ -219,3 +270,44 @@ export { ChatToolsSettingsSection } from "./components/chat/ChatToolsSettingsSec
 export { ChatRulesSettingsSection } from "./components/chat/ChatRulesSettingsSection";
 export { ChatWorkflowsSettingsSection } from "./components/chat/ChatWorkflowsSettingsSection";
 export { ChatAppearanceSettingsSection } from "./components/chat/ChatAppearanceSettingsSection";
+export {
+  DEFAULT_AI_GOVERNANCE_SETTINGS,
+  DEFAULT_SECURITY_POLICY_SETTINGS,
+  DEFAULT_SYSTEM_MAINTENANCE_SETTINGS,
+  applyCustomRedactionPatterns,
+  domainMatchesPattern,
+  evaluateDomainAgainstNetworkPolicy,
+  parseAiGovernanceSettings,
+  parseSecurityPolicySettings,
+  parseSystemMaintenanceSettings,
+  type AiBudgetEnforcementMode,
+  type AiBudgetSnapshotDTO,
+  type AiGovernanceSettings,
+  type ConfigHealthCheckItem,
+  type ControlCenterSnapshotDTO,
+  type EncryptionKeyHealthDTO,
+  type HealthCheckSeverity,
+  type ModelPricingOverride,
+  type OrphanFileItemDTO,
+  type OutboundNetworkPolicyMode,
+  type ProviderCircuitStatusDTO,
+  type SecurityPolicySettings,
+  type SettingsAuditLogItemDTO,
+  type SystemMaintenanceSettings,
+  type SystemMaintenanceSnapshotDTO,
+} from "./governance-types";
+export {
+  fetchControlCenterSnapshotApi,
+  runControlCenterRepairApi,
+  fetchMaintenanceSnapshotApi,
+  runMaintenanceActionApi,
+  fetchSettingsAuditLogsApi,
+  rollbackSettingsAuditApi,
+  pruneSettingsAuditApi,
+} from "./control-center-api";
+export { AiGovernanceSection } from "./components/AiGovernanceSection";
+export { SecurityPoliciesSection } from "./components/SecurityPoliciesSection";
+export { SystemEngineSection } from "./components/SystemEngineSection";
+export { AuditHealthSection } from "./components/AuditHealthSection";
+export { AgentGovernanceSection } from "./components/AgentGovernanceSection";
+export { ControlCenterOverviewBand } from "./components/ControlCenterOverviewBand";

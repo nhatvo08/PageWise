@@ -238,6 +238,17 @@ export function QuickChatOverlays({
         providers={chat.providers}
         assistants={chat.assistants}
         projects={chat.projects}
+        activeSessionId={chat.activeSessionId || null}
+        activeSessionTitle={chat.activeSession?.title ?? null}
+        activeProjectId={chat.activeSession?.projectId ?? null}
+        activeAssistantId={chat.selectedAssistantId}
+        activeProvider={chat.activeProvider}
+        runtimeOptions={chat.runtimeOptions}
+        customSystemPrompt={chat.customSystemPrompt}
+        onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
+        onChangeCustomSystemPrompt={chat.handleUpdateCustomSystemPrompt}
+        onSaveControlsAsDefault={chat.handleSaveControlsAsDefault}
+        onSelectAssistant={chat.handleSelectAssistant}
         onClose={() => setSettingsOpen(false)}
         {...chatSettingsActions({
           chat, providerDrawer, locale, setEditingAssistant, setAssistantModalOpen,

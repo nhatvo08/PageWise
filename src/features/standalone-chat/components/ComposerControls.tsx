@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, Sparkles } from "lucide-react";
 import {
   type ChatWorkspaceFileItem, type ProviderDefaultHints, type UploadableWorkspaceEntry,
 } from "@/features/chat";
@@ -41,6 +41,8 @@ interface ComposerControlsProps {
   thinkingActive: boolean;
   activeChipClass: 'inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors';
   hasCustomParams: boolean;
+  slashPickerOpen?: boolean;
+  onToggleSlashPicker?: () => void;
 }
 
 export function ComposerControls({
@@ -50,7 +52,7 @@ export function ComposerControls({
   onChangeRuntimeOptions, workspaceToolsActive, toolsMenuRef, setToolsOpenAdvanced, toolsOpen,
   capabilities, providerDefaults, runtimeOptions, customSystemPrompt, toolsOpenAdvanced,
   onChangeCustomSystemPrompt, onSaveAsDefault, thinkingActive, activeChipClass,
-  hasCustomParams,
+  hasCustomParams, slashPickerOpen = false, onToggleSlashPicker,
 }: ComposerControlsProps) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -73,6 +75,27 @@ export function ComposerControls({
         onChangeRuntimeOptions={onChangeRuntimeOptions}
         workspaceToolsActive={workspaceToolsActive}
       />
+
+      {onToggleSlashPicker && (
+        <button
+          type="button"
+          onClick={onToggleSlashPicker}
+          className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)]"
+          style={{
+            backgroundColor: slashPickerOpen ? "var(--accent-soft)" : undefined,
+            color: slashPickerOpen ? "var(--accent)" : "var(--text-secondary)",
+          }}
+          title={
+            locale === "vi"
+              ? "Chọn nhanh Skills & Lệnh (/)"
+              : "Quick Skills & Commands picker (/)"
+          }
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span className="font-mono">/</span>
+          <span>Skills</span>
+        </button>
+      )}
 
       <div ref={toolsMenuRef} className="relative">
         <button

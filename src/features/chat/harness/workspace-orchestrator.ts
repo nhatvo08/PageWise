@@ -57,7 +57,7 @@ export function classifyToolDomain(toolName: string): WorkspaceDomainId {
   if (/course/.test(toolName)) {
     return "courses";
   }
-  if (/flashcard|quiz|mindmap|summary|summaries|feynman|fsrs/.test(toolName)) {
+  if (/flashcard|quiz|mindmap|summary|summaries|feynman|fsrs|learning_mistakes/.test(toolName)) {
     return "study_fsrs";
   }
   if (/note|vault|canvas|folder|daily_note/.test(toolName)) {
@@ -175,6 +175,7 @@ export function buildFullWorkspaceDomainTools(
       buildLearningToolsDomainTools({
         locale: ctx.locale,
         documentId: ctx.documentId,
+        courseId: ctx.courseId,
         allowWrites,
       })
     );

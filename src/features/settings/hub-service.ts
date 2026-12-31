@@ -1,7 +1,6 @@
-import crypto from "crypto";
 import { clipperKey } from "./clipper-service";
 import { WEB_SEARCH_SECRET_KEY } from "@/lib/ai/web-search";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import {
   resolveLayeredValue,
@@ -17,16 +16,11 @@ function resolveHubValue(key:string,layers:Parameters<typeof resolveLayeredValue
   return {...resolved,value:mergedSettingJson(key,layers.global,layers.course,layers.document)};
 }
 import { featureSchemas, parseFeatureValues } from "./feature-values";
+import { isSecretSettingKey } from "./governance-types";
 import type { SettingOverrideScope } from "./hub-schemas";
+import { recordSettingsAudit } from "./audit-service";
 
-const SECRET_KEY_PATTERN = /(api[_-]?key|secret|token|password|credential|private[_-]?key)/i;
-
-export function isSecretSettingKey(key: string): boolean {
-  const def = settingsRegistry.get(key);
-  if (def?.secret) return true;
-  if (def) return false;
-  return SECRET_KEY_PATTERN.test(key);
-}
+export { isSecretSettingKey };
 
 /** Allowed keys in `app_settings` defaults map (100% compatible with /api/settings/app). */
 const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
@@ -90,7 +84,11 @@ const DEFAULT_APP_SETTINGS_RECORD: Record<string, string> = {
   fsrsAdvancedSettings: "{}",
   knowledgeWorkspaceSettings: "{}",
   appAppearanceSettings: "{}",
+  uiThemeStudio: "{}",
   keybindingsMap: "{}",
+  aiGovernanceSettings: "{}",
+  securityPolicySettings: "{}",
+  systemMaintenanceSettings: "{}",
 };
 
 function stringifySettingValue(value: unknown): string {
@@ -173,6 +171,17 @@ export function upsertScopeOverride(
   const now = Date.now();
   const strVal = stringifySettingValue(value);
   const id = `${scope}:${scopeId}:${key}`;
+  const prev = db
+    .select({ value: schema.settingsOverrides.value })
+    .from(schema.settingsOverrides)
+    .where(
+      and(
+        eq(schema.settingsOverrides.scope, scope),
+        eq(schema.settingsOverrides.scopeId, scopeId),
+        eq(schema.settingsOverrides.key, key)
+      )
+    )
+    .get();
   db.insert(schema.settingsOverrides)
     .values({ id, scope, scopeId, key, value: strVal, updatedAt: now })
     .onConflictDoUpdate({
@@ -184,6 +193,14 @@ export function upsertScopeOverride(
       set: { value: strVal, updatedAt: now },
     })
     .run();
+  recordSettingsAudit({
+    action: "override_set",
+    source: "scope-overrides",
+    scope,
+    scopeId,
+    before: { [key]: prev?.value ?? null },
+    after: { [key]: strVal },
+  });
   return { id, scope, scopeId, key, value: strVal, updatedAt: now };
 }
 
@@ -193,6 +210,17 @@ export function deleteScopeOverride(
   key: string
 ): boolean {
   const db = getDb();
+  const prev = db
+    .select({ value: schema.settingsOverrides.value })
+    .from(schema.settingsOverrides)
+    .where(
+      and(
+        eq(schema.settingsOverrides.scope, scope),
+        eq(schema.settingsOverrides.scopeId, scopeId),
+        eq(schema.settingsOverrides.key, key)
+      )
+    )
+    .get();
   const result = db
     .delete(schema.settingsOverrides)
     .where(
@@ -203,6 +231,16 @@ export function deleteScopeOverride(
       )
     )
     .run();
+  if (result.changes > 0 && prev) {
+    recordSettingsAudit({
+      action: "override_delete",
+      source: "scope-overrides",
+      scope,
+      scopeId,
+      before: { [key]: prev.value },
+      after: { [key]: null },
+    });
+  }
   return result.changes > 0;
 }
 
@@ -275,23 +313,52 @@ export function resolveAllSettings(context?: {
 
 export function resetGlobalSettingsKeys(keys?: string[]): number {
   const db = getDb();
+  const before = getStoredGlobalOverridesMap();
   if (!keys || keys.length === 0) {
-    return db.delete(schema.appSettings).where(ne(schema.appSettings.key, clipperKey)).run().changes;
+    const changes = db.delete(schema.appSettings).where(ne(schema.appSettings.key, clipperKey)).run().changes;
+    if (changes > 0) {
+      const after: Record<string, null> = {};
+      for (const k of Object.keys(before)) after[k] = null;
+      recordSettingsAudit({
+        action: "reset",
+        source: "settings-reset",
+        summary: `Reset all (${changes}) setting overrides`,
+        before,
+        after,
+      });
+    }
+    return changes;
   }
   let changed = 0;
+  const auditedBefore: Record<string, string | null> = {};
+  const auditedAfter: Record<string, string | null> = {};
   for (const key of keys) {
     if (key === clipperKey) continue;
-    changed += db
+    const c = db
       .delete(schema.appSettings)
       .where(eq(schema.appSettings.key, key))
       .run().changes;
+    if (c > 0) {
+      changed += c;
+      auditedBefore[key] = before[key] ?? null;
+      auditedAfter[key] = null;
+    }
+  }
+  if (changed > 0) {
+    recordSettingsAudit({
+      action: "reset",
+      source: "settings-reset",
+      before: auditedBefore,
+      after: auditedAfter,
+    });
   }
   return changed;
 }
 
 export function applySettingsJson(
   raw: Record<string, unknown>,
-  mode: "merge" | "replace"
+  mode: "merge" | "replace",
+  auditMeta?: { action?: "json_import" | "profile_apply"; source?: string; summary?: string }
 ): { appliedCount: number; skippedKeys: string[] } {
   const db = getDb();
   const now = Date.now();
@@ -316,6 +383,8 @@ export function applySettingsJson(
     entriesToWrite.push([key, stringifySettingValue(val)]);
   }
 
+  const beforeStored = getStoredGlobalOverridesMap();
+
   db.transaction((tx) => {
     if (mode === "replace") {
       tx.delete(schema.appSettings).where(ne(schema.appSettings.key, clipperKey)).run();
@@ -331,158 +400,14 @@ export function applySettingsJson(
     }
   });
 
-  return { appliedCount: entriesToWrite.length, skippedKeys };
-}
-
-export interface SettingsProfileDTO {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  settings: Record<string, string>;
-  isBuiltin: boolean;
-  isActive: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-function serializeProfileRow(
-  row: typeof schema.settingsProfiles.$inferSelect
-): SettingsProfileDTO {
-  let settings: Record<string, string> = {};
-  try {
-    const parsed = JSON.parse(row.settingsJson);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      settings = stripSecretsFromSettings(parsed as Record<string, unknown>);
-    }
-  } catch {
-    settings = {};
-  }
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    icon: row.icon,
-    settings,
-    isBuiltin: row.isBuiltin === 1,
-    isActive: row.isActive === 1,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-export function listSettingsProfiles(): SettingsProfileDTO[] {
-  const db = getDb();
-  return db
-    .select()
-    .from(schema.settingsProfiles)
-    .orderBy(desc(schema.settingsProfiles.isActive), desc(schema.settingsProfiles.updatedAt))
-    .all()
-    .map(serializeProfileRow);
-}
-
-export function createSettingsProfile(input: {
-  name: string;
-  description?: string;
-  icon?: string;
-  settings?: Record<string, unknown>;
-}): SettingsProfileDTO {
-  const db = getDb();
-  const now = Date.now();
-  const id = `prof_${crypto.randomUUID().slice(0, 12)}`;
-  const snapshot = stripSecretsFromSettings(
-    input.settings ?? getRawGlobalSettingsMap()
-  );
-  const row = {
-    id,
-    name: input.name,
-    description: input.description ?? "",
-    icon: input.icon ?? "sliders",
-    settingsJson: JSON.stringify(snapshot),
-    isBuiltin: 0,
-    isActive: 0,
-    createdAt: now,
-    updatedAt: now,
-  };
-  db.insert(schema.settingsProfiles).values(row).run();
-  return serializeProfileRow(row);
-}
-
-export function updateSettingsProfile(
-  id: string,
-  patch: {
-    name?: string;
-    description?: string;
-    icon?: string;
-    settings?: Record<string, unknown>;
-    captureCurrent?: boolean;
-  }
-): SettingsProfileDTO | null {
-  const db = getDb();
-  const existing = db
-    .select()
-    .from(schema.settingsProfiles)
-    .where(eq(schema.settingsProfiles.id, id))
-    .get();
-  if (!existing) return null;
-
-  const nextSettingsJson = patch.captureCurrent
-    ? JSON.stringify(stripSecretsFromSettings(getRawGlobalSettingsMap()))
-    : patch.settings
-      ? JSON.stringify(stripSecretsFromSettings(patch.settings))
-      : existing.settingsJson;
-
-  const updated = {
-    name: patch.name ?? existing.name,
-    description: patch.description ?? existing.description,
-    icon: patch.icon ?? existing.icon,
-    settingsJson: nextSettingsJson,
-    updatedAt: Date.now(),
-  };
-
-  db.update(schema.settingsProfiles)
-    .set(updated)
-    .where(eq(schema.settingsProfiles.id, id))
-    .run();
-
-  return serializeProfileRow({ ...existing, ...updated });
-}
-
-export function deleteSettingsProfile(id: string): boolean {
-  const db = getDb();
-  const res = db
-    .delete(schema.settingsProfiles)
-    .where(eq(schema.settingsProfiles.id, id))
-    .run();
-  return res.changes > 0;
-}
-
-export function applySettingsProfile(id: string): {
-  profile: SettingsProfileDTO;
-  appliedCount: number;
-} | null {
-  const db = getDb();
-  const row = db
-    .select()
-    .from(schema.settingsProfiles)
-    .where(eq(schema.settingsProfiles.id, id))
-    .get();
-  if (!row) return null;
-
-  const profile = serializeProfileRow(row);
-  const { appliedCount } = applySettingsJson(profile.settings, "merge");
-  const now = Date.now();
-
-  db.transaction((tx) => {
-    tx.update(schema.settingsProfiles).set({ isActive: 0 }).run();
-    tx.update(schema.settingsProfiles)
-      .set({ isActive: 1, updatedAt: now })
-      .where(eq(schema.settingsProfiles.id, id))
-      .run();
+  const afterStored = getStoredGlobalOverridesMap();
+  recordSettingsAudit({
+    action: auditMeta?.action ?? "json_import",
+    source: auditMeta?.source ?? `json-${mode}`,
+    summary: auditMeta?.summary,
+    before: beforeStored,
+    after: afterStored,
   });
 
-  return {
-    profile: { ...profile, isActive: true, updatedAt: now },
-    appliedCount,
-  };
+  return { appliedCount: entriesToWrite.length, skippedKeys };
 }

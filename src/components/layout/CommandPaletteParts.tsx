@@ -1,8 +1,32 @@
 "use client";
 
 import type React from "react";
-import { BookOpen, FolderKanban, Languages, StickyNote } from "lucide-react";
+import { BookOpen, FolderKanban, Languages, Palette, Sparkles, StickyNote } from "lucide-react";
 import type { useApp } from "@/components/providers/AppProvider";
+import {
+  CURATED_UI_THEMES,
+  emitAiSettingsUpdated,
+  updateAppSettingsApi,
+  type AppAppearanceSettings,
+  type UiThemeDefinition,
+  type UiThemeStudioSettings,
+} from "@/features/settings";
+
+export function applyPaletteStudioTheme(
+  themeId: string,
+  uiThemeStudio: UiThemeStudioSettings,
+  appAppearanceSettings: AppAppearanceSettings
+) {
+  const nextStudio = { ...uiThemeStudio, activeThemeId: themeId };
+  const patch = appAppearanceSettings.followSystemTheme
+    ? {
+        uiThemeStudio: nextStudio,
+        appAppearanceSettings: { ...appAppearanceSettings, followSystemTheme: false },
+      }
+    : { uiThemeStudio: nextStudio };
+  emitAiSettingsUpdated(patch);
+  void updateAppSettingsApi(patch).catch(() => {});
+}
 import {
   ALL_NAV_ITEMS,
   QUICK_CREATE_ACTIONS,
@@ -52,6 +76,9 @@ export function buildPaletteEntries(params: {
   locale: AppContextValue["locale"];
   setTheme: AppContextValue["setTheme"];
   setLocale: AppContextValue["setLocale"];
+  activeStudioThemeId?: string;
+  customThemes?: UiThemeDefinition[];
+  onSelectStudioTheme?: (themeId: string) => void;
   navigate: (href: string) => void;
   onClose: () => void;
 }): PaletteEntry[] {
@@ -64,6 +91,9 @@ export function buildPaletteEntries(params: {
     locale,
     setTheme,
     setLocale,
+    activeStudioThemeId,
+    customThemes = [],
+    onSelectStudioTheme,
     navigate,
     onClose,
   } = params;
@@ -145,15 +175,45 @@ export function buildPaletteEntries(params: {
       id: `theme-${opt.id}`,
       group: t("navCommandGroupAppearance"),
       label,
-      badge: theme === opt.id ? "Active" : undefined,
+      badge: (!activeStudioThemeId || activeStudioThemeId === "classic") && theme === opt.id ? "Active" : undefined,
       keywords: `${label} theme ${opt.id} dark light sepia sang toi`,
       icon: opt.icon,
       onSelect: () => {
+        onSelectStudioTheme?.("classic");
         setTheme(opt.id);
         onClose();
       },
     });
   }
+
+  if (onSelectStudioTheme) {
+    const studioThemes = [...customThemes, ...CURATED_UI_THEMES];
+    for (const item of studioThemes) {
+      const displayName = locale === "vi" && item.nameVi ? item.nameVi : item.name;
+      list.push({
+        id: `studio-theme-${item.id}`,
+        group: t("navCommandGroupAppearance"),
+        label: `Theme Studio: ${displayName}`,
+        subtitle: locale === "vi" ? item.descriptionVi ?? item.description : item.description,
+        badge: activeStudioThemeId === item.id ? "Active" : item.builtin ? item.category : "Custom",
+        keywords: `theme studio giao dien ${item.name} ${item.nameVi ?? ""} ${item.category} ${item.style.surfaceStyle} ${item.style.atmosphere}`,
+        icon: item.builtin ? Palette : Sparkles,
+        onSelect: () => {
+          onSelectStudioTheme(item.id);
+          onClose();
+        },
+      });
+    }
+  }
+
+  list.push({
+    id: "open-theme-studio",
+    group: t("navCommandGroupAppearance"),
+    label: locale === "vi" ? "Mở Studio Giao diện (UI Theme Studio)" : "Open UI Theme Studio",
+    keywords: "theme studio customize palette glass aurora giao dien tuy chinh",
+    icon: Sparkles,
+    onSelect: () => navigate("/settings?tab=theme-studio"),
+  });
 
   const langLabel = t("navSwitchLanguage");
   list.push({

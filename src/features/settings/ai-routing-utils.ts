@@ -1,3 +1,8 @@
+import {
+  applyCustomRedactionPatterns,
+  type ModelPricingOverride,
+} from "./governance-types";
+
 /**
  * Client-safe helpers for AI fallback chains, experimental flags,
  * token cost estimation, and secret redaction.
@@ -114,9 +119,24 @@ const MODEL_PRICING_PER_1M: ReadonlyArray<{
 export function estimateRequestCostUsd(
   model: string,
   inputTokens: number,
-  outputTokens: number
+  outputTokens: number,
+  customPricing?: Record<string, ModelPricingOverride>
 ): number | null {
   if (!model || (inputTokens <= 0 && outputTokens <= 0)) return 0;
+  const lower = model.trim().toLowerCase();
+  if (customPricing) {
+    const exact = customPricing[lower];
+    const partialKey = exact
+      ? lower
+      : Object.keys(customPricing).find((k) => k && lower.includes(k));
+    if (partialKey && customPricing[partialKey]) {
+      const override = customPricing[partialKey];
+      const cost =
+        (Math.max(0, inputTokens) / 1_000_000) * override.inputPer1M +
+        (Math.max(0, outputTokens) / 1_000_000) * override.outputPer1M;
+      return Number(cost.toFixed(6));
+    }
+  }
   const matched = MODEL_PRICING_PER_1M.find((p) => p.match.test(model));
   if (!matched) return null;
   const cost =
@@ -125,9 +145,13 @@ export function estimateRequestCostUsd(
   return Number(cost.toFixed(6));
 }
 
-export function redactSecretsInText(input: string, maxLength = 2000): string {
+export function redactSecretsInText(
+  input: string,
+  maxLength = 2000,
+  extraPatterns?: readonly string[]
+): string {
   if (!input) return "";
-  const redacted = input
+  let redacted = input
     .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "sk-***REDACTED***")
     .replace(/\bAIza[A-Za-z0-9_-]{20,}\b/g, "AIza***REDACTED***")
     .replace(/\b(Bearer\s+)[A-Za-z0-9._-]{12,}/gi, "$1***REDACTED***")
@@ -135,6 +159,9 @@ export function redactSecretsInText(input: string, maxLength = 2000): string {
       /((?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?)[^\s"',&]{8,}/gi,
       "$1***REDACTED***"
     );
+  if (extraPatterns && extraPatterns.length > 0) {
+    redacted = applyCustomRedactionPatterns(redacted, extraPatterns);
+  }
   return redacted.length > maxLength
     ? `${redacted.slice(0, maxLength)}…`
     : redacted;

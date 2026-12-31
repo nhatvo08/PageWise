@@ -15,22 +15,24 @@ export {
 } from "./service";
 export {
   applySettingsJson,
-  applySettingsProfile,
-  createSettingsProfile,
   deleteScopeOverride,
-  deleteSettingsProfile,
   getRawGlobalSettingsMap,
   getScopeOverridesMap,
   isSecretSettingKey,
-  listSettingsProfiles,
   resetGlobalSettingsKeys,
   resolveAllSettings,
   resolveSetting,
   stripSecretsFromSettings,
-  updateSettingsProfile,
   upsertScopeOverride,
-  type SettingsProfileDTO,
 } from "./hub-service";
+export {
+  applySettingsProfile,
+  createSettingsProfile,
+  deleteSettingsProfile,
+  listSettingsProfiles,
+  updateSettingsProfile,
+  type SettingsProfileDTO,
+} from "./hub-profiles-service";
 export { testProviderConnection } from "./test-connection";
 export {
   discoverProviderModels,
@@ -87,3 +89,36 @@ export {
   updateWebSearchSettings,
   webSearchTestSchema,
 } from "./web-search-service";
+export {
+  assertCapabilityUnlocked,
+  countOrphanScopeOverrides,
+  getAiBudgetStatus,
+  getAiGovernanceSettings,
+  getEncryptionKeyHealth,
+  getSecurityPolicySettings,
+  getSystemMaintenanceSettings,
+  type LockedCapability,
+} from "./governance-service";
+export {
+  getControlCenterSnapshot,
+  runControlCenterRepairAction,
+} from "./control-center-service";
+export {
+  getSystemMaintenanceSnapshot,
+  runSystemMaintenanceAction,
+  scanOrphanMediaFiles,
+  type MaintenanceActionType,
+} from "./maintenance-service";
+export {
+  listSettingsAuditLogs,
+  pruneSettingsAuditLogs,
+  recordSettingsAudit,
+  rollbackSettingsAuditLog,
+  type RecordSettingsAuditInput,
+  type SettingsAuditAction,
+} from "./audit-service";
+export {
+  enforceAiGovernanceForTask,
+  type GovernanceEnforceInput,
+  type GovernanceEnforceResult,
+} from "./ai-governance-enforcer";

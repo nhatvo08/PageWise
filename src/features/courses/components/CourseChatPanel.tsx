@@ -12,6 +12,7 @@ import {
   useHarnessClientBridge,
   type ChatProviderOption,
   type ChatRuntimeOptions,
+  type HarnessStatefulResumeDetail,
   type WorkspaceUiAction,
 } from "@/features/chat";
 import { listCourseChatSessionsApi, updateCourseChatSessionApi } from "../api";
@@ -20,6 +21,7 @@ import {
   loadCourseChatSession,
   reconnectCourseChatRun,
   removeCourseChatSession,
+  runCourseStatefulResume,
   switchSessionBranch,
   useCourseChatLifecycleEffects,
 } from "./CourseChatPanelHelpers";
@@ -282,7 +284,27 @@ export function CourseChatPanel({
   const handleHarnessAutoResume = useEventCallback((prompt: string) => {
     void sendMessage(prompt, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
   });
-  useHarnessClientBridge({ sessionId: activeSessionId, streaming, onAutoResume: handleHarnessAutoResume });
+  const handleHarnessStatefulResume = useEventCallback(
+    (detail: HarnessStatefulResumeDetail) => {
+      if (streaming) return;
+      void runCourseStatefulResume({
+        detail,
+        activeSessionId,
+        locale,
+        setStreaming,
+        setErrorMsg,
+        setMessages,
+        scrollEndRef,
+        loadSessionDetail,
+      });
+    }
+  );
+  useHarnessClientBridge({
+    sessionId: activeSessionId,
+    streaming,
+    onAutoResume: handleHarnessAutoResume,
+    onStatefulResume: handleHarnessStatefulResume,
+  });
 
   return (
     <div className="flex h-full flex-col overflow-hidden">

@@ -14,8 +14,10 @@ import type {
 import { extractDroppedWorkspaceEntries, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
 import { type ProviderDefaultHints } from "./ModelControlsPopover";
 import { filterMentionItems } from "./ContextMentionMenu";
-import { filterSlashCommands } from "./SlashCommandMenu";
-import type { SlashCommandDef } from "../slash-commands";
+import { SLASH_COMMANDS, type SlashCommandDef } from "../slash-commands";
+import { usePopoverKeyboardNav } from "../hooks/usePopoverKeyboardNav";
+import { useSkillPillInput } from "../hooks/useSkillPillInput";
+import { ActiveSkillPillsBar } from "./SkillPillBar";
 import { ComposerPickers } from "./ComposerPickers";
 import { ComposerSuggestions } from "./ComposerSuggestions";
 import { ComposerInput } from "./ComposerInput";
@@ -153,7 +155,7 @@ export function ChatComposer({
   const textareaRef = composerInputRef ?? localTextareaRef;
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [slashDismissed, setSlashDismissed] = useState(false);
-  const [menuActiveIndex, setMenuActiveIndex] = useState(0);
+  const [slashPickerOpen, setSlashPickerOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
@@ -176,9 +178,19 @@ export function ChatComposer({
     };
   }, [plusOpen]);
 
-  const mentionMatch = !mentionDismissed ? /(?:^|\s)@([^\s@]{0,40})$/.exec(input) : null;
-  const slashMatch =
-    !slashDismissed && !mentionMatch ? /^\/([^\s/]{0,48})$/.exec(input.trimStart()) : null;
+  const effectiveSlashCommands = slashCommands ?? SLASH_COMMANDS;
+  const skillInput = useSkillPillInput({
+    input,
+    commands: effectiveSlashCommands,
+    onInputChange,
+    slashDismissed,
+    forceOpen: slashPickerOpen,
+  });
+
+  const mentionMatch = !mentionDismissed
+    ? /(?:^|\s)@([^\s@]{0,40})$/.exec(skillInput.draftText)
+    : null;
+  const hasSlashMenu = !mentionMatch && skillInput.isSlashActive && skillInput.slashMatches.length > 0;
   const pinnedIds = useMemo(
     () => new Set(pinnedContexts.map((p) => p.id)),
     [pinnedContexts]
@@ -186,11 +198,9 @@ export function ChatComposer({
   const canVision = capabilities?.supportsVision ?? true;
 
   const mentionQuery = mentionMatch ? mentionMatch[1] || "" : null;
-  const slashQuery = slashMatch ? slashMatch[1] || "" : null;
-
   const slashItems = useMemo(
-    () => (slashQuery !== null ? filterSlashCommands(slashQuery, slashCommands) : []),
-    [slashQuery, slashCommands]
+    () => (hasSlashMenu ? skillInput.slashMatches : []),
+    [hasSlashMenu, skillInput.slashMatches]
   );
   const mentionItems = useMemo(
     () =>
@@ -208,9 +218,58 @@ export function ChatComposer({
     [highlights, locale, mentionQuery, notes, onAddPinnedContext, pinnedIds, toc, units]
   );
 
-  useEffect(() => {
-    setMenuActiveIndex(0);
-  }, [mentionQuery, slashQuery]);
+  const handleSelectSlashCommand = (cmd: SlashCommandDef) => {
+    setSlashDismissed(true);
+    setSlashPickerOpen(false);
+    skillInput.attachCommand(cmd.command);
+    textareaRef.current?.focus();
+  };
+
+  const handleSelectMention = (item: PinnedContextItem) => {
+    if (!onAddPinnedContext) return;
+    onAddPinnedContext(item);
+    const cleaned = skillInput.draftText.replace(/(?:^|\s)@[^\s@]{0,40}$/, " ").trimStart();
+    skillInput.setDraftText(cleaned);
+    textareaRef.current?.focus();
+  };
+
+  const slashNav = usePopoverKeyboardNav({
+    isOpen: hasSlashMenu,
+    itemCount: slashItems.length,
+    resetKey: `${skillInput.slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
+    onSelectIndex: (idx) => {
+      const chosen = slashItems[idx];
+      if (chosen) handleSelectSlashCommand(chosen);
+    },
+    onClose: () => {
+      setSlashDismissed(true);
+      setSlashPickerOpen(false);
+    },
+  });
+
+  const mentionNav = usePopoverKeyboardNav({
+    isOpen: Boolean(mentionMatch && onAddPinnedContext && mentionItems.length > 0),
+    itemCount: mentionItems.length,
+    resetKey: mentionQuery ?? "",
+    onSelectIndex: (idx) => {
+      const chosen = mentionItems[idx];
+      if (chosen) handleSelectMention(chosen);
+    },
+    onClose: () => setMentionDismissed(true),
+  });
+
+  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
+    if (mentionMatch && onAddPinnedContext && mentionNav.handleKeyDown(e)) return true;
+    if (e.key === "Escape" && (mentionMatch || skillInput.isSlashActive || slashPickerOpen)) {
+      e.preventDefault();
+      setMentionDismissed(true);
+      setSlashDismissed(true);
+      setSlashPickerOpen(false);
+      return true;
+    }
+    return false;
+  };
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -218,7 +277,7 @@ export function ChatComposer({
     el.style.height = "auto";
     const nextH = Math.min(168, Math.max(44, el.scrollHeight));
     el.style.height = `${nextH}px`;
-  }, [input, textareaRef]);
+  }, [skillInput.draftText, textareaRef]);
 
   const readImageFile = (file: File) => {
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) return;
@@ -285,13 +344,34 @@ export function ChatComposer({
         }
       }}
     >
-      <QuickFill input={input} commands={slashCommands} change={onInputChange} />
+      <QuickFill input={input} commands={effectiveSlashCommands} change={onInputChange} />
       <ComposerPickers {...{
         t, videoStudy, currentUnitLabel, currentUnit, onScopeChange, attachedSelection, scope,
         canCapturePage, canVision, onCapturePage, streaming, capturingPage, pageSnapshot,
-        runtimeOptions, locale, onToggleIncludeNotes, includeNotes, slashMatch, slashItems,
-        menuActiveIndex, setSlashDismissed, onInputChange, textareaRef, mentionMatch,
-        onAddPinnedContext, units, toc, notes, highlights, pinnedIds, input,
+        runtimeOptions, locale, onToggleIncludeNotes, includeNotes,
+        hasSlashQuery: hasSlashMenu,
+        slashPickerOpen,
+        onToggleSlashPicker: () => {
+          setMentionDismissed(true);
+          setSlashDismissed(false);
+          setSlashPickerOpen((prev) => !prev);
+          textareaRef.current?.focus();
+        },
+        slashItems,
+        slashActiveIndex: slashNav.activeIndex,
+        slashInteractionSource: slashNav.interactionSource,
+        onSlashPointerMove: slashNav.onItemPointerMove,
+        mentionActiveIndex: mentionNav.activeIndex,
+        mentionInteractionSource: mentionNav.interactionSource,
+        onMentionPointerMove: mentionNav.onItemPointerMove,
+        onCloseSlashMenu: () => {
+          setSlashDismissed(true);
+          setSlashPickerOpen(false);
+        },
+        onSelectSlashCommand: handleSelectSlashCommand,
+        textareaRef, mentionMatch,
+        onAddPinnedContext, units, toc, notes, highlights, pinnedIds,
+        onSelectMention: handleSelectMention,
         setMentionDismissed, capabilities, providerDefaults, customSystemPrompt,
         onChangeRuntimeOptions, onChangeCustomSystemPrompt, messages, pinnedContexts,
         attachments, contextWindow, sessionId, onRemovePinnedContext,
@@ -306,14 +386,31 @@ export function ChatComposer({
         onClearSelection, attachments, onRemoveAttachment, attachedImage, onClearImage,
       }} />
 
+      <ActiveSkillPillsBar
+        pills={skillInput.attachedMeta}
+        locale={locale}
+        onRemove={skillInput.removeCommand}
+        compact
+      />
+
       <ComposerInput {...{
         sessionReady, workspaceUploading, onSend, onSteerOrQueue, sttSupported, listening, onToggleListening, fileInputRef, onUploadFiles, readImageFile,
         workspaceFileInputRef, onUploadWorkspaceEntries, setWorkspaceDrawerOpen,
         workspaceFolderInputRef, plusMenuRef, setPlusOpen, streaming, uploadingAttachments,
-        plusOpen, locale, workspaceFiles, workspaceDrawerOpen, textareaRef, input,
-        setMentionDismissed, setSlashDismissed, onInputChange, handlePaste, slashMatch,
-        slashItems, mentionMatch, mentionItems, setMenuActiveIndex, menuActiveIndex,
-        onAddPinnedContext, t, videoStudy, onStop, attachedImage, pageSnapshot, attachments,
+        plusOpen, locale, workspaceFiles, workspaceDrawerOpen, textareaRef,
+        input: skillInput.draftText,
+        hasAttachedSkills: skillInput.attachedCommands.length > 0,
+        primarySkillCommand: skillInput.attachedCommands[0],
+        onPopLastSkillPill: skillInput.popLastCommand,
+        onPopoverKeyDown: handlePopoverKeyDown,
+        onDraftChange: (val: string) => {
+          setMentionDismissed(false);
+          setSlashDismissed(false);
+          if (slashPickerOpen && !val.includes("/")) setSlashPickerOpen(false);
+          skillInput.setDraftText(val);
+        },
+        handlePaste,
+        t, videoStudy, onStop, attachedImage, pageSnapshot, attachments,
       }} />
     </div>
   );

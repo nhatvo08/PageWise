@@ -31,7 +31,7 @@ interface ChatStageProps {
   setActiveArtifactId: React.Dispatch<React.SetStateAction<string | null>>;
   setArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onToggleSandbox: () => void;
-  openSettings: (tab: ChatSettingsTabId) => void;
+  openSettings: (tab?: ChatSettingsTabId) => void;
   isEmptyHero: boolean;
   composerElement: React.JSX.Element;
   stickToBottomRef: React.RefObject<boolean>;
@@ -308,6 +308,7 @@ export function ChatStage({
         }}
         onSelectCompareProvider={(id) => chat.setCompareProviderId(id)}
         onSelectAssistant={chat.handleSelectAssistant}
+        onOpenManageAssistants={() => openSettings("assistants")}
         onOpenNewProvider={providerDrawer.openCreate}
         onEditActiveProvider={() => {
           if (chat.activeProvider) providerDrawer.openEdit(chat.activeProvider);
@@ -322,7 +323,7 @@ export function ChatStage({
         onToggleSandbox={onToggleSandbox}
         onChangeRuntimeOptions={chat.handleUpdateRuntimeOptions}
         onOpenSettings={() => {
-          openSettings("general");
+          openSettings();
         }}
       />
 

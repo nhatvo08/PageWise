@@ -6,12 +6,13 @@ import { useApp } from "@/components/providers/AppProvider";
 import {
   DEFAULT_APP_APPEARANCE_SETTINGS,
   GLOBAL_ACCENT_PRESETS,
-  applyGlobalAppearanceTokens,
   isValidHexColor,
   type AppAppearanceSettings,
   type AppFontFamilyMode,
   type UiDensityMode,
 } from "../appearance-keybindings-types";
+import { applyUiThemeStudioToDom, resolveActiveStudioTheme } from "../theme-studio";
+import { usePreferences } from "./SettingsRuntime";
 import type { SaveIndicatorState } from "../types";
 import { SaveStatusBadge } from "./SaveStatusBadge";
 
@@ -29,11 +30,19 @@ export function GlobalAppearanceControls({
   onChange,
 }: GlobalAppearanceControlsProps) {
   const { theme, t } = useApp();
+  const { uiThemeStudio } = usePreferences();
   const isVi = locale === "vi";
 
   useEffect(() => {
-    applyGlobalAppearanceTokens(settings, theme);
-  }, [settings, theme]);
+    const osDark =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const activeStudio = resolveActiveStudioTheme(uiThemeStudio, {
+      followSystemTheme: settings.followSystemTheme,
+      osPrefersDark: osDark,
+    });
+    applyUiThemeStudioToDom(activeStudio, settings, activeStudio?.baseMode ?? theme);
+  }, [settings, theme, uiThemeStudio]);
 
   const patch = (partial: Partial<AppAppearanceSettings>, immediate = true) => {
     onChange({ ...settings, ...partial }, immediate);

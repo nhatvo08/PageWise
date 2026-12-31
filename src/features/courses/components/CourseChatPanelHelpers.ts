@@ -3,8 +3,10 @@ import type React from "react";
 import type { TutorMode } from "@/contracts";
 import {
   DEFAULT_CHAT_RUNTIME_OPTIONS,
+  consumeStatefulContinuationStream,
   type ChatProviderOption,
   type ChatRuntimeOptions,
+  type HarnessStatefulResumeDetail,
 } from "@/features/chat";
 import {
   createCourseChatSessionApi,
@@ -28,6 +30,50 @@ async function fetchCourseChatProviders(): Promise<ChatProviderOption[]> {
       : [];
   } catch {
     return [];
+  }
+}
+
+export async function runCourseStatefulResume(params: {
+  detail: HarnessStatefulResumeDetail;
+  activeSessionId: string | null;
+  locale: "vi" | "en";
+  setStreaming: React.Dispatch<React.SetStateAction<boolean>>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string | null>>;
+  setMessages: React.Dispatch<React.SetStateAction<CourseChatMessage[]>>;
+  scrollEndRef: React.RefObject<HTMLDivElement | null>;
+  loadSessionDetail: (sid: string) => Promise<void>;
+}) {
+  const {
+    detail,
+    activeSessionId,
+    locale,
+    setStreaming,
+    setErrorMsg,
+    setMessages,
+    scrollEndRef,
+    loadSessionDetail,
+  } = params;
+  const sid = detail.sessionId || activeSessionId;
+  if (!sid) return;
+  setStreaming(true);
+  setErrorMsg(null);
+  const ctrl = new AbortController();
+  try {
+    const res = await consumeStatefulContinuationStream({
+      detail,
+      locale,
+      signal: ctrl.signal,
+      setMessages,
+      onChunk: () => scrollEndRef.current?.scrollIntoView({ behavior: "auto" }),
+    });
+    if (!ctrl.signal.aborted && res.error) setErrorMsg(res.error);
+    if (!ctrl.signal.aborted) await loadSessionDetail(sid);
+  } catch (err) {
+    if (!ctrl.signal.aborted) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  } finally {
+    setStreaming(false);
   }
 }
 

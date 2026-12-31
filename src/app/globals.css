@@ -992,3 +992,174 @@ mark.pw-search-match[data-search-active="true"] {
 [data-app-font="system"] body {
   font-family: system-ui, sans-serif;
 }
+
+/* ==========================================================================
+   PageWise UI Theme Studio — Validated Data-Attribute Design Layers
+   ========================================================================== */
+
+/* 1. Geometry / Radius Scale (overrides Tailwind v4 radius tokens globally) */
+html[data-ui-radius="sharp"] {
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+}
+
+html[data-ui-radius="rounded"] {
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.35rem;
+}
+
+html[data-ui-radius="pill"] {
+  --radius-md: 0.625rem;
+  --radius-lg: 0.9rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.65rem;
+}
+
+/* 2. Background Atmosphere Layers (zero extra DOM nodes, clean contrast) */
+html[data-ui-atmosphere="aurora"] body {
+  --pw-atm-a: 11%;
+  --pw-atm-b: 9%;
+  background-image:
+    radial-gradient(
+      68rem 42rem at 8% -6%,
+      color-mix(in srgb, var(--pw-aurora-a, var(--accent)) var(--pw-atm-a), transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      56rem 38rem at 94% 4%,
+      color-mix(in srgb, var(--pw-aurora-b, var(--accent)) var(--pw-atm-b), transparent),
+      transparent 60%
+    );
+  background-attachment: fixed;
+}
+
+html[data-ui-atmosphere="aurora"][data-ui-atmosphere-intensity="medium"] body {
+  --pw-atm-a: 18%;
+  --pw-atm-b: 14%;
+}
+
+html[data-ui-atmosphere="aurora"][data-ui-atmosphere-intensity="vivid"] body {
+  --pw-atm-a: 26%;
+  --pw-atm-b: 20%;
+}
+
+html[data-ui-atmosphere="dots"] body {
+  --pw-dot-alpha: 24%;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--border-strong) var(--pw-dot-alpha), transparent) 1.15px,
+    transparent 1.15px
+  );
+  background-size: 20px 20px;
+}
+
+html[data-ui-atmosphere="dots"][data-ui-atmosphere-intensity="medium"] body {
+  --pw-dot-alpha: 38%;
+}
+
+html[data-ui-atmosphere="dots"][data-ui-atmosphere-intensity="vivid"] body {
+  --pw-dot-alpha: 54%;
+}
+
+html[data-ui-atmosphere="grid"] body {
+  --pw-grid-alpha: 20%;
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--border-subtle) var(--pw-grid-alpha), transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--border-subtle) var(--pw-grid-alpha), transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+}
+
+html[data-ui-atmosphere="grid"][data-ui-atmosphere-intensity="medium"] body {
+  --pw-grid-alpha: 34%;
+}
+
+html[data-ui-atmosphere="grid"][data-ui-atmosphere-intensity="vivid"] body {
+  --pw-grid-alpha: 50%;
+}
+
+/* Allow main workspace shell to reveal the subtle body atmosphere */
+html[data-ui-atmosphere]:not([data-ui-atmosphere="none"]) .bg-bg-primary {
+  background-color: color-mix(in srgb, var(--bg-primary) 86%, transparent);
+}
+
+/* 3. Surface Materials (Glass / Elevated / Soft) */
+html[data-ui-surface="glass"] :is(.bg-bg-elevated, [data-pw-surface="elevated"]) {
+  background-color: var(--pw-glass-surface, color-mix(in srgb, var(--bg-elevated) 76%, transparent)) !important;
+  backdrop-filter: blur(14px) saturate(1.18);
+  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.28), inset 0 1px 0 0 color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+html[data-ui-surface="glass"] .bg-sidebar-bg {
+  background-color: var(--pw-glass-sidebar, color-mix(in srgb, var(--sidebar-bg) 80%, transparent)) !important;
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+}
+
+html[data-ui-surface="elevated"] :is(.bg-bg-elevated, [data-pw-surface="elevated"]) {
+  box-shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme="dark"][data-ui-surface="elevated"] :is(.bg-bg-elevated, [data-pw-surface="elevated"]) {
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+html[data-ui-surface="soft"] :is(.bg-bg-elevated, [data-pw-surface="elevated"]) {
+  box-shadow: 0 10px 30px -14px color-mix(in srgb, var(--accent) 18%, rgba(0, 0, 0, 0.14));
+}
+
+/* 4. Border Contrast Tuning */
+html[data-ui-border="crisp"] {
+  --border-subtle: var(--border-strong);
+}
+
+/* 5. Heading & Body Font Pairing */
+html[data-ui-heading-font="serif"] :is(h1, h2, h3, h4) {
+  font-family: var(--font-serif), Georgia, Cambria, serif;
+}
+
+html[data-ui-heading-font="sans"] :is(h1, h2, h3, h4) {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-ui-heading-font="mono"] :is(h1, h2, h3, h4) {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html[data-ui-body-font="serif"] body {
+  font-family: var(--font-serif), Georgia, Cambria, serif;
+}
+
+html[data-ui-body-font="sans"] body {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-ui-body-font="mono"] body {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* 6. Scrollbar Feel */
+html[data-ui-scrollbar="accent"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 46%, var(--border-strong));
+}
+
+html[data-ui-scrollbar="accent"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 78%, var(--text-muted));
+}
+
+html[data-ui-scrollbar="thin"] ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}

@@ -3,26 +3,45 @@
 import { useApp } from "@/components/providers/AppProvider";
 import type { useSettingsWorkspace } from "../hooks/useSettingsWorkspace";
 import { AiChatDefaultsSection } from "./AiChatDefaultsSection";
+import { AiGovernanceSection } from "./AiGovernanceSection";
 import { AiRoleRoutingBoard } from "./AiRoleRoutingBoard";
 import { AiStatusOverviewBar } from "./AiStatusOverviewBar";
 import { AiTaskRoutingSection } from "./AiTaskRoutingSection";
+import { AgentGovernanceSection } from "./AgentGovernanceSection";
 import { AppearanceSection } from "./AppearanceSection";
+import { AuditHealthSection } from "./AuditHealthSection";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import { GlobalAppearanceControls } from "./GlobalAppearanceControls";
 import { KeybindingsSection } from "./KeybindingsSection";
+import { ThemeStudioSection } from "./theme-studio/ThemeStudioSection";
+import { CLASSIC_THEME_ID } from "../theme-studio";
 import {useSearchParams} from "next/navigation";
 import { ProviderList } from "./ProviderList";
 import { ScopeOverridesSection } from "./ScopeOverridesSection";
+import { SecurityPoliciesSection } from "./SecurityPoliciesSection";
 import { SettingsJsonEditorSection } from "./SettingsJsonEditorSection";
+import { SystemEngineSection } from "./SystemEngineSection";
 
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui";
+import type { Locale } from "@/lib/i18n/translations";
+import type { AppSettingsValues } from "../types";
 import { ChatSettingsPanels, type ChatSettingsSlots } from "./ChatSettingsPanels";
 import { StudySettingsPanels } from "./StudySettingsPanels";
 
 export interface SettingsWorkspaceSlots extends ChatSettingsSlots {
   renderCanvasPanel?: () => ReactNode;
+  renderHarnessTab?: (locale: Locale) => ReactNode;
+  renderSchedulesTab?: (locale: Locale) => ReactNode;
+  renderUsageTab?: (
+    locale: Locale,
+    appSettings: AppSettingsValues,
+    onUpdate: (
+      patch: Partial<AppSettingsValues>,
+      options?: { immediate?: boolean }
+    ) => void
+  ) => ReactNode;
 }
 
 export function SettingsPanels({
@@ -102,12 +121,23 @@ export function SettingsPanels({
       <StudySettingsPanels ws={ws} />
       {ws.activeTab === "appearance" && (
         <div className="space-y-5">
-          <AppearanceSection onManualTheme={() => {
-            const appearance = ws.appSettings.appAppearanceSettings;
-            if (appearance.followSystemTheme) ws.updateAppField("profile", {
-              appAppearanceSettings: { ...appearance, followSystemTheme: false },
-            }, { immediate: true });
-          }} />
+          <AppearanceSection
+            onOpenThemeStudio={() => ws.setActiveTab("theme-studio")}
+            onManualTheme={() => {
+              const appearance = ws.appSettings.appAppearanceSettings;
+              const studio = ws.appSettings.uiThemeStudio;
+              const patch: Partial<AppSettingsValues> = {};
+              if (appearance.followSystemTheme) {
+                patch.appAppearanceSettings = { ...appearance, followSystemTheme: false };
+              }
+              if (studio.activeThemeId !== CLASSIC_THEME_ID) {
+                patch.uiThemeStudio = { ...studio, activeThemeId: CLASSIC_THEME_ID };
+              }
+              if (Object.keys(patch).length > 0) {
+                ws.updateAppField("profile", patch, { immediate: true });
+              }
+            }}
+          />
           <GlobalAppearanceControls
             locale={locale}
             settings={ws.appSettings.appAppearanceSettings}
@@ -117,6 +147,28 @@ export function SettingsPanels({
             }
           />
         </div>
+      )}
+
+      {ws.activeTab === "theme-studio" && (
+        <ThemeStudioSection
+          locale={locale}
+          studio={ws.appSettings.uiThemeStudio}
+          appearance={ws.appSettings.appAppearanceSettings}
+          saveStatus={ws.saveStatus.profile}
+          onUpdateStudio={(nextStudio, options) => {
+            const patch: Partial<AppSettingsValues> = { uiThemeStudio: nextStudio };
+            if (options?.disableFollowSystem && ws.appSettings.appAppearanceSettings.followSystemTheme) {
+              patch.appAppearanceSettings = {
+                ...ws.appSettings.appAppearanceSettings,
+                followSystemTheme: false,
+              };
+            }
+            ws.updateAppField("profile", patch, { immediate: options?.immediate ?? true });
+          }}
+          onUpdateAppearance={(nextAppearance) =>
+            ws.updateAppField("profile", { appAppearanceSettings: nextAppearance }, { immediate: true })
+          }
+        />
       )}
 
       {ws.activeTab === "keybindings" && (
@@ -144,6 +196,60 @@ export function SettingsPanels({
           onUpdate={(patch, options) =>
             ws.updateAppField("chatDefaults", patch, options)
           }
+        />
+      )}
+
+      {ws.activeTab === "ai-governance" && (
+        <AiGovernanceSection
+          locale={locale}
+          settings={ws.appSettings.aiGovernanceSettings}
+          saveStatus={ws.saveStatus.chatDefaults}
+          onChange={(next, immediate) =>
+            ws.updateAppField("chatDefaults", { aiGovernanceSettings: next }, { immediate })
+          }
+        />
+      )}
+
+      {ws.activeTab === "security-policies" && (
+        <SecurityPoliciesSection
+          locale={locale}
+          settings={ws.appSettings.securityPolicySettings}
+          saveStatus={ws.saveStatus.chatDefaults}
+          onChange={(next, immediate) =>
+            ws.updateAppField("chatDefaults", { securityPolicySettings: next }, { immediate })
+          }
+        />
+      )}
+
+      {ws.activeTab === "agent-governance" && (
+        <AgentGovernanceSection
+          locale={locale}
+          renderHarness={() => slots?.renderHarnessTab?.(locale)}
+          renderSchedules={() => slots?.renderSchedulesTab?.(locale)}
+          renderUsage={() =>
+            slots?.renderUsageTab?.(locale, ws.appSettings, (patch, options) =>
+              ws.updateAppField("chatDefaults", patch, options)
+            )
+          }
+        />
+      )}
+
+      {ws.activeTab === "system-engine" && (
+        <SystemEngineSection
+          locale={locale}
+          settings={ws.appSettings.systemMaintenanceSettings}
+          saveStatus={ws.saveStatus.chatDefaults}
+          onChange={(next, immediate) =>
+            ws.updateAppField("chatDefaults", { systemMaintenanceSettings: next }, { immediate })
+          }
+        />
+      )}
+
+      {ws.activeTab === "audit-health" && (
+        <AuditHealthSection
+          locale={locale}
+          onSelectTab={(nextTab) => ws.setActiveTab(nextTab)}
+          onSettingsChanged={() => ws.loadData(true)}
         />
       )}
 

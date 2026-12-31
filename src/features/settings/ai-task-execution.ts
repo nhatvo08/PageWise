@@ -10,6 +10,7 @@ import {
 } from "@/lib/ai/provider-health";
 import type { ResolvedAiTaskRuntime } from "./ai-task-runtime";
 import { recordAiRequestLog, type AiRequestLogStatus } from "./diagnostics-service";
+import { getAiGovernanceSettings } from "./governance-service";
 
 type Tokens = number | { total?: number };
 type Usage = { inputTokens?: Tokens; outputTokens?: Tokens; tokens?: number };
@@ -190,7 +191,11 @@ export async function executeTask<T>(
         last = combined.aborted ? combined.reason : error;
         telemetry.onError({ error: last });
         const failure = getAiFailure(last);
-        recordProviderFailure(config.id, failure?.category);
+        const gov = getAiGovernanceSettings();
+        recordProviderFailure(config.id, failure?.category, Date.now(), {
+          threshold: gov.circuitBreakerThreshold,
+          cooldownMs: gov.circuitBreakerCooldownSec * 1000,
+        });
         if (signal?.aborted || !failure?.temporary) throw last;
       } finally {
         combined.removeEventListener("abort", rejectAbort);

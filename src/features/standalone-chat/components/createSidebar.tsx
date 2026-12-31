@@ -3,7 +3,6 @@
 import React from "react";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import type { ChatProjectItem } from "../types";
-import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { StandaloneSidebar } from "./StandaloneSidebar";
 
 interface CreateSidebarArgs {
@@ -13,12 +12,11 @@ interface CreateSidebarArgs {
   setMobileSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setEditingProject: React.Dispatch<React.SetStateAction<ChatProjectItem | null>>;
   setProjectModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  openSettings: (tab: ChatSettingsTabId) => void;
 }
 
 export function createSidebar({
   chat, locale, setArtifactsOpen, setMobileSidebarOpen, setEditingProject,
-  setProjectModalOpen, openSettings,
+  setProjectModalOpen,
 }: CreateSidebarArgs) {
   const sidebarNode = (
     <StandaloneSidebar
@@ -55,14 +53,6 @@ export function createSidebar({
       onEditProject={(proj) => {
         setEditingProject(proj);
         setProjectModalOpen(true);
-      }}
-      onOpenManageAssistants={() => {
-        openSettings("rules");
-        setMobileSidebarOpen(false);
-      }}
-      onOpenSettings={() => {
-        openSettings("general");
-        setMobileSidebarOpen(false);
       }}
     />
   );
