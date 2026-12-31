@@ -1,5 +1,6 @@
 "use client";
 
+import { shouldIgnoreWorkspaceShortcut } from "./workspace-shortcuts";
 import {
   getEffectiveKeybindings,
   matchesShortcut,
@@ -81,11 +82,7 @@ function SplitPaneWorkspaceInner() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest(".cm-editor") || document.activeElement?.closest?.(".cm-editor")) {
-        return;
-      }
+      if (shouldIgnoreWorkspaceShortcut(e)) return;
       if (matchesShortcut(e, bindings.openCommandPalette)) {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);

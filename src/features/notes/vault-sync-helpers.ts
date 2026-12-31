@@ -1,3 +1,4 @@
+import { isInsideDirectory as isPathInsideDir, resolveThroughExistingAncestor } from "@/lib/security/real-directory";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -121,59 +122,10 @@ export function normalizeSyncAliases(rawAliases: string[]): string[] {
   ).slice(0, 30);
 }
 
-function resolvePathThroughExistingAncestor(
-  targetPath: string,
-  depth = 0
-): string {
-  if (depth > 32) {
-    throw new ApiError(400, "Symlink loop detected in sync directory path");
-  }
-  const resolved = path.resolve(targetPath);
-  const missingSegments: string[] = [];
-  let cursor = resolved;
+export { isPathInsideDir };
 
-  while (true) {
-    let stat: fs.Stats | null = null;
-    try {
-      stat = fs.lstatSync(cursor);
-    } catch {
-      stat = null;
-    }
-
-    if (stat) {
-      if (stat.isSymbolicLink()) {
-        const rawTarget = fs.readlinkSync(cursor);
-        const nextBase = path.isAbsolute(rawTarget)
-          ? rawTarget
-          : path.resolve(path.dirname(cursor), rawTarget);
-        const resolvedTarget = resolvePathThroughExistingAncestor(
-          nextBase,
-          depth + 1
-        );
-        return missingSegments.length > 0
-          ? path.join(resolvedTarget, ...missingSegments)
-          : resolvedTarget;
-      }
-      const realBase = fs.realpathSync(cursor);
-      return missingSegments.length > 0
-        ? path.join(realBase, ...missingSegments)
-        : realBase;
-    }
-
-    const parent = path.dirname(cursor);
-    if (parent === cursor) {
-      return missingSegments.length > 0
-        ? path.join(cursor, ...missingSegments)
-        : cursor;
-    }
-    missingSegments.unshift(path.basename(cursor));
-    cursor = parent;
-  }
-}
-
-export function isPathInsideDir(candidatePath: string, rootDir: string): boolean {
-  const rel = path.relative(rootDir, candidatePath);
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+function resolvePathThroughExistingAncestor(targetPath: string) {
+  return resolveThroughExistingAncestor(targetPath, "sync");
 }
 
 export function assertPathWithinVault(absPath: string, realVaultDir: string): void {

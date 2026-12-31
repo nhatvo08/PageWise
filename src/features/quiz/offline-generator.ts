@@ -104,6 +104,133 @@ function loadCourseDistractorPool(
   return pool;
 }
 
+interface CandidatePool {
+  db: ReturnType<typeof getDb>;
+  input: OfflineQuizInput;
+  unitFilter: number | null;
+  candidates: StudyCandidate[];
+  distractorPool: string[];
+}
+
+function addFlashcards(pool: CandidatePool) {
+  const { db, input, unitFilter, candidates, distractorPool } = pool;
+  const { locale } = input;
+  const cards = db
+    .select()
+    .from(schema.flashcards)
+    .where(eq(schema.flashcards.documentId, input.documentId))
+    .all();
+
+  for (const c of cards) {
+    if (c.cardType === "image_occlusion") continue;
+    const isCloze = c.cardType === "cloze" || hasClozeSyntax(c.front);
+    const clozeAnswer = isCloze ? extractFirstClozeAnswer(c.front) : null;
+    const answer = cleanText(clozeAnswer || c.back);
+    if (answer.length >= 2) distractorPool.push(answer);
+    if (unitFilter !== null && c.unitIndex !== unitFilter) continue;
+
+    const prompt = isCloze
+      ? `${locale === "vi" ? "Điền vào chỗ trống" : "Fill in the blank"}: ${formatClozeFront(c.front)}`
+      : cleanText(c.front);
+    if (prompt.length < 4 || answer.length < 1) continue;
+
+    candidates.push({
+      kind: "flashcard",
+      prompt,
+      answer,
+      explanation: cleanText(c.back),
+      sourceQuote: cleanText(c.front).slice(0, 360),
+      unitIndex: c.unitIndex || 1,
+      unitLabel: c.unitLabel || (locale === "vi" ? `Mục ${c.unitIndex || 1}` : `Unit ${c.unitIndex || 1}`),
+      isCloze,
+    });
+  }
+}
+
+function addConcepts(pool: CandidatePool) {
+  const { db, input, unitFilter, candidates, distractorPool } = pool;
+  const { locale } = input;
+  const concepts = db
+    .select()
+    .from(schema.concepts)
+    .where(eq(schema.concepts.documentId, input.documentId))
+    .all();
+
+  for (const c of concepts) {
+    const def = cleanText(c.shortDefinition || c.sourceQuote || "");
+    if (def.length >= 4) distractorPool.push(def);
+    if (unitFilter !== null && c.unitIndex !== unitFilter) continue;
+    if (!c.title.trim() || def.length < 4) continue;
+
+    candidates.push({
+      kind: "concept",
+      term: cleanText(c.title),
+      prompt:
+        locale === "vi"
+          ? `Khái niệm "${cleanText(c.title)}" được hiểu chính xác nhất là gì?`
+          : `What best defines the concept "${cleanText(c.title)}"?`,
+      answer: def.slice(0, 240),
+      explanation: def,
+      sourceQuote: cleanText(c.sourceQuote || def).slice(0, 360),
+      unitIndex: c.unitIndex || 1,
+      unitLabel: locale === "vi" ? `Mục ${c.unitIndex || 1}` : `Unit ${c.unitIndex || 1}`,
+    });
+  }
+}
+
+function addHighlights(pool: CandidatePool) {
+  const { db, input, unitFilter, candidates, distractorPool } = pool;
+  const { locale } = input;
+  const highlights = db
+    .select()
+    .from(schema.highlights)
+    .where(eq(schema.highlights.documentId, input.documentId))
+    .all();
+
+  // Prioritize blue (definition) & purple (exam_focus) & yellow (key_point)
+  const colorWeight: Record<string, number> = {
+    purple: 0,
+    blue: 1,
+    yellow: 2,
+    green: 3,
+    pink: 4,
+  };
+  highlights.sort(
+    (a, b) => (colorWeight[a.color] ?? 5) - (colorWeight[b.color] ?? 5)
+  );
+
+  for (const h of highlights) {
+    const text = cleanText(h.selectedText);
+    if (text.length < 8) continue;
+    const extracted = extractTermAndDefinition(text, h.note);
+    if (extracted.definition.length >= 4) {
+      distractorPool.push(extracted.definition.slice(0, 220));
+    }
+    if (unitFilter !== null && h.unitIndex !== unitFilter) continue;
+
+    const prompt = h.note?.trim()
+      ? h.note.trim()
+      : extracted.matchedPattern
+        ? locale === "vi"
+          ? `Theo tài liệu, "${extracted.term}" là gì?`
+          : `According to the source, what is "${extracted.term}"?`
+        : locale === "vi"
+          ? `Tóm tắt ý cốt lõi về "${extracted.term}" từ đoạn đánh dấu:`
+          : `Summarize the core point about "${extracted.term}" from the highlighted passage:`;
+
+    candidates.push({
+      kind: "highlight",
+      term: extracted.term,
+      prompt,
+      answer: extracted.definition.slice(0, 240),
+      explanation: text.slice(0, 420),
+      sourceQuote: text.slice(0, 360),
+      unitIndex: h.unitIndex || 1,
+      unitLabel: h.unitLabel || (locale === "vi" ? `Mục ${h.unitIndex || 1}` : `Unit ${h.unitIndex || 1}`),
+    });
+  }
+}
+
 export function generateOfflineQuiz(input: OfflineQuizInput) {
   const db = getDb();
   const doc = db
@@ -122,118 +249,10 @@ export function generateOfflineQuiz(input: OfflineQuizInput) {
   const candidates: StudyCandidate[] = [];
   const distractorPool: string[] = [];
 
-  if (sourceSet.has("flashcards")) {
-    const cards = db
-      .select()
-      .from(schema.flashcards)
-      .where(eq(schema.flashcards.documentId, input.documentId))
-      .all();
-
-    for (const c of cards) {
-      if (c.cardType === "image_occlusion") continue;
-      const isCloze = c.cardType === "cloze" || hasClozeSyntax(c.front);
-      const clozeAnswer = isCloze ? extractFirstClozeAnswer(c.front) : null;
-      const answer = cleanText(clozeAnswer || c.back);
-      if (answer.length >= 2) distractorPool.push(answer);
-      if (unitFilter !== null && c.unitIndex !== unitFilter) continue;
-
-      const prompt = isCloze
-        ? `${locale === "vi" ? "Điền vào chỗ trống" : "Fill in the blank"}: ${formatClozeFront(c.front)}`
-        : cleanText(c.front);
-      if (prompt.length < 4 || answer.length < 1) continue;
-
-      candidates.push({
-        kind: "flashcard",
-        prompt,
-        answer,
-        explanation: cleanText(c.back),
-        sourceQuote: cleanText(c.front).slice(0, 360),
-        unitIndex: c.unitIndex || 1,
-        unitLabel: c.unitLabel || (locale === "vi" ? `Mục ${c.unitIndex || 1}` : `Unit ${c.unitIndex || 1}`),
-        isCloze,
-      });
-    }
-  }
-
-  if (sourceSet.has("concepts")) {
-    const concepts = db
-      .select()
-      .from(schema.concepts)
-      .where(eq(schema.concepts.documentId, input.documentId))
-      .all();
-
-    for (const c of concepts) {
-      const def = cleanText(c.shortDefinition || c.sourceQuote || "");
-      if (def.length >= 4) distractorPool.push(def);
-      if (unitFilter !== null && c.unitIndex !== unitFilter) continue;
-      if (!c.title.trim() || def.length < 4) continue;
-
-      candidates.push({
-        kind: "concept",
-        term: cleanText(c.title),
-        prompt:
-          locale === "vi"
-            ? `Khái niệm "${cleanText(c.title)}" được hiểu chính xác nhất là gì?`
-            : `What best defines the concept "${cleanText(c.title)}"?`,
-        answer: def.slice(0, 240),
-        explanation: def,
-        sourceQuote: cleanText(c.sourceQuote || def).slice(0, 360),
-        unitIndex: c.unitIndex || 1,
-        unitLabel: locale === "vi" ? `Mục ${c.unitIndex || 1}` : `Unit ${c.unitIndex || 1}`,
-      });
-    }
-  }
-
-  if (sourceSet.has("highlights")) {
-    const highlights = db
-      .select()
-      .from(schema.highlights)
-      .where(eq(schema.highlights.documentId, input.documentId))
-      .all();
-
-    // Prioritize blue (definition) & purple (exam_focus) & yellow (key_point)
-    const colorWeight: Record<string, number> = {
-      purple: 0,
-      blue: 1,
-      yellow: 2,
-      green: 3,
-      pink: 4,
-    };
-    highlights.sort(
-      (a, b) => (colorWeight[a.color] ?? 5) - (colorWeight[b.color] ?? 5)
-    );
-
-    for (const h of highlights) {
-      const text = cleanText(h.selectedText);
-      if (text.length < 8) continue;
-      const extracted = extractTermAndDefinition(text, h.note);
-      if (extracted.definition.length >= 4) {
-        distractorPool.push(extracted.definition.slice(0, 220));
-      }
-      if (unitFilter !== null && h.unitIndex !== unitFilter) continue;
-
-      const prompt = h.note?.trim()
-        ? h.note.trim()
-        : extracted.matchedPattern
-          ? locale === "vi"
-            ? `Theo tài liệu, "${extracted.term}" là gì?`
-            : `According to the source, what is "${extracted.term}"?`
-          : locale === "vi"
-            ? `Tóm tắt ý cốt lõi về "${extracted.term}" từ đoạn đánh dấu:`
-            : `Summarize the core point about "${extracted.term}" from the highlighted passage:`;
-
-      candidates.push({
-        kind: "highlight",
-        term: extracted.term,
-        prompt,
-        answer: extracted.definition.slice(0, 240),
-        explanation: text.slice(0, 420),
-        sourceQuote: text.slice(0, 360),
-        unitIndex: h.unitIndex || 1,
-        unitLabel: h.unitLabel || (locale === "vi" ? `Mục ${h.unitIndex || 1}` : `Unit ${h.unitIndex || 1}`),
-      });
-    }
-  }
+  const pool = { db, input, unitFilter, candidates, distractorPool };
+  if (sourceSet.has("flashcards")) addFlashcards(pool);
+  if (sourceSet.has("concepts")) addConcepts(pool);
+  if (sourceSet.has("highlights")) addHighlights(pool);
 
   if (candidates.length === 0) {
     throw new ApiError(

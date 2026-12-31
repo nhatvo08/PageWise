@@ -49,17 +49,7 @@ export function tryExtractCodeExecution(
   output: unknown,
   id: string
 ): ChatCodeExecutionPart | null {
-  const isCodeTool =
-    toolName === "code_execution" ||
-    toolName === "code_interpreter" ||
-    toolName === "run_workspace_js" ||
-    toolName === "sandbox_run_local_command" ||
-    (toolName === "run_workspace_python" &&
-      Boolean(
-        output &&
-          typeof output === "object" &&
-          (output as Record<string, unknown>).__pwSandboxLiveHandled
-      ));
+  const isCodeTool = isCodeExecutionTool(toolName, output);
   if (!isCodeTool) return null;
 
   const inObj = (input && typeof input === "object" ? input : {}) as Record<
@@ -112,16 +102,7 @@ export function tryExtractCodeExecution(
   return {
     type: "code-execution",
     id,
-    language:
-      typeof inObj.language === "string" && inObj.language
-        ? inObj.language.toLowerCase()
-        : typeof outObj.language === "string" && outObj.language
-          ? outObj.language.toLowerCase()
-          : toolName === "run_workspace_js"
-            ? "javascript"
-            : toolName === "sandbox_run_local_command"
-              ? "bash"
-              : "python",
+    language: executionLanguage(toolName, inObj, outObj),
     code,
     stdout: stdout || undefined,
     stderr: stderr || undefined,
@@ -258,4 +239,33 @@ export function buildFinalParts(state: {
   }
   for (const a of state.actionCards) parts.push(a);
   return parts;
+}
+
+function isCodeExecutionTool(toolName: string, output: unknown) {
+  const isCodeTool =
+    toolName === "code_execution" ||
+    toolName === "code_interpreter" ||
+    toolName === "run_workspace_js" ||
+    toolName === "sandbox_run_local_command" ||
+    (toolName === "run_workspace_python" &&
+      Boolean(
+        output &&
+          typeof output === "object" &&
+          (output as Record<string, unknown>).__pwSandboxLiveHandled
+      ));
+  return isCodeTool;
+}
+
+function executionLanguage(
+  toolName: string, inObj: Record<string, unknown>, outObj: Record<string, unknown>
+) {
+  return typeof inObj.language === "string" && inObj.language
+    ? inObj.language.toLowerCase()
+    : typeof outObj.language === "string" && outObj.language
+      ? outObj.language.toLowerCase()
+      : toolName === "run_workspace_js"
+        ? "javascript"
+        : toolName === "sandbox_run_local_command"
+          ? "bash"
+          : "python";
 }

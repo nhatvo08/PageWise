@@ -30,7 +30,7 @@ export function isSafeHighlightColor(raw: unknown): raw is string {
   return r <= 255 && g <= 255 && b <= 255 && a >= 0 && a <= 1;
 }
 
-export function hexToRgb(hex: string): [number, number, number] {
+function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
   return [
     parseInt(clean.slice(0, 2), 16),
@@ -39,7 +39,7 @@ export function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
-export function rgbToHex(r: number, g: number, b: number): string {
+function rgbToHex(r: number, g: number, b: number): string {
   const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
   return (
     "#" +
@@ -55,7 +55,7 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${clamped})`;
 }
 
-export function mixHex(hexA: string, hexB: string, weightB: number): string {
+function mixHex(hexA: string, hexB: string, weightB: number): string {
   const [r1, g1, b1] = hexToRgb(hexA);
   const [r2, g2, b2] = hexToRgb(hexB);
   const w = Math.max(0, Math.min(1, weightB));
@@ -66,7 +66,7 @@ export function mixHex(hexA: string, hexB: string, weightB: number): string {
   );
 }
 
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map((v) => {
     const s = v / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);

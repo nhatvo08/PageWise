@@ -9,7 +9,7 @@ import {
 } from "@/lib/ai/web-search";
 import { ApiError } from "@/shared/api/route-handler";
 
-export const webSearchTestSchema = z.object({
+const webSearchTestSchema = z.object({
   provider: z
     .enum(["auto", "free", "tavily", "brave", "serper", "exa", "searxng"])
     .default("auto"),

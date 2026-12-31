@@ -34,7 +34,7 @@ export const ATTACHMENT_KIND_STYLE: Record<
   file: { label: "FILE", color: "#64748b", bg: "rgba(100,116,139,0.10)", icon: FileText },
 };
 
-export function formatAttachmentSize(bytes: number): string {
+function formatAttachmentSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${bytes} B`;

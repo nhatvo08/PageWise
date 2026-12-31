@@ -26,7 +26,7 @@ const BLOOM_STAGE_META: Array<{ stageNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7; key: str
   { stageNumber: 7, key: "create" },
 ];
 
-export function inferMethodTagFromEvent(ev: {
+function inferMethodTagFromEvent(ev: {
   methodTag: string | null;
   eventType: string;
 }): string {
@@ -40,7 +40,7 @@ export function inferMethodTagFromEvent(ev: {
   return ev.eventType;
 }
 
-export function inferBloomStageFromEvent(ev: {
+function inferBloomStageFromEvent(ev: {
   bloomStage: number | null;
   methodTag: string | null;
   eventType: string;

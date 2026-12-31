@@ -17,9 +17,11 @@ function aspectFromDimensions(w?: number, h?: number): WebVideoItem["aspectRatio
   return "16:9";
 }
 
+type EmbedOptions = { poster?: string; title?: string; width?: number; height?: number };
+
 export function buildSafeEmbedFromUrl(
   rawUrl: string,
-  extra?: { poster?: string; title?: string; width?: number; height?: number }
+  extra?: EmbedOptions
 ): WebVideoItem | null {
   const safe = safeExternalUrl(rawUrl);
   if (!safe) return null;
@@ -30,66 +32,12 @@ export function buildSafeEmbedFromUrl(
 
     // Already an allowlisted official embed URL
     if (isAllowedVideoEmbedUrl(safe)) {
-      const provider = host.includes("facebook")
-        ? "facebook"
-        : host.includes("youtube")
-          ? "youtube"
-          : host.includes("vimeo")
-            ? "vimeo"
-            : host.includes("tiktok")
-              ? "tiktok"
-              : host.includes("instagram")
-                ? "instagram"
-                : host.includes("bilibili")
-                  ? "bilibili"
-                  : host.includes("loom")
-                    ? "loom"
-                    : "embed";
-      const isVertical =
-        provider === "tiktok" ||
-        (provider === "instagram" && /\/reel\//i.test(path)) ||
-        (provider === "facebook" && /reel|share%2Fr/i.test(safe));
-      return {
-        kind: "embed",
-        embedUrl: safe,
-        provider,
-        poster: extra?.poster,
-        title: extra?.title,
-        aspectRatio: extra?.width && extra?.height
-          ? aspectFromDimensions(extra.width, extra.height)
-          : isVertical
-            ? "9:16"
-            : "16:9",
-        originalUrl: safe,
-      };
+      return officialEmbed(safe, host, path, extra);
     }
 
     // YouTube watch / youtu.be / shorts
     if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(host)) {
-      let id = "";
-      let isShort = false;
-      if (host.includes("youtu.be")) {
-        id = path.split("/").filter(Boolean)[0] || "";
-      } else if (/^\/shorts\/([\w-]{6,20})/i.test(path)) {
-        id = /^\/shorts\/([\w-]{6,20})/i.exec(path)?.[1] || "";
-        isShort = true;
-      } else if (/^\/embed\/([\w-]{6,20})/i.test(path)) {
-        id = /^\/embed\/([\w-]{6,20})/i.exec(path)?.[1] || "";
-      } else {
-        id = u.searchParams.get("v") || "";
-      }
-      if (/^[\w-]{6,20}$/.test(id)) {
-        const embedUrl = `https://www.youtube-nocookie.com/embed/${id}`;
-        return {
-          kind: "embed",
-          embedUrl,
-          provider: "youtube",
-          poster: extra?.poster || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-          title: extra?.title,
-          aspectRatio: isShort ? "9:16" : "16:9",
-          originalUrl: `https://www.youtube.com/watch?v=${id}`,
-        };
-      }
+      return youtubeEmbed(u, host, path, extra);
     }
 
     // Vimeo
@@ -324,63 +272,7 @@ export function extractMediaFromDocument(
   const ogImages: string[] = [];
   const ldImages: string[] = [];
 
-  // 1. Harvest Playwright-preserved video markers (<div data-pw-video="1">)
-  for (const el of Array.from(document.querySelectorAll('[data-pw-video="1"]'))) {
-    const src = safeExternalUrl(el.getAttribute("data-src"), pageUrl);
-    const embedRaw = el.getAttribute("data-embed-url") || "";
-    const poster = safeExternalUrl(el.getAttribute("data-poster"), pageUrl) || undefined;
-    const width = Number(el.getAttribute("data-width") || 0) || undefined;
-    const height = Number(el.getAttribute("data-height") || 0) || undefined;
-    const embedItem = embedRaw ? buildSafeEmbedFromUrl(embedRaw, { poster, width, height }) : null;
-    if (src) {
-      addUniqueVideo(videos, seenVideos, {
-        kind: "native",
-        src,
-        embedUrl: embedItem?.embedUrl,
-        provider: embedItem?.provider || "html5",
-        poster,
-        aspectRatio: aspectFromDimensions(width, height),
-        originalUrl: pageUrl,
-      });
-    } else if (embedItem) {
-      addUniqueVideo(videos, seenVideos, embedItem);
-    }
-  }
-
-  // 2. Native <video> elements
-  for (const video of Array.from(document.querySelectorAll("video"))) {
-    const sourceEl = video.querySelector("source[src]");
-    const rawSrc =
-      video.getAttribute("src") ||
-      video.getAttribute("data-src") ||
-      sourceEl?.getAttribute("src") ||
-      "";
-    const src = safeExternalUrl(rawSrc, pageUrl);
-    if (!src || src.startsWith("blob:")) continue;
-    const poster = safeExternalUrl(video.getAttribute("poster"), pageUrl) || undefined;
-    const width = Number(video.getAttribute("width") || 0) || undefined;
-    const height = Number(video.getAttribute("height") || 0) || undefined;
-    addUniqueVideo(videos, seenVideos, {
-      kind: "native",
-      src,
-      provider: "html5",
-      poster,
-      title: video.getAttribute("title") || video.getAttribute("aria-label") || undefined,
-      aspectRatio: aspectFromDimensions(width, height),
-      originalUrl: pageUrl,
-    });
-  }
-
-  // 3. Allowlisted video <iframe> embeds
-  for (const iframe of Array.from(document.querySelectorAll("iframe"))) {
-    const raw = iframe.getAttribute("src") || iframe.getAttribute("data-src") || "";
-    const resolved = safeExternalUrl(raw, pageUrl);
-    if (!resolved) continue;
-    const width = Number(iframe.getAttribute("width") || 0) || undefined;
-    const height = Number(iframe.getAttribute("height") || 0) || undefined;
-    const title = iframe.getAttribute("title") || undefined;
-    addUniqueVideo(videos, seenVideos, buildSafeEmbedFromUrl(resolved, { title, width, height }));
-  }
+  collectElementVideos(document, pageUrl, videos, seenVideos);
 
   // 4. OpenGraph video & multi-image metadata
   for (const meta of Array.from(
@@ -445,4 +337,129 @@ export function extractMediaFromDocument(
     ogImages: ogImages.slice(0, 20),
     ldImages: ldImages.slice(0, 30),
   };
+}
+
+function officialEmbed(safe: string, host: string, path: string, extra?: EmbedOptions): WebVideoItem {
+  const provider = host.includes("facebook")
+    ? "facebook"
+    : host.includes("youtube")
+      ? "youtube"
+      : host.includes("vimeo")
+        ? "vimeo"
+        : host.includes("tiktok")
+          ? "tiktok"
+          : host.includes("instagram")
+            ? "instagram"
+            : host.includes("bilibili")
+              ? "bilibili"
+              : host.includes("loom")
+                ? "loom"
+                : "embed";
+  const isVertical =
+    provider === "tiktok" ||
+    (provider === "instagram" && /\/reel\//i.test(path)) ||
+    (provider === "facebook" && /reel|share%2Fr/i.test(safe));
+  return {
+    kind: "embed",
+    embedUrl: safe,
+    provider,
+    poster: extra?.poster,
+    title: extra?.title,
+    aspectRatio: extra?.width && extra?.height
+      ? aspectFromDimensions(extra.width, extra.height)
+      : isVertical
+        ? "9:16"
+        : "16:9",
+    originalUrl: safe,
+  };
+}
+
+function youtubeEmbed(u: URL, host: string, path: string, extra?: EmbedOptions): WebVideoItem | null {
+  let id = "";
+  let isShort = false;
+  if (host.includes("youtu.be")) {
+    id = path.split("/").filter(Boolean)[0] || "";
+  } else if (/^\/shorts\/([\w-]{6,20})/i.test(path)) {
+    id = /^\/shorts\/([\w-]{6,20})/i.exec(path)?.[1] || "";
+    isShort = true;
+  } else if (/^\/embed\/([\w-]{6,20})/i.test(path)) {
+    id = /^\/embed\/([\w-]{6,20})/i.exec(path)?.[1] || "";
+  } else {
+    id = u.searchParams.get("v") || "";
+  }
+  if (/^[\w-]{6,20}$/.test(id)) {
+    const embedUrl = `https://www.youtube-nocookie.com/embed/${id}`;
+    return {
+      kind: "embed",
+      embedUrl,
+      provider: "youtube",
+      poster: extra?.poster || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      title: extra?.title,
+      aspectRatio: isShort ? "9:16" : "16:9",
+      originalUrl: `https://www.youtube.com/watch?v=${id}`,
+    };
+  }
+  return null;
+}
+
+function collectElementVideos(
+  document: Document, pageUrl: string, videos: WebVideoItem[], seenVideos: Set<string>
+): void {
+  // 1. Harvest Playwright-preserved video markers (<div data-pw-video="1">)
+  for (const el of Array.from(document.querySelectorAll('[data-pw-video="1"]'))) {
+    const src = safeExternalUrl(el.getAttribute("data-src"), pageUrl);
+    const embedRaw = el.getAttribute("data-embed-url") || "";
+    const poster = safeExternalUrl(el.getAttribute("data-poster"), pageUrl) || undefined;
+    const width = Number(el.getAttribute("data-width") || 0) || undefined;
+    const height = Number(el.getAttribute("data-height") || 0) || undefined;
+    const embedItem = embedRaw ? buildSafeEmbedFromUrl(embedRaw, { poster, width, height }) : null;
+    if (src) {
+      addUniqueVideo(videos, seenVideos, {
+        kind: "native",
+        src,
+        embedUrl: embedItem?.embedUrl,
+        provider: embedItem?.provider || "html5",
+        poster,
+        aspectRatio: aspectFromDimensions(width, height),
+        originalUrl: pageUrl,
+      });
+    } else if (embedItem) {
+      addUniqueVideo(videos, seenVideos, embedItem);
+    }
+  }
+
+  // 2. Native <video> elements
+  for (const video of Array.from(document.querySelectorAll("video"))) {
+    const sourceEl = video.querySelector("source[src]");
+    const rawSrc =
+      video.getAttribute("src") ||
+      video.getAttribute("data-src") ||
+      sourceEl?.getAttribute("src") ||
+      "";
+    const src = safeExternalUrl(rawSrc, pageUrl);
+    if (!src || src.startsWith("blob:")) continue;
+    const poster = safeExternalUrl(video.getAttribute("poster"), pageUrl) || undefined;
+    const width = Number(video.getAttribute("width") || 0) || undefined;
+    const height = Number(video.getAttribute("height") || 0) || undefined;
+    addUniqueVideo(videos, seenVideos, {
+      kind: "native",
+      src,
+      provider: "html5",
+      poster,
+      title: video.getAttribute("title") || video.getAttribute("aria-label") || undefined,
+      aspectRatio: aspectFromDimensions(width, height),
+      originalUrl: pageUrl,
+    });
+  }
+
+  // 3. Allowlisted video <iframe> embeds
+  for (const iframe of Array.from(document.querySelectorAll("iframe"))) {
+    const raw = iframe.getAttribute("src") || iframe.getAttribute("data-src") || "";
+    const resolved = safeExternalUrl(raw, pageUrl);
+    if (!resolved) continue;
+    const width = Number(iframe.getAttribute("width") || 0) || undefined;
+    const height = Number(iframe.getAttribute("height") || 0) || undefined;
+    const title = iframe.getAttribute("title") || undefined;
+    addUniqueVideo(videos, seenVideos, buildSafeEmbedFromUrl(resolved, { title, width, height }));
+  }
 }

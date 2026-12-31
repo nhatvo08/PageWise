@@ -61,41 +61,7 @@ async function fetchXViaFxTwitter(
   const author = tw.author?.name?.trim() || "";
   const handle = tw.author?.screen_name ? `@${tw.author.screen_name}` : undefined;
 
-  const mediaItems: WebMediaItem[] = [];
-  for (const p of tw.media?.photos || []) {
-    const src = safeExternalUrl(p.url);
-    if (!src) continue;
-    mediaItems.push({
-      src,
-      originalUrl: src,
-      alt: p.altText?.trim() || undefined,
-      caption: p.altText?.trim() || undefined,
-      width: p.width,
-      height: p.height,
-    });
-  }
-
-  const videos: WebVideoItem[] = [];
-  for (const v of tw.media?.videos || []) {
-    const src = safeExternalUrl(v.url);
-    if (!src) continue;
-    const poster = safeExternalUrl(v.thumbnail_url) || undefined;
-    const ratio =
-      v.width && v.height && v.width / v.height < 0.78
-        ? "9:16"
-        : v.width && v.height && v.width / v.height < 1.15
-          ? "1:1"
-          : "16:9";
-    videos.push({
-      kind: "native",
-      src,
-      provider: "x",
-      poster,
-      aspectRatio: ratio,
-      durationSeconds: typeof v.duration === "number" ? Math.round(v.duration) : undefined,
-      originalUrl: url.href,
-    });
-  }
+  const { mediaItems, videos } = collectTweetMedia(tw, url);
 
   let quotedPost: WebQuotedPost | undefined;
   if (tw.quote?.text) {
@@ -354,4 +320,43 @@ export function extractXFromHtml(html: string, url: string, maxComments: number)
     stats: { comments: Math.max(0, items.length - 1) },
     suggestedTags: ["x", "social"],
   };
+}
+
+function collectTweetMedia(tw: FxTweetData, url: URL) {
+  const mediaItems: WebMediaItem[] = [];
+  for (const p of tw.media?.photos || []) {
+    const src = safeExternalUrl(p.url);
+    if (!src) continue;
+    mediaItems.push({
+      src,
+      originalUrl: src,
+      alt: p.altText?.trim() || undefined,
+      caption: p.altText?.trim() || undefined,
+      width: p.width,
+      height: p.height,
+    });
+  }
+
+  const videos: WebVideoItem[] = [];
+  for (const v of tw.media?.videos || []) {
+    const src = safeExternalUrl(v.url);
+    if (!src) continue;
+    const poster = safeExternalUrl(v.thumbnail_url) || undefined;
+    const ratio =
+      v.width && v.height && v.width / v.height < 0.78
+        ? "9:16"
+        : v.width && v.height && v.width / v.height < 1.15
+          ? "1:1"
+          : "16:9";
+    videos.push({
+      kind: "native",
+      src,
+      provider: "x",
+      poster,
+      aspectRatio: ratio,
+      durationSeconds: typeof v.duration === "number" ? Math.round(v.duration) : undefined,
+      originalUrl: url.href,
+    });
+  }
+  return { mediaItems, videos };
 }

@@ -1,3 +1,4 @@
+import { ruleFilter } from "../rule-filter";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
@@ -24,17 +25,12 @@ export const GET = withApiHandler(async (req: Request) => {
   const mode = url.searchParams.get("mode");
   const projectId = url.searchParams.get("projectId");
   const sessionId = url.searchParams.get("sessionId");
-  const scope = url.searchParams.get("scope") as "global" | "project" | "session" | null;
 
   if (mode === "resolved") {
     const rules = resolveHierarchicalRules({ projectId, sessionId });
     return NextResponse.json({ rules });
   }
-  const rules = listInstructionRules({
-    ...(scope === "global" || scope === "project" || scope === "session" ? { scope } : {}),
-    ...(projectId ? { projectId } : {}),
-    ...(sessionId ? { sessionId } : {}),
-  });
+  const rules = listInstructionRules(ruleFilter(url.searchParams));
   return NextResponse.json({ rules });
 });
 

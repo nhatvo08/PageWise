@@ -51,7 +51,7 @@ export interface PrivacyContextCheckResult {
  * Checks whether any referenced document, course, course-linked document, or note
  * is marked `privacyMode === "local_only"`.
  */
-export function resolveContextPrivacyScope(
+function resolveContextPrivacyScope(
   ctx: PrivacyContextCheckInput
 ): PrivacyContextCheckResult {
   const db = getDb();

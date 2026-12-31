@@ -35,7 +35,7 @@ export function buildApprovalDiffPreview(args: {
   projectId?: string | null;
   locale: "vi" | "en";
 }): ApprovalDiffPreview | undefined {
-  const { toolName, input, sessionId, projectId, locale } = args;
+  const { toolName, input, locale } = args;
   const isVi = locale === "vi";
   if (!input || typeof input !== "object") return undefined;
   const rec = input as Record<string, unknown>;
@@ -61,6 +61,73 @@ export function buildApprovalDiffPreview(args: {
     };
   }
 
+  const filePreview = fileDiffPreview(args, rec, isVi);
+  if (filePreview) return filePreview;
+
+  // 4. Note create / update / delete diff
+  if (toolName.includes("note") && (toStringField(rec, "content", "markdown", "noteId", "title"))) {
+    const noteId = toStringField(rec, "noteId", "id");
+    const title = toStringField(rec, "title") || noteId || "Note";
+    const after = toStringField(rec, "content", "markdown") ?? "";
+    let before = "";
+    if (noteId) {
+      try {
+        const row = getDb()
+          .select({ content: schema.notes.content, title: schema.notes.title })
+          .from(schema.notes)
+          .where(eq(schema.notes.id, noteId))
+          .get();
+        if (row?.content) before = row.content.slice(0, 16_000);
+      } catch {
+        // ignore
+      }
+    }
+    if (before || after) {
+      return {
+        kind: "text-diff",
+        title: isVi ? `Thay đổi ghi chú: ${title}` : `Note change: ${title}`,
+        targetPath: title,
+        before,
+        after: after.slice(0, 16_000),
+        suggestedRule: { toolPattern: toolName, label: toolName },
+      };
+    }
+  }
+
+  // 5. External URL / HTTP preview
+  const url = toStringField(rec, "url");
+  if (url) {
+    const originPattern = buildUrlOriginPattern(url);
+    return {
+      kind: "http",
+      title: isVi ? `Truy cập URL bên ngoài` : `External URL access`,
+      url,
+      method: toStringField(rec, "method") || "GET",
+      summary: url.slice(0, 160),
+      suggestedRule: originPattern
+        ? {
+            toolPattern: toolName,
+            argPattern: originPattern,
+            label: `${toolName}(${originPattern})`,
+          }
+        : { toolPattern: toolName, label: toolName },
+    };
+  }
+
+  // 6. Generic structured fallback
+  const labelTarget = toStringField(rec, "title", "name", "profileId", "courseId", "documentId");
+  return {
+    kind: "structured",
+    title: labelTarget ? `${toolName}: ${labelTarget}` : toolName,
+    summary: labelTarget,
+    suggestedRule: { toolPattern: toolName, label: toolName },
+  };
+}
+
+function fileDiffPreview(
+  { toolName, sessionId, projectId }: Parameters<typeof buildApprovalDiffPreview>[0],
+  rec: Record<string, unknown>, isVi: boolean
+): ApprovalDiffPreview | undefined {
   // 2. Sandbox file write / edit diff
   if (
     (toolName === "sandbox_write_file" || toolName === "sandbox_edit_file") &&
@@ -134,63 +201,4 @@ export function buildApprovalDiffPreview(args: {
       };
     }
   }
-
-  // 4. Note create / update / delete diff
-  if (toolName.includes("note") && (toStringField(rec, "content", "markdown", "noteId", "title"))) {
-    const noteId = toStringField(rec, "noteId", "id");
-    const title = toStringField(rec, "title") || noteId || "Note";
-    const after = toStringField(rec, "content", "markdown") ?? "";
-    let before = "";
-    if (noteId) {
-      try {
-        const row = getDb()
-          .select({ content: schema.notes.content, title: schema.notes.title })
-          .from(schema.notes)
-          .where(eq(schema.notes.id, noteId))
-          .get();
-        if (row?.content) before = row.content.slice(0, 16_000);
-      } catch {
-        // ignore
-      }
-    }
-    if (before || after) {
-      return {
-        kind: "text-diff",
-        title: isVi ? `Thay đổi ghi chú: ${title}` : `Note change: ${title}`,
-        targetPath: title,
-        before,
-        after: after.slice(0, 16_000),
-        suggestedRule: { toolPattern: toolName, label: toolName },
-      };
-    }
-  }
-
-  // 5. External URL / HTTP preview
-  const url = toStringField(rec, "url");
-  if (url) {
-    const originPattern = buildUrlOriginPattern(url);
-    return {
-      kind: "http",
-      title: isVi ? `Truy cập URL bên ngoài` : `External URL access`,
-      url,
-      method: toStringField(rec, "method") || "GET",
-      summary: url.slice(0, 160),
-      suggestedRule: originPattern
-        ? {
-            toolPattern: toolName,
-            argPattern: originPattern,
-            label: `${toolName}(${originPattern})`,
-          }
-        : { toolPattern: toolName, label: toolName },
-    };
-  }
-
-  // 6. Generic structured fallback
-  const labelTarget = toStringField(rec, "title", "name", "profileId", "courseId", "documentId");
-  return {
-    kind: "structured",
-    title: labelTarget ? `${toolName}: ${labelTarget}` : toolName,
-    summary: labelTarget,
-    suggestedRule: { toolPattern: toolName, label: toolName },
-  };
 }

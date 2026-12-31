@@ -7,7 +7,6 @@ export {
 } from "./api";
 
 export { EfficacyLabView } from "./components/EfficacyLabView";
-export { HigherOrderBloomPanel } from "./components/HigherOrderBloomPanel";
 
 export type {
   BloomLadderStageStat,

@@ -8,52 +8,10 @@ interface UseReaderSendArgs {
 }
 
 export function useReaderSend(
-  {
-    attachedImage, attachments, pinnedContexts, pluginCommands, locale, currentUnit,
-    pageSnapshot, pageSnapshotUnit, activeSessionIdRef, isStreamingRef, creatingSession,
-    deletingSession, uploadEpochRef, runtimeOptions, lastUserSelectionRef, attachedSelection,
-    scope, lastNonSelectionScopeRef, selectedProviderId, providers, onCaptureCurrentPage,
-    branchSwitchRef, setErrorMsg, setFollowups, followupAbortRef, setStreaming,
-    setRunningSessionIds, setFailedTurn, input, setInput, messagesRef, beforeSendRef,
-    abortControllerRef, setMessages, documentId, tutorMode, includeNotes, customSystemPrompt,
-    studioContextRef, setSessions, onNavigate, onUiActionRef, setAttachedSelection,
-    setAttachedImage, setAttachments, setPageSnapshot, setPageSnapshotUnit, setScope,
-    loadedSessionId, sendInFlightRef, uploadingAttachments, studyMode, drafts,
-  }: ReaderChatState,
+  state: ReaderChatState,
   { fetchFollowups }: UseReaderSendArgs
 ) {
-  const sendMessageImpl = useCallback(
-    (textToSend: string, opts?: ReaderSendOptions) =>
-      executeReaderSend(
-        {
-          attachedImage, attachments, pinnedContexts, pluginCommands, locale, currentUnit,
-          pageSnapshot, pageSnapshotUnit, activeSessionIdRef, isStreamingRef, creatingSession,
-          deletingSession, uploadEpochRef, runtimeOptions, lastUserSelectionRef, attachedSelection,
-          scope, lastNonSelectionScopeRef, selectedProviderId, providers, onCaptureCurrentPage,
-          branchSwitchRef, setErrorMsg, setFollowups, followupAbortRef, setStreaming,
-          setRunningSessionIds, setFailedTurn, input, setInput, messagesRef, beforeSendRef,
-          abortControllerRef, setMessages, documentId, tutorMode, includeNotes, customSystemPrompt,
-          studioContextRef, setSessions, onNavigate, onUiActionRef, setAttachedSelection,
-          setAttachedImage, setAttachments, setPageSnapshot, setPageSnapshotUnit, setScope,
-          studyMode, drafts,
-        },
-        fetchFollowups,
-        textToSend,
-        opts
-      ),
-    [
-      attachedImage, attachments, pinnedContexts, pluginCommands, locale, currentUnit,
-      pageSnapshot, pageSnapshotUnit, activeSessionIdRef, isStreamingRef, creatingSession,
-      deletingSession, uploadEpochRef, runtimeOptions, lastUserSelectionRef, attachedSelection,
-      scope, lastNonSelectionScopeRef, selectedProviderId, providers, onCaptureCurrentPage,
-      branchSwitchRef, setErrorMsg, setFollowups, followupAbortRef, setStreaming,
-      setRunningSessionIds, setFailedTurn, input, setInput, messagesRef, beforeSendRef,
-      abortControllerRef, setMessages, documentId, tutorMode, includeNotes, customSystemPrompt,
-      studioContextRef, onNavigate, setSessions, onUiActionRef, setAttachedSelection,
-      setAttachedImage, setAttachments, setPageSnapshot, setPageSnapshotUnit, setScope,
-      fetchFollowups, studyMode, drafts,
-    ]
-  );
+  const { loadedSessionId, activeSessionIdRef, sendInFlightRef, branchSwitchRef, uploadingAttachments, uploadEpochRef } = state;
 
   const sendMessage = useCallback(
     async (
@@ -73,14 +31,14 @@ export function useReaderSend(
       const epoch = uploadEpochRef.current;
       sendInFlightRef.current = true;
       try {
-        await sendMessageImpl(textToSend, opts);
+        await executeReaderSend(state, fetchFollowups, textToSend, opts);
       } finally {
         if (epoch === uploadEpochRef.current) sendInFlightRef.current = false;
       }
     },
     [
       loadedSessionId, activeSessionIdRef, sendInFlightRef, branchSwitchRef,
-      uploadingAttachments, uploadEpochRef, sendMessageImpl,
+      uploadingAttachments, uploadEpochRef, state, fetchFollowups,
     ]
   );
 

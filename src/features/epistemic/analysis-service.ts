@@ -200,7 +200,7 @@ export async function runEpistemicAnalysis(
   };
 }
 
-export function listEpistemicAnalyses(limit = 20): EpistemicAnalysisItem[] {
+function listEpistemicAnalyses(limit = 20): EpistemicAnalysisItem[] {
   const db = getDb();
   return db
     .select()

@@ -2,7 +2,6 @@
 
 import { Check, Trash2, X } from "lucide-react";
 import type { useApp } from "@/components/providers/AppProvider";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 
@@ -243,55 +242,5 @@ export function VaultRootFolderInput({
         <Check className="h-3.5 w-3.5" />
       </button>
     </div>
-  );
-}
-
-interface VaultDeleteConfirmDialogProps {
-  pendingDelete: PendingTreeDelete;
-  deletingTarget: boolean;
-  locale: "vi" | "en";
-  t: ReturnType<typeof useApp>["t"];
-  onCancel: () => void;
-  onConfirm: () => void;
-}
-
-export function VaultDeleteConfirmDialog({
-  pendingDelete,
-  deletingTarget,
-  locale,
-  t,
-  onCancel,
-  onConfirm,
-}: VaultDeleteConfirmDialogProps) {
-  const title =
-    pendingDelete?.kind === "folder"
-      ? locale === "vi"
-        ? `Xóa thư mục "${pendingDelete.name}"?`
-        : `Delete folder "${pendingDelete.name}"?`
-      : pendingDelete?.kind === "canvas"
-        ? locale === "vi"
-          ? `Xóa bảng Canvas "${pendingDelete.title}"?`
-          : `Delete canvas "${pendingDelete.title}"?`
-        : "";
-
-  const description =
-    pendingDelete?.kind === "folder"
-      ? locale === "vi"
-        ? "Các ghi chú bên trong sẽ được giữ lại ở thư mục cha."
-        : "Notes inside will be preserved in the parent folder."
-      : undefined;
-
-  return (
-    <ConfirmDialog
-      open={pendingDelete !== null}
-      title={title}
-      description={description}
-      confirmLabel={t("delete")}
-      cancelLabel={t("cancel")}
-      danger
-      loading={deletingTarget}
-      onCancel={onCancel}
-      onConfirm={onConfirm}
-    />
   );
 }

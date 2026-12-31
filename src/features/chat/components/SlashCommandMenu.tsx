@@ -1,21 +1,9 @@
 "use client";
 
 import React from "react";
-import { SLASH_COMMANDS, type SlashCommandDef } from "../slash-commands";
+import type { SlashCommandDef } from "../slash-commands";
 import type { PopoverInteractionSource } from "../hooks/usePopoverKeyboardNav";
-import { filterAndRankSlashCommands } from "../slash-palette-utils";
 import { CategorizedSlashMenu } from "./CategorizedSlashMenu";
-
-export function filterSlashCommands(
-  query: string,
-  commands: readonly SlashCommandDef[] = SLASH_COMMANDS
-): SlashCommandDef[] {
-  return filterAndRankSlashCommands({
-    commands,
-    query,
-    attachedCommands: [],
-  });
-}
 
 interface SlashCommandMenuProps {
   matches: readonly SlashCommandDef[];

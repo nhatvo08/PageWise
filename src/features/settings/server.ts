@@ -87,11 +87,9 @@ export {
   readWebSearchSettings,
   testWebSearchProvider,
   updateWebSearchSettings,
-  webSearchTestSchema,
 } from "./web-search-service";
 export {
   assertCapabilityUnlocked,
-  countOrphanScopeOverrides,
   getAiBudgetStatus,
   getAiGovernanceSettings,
   getEncryptionKeyHealth,
@@ -106,19 +104,16 @@ export {
 export {
   getSystemMaintenanceSnapshot,
   runSystemMaintenanceAction,
-  scanOrphanMediaFiles,
   type MaintenanceActionType,
 } from "./maintenance-service";
 export {
   listSettingsAuditLogs,
   pruneSettingsAuditLogs,
-  recordSettingsAudit,
   rollbackSettingsAuditLog,
   type RecordSettingsAuditInput,
   type SettingsAuditAction,
 } from "./audit-service";
 export {
-  enforceAiGovernanceForTask,
   type GovernanceEnforceInput,
   type GovernanceEnforceResult,
 } from "./ai-governance-enforcer";

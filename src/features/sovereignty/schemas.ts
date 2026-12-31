@@ -1,27 +1,22 @@
 import { z } from "zod";
 import {
   PRIVACY_SCOPES,
-  PROVENANCE_ORIGINS,
   type PrivacyScope,
   type ProvenanceOrigin,
 } from "@/core";
 
-export const provenanceOriginSchema = z.enum(
-  PROVENANCE_ORIGINS as [ProvenanceOrigin, ...ProvenanceOrigin[]]
-);
-
-export const privacyScopeSchema = z.enum(
+const privacyScopeSchema = z.enum(
   PRIVACY_SCOPES as [PrivacyScope, ...PrivacyScope[]]
 );
 
-export const sovereigntyEntityTypeSchema = z.enum([
+const sovereigntyEntityTypeSchema = z.enum([
   "document",
   "note",
   "course",
   "concept",
 ]);
 
-export const purgeEntityTypeSchema = z.enum(["document", "note", "course"]);
+const purgeEntityTypeSchema = z.enum(["document", "note", "course"]);
 
 export const bundleActionSchema = z.discriminatedUnion("action", [
   z.object({

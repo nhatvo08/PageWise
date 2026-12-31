@@ -36,14 +36,7 @@ interface PrepareStreamHarnessArgs {
   emitLiveEvent: (ev: ChatStreamEvent) => void;
 }
 
-export function prepareStreamHarness({
-  args,
-  effectiveRunId,
-  initialBudget,
-  timelineParts,
-  pendingPostFinishEvents,
-  emitLiveEvent,
-}: PrepareStreamHarnessArgs) {
+function prepareHarnessTools({ args, effectiveRunId, emitLiveEvent }: PrepareStreamHarnessArgs) {
   const executionMode = resolveExecutionMode(args.permissionPolicy);
   const rawEntries = Object.entries(args.tools ?? {});
   bindSandboxLiveContext(args.tools, {
@@ -109,31 +102,18 @@ export function prepareStreamHarness({
     executionMode === "plan" ||
     (interactiveQuestionSkillRequested && canAttachAskQuestion);
   const safeTools = filterSafeSubAgentTools(allowed);
-
-  // Lazy holder initialized once harnessController exists
-  const pauseCtxRef: { current: HarnessPauseContext | null } = { current: null };
-
-  const upsertSubAgentTimeline = (ev: import("@/core").SubAgentProgressEvent) => {
-    const stepIndex = ev.stepIndex ?? harnessController.state.stepIndex;
-    const part: ChatMessagePart = {
-      type: "subagent",
-      id: ev.subagentId,
-      batchId: ev.batchId,
-      role: ev.role,
-      status: ev.status,
-      summary: ev.summary,
-      activeTool: ev.activeTool,
-      toolCalls: ev.toolCalls,
-      durationMs: ev.durationMs,
-      stepIndex,
-    };
-    const idx = timelineParts.findIndex((p) => p.type === "subagent" && p.id === ev.subagentId);
-    if (idx >= 0) timelineParts[idx] = part;
-    else timelineParts.push(part);
-    emitLiveEvent({ type: "subagent-progress", event: { ...ev, stepIndex } });
+  return {
+    executionMode, hasLocal, hasTools, available, safeTools, denied, offloadStore, explicitDomains, activatedDomains,
   };
+}
 
-  const baseToolsForDiscovery: ToolSet = {
+function buildDiscoveryTools(
+  { args, effectiveRunId }: PrepareStreamHarnessArgs,
+  { executionMode, hasLocal, available, safeTools, denied, offloadStore }: ReturnType<typeof prepareHarnessTools>,
+  pauseCtxRef: { current: HarnessPauseContext | null },
+  upsertSubAgentTimeline: (ev: import("@/core").SubAgentProgressEvent) => void
+): ToolSet {
+  return {
     ...available,
     ...(hasLocal && !denied("read_tool_output")
       ? buildReadToolOutputTool(offloadStore, args.locale)
@@ -191,6 +171,37 @@ export function prepareStreamHarness({
         })
       : {}),
   };
+}
+
+export function prepareStreamHarness(input: PrepareStreamHarnessArgs) {
+  const { args, effectiveRunId, initialBudget, timelineParts, pendingPostFinishEvents, emitLiveEvent } = input;
+  const prepared = prepareHarnessTools(input);
+  const { executionMode, hasLocal, hasTools, denied, offloadStore, explicitDomains, activatedDomains } = prepared;
+
+  // Lazy holder initialized once harnessController exists
+  const pauseCtxRef: { current: HarnessPauseContext | null } = { current: null };
+
+  const upsertSubAgentTimeline = (ev: import("@/core").SubAgentProgressEvent) => {
+    const stepIndex = ev.stepIndex ?? harnessController.state.stepIndex;
+    const part: ChatMessagePart = {
+      type: "subagent",
+      id: ev.subagentId,
+      batchId: ev.batchId,
+      role: ev.role,
+      status: ev.status,
+      summary: ev.summary,
+      activeTool: ev.activeTool,
+      toolCalls: ev.toolCalls,
+      durationMs: ev.durationMs,
+      stepIndex,
+    };
+    const idx = timelineParts.findIndex((p) => p.type === "subagent" && p.id === ev.subagentId);
+    if (idx >= 0) timelineParts[idx] = part;
+    else timelineParts.push(part);
+    emitLiveEvent({ type: "subagent-progress", event: { ...ev, stepIndex } });
+  };
+
+  const baseToolsForDiscovery = buildDiscoveryTools(input, prepared, pauseCtxRef, upsertSubAgentTimeline);
 
   const useDynamicActiveTools = hasLocal && Object.keys(baseToolsForDiscovery).length > 32;
   const computedInitialActive = useDynamicActiveTools

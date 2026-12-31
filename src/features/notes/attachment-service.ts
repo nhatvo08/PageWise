@@ -25,12 +25,12 @@ function sanitizeDisplayFileName(raw: string): string {
   return (base || "attachment").slice(0, 180);
 }
 
-export function buildAttachmentEmbedMarkdown(id: string, fileName: string): string {
+function buildAttachmentEmbedMarkdown(id: string, fileName: string): string {
   const safeName = fileName.replace(/[\[\]|\r\n]/g, " ").trim() || "document";
   return `![[attachment:${id}|${safeName}]]`;
 }
 
-export function serializeAttachmentRow(
+function serializeAttachmentRow(
   row: typeof schema.noteAttachments.$inferSelect,
   opts?: {
     includeExtractedText?: boolean;

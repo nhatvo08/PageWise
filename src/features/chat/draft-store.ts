@@ -178,7 +178,7 @@ function writeAllDrafts(next: Record<string, ChatDraftEntry>): void {
   notifyListeners();
 }
 
-export function isDraftPayloadEmpty(draft: ChatDraftPayload): boolean {
+function isDraftPayloadEmpty(draft: ChatDraftPayload): boolean {
   return (
     draft.text.trim().length === 0 &&
     !(draft.workspaceRefs && draft.workspaceRefs.length > 0) &&

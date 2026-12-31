@@ -13,6 +13,24 @@ export default function nextConfig(phase: string): NextConfig {
     poweredByHeader: false,
     // Isolate dev artifacts so running `dev` never wipes the production `.next` build
     distDir: isDev ? ".next-dev" : ".next",
+    webpack(config, { dev, isServer }) {
+      const groups = config.optimization?.splitChunks?.cacheGroups;
+      if (!dev && !isServer && groups) {
+        // Share small modules that recur across routes. Let Webpack group them by
+        // consumer so lazy viewers stay off unrelated pages.
+        groups.sharedAppModules = {
+          layer: "app-pages-browser",
+          type: /^javascript\//,
+          test: /[\\/](?:src|node_modules)[\\/]/,
+          minChunks: 3,
+          minSize: 1500,
+          enforce: true,
+          priority: 10,
+          reuseExistingChunk: true,
+        };
+      }
+      return config;
+    },
     outputFileTracingExcludes: {
       "/**": ["./data/**/*", "./data/.secret"],
     },
@@ -48,6 +66,8 @@ export default function nextConfig(phase: string): NextConfig {
         "@/features/coach",
         "@/features/vision",
       ],
+      // Keep Next's default build worker when using the client chunk hook.
+      webpackBuildWorker: true,
       cpus: buildCpus,
       serverActions: {
         bodySizeLimit: MAX_REQUEST_BODY_LIMIT,

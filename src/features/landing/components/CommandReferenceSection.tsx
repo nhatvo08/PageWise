@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Command, Search } from "lucide-react";
+import { CategoryFilters } from "./CategoryFilters";
 import { cn } from "@/lib/utils";
 import type { CommandCategoryId, LandingCopy } from "../data/landing-content";
 
@@ -69,23 +70,13 @@ export function CommandReferenceSection({ copy }: CommandReferenceSectionProps) 
         </div>
 
         {/* Category Filter Pills */}
-        <div className="mt-7 flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer",
-                category === cat
-                  ? "border-accent bg-accent text-accent-foreground"
-                  : "border-border-subtle bg-bg-elevated text-text-secondary hover:border-border-strong hover:text-text-primary"
-              )}
-            >
-              {copy.filterLabels[cat]}
-            </button>
-          ))}
-        </div>
+        <CategoryFilters
+          categories={CATEGORIES}
+          category={category}
+          labels={copy.filterLabels}
+          onSelect={setCategory}
+          compact
+        />
 
         {/* Command Cards Grid */}
         {filtered.length === 0 ? (

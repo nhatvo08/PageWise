@@ -102,7 +102,6 @@ export {
 } from "./vault-sync-conflicts";
 export {
   MAX_NOTE_ATTACHMENT_BYTES,
-  buildAttachmentEmbedMarkdown,
   uploadNoteAttachment,
   listNoteAttachments,
   getNoteAttachmentById,
@@ -123,7 +122,6 @@ export {
   restoreAllTrash,
   permanentlyDeleteTrashItem,
   emptyTrash,
-  purgeExpiredTrash,
   getFolderDeleteImpact,
   runVaultBulkAction,
 } from "./trash-service";

@@ -20,7 +20,6 @@ import { auxiliaryModel } from "../task-model";
 import { getToolLabel } from "../stream-event-helpers";
 import { filterSafeSubAgentTools } from "./subagent-runner";
 import {
-  abortBackgroundSubagent,
   createSubagentRun,
   getCustomSubagentBySlug,
   getSubagentRun,
@@ -440,5 +439,3 @@ export function buildStatefulSubagentTools(opts: StatefulSubagentOrchestratorOpt
     }),
   };
 }
-
-export { abortBackgroundSubagent };

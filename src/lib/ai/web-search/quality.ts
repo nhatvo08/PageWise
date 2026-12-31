@@ -314,30 +314,7 @@ export function scoreAndRankCandidates(
 
     const existing = byCanonical.get(canonicalUrl);
     if (existing) {
-      if (!existing.engines.includes(item.engine)) {
-        existing.engines.push(item.engine);
-      }
-      if (item.matchedQuery && !existing.matchedQueries.includes(item.matchedQuery)) {
-        existing.matchedQueries.push(item.matchedQuery);
-      }
-      if (item.snippet.length > existing.snippet.length) {
-        existing.snippet = item.snippet;
-      }
-      if (!existing.publishedDate && item.publishedDate) {
-        existing.publishedDate = item.publishedDate;
-      }
-      if (!existing.rawContent && item.rawContent) {
-        existing.rawContent = item.rawContent;
-      }
-      if (!existing.author && item.author) {
-        existing.author = item.author;
-      }
-      if (
-        item.citationCount !== undefined &&
-        (existing.citationCount === undefined || item.citationCount > existing.citationCount)
-      ) {
-        existing.citationCount = item.citationCount;
-      }
+      mergeCandidate(existing, item);
       continue;
     }
 
@@ -422,4 +399,33 @@ export function scoreAndRankCandidates(
   }
 
   return { ranked: diverse, filteredCount };
+}
+
+function mergeCandidate(
+  existing: ScoredWebCandidate, item: WebSearchCandidate & { matchedQuery?: string }
+): void {
+  if (!existing.engines.includes(item.engine)) {
+    existing.engines.push(item.engine);
+  }
+  if (item.matchedQuery && !existing.matchedQueries.includes(item.matchedQuery)) {
+    existing.matchedQueries.push(item.matchedQuery);
+  }
+  if (item.snippet.length > existing.snippet.length) {
+    existing.snippet = item.snippet;
+  }
+  if (!existing.publishedDate && item.publishedDate) {
+    existing.publishedDate = item.publishedDate;
+  }
+  if (!existing.rawContent && item.rawContent) {
+    existing.rawContent = item.rawContent;
+  }
+  if (!existing.author && item.author) {
+    existing.author = item.author;
+  }
+  if (
+    item.citationCount !== undefined &&
+    (existing.citationCount === undefined || item.citationCount > existing.citationCount)
+  ) {
+    existing.citationCount = item.citationCount;
+  }
 }

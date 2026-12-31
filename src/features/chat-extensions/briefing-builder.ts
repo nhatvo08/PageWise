@@ -63,7 +63,7 @@ export function gatherStudySnapshot(nowMs: number): StudySnapshot {
   };
 }
 
-export function renderFallbackBriefingMarkdown(
+function renderFallbackBriefingMarkdown(
   wf: ScheduledWorkflowDTO,
   snap: StudySnapshot,
   dateLabel: string

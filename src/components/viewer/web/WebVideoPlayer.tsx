@@ -70,7 +70,7 @@ function providerDisplayName(provider?: string): string {
   }
 }
 
-export function SingleWebVideo({
+function SingleWebVideo({
   video,
   theaterMode = false,
   onRefreshSource,

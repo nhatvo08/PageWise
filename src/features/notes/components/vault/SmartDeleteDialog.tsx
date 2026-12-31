@@ -22,6 +22,50 @@ interface SmartDeleteDialogProps {
   onConfirmCanvasPermanent: (canvasId: string) => void;
 }
 
+function DeleteHeader({ target, loading, onCancel, isVi }: {
+  target: NonNullable<SmartDeleteTarget>;
+  loading: boolean;
+  onCancel: () => void;
+  isVi: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center gap-2">
+        {target.kind === "folder" ? (
+          <Folder className="h-4.5 w-4.5 shrink-0" style={{ color: "var(--danger)" }} />
+        ) : (
+          <AlertTriangle className="h-4.5 w-4.5 shrink-0" style={{ color: "var(--danger)" }} />
+        )}
+        <h3 className="text-sm font-bold">
+          {target.kind === "folder"
+            ? isVi
+              ? `Xóa thư mục "${target.impact.folderName}"?`
+              : `Delete folder "${target.impact.folderName}"?`
+            : target.kind === "permanent_note"
+              ? isVi
+                ? `Xóa vĩnh viễn "${target.note.title || "Untitled"}"?`
+                : `Permanently delete "${target.note.title || "Untitled"}"?`
+              : target.kind === "permanent_canvas"
+                ? isVi
+                  ? `Xóa vĩnh viễn Canvas "${target.title}"?`
+                  : `Permanently delete Canvas "${target.title}"?`
+                : isVi
+                  ? `Chuyển "${target.note.title || "Untitled"}" vào Thùng rác?`
+                  : `Move "${target.note.title || "Untitled"}" to Trash?`}
+        </h3>
+      </div>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={onCancel}
+        className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-hover)]"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 export function SmartDeleteDialog({
   target,
   locale,
@@ -56,40 +100,7 @@ export function SmartDeleteDialog({
           borderColor: "var(--border-strong)",
         }}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {target.kind === "folder" ? (
-              <Folder className="h-4.5 w-4.5 shrink-0" style={{ color: "var(--danger)" }} />
-            ) : (
-              <AlertTriangle className="h-4.5 w-4.5 shrink-0" style={{ color: "var(--danger)" }} />
-            )}
-            <h3 className="text-sm font-bold">
-              {target.kind === "folder"
-                ? isVi
-                  ? `Xóa thư mục "${target.impact.folderName}"?`
-                  : `Delete folder "${target.impact.folderName}"?`
-                : target.kind === "permanent_note"
-                  ? isVi
-                    ? `Xóa vĩnh viễn "${target.note.title || "Untitled"}"?`
-                    : `Permanently delete "${target.note.title || "Untitled"}"?`
-                  : target.kind === "permanent_canvas"
-                    ? isVi
-                      ? `Xóa vĩnh viễn Canvas "${target.title}"?`
-                      : `Permanently delete Canvas "${target.title}"?`
-                    : isVi
-                      ? `Chuyển "${target.note.title || "Untitled"}" vào Thùng rác?`
-                      : `Move "${target.note.title || "Untitled"}" to Trash?`}
-            </h3>
-          </div>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onCancel}
-            className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-hover)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <DeleteHeader {...{ target, loading, onCancel, isVi }} />
 
         {target.kind === "folder" && (
           <div className="space-y-3 text-xs">

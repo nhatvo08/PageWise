@@ -132,56 +132,29 @@ export function ThemePaletteEditor({
         </button>
       </div>
 
-      {/* Surfaces */}
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-          {isVi ? "Bề mặt & Bố cục" : "Surfaces & Layout"}
-        </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {SURFACE_FIELDS.map((field) => (
-            <ColorSwatchInput
-              key={field.key}
-              label={isVi ? field.labelVi : field.labelEn}
-              value={palette[field.key]}
-              onChange={(val) => updateField(field.key, val)}
-            />
-          ))}
+      {[
+        { fields: SURFACE_FIELDS, title: isVi ? "Bề mặt & Bố cục" : "Surfaces & Layout" },
+        { fields: TEXT_BORDER_FIELDS, title: isVi ? "Chữ & Đường viền" : "Typography & Borders" },
+        { fields: ACCENT_FIELDS, title: isVi ? "Màu nhấn & Tương tác" : "Accent & Interactive" },
+      ].map(({ fields, title }) => (
+        <div key={fields[0].key} className="space-y-2">
+          <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+            {title}
+          </h4>
+          <div className={fields === ACCENT_FIELDS
+            ? "grid grid-cols-1 sm:grid-cols-3 gap-2"
+            : "grid grid-cols-1 sm:grid-cols-2 gap-2"}>
+            {fields.map((field) => (
+              <ColorSwatchInput
+                key={field.key}
+                label={isVi ? field.labelVi : field.labelEn}
+                value={palette[field.key]}
+                onChange={(val) => updateField(field.key, val)}
+              />
+            ))}
+          </div>
         </div>
-      </div>
-
-      {/* Typography & Borders */}
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-          {isVi ? "Chữ & Đường viền" : "Typography & Borders"}
-        </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {TEXT_BORDER_FIELDS.map((field) => (
-            <ColorSwatchInput
-              key={field.key}
-              label={isVi ? field.labelVi : field.labelEn}
-              value={palette[field.key]}
-              onChange={(val) => updateField(field.key, val)}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Accent */}
-      <div className="space-y-2">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-          {isVi ? "Màu nhấn & Tương tác" : "Accent & Interactive"}
-        </h4>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {ACCENT_FIELDS.map((field) => (
-            <ColorSwatchInput
-              key={field.key}
-              label={isVi ? field.labelVi : field.labelEn}
-              value={palette[field.key]}
-              onChange={(val) => updateField(field.key, val)}
-            />
-          ))}
-        </div>
-      </div>
+      ))}
     </div>
   );
 }

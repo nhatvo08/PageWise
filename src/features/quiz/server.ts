@@ -3,7 +3,6 @@ export {
   generateQuizSchema,
   quizResponseSchema,
   gradeQuizSchema,
-  quizQuestionSchema,
   offlineQuizSchema,
   manualQuizSchema,
   updateManualQuizSchema,
@@ -32,9 +31,7 @@ export {
 } from "./manual-service";
 export {
   evaluateRubricCoverage,
-  buildSelfGradePendingResult,
   submitSelfGradeAttempt,
-  stripVietnameseDiacritics,
   type RubricEvaluation,
 } from "./rubric-grading";
 export { upgradeOfflineQuizWithAi } from "./upgrade-service";

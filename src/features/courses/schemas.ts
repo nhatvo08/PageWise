@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notebookConfigSchema } from "@/contracts/course-notebook";
 import { chatRuntimeOptionsSchema } from "@/features/chat";
 export {
   type CrossDocCitation, type CourseOverview, type CourseSourceGuide,
@@ -36,12 +37,7 @@ export const createCourseSchema = z.object({
   documentIds: z.array(z.string().min(1)).max(50).optional().default([]),
 });
 
-export const notebookConfigSchema=z.object({
- persona:z.enum(["tutor","critic","exam","executive","custom"]).default("tutor"),
- customInstructions:z.string().max(4000).default(""),
- responseLength:z.enum(["short","balanced","deep"]).default("balanced"),
- strictGrounding:z.boolean().default(true)
-});
+export { notebookConfigSchema };
 export type NotebookConfig=z.infer<typeof notebookConfigSchema>;
 export const updateCourseSchema = z.object({
   notebookConfig:notebookConfigSchema.optional(),

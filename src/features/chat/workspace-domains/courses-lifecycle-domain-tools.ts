@@ -7,7 +7,7 @@ import {
   deleteCourse,
   setCourseDocuments,
   updateCourse,
-} from "@/features/courses/server";
+} from "@/lib/learning/course-store";
 
 export interface CoursesLifecycleToolsOptions {
   locale: "vi" | "en";
@@ -21,38 +21,7 @@ export function buildCoursesLifecycleDomainTools(
   const isVi = opts.locale === "vi";
   const allowWrites = opts.allowWrites !== false;
 
-  const readTools: ToolSet = {
-    list_course_exams: tool({
-      description: isVi
-        ? "Liệt kê các bài thi thử (Practice Exams) và kết quả điểm đã làm trong một Khóa học."
-        : "List practice exam sessions and scores for a Course.",
-      inputSchema: z.object({
-        courseId: z.string().min(1).max(160).optional(),
-      }),
-      execute: async ({ courseId }) => {
-        const target = courseId ?? opts.courseId;
-        if (!target) return { ok: false, error: "courseId is required." };
-        const rows = getDb()
-          .select()
-          .from(schema.courseExamSessions)
-          .where(eq(schema.courseExamSessions.courseId, target))
-          .orderBy(desc(schema.courseExamSessions.createdAt))
-          .limit(12)
-          .all();
-        return {
-          ok: true,
-          summary: isVi ? `${rows.length} bài thi thử` : `${rows.length} exam session(s)`,
-          exams: rows.map((r) => ({
-            id: r.id,
-            createdAt: r.createdAt,
-            submittedAt: r.submittedAt,
-            submitted: Boolean(r.submittedAt),
-          })),
-        };
-      },
-    }),
-  };
-
+  const readTools: ToolSet = { list_course_exams: listCourseExamsTool(opts) };
   if (!allowWrites) return readTools;
 
   return {
@@ -176,4 +145,37 @@ export function buildCoursesLifecycleDomainTools(
       },
     }),
   };
+}
+
+function listCourseExamsTool(opts: CoursesLifecycleToolsOptions) {
+  const isVi = opts.locale === "vi";
+  return tool({
+    description: isVi
+      ? "Liệt kê các bài thi thử (Practice Exams) và kết quả điểm đã làm trong một Khóa học."
+      : "List practice exam sessions and scores for a Course.",
+    inputSchema: z.object({
+      courseId: z.string().min(1).max(160).optional(),
+    }),
+    execute: async ({ courseId }) => {
+      const target = courseId ?? opts.courseId;
+      if (!target) return { ok: false, error: "courseId is required." };
+      const rows = getDb()
+        .select()
+        .from(schema.courseExamSessions)
+        .where(eq(schema.courseExamSessions.courseId, target))
+        .orderBy(desc(schema.courseExamSessions.createdAt))
+        .limit(12)
+        .all();
+      return {
+        ok: true,
+        summary: isVi ? `${rows.length} bài thi thử` : `${rows.length} exam session(s)`,
+        exams: rows.map((r) => ({
+          id: r.id,
+          createdAt: r.createdAt,
+          submittedAt: r.submittedAt,
+          submitted: Boolean(r.submittedAt),
+        })),
+      };
+    },
+  });
 }

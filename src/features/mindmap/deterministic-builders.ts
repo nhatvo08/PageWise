@@ -122,6 +122,50 @@ export function buildDeterministicMermaid(params: {
   return sanitizeMermaidDiagram(lines.join("\n"), rootTitle);
 }
 
+function buildGlossary(
+  { concepts, highlights, semantics, locale }: Parameters<typeof buildDeterministicMarkdown>[0],
+  parts: string[]
+) {
+  const rows: Array<{ term: string; def: string; loc: string }> = [];
+  const seen = new Set<string>();
+  for (const c of concepts) {
+    const key = c.title.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      term: c.title.trim(),
+      def: (c.shortDefinition || c.sourceQuote || "—").replace(/\|/g, "\\|").slice(0, 220),
+      loc: c.unitLabel || `#${c.unitIndex}`,
+    });
+  }
+  for (const h of highlights) {
+    const role = semantics[h.color as HighlightColor]?.role;
+    if (role !== "definition" && rows.length >= 12) continue;
+    const ext = extractTermAndDefinition(h.selectedText, h.note);
+    const key = ext.term.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      term: ext.term.replace(/\|/g, "\\|"),
+      def: ext.definition.replace(/\|/g, "\\|").slice(0, 220),
+      loc: h.unitLabel || `#${h.unitIndex}`,
+    });
+  }
+  if (rows.length > 0) {
+    const header =
+      locale === "vi"
+        ? "| Thuật ngữ | Định nghĩa / Ý chính | Vị trí |\n| --- | --- | --- |"
+        : "| Term | Definition / Key Idea | Location |\n| --- | --- | --- |";
+    parts.push(
+      `${header}\n${rows
+        .slice(0, 30)
+        .map((r) => `| **${r.term}** | ${r.def} | ${r.loc} |`)
+        .join("\n")}`
+    );
+  }
+  return parts.join("\n\n");
+}
+
 export function buildDeterministicMarkdown(params: {
   docTitle: string;
   format: SummaryFormat;
@@ -157,46 +201,7 @@ export function buildDeterministicMarkdown(params: {
       : `_Generated locally (0-AI) from Outline (${toc.length}), Concepts (${concepts.length}), and Highlights (${highlights.length})._`
   );
 
-  if (format === "glossary") {
-    const rows: Array<{ term: string; def: string; loc: string }> = [];
-    const seen = new Set<string>();
-    for (const c of concepts) {
-      const key = c.title.trim().toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      rows.push({
-        term: c.title.trim(),
-        def: (c.shortDefinition || c.sourceQuote || "—").replace(/\|/g, "\\|").slice(0, 220),
-        loc: c.unitLabel || `#${c.unitIndex}`,
-      });
-    }
-    for (const h of highlights) {
-      const role = semantics[h.color as HighlightColor]?.role;
-      if (role !== "definition" && rows.length >= 12) continue;
-      const ext = extractTermAndDefinition(h.selectedText, h.note);
-      const key = ext.term.toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      rows.push({
-        term: ext.term.replace(/\|/g, "\\|"),
-        def: ext.definition.replace(/\|/g, "\\|").slice(0, 220),
-        loc: h.unitLabel || `#${h.unitIndex}`,
-      });
-    }
-    if (rows.length > 0) {
-      const header =
-        locale === "vi"
-          ? "| Thuật ngữ | Định nghĩa / Ý chính | Vị trí |\n| --- | --- | --- |"
-          : "| Term | Definition / Key Idea | Location |\n| --- | --- | --- |";
-      parts.push(
-        `${header}\n${rows
-          .slice(0, 30)
-          .map((r) => `| **${r.term}** | ${r.def} | ${r.loc} |`)
-          .join("\n")}`
-      );
-    }
-    return parts.join("\n\n");
-  }
+  if (format === "glossary") return buildGlossary(params, parts);
 
   if (format === "cheatsheet") {
     const examHls = highlights.filter(

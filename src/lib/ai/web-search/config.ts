@@ -16,7 +16,7 @@ import {
   type WebSearchUpdateInput,
 } from "./types";
 
-export const WEB_SEARCH_CONFIG_KEY = "webSearchConfig";
+const WEB_SEARCH_CONFIG_KEY = "webSearchConfig";
 export const WEB_SEARCH_SECRET_KEY = "webSearch.secret";
 
 const EMPTY_SECRETS: WebSearchApiSecrets = {
@@ -232,7 +232,7 @@ export function saveWebSearchSettings(rawInput: unknown): WebSearchClientSetting
   return getWebSearchClientSettings();
 }
 
-export function hasConfiguredExternalSearchProvider(
+function hasConfiguredExternalSearchProvider(
   cfg: WebSearchRuntimeConfig
 ): boolean {
   return Boolean(

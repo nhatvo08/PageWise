@@ -1,3 +1,4 @@
+import { ruleFilter } from "../rule-filter";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
@@ -22,14 +23,7 @@ const upsertRuleSchema = z.object({
 
 export const GET = withApiHandler(async (req: Request) => {
   const url = new URL(req.url);
-  const scope = url.searchParams.get("scope") as "global" | "project" | "session" | null;
-  const projectId = url.searchParams.get("projectId");
-  const sessionId = url.searchParams.get("sessionId");
-  const rules = listPermissionRules({
-    ...(scope === "global" || scope === "project" || scope === "session" ? { scope } : {}),
-    ...(projectId ? { projectId } : {}),
-    ...(sessionId ? { sessionId } : {}),
-  });
+  const rules = listPermissionRules(ruleFilter(url.searchParams));
   return NextResponse.json({ rules });
 });
 

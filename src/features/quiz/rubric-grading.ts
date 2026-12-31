@@ -21,7 +21,7 @@ const RUBRIC_STOPWORDS = new Set([
   "lam", "co", "khong", "da", "dang", "se", "rat", "cung", "chi", "hon", "nhat", "la",
 ]);
 
-export function stripVietnameseDiacritics(input: string): string {
+function stripVietnameseDiacritics(input: string): string {
   return input
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

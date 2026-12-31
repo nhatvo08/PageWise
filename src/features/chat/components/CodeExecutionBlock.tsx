@@ -26,13 +26,7 @@ interface CodeExecutionBlockProps {
   locale?: "vi" | "en";
 }
 
-export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
-  part,
-  locale = "vi",
-}: CodeExecutionBlockProps) {
-  const isVi = locale === "vi";
-  const [expanded, setExpanded] = useState(true);
-  const [copied, setCopied] = useState(false);
+function useCodeExecution(part: ChatCodeExecutionPart) {
   const [editing, setEditing] = useState(false);
   const [codeDraft, setCodeDraft] = useState(part.code);
   const [runningPy, setRunningPy] = useState(false);
@@ -159,6 +153,23 @@ export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
       void executePython(part.code, true);
     }
   }, [executePython, isPython, part.clientToolPending, part.code, part.runId, part.toolCallId]);
+  return {
+    editing, setEditing, codeDraft, setCodeDraft, runningPy, pyStage, pyStageDetail, lang, isPython,
+    effectiveStdout, effectiveStderr, effectiveImages, isRunning, isError, highlightedCode, executePython,
+  };
+}
+
+export const CodeExecutionBlock = React.memo(function CodeExecutionBlock({
+  part,
+  locale = "vi",
+}: CodeExecutionBlockProps) {
+  const isVi = locale === "vi";
+  const [expanded, setExpanded] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const {
+    editing, setEditing, codeDraft, setCodeDraft, runningPy, pyStage, pyStageDetail, lang, isPython,
+    effectiveStdout, effectiveStderr, effectiveImages, isRunning, isError, highlightedCode, executePython,
+  } = useCodeExecution(part);
 
   return (
     <div

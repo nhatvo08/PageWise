@@ -26,6 +26,117 @@ function formatMb(bytes: number): string {
   return `${(bytes / 1048576).toFixed(2)} MiB`;
 }
 
+function ControlCenterMetrics({ snapshot, isVi, onSelectTab }: {
+  snapshot: ControlCenterSnapshotDTO;
+  isVi: boolean;
+  onSelectTab: (tab: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+      <button
+        type="button"
+        onClick={() => onSelectTab("ai-governance")}
+        className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
+      >
+        <div className="flex items-center justify-between text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1">
+            <Cpu size={13} />
+            {isVi ? "AI & Mạch bảo vệ" : "AI & Circuits"}
+          </span>
+          <ArrowUpRight size={13} />
+        </div>
+        <div className="mt-1 text-sm font-semibold font-mono">
+          {snapshot.providers.total} {isVi ? "providers" : "providers"}
+        </div>
+        <div className="mt-0.5 text-[11px] text-text-secondary">
+          {snapshot.providers.openCircuits > 0
+            ? isVi
+              ? `${snapshot.providers.openCircuits} mạch đang ngắt`
+              : `${snapshot.providers.openCircuits} circuit(s) open`
+            : isVi
+              ? `${snapshot.providers.localCount} cục bộ · Tất cả ổn định`
+              : `${snapshot.providers.localCount} local · All healthy`}
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSelectTab("ai-governance")}
+        className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
+      >
+        <div className="flex items-center justify-between text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1">
+            <Coins size={13} />
+            {isVi ? "Ngân sách AI" : "AI Spend"}
+          </span>
+          <ArrowUpRight size={13} />
+        </div>
+        <div className="mt-1 text-sm font-semibold font-mono">
+          ${snapshot.budget.todayUsd.toFixed(4)}
+          <span className="text-[11px] font-normal text-text-muted">
+            {snapshot.budget.dailyBudgetUsd > 0
+              ? ` / $${snapshot.budget.dailyBudgetUsd}`
+              : isVi
+                ? " hôm nay"
+                : " today"}
+          </span>
+        </div>
+        <div className="mt-0.5 text-[11px] text-text-secondary">
+          {isVi
+            ? `Tháng: $${snapshot.budget.monthUsd.toFixed(3)} · ${snapshot.budget.enforcement}`
+            : `Month: $${snapshot.budget.monthUsd.toFixed(3)} · ${snapshot.budget.enforcement}`}
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSelectTab("system-engine")}
+        className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
+      >
+        <div className="flex items-center justify-between text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1">
+            <HardDrive size={13} />
+            {isVi ? "Lưu trữ & SQLite" : "Storage & SQLite"}
+          </span>
+          <ArrowUpRight size={13} />
+        </div>
+        <div className="mt-1 text-sm font-semibold font-mono">
+          {formatMb(snapshot.storage.totalBytes)}
+        </div>
+        <div className="mt-0.5 text-[11px] text-text-secondary">
+          DB {formatMb(snapshot.storage.dbBytes)} · WAL {formatMb(snapshot.storage.walBytes)}
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSelectTab("security-policies")}
+        className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
+      >
+        <div className="flex items-center justify-between text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1">
+            <ShieldCheck size={13} />
+            {isVi ? "Bảo mật & Mạng" : "Security & Network"}
+          </span>
+          <ArrowUpRight size={13} />
+        </div>
+        <div className="mt-1 text-sm font-semibold">
+          {snapshot.security.networkPolicyMode === "open"
+            ? isVi
+              ? "Mạng mở"
+              : "Network open"
+            : `${snapshot.security.networkPolicyMode} (${snapshot.security.networkRulesCount})`}
+        </div>
+        <div className="mt-0.5 text-[11px] text-text-secondary">
+          {isVi
+            ? `${snapshot.security.localOnlyEntitiesCount} mục Local-Only · Khóa ${snapshot.security.encryptionKey.validLength ? "OK" : "Cần kiểm tra"}`
+            : `${snapshot.security.localOnlyEntitiesCount} Local-Only items · Key ${snapshot.security.encryptionKey.validLength ? "OK" : "Check"}`}
+        </div>
+      </button>
+    </div>
+  );
+}
+
 export function ControlCenterOverviewBand({
   locale,
   onSelectTab,
@@ -155,108 +266,7 @@ export function ControlCenterOverviewBand({
       </div>
 
       {/* 4 Live Governance KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-        <button
-          type="button"
-          onClick={() => onSelectTab("ai-governance")}
-          className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="inline-flex items-center gap-1">
-              <Cpu size={13} />
-              {isVi ? "AI & Mạch bảo vệ" : "AI & Circuits"}
-            </span>
-            <ArrowUpRight size={13} />
-          </div>
-          <div className="mt-1 text-sm font-semibold font-mono">
-            {snapshot.providers.total} {isVi ? "providers" : "providers"}
-          </div>
-          <div className="mt-0.5 text-[11px] text-text-secondary">
-            {snapshot.providers.openCircuits > 0
-              ? isVi
-                ? `${snapshot.providers.openCircuits} mạch đang ngắt`
-                : `${snapshot.providers.openCircuits} circuit(s) open`
-              : isVi
-                ? `${snapshot.providers.localCount} cục bộ · Tất cả ổn định`
-                : `${snapshot.providers.localCount} local · All healthy`}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectTab("ai-governance")}
-          className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="inline-flex items-center gap-1">
-              <Coins size={13} />
-              {isVi ? "Ngân sách AI" : "AI Spend"}
-            </span>
-            <ArrowUpRight size={13} />
-          </div>
-          <div className="mt-1 text-sm font-semibold font-mono">
-            ${snapshot.budget.todayUsd.toFixed(4)}
-            <span className="text-[11px] font-normal text-text-muted">
-              {snapshot.budget.dailyBudgetUsd > 0
-                ? ` / $${snapshot.budget.dailyBudgetUsd}`
-                : isVi
-                  ? " hôm nay"
-                  : " today"}
-            </span>
-          </div>
-          <div className="mt-0.5 text-[11px] text-text-secondary">
-            {isVi
-              ? `Tháng: $${snapshot.budget.monthUsd.toFixed(3)} · ${snapshot.budget.enforcement}`
-              : `Month: $${snapshot.budget.monthUsd.toFixed(3)} · ${snapshot.budget.enforcement}`}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectTab("system-engine")}
-          className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="inline-flex items-center gap-1">
-              <HardDrive size={13} />
-              {isVi ? "Lưu trữ & SQLite" : "Storage & SQLite"}
-            </span>
-            <ArrowUpRight size={13} />
-          </div>
-          <div className="mt-1 text-sm font-semibold font-mono">
-            {formatMb(snapshot.storage.totalBytes)}
-          </div>
-          <div className="mt-0.5 text-[11px] text-text-secondary">
-            DB {formatMb(snapshot.storage.dbBytes)} · WAL {formatMb(snapshot.storage.walBytes)}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectTab("security-policies")}
-          className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-left hover:border-accent transition-colors"
-        >
-          <div className="flex items-center justify-between text-[11px] text-text-muted">
-            <span className="inline-flex items-center gap-1">
-              <ShieldCheck size={13} />
-              {isVi ? "Bảo mật & Mạng" : "Security & Network"}
-            </span>
-            <ArrowUpRight size={13} />
-          </div>
-          <div className="mt-1 text-sm font-semibold">
-            {snapshot.security.networkPolicyMode === "open"
-              ? isVi
-                ? "Mạng mở"
-                : "Network open"
-              : `${snapshot.security.networkPolicyMode} (${snapshot.security.networkRulesCount})`}
-          </div>
-          <div className="mt-0.5 text-[11px] text-text-secondary">
-            {isVi
-              ? `${snapshot.security.localOnlyEntitiesCount} mục Local-Only · Khóa ${snapshot.security.encryptionKey.validLength ? "OK" : "Cần kiểm tra"}`
-              : `${snapshot.security.localOnlyEntitiesCount} Local-Only items · Key ${snapshot.security.encryptionKey.validLength ? "OK" : "Check"}`}
-          </div>
-        </button>
-      </div>
+      <ControlCenterMetrics {...{ snapshot, isVi, onSelectTab }} />
 
       {/* Actionable Alerts or All-Clear Banner */}
       {alertChecks.length > 0 ? (

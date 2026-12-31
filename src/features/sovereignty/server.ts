@@ -2,7 +2,6 @@ export {
   bundleActionSchema,
   cascadePurgeSchema,
   privacyPatchSchema,
-  pwkbManifestSchema,
   type BundleExportResult,
   type BundleImportCounts,
   type BundleImportResult,
@@ -28,16 +27,11 @@ export {
   isInsideDirectory,
   resolveSafeBundleRelPath,
   sanitizeBundleSegment,
-  sha256Buffer,
-  sha256Text,
 } from "./bundle-path";
-
-export { buildPwkbSchemaMarkdown } from "./bundle-schema-doc";
 
 export {
   enforcePrivacyBoundaryForAiTask,
   isLocalLoopbackProvider,
-  resolveContextPrivacyScope,
   type PrivacyContextCheckInput,
   type PrivacyContextCheckResult,
 } from "./privacy-guard";
@@ -48,7 +42,6 @@ export {
 } from "./overview-service";
 
 export {
-  computeBundleAggregateChecksum,
   exportOpenKnowledgeBundle,
 } from "./bundle-exporter";
 

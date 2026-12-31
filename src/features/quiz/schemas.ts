@@ -18,7 +18,7 @@ export interface QuizQuestion {
   unitLabel: string;
 }
 
-export const quizQuestionSchema = z.object({
+const quizQuestionSchema = z.object({
   id: z.string().min(1).optional(),
   type: z.enum(["mcq", "open"]),
   question: z.string().trim().min(3).max(2000),

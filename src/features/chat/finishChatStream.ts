@@ -12,14 +12,14 @@ import {
   type FinishChatStreamArgs,
 } from "./finishChatStreamHelpers";
 
-export async function finishChatStream(
-  input: FinishChatStreamArgs & {
-    effectiveRunId?: string;
-    compactedMidRun?: boolean;
-    doomLoopTripped?: boolean;
-    pausedForApproval?: boolean;
-  }
-) {
+type CompletionContext = FinishChatStreamArgs & {
+  effectiveRunId?: string;
+  compactedMidRun?: boolean;
+  doomLoopTripped?: boolean;
+  pausedForApproval?: boolean;
+};
+
+export async function finishChatStream(input: CompletionContext) {
   const {
     event, args, toolPartsMap, timelineParts, pendingPostFinishEvents,
     actionCards, appendTimelineText, filterResponse, searchQueries, sourcesByUrl,
@@ -85,6 +85,41 @@ export async function finishChatStream(
   );
   progress.latestMeta = buildFinishedMeta(input);
 
+  recordChatCompletion(input);
+
+  const finalCitations = args.finalizeCitations(finalText);
+  const finalParts = buildFinalParts({
+    timelineParts,
+    reasoningText: progress.reasoningText,
+    reasoningDurationMs:
+      progress.reasoningStartedAt !== null
+        ? (progress.reasoningEndedAt ?? Date.now()) - progress.reasoningStartedAt
+        : undefined,
+    toolParts: Array.from(toolPartsMap.values()).map((x) => x.part),
+    codeParts,
+    sources: Array.from(sourcesByUrl.values()),
+    searchQueries: Array.from(searchQueries),
+    actionCards,
+  });
+
+  if (hasReplyContent(finalText, finalParts)) {
+    args.onPersistAssistant({
+      text: finalText,
+      citations: finalCitations,
+      parts: finalParts,
+      meta: progress.latestMeta,
+    });
+    progress.assistantPersisted = true;
+  } else {
+    // An empty stop (including a reasoning-only reply) must restore the old branch.
+    progress.emptyReply = true;
+    cleanupFailedUser();
+  }
+  resolveFinish?.();
+}
+
+function recordChatCompletion(input: CompletionContext) {
+  const { event, args, progress, toolPartsMap } = input;
   try {
     const taskName =
       args.surface === "course"
@@ -135,34 +170,4 @@ export async function finishChatStream(
   } catch {
     // Telemetry must never interrupt chat completion.
   }
-
-  const finalCitations = args.finalizeCitations(finalText);
-  const finalParts = buildFinalParts({
-    timelineParts,
-    reasoningText: progress.reasoningText,
-    reasoningDurationMs:
-      progress.reasoningStartedAt !== null
-        ? (progress.reasoningEndedAt ?? Date.now()) - progress.reasoningStartedAt
-        : undefined,
-    toolParts: Array.from(toolPartsMap.values()).map((x) => x.part),
-    codeParts,
-    sources: Array.from(sourcesByUrl.values()),
-    searchQueries: Array.from(searchQueries),
-    actionCards,
-  });
-
-  if (hasReplyContent(finalText, finalParts)) {
-    args.onPersistAssistant({
-      text: finalText,
-      citations: finalCitations,
-      parts: finalParts,
-      meta: progress.latestMeta,
-    });
-    progress.assistantPersisted = true;
-  } else {
-    // An empty stop (including a reasoning-only reply) must restore the old branch.
-    progress.emptyReply = true;
-    cleanupFailedUser();
-  }
-  resolveFinish?.();
 }

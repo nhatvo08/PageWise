@@ -14,7 +14,8 @@ import type {
   WorkspaceDomainId,
 } from "@/core";
 import type { ModelMessage } from "ai";
-import type { ChatMessagePart, ChatRuntimeOptions } from "../types";
+import { loadAssistantMessageParts, saveAssistantMessageParts } from "./checkpoint-message";
+import type { ChatRuntimeOptions } from "../types";
 import type { OffloadedToolEntry } from "./context-engine";
 import { upsertPermissionRule } from "./permission-rules";
 
@@ -300,50 +301,15 @@ function applyDecision(args: ApprovalDecision): {
   }
 
   if (args.approvalId && checkpoint.pendingApproval?.id !== args.approvalId) return null;
-  const db = getDb();
-  const isCourse = checkpoint.surface === "course";
-  const message = isCourse
-    ? db
-        .select({ partsJson: schema.courseChatMessages.partsJson })
-        .from(schema.courseChatMessages)
-        .where(
-          and(
-            eq(schema.courseChatMessages.sessionId, checkpoint.sessionId),
-            eq(schema.courseChatMessages.id, checkpoint.assistantMessageId),
-            eq(schema.courseChatMessages.role, "assistant")
-          )
-        )
-        .get()
-    : db
-        .select({ partsJson: schema.chatMessages.partsJson })
-        .from(schema.chatMessages)
-        .where(
-          and(
-            eq(schema.chatMessages.sessionId, checkpoint.sessionId),
-            eq(schema.chatMessages.id, checkpoint.assistantMessageId),
-            eq(schema.chatMessages.role, "assistant")
-          )
-        )
-        .get();
-  if (message) {
-    const parts = safeJsonParse<ChatMessagePart[]>(message.partsJson, []);
+  const { parts, exists } = loadAssistantMessageParts(checkpoint);
+  if (exists) {
     const prompt = parts.find((part) =>
       part.type === "approval-prompt" && part.runId === checkpoint.id &&
       part.id === checkpoint.pendingApproval?.id
     );
     if (prompt?.type !== "approval-prompt" || prompt.status !== "pending") return null;
     prompt.status = args.decision === "reject" ? "rejected" : "approved";
-    if (isCourse) {
-      db.update(schema.courseChatMessages)
-        .set({ partsJson: JSON.stringify(parts) })
-        .where(eq(schema.courseChatMessages.id, checkpoint.assistantMessageId))
-        .run();
-    } else {
-      db.update(schema.chatMessages)
-        .set({ partsJson: JSON.stringify(parts) })
-        .where(eq(schema.chatMessages.id, checkpoint.assistantMessageId))
-        .run();
-    }
+    saveAssistantMessageParts(checkpoint, parts);
   } else if (args.approvalId) {
     // A card submitted by the UI must still belong to a saved assistant message.
     return null;

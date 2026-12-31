@@ -14,6 +14,10 @@ import {
   assertCapabilityUnlocked,
   createProvider,
   getAiBudgetStatus,
+  getEncryptionKeyHealth,
+  getAiGovernanceSettings,
+  getSecurityPolicySettings,
+  getSystemMaintenanceSettings,
   getControlCenterSnapshot,
   getRawGlobalSettingsMap,
   getSystemMaintenanceSnapshot,
@@ -29,6 +33,7 @@ import {
 import { assertOutboundHostAllowed } from "@/lib/security/network-policy";
 import {
   getProviderHealthSnapshot,
+  listProviderHealthSnapshots,
   recordProviderFailure,
   resetProviderHealth,
 } from "@/lib/ai/provider-health";
@@ -50,6 +55,13 @@ describe("Settings Hub Phase 5 — Supreme Governance, Security, SQLite Engine &
     if (origDataDir === undefined) delete process.env.PAGEWISE_DATA_DIR;
     else process.env.PAGEWISE_DATA_DIR = origDataDir;
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("uses bounded settings defaults in a new workspace", () => {
+    expect(getEncryptionKeyHealth().dataDirBasename).toBe(path.basename(tmpDir));
+    expect(getAiGovernanceSettings()).toEqual(parseAiGovernanceSettings({}));
+    expect(getSecurityPolicySettings()).toEqual(parseSecurityPolicySettings({}));
+    expect(getSystemMaintenanceSettings()).toEqual(parseSystemMaintenanceSettings({}));
   });
 
   it("parses governance, security, and maintenance configs with strict bounds", () => {
@@ -286,6 +298,9 @@ describe("Settings Hub Phase 5 — Supreme Governance, Security, SQLite Engine &
       cooldownMs: 60_000,
     });
     expect(getProviderHealthSnapshot("prov_deleted_xyz").circuitOpen).toBe(true);
+    expect(listProviderHealthSnapshots()).toContainEqual(expect.objectContaining({
+      providerId: "prov_deleted_xyz", circuitOpen: true,
+    }));
 
     const before = getControlCenterSnapshot();
     expect(before.healthScore).toBeLessThan(100);

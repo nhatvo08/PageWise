@@ -119,9 +119,11 @@ export const SandboxCodeEditor = React.memo(function SandboxCodeEditor({
 }: SandboxCodeEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const initialValueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRunShortcut);
   const onSaveRef = useRef(onSaveShortcut);
+  initialValueRef.current = value;
   onChangeRef.current = onChange;
   onRunRef.current = onRunShortcut;
   onSaveRef.current = onSaveShortcut;
@@ -180,7 +182,7 @@ export const SandboxCodeEditor = React.memo(function SandboxCodeEditor({
     ]);
 
     const state = EditorState.create({
-      doc: value,
+      doc: initialValueRef.current,
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
@@ -206,7 +208,6 @@ export const SandboxCodeEditor = React.memo(function SandboxCodeEditor({
       viewRef.current = null;
     };
     // Recreate editor when file path, theme, or readOnly changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath, isDark, readOnly, minHeight]);
 
   // Sync external updates (e.g., AI edited the active file or snapshot restored)

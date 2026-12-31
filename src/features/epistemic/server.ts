@@ -29,7 +29,6 @@ export {
 
 export {
   getEpistemicOverview,
-  listEpistemicAnalyses,
   runEpistemicAnalysis,
 } from "./analysis-service";
 

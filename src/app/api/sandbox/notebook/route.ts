@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { parseSandboxSession } from "../session-query";
 import { withApiHandler } from "@/shared/api/route-handler";
 import {
   getSandboxNotebook,
@@ -7,15 +7,8 @@ import {
   saveSandboxNotebook,
 } from "@/features/sandbox/server";
 
-const sessionSchema = z.object({
-  sessionId: z.string().trim().min(1).max(120),
-});
-
 export const GET = withApiHandler(async (req: Request) => {
-  const url = new URL(req.url);
-  const { sessionId } = sessionSchema.parse({
-    sessionId: url.searchParams.get("sessionId") ?? "",
-  });
+  const sessionId = parseSandboxSession(req);
   return NextResponse.json({ cells: getSandboxNotebook(sessionId) });
 });
 

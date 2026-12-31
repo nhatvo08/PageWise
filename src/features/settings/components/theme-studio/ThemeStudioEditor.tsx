@@ -1,15 +1,13 @@
 "use client";
 
+import { ThemeTabButton } from "./ThemeTabButton";
 import { useState } from "react";
-import { Check, Eye, Layers, Palette, Sliders, X } from "lucide-react";
+import { Layers, Palette, Sliders } from "lucide-react";
 import {
-  autoFixPaletteContrast,
   isSafeHex6,
   type ThemeAtmosphere,
   type ThemeAtmosphereIntensity,
-  type ThemeBaseMode,
   type ThemeBorderContrast,
-  type ThemeCategory,
   type ThemeFontChoice,
   type ThemeRadiusScale,
   type ThemeScrollbarStyle,
@@ -17,7 +15,7 @@ import {
   type UiThemeDefinition,
 } from "../../theme-studio";
 import { ThemePaletteEditor } from "./ThemePaletteEditor";
-import { ThemeStudioPreview } from "./ThemeStudioPreview";
+import { ThemeEditorHeader } from "./ThemeEditorHeader";
 
 type EditorSubTab = "palette" | "surface" | "geometry";
 
@@ -79,16 +77,95 @@ function OptionPillGroup<T extends string>({
   );
 }
 
-export function ThemeStudioEditor({
-  draft,
-  locale,
-  isEditingExisting,
-  livePreviewOnPage,
-  onToggleLivePreview,
-  onChange,
-  onSave,
-  onCancel,
-}: ThemeStudioEditorProps) {
+function SurfaceOptions({ draft, isVi, patchStyle }: {
+  draft: UiThemeDefinition;
+  isVi: boolean;
+  patchStyle: (patch: Partial<UiThemeDefinition["style"]>) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <OptionPillGroup<ThemeSurfaceStyle>
+        label={isVi ? "Chất liệu bề mặt thẻ (Surface Material)" : "Card Surface Material"}
+        value={draft.style.surfaceStyle}
+        onSelect={(surfaceStyle) => patchStyle({ surfaceStyle })}
+        options={[
+          { id: "flat", label: "Flat", desc: isVi ? "Phẳng tối giản" : "Clean minimal" },
+          { id: "elevated", label: "Elevated", desc: isVi ? "Bóng nổi sâu" : "Layered shadow" },
+          { id: "glass", label: "Glass", desc: isVi ? "Kính mờ Frosted" : "Backdrop blur" },
+          { id: "soft", label: "Soft Bento", desc: isVi ? "Tỏa sáng dịu" : "Soft accent glow" },
+        ]}
+      />
+
+      <OptionPillGroup<ThemeAtmosphere>
+        label={isVi ? "Không gian nền (Background Atmosphere)" : "Background Atmosphere"}
+        value={draft.style.atmosphere}
+        onSelect={(atmosphere) => patchStyle({ atmosphere })}
+        options={[
+          { id: "none", label: isVi ? "Trơn" : "Solid", desc: isVi ? "Tập trung tuyệt đối" : "Pure canvas" },
+          { id: "aurora", label: "Aurora Mesh", desc: isVi ? "Ánh cực quang mềm" : "Ambient glow" },
+          { id: "dots", label: isVi ? "Chấm bi" : "Dot Matrix", desc: isVi ? "Chấm lưới tinh tế" : "Subtle dot grid" },
+          { id: "grid", label: isVi ? "Lưới kiến trúc" : "Blueprint Grid", desc: isVi ? "Kẻ ô mờ hiện đại" : "Crisp fine grid" },
+        ]}
+      />
+
+      {draft.style.atmosphere !== "none" && (
+        <div className="space-y-3 pt-1">
+          <OptionPillGroup<ThemeAtmosphereIntensity>
+            label={isVi ? "Cường độ họa tiết nền" : "Atmosphere Intensity"}
+            value={draft.style.atmosphereIntensity}
+            onSelect={(atmosphereIntensity) => patchStyle({ atmosphereIntensity })}
+            options={[
+              { id: "subtle", label: isVi ? "Nhẹ" : "Subtle" },
+              { id: "medium", label: isVi ? "Vừa" : "Medium" },
+              { id: "vivid", label: isVi ? "Nổi bật" : "Vivid" },
+            ]}
+          />
+
+          {draft.style.atmosphere === "aurora" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              {(
+                [
+                  { key: "auroraColorA", vi: "Màu cực quang A (Góc trên trái)", en: "Aurora Glow A (Top-left)" },
+                  { key: "auroraColorB", vi: "Màu cực quang B (Góc trên phải)", en: "Aurora Glow B (Top-right)" },
+                ] as const
+              ).map((item) => {
+                const val = isSafeHex6(draft.style[item.key])
+                  ? draft.style[item.key]
+                  : "#38bdf8";
+                return (
+                  <label
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                    style={{
+                      backgroundColor: "var(--bg-primary)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <span className="font-medium truncate">
+                      {isVi ? item.vi : item.en}
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <input
+                        type="color"
+                        value={val}
+                        onChange={(e) => patchStyle({ [item.key]: e.target.value })}
+                        className="h-5 w-6 rounded border-0 bg-transparent p-0 cursor-pointer"
+                      />
+                      <span className="font-mono text-[11px] uppercase">{val}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ThemeStudioEditor(props: ThemeStudioEditorProps) {
+  const { draft, locale, onChange } = props;
   const isVi = locale === "vi";
   const [subTab, setSubTab] = useState<EditorSubTab>("palette");
 
@@ -99,153 +176,7 @@ export function ThemeStudioEditor({
   return (
     <div className="space-y-5">
       {/* Editor Header Bar */}
-      <div
-        className="rounded-xl border p-4 space-y-4"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold">
-              {isEditingExisting
-                ? isVi
-                  ? "Chỉnh sửa Theme tùy chỉnh"
-                  : "Edit Custom Theme"
-                : isVi
-                  ? "Tạo Theme mới"
-                  : "Create Custom Theme"}
-            </h3>
-            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-              {isVi
-                ? "Mọi thay đổi đều được kiểm tra độ tương phản WCAG và lưu an toàn bằng design token."
-                : "Every token is validated and WCAG-checked with zero raw CSS injection."}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={livePreviewOnPage}
-              onClick={() => onToggleLivePreview(!livePreviewOnPage)}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
-              style={{
-                backgroundColor: livePreviewOnPage ? "var(--accent-soft)" : "var(--bg-primary)",
-                borderColor: livePreviewOnPage ? "var(--accent)" : "var(--border-subtle)",
-                color: livePreviewOnPage ? "var(--accent)" : "var(--text-secondary)",
-              }}
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span>{isVi ? "Thử trực tiếp toàn app" : "Live-preview on app"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>{isVi ? "Hủy" : "Cancel"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-foreground)",
-              }}
-            >
-              <Check className="h-3.5 w-3.5" />
-              <span>{isVi ? "Lưu & Áp dụng" : "Save & Apply"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Name, Base Mode & Category */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <label className="space-y-1 block">
-            <span className="font-semibold block">
-              {isVi ? "Tên Theme" : "Theme Name"}
-            </span>
-            <input
-              type="text"
-              value={draft.name}
-              maxLength={48}
-              onChange={(e) => onChange({ ...draft, name: e.target.value })}
-              placeholder={isVi ? "VD: Đêm Sương Xanh" : "e.g. Deep Ocean Night"}
-              className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            />
-          </label>
-
-          <label className="space-y-1 block">
-            <span className="font-semibold block">
-              {isVi ? "Hệ sáng/tối gốc (Reader & Code)" : "Base Polarity (Reader & Code)"}
-            </span>
-            <select
-              value={draft.baseMode}
-              onChange={(e) =>
-                onChange({ ...draft, baseMode: e.target.value as ThemeBaseMode })
-              }
-              className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <option value="dark">{isVi ? "Tối (Dark)" : "Dark"}</option>
-              <option value="light">{isVi ? "Sáng (Light)" : "Light"}</option>
-              <option value="sepia">{isVi ? "Giấy ấm (Sepia)" : "Sepia"}</option>
-            </select>
-          </label>
-
-          <label className="space-y-1 block">
-            <span className="font-semibold block">
-              {isVi ? "Phân nhóm" : "Collection Category"}
-            </span>
-            <select
-              value={draft.category}
-              onChange={(e) =>
-                onChange({ ...draft, category: e.target.value as ThemeCategory })
-              }
-              className="w-full rounded-lg border px-3 py-2 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <option value="dark">{isVi ? "Tối" : "Dark"}</option>
-              <option value="light">{isVi ? "Sáng" : "Light"}</option>
-              <option value="paper">{isVi ? "Giấy & Tự nhiên" : "Paper & Nature"}</option>
-              <option value="artistic">{isVi ? "Nghệ thuật" : "Artistic"}</option>
-            </select>
-          </label>
-        </div>
-
-        {/* Live Workspace Preview + Contrast Checker */}
-        <ThemeStudioPreview
-          theme={draft}
-          locale={locale}
-          onAutoFixContrast={() =>
-            onChange({
-              ...draft,
-              palette: autoFixPaletteContrast(draft.palette, draft.baseMode),
-            })
-          }
-        />
-      </div>
+      <ThemeEditorHeader {...props} />
 
       {/* Editor Dimension Tabs */}
       <div
@@ -262,25 +193,15 @@ export function ThemeStudioEditor({
               { id: "surface", icon: Layers, vi: "Bề mặt & Không gian nền", en: "Surface & Atmosphere" },
               { id: "geometry", icon: Sliders, vi: "Hình khối & Kiểu chữ", en: "Geometry & Typography" },
             ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSubTab(tab.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{isVi ? tab.vi : tab.en}</span>
-              </button>
-            );
-          })}
+          ).map((tab) => (
+            <ThemeTabButton
+              key={tab.id}
+              active={subTab === tab.id}
+              icon={tab.icon}
+              label={isVi ? tab.vi : tab.en}
+              onSelect={() => setSubTab(tab.id)}
+            />
+          ))}
         </div>
 
         {subTab === "palette" && (
@@ -292,86 +213,7 @@ export function ThemeStudioEditor({
           />
         )}
 
-        {subTab === "surface" && (
-          <div className="space-y-4">
-            <OptionPillGroup<ThemeSurfaceStyle>
-              label={isVi ? "Chất liệu bề mặt thẻ (Surface Material)" : "Card Surface Material"}
-              value={draft.style.surfaceStyle}
-              onSelect={(surfaceStyle) => patchStyle({ surfaceStyle })}
-              options={[
-                { id: "flat", label: "Flat", desc: isVi ? "Phẳng tối giản" : "Clean minimal" },
-                { id: "elevated", label: "Elevated", desc: isVi ? "Bóng nổi sâu" : "Layered shadow" },
-                { id: "glass", label: "Glass", desc: isVi ? "Kính mờ Frosted" : "Backdrop blur" },
-                { id: "soft", label: "Soft Bento", desc: isVi ? "Tỏa sáng dịu" : "Soft accent glow" },
-              ]}
-            />
-
-            <OptionPillGroup<ThemeAtmosphere>
-              label={isVi ? "Không gian nền (Background Atmosphere)" : "Background Atmosphere"}
-              value={draft.style.atmosphere}
-              onSelect={(atmosphere) => patchStyle({ atmosphere })}
-              options={[
-                { id: "none", label: isVi ? "Trơn" : "Solid", desc: isVi ? "Tập trung tuyệt đối" : "Pure canvas" },
-                { id: "aurora", label: "Aurora Mesh", desc: isVi ? "Ánh cực quang mềm" : "Ambient glow" },
-                { id: "dots", label: isVi ? "Chấm bi" : "Dot Matrix", desc: isVi ? "Chấm lưới tinh tế" : "Subtle dot grid" },
-                { id: "grid", label: isVi ? "Lưới kiến trúc" : "Blueprint Grid", desc: isVi ? "Kẻ ô mờ hiện đại" : "Crisp fine grid" },
-              ]}
-            />
-
-            {draft.style.atmosphere !== "none" && (
-              <div className="space-y-3 pt-1">
-                <OptionPillGroup<ThemeAtmosphereIntensity>
-                  label={isVi ? "Cường độ họa tiết nền" : "Atmosphere Intensity"}
-                  value={draft.style.atmosphereIntensity}
-                  onSelect={(atmosphereIntensity) => patchStyle({ atmosphereIntensity })}
-                  options={[
-                    { id: "subtle", label: isVi ? "Nhẹ" : "Subtle" },
-                    { id: "medium", label: isVi ? "Vừa" : "Medium" },
-                    { id: "vivid", label: isVi ? "Nổi bật" : "Vivid" },
-                  ]}
-                />
-
-                {draft.style.atmosphere === "aurora" && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    {(
-                      [
-                        { key: "auroraColorA", vi: "Màu cực quang A (Góc trên trái)", en: "Aurora Glow A (Top-left)" },
-                        { key: "auroraColorB", vi: "Màu cực quang B (Góc trên phải)", en: "Aurora Glow B (Top-right)" },
-                      ] as const
-                    ).map((item) => {
-                      const val = isSafeHex6(draft.style[item.key])
-                        ? draft.style[item.key]
-                        : "#38bdf8";
-                      return (
-                        <label
-                          key={item.key}
-                          className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                          style={{
-                            backgroundColor: "var(--bg-primary)",
-                            borderColor: "var(--border-subtle)",
-                          }}
-                        >
-                          <span className="font-medium truncate">
-                            {isVi ? item.vi : item.en}
-                          </span>
-                          <span className="flex items-center gap-1.5 shrink-0">
-                            <input
-                              type="color"
-                              value={val}
-                              onChange={(e) => patchStyle({ [item.key]: e.target.value })}
-                              className="h-5 w-6 rounded border-0 bg-transparent p-0 cursor-pointer"
-                            />
-                            <span className="font-mono text-[11px] uppercase">{val}</span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {subTab === "surface" && <SurfaceOptions {...{ draft, isVi, patchStyle }} />}
 
         {subTab === "geometry" && (
           <div className="space-y-4">

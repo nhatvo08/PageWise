@@ -69,6 +69,33 @@ const CODE_MIMES = new Set([
   "text/css",
 ]);
 
+function decodeRemoteText(bytes: Buffer, mime: string, contentType: string, generic: boolean) {
+  const markup = [
+    "text/html",
+    "application/xhtml+xml",
+    "application/xml",
+    "text/xml",
+    "application/rss+xml",
+    "application/atom+xml",
+  ].includes(mime);
+  const textType = [
+    "text/plain",
+    "text/markdown",
+    "text/x-markdown",
+    "text/vtt",
+    "application/x-subrip",
+    "text/csv",
+    "text/tab-separated-values",
+  ].includes(mime);
+  const isCodeMime = CODE_MIMES.has(mime);
+
+  if (!generic && !markup && !textType && !isCodeMime) return null;
+  const text = decodeText(bytes, contentType, markup || textType || isCodeMime);
+  if (!text?.trim() || text.slice(0, 4096).includes("\u0000")) return null;
+  if (!markup && Array.from(text.slice(0, 4096)).some((ch) => ch < " " && !/\s/.test(ch))) return null;
+  return { text, markup, isCodeMime };
+}
+
 export function readRemoteDocument(url: URL, headers: Headers, bytes: Buffer): RemoteDocument | null {
   const name = remoteName(url, headers);
   const contentType = headers.get("content-type") || "";
@@ -94,29 +121,9 @@ export function readRemoteDocument(url: URL, headers: Headers, bytes: Buffer): R
     return asFile("image", bytes, `${stem}.${imageExt}`);
   }
 
-  const markup = [
-    "text/html",
-    "application/xhtml+xml",
-    "application/xml",
-    "text/xml",
-    "application/rss+xml",
-    "application/atom+xml",
-  ].includes(mime);
-  const textType = [
-    "text/plain",
-    "text/markdown",
-    "text/x-markdown",
-    "text/vtt",
-    "application/x-subrip",
-    "text/csv",
-    "text/tab-separated-values",
-  ].includes(mime);
-  const isCodeMime = CODE_MIMES.has(mime);
-
-  if (!generic && !markup && !textType && !isCodeMime) return null;
-  const text = decodeText(bytes, contentType, markup || textType || isCodeMime);
-  if (!text?.trim() || text.slice(0, 4096).includes("\u0000")) return null;
-  if (!markup && Array.from(text.slice(0, 4096)).some((ch) => ch < " " && !/\s/.test(ch))) return null;
+  const decoded = decodeRemoteText(bytes, mime, contentType, generic);
+  if (!decoded) return null;
+  const { text, markup, isCodeMime } = decoded;
   const buffer = Buffer.from(text);
 
   if (

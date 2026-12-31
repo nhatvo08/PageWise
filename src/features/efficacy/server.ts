@@ -26,7 +26,6 @@ export {
 
 export {
   generateHigherOrderTask,
-  serializeHigherOrderRow,
   submitHigherOrderWork,
 } from "./bloom-service";
 
@@ -36,8 +35,6 @@ export {
   createLearningExperiment,
   evaluateExperimentById,
   getEfficacyLabOverview,
-  inferBloomStageFromEvent,
-  inferMethodTagFromEvent,
   updateExperimentStatus,
 } from "./efficacy-analytics";
 

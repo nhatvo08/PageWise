@@ -35,7 +35,7 @@ function startDateFromTimeRange(timeRange: WebSearchTimeRange): string | undefin
   return undefined;
 }
 
-export async function searchTavily(
+async function searchTavily(
   apiKey: string,
   opts: ExternalProviderQueryOpts
 ): Promise<WebSearchCandidate[]> {
@@ -101,7 +101,7 @@ export async function searchTavily(
     }));
 }
 
-export async function searchBrave(
+async function searchBrave(
   apiKey: string,
   opts: ExternalProviderQueryOpts
 ): Promise<WebSearchCandidate[]> {
@@ -184,7 +184,7 @@ export async function searchBrave(
     });
 }
 
-export async function searchSerper(
+async function searchSerper(
   apiKey: string,
   opts: ExternalProviderQueryOpts
 ): Promise<WebSearchCandidate[]> {
@@ -253,7 +253,7 @@ export async function searchSerper(
     });
 }
 
-export async function searchExa(
+async function searchExa(
   apiKey: string,
   opts: ExternalProviderQueryOpts
 ): Promise<WebSearchCandidate[]> {
@@ -327,7 +327,7 @@ export async function searchExa(
     });
 }
 
-export async function searchSearxng(
+async function searchSearxng(
   instanceUrl: string,
   opts: ExternalProviderQueryOpts
 ): Promise<WebSearchCandidate[]> {

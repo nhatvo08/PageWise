@@ -15,6 +15,72 @@ export interface ApprovalPromptCardProps {
   ) => void;
 }
 
+function ApprovalHeader({ part, status, locale, isDangerous }: {
+  part: ChatApprovalPromptPart;
+  status: ChatApprovalPromptPart["status"];
+  locale: "vi" | "en";
+  isDangerous: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5 min-w-0">
+        {isDangerous ? (
+          <ShieldAlert
+            className="h-3.5 w-3.5 shrink-0"
+            style={{ color: "var(--danger)" }}
+          />
+        ) : (
+          <ShieldCheck
+            className="h-3.5 w-3.5 shrink-0"
+            style={{ color: "var(--accent)" }}
+          />
+        )}
+        <span
+          className="font-semibold truncate"
+          style={{ color: "var(--text-primary)" }}
+        >
+          {part.approval.label}
+        </span>
+      </div>
+      <span
+        className="rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0"
+        style={{
+          backgroundColor:
+            status === "approved"
+              ? "rgba(16,185,129,0.14)"
+              : status === "rejected"
+                ? "rgba(239,68,68,0.14)"
+                : "var(--bg-secondary)",
+          color:
+            status === "approved"
+              ? "#10b981"
+              : status === "rejected"
+                ? "var(--danger)"
+                : isDangerous
+                  ? "var(--danger)"
+                  : "var(--text-secondary)",
+        }}
+      >
+        {status === "approved"
+          ? locale === "vi"
+            ? "Đã duyệt"
+            : "Approved"
+          : status === "rejected"
+            ? locale === "vi"
+              ? "Đã từ chối"
+              : "Rejected"
+            : isDangerous
+              ? locale === "vi"
+                ? "Cần xác nhận (Rủi ro cao)"
+                : "High-risk approval"
+              : locale === "vi"
+                ? "Chờ duyệt"
+                : "Awaiting approval"}
+      </span>
+    </div>
+  );
+}
+
 export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
   part,
   locale = "vi",
@@ -100,62 +166,7 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
             : "var(--border-subtle)",
       }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {isDangerous ? (
-            <ShieldAlert
-              className="h-3.5 w-3.5 shrink-0"
-              style={{ color: "var(--danger)" }}
-            />
-          ) : (
-            <ShieldCheck
-              className="h-3.5 w-3.5 shrink-0"
-              style={{ color: "var(--accent)" }}
-            />
-          )}
-          <span
-            className="font-semibold truncate"
-            style={{ color: "var(--text-primary)" }}
-          >
-            {part.approval.label}
-          </span>
-        </div>
-        <span
-          className="rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0"
-          style={{
-            backgroundColor:
-              status === "approved"
-                ? "rgba(16,185,129,0.14)"
-                : status === "rejected"
-                  ? "rgba(239,68,68,0.14)"
-                  : "var(--bg-secondary)",
-            color:
-              status === "approved"
-                ? "#10b981"
-                : status === "rejected"
-                  ? "var(--danger)"
-                  : isDangerous
-                    ? "var(--danger)"
-                    : "var(--text-secondary)",
-          }}
-        >
-          {status === "approved"
-            ? locale === "vi"
-              ? "Đã duyệt"
-              : "Approved"
-            : status === "rejected"
-              ? locale === "vi"
-                ? "Đã từ chối"
-                : "Rejected"
-              : isDangerous
-                ? locale === "vi"
-                  ? "Cần xác nhận (Rủi ro cao)"
-                  : "High-risk approval"
-                : locale === "vi"
-                  ? "Chờ duyệt"
-                  : "Awaiting approval"}
-        </span>
-      </div>
+      <ApprovalHeader {...{ part, status, locale, isDangerous }} />
 
       {part.approval.diffPreview?.kind === "text-diff" ? (
         <div className="space-y-1">

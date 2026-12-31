@@ -8,6 +8,11 @@ import { getDb, getSqlite, getUploadsDir, resetDbForTests, schema } from "@/db";
 import { resolveAiTaskRuntime } from "@/features/settings/server";
 import {
   assertSafeBundleDirectory,
+  buildVerifiedProvenanceJson,
+  parseProvenanceJson,
+  isInsideDirectory,
+  resolveSafeBundleRelPath,
+  sanitizeBundleSegment,
   cascadePurgeEntity,
   enforcePrivacyBoundaryForAiTask,
   exportOpenKnowledgeBundle,
@@ -19,6 +24,13 @@ import {
   updateEntityPrivacyOrProvenance,
   verifyOpenKnowledgeBundle,
 } from "@/features/sovereignty/server";
+
+import {
+  buildVerifiedProvenanceJson as verifyOnClient,
+  parseProvenanceJson as parseOnClient,
+  inferConceptProvenanceOrigin as clientConceptOrigin,
+  inferNoteProvenanceOrigin as clientNoteOrigin,
+} from "@/features/sovereignty";
 
 let prevDataDir: string | undefined;
 let tempDataDir = "";
@@ -197,6 +209,24 @@ function seedSampleWorkspace() {
 }
 
 describe("Pillar 5 — Knowledge Sovereignty", () => {
+  it("round-trips verification metadata on both sides without leaking unknown fields", () => {
+    const legacy = JSON.stringify({ origin: "ai_inferred", model: "mock", extra: "ignored" });
+    const expected = { origin: "ai_verified_by_human", model: "mock", verifiedAt: 42, verifiedNote: "reviewed" };
+    expect(parseOnClient(buildVerifiedProvenanceJson(legacy, " reviewed ", 42))).toEqual(expected);
+    expect(parseProvenanceJson(verifyOnClient(legacy, " reviewed ", 42))).toEqual(expected);
+    expect(clientConceptOrigin("ai_inferred", "highlight")).toBe("human");
+    expect(clientNoteOrigin("human", "ai_chat")).toBe("ai_inferred");
+  });
+
+  it("rejects traversal, reserved names and sibling directories with the same prefix", () => {
+    expect(isInsideDirectory(tempBundleRoot + "-copy", tempBundleRoot)).toBe(false);
+    expect(sanitizeBundleSegment("CON", "note")).toBe("note_CON");
+    expect(resolveSafeBundleRelPath(tempBundleRoot, "notes/a.md")).toBe(path.join(tempBundleRoot, "notes", "a.md"));
+    for (const rel of ["../a.md", "notes/../b", "notes/COM1.txt", "notes//a"]) {
+      expect(() => resolveSafeBundleRelPath(tempBundleRoot, rel)).toThrow();
+    }
+  });
+
   it("infers provenance accurately and upgrades ai_inferred to ai_verified_by_human", () => {
     seedSampleWorkspace();
     expect(inferNoteProvenanceOrigin("human", "ai_chat")).toBe("ai_inferred");

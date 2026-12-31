@@ -1,4 +1,4 @@
-import { slashCommandRegistry, mentionProviderRegistry } from "@/core/chat-extensions";
+import { slashCommandRegistry, mentionProviderRegistry } from "@/core";
 import type { CourseDetail, CrossDocCitation, NotebookConfig } from "./schemas";
 
 interface CourseSlashSpec {

@@ -26,6 +26,120 @@ interface VaultLocalSyncTabProps {
   onVaultMutated: () => void;
 }
 
+function VaultSyncOptions({
+  locale, settings, onPatchSettings,
+}: Omit<VaultLocalSyncTabProps, "onVaultMutated">) {
+  const isVi = locale === "vi";
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+        <label className="space-y-1">
+          <span className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Chế độ chiều đồng bộ" : "Sync direction"}
+          </span>
+          <select
+            value={settings.vaultSyncMode}
+            onChange={(e) =>
+              onPatchSettings({ vaultSyncMode: e.target.value as VaultSyncMode })
+            }
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <option value="two_way">
+              {isVi ? "2 chiều (PageWise ⇄ Thư mục máy)" : "Two-way (PageWise ⇄ Local)"}
+            </option>
+            <option value="push_only">
+              {isVi ? "Chỉ đẩy ra máy (PageWise → Local)" : "Push only (PageWise → Local)"}
+            </option>
+            <option value="pull_only">
+              {isVi ? "Chỉ kéo về (Local → PageWise)" : "Pull only (Local → PageWise)"}
+            </option>
+          </select>
+        </label>
+
+        <label className="space-y-1">
+          <span className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Chu kỳ tự động đồng bộ" : "Auto-sync interval"}
+          </span>
+          <select
+            value={settings.vaultSyncIntervalSec}
+            disabled={!settings.vaultSyncAutoEnabled}
+            onChange={(e) =>
+              onPatchSettings({ vaultSyncIntervalSec: Number(e.target.value) })
+            }
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none cursor-pointer disabled:opacity-45"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <option value={15}>{isVi ? "Mỗi 15 giây" : "Every 15 seconds"}</option>
+            <option value={30}>{isVi ? "Mỗi 30 giây" : "Every 30 seconds"}</option>
+            <option value={60}>{isVi ? "Mỗi 1 phút" : "Every 1 minute"}</option>
+            <option value={300}>{isVi ? "Mỗi 5 phút" : "Every 5 minutes"}</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+        <label
+          className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.vaultSyncAutoEnabled}
+            onChange={(e) =>
+              onPatchSettings({ vaultSyncAutoEnabled: e.target.checked })
+            }
+            className="accent-[var(--accent)]"
+          />
+          <span className="font-medium">
+            {isVi ? "Tự động đồng bộ nền" : "Auto-sync background"}
+          </span>
+        </label>
+
+        <label
+          className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.vaultSyncIncludeAttachments}
+            onChange={(e) =>
+              onPatchSettings({ vaultSyncIncludeAttachments: e.target.checked })
+            }
+            className="accent-[var(--accent)]"
+          />
+          <span className="font-medium">
+            {isVi ? "Gồm tệp đính kèm (_assets)" : "Include attachments (_assets)"}
+          </span>
+        </label>
+
+        <label
+          className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
+          style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.vaultSyncIncludeCanvases}
+            onChange={(e) =>
+              onPatchSettings({ vaultSyncIncludeCanvases: e.target.checked })
+            }
+            className="accent-[var(--accent)]"
+          />
+          <span className="font-medium">
+            {isVi ? "Gồm bảng Canvas (.canvas)" : "Include Canvases (.canvas)"}
+          </span>
+        </label>
+      </div>
+    </>
+  );
+}
+
 export function VaultLocalSyncTab({
   locale,
   settings,
@@ -171,110 +285,7 @@ export function VaultLocalSyncTab({
         </div>
 
         {/* Mode & Options */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
-          <label className="space-y-1">
-            <span className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
-              {isVi ? "Chế độ chiều đồng bộ" : "Sync direction"}
-            </span>
-            <select
-              value={settings.vaultSyncMode}
-              onChange={(e) =>
-                onPatchSettings({ vaultSyncMode: e.target.value as VaultSyncMode })
-              }
-              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <option value="two_way">
-                {isVi ? "2 chiều (PageWise ⇄ Thư mục máy)" : "Two-way (PageWise ⇄ Local)"}
-              </option>
-              <option value="push_only">
-                {isVi ? "Chỉ đẩy ra máy (PageWise → Local)" : "Push only (PageWise → Local)"}
-              </option>
-              <option value="pull_only">
-                {isVi ? "Chỉ kéo về (Local → PageWise)" : "Pull only (Local → PageWise)"}
-              </option>
-            </select>
-          </label>
-
-          <label className="space-y-1">
-            <span className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
-              {isVi ? "Chu kỳ tự động đồng bộ" : "Auto-sync interval"}
-            </span>
-            <select
-              value={settings.vaultSyncIntervalSec}
-              disabled={!settings.vaultSyncAutoEnabled}
-              onChange={(e) =>
-                onPatchSettings({ vaultSyncIntervalSec: Number(e.target.value) })
-              }
-              className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none cursor-pointer disabled:opacity-45"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <option value={15}>{isVi ? "Mỗi 15 giây" : "Every 15 seconds"}</option>
-              <option value={30}>{isVi ? "Mỗi 30 giây" : "Every 30 seconds"}</option>
-              <option value={60}>{isVi ? "Mỗi 1 phút" : "Every 1 minute"}</option>
-              <option value={300}>{isVi ? "Mỗi 5 phút" : "Every 5 minutes"}</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <label
-            className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
-            style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-          >
-            <input
-              type="checkbox"
-              checked={settings.vaultSyncAutoEnabled}
-              onChange={(e) =>
-                onPatchSettings({ vaultSyncAutoEnabled: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span className="font-medium">
-              {isVi ? "Tự động đồng bộ nền" : "Auto-sync background"}
-            </span>
-          </label>
-
-          <label
-            className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
-            style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-          >
-            <input
-              type="checkbox"
-              checked={settings.vaultSyncIncludeAttachments}
-              onChange={(e) =>
-                onPatchSettings({ vaultSyncIncludeAttachments: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span className="font-medium">
-              {isVi ? "Gồm tệp đính kèm (_assets)" : "Include attachments (_assets)"}
-            </span>
-          </label>
-
-          <label
-            className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer"
-            style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-          >
-            <input
-              type="checkbox"
-              checked={settings.vaultSyncIncludeCanvases}
-              onChange={(e) =>
-                onPatchSettings({ vaultSyncIncludeCanvases: e.target.checked })
-              }
-              className="accent-[var(--accent)]"
-            />
-            <span className="font-medium">
-              {isVi ? "Gồm bảng Canvas (.canvas)" : "Include Canvases (.canvas)"}
-            </span>
-          </label>
-        </div>
+        <VaultSyncOptions {...{ locale, settings, onPatchSettings }} />
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button

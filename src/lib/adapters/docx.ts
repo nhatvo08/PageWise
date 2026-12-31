@@ -1,3 +1,4 @@
+import { createDocumentSanitizeOptions } from "./sanitize-html-options";
 import mammoth from "mammoth";
 import sanitizeHtml from "sanitize-html";
 import { parseHTML } from "linkedom";
@@ -16,40 +17,10 @@ import {
   type ParsedDocument,
 } from "./types";
 
-const SANITIZE_OPTS: sanitizeHtml.IOptions = {
-  allowedTags: [
-    "h1", "h2", "h3", "h4", "h5", "h6",
-    "p", "br", "hr", "blockquote", "pre", "code",
-    "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup",
-    "table", "thead", "tbody", "tr", "th", "td",
-    "a", "img", "figure", "figcaption", "span", "div",
-  ],
-  allowedAttributes: {
-    a: ["href", "title", "target", "rel"],
-    img: ["src", "alt", "title"],
-    th: ["colspan", "rowspan"],
-    td: ["colspan", "rowspan"],
-  },
-  allowedClasses: {
-    code: ["mermaid", /^language-[a-z0-9_+-]+$/i],
-    pre: ["mermaid", /^language-[a-z0-9_+-]+$/i],
-    div: ["mermaid"],
-  },
-  allowedSchemes: ["http", "https", "mailto"],
-  allowedSchemesByTag: {
-    img: ["http", "https", "data"],
-  },
-  transformTags: {
-    img: (tagName, attribs) => {
-      if (attribs.src && /^data:image\/svg\+xml/i.test(attribs.src.trim())) {
-        const rest = { ...attribs };
-        delete rest.src;
-        return { tagName, attribs: rest };
-      }
-      return { tagName, attribs };
-    },
-  },
-};
+const SANITIZE_OPTS = createDocumentSanitizeOptions({
+  allowSection: false,
+  extraAttributes: { a: ["href", "title", "target", "rel"] },
+});
 
 export const docxAdapter: DocumentAdapter = {
   supportedTypes: ["docx"],

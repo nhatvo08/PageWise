@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createHarnessLoopController,
   drainRunSteering,
+  getAppliedRunSteering,
   registerSteerableRun,
   resetSteeringRegistryForTests,
   setSteerableRunPhase,
@@ -44,6 +45,7 @@ describe("Mid-Run Steering & Queue Registry", () => {
     expect(String(stepResult?.messages?.[1]?.content)).toContain("Focus only on section 3");
     // Already drained: subsequent drain is empty
     expect(drainRunSteering("run_1")).toHaveLength(0);
+    expect(getAppliedRunSteering("run_1")).toMatchObject([{ text: "Focus only on section 3" }]);
   });
 
   it("falls back to queued mode when run enters final synthesis phase or is absent", () => {

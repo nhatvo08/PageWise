@@ -8,14 +8,14 @@
 > Cuốn sách này gói trọn toàn bộ dự án PageWise trong **một tệp duy nhất** để bạn có thể nạp thẳng vào chính PageWise và học trực tiếp trên trình đọc của nó. Mọi bài thực hành dùng **dữ liệu giả hoặc bản sao học tập riêng**; khi sang phần **Góc chủ dự án** để tự tay sửa mã thật, hãy luôn làm trên một nhánh Git riêng và chạy bộ kiểm tra trước khi ghép về nhánh chính.
 
 > [!EXAMPLE] Câu chuyện xuyên suốt cả cuốn sách
-> Một tuần trước, An tô vàng cả đoạn quy tắc chia ví chi tiêu trong sổ học tài chính cá nhân. Hôm nay, An trả lời đúng câu hỏi sau khi mở gợi ý xem trộm một chút.
+> Một tuần trước, An nạp hai tờ hướng dẫn dùng thuốc hạ sốt Paracetamol gia đình vào PageWise và tô vàng quy tắc **cộng gộp hoạt chất trùng từ mọi loại thuốc**. Hôm nay, An làm câu hỏi tự kiểm: *"Bé 20 kg vừa uống 1 gói thuốc cảm loại X, được uống thêm tối đa bao nhiêu ml siro hạ sốt?"*. An ngập ngừng, bấm mở gợi ý xem trộm một chút rồi mới đáp đúng **`5 ml` (`150 mg`)**.
 > - Trang đọc báo: **đã hoàn thành 100%**.
 > - Chiếc thẻ nhớ: **đã hẹn sang ngày khác để ôn lại**.
 > - Bản đồ kiến thức: **vẫn chưa xác nhận An đã thật sự nắm vững**.
 >
 > <mark>**Ba kết quả tưởng chừng đá nhau ấy có thể cùng đúng một lúc không?**</mark>
 >
-> Đây là câu hỏi dẫn đường xuyên suốt 18 chương. Ở phần đầu, bạn sẽ tự đóng vai An làm lại bằng giấy bút. Ở phần giữa, bạn sẽ mở thẳng mã nguồn PageWise để thấy từng dòng dữ liệu giải thích vì sao app báo như vậy. Ở phần cuối, bạn sẽ đứng ở vai **người làm chủ dự án**: quyết định có nên sửa cách app đánh giá An không, sửa ở tệp nào, kiểm chứng ra sao, và tự vạch ra tình huống khiến đề xuất của chính mình bị sai.
+> Hãy thử đặt mình vào hoàn cảnh nửa đêm trẻ sốt cao không có ai đứng cạnh nhắc bài: liệu "đọc hết 100%" cộng với "một lần đáp đúng nhờ mở gợi ý" đã đủ tin cậy chưa? Đây là câu hỏi dẫn đường xuyên suốt 18 chương. Ở phần đầu, bạn sẽ tự đóng vai An làm lại bằng giấy bút. Ở phần giữa, bạn sẽ mở thẳng mã nguồn PageWise để thấy từng dòng dữ liệu giải thích vì sao app báo như vậy. Ở phần cuối, bạn sẽ đứng ở vai **người làm chủ dự án**: quyết định có nên sửa cách app đánh giá An không, sửa ở tệp nào, kiểm chứng ra sao, và tự vạch ra tình huống khiến đề xuất của chính mình bị sai.
 
 > [!TIP] Hướng dẫn đọc các hộp màu trong sách (hiển thị đẹp nhất ngay trong PageWise Reader)
 > - **Ví dụ đời thường (`EXAMPLE`)**: Chuyện gần gũi hàng ngày để hiểu bản chất trước khi đụng vào kỹ thuật.
@@ -105,84 +105,91 @@ Bắt đầu từ câu ở cột giữa. Đọc phần giải thích đầu chư
 
 <a id="bai-mo-dau"></a>
 
-## Bài mở đầu · Hai tờ sổ chi tiêu, một lần tự nhớ lại
+## Bài mở đầu · Hai tờ hướng dẫn hạ sốt, một lần tự nhớ lại
 
-Bạn chỉ cần **giấy và bút**. Chưa cần cài Node, chưa cần biết lập trình hay kết nối AI. Hãy dùng đúng hai tờ sổ chi tiêu giả dưới đây trong suốt cả khóa học. Sau này khi thực hành trên bản sao PageWise của riêng bạn, hãy lưu mỗi khối thành một tệp Markdown UTF-8 riêng.
+Bạn chỉ cần **giấy và bút**. Chưa cần cài Node, chưa cần biết lập trình hay kết nối AI. Hãy dùng đúng hai tài liệu hướng dẫn ngắn dưới đây trong suốt cả khóa học. Sau này khi thực hành trên bản sao PageWise của riêng bạn, hãy lưu mỗi khối thành một tệp Markdown UTF-8 riêng.
 
 > [!EXAMPLE] Tình huống đời thường của An
-> An đang tự học cách quản lý tài chính cá nhân và tập thói quen ghi chép chi tiêu hàng tháng. An có hai tờ ghi chú ngắn: một tờ ghi **quy tắc chia ví và sổ Tháng A**, một tờ ghi **bảng tổng kết Tháng B** (nơi An bắt đầu dùng thêm ví phụ nên bị ghi trùng một số khoản).
+> An muốn nắm vững quy tắc dùng thuốc hạ sốt Paracetamol an toàn cho tủ thuốc gia đình (cả người lớn lẫn trẻ nhỏ) để không bao giờ bị nhầm liều hoặc cộng dồn hoạt chất trùng khi dùng kèm thuốc cảm cúm. An nạp vào PageWise hai tài liệu thuần kiến thức: **tờ hướng dẫn cho người lớn** và **sổ tay nhi khoa cho trẻ 20 kg**.
+>
+> *(Lưu ý sư phạm: Đây là **bộ dữ kiện học tập mô phỏng** dùng để luyện tư duy học chủ động và đối chiếu nhiều nguồn; ngoài đời thực luôn đọc kỹ nhãn hộp thuốc cụ thể và hỏi ý kiến bác sĩ hoặc dược sĩ.)*
 
-**Nguồn A · `so-chi-tieu-a.md`**
-
-```markdown
-# Sổ quy tắc chia ví chi tiêu
-
-Một quy tắc chia ví dùng cùng một tỉ lệ cho nhiều khoản chi lặp lại.
-Trong tháng A, An ghi 80 khoản chi cố định và giữ riêng 20 khoản chi phát sinh.
-
-# Cách An tự hẹn ngày ôn lại quy tắc
-
-An đọc câu hỏi trước, tự trả lời rồi mới mở sổ đáp án.
-Trong sổ học này, An đánh dấu riêng những lần cần mở gợi ý.
-```
-
-**Nguồn B · `tong-ket-b.md`**
+**Nguồn A · `huong-dan-nguoi-lon.md`**
 
 ```markdown
-# Bảng tổng kết tháng B
+# Hướng dẫn hạ sốt Paracetamol cho người lớn (từ 12 tuổi)
 
-Tháng B có 80 khoản chi từ ví chính và 40 khoản chi ghi ở ví phụ.
-Có 10 khoản chi ở ví phụ đã được ghi ở ví chính rồi.
+Liều chuẩn mỗi lần uống là 500 mg, các lần cách nhau tối thiểu 4 giờ.
+Tổng liều tối đa không quá 4.000 mg trong 24 giờ (tương đương 8 viên loại 500 mg).
 
-# Biên bản buổi tự kiểm
+# Lưu ý về thuốc đơn thành phần và thuốc phối hợp
 
-An trả lời đúng sau khi mở gợi ý vào thứ Hai. Thứ Hai tuần kế tiếp,
-An tự giải một tình huống mới về hai thẻ ngân hàng có giao dịch bị ghi trùng.
+Mức tối đa 8 viên mỗi ngày chỉ đúng khi dùng riêng thuốc hạ sốt đơn thành phần.
+Nếu uống thêm thuốc cảm cúm phối hợp có chứa sẵn Paracetamol, phải cộng gộp
+tất cả nguồn Paracetamol trong cùng khung 24 giờ để không vượt trần an toàn.
 ```
+
+**Nguồn B · `so-tay-tre-em.md`**
+
+```markdown
+# Sổ tay hạ sốt Paracetamol cho trẻ em (hồ sơ mẫu: bé 20 kg)
+
+Liều chuẩn theo cân nặng là 15 mg cho mỗi 1 kg cân nặng mỗi lần uống.
+Với trẻ nặng 20 kg, trần một liều chuẩn là 300 mg, cách nhau 4 đến 6 giờ,
+tối đa 5 liều trong 24 giờ (tổng trần 1.500 mg mỗi 24 giờ).
+
+# Các chế phẩm đang có trong tủ thuốc gia đình
+
+- Siro hạ sốt đơn thành phần: mỗi 5 ml chứa 150 mg Paracetamol (tức 30 mg/ml).
+- Gói thuốc cảm loại X (dùng cho trẻ em): mỗi gói chứa sẵn 150 mg Paracetamol
+  kèm hoạt chất giảm nghẹt mũi.
+```
+
+> [!NOTE] Tách rạch ròi tài liệu và hành trình học của An
+> Hai tệp trên chỉ chứa **kiến thức cần học**, không trộn nhật ký cá nhân vào bên trong. Còn việc An **đọc 100% hai tờ hướng dẫn**, bấm **mở gợi ý vào sáng thứ Hai** khi tính liều siro bổ sung cho bé 20 kg sau 1 gói cảm loại X, rồi **một tuần sau tự tính ngưỡng Caffeine hằng ngày** từ cà phê và nước tăng lực là các **sự kiện học tập** diễn ra trên PageWise.
 
 ```mermaid
 flowchart TB
-    subgraph ThangB["Bảng tổng kết Tháng B (120 lượt ghi = 110 khoản thật)"]
-        VC["Chỉ ở Ví chính: 70 khoản"]
-        TR["Ghi trùng cả hai ví: 10 khoản (sau Phiếu C: 12)"]
-        VP["Chỉ ở Ví phụ (mới hoàn toàn): 30 khoản (sau Phiếu C: 28)"]
-        VC --- TR --- VP
+    subgraph LieuTre["Trần 1 liều cho bé 20 kg = 300 mg (15 mg/kg)"]
+        GC["Gói cảm loại X có sẵn: 150 mg (sau Phiếu C: 180 mg)"]
+        SR["Siro bổ sung tối đa: 150 mg = 5 ml (sau Phiếu C: 120 mg = 4 ml)"]
+        GC --- SR
     end
-    subgraph BaMoc["Ba mốc bằng chứng học của An"]
-        M1["1. Đã đọc xong sổ (mới biết vị trí chữ)"] --> M2["2. Đúng sau khi mở gợi ý (có nhắc mới nhớ)"] --> M3["3. Tự giải bài hai thẻ ngân hàng sau 1 tuần"]
+    subgraph BaMoc["Ba mốc bằng chứng học của An trên PageWise"]
+        M1["1. Đã đọc xong 100% hai tài liệu (mới biết chữ nằm ở đâu)"] --> M2["2. Đáp đúng 5 ml sau khi mở gợi ý (có nhắc mới nhớ)"] --> M3["3. Sau 1 tuần tự giải bài ngưỡng Caffeine từ nhiều đồ uống"]
     end
 ```
 
 ### Thực hành trong 20 phút (chưa cần máy tính)
 
-1. **Phút 0–4.** Đọc Nguồn A rồi gấp lại. Tự viết ra: số khoản chi phát sinh, tên tháng đang nói tới, và mức tự tin của bạn từ 1 (đoán mò) đến 3 (chắc chắn).
-2. **Phút 4–8.** Mở Nguồn B. Trả lời câu: *"Có bao nhiêu khoản chi ở ví phụ?"*. Hãy thêm đúng một điều kiện vào câu hỏi để chỉ còn **một đáp án duy nhất**, rồi gạch chân câu làm bằng chứng.
-3. **Phút 8–12.** Tự làm một chiếc thẻ giấy. Mặt trước hỏi: *"Tháng B có bao nhiêu khoản chi ở ví phụ chưa từng được ghi ở ví chính?"*. Mặt sau ghi phép trừ `40 − 10 = 30` và giả định mỗi khoản trong cùng một ví chỉ ghi một lần. Đừng vô tình để lộ đáp án trên mặt trước.
+1. **Phút 0–4.** Đọc Nguồn A rồi gấp lại. Tự viết ra: liều chuẩn mỗi lần cho người lớn, tổng trần 24 giờ, điều kiện để mức `8 viên` luôn an toàn, và mức tự tin của bạn từ 1 (đoán mò) đến 3 (chắc chắn).
+2. **Phút 4–8.** Mở Nguồn B. Trả lời câu: *"Mỗi liều tối đa bao nhiêu mg?"*. Hãy thêm đúng một điều kiện vào câu hỏi để chỉ còn **một đáp án duy nhất**, rồi gạch chân câu làm bằng chứng.
+3. **Phút 8–12.** Tự làm một chiếc thẻ giấy. Mặt trước hỏi: *"Bé 20 kg vừa uống 1 gói thuốc cảm loại X, được uống thêm tối đa bao nhiêu ml siro hạ sốt trong cùng liều đó?"*. Mặt sau ghi phép tính `300 − 150 = 150 mg` → `150 / 30 = 5 ml` và giả định bé chưa dùng thêm nguồn Paracetamol nào khác trong 4 giờ qua. Đừng vô tình để lộ công thức trên mặt trước.
 4. **Phút 12–16.** Vẽ 3 cái hộp: **"Đã đọc xong"**, **"Đã trả lời đúng có gợi ý"** và **"Đã tự giải tình huống mới sau 1 tuần"**. Nối từng việc An đã làm vào đúng hộp.
-5. **Phút 16–20.** Tự nói thành tiếng trong 30 giây: vì sao một câu chép nguyên văn từ Tháng B vẫn có thể trả lời **sai** khi người ta hỏi về Tháng A? Xong rồi, đổi số `10` thành `12` và tự nhẩm lại kết quả.
+5. **Phút 16–20.** Tự nói thành tiếng trong 30 giây: vì sao một câu chép nguyên văn từ Nguồn B (`300 mg`) vẫn trả lời **sai** khi người ta hỏi về người lớn (Nguồn A)? Xong rồi, đổi hàm lượng Paracetamol trong gói cảm loại X từ `150 mg` thành `180 mg` và tự nhẩm lại lượng siro còn được bổ sung.
 
 <details>
 <summary>Đáp án đối chiếu và cách phát hiện một kết luận "nói quá đà"</summary>
 
-- **Tháng A** giữ riêng `20` khoản chi phát sinh (không trùng với `80` khoản cố định → tổng `100` khoản khác nhau).
-- **Tháng B** ghi `40` khoản ở ví phụ, trong đó `10` khoản đã ghi ở ví chính rồi. Nếu trong từng ví mỗi khoản chỉ xuất hiện một lần, số khoản **chỉ nằm ở ví phụ (không bị đếm trùng)** là `40 − 10 = 30` (hoặc `28` khi đổi 10 thành 12).
-- **Cẩn thận kết luận quá đà:** Nguồn B **không hề cho biết tổng số tiền** An đã tiêu hay tháng nào tiết kiệm hơn. Nếu ai đó phán *"Tháng A An chi tiết kiệm hơn Tháng B"*, đó là suy diễn thiếu bằng chứng — số lượng khoản chi không đồng nghĩa với tổng số tiền!
-- Cụm **"Tháng B"** trong câu hỏi quan trọng ngang ngửa con số `40`.
-- Lần An trả lời đúng *nhờ mở gợi ý* và lần An *tự xử lý tình huống hai thẻ ngân hàng sau một tuần* là hai bằng chứng hoàn toàn khác nhau. Trên giấy ta biết An đã làm được bài mới, nhưng chưa biết phần mềm PageWise đã ghi nhận sự kiện nào, điểm bao nhiêu, hay còn hiểu nhầm nào chưa gỡ. Sang [chương 17](#ch-17) bạn sẽ mở đúng đoạn code xét từng điều kiện này.
+- **Người lớn (Nguồn A):** mỗi liều chuẩn `500 mg`, tổng trần 24 giờ là `4.000 mg` (`8 viên` loại 500 mg) **chỉ khi dùng riêng thuốc đơn thành phần** (không có nguồn Paracetamol ẩn từ thuốc cảm phối hợp).
+- **Trẻ em 20 kg (Nguồn B):** trần 1 liều chuẩn là `20 × 15 = 300 mg` (trần 24 giờ `5 × 300 = 1.500 mg`). Vì 1 gói cảm loại X đã chứa sẵn `150 mg` Paracetamol, lượng còn được phép bổ sung ngay trong liều đó là `300 − 150 = 150 mg`, tương ứng `150 / 30 = 5 ml` siro (chứ không phải `10 ml`). Khi đổi gói cảm lên `180 mg`, phần còn lại là `300 − 180 = 120 mg` = `4 ml` siro.
+- **Cẩn thận kết luận quá đà:** Hai tài liệu chỉ nêu **giới hạn liều an toàn**, **không hề cho biết** siro hay viên nén hạ sốt nhanh hơn, cũng không cho biết cơn sốt là do siêu vi hay vi khuẩn. Nếu ai đó phán *"Dùng siro cho trẻ em luôn hiệu quả hơn viên 500 mg"*, đó là suy diễn ngoài bằng chứng!
+- Cụm **"cho trẻ 20 kg"** hay **"cho người lớn"** trong câu hỏi quan trọng ngang ngửa con số `300 mg` hay `500 mg`.
+- Lần An trả lời đúng `5 ml` *nhờ mở gợi ý* và lần An *tự tính ngưỡng Caffeine `400 mg/ngày` từ cà phê + nước tăng lực sau một tuần* là hai bằng chứng hoàn toàn khác nhau. Trên giấy ta biết An đã làm được bài mới, nhưng chưa biết phần mềm PageWise đã ghi nhận sự kiện nào, điểm bao nhiêu, hay còn hiểu nhầm nào chưa gỡ. Sang [chương 17](#ch-17) bạn sẽ mở đúng đoạn code xét từng điều kiện này.
 
 </details>
 
 <a id="phieu-c"></a>
 
-### Bài xuyên chương · Khi tờ sao kê đính chính xuất hiện (Phiếu C)
+### Bài xuyên chương · Khi thông báo đổi công thức thuốc xuất hiện (Phiếu C)
 
-Hãy làm xong Bài mở đầu rồi mới mở tờ phiếu này. **Phiếu C** là tình huống giả lập dùng riêng cho **18 chặng có nhãn Phiếu C** ở cuối mỗi chương. Những bài tập khác (kể cả lịch 365 ngày) vẫn dùng dữ kiện gốc của Tháng A (`20` phát sinh) và Tháng B (`10` khoản trùng).
+Hãy làm xong Bài mở đầu rồi mới mở tờ phiếu này. **Phiếu C** là tình huống giả lập dùng riêng cho **18 chặng có nhãn Phiếu C** ở cuối mỗi chương. Những bài tập khác (kể cả lịch 365 ngày) vẫn dùng dữ kiện gốc của Nguồn A (`500 mg` / trần `4.000 mg`) và Nguồn B (gói cảm loại X `150 mg` → bổ sung `5 ml` siro).
 
-> [!IMPORTANT] Phiếu C · Đính chính theo sao kê ngân hàng sáng hôm sau
-> Sau khi đối chiếu sao kê ngân hàng sáng hôm sau, An xác nhận trong **Tháng B** số khoản chi ở ví phụ từng xuất hiện ở ví chính là **12** (không phải 10). Xin thay con số tương ứng trong bảng tổng kết trước. Các dữ kiện khác giữ nguyên.
+> [!IMPORTANT] Phiếu C · Thông báo đính chính từ nhà thuốc sáng hôm sau (`thong-bao-goi-cam-c.md`)
+> Từ lô sản xuất mới, **gói thuốc cảm loại X** (dùng cho trẻ em) điều chỉnh hàm lượng Paracetamol từ `150 mg` lên **`180 mg` mỗi gói**. Cân nặng mẫu của bé, mức liều `15 mg/kg` và nồng độ siro hạ sốt không thay đổi.
 
 > [!WARNING] Cạm bẫy dễ gặp khi đọc Phiếu C
-> Chỉ **Nguồn B** mới ghi tổng số khoản ở ví phụ là `40`. **Phiếu C** không hề nhắc lại con số `40` đó! Vì vậy nếu hệ thống (hoặc người học) chỉ cầm mỗi tờ Phiếu C mà quên mở Nguồn B, họ sẽ **không thể tự tính ra 28**. Hãy giữ cả 3 tờ giấy riêng nhau để sau này còn tự kiểm tra tình huống "bị thiếu mất một nguồn".
+> Chỉ **Nguồn B** mới ghi cân nặng bé (`20 kg`), trần 1 liều (`300 mg`) và nồng độ siro (`150 mg / 5 ml`). **Phiếu C** không hề nhắc lại các con số nền đó! Vì vậy nếu hệ thống (hoặc người học) chỉ cầm mỗi tờ Phiếu C mà quên mở Nguồn B, họ sẽ **không thể tự tính ra `120 mg` (`4 ml` siro)**. Ngược lại, **Nguồn A** (hướng dẫn người lớn) hoàn toàn không bị Phiếu C làm thay đổi. Hãy giữ cả 3 tờ tài liệu riêng nhau để sau này còn tự kiểm tra tình huống "bị thiếu mất một nguồn".
 
 Bạn có thể giải liền mạch 18 chặng theo bảng dưới đây hoặc làm từng chặng khi kết thúc mỗi chương. Nếu chưa biết lập trình, hãy làm trước chặng 1–4, rồi nhảy sang thử phần thuyết trình đời thường ở chặng 18.
 
@@ -217,11 +224,11 @@ Bạn có thể giải liền mạch 18 chặng theo bảng dưới đây hoặc
 **Câu hỏi dẫn đường** · *Đọc hết trang cuối cùng có nghĩa là đã học xong chưa?*
 
 > [!EXAMPLE] Thử nghiệm nhỏ của An
-> An gấp cả hai tờ sổ chi tiêu lại rồi viết nhanh ra nháp: *"Tháng B có 40 khoản"*.
-> - Nếu câu hỏi là *"Ví phụ tháng B ghi bao nhiêu khoản?"* → câu trả lời `40` **đúng**.
-> - Nếu câu hỏi là *"Ví phụ tháng B có bao nhiêu khoản mới chưa từng ghi ở ví chính?"* → cùng con số `40` ấy lại **sai** (phải là `30`).
+> An gấp cả hai tờ hướng dẫn lại rồi viết nhanh ra nháp: *"Trẻ 20 kg dùng 300 mg"*.
+> - Nếu câu hỏi là *"Trần một liều Paracetamol chuẩn cho bé 20 kg là bao nhiêu?"* → câu trả lời `300 mg` **đúng**.
+> - Nếu câu hỏi là *"Sau khi bé 20 kg đã uống 1 gói cảm loại X, được bổ sung thêm tối đa bao nhiêu mg từ siro?"* → cùng con số `300 mg` ấy lại **sai** (phải là `150 mg`, tức `5 ml` siro — uống thêm `300 mg` sẽ quá liều!).
 >
-> Vì vậy, <mark>luôn ghi kèm câu hỏi cạnh đáp án</mark>. Ta không thể chấm trí nhớ nếu tách nó ra khỏi việc người học cần làm gì với con số đó.
+> Vì vậy, <mark>luôn ghi kèm câu hỏi cạnh đáp án</mark>. Ta không thể chấm trí nhớ nếu tách nó ra khỏi tình huống người học cần quyết định với con số đó.
 
 **Đọc đối chiếu** · [Bài học gốc](../docs/learn.md#L4275) · [Đặc tả liên quan](../docs/spec.md#L64) · [Mục lục sách](#tham-khao)
 
@@ -292,7 +299,7 @@ flowchart TD
 
 1. **Mình có tự nhớ ra không?** Luôn tự nghĩ câu trả lời trước khi lật mặt sau thẻ. Đánh dấu riêng những lần phải mở gợi ý. Chép lại lời giải đẹp sau khi nhìn đáp án chỉ chứng tỏ bạn *hiểu lúc đang xem*, chưa chứng tỏ mai còn nhớ.
 2. **Đợi một thời gian có còn nhớ không?** Ghi rõ ngày giờ của hai lần tự làm. Làm đúng hai lần trong cùng một buổi tối hầu như không nói lên tuần sau bạn có quên hay không.
-3. **Đổi vỏ bọc sang chuyện khác có tự làm được không?** Ví dụ: đổi từ **hai ví tiền mặt** sang **hai thẻ ngân hàng hoặc hai tài khoản thương mại điện tử** có cùng một đơn hàng bị ghi ở cả hai bảng. Hãy giải thích vì sao vẫn phải trừ phần ghi trùng dù tên cột đã đổi hẳn.
+3. **Đổi vỏ bọc sang chuyện khác có tự làm được không?** Ví dụ: đổi từ **cộng gộp Paracetamol giữa gói thuốc cảm và siro hạ sốt** sang **cộng gộp Caffeine từ cà phê, trà sữa và nước tăng lực** so với ngưỡng `400 mg/ngày`. Hãy giải thích vì sao vẫn phải trừ phần hoạt chất đã nạp từ nguồn khác dù tên đồ uống và đơn vị đã đổi hẳn.
 4. **Mình có biết chỗ nào mình dễ đoán bừa không?** Chấm mức tự tin (1–3) *trước* khi xem đáp án. So những lần đoán may mà đúng với những lần cực kỳ chắc chắn mà lại sai — nhóm "rất tự tin nhưng sai" mới là lỗ hổng nguy hiểm nhất.
 5. **Tốn từng này thời gian có đáng không?** Nếu tối nay chỉ có 15 phút, hãy ưu tiên **1 lần tự giải đủ khó + 1 lần sửa lỗi có mở nguồn đối chiếu + 1 cái hẹn ôn lại**. Đừng dùng hết 15 phút chỉ để bấm sinh ra 100 cái thẻ rồi để mốc!
 
@@ -326,7 +333,7 @@ flowchart TD
 - [09 · Giảm gợi ý](#muc-01-04-09) · [10 · Thiết kế thẻ điền khuyết](#muc-01-04-10)
 - [11 · Che trên hình](#muc-01-04-11) · [12 · Đổi hình thức câu hỏi](#muc-01-04-12)
 - [13 · Phản hồi một phần](#muc-01-04-13) · [14 · Ước lượng trước khi làm](#muc-01-04-14)
-- [15 · Nhận diện lỗi có hệ thống](#muc-01-04-15) · [16 · Đổi sang chuyện hai thẻ ngân hàng](#muc-01-04-16)
+- [15 · Nhận diện lỗi có hệ thống](#muc-01-04-15) · [16 · Đổi sang chuyện ngưỡng Caffeine hằng ngày](#muc-01-04-16)
 - [17 · Nêu phản ví dụ](#muc-01-04-17) · [18 · Đặt lịch đo lại](#muc-01-04-18)
 - [19 · Xử lý buổi bỏ lỡ](#muc-01-04-19) · [20 · Tránh đếm đôi](#muc-01-04-20)
 - [21 · Đọc mục tiêu ngày](#muc-01-04-21) · [22 · Lựa chọn khi thiếu kết nối](#muc-01-04-22)
@@ -334,9 +341,9 @@ flowchart TD
 
 </details>
 
-Đọc [hai tờ sổ chi tiêu A và B](#bai-mo-dau) đúng một lần. Làm 6 tình huống mỗi buổi. Ở mỗi tình huống, hãy tự viết câu trả lời của mình trước, rồi phản biện lại câu nói của **Bạn cùng bàn**. Tự chấm 1 điểm nếu chỉ đúng chỗ suy luận bị hở, thêm 1 điểm nếu giải ngon bài **Đổi đề**.
+Đọc [hai tờ hướng dẫn hạ sốt A và B](#bai-mo-dau) đúng một lần. Làm 6 tình huống mỗi buổi. Ở mỗi tình huống, hãy tự viết câu trả lời của mình trước, rồi phản biện lại câu nói của **Bạn cùng bàn**. Tự chấm 1 điểm nếu chỉ đúng chỗ suy luận bị hở, thêm 1 điểm nếu giải ngon bài **Đổi đề**.
 
-- Tình huống **01–08**: Rèn cách hỏi cho rõ ràng và bám bằng chứng trong sổ.
+- Tình huống **01–08**: Rèn cách hỏi cho rõ ràng và bám bằng chứng trong tài liệu.
 - Tình huống **09–16**: Rèn cách tự kiểm tra mà không bị gợi ý "làm hư" trí nhớ.
 - Tình huống **17–24**: Đối mặt với giới hạn thực tế về thời gian, mạng, riêng tư và lịch học.
 
@@ -344,25 +351,25 @@ flowchart TD
 
 #### 01 · Đặt lại câu hỏi
 
-An viết ngắn gọn *"Có mấy khoản chi?"* lên mặt trước thẻ. Bình đáp `100`, Chi đáp `40`. Ai sai?
+An viết ngắn gọn *"Mỗi liều tối đa bao nhiêu mg?"* lên mặt trước thẻ. Bình đáp `500 mg`, Chi đáp `300 mg`. Ai sai?
 
 > **Bạn cùng bàn** · “Chọn người có con số gần đoạn mình tô vàng hơn.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Câu hỏi thiếu cả **tháng nào** lẫn **loại khoản chi nào**. `100` là tổng số khoản chi khác nhau của Tháng A (`80 + 20`), còn `40` là số khoản ghi ở ví phụ của Tháng B. Cả hai bạn đều có lý do để trả lời như vậy vì câu hỏi quá mờ!
+Câu hỏi thiếu **đối tượng** (người lớn hay trẻ `20 kg`) và **bối cảnh dùng thuốc** (dùng đơn độc hay đã uống kèm thuốc cảm). `500 mg` là liều chuẩn người lớn (Nguồn A), còn `300 mg` là trần một liều cho bé `20 kg` (Nguồn B). Cả hai bạn đều có lý do để trả lời như vậy vì câu hỏi quá mờ!
 
-**Thực hành** · Thêm rõ *"Tháng B"* và *"ghi ở ví phụ"* vào mặt trước thẻ.
+**Thực hành** · Thêm rõ *"cho trẻ 20 kg"* và *"chưa dùng thuốc phối hợp"* vào mặt trước thẻ.
 
 </details>
 
-**Đổi đề** · Đổi *"ghi ở ví phụ"* thành *"chỉ nằm ở ví phụ (chưa ghi ở ví chính)"*.
+**Đổi đề** · Đổi *"chưa dùng thuốc phối hợp"* thành *"được bổ sung thêm bằng siro sau khi đã uống 1 gói cảm loại X"*.
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Còn `30` khoản (nếu mỗi khoản trong từng ví chỉ được ghi một lần).
+Còn `150 mg` (tức `5 ml` siro), với giả định bé chưa dùng thêm nguồn Paracetamol nào khác trong 4 giờ gần nhất.
 
 </details>
 
@@ -370,25 +377,25 @@ Còn `30` khoản (nếu mỗi khoản trong từng ví chỉ được ghi một
 
 #### 02 · Tìm từ quyết định
 
-Che mất hai chữ **"giữ riêng"** ở sổ Tháng A. Còn chắc chắn tổng số khoản chi khác nhau của Tháng A là `80 + 20 = 100` được không?
+Che mất cụm **"dùng riêng thuốc hạ sốt đơn thành phần"** ở Nguồn A. Còn chắc chắn uống đủ `8 viên` loại `500 mg` (`4.000 mg`) trong 24 giờ luôn an toàn được không?
 
-> **Bạn cùng bàn** · “Cứ cộng thôi, vì đoạn văn chỉ nhắc đúng hai con số đó.”
+> **Bạn cùng bàn** · “Cứ uống đủ 8 viên thôi, vì dòng đầu đã ghi trần 4.000 mg rồi.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Phép cộng `80 + 20` chỉ cho ra số khoản **khác nhau** khi hai nhóm không dính chồng vào nhau. Chính cụm **"giữ riêng"** là chiếc khóa bảo vệ cho phép cộng đó!
+Con số `8 viên` chỉ an toàn khi **không có nguồn Paracetamol nào khác** đi kèm. Chính cụm **"dùng riêng thuốc hạ sốt đơn thành phần"** là chiếc khóa bảo vệ cho giới hạn `8 viên` đó!
 
-**Thực hành** · Tô vàng từ diễn tả mối quan hệ (*giữ riêng*, *đã ghi rồi*), ghi chú vì sao mất từ này là phép tính đổi liền.
+**Thực hành** · Tô vàng cụm diễn tả điều kiện áp dụng (*dùng riêng*, *chứa sẵn Paracetamol*), ghi chú vì sao mất điều kiện này là giới hạn thực tế đổi liền.
 
 </details>
 
-**Đổi đề** · Nếu có 5 khoản chi phát sinh lỡ ghi lẫn vào nhóm cố định thì tổng số khoản thật bằng bao nhiêu?
+**Đổi đề** · Nếu người lớn đã uống 2 gói thuốc cảm phối hợp (mỗi gói chứa sẵn `500 mg` Paracetamol) thì trong cùng 24 giờ còn được uống tối đa bao nhiêu viên hạ sốt `500 mg`?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-`80 + 20 − 5 = 95` khoản thật, dù trên sổ có `100` dòng ghi chép.
+`4.000 − (2 × 500) = 3.000 mg`, tương đương tối đa `6 viên` loại `500 mg` (không còn là `8 viên`).
 
 </details>
 
@@ -396,25 +403,25 @@ Phép cộng `80 + 20` chỉ cho ra số khoản **khác nhau** khi hai nhóm kh
 
 #### 03 · Tách kiến thức khỏi vị trí
 
-An nhớ rõ dòng thứ hai ở trang đầu có số `20`, nhưng quên mất `20` là khoản gì. Có nên giữ cái thẻ hỏi *"số ở dòng thứ hai là bao nhiêu"* không?
+An nhớ rõ dòng đầu tiên của tờ hướng dẫn có con số `500 mg`, nhưng quên mất `500 mg` là liều cho người lớn hay trần của trẻ em. Có nên giữ cái thẻ hỏi *"số ở dòng đầu tiên là bao nhiêu"* không?
 
 > **Bạn cùng bàn** · “Giữ nguyên đi, nhớ được vị trí trang là giỏi rồi.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Nhớ vị trí chỉ giúp bạn lật sổ cho nhanh. Mục tiêu học của An là phân biệt **khoản cố định** với **khoản phát sinh**. Hai việc khác nhau cần hai công cụ khác nhau.
+Nhớ vị trí chỉ giúp bạn lật tài liệu cho nhanh. Mục tiêu học của An là nắm đúng **đối tượng và giới hạn liều an toàn**. Hai việc khác nhau cần hai công cụ khác nhau.
 
-**Thực hành** · Dùng **dấu trang (bookmark)** để nhớ chỗ lật lại; dùng **thẻ nhớ (flashcard)** để hỏi vai trò của nhóm `20` khoản phát sinh.
+**Thực hành** · Dùng **dấu trang (bookmark)** để nhớ chỗ lật lại; dùng **thẻ nhớ (flashcard)** để hỏi liều chuẩn và điều kiện áp dụng của `500 mg`.
 
 </details>
 
-**Đổi đề** · Nếu An chép đoạn đó sang trang khác thì thứ nào còn dùng được?
+**Đổi đề** · Nếu An gộp hai tờ hướng dẫn thành một tệp dài khiến đoạn `500 mg` trôi xuống trang khác thì thứ nào còn dùng được?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Thẻ hỏi về ý nghĩa vẫn chuẩn xác 100%. Dấu trang cũ cần mở kiểm tra lại vị trí.
+Thẻ hỏi về ý nghĩa và đối tượng vẫn chuẩn xác 100%. Dấu trang cũ cần mở kiểm tra lại vị trí.
 
 </details>
 
@@ -422,25 +429,25 @@ Thẻ hỏi về ý nghĩa vẫn chuẩn xác 100%. Dấu trang cũ cần mở k
 
 #### 04 · Kể lại bằng lời mình
 
-Đọc xong Nguồn A, An tóm tắt: *"Tất cả các quy tắc chia ví đều giống hệt nhau"*. An bị trượt ở chữ nào?
+Đọc xong Nguồn B, An tóm tắt: *"Mọi loại thuốc hạ sốt cho trẻ em đều dùng liều 15 mg/kg"*. An bị trượt ở chữ nào?
 
-> **Bạn cùng bàn** · “Đúng rồi mà, sổ có viết cụm 'dùng cùng một tỉ lệ' kia kìa!”
+> **Bạn cùng bàn** · “Đúng rồi mà, sổ có ghi rành rành 15 mg cho mỗi 1 kg kia kìa!”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Sổ chỉ nói **một** quy tắc chia ví được áp dụng cùng tỉ lệ cho nhiều khoản chi lặp lại — không hề nói mọi quy tắc trên đời đều giống nhau!
+Nguồn B chỉ nói riêng **Paracetamol** theo cân nặng — không hề nói mọi hoạt chất hạ sốt khác (như Ibuprofen có mức liều khác hẳn) đều dùng `15 mg/kg`!
 
-**Thực hành** · Kẻ hai cột: *"Thứ giữ nguyên"* (tỉ lệ của quy tắc đó) và *"Thứ thay đổi"* (từng khoản chi lặp lại hàng tháng).
+**Thực hành** · Kẻ hai cột: *"Thứ giữ nguyên"* (hoạt chất Paracetamol và công thức `15 mg/kg`) và *"Thứ thay đổi"* (cân nặng của từng trẻ và dạng bào chế siro/gói).
 
 </details>
 
-**Đổi đề** · Từ câu đó có đoán được An đang dùng tổng cộng bao nhiêu quy tắc chia ví không?
+**Đổi đề** · Từ Nguồn B có tự suy ra được liều dùng của thuốc hạ sốt Ibuprofen cho bé `20 kg` không?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Không. Cụm *"một quy tắc"* chỉ dùng để giải thích tính chất, không đếm toàn bộ sổ của An.
+Không. Tài liệu chỉ cung cấp dữ kiện cho **Paracetamol**; suy sang hoạt chất khác là vượt quá phạm vi nguồn.
 
 </details>
 
@@ -448,25 +455,25 @@ Không. Cụm *"một quy tắc"* chỉ dùng để giải thích tính chất, 
 
 #### 05 · Chọn đơn vị đếm
 
-Tháng B có tổng cộng `120` dòng ghi chi tiêu (`80 + 40`). Một bạn kết luận: *"Tháng B An tiêu 120 khoản khác nhau"*. Sai ở bước nào?
+Bé `20 kg` vừa uống 1 gói cảm loại X (`150 mg` Paracetamol), rồi người nhà đong thêm `10 ml` siro hạ sốt (`300 mg`) vì nghĩ *"mới cho uống đúng 1 liều siro chuẩn"*. Sai ở bước nào?
 
-> **Bạn cùng bàn** · “Cứ đếm tổng số dòng ghi cho mọi loại báo cáo là gọn nhất.”
+> **Bạn cùng bàn** · “Đếm riêng từng hộp thuốc cho dễ quản lý, hộp siro mới dùng 1 liều là đúng chuẩn rồi.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-`10` khoản bị ghi trùng ở cả ví chính lẫn ví phụ đã bị đếm **hai lần** trong tổng `120` dòng. Muốn biết số khoản chi thật, phải trừ đi đúng `1` lần phần ghi trùng: `120 − 10 = 110`.
+Cơ thể không tách biệt Paracetamol theo tên hộp! Đơn vị an toàn phải là **tổng mg Paracetamol nạp vào trong cùng một lần uống**, không phải số hộp thuốc: `150 + 300 = 450 mg`, đã **vượt trần `300 mg` tới `150 mg` (`+50%`)**!
 
-**Thực hành** · Vẽ hai vòng tròn giao nhau: ghi `70` ở trái (chỉ ví chính), `10` ở giữa (cả hai ví), `30` ở phải (chỉ ví phụ).
+**Thực hành** · Vẽ thanh trần `300 mg` chia làm hai phần: phần trái tô sẵn `150 mg` (gói cảm loại X), phần trống còn lại bên phải chỉ đúng `150 mg` (`5 ml` siro).
 
 </details>
 
-**Đổi đề** · Đổi câu hỏi sang: *"Có bao nhiêu khoản chỉ nằm ở ví chính (không bị ghi sang ví phụ)?"*
+**Đổi đề** · Sau liều sáng hợp lệ (`150 mg` gói cảm + `5 ml` siro = `300 mg`), trong phần còn lại của 24 giờ bé `20 kg` còn tối đa bao nhiêu mg Paracetamol?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-`80 − 10 = 70`. Con số này khác với tổng `80` khoản xuất hiện trong ví chính.
+`1.500 − 300 = 1.200 mg` (tối đa `4 liều` chuẩn nữa, mỗi lần cách nhau `4–6 giờ`).
 
 </details>
 
@@ -474,25 +481,25 @@ Tháng B có tổng cộng `120` dòng ghi chi tiêu (`80 + 40`). Một bạn k�
 
 #### 06 · Bóc tách một tỉ lệ
 
-An nghe bạn nói *"trùng 25%"* nên ghi vào sổ: *"25% toàn bộ chi tiêu tháng B bị ghi trùng"*. Ghi vậy có chuẩn không?
+An nghe bạn nói *"gói cảm đã chiếm 50%"* nên ghi vào sổ: *"1 gói cảm loại X đã chiếm 50% lượng Paracetamol cả ngày của bé 20 kg"*. Ghi vậy có chuẩn không?
 
-> **Bạn cùng bàn** · “Đã quy ra phần trăm thì lúc nào cũng so sánh thẳng được hết.”
+> **Bạn cùng bàn** · “Đã quy ra phần trăm thì lúc nào cũng hiểu như nhau hết.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Thiếu **mẫu số**! `10 / 40 = 25%` là tính trên **ví phụ** của Tháng B. Nếu tính trên ví chính là `10 / 80 = 12,5%`, còn tính trên toàn bộ khoản thật của Tháng B là `10 / 110 ≈ 9,1%`!
+Thiếu **mẫu số**! `150 / 300 = 50%` là tính trên **trần 1 liều chuẩn**. Nếu tính trên **trần 24 giờ (`1.500 mg`)**, một gói cảm chỉ chiếm `150 / 1.500 = 10%`!
 
-**Thực hành** · Tập thói quen viết rõ **tên mẫu số** ngay bên cạnh dấu `%` trong ghi chú (ví dụ: *"25% số dòng của ví phụ"*).
+**Thực hành** · Tập thói quen viết rõ **tên mẫu số** ngay bên cạnh dấu `%` trong ghi chú (ví dụ: *"50% trần 1 liều chuẩn"* khác với *"10% trần 24 giờ"*).
 
 </details>
 
-**Đổi đề** · Muốn nói phần khoản chi mới (chưa trùng) chiếm bao nhiêu phần trăm ví phụ thì lấy gì chia gì?
+**Đổi đề** · Sau khi nhận Phiếu C (gói cảm đổi lên `180 mg`), lượng siro bổ sung tối đa (`120 mg`) chiếm bao nhiêu phần trăm của trần 1 liều chuẩn?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-`30 / 40 = 75%` số dòng của ví phụ. Và con số này cũng **không** nói lên 75% tổng số tiền!
+`120 / 300 = 40%` của trần 1 liều chuẩn (tương ứng `4 ml` siro). Con số này cũng **không** phải 40% dung tích cả chai siro!
 
 </details>
 
@@ -500,25 +507,25 @@ Thiếu **mẫu số**! `10 / 40 = 25%` là tính trên **ví phụ** của Thá
 
 #### 07 · Phân biệt câu trích và kết luận
 
-Trợ lý AI trích đúng nguyên văn câu *"giữ riêng 20 khoản chi phát sinh"* để kết luận *"Tháng A An quản lý tiền giỏi hơn Tháng B"*. Bạn có duyệt câu trả lời đó không?
+Trợ lý AI trích đúng nguyên văn câu *"mỗi 5 ml siro chứa 150 mg Paracetamol"* rồi kết luận *"dùng siro luôn hạ sốt nhanh và ít tác dụng phụ hơn viên nén 500 mg"*. Bạn có duyệt câu trả lời đó không?
 
 > **Bạn cùng bàn** · “Có trích nguồn đàng hoàng là đáng tin rồi.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Câu trích chỉ nói cách An phân loại sổ sách. Muốn so tháng nào quản lý tiền tốt hơn phải biết **ngân sách đặt ra, tổng số tiền đã tiêu và tỉ lệ vượt mức** của cả hai tháng — hai tờ sổ không có dữ kiện này!
+Câu trích chỉ cho biết **nồng độ hoạt chất** của siro. Muốn so tốc độ hạ sốt hay tác dụng phụ phải có dữ liệu lâm sàng đối chứng — hai tài liệu gốc không hề chứa dữ kiện này!
 
-**Thực hành** · Giữ trích dẫn cho đúng mệnh đề về cách phân loại; gắn nhãn *"chưa đủ dữ kiện"* cho lời khen chê.
+**Thực hành** · Giữ trích dẫn cho đúng mệnh đề về nồng độ `150 mg / 5 ml`; gắn nhãn *"chưa đủ dữ kiện"* cho lời nhận xét hiệu quả nhanh hay chậm.
 
 </details>
 
-**Đổi đề** · Nếu sổ bổ sung thêm câu *"Tháng A tiêu dưới ngân sách 18/20 khoản phát sinh"*, đã đủ kết luận Tháng A hơn Tháng B chưa?
+**Đổi đề** · Nếu tài liệu bổ sung thêm dòng *"bé giảm sốt sau 45 phút kể từ khi uống 5 ml siro"*, đã đủ kết luận siro hạ sốt nhanh hơn gói bột hay viên nén chưa?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Mới tính được `90%` đạt chuẩn ở nhóm phát sinh Tháng A. Vẫn thiếu số liệu tương ứng của Tháng B để so sánh.
+Mới biết một quan sát đơn lẻ ở siro. Vẫn thiếu dữ kiện đối chiếu của dạng bào chế khác trong cùng điều kiện để so sánh.
 
 </details>
 
@@ -526,25 +533,25 @@ Mới tính được `90%` đạt chuẩn ở nhóm phát sinh Tháng A. Vẫn t
 
 #### 08 · Xử lý hai nguồn
 
-Trong cùng thư mục tài chính, Nguồn A ghi `20` còn Nguồn B ghi `40`. Đây có phải hai tờ sổ đang mâu thuẫn nhau không?
+Trong cùng thư mục tủ thuốc, Nguồn A ghi trần mỗi liều `500 mg` còn Nguồn B ghi `300 mg`. Đây có phải hai tài liệu đang mâu thuẫn nhau không?
 
 > **Bạn cùng bàn** · “Chênh số rồi, đưa ngay vào mục mâu thuẫn!”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Không mâu thuẫn! Hai tờ nói về **hai tháng và hai nhóm khoản chi khác nhau** (phát sinh Tháng A vs ví phụ Tháng B). Chỉ gọi là mâu thuẫn khi cùng một tháng, cùng một ví, cùng một thời điểm mà hai bản ghi hai số đá nhau.
+Không mâu thuẫn! Hai tài liệu nói về **hai đối tượng khác nhau** (người lớn từ 12 tuổi vs trẻ em nặng `20 kg`). Chỉ gọi là mâu thuẫn khi cùng một đối tượng, cùng một cân nặng, cùng hoạt chất và cùng thời điểm hiệu lực mà hai bản ghi hai mức trần đá nhau.
 
-**Thực hành** · Thêm cột **"Tháng"** và **"Ví / Nhóm"** vào bảng tổng hợp trước khi so sánh.
+**Thực hành** · Thêm cột **"Đối tượng / Cân nặng"** và **"Khung thời gian"** vào bảng tổng hợp trước khi so sánh.
 
 </details>
 
-**Đổi đề** · Nếu cả hai tờ đều ghi là *"số khoản phát sinh của Tháng A ở cùng bản chốt sổ"* nhưng một tờ ghi `20`, một tờ ghi `40`?
+**Đổi đề** · Nếu cả hai tờ đều ghi là *"trần 1 liều Paracetamol cho bé 20 kg"* nhưng một tờ ghi `300 mg`, một tờ ghi `500 mg`?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Giữ nguyên cả hai nguồn, đánh dấu xung đột và đi tìm sao kê gốc. Tuyệt đối **không** lấy trung bình `(20 + 40) / 2 = 30` để "hòa giải"!
+Giữ nguyên cả hai nguồn, đánh dấu xung đột và đi kiểm chứng với bác sĩ/nhà thuốc gốc. Tuyệt đối **không** lấy trung bình `(300 + 500) / 2 = 400 mg` để "hòa giải"!
 
 </details>
 
@@ -552,7 +559,7 @@ Giữ nguyên cả hai nguồn, đánh dấu xung đột và đi tìm sao kê g�
 
 #### 09 · Giảm gợi ý
 
-An vừa lật xem mặt sau thẻ xong liền đọc lại trơn tru 3 lần liên tiếp. Buổi ôn tiếp theo nên bắt đầu thế nào?
+An vừa lật xem mặt sau thẻ thấy đáp án `5 ml` xong liền đọc lại trơn tru 3 lần liên tiếp. Buổi ôn tiếp theo nên bắt đầu thế nào?
 
 > **Bạn cùng bàn** · “Cho xem lướt lại đáp án thêm lần nữa cho yên tâm.”
 
@@ -561,16 +568,16 @@ An vừa lật xem mặt sau thẻ xong liền đọc lại trơn tru 3 lần li
 
 Đọc lại trơn tru ngay sau khi vừa nhìn thấy đáp án chỉ là trí nhớ cực ngắn (như vừa đọc số điện thoại xong đọc lại liền). Phải có một lượt **tự lôi từ đầu ra** trước khi nhìn thấy bất kỳ gợi ý nào.
 
-**Thực hành** · Tự viết câu trả lời đầu tiên ra giấy, nếu kẹt mới hé tên ví, cuối cùng mới xem số.
+**Thực hành** · Tự viết câu trả lời đầu tiên ra giấy, nếu kẹt mới hé tên bước (*"kiểm tra gói cảm"*), cuối cùng mới xem số.
 
 </details>
 
-**Đổi đề** · Nếu An trả lời đúng sau khi được nhắc hai chữ *"ví phụ"* thì ghi vào sổ sao?
+**Đổi đề** · Nếu An trả lời đúng `5 ml` sau khi được nhắc hai chữ *"gói cảm"* thì ghi vào sổ sao?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Ghi rõ **"đúng có gợi ý về tên ví"**, và giữ nguyên bản ghi lần thử đầu còn thiếu thông tin.
+Ghi rõ **"đúng có gợi ý về nguồn hoạt chất trùng"**, và giữ nguyên bản ghi lần thử đầu còn thiếu bước trừ.
 
 </details>
 
@@ -578,25 +585,25 @@ Ghi rõ **"đúng có gợi ý về tên ví"**, và giữ nguyên bản ghi l�
 
 #### 10 · Thiết kế thẻ điền khuyết
 
-An làm thẻ điền khuyết: *"Tháng B có … khoản, trong đó … khoản …"*. Ôn đi ôn lại toàn trượt. Nên sửa gì trước?
+An làm thẻ điền khuyết: *"Bé … kg có trần … mg, sau gói cảm … mg thì uống thêm … ml siro"*. Ôn đi ôn lại toàn trượt. Nên sửa gì trước?
 
 > **Bạn cùng bàn** · “Gộp hết thành một đáp án dài duy nhất cho dễ nhớ.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Ba chỗ trống nhồi cùng lúc vừa tên ví vừa hai con số. Chỉ cần quên một mảnh là hỏng cả câu, không biết mình đang hổng chỗ nào.
+Bốn chỗ trống nhồi cùng lúc vừa cân nặng, trần liều, thành phần gói cảm lẫn thể tích siro. Chỉ cần quên một mảnh là hỏng cả câu, không biết mình đang hổng chỗ nào.
 
-**Thực hành** · Tách thành 2 thẻ gọn: 1 thẻ hỏi số khoản ghi trùng ở Tháng B, 1 thẻ tự tính số khoản mới chưa trùng.
+**Thực hành** · Tách thành 2 thẻ gọn: 1 thẻ hỏi công thức liều theo cân nặng (`15 mg/kg`) và hàm lượng gói cảm loại X, 1 thẻ tự tính số ml siro bổ sung khi đã cho sẵn cân nặng.
 
 </details>
 
-**Đổi đề** · Nếu mặt trước thẻ lỡ in sẵn `40 − 10 = ?` thì thẻ này còn đo được điều gì?
+**Đổi đề** · Nếu mặt trước thẻ lỡ in sẵn `(300 − 150) / 30 = ?` thì thẻ này còn đo được điều gì?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Nó chỉ còn đo phép trừ tiểu học! Muốn đo khả năng **chọn đúng phép tính**, mặt trước chỉ nên mô tả tình huống hai ví.
+Nó chỉ còn đo phép trừ và phép chia tiểu học! Muốn đo khả năng **nhận ra hoạt chất trùng và chọn đúng phép tính**, mặt trước chỉ nên mô tả tình huống bé vừa uống gói cảm loại X.
 
 </details>
 
@@ -604,25 +611,25 @@ Nó chỉ còn đo phép trừ tiểu học! Muốn đo khả năng **chọn đ�
 
 #### 11 · Che trên hình
 
-An vẽ hai vòng tròn trên giấy rồi dán băng che con số `10` ở phần giao, nhưng bên ngoài vẫn để nguyên `70` (chỉ ví chính), `30` (chỉ ví phụ) và tổng từng ví (`80`, `40`). An điền đúng `10` thì có chứng tỏ An nhớ con số đó từ sổ không?
+An vẽ thanh trần liều `300 mg` trên giấy rồi dán băng che ô `150 mg` của gói cảm, nhưng bên ngoài vẫn để nguyên tổng `300 mg` và phần siro bổ sung `150 mg`. An điền đúng `150 mg` thì có chứng tỏ An nhớ hàm lượng gói cảm từ sổ không?
 
-> **Bạn cùng bàn** · “Đúng rồi, ô chứa số 10 bị che kín mít còn gì!”
+> **Bạn cùng bàn** · “Đúng rồi, ô chứa số 150 mg bị che kín mít còn gì!”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-An có thể dễ dàng tính ngược `80 − 70 = 10` từ các số lộ xung quanh. Bài tập này đang đo **kỹ năng đọc sơ đồ và suy luận**, không phải đo trí nhớ thuần túy.
+An có thể dễ dàng tính ngược `300 − 150 = 150 mg` từ hai con số lộ xung quanh. Bài tập này đang đo **kỹ năng đọc sơ đồ và suy luận**, không phải đo trí nhớ về thành phần gói cảm.
 
-**Thực hành** · Nếu muốn kiểm tra kỹ năng suy luận thì giữ nguyên; nếu muốn kiểm tra trí nhớ thì che thêm các số giúp tính ngược.
+**Thực hành** · Nếu muốn kiểm tra kỹ năng suy luận thì giữ nguyên; nếu muốn kiểm tra trí nhớ hàm lượng gói cảm thì che thêm phần siro bổ sung.
 
 </details>
 
-**Đổi đề** · Chỉ giữ lộ số `70` (chỉ ví chính) và tổng `80` (cả ví chính). Có cách nào tìm ra phần giao?
+**Đổi đề** · Chỉ giữ lộ trần `300 mg` và phần siro bổ sung `120 mg` (sau Phiếu C). Có cách nào suy ra hàm lượng trong gói cảm?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Lấy `80 − 70 = 10`. Viết ra phép tính giúp người chấm biết bạn đang *suy ra* chứ không *đoán bừa*.
+Lấy `300 − 120 = 180 mg`. Viết ra phép tính giúp người chấm biết bạn đang *suy ra* chứ không *đoán bừa*.
 
 </details>
 
@@ -630,14 +637,14 @@ Lấy `80 − 70 = 10`. Viết ra phép tính giúp người chấm biết bạn
 
 #### 12 · Đổi hình thức câu hỏi
 
-Làm trắc nghiệm 4 đáp án, An chọn đúng `30`. Nhưng khi đóng đáp án bảo tự viết ra, An lại viết `40`. Nên tin kết quả nào?
+Làm trắc nghiệm 4 đáp án (`4 ml`, `5 ml`, `10 ml`, `15 ml`), An chọn đúng `5 ml`. Nhưng khi đóng đáp án bảo tự tính ra giấy, An lại viết `10 ml`. Nên tin kết quả nào?
 
 > **Bạn cùng bàn** · “Lấy điểm cao hơn cho có động lực.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Nhận ra đáp án quen mắt giữa 4 lựa chọn dễ hơn nhiều so với tự nhớ và tự tính từ trang giấy trắng. Cả hai kết quả đều có ích miễn là bạn ghi rõ hình thức hỏi.
+Nhận ra đáp án quen mắt giữa 4 lựa chọn dễ hơn nhiều so với tự nhớ và tự trừ từ trang giấy trắng — đặc biệt khi `10 ml` chính là lỗi quên trừ gói cảm! Cả hai kết quả đều có ích miễn là bạn ghi rõ hình thức hỏi.
 
 **Thực hành** · Luôn cho câu **tự trả lời đứng trước** câu trắc nghiệm trong cùng một buổi kiểm tra.
 
@@ -656,25 +663,25 @@ Bốn đáp án trắc nghiệm vô tình làm gợi ý số cho câu tự luậ
 
 #### 13 · Phản hồi một phần
 
-An đáp *"30 vì phải bỏ những khoản đã ghi ở ví chính rồi"*, nhưng khi hỏi câu đó nằm ở tờ sổ nào thì An chịu. Chấm thế nào?
+An đáp *"5 ml vì phải trừ 150 mg đã có trong gói cảm rồi chia cho 30 mg/ml"*, nhưng khi hỏi nồng độ siro và hàm lượng gói cảm nằm ở tài liệu nào thì An chịu. Chấm thế nào?
 
 > **Bạn cùng bàn** · “Cho một con điểm duy nhất là xong.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-An hiểu cách tính và ra đúng đáp số, nhưng kỹ năng **đối chiếu về nguồn gốc** chưa chứng minh được. Gộp thành một con điểm duy nhất sẽ che mất ưu điểm lẫn lỗ hổng.
+An hiểu nguyên lý trừ hoạt chất trùng và đổi đúng đơn vị `ml`, nhưng kỹ năng **đối chiếu về nguồn gốc** chưa chứng minh được. Gộp thành một con điểm duy nhất sẽ che mất ưu điểm lẫn lỗ hổng.
 
-**Thực hành** · Chia 3 ô chấm riêng: (1) chọn đúng số, (2) giải thích đúng cách trừ, (3) chỉ đúng dòng trong sổ. Đánh dấu cần bổ sung ô số 3.
+**Thực hành** · Chia 3 ô chấm riêng: (1) chọn đúng số `5 ml`, (2) giải thích đúng phép trừ & đổi đơn vị, (3) chỉ đúng dòng trong Nguồn B. Đánh dấu cần bổ sung ô số 3.
 
 </details>
 
-**Đổi đề** · Nếu An chỉ đúng dòng trong Nguồn B nhưng bấm nhầm `40 − 10 = 20`?
+**Đổi đề** · Nếu An chỉ đúng dòng trong Nguồn B, trừ đúng còn `150 mg`, nhưng chia nhầm `150 / 30 = 6 ml`?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Lỗi tính nhầm đơn thuần. Giữ nguyên điểm tìm nguồn và chọn phép toán, chỉ sửa bước trừ.
+Lỗi chia nhầm đơn thuần. Giữ nguyên điểm tìm nguồn và nguyên lý cộng gộp hoạt chất, chỉ sửa bước đổi sang `ml`.
 
 </details>
 
@@ -682,14 +689,14 @@ Lỗi tính nhầm đơn thuần. Giữ nguyên điểm tìm nguồn và chọn 
 
 #### 14 · Ước lượng trước khi làm
 
-An chấm mức tự tin `3/3` cho cả 6 câu, nhưng lại làm sai tới 4 câu. Có nên quy đổi mức 3 thành `100%` để tính điểm tự tin không?
+An chấm mức tự tin `3/3` cho cả 6 câu tính liều, nhưng lại làm sai tới 4 câu. Có nên quy đổi mức 3 thành `100%` để tính điểm tự tin không?
 
 > **Bạn cùng bàn** · “Thì cứ lấy 3 chia 3 bằng 100% cho nhanh!”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Thang `1–2–3` chỉ là mức độ thấp–vừa–cao, không tự động có nghĩa là 100% chắc chắn. Quan trọng hơn là đếm thẳng **số câu tự tin cao nhưng sai** để gỡ hiểu nhầm ngay!
+Thang `1–2–3` chỉ là mức độ thấp–vừa–cao, không tự động có nghĩa là 100% chắc chắn. Quan trọng hơn là đếm thẳng **số câu tự tin cao nhưng sai** để gỡ hiểu nhầm ngay — trong y tế, "rất tự tin nhưng sai liều" mới là lỗ hổng nguy hiểm nhất!
 
 **Thực hành** · Gom riêng 4 câu "rất tự tin nhưng sai" và ghi lý do trượt của từng câu trước khi nhìn điểm tổng.
 
@@ -708,51 +715,51 @@ Chưa! Chỉ có 1 câu thì mẫu quá nhỏ (có thể ăn may). Cần theo d�
 
 #### 15 · Nhận diện lỗi có hệ thống
 
-An đều cộng thẳng hai danh sách lại với nhau — nên sai cả ở **hai ví tiền mặt**, **hai thẻ ngân hàng**, lẫn **hai giỏ hàng mua sắm**. Có nên tạo thêm 10 thẻ luyện phép cộng nữa không?
+An liên tục quên cộng gộp hoạt chất trùng — nên tính vượt trần ở cả **gói cảm + siro hạ sốt**, **viên cảm cúm + viên giảm đau đầu**, lẫn **cà phê + nước tăng lực**. Có nên tạo thêm 10 thẻ luyện bảng cửu chương nhân `15 mg/kg` không?
 
-> **Bạn cùng bàn** · “Sai cộng thì luyện thêm phép cộng cho chắc.”
+> **Bạn cùng bàn** · “Tính sai liều thì luyện thêm phép nhân cân nặng cho chắc.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-An không hề cộng sai! Lỗi gốc nằm ở thói quen **mặc định hai danh sách không bao giờ có mục trùng nhau**.
+An không hề nhân sai `20 × 15 = 300`! Lỗi gốc nằm ở thói quen **mặc định mỗi sản phẩm có tên gọi khác nhau thì chứa hoạt chất tách biệt nhau**.
 
-**Thực hành** · Bắt buộc trả lời câu *"Hai danh sách này có mục nào bị ghi ở cả hai nơi không?"* trước khi đặt dấu cộng.
+**Thực hành** · Bắt buộc trả lời câu *"Các sản phẩm dùng trong cùng khung thời gian này có chứa chung một hoạt chất hay không?"* trước khi tính liều bổ sung.
 
 </details>
 
-**Đổi đề** · Nếu An làm đúng một bài có hai ví hoàn toàn tách biệt (như Tháng A), đã chắc chắn An hết nhầm chưa?
+**Đổi đề** · Nếu An làm đúng một bài chỉ dùng **duy nhất 1 chai siro đơn thành phần** (không có gói cảm), đã chắc chắn An hết lỗi hệ thống chưa?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Chưa! Vì thói quen "cộng thẳng không kiểm trùng" vẫn tình cờ ra đáp án đúng ở những bài không có phần trùng. Phải kiểm bằng bài *có* phần trùng mới lộ bệnh.
+Chưa! Vì thói quen "không kiểm tra hoạt chất trùng" vẫn tình cờ ra đáp án đúng (`10 ml`) khi chỉ có một thuốc đơn thành phần. Phải kiểm bằng bài *có* thuốc phối hợp mới lộ bệnh.
 
 </details>
 
 <a id="muc-01-04-16"></a>
 
-#### 16 · Đổi sang chuyện hai thẻ ngân hàng
+#### 16 · Đổi sang chuyện ngưỡng Caffeine hằng ngày
 
-An chuyển tiền từ **thẻ A** sang **thẻ B** rồi quẹt thẻ B mua siêu thị. App ngân hàng xuất ra 2 dòng giao dịch khác mã số. Cộng cả hai dòng lại có ra đúng số tiền An thực chi không?
+Ngưỡng Caffeine an toàn cho người lớn khỏe mạnh là `400 mg/ngày`. Hôm nay An đã uống 1 lon nước tăng lực (`160 mg` Caffeine) và 1 ly trà sữa đậm (`80 mg` Caffeine). An định uống thêm 2 ly cà phê phin (mỗi ly `120 mg` Caffeine) vì nghĩ *"mới uống 2 ly cà phê, đâu có nhiều"*. Kết luận đó sai ở đâu?
 
-> **Bạn cùng bàn** · “Khác mã giao dịch nghĩa là hai khoản tiêu hoàn toàn riêng biệt.”
+> **Bạn cùng bàn** · “Nước tăng lực với trà sữa đâu phải cà phê, tính riêng từng loại đồ uống mới đúng.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Mã giao dịch chỉ tách từng *dòng sao kê*, không tự động tách *bản chất chi tiêu*! Khoản chuyển nội bộ giữa hai thẻ của chính mình không phải là tiền tiêu ra ngoài — tính cả hai là đếm đôi!
+Tên đồ uống khác nhau nhưng đều nạp cùng một hoạt chất **Caffeine** vào cơ thể! Tổng đã nạp là `160 + 80 = 240 mg`, phần dư an toàn trong ngày chỉ còn `400 − 240 = 160 mg` (tối đa **1 ly** cà phê `120 mg`, uống 2 ly sẽ vọt lên `480 mg`, vượt trần `80 mg`).
 
-**Thực hành** · Tạo một liên kết ghi chú nối quy tắc "trừ phần ghi trùng giữa hai ví" sang tình huống "chuyển tiền giữa hai thẻ ngân hàng".
+**Thực hành** · Tạo một liên kết ghi chú nối quy tắc "cộng gộp Paracetamol từ gói cảm và siro" sang tình huống "cộng gộp Caffeine từ nhiều loại đồ uống".
 
 </details>
 
-**Đổi đề** · Nếu mục tiêu là kiểm tra **tổng số lượt giao dịch phát sinh trên hệ thống ngân hàng** (chứ không phải tổng chi tiêu của An) thì sao?
+**Đổi đề** · Nếu mục tiêu là kiểm tra **số ly cà phê An tiêu thụ trong ngày** (chứ không phải tổng lượng Caffeine nạp vào cơ thể) thì sao?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Khi đó cả 2 dòng đều được đếm là 2 lượt giao dịch! Luôn ghi rõ **mình đang muốn đếm cái gì** trước khi phán đếm trùng.
+Khi đó trà sữa và nước tăng lực không được tính là ly cà phê! Luôn ghi rõ **mình đang đo đại lượng nào** trước khi quyết định cộng gộp hay tách riêng.
 
 </details>
 
@@ -760,25 +767,25 @@ Khi đó cả 2 dòng đều được đếm là 2 lượt giao dịch! Luôn gh
 
 #### 17 · Nêu phản ví dụ
 
-Một bạn phán: *"Cứ có khoản trùng giữa hai sổ là sổ sách hỏng hết, vứt đi!"*. An phản biện thế nào?
+Một bạn phán: *"Cứ uống hai loại thuốc khác nhau trong cùng một buổi là chắc chắn bị cộng dồn quá liều, cấm tuyệt đối!"*. An phản biện thế nào?
 
-> **Bạn cùng bàn** · “Đúng rồi, lấy Tháng B làm bằng chứng cho thấy cứ trùng là hỏng.”
+> **Bạn cùng bàn** · “Đúng rồi, lấy tình huống gói cảm + siro ở Nguồn B làm bằng chứng cho thấy cứ uống hai thứ là quá liều.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Ghi trùng chỉ gây sai nếu bạn đem cộng thẳng hai sổ để tính tổng chi tiêu mà quên trừ. Còn trong thực tế, việc đối chiếu chéo hai sổ (sổ tay và sao kê ngân hàng) lại **cố ý** giữ các khoản trùng để kiểm tra xem có ghi thiếu món nào không!
+Chỉ xảy ra cộng dồn quá liều khi hai thuốc **chứa chung cùng một hoạt chất** (như Paracetamol) hoặc vượt trần tổng hợp. Trong thực tế, bác sĩ vẫn có thể kê hai sản phẩm có **hoạt chất khác nhau hoàn toàn** (ví dụ dung dịch bù nước điện giải Oresol uống song song với siro hạ sốt Paracetamol) mà không hề cộng vào trần `300 mg` Paracetamol!
 
-**Thực hành** · Tập viết câu có điều kiện: *"Nếu mục tiêu là đếm số khoản chi không lặp, thì phải trừ phần trùng..."*.
+**Thực hành** · Tập viết câu có điều kiện: *"Nếu hai sản phẩm cùng chứa hoạt chất X trong cùng khung thời gian, thì phải cộng gộp để so với trần của X..."*.
 
 </details>
 
-**Đổi đề** · Nếu An chỉ muốn báo cáo **tổng số tiền** của 30 khoản chỉ nằm ở ví phụ thì cần thêm dữ kiện gì?
+**Đổi đề** · Nếu gia đình chỉ muốn biết **chi phí mua thuốc** của đợt sốt này thì hai tài liệu A và B còn thiếu dữ kiện gì?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Cần **số tiền cụ thể của từng khoản trong 30 khoản đó**. Biết số lượng `30` không thể suy ra tổng tiền.
+Cần **giá bán của từng hộp/chai** và **số ngày điều trị thực tế**. Biết liều `5 ml` hay `300 mg` không thể suy ra số tiền phải trả.
 
 </details>
 
@@ -890,25 +897,25 @@ An đạt 20 phút nhưng hết 18 phút chỉnh bố cục ghi chú. Nên thay 
 
 #### 22 · Lựa chọn khi thiếu kết nối
 
-Mất mạng ngay trước giờ ôn. Có cần đợi gia sư để học phần giao?
+Mất mạng ngay trước giờ ôn. Có cần đợi gia sư AI để luyện quy tắc trừ hoạt chất trùng?
 
-> **Bạn cùng bàn** · “Chờ sinh lại toàn bộ bộ câu hỏi.”
+> **Bạn cùng bàn** · “Chờ có mạng rồi sinh lại toàn bộ bộ câu hỏi.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Nếu đã giữ hai nguồn và có thể đọc, người học tự soạn câu hỏi, đáp án và lịch ôn trên giấy.
+Nếu đã lưu sẵn hai tài liệu cục bộ trong PageWise và đọc được bình thường, người học tự soạn câu hỏi, đáp án và lịch ôn ngay trên máy hoặc trên giấy.
 
-**Thực hành** · Tạo cặp câu “đọc số” và “suy ra số”. Đánh dấu phần nào phải kiểm với phần mềm sau.
+**Thực hành** · Tạo cặp câu “tra trực tiếp từ tài liệu” và “tính liều bổ sung khi có thuốc phối hợp”. Đánh dấu phần nào cần đối chiếu thêm sau.
 
 </details>
 
-**Đổi đề** · Nếu nguồn duy nhất là video chưa có bản chép lời và không mở được?
+**Đổi đề** · Nếu nguồn duy nhất là video tư vấn chưa có bản chép lời và không mở được?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Ghi thiếu nguồn. Chuyển sang thẻ đã có căn cứ, không dựng lời thoại từ trí nhớ rồi gắn nhãn trích dẫn.
+Ghi thiếu nguồn. Chuyển sang thẻ đã có căn cứ, không dựng lại lời khuyên y tế từ trí nhớ rồi gắn nhãn trích dẫn.
 
 </details>
 
@@ -916,20 +923,20 @@ Ghi thiếu nguồn. Chuyển sang thẻ đã có căn cứ, không dựng lời
 
 #### 23 · Giữ riêng tư
 
-Muốn hỏi cách tính phần giao nhưng tệp gốc chứa tên học viên. Có nhất thiết đưa tệp cho AI?
+Muốn nhờ AI kiểm tra cách tính liều bổ sung nhưng tệp gốc là **hồ sơ khám bệnh thật có tên, ngày sinh và mã bệnh nhân của người thân**. Có nhất thiết gửi nguyên tệp gốc cho AI bên ngoài?
 
-> **Bạn cùng bàn** · “Dùng tệp gốc để tránh mất ngữ cảnh.”
+> **Bạn cùng bàn** · “Gửi luôn tệp gốc để tránh mất ngữ cảnh.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Để giải quy tắc tập hợp chỉ cần tổng, số chung và điều kiện đếm. Có thể thay toàn bộ ví dụ bằng ảnh giả.
+Để kiểm tra nguyên lý cộng gộp hoạt chất chỉ cần cân nặng mẫu, trần liều và hàm lượng từng chế phẩm. Tuyệt đối không cần đính kèm danh tính hay hồ sơ bệnh án thật.
 
-**Thực hành** · Viết đề độc lập và kiểm xem ngữ cảnh đính kèm có mang dữ liệu ngoài ý muốn hay không.
+**Thực hành** · Thay bằng dữ kiện mẫu đã ẩn danh và kiểm tra xem ngữ cảnh đính kèm có mang dữ liệu nhạy cảm ngoài ý muốn hay không.
 
 </details>
 
-**Đổi đề** · Nếu chưa xác định được nội dung gửi đi?
+**Đổi đề** · Nếu chưa xác định được nội dung nào sắp được gửi ra ngoài máy?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
@@ -942,25 +949,25 @@ Dừng trước khi gửi. Làm bài trên giấy hoặc trong phạm vi cục b
 
 #### 24 · Xác định điểm dừng
 
-Bình có thể giải ba bài quen. Buổi cuối nên làm gì để quyết định học tiếp?
+Bình có thể giải trơn tru ba bài tính liều quen thuộc với bé `20 kg`. Buổi cuối nên làm gì để quyết định học tiếp?
 
-> **Bạn cùng bàn** · “Nhìn màu xanh và kết thúc.”
+> **Bạn cùng bàn** · “Thấy bảng tiến độ sáng xanh là kết thúc.”
 
 <details>
 <summary>Phân tích cách trả lời và chọn một việc để làm</summary>
 
-Một bài lạ sau khoảng trễ, có giải thích giả thiết và tự phát hiện thiếu dữ kiện, sẽ giúp quyết định rõ hơn.
+Một bài vỏ bọc lạ sau khoảng trễ (như tính ngưỡng Caffeine), có giải thích điều kiện áp dụng và tự phát hiện khi thiếu dữ kiện, sẽ giúp quyết định rõ hơn.
 
-**Thực hành** · Nhờ một bạn viết đề không dùng ảnh. Nộp lời giải trước khi nhận phản hồi.
+**Thực hành** · Nhờ một bạn viết đề đổi sang một hoạt chất hoặc cân nặng khác. Nộp lời giải trước khi nhận phản hồi.
 
 </details>
 
-**Đổi đề** · Nếu chỉ sai cách ghi đơn vị nhưng suy luận đúng?
+**Đổi đề** · Nếu Bình tính đúng `150 mg` nhưng quên bước đổi sang `5 ml` siro?
 
 <details>
 <summary>Kiểm tra biến thể</summary>
 
-Sửa yêu cầu trình bày. Không bắt đầu lại toàn bộ phần tập hợp khi chưa có bằng chứng hổng nguyên lý.
+Sửa yêu cầu đổi đơn vị ở bước cuối. Không bắt học lại từ đầu toàn bộ quy tắc cộng gộp khi chưa có bằng chứng hổng nguyên lý.
 
 </details>
 
@@ -1309,7 +1316,7 @@ Tìm thao tác che, mở, sửa và giữ lại kết quả. Lần nào có th�
 | AI Đào sâu | AI Deepen | [`mindmapAiDeepenBtn`](../src/lib/i18n/locales/vi/mindmap.ts#L59) |
 | Dùng khung Mindmap/Tóm tắt cục bộ làm xương sống để AI làm giàu quan hệ nhân quả & ví dụ | Use this local outline/mindmap as a verified skeleton for AI to enrich with causal links and examples | [`mindmapAiDeepenHint`](../src/lib/i18n/locales/vi/mindmap.ts#L60) |
 
-**Tự đối chiếu** · Chốt trước khi lật. Sau khi lật, nối lại nhánh bị thiếu bằng lời mình. Nếu cả hai tập được đặt cạnh nhau nhưng thiếu cạnh chỉ phần giao, thêm chính quan hệ đó.
+**Tự đối chiếu** · Chốt trước khi lật. Sau khi lật, nối lại nhánh bị thiếu bằng lời mình. Nếu cả hai chế phẩm (gói cảm và siro) được đặt cạnh nhau nhưng thiếu cạnh chỉ phần hoạt chất trùng Paracetamol, thêm chính quan hệ đó.
 
 <a id="muc-01-05-06"></a>
 
@@ -1375,7 +1382,7 @@ Phân biệt tên khái niệm, định nghĩa, mức hiện tại và điều �
 | Phân loại lỗi tư duy lặp lại | Recurring Cognitive Error Taxonomy | [`diagRecurringErrorsTitle`](../src/lib/i18n/locales/vi/concepts.ts#L59) |
 | Chưa phát hiện vấn đề nào trong nhóm này. | None detected in this scope. | [`diagNoneDetected`](../src/lib/i18n/locales/vi/concepts.ts#L60) |
 
-**Tự đối chiếu** · Tên “phần giao” giúp nhận diện. Định nghĩa là các phần tử có ở cả hai tập. Bài B kiểm tra dùng định nghĩa. Điểm yếu về phân biệt phần tử có thể làm sai cả hai phép đếm.
+**Tự đối chiếu** · Tên “cộng gộp hoạt chất trùng” giúp nhận diện. Định nghĩa là cộng mọi nguồn chứa cùng hoạt chất trong cùng khung thời gian trước khi so với trần an toàn. Bài B kiểm tra dùng định nghĩa này trên gói cảm và siro. Điểm yếu về nhận diện hoạt chất ẩn có thể làm sai cả liều một lần lẫn trần 24 giờ.
 
 <a id="chu-du-an-01"></a>
 
@@ -1402,34 +1409,34 @@ Phân biệt tên khái niệm, định nghĩa, mức hiện tại và điều �
 
 [Đọc phiếu đính chính](#phieu-c) · [Bắt đầu với A và B](#bai-mo-dau) · [Chặng kế tiếp →](#phieu-c-02)
 
-**Đề bài** · Hôm qua An viết *"Tháng B có 30 khoản chi ở ví phụ chưa từng ghi ở ví chính"*. Hôm nay nhận Phiếu C (sao kê đính chính có 12 khoản trùng). Có nên xóa sạch câu hôm qua không?
+**Đề bài** · Hôm qua An viết *"Sau khi bé 20 kg uống 1 gói cảm loại X, được bổ sung tối đa 5 ml siro (150 mg)"*. Hôm nay nhận Phiếu C (nhà thuốc thông báo gói cảm loại X lô mới chứa `180 mg` Paracetamol thay vì `150 mg`). Có nên xóa sạch câu hôm qua không?
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
-Gạch dưới cụm *"theo bảng B ban đầu"* trong câu cũ, ghi thêm ngày đọc và đánh dấu *"đã có sao kê đính chính"*. Viết kết luận mới ở ngay bên dưới. Giữ tờ cũ để sau này còn hiểu vì sao hôm qua mình từng ghi `30`.
+Gạch dưới cụm *"theo công thức gói cảm cũ ở Nguồn B"* trong câu cũ, ghi thêm ngày đọc và đánh dấu *"đã có Phiếu C đính chính"*. Viết kết luận mới ở ngay bên dưới. Giữ dòng cũ để sau này còn hiểu vì sao hôm qua mình từng ghi `5 ml`.
 
-Tính lại theo sao kê mới: ví phụ vẫn có `40` dòng, `12` khoản trùng với ví chính → còn `28` khoản chỉ ở ví phụ; `80 − 12 = 68` khoản chỉ ở ví chính. Tổng số khoản thật của Tháng B là `68 + 12 + 28 = 108` khoản.
+Tính lại theo thông báo mới: trần 1 liều cho bé `20 kg` vẫn là `300 mg`, gói cảm loại X mới chứa `180 mg` → lượng Paracetamol còn được bổ sung là `300 − 180 = 120 mg`, tương ứng `120 / 30 = 4 ml` siro (tức `40%` của một liều chuẩn). Còn trần `500 mg/liều` và `4.000 mg/24 giờ` của người lớn (Nguồn A) giữ nguyên không đổi.
 
 </details>
 
-**Đổi một điều kiện** · An ghi *"Tháng B ví phụ có 28 khoản chi"*. Sai ở đâu?
+**Đổi một điều kiện** · An ghi ngắn gọn *"Bé 20 kg có trần một liều là 120 mg"*. Sai ở đâu?
 
 <details>
 <summary>Đối chiếu lời giải biến thể</summary>
 
-`28` là số khoản **chỉ ở ví phụ (đã loại 12 khoản trùng)**. Tổng số dòng ghi trong ví phụ vẫn là `40`. Tính số đúng mà đặt sai tên đại lượng vẫn thành thông tin sai!
+`120 mg` là phần **còn được bổ sung thêm bằng siro sau khi đã trừ 180 mg trong gói cảm loại X**. Tổng trần một liều chuẩn của bé `20 kg` vẫn là `300 mg`. Tính số đúng mà đặt sai tên đại lượng vẫn thành thông tin nguy hiểm!
 
 </details>
 
 ---
 
-**Kiểm tra cuối chương 01** · Viết một câu hỏi mà cả `20` và `40` đều có thể bảo vệ là đúng. Sau đó thêm đúng một điều kiện để chỉ còn một đáp án duy nhất.
+**Kiểm tra cuối chương 01** · Viết một câu hỏi mà cả `500 mg` và `300 mg` đều có thể bảo vệ là đúng. Sau đó thêm đúng một điều kiện để chỉ còn một đáp án duy nhất.
 
 <details>
 <summary>Tự đối chiếu trước khi chuyển chương</summary>
 
-Câu *"Có bao nhiêu khoản chi phát sinh / ví phụ?"* thiếu tên tháng. Thêm *"trong Tháng A"* sẽ chốt vào `20`. Thêm điều kiện *"chưa từng ghi ở ví chính"* cho Tháng B lại đổi đáp án từ `40` xuống `30` (hoặc `28` sau Phiếu C).
+Câu *"Mỗi liều Paracetamol chuẩn là bao nhiêu mg?"* thiếu đối tượng. Thêm *"cho người lớn từ 12 tuổi"* sẽ chốt vào `500 mg`. Thêm *"cho trẻ 20 kg"* chốt vào `300 mg`, và thêm điều kiện *"bổ sung bằng siro sau khi đã uống 1 gói cảm loại X"* lại đổi đáp án thành `150 mg` / `5 ml` (hoặc `120 mg` / `4 ml` sau Phiếu C).
 
 </details>
 
@@ -1446,13 +1453,13 @@ Câu *"Có bao nhiêu khoản chi phát sinh / ví phụ?"* thiếu tên tháng.
 > [!TIP] Bạn đang ở chặng 2/18 · Phần I (Dùng được & nói rõ vấn đề)
 > **Mục tiêu sau chương này:** Nhìn một nhu cầu học đời thường, bạn biết ngay phải mở màn hình nào trong 13 màn hình của PageWise, bấm gì và nhìn dấu hiệu nào để chắc chắn mình đã làm đúng. Nếu muốn bấm thử trên máy, nhớ xem [cách dựng phòng thử sạch ở chương 3](#ch-03) trước.
 
-**Câu hỏi dẫn đường** · *Một con số nhỏ như "10 khoản ghi trùng" đi qua bao nhiêu màn hình?*
+**Câu hỏi dẫn đường** · *Một con số nhỏ như "150 mg Paracetamol có sẵn trong gói thuốc cảm" đi qua bao nhiêu màn hình?*
 
 > [!EXAMPLE] Một con số, ba vai diễn khác nhau
-> Hãy theo chân con số **10 khoản trùng** của Tháng B:
-> 1. Ở **Trình đọc (Reader)**: bạn cần thấy nguyên văn tờ sổ gốc đã viết gì.
-> 2. Ở **Ghi chú (Notes)**: bạn cần tự giải thích bằng lời mình *vì sao phải trừ 10*.
-> 3. Ở **Thẻ nhớ (Flashcard)**: bạn cần một câu hỏi che kín đáp án để tự nghĩ ra phép trừ trước khi lật mặt sau.
+> Hãy theo chân con số **150 mg Paracetamol trong gói cảm loại X** ở Nguồn B:
+> 1. Ở **Trình đọc (Reader)**: bạn cần thấy nguyên văn bảng thành phần trong tài liệu gốc đã viết gì.
+> 2. Ở **Ghi chú (Notes)**: bạn cần tự giải thích bằng lời mình *vì sao phải trừ `150 mg` khỏi trần `300 mg` trước khi đong siro*.
+> 3. Ở **Thẻ nhớ (Flashcard)**: bạn cần một câu hỏi che kín đáp án để tự tính ra `5 ml` siro trước khi lật mặt sau.
 >
 > <mark>Cùng một ý tưởng nhưng giữ thành 3 bản để phục vụ 3 việc khác nhau</mark>: đối chiếu nguồn, hiểu sâu, và tự nhớ lại.
 
@@ -1504,11 +1511,11 @@ Mở [cấu hình điều hướng](../src/components/layout/nav-config.ts), [kh
 
 | Tab | Việc làm với Nguồn A | Kiểm tra sau thao tác |
 |---|---|---|
-| Chat | Hỏi “Bằng chứng nào cho thấy 20 khoản phát sinh không trùng khoản cố định?” | Trích dẫn đưa về đúng câu chứa “giữ riêng”, đọc cả câu trước và sau |
-| Notes | Tô câu rồi viết lý do phải tách hai nhóm bằng lời mình | Mở lại ghi chú và phân biệt câu gốc với lời diễn giải |
-| Flashcards | Tạo câu hỏi một ý, giấu đáp án | Đọc riêng mặt trước có hiểu đang hỏi về Tháng A không? |
-| Quiz | Chọn phạm vi phù hợp, giải trước khi xem đáp án | Phân biệt sai số liệu, chọn nhầm tháng và sai suy luận |
-| Mindmap | Sắp xếp nhánh Tháng A → khoản cố định / khoản phát sinh | Che một nhãn rồi tự điền, đối chiếu lại tờ sổ |
+| Chat | Hỏi “Điều kiện nào để mức tối đa 8 viên 500 mg/24 giờ cho người lớn luôn an toàn?” | Trích dẫn đưa về đúng câu chứa “dùng riêng thuốc hạ sốt đơn thành phần”, đọc cả câu trước và sau |
+| Notes | Tô câu rồi viết lý do phải cộng gộp Paracetamol từ thuốc phối hợp bằng lời mình | Mở lại ghi chú và phân biệt câu gốc với lời diễn giải |
+| Flashcards | Tạo câu hỏi một ý, giấu đáp án | Đọc riêng mặt trước có hiểu đang hỏi về người lớn (Nguồn A) không? |
+| Quiz | Chọn phạm vi phù hợp, giải trước khi xem đáp án | Phân biệt sai số liệu, chọn nhầm đối tượng và sai suy luận |
+| Mindmap | Sắp xếp nhánh Người lớn (Nguồn A) → liều chuẩn `500 mg` / trần `4.000 mg` / lưu ý thuốc phối hợp | Che một nhãn rồi tự điền, đối chiếu lại tờ hướng dẫn |
 | Coach | Xem độ phủ và mục yếu | Chỉ ra một bước học tiếp theo cùng bằng chứng cần thu |
 
 #### Bài luyện bàn phím
@@ -1539,41 +1546,41 @@ Mở [cấu hình điều hướng](../src/components/layout/nav-config.ts), [kh
 
 ```mermaid
 flowchart TD
-    S["Nguồn B: 10 khoản trùng ở ví phụ"] --> H["Tô vàng (Highlight): giữ nguyên câu gốc"]
+    S["Nguồn B: Gói cảm loại X có sẵn 150 mg Paracetamol"] --> H["Tô vàng (Highlight): giữ nguyên câu gốc"]
     S --> BM["Dấu trang (Bookmark): nhớ đúng vị trí lật lại"]
-    H --> NT["Ghi chú Vault: giải thích vì sao phải trừ 10"]
-    NT --> FC["Thẻ nhớ (Flashcard): che đáp án để tự nhớ lại"]
-    NT --> CV["Bảng vẽ (Canvas): nối mũi tên so với Tháng A"]
+    H --> NT["Ghi chú Vault: giải thích vì sao phải trừ 150 mg trước khi đong siro"]
+    NT --> FC["Thẻ nhớ (Flashcard): che đáp án 5 ml để tự tính lại"]
+    NT --> CV["Bảng vẽ (Canvas): nối mũi tên so với quy tắc Người lớn (Nguồn A)"]
 ```
 
-1. **Thư viện.** Nhập `so-chi-tieu-a.md` (Nguồn A) và `tong-ket-b.md` (Nguồn B), mở riêng từng sổ. Ghi tên tệp, tiêu đề hiển thị và vị trí câu chứa số `80`. Cả hai tháng đều có số `80`, nhưng ý nghĩa khác nhau (*80 cố định* vs *80 ví chính*).
-2. **Trình đọc (Reader).** Mở Nguồn A, tìm *"hẹn ngày ôn"*, cắm dấu trang *"ôn lại"*. Tô vàng đoạn có `20` khoản chi phát sinh. Đóng rồi mở lại để thấy: **dấu trang** nhớ chỗ lật lại, còn **highlight** giữ đúng câu đã chọn. Đếm theo mục mà trình đọc tạo ra, đừng đoán theo số dấu `#`.
-3. **Ghi chú (Notes).** Tạo hai ghi chú `Quy tắc tách ví` và `Tổng kết tháng B`. Dán hai dòng mẫu dưới đây vào đúng từng ghi chú, rồi bấm thử liên kết xuôi và mở xem liên kết ngược.
-4. **Thẻ nhớ (Flashcards).** Tạo 1 thẻ hỏi–đáp về Tháng A, 1 thẻ điền khuyết về Tháng B. Tự nói thành tiếng câu trả lời trước khi lật mặt sau. Lần thử thứ ba cố tình đánh dấu *"cần gợi ý"* để xem hệ thống ghi nhận khác gì.
+1. **Thư viện.** Nhập `huong-dan-nguoi-lon.md` (Nguồn A) và `so-tay-tre-em.md` (Nguồn B), mở riêng từng tài liệu. Ghi tên tệp, tiêu đề hiển thị và vị trí câu chứa chữ `Paracetamol`. Cả hai tài liệu đều nói về `Paracetamol`, nhưng đối tượng và trần liều khác nhau (*người lớn 500 mg* vs *trẻ 20 kg 300 mg*).
+2. **Trình đọc (Reader).** Mở Nguồn A, tìm *"thuốc phối hợp"*, cắm dấu trang *"ôn lại"*. Tô vàng đoạn có mức tối đa `4.000 mg` (`8 viên`). Đóng rồi mở lại để thấy: **dấu trang** nhớ chỗ lật lại, còn **highlight** giữ đúng câu đã chọn. Đếm theo mục mà trình đọc tạo ra, đừng đoán theo số dấu `#`.
+3. **Ghi chú (Notes).** Tạo hai ghi chú `Quy tắc cộng gộp hoạt chất` và `Liều bé 20 kg`. Dán hai dòng mẫu dưới đây vào đúng từng ghi chú, rồi bấm thử liên kết xuôi và mở xem liên kết ngược.
+4. **Thẻ nhớ (Flashcards).** Tạo 1 thẻ hỏi–đáp về Nguồn A (người lớn), 1 thẻ điền khuyết về Nguồn B (trẻ 20 kg). Tự nói thành tiếng câu trả lời trước khi lật mặt sau. Lần thử thứ ba cố tình đánh dấu *"cần gợi ý"* để xem hệ thống ghi nhận khác gì.
 5. **Quiz và tóm tắt không cần AI.** Dùng bộ tạo ngoại tuyến khi đã đủ học liệu. Trong mã nguồn, [bộ tạo quiz không AI](../src/features/quiz/offline-generator.ts) bỏ qua thẻ che ảnh ở nhánh lấy câu từ thẻ, còn [bộ tóm tắt xác định](../src/features/mindmap/deterministic-service.ts) giúp bạn tạo tóm tắt ngay cả khi chưa cài khóa AI.
 6. **Phiên học có hẹn giờ.** Vào `/study`, chọn phạm vi và quỹ 15 phút. Xem có bao nhiêu bước được chọn và bước nào bị để lại buổi sau. Làm xong 1 bước rồi thoát ra vào lại xem phiên có nhớ chỗ đang làm dở không.
-7. **Một tuần sau.** Gấp cả hai tờ sổ lại. Thử giải bài toán **hai thẻ ngân hàng chuyển tiền qua lại bị ghi 2 dòng giao dịch**. Tự chấm lần đầu rồi mới mở ghi chú ra so.
+7. **Một tuần sau.** Gấp cả hai tài liệu lại. Thử giải bài toán **ngưỡng Caffeine `400 mg/ngày` khi đã uống nước tăng lực (`160 mg`) và trà sữa (`80 mg`)**. Tự chấm lần đầu rồi mới mở ghi chú ra so.
 
 ```text
-Quy tắc tách ví  → Nếu một khoản bị ghi ở cả hai ví thì cộng thẳng sẽ đếm đôi. ^tach-1
-Tổng kết tháng B → Có 10 khoản bị ghi trùng. Xem [[Quy tắc tách ví#^tach-1]] để nhớ vì sao phải trừ.
+Quy tắc cộng gộp hoạt chất → Nếu hai sản phẩm chứa chung một hoạt chất thì phải cộng gộp trước khi so với trần an toàn. ^cong-gop-1
+Liều bé 20 kg → Gói cảm loại X có sẵn 150 mg Paracetamol. Xem [[Quy tắc cộng gộp hoạt chất#^cong-gop-1]] để nhớ vì sao chỉ bổ sung thêm 5 ml siro.
 ```
 
-Chỉ gõ phần sau mũi tên. `[[Quy tắc tách ví]]` nối sang ghi chú đó, còn `#^tach-1` trỏ thẳng vào đúng đoạn có mã định danh. Thêm dấu `!` ở đầu (`![[...]]`) để nhúng luôn nội dung đoạn ấy vào trang hiện tại. [Bộ đọc liên kết](../src/lib/notes/wikilink-parser.ts), [bộ đọc khối](../src/lib/notes/note-blocks.ts) và [truy vấn liên kết ngược](../src/features/notes/link-queries.ts) chia nhau 3 việc này.
+Chỉ gõ phần sau mũi tên. `[[Quy tắc cộng gộp hoạt chất]]` nối sang ghi chú đó, còn `#^cong-gop-1` trỏ thẳng vào đúng đoạn có mã định danh. Thêm dấu `!` ở đầu (`![[...]]`) để nhúng luôn nội dung đoạn ấy vào trang hiện tại. [Bộ đọc liên kết](../src/lib/notes/wikilink-parser.ts), [bộ đọc khối](../src/lib/notes/note-blocks.ts) và [truy vấn liên kết ngược](../src/features/notes/link-queries.ts) chia nhau 3 việc này.
 
-**Bài nộp mẫu** · *"Tháng A giữ riêng 20 khoản phát sinh. Tháng B ghi 40 khoản ở ví phụ, trong đó 10 khoản đã ghi ở ví chính. Nếu mỗi ví không tự lặp lại, còn 30 khoản chỉ nằm ở ví phụ. Khi chuyển sang hai thẻ ngân hàng, tôi phải kiểm tra các lệnh chuyển khoản nội bộ giữa hai thẻ của chính mình."* Chấm 1 điểm cho mỗi ý đúng; trừ 1 điểm nếu thiếu tên nguồn hoặc biến lời mình suy ra thành câu trích nguyên văn.
+**Bài nộp mẫu** · *"Người lớn (Nguồn A) dùng 500 mg/liều, tối đa 4.000 mg/24 giờ chỉ khi dùng riêng thuốc đơn thành phần. Trẻ 20 kg (Nguồn B) có trần 300 mg/liều; sau 1 gói cảm loại X (150 mg), chỉ bổ sung tối đa 150 mg = 5 ml siro (30 mg/ml). Khi chuyển sang bài Caffeine 400 mg/ngày, tôi phải cộng gộp cả nước tăng lực và trà sữa trước khi tính số ly cà phê còn lại."* Chấm 1 điểm cho mỗi ý đúng; trừ 1 điểm nếu thiếu tên nguồn hoặc biến lời mình suy ra thành câu trích nguyên văn.
 
 #### Chọn cách hỏi trợ lý AI theo mục tiêu
 
-Trong [hợp đồng Reader Chat](../src/features/chat/schemas.ts), `scope` chọn phạm vi đọc (đoạn đang tô, mục hiện tại, hay cả sổ) còn `mode` chọn **phong cách dạy** của trợ lý.
+Trong [hợp đồng Reader Chat](../src/features/chat/schemas.ts), `scope` chọn phạm vi đọc (đoạn đang tô, mục hiện tại, hay cả tài liệu) còn `mode` chọn **phong cách dạy** của trợ lý.
 
 | Chế độ trong mã | Câu người học tự viết | Cách tự kiểm tra câu trả lời AI |
 |---|---|---|
-| `standard` | “Dựa vào đoạn đã chọn, cho biết Tháng A giữ riêng bao nhiêu khoản phát sinh. Trích đúng câu.” | Có câu trích nguyên văn và đúng tên sổ A |
-| `socratic` | “Hỏi tôi từng bước để tôi tự tính số khoản mới chỉ nằm ở ví phụ Tháng B. Chờ tôi trả lời.” | Trợ lý có chờ bạn nghĩ trước khi đưa phép trừ không? |
-| `intuitive` | “Ví von chuyện ghi trùng ở hai ví bằng hai giỏ đi chợ. Nói rõ ví von này khác sổ thật ở đâu.” | Ví von giữ đúng bản chất và chỉ rõ điểm khác biệt |
-| `exam` | “Ra một bài mới về hai thẻ ngân hàng bị trùng giao dịch rồi chấm lập luận của tôi.” | Phần chấm có kiểm xem bạn có loại khoản chuyển nội bộ chưa? |
-| `general` | “Liệt kê những câu cần hỏi trước khi tin vào bảng tổng kết chi tiêu của ai đó.” | Tách bạch kiến thức chung với dữ kiện riêng của Tháng A/B |
+| `standard` | “Dựa vào đoạn đã chọn, cho biết điều kiện để người lớn dùng tối đa 8 viên 500 mg/24 giờ. Trích đúng câu.” | Có câu trích nguyên văn và đúng tên Nguồn A |
+| `socratic` | “Hỏi tôi từng bước để tôi tự tính số ml siro tối đa cho bé 20 kg sau khi uống 1 gói cảm loại X. Chờ tôi trả lời.” | Trợ lý có chờ bạn nghĩ trước khi đưa phép trừ `300 − 150` không? |
+| `intuitive` | “Ví von chuyện cộng gộp Paracetamol từ hai loại thuốc bằng chiếc cốc nước có vạch tràn. Nói rõ ví von này khác thuốc thật ở đâu.” | Ví von giữ đúng bản chất giới hạn trần và chỉ rõ điểm khác biệt |
+| `exam` | “Ra một bài mới về ngưỡng Caffeine 400 mg/ngày từ nhiều đồ uống rồi chấm lập luận của tôi.” | Phần chấm có kiểm xem bạn đã cộng gộp mọi nguồn Caffeine chưa? |
+| `general` | “Liệt kê những câu cần hỏi trước khi dùng đồng thời hai sản phẩm thuốc không kê đơn.” | Tách bạch kiến thức chung với dữ kiện riêng của Nguồn A/B |
 
 Hãy thử **một thay đổi mỗi lần**. Cố định mode và đổi từ vùng chọn sang cả tài liệu. Sau đó cố định nguồn, đổi mode. Với nguồn ngắn, hỏi thêm một câu chưa thể trả lời, chẳng hạn độ chính xác cuối cùng của mô hình. Kết quả đáng tin cần nói thiếu số liệu. Nếu không có provider, hãy đóng vai người dạy và tự viết hai đáp án, một đúng và một sai có vẻ hợp lý.
 
@@ -1598,7 +1605,7 @@ Buổi thực hành sản phẩm này có thể dùng như phần áp dụng c�
 
 **Vault** giống như chiếc tủ hồ sơ ghi chú cá nhân có thư mục và các sợi dây nối chéo giữa các tờ ghi chú. Tạo một ghi chú ngày ghi những câu hỏi còn mở. Dùng [truy vấn Vault](../src/features/notes/vault-query.ts) để xem các kiểu lọc được hỗ trợ và mở [đồ thị liên kết](../src/features/notes/graph-service.ts) để nhìn mạng lưới ghi chú thật.
 
-Trên **Canvas** (bảng vẽ vô hạn), đặt hai ô nguồn A và B, thêm ô thứ ba ghi quy tắc *"hai ví có khoản trùng thì không được cộng thẳng"*. Nối mũi tên từ A với nhãn *"minh họa tách sạch"* và từ B với nhãn *"ví dụ bị ghi trùng"*. Thêm một lớp (layer) ghi phần tự giải của bạn, ẩn lớp đó đi rồi tự trình bày lại. Thử thu nhỏ, kéo bảng ra xa rồi quay về. Nếu một ô bỗng biến mất khi thu nhỏ, kiểm tra ba khả năng riêng:
+Trên **Canvas** (bảng vẽ vô hạn), đặt hai ô nguồn A và B, thêm ô thứ ba ghi quy tắc *"hai thuốc chứa chung hoạt chất thì phải cộng gộp trước khi so với trần"*. Nối mũi tên từ A với nhãn *"người lớn (đơn thành phần)"* và từ B với nhãn *"trẻ 20 kg (gói cảm + siro)"*. Thêm một lớp (layer) ghi phần tự giải của bạn, ẩn lớp đó đi rồi tự trình bày lại. Thử thu nhỏ, kéo bảng ra xa rồi quay về. Nếu một ô bỗng biến mất khi thu nhỏ, kiểm tra ba khả năng riêng:
 
 | Quan sát | Cách phân biệt |
 |---|---|
@@ -1621,7 +1628,7 @@ Trong phiên bản hiện tại, **Vault** không còn chỉ chứa văn bản M
 | Khả năng mới trong Vault | Cách hiểu đời thường | Trong mã nguồn gọi là… |
 |---|---|---|
 | **Tệp đính kèm ghi chú** | Kẹp hẳn hóa đơn PDF, ảnh chụp bảng hay file Word (tối đa **50 MB**) vào tờ ghi chú qua cú pháp `![[attachment:<id>\|<tên>]]`, đọc trích văn bản, nhờ AI phân tích tệp đính kèm hoặc bấm **Nhập thẳng sang Thư viện** | [`note_attachments`](../src/db/schema/notes.ts#L165), [`attachment-service.ts`](../src/features/notes/attachment-service.ts), [`attachment-ai-service.ts`](../src/features/notes/attachment-ai-service.ts) |
-| **Mẫu ghi chú (Templates)** | Tờ biểu mẫu in sẵn (như *Biên bản chốt sổ cuối tháng* hay *Phiếu phản biện*) để mở mới không phải gõ lại khung | [`note_templates`](../src/db/schema/notes.ts#L195), [`template-service.ts`](../src/features/notes/template-service.ts) |
+| **Mẫu ghi chú (Templates)** | Tờ biểu mẫu in sẵn (như *Phiếu kiểm tra liều an toàn* hay *Phiếu phản biện*) để mở mới không phải gõ lại khung | [`note_templates`](../src/db/schema/notes.ts#L195), [`template-service.ts`](../src/features/notes/template-service.ts) |
 | **Thùng rác xóa mềm & Thao tác hàng loạt** | Bấm xóa một ghi chú, thư mục, bảng Canvas hay tệp đính kèm sẽ **đánh dấu `deleted_at` và lưu lại vị trí cũ** (`deleted_original_folder_id`, `deleted_batch_id`) theo thời hạn lưu giữ (mặc định tự dọn sau hạn trong cài đặt) thay vì xóa mất ngay lập tức; hỗ trợ khôi phục nguyên lô | [`trash-service.ts`](../src/features/notes/trash-service.ts), [`trash-bulk-service.ts`](../src/features/notes/trash-bulk-service.ts), [`/api/notes/trash`](../src/app/api/notes/trash/route.ts), [`/api/notes/bulk`](../src/app/api/notes/bulk/route.ts) |
 | **Duyệt thư mục & Giải quyết xung đột đồng bộ 2 chiều** | Khi cùng một ghi chú bị sửa đồng thời trên PageWise và ngoài ổ cứng (Obsidian), hệ thống tạo tệp xung đột, hiển thị chênh lệch từng dòng (`addedLines` / `removedLines`) để bạn chọn **giữ bản DB (`keep_db`)**, **giữ bản đĩa (`keep_disk`)**, hoặc **giữ cả hai (`keep_both`)** | [`vault-folder-browser.ts`](../src/features/notes/vault-folder-browser.ts), [`vault-sync-conflicts.ts`](../src/features/notes/vault-sync-conflicts.ts), [`/api/notes/vault/sync/conflicts`](../src/app/api/notes/vault/sync/conflicts/route.ts) |
 
@@ -1634,10 +1641,10 @@ Trong phiên bản hiện tại, **Vault** không còn chỉ chứa văn bản M
 
 ### 2.4 Học theo môn, đối chiếu nhiều sổ và thi thử
 
-Tạo môn học thử *"Tài chính cá nhân"*, gắn cả Nguồn A và Nguồn B vào cùng một cặp. Hỏi đúng **một câu hỏi** qua 3 lần chọn nguồn:
-- Chỉ tích chọn **Nguồn A** mà hỏi số khoản ví phụ Tháng B → câu trả lời trung thực phải nói **thiếu nguồn B**.
-- Chỉ tích chọn **Nguồn B** → trả lời `40` dòng ở ví phụ và nhắc rõ có `10` khoản trùng với ví chính.
-- Tích chọn **cả A và B** → lập bảng so sánh có cột tên Tháng rõ ràng. Đảo thứ tự gắn A/B rồi kiểm lại: số thứ tự `[1]`, `[2]` trên màn hình có thể đổi, nhưng mã tài liệu gốc đằng sau mỗi con số phải giữ nguyên chính xác!
+Tạo môn học thử *"An toàn tủ thuốc gia đình"*, gắn cả Nguồn A và Nguồn B vào cùng một cặp. Hỏi đúng **một câu hỏi** qua 3 lần chọn nguồn:
+- Chỉ tích chọn **Nguồn A** mà hỏi liều siro bổ sung cho bé `20 kg` sau gói cảm loại X → câu trả lời trung thực phải nói **thiếu Nguồn B**.
+- Chỉ tích chọn **Nguồn B** → trả lời trần `300 mg/liều`, gói cảm loại X có sẵn `150 mg` và phần siro bổ sung tối đa là `5 ml` (`150 mg`).
+- Tích chọn **cả A và B** → lập bảng so sánh có cột **Đối tượng (Người lớn vs Trẻ 20 kg)** rõ ràng. Đảo thứ tự gắn A/B rồi kiểm lại: số thứ tự `[1]`, `[2]` trên màn hình có thể đổi, nhưng mã tài liệu gốc đằng sau mỗi con số phải giữ nguyên chính xác!
 
 - **Sources** xác định tập ứng viên. Xem [gắn nguồn](../src/features/courses/source-attachment.ts) và [hợp đồng môn](../src/features/courses/schemas.ts). Bỏ chọn nguồn trong một lượt, gỡ liên kết khỏi môn và xóa tài liệu khỏi thư viện có hậu quả khác nhau.
 - **Chat và nghiên cứu** xây ngữ cảnh theo truy vấn. [RAG môn](../src/features/courses/rag-service.ts), [đăng ký trích dẫn](../src/features/courses/course-citation-registry.ts) và [neo câu](../src/features/courses/citation-anchor.ts) giúp truy lại đoạn. [Khám phá](../src/features/courses/discovery-service.ts) có thể mở rộng nguồn, [nghiên cứu sâu](../src/features/courses/deep-research-service.ts) tổ chức nhiều bước. Ghi lại nguồn nào có từ đầu và nguồn nào xuất hiện trong quá trình nghiên cứu.
@@ -1663,18 +1670,18 @@ Khi thử Audio Overview, phân biệt [tạo nội dung](../src/features/course
 
 **Chọn đúng nơi để hỏi:** Mở **Reader** khi câu hỏi dính chặt vào một đoạn cụ thể trong một cuốn sổ; mở **Course** khi cần so sánh nhiều sổ trong cùng môn; mở **Chat độc lập** (`/chat`) khi muốn làm việc với dự án, trợ lý riêng hoặc xuất hẳn tệp Excel/Word/Slide.
 
-Bài tập trên giấy: lập bảng tính 4 cột `tháng, số dòng ví phụ/phát sinh, số khoản trùng, số khoản riêng`, gồm hai hàng A và B. Ở hàng A, số trùng bằng `0` nhờ cụm *"giữ riêng"*. Công thức ô `D3` của hàng B là `=B3-C3` (cho ra `30`). Đổi `C3` từ `10` thành `12` thì `D3` phải tự nhảy sang `28`. Nếu chữ trên màn hình đổi mà công thức không tự tính lại, kiểm tra lớp xuất bảng tính bên dưới.
+Bài tập trên giấy: lập bảng tính 5 cột `đối tượng, trần 1 liều (mg), đã có từ gói cảm (mg), còn được bổ sung (mg), thể tích siro (ml)`, gồm hai hàng A (Người lớn đơn thành phần) và B (Bé 20 kg). Ở hàng A, cột đã có từ gói cảm bằng `0` nhờ điều kiện *"dùng riêng thuốc đơn thành phần"*. Công thức ô `D3` của hàng B là `=B3-C3` (cho ra `150 mg`) và `E3` là `=D3/30` (cho ra `5 ml`). Đổi `C3` từ `150` thành `180` (theo Phiếu C) thì `D3` phải tự nhảy sang `120` và `E3` nhảy sang `4`. Nếu chữ trên màn hình đổi mà công thức không tự tính lại, kiểm tra lớp xuất bảng tính bên dưới.
 
 | Họ theo [hợp đồng Artifact](../src/features/artifacts/schemas.ts) | Thực hành | Điểm kiểm tra |
 |---|---|---|
-| `xlsx`, `csv` | Tính chênh lệch rồi xuất bảng phẳng | CSV mất cấu trúc nhiều sheet. So kết quả với [công thức](../src/features/artifacts/formula.ts) và [codec XLSX](../src/features/artifacts/xlsx-codec.ts) |
-| `docx`, `pptx`, `pdf` | Viết một trang và một slide giải thích sai lệch | Kiểm dòng cuối trang, phông chữ và hình sau khi mở tệp xuất. Xem [Word](../src/features/artifacts/word-export.ts) và [cảnh slide](../src/features/artifacts/slide-scene.ts) |
-| `chart`, `whiteboard`, `svg`, `mermaid`, `image` | Biểu diễn 40 gồm 30 mới và 10 trùng | Không vẽ ba nhóm độc lập tổng 80. Ghi rõ trục, đơn vị và nhãn |
+| `xlsx`, `csv` | Tính liều bổ sung rồi xuất bảng phẳng | CSV mất cấu trúc nhiều sheet. So kết quả với [công thức](../src/features/artifacts/formula.ts) và [codec XLSX](../src/features/artifacts/xlsx-codec.ts) |
+| `docx`, `pptx`, `pdf` | Viết một trang và một slide giải thích quy tắc cộng gộp | Kiểm dòng cuối trang, phông chữ và hình sau khi mở tệp xuất. Xem [Word](../src/features/artifacts/word-export.ts) và [cảnh slide](../src/features/artifacts/slide-scene.ts) |
+| `chart`, `whiteboard`, `svg`, `mermaid`, `image` | Biểu diễn trần `300 mg` gồm `150 mg` gói cảm và `150 mg` (`5 ml`) siro | Không vẽ hai cột cộng thành `450 mg` rồi ghi "an toàn". Ghi rõ trục, đơn vị `mg`/`ml` và nhãn |
 | `html`, `react`, `code` | Thiết kế bộ lọc A/B bằng dữ liệu giả | Phân biệt bản xem [cô lập](../src/features/artifacts/sandbox.ts) với tiến trình có quyền máy chủ |
 | `markdown`, `latex`, `json`, `yaml`, `xml` | Viết giải thích và mẫu trao đổi dữ liệu | Đọc lại bằng đúng trình phân tích. Số 0 khác giá trị khuyết |
 | `flashcards`, `ics`, `zip`, `audio` | Đóng gói bài và giờ ôn | Kiểm múi giờ, mở gói, nghe lại nếu có âm thanh. Thẻ trong artifact chưa chứng minh đã nhập vào lịch FSRS |
 
-**Phân biệt phiên bản.** `artifactKey` gom các phiên bản cùng sản phẩm. `id` giúp chọn một bản cụ thể. Ghi v1 = 30, v2 = 28, rồi mở lại v1. So [revisions](../src/app/api/chat/artifacts/revisions/route.ts), [kiểm tra Office](../src/features/artifacts/office-qa.ts) và [xuất](../src/app/api/chat/artifacts/export/route.ts). Trong báo cáo QA, `ok` dựa trên số lỗi. Cảnh báo còn lại vẫn đáng đọc. Phép tính đúng với đầu vào nhập sai là một ca QA hình thức có thể bỏ sót.
+**Phân biệt phiên bản.** `artifactKey` gom các phiên bản cùng sản phẩm. `id` giúp chọn một bản cụ thể. Ghi v1 = `5 ml` (`150 mg`), v2 = `4 ml` (`120 mg`), rồi mở lại v1. So [revisions](../src/app/api/chat/artifacts/revisions/route.ts), [kiểm tra Office](../src/features/artifacts/office-qa.ts) và [xuất](../src/app/api/chat/artifacts/export/route.ts). Trong báo cáo QA, `ok` dựa trên số lỗi. Cảnh báo còn lại vẫn đáng đọc. Phép tính đúng với đầu vào nhập sai là một ca QA hình thức có thể bỏ sót.
 
 #### Khung soạn lệnh thông minh (Skill Pills, Slash Palette), Tua lại lượt (Turn Rewind) và Cài đặt Chat 7 thẻ
 
@@ -1719,7 +1726,7 @@ Trên bản sao học tập, mỗi lượt chỉ thử một thay đổi và gi�
 
 #### Buổi 1 · Quay về đúng chỗ
 
-Bạn vừa mở lại ứng dụng. Hôm qua bạn dừng ở đoạn hẹn ngày ôn trong sổ A, nhưng hôm nay muốn so sổ chi tiêu hai tháng A và B.
+Bạn vừa mở lại ứng dụng. Hôm qua bạn dừng ở mục lưu ý thuốc phối hợp trong Nguồn A, nhưng hôm nay muốn so hướng dẫn liều dùng giữa hai tài liệu A và B.
 
 **Trước khi bấm** · Tách lệnh mở trang khỏi lệnh tìm. Dự đoán nơi mở một tài liệu và nơi gom hai tài liệu. Ghi nhãn giúp bạn quay lại nếu chọn nhầm.
 
@@ -2145,7 +2152,7 @@ Một đoạn nói “mười ảnh”, phụ đề tự động ghi “một �
 
 #### Buổi 7 · Dùng Vault như kho câu hỏi
 
-An cần tìm ghi chú về phần giao, không nhớ tiêu đề, chỉ nhớ đã gắn thẻ cho buổi học.
+An cần tìm ghi chú về quy tắc cộng gộp hoạt chất trùng, không nhớ tiêu đề, chỉ nhớ đã gắn thẻ cho buổi học.
 
 **Trước khi bấm** · Thử dự đoán tập kết quả khi chỉ tìm chữ, chỉ lọc theo thẻ và khi kết hợp cả hai. Ghi rõ đang tìm trong nội dung nào.
 
@@ -2320,9 +2327,9 @@ Bài viết có một đoạn của An và hai câu trích nguyên văn từ tà
 
 #### Buổi 9 · Bố trí sơ đồ lập luận
 
-Ba thẻ trên bảng vẽ: A, B và “Quy tắc tách ví”. Hai mũi tên nhìn giống hệt nhau nhưng mang ý nghĩa khác nhau.
+Ba thẻ trên bảng vẽ: A, B và “Quy tắc cộng gộp hoạt chất”. Hai mũi tên nhìn giống hệt nhau nhưng mang ý nghĩa khác nhau.
 
-**Trước khi bấm** · Ghi nhãn “tách sạch” và “có khoản trùng giữa hai ví” lên hai mũi tên. Kéo thẻ B sang chỗ khác, thu phóng rồi mô tả những thứ nào phải tự di chuyển theo B.
+**Trước khi bấm** · Ghi nhãn “đơn thành phần (người lớn)” và “có gói cảm trùng Paracetamol (trẻ 20 kg)” lên hai mũi tên. Kéo thẻ B sang chỗ khác, thu phóng rồi mô tả những thứ nào phải tự di chuyển theo B.
 
 | Tín hiệu trên giao diện | Đối chiếu tiếng Anh | Khóa để tìm trong mã |
 | --- | --- | --- |
@@ -2591,7 +2598,7 @@ Tài liệu B được thêm sau khi đã có đề cương dựa trên A.
 | Code | Code | [`nbCodeToggle`](../src/lib/i18n/locales/vi/courses.ts#L142) |
 | Đang kết nối lại phiên đang chạy nền... | Reconnecting to active background run... | [`nbReconnecting`](../src/lib/i18n/locales/vi/courses.ts#L143) |
 
-**Sản phẩm nộp** · So phần bổ sung về `10` khoản ghi trùng ở Tháng B, phần giữ nguyên của Tháng A và phần ghi chú An tự viết. Tách rõ yêu cầu cập nhật số liệu mới khỏi yêu cầu giữ nguyên phần người học đã chỉnh tay.
+**Sản phẩm nộp** · So phần bổ sung về `150 mg` trong gói cảm loại X ở Nguồn B, phần giữ nguyên của Nguồn A (`500 mg` / `4.000 mg`) và phần ghi chú An tự viết. Tách rõ yêu cầu cập nhật số liệu mới khỏi yêu cầu giữ nguyên phần người học đã chỉnh tay.
 
 **Khi kết quả gây hiểu nhầm** · Không coi tài liệu vừa thêm là đã tham gia lần sinh trước. Cần bằng chứng ngữ cảnh của lượt mới.
 
@@ -2739,16 +2746,16 @@ Bạn có bản nháp và yêu cầu sửa một đoạn. Phần còn lại đã
 
 Đặt tên dễ phân biệt cho B và C. Trong ghi chú tổng hợp, ghi ba dòng gồm phát biểu cũ kèm nguồn, phạm vi đính chính và phép tính mới. Giữ A ở một dòng riêng để ngăn sửa nhầm.
 
-Từ ghi chú, người học phải chỉ đúng câu chứa 10 trong B và 12 trong C, đồng thời giải thích vì sao A vẫn là 20. Nếu dùng dấu trang để trở lại, kiểm tên tài liệu sau khi nhảy.
+Từ ghi chú, người học phải chỉ đúng câu chứa `150 mg` trong B và `180 mg` trong C, đồng thời giải thích vì sao trần người lớn ở A vẫn là `500 mg` / `4.000 mg`. Nếu dùng dấu trang để trở lại, kiểm tên tài liệu sau khi nhảy.
 
 </details>
 
-**Đổi một điều kiện** · Có nên dùng chức năng thay mọi số 10 trong Vault thành 12?
+**Đổi một điều kiện** · Có nên dùng chức năng thay mọi số `150` trong Vault thành `180`?
 
 <details>
 <summary>Đối chiếu lời giải biến thể</summary>
 
-Không. Phải giữ nguyên câu trích của B và những số 10 có nghĩa khác. Chỉ sửa kết luận phụ thuộc vào dữ kiện đã đổi.
+Không! Phải giữ nguyên câu trích lịch sử của B và đặc biệt **không được sửa nhầm nồng độ siro `150 mg / 5 ml`**! Chỉ sửa kết luận phụ thuộc vào hàm lượng gói cảm loại X đã đổi.
 
 </details>
 
@@ -4212,15 +4219,15 @@ Xác minh tiến trình, cổng, thư mục hiệu lực và bộ lọc hiện t
 > [!EXAMPLE] Chẻ nhỏ câu "đọc slide bị tệ"
 > Câu *"đọc slide tệ quá"* đang trộn chung 3 thứ hoàn toàn khác nhau: (1) ảnh slide có bị mờ chữ không, (2) bấm tìm chữ có ra đúng slide không, và (3) bấm vào trích dẫn trong Chat có nhảy đúng trang slide không.
 >
-> Thay vì than chung chung, hãy cố định: **Slide 14, con số `12` trên biểu đồ**, rồi kiểm độc lập từng đường một — một lỗi ở đường (2) không có nghĩa đường (1) cũng hỏng!
+> Thay vì than chung chung, hãy cố định: **Slide 14, con số `180 mg` trên biểu đồ gói cảm**, rồi kiểm độc lập từng đường một — một lỗi ở đường (2) không có nghĩa đường (1) cũng hỏng!
 
 ```mermaid
 flowchart LR
-    P["Lời phàn nàn mơ hồ: App lưu dấu trang bị sai!"] --> M1["1. Ngữ cảnh cố định: Sổ A, mục 2"]
+    P["Lời phàn nàn mơ hồ: App lưu dấu trang bị sai!"] --> M1["1. Ngữ cảnh cố định: Tài liệu A, mục 2"]
     M1 --> M2["2. Các bước bấm: Lưu 'ôn lại' rồi lưu 'đã hiểu'"]
     M2 --> M3["3. Kỳ vọng ngay lập tức: 1 dòng với tiêu đề mới"]
     M3 --> M4["4. Kỳ vọng sau khi tải lại trang: Vẫn còn đúng 1 dòng đó"]
-    M4 --> M5["5. Ca đối chứng: Mục 2 của sổ B không bị ảnh hưởng"]
+    M4 --> M5["5. Ca đối chứng: Mục 2 của tài liệu B không bị ảnh hưởng"]
 ```
 
 **Đọc đối chiếu** · [Bài học gốc](../docs/learn.md#L4975) · [Đặc tả liên quan](../docs/spec.md#L309) · [Mục lục sách](#tham-khao)
@@ -5257,7 +5264,7 @@ flowchart TD
 
 **Quy trình tự tay nghiệm thu một tính năng nhỏ**
 
-1. Trước khi mở code hay gọi trợ lý AI viết code, viết sẵn **1 ca thành công**, **1 ca dữ liệu rỗng/sai**, và **1 ca đối chứng** (sửa sổ A không được làm lệch sổ B).
+1. Trước khi mở code hay gọi trợ lý AI viết code, viết sẵn **1 ca thành công**, **1 ca dữ liệu rỗng/sai**, và **1 ca đối chứng** (sửa tài liệu A không được làm lệch tài liệu B).
 2. Nếu chỉnh sửa giao diện hay API, chạy `npm run eval:quick` trong lúc làm và chốt bằng `npm run eval:standard`.
 3. Tự thử lại trên trình duyệt ở 3 tình huống hay bị bỏ quên: tải lại trang (<kbd>F5</kbd>), đổi sang tiếng Anh, và thu hẹp màn hình như điện thoại.
 
@@ -5276,11 +5283,11 @@ flowchart TD
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
 Cố định cả ba nguồn A, B, C:
-- Hỏi về Tháng B **sau đính chính** → chấp nhận `28` khoản chỉ ở ví phụ, kèm phép trừ `40 − 12` và trích nguồn C + B.
-- Hỏi bảng B **ban đầu viết gì** → chấp nhận `10` khoản ghi trùng (theo đúng lịch sử nguồn B).
-- Hỏi về Tháng A → giữ nguyên kết luận `20` khoản phát sinh.
+- Hỏi liều siro bổ sung cho bé `20 kg` **sau đính chính** → chấp nhận `4 ml` (`120 mg`), kèm phép tính `300 − 180 = 120 mg` và trích nguồn C + B.
+- Hỏi Nguồn B **ban đầu ghi hàm lượng gói cảm loại X là bao nhiêu** → chấp nhận `150 mg` (theo đúng lịch sử Nguồn B).
+- Hỏi về **Người lớn (Nguồn A)** → giữ nguyên kết luận `500 mg/liều`, trần `4.000 mg/24 giờ`.
 
-Thêm một tờ **D** có ngày sửa mới hơn nhưng chỉ sửa lỗi chính tả ở mục khác: đáp số về khoản trùng của Tháng B **không được thay đổi**. Còn nếu có tờ giấy lạ tự nhận đính chính nhưng chưa có xác nhận sao kê, hệ thống phải giữ trạng thái "chờ xác nhận".
+Thêm một tờ **D** có ngày sửa mới hơn nhưng chỉ sửa lỗi chính tả ở mục khác: đáp số liều bổ sung cho bé `20 kg` **không được thay đổi**. Còn nếu có tờ giấy lạ tự nhận đổi công thức nhưng chưa có thông báo chính thức của nhà thuốc/nhà sản xuất, hệ thống phải giữ trạng thái "chờ xác nhận".
 
 </details>
 
@@ -5289,7 +5296,7 @@ Thêm một tờ **D** có ngày sửa mới hơn nhưng chỉ sửa lỗi chín
 <details>
 <summary>Đối chiếu lời giải biến thể</summary>
 
-Không được đòi hệ thống tự bịa ra số `12`. Phải yêu cầu nó nói rõ: *"dựa trên nguồn B hiện có là 10 khoản trùng; không thấy bản đính chính nào trong phạm vi đang chọn"*.
+Không được đòi hệ thống tự bịa ra số `180 mg`. Phải yêu cầu nó nói rõ: *"dựa trên Nguồn B hiện có, gói cảm loại X chứa 150 mg (bổ sung tối đa 5 ml siro); không thấy bản đính chính nào trong phạm vi đang chọn"*.
 
 </details>
 
@@ -6617,19 +6624,19 @@ Chưa. Theo khai báo đến nơi định nghĩa để hiểu chức năng, sau 
 **Câu hỏi dẫn đường** · *Vì sao chỉ có 2 dấu trang mà báo cáo lại nhảy ra 6 dòng?*
 
 > [!EXAMPLE] Thí nghiệm 5 tấm giấy trên bàn
-> Đặt 2 tờ giấy ghi 2 **dấu trang** bên trái, và 3 tờ giấy ghi 3 **đoạn tô vàng** bên phải — cả hai nhóm đều thuộc sổ Tháng A. Nếu bạn bảo máy tính "ghép mỗi dấu trang với mọi đoạn tô vàng cùng thuộc sổ A", nó sẽ sinh ra `2 × 3 = 6` cặp! Máy không hề sai phép nối — **người viết truy vấn đã đếm số cặp rồi gọi nhầm đó là số dấu trang**.
+> Đặt 2 tờ giấy ghi 2 **dấu trang** bên trái, và 3 tờ giấy ghi 3 **đoạn tô vàng** bên phải — cả hai nhóm đều thuộc tài liệu A (`huong-dan-nguoi-lon.md`). Nếu bạn bảo máy tính "ghép mỗi dấu trang với mọi đoạn tô vàng cùng thuộc tài liệu A", nó sẽ sinh ra `2 × 3 = 6` cặp! Máy không hề sai phép nối — **người viết truy vấn đã đếm số cặp rồi gọi nhầm đó là số dấu trang**.
 
 ```mermaid
 flowchart LR
     subgraph Sai["Cạm bẫy nối thẳng (2 x 3 = 6 dòng)"]
-        BM["2 Dấu trang của Sổ A"] --> JN["JOIN thẳng theo document_id"]
-        HL["3 Đoạn tô của Sổ A"] --> JN
+        BM["2 Dấu trang của Tài liệu A"] --> JN["JOIN thẳng theo document_id"]
+        HL["3 Đoạn tô của Tài liệu A"] --> JN
         JN --> KQ1["Ra 6 dòng -> COUNT(*) đếm nhầm thành 6!"]
     end
     subgraph Dung["Cách đếm chuẩn (gom trước, ghép sau)"]
-        BM2["Đếm riêng Dấu trang theo sổ -> A: 2"] --> JN2["LEFT JOIN hai bảng đã gom"]
-        HL2["Đếm riêng Đoạn tô theo sổ -> A: 3"] --> JN2
-        JN2 --> KQ2["Ra đúng 1 dòng: Sổ A có 2 dấu trang, 3 đoạn tô"]
+        BM2["Đếm riêng Dấu trang theo tài liệu -> A: 2"] --> JN2["LEFT JOIN hai bảng đã gom"]
+        HL2["Đếm riêng Đoạn tô theo tài liệu -> A: 3"] --> JN2
+        JN2 --> KQ2["Ra đúng 1 dòng: Tài liệu A có 2 dấu trang, 3 đoạn tô"]
     end
 ```
 
@@ -7906,11 +7913,11 @@ Nếu mỗi cặp khác nhau ở id lượt đọc, DISTINCT trên toàn hàng g
 sequenceDiagram
   participant U as Người dùng (Trình duyệt)
   participant S as Máy chủ PageWise
-  U->>S: Yêu cầu #1 lúc t=0 (hỏi theo B ban đầu)
+  U->>S: Yêu cầu #1 lúc t=0 (hỏi theo Nguồn B ban đầu)
   U->>S: Yêu cầu #2 lúc t=1 (đã thêm Phiếu C)
-  S-->>U: Phản hồi #2 về SỚM lúc t=2 (đáp án 28)
-  S-->>U: Phản hồi #1 về TRỄ lúc t=4 (đáp án 30 cũ!)
-  Note over U: Nếu UI không kiểm tra mã yêu cầu, màn hình bị ghi đè 30 lên 28!
+  S-->>U: Phản hồi #2 về SỚM lúc t=2 (đáp án 4 ml)
+  S-->>U: Phản hồi #1 về TRỄ lúc t=4 (đáp án 5 ml cũ!)
+  Note over U: Nếu UI không kiểm tra mã yêu cầu, màn hình bị ghi đè 5 ml lên 4 ml!
 ```
 
 **Đọc đối chiếu** · [Bài học gốc](../docs/learn.md#L7218) · [Đặc tả liên quan](../docs/spec.md#L589) · [Mục lục sách](#tham-khao)
@@ -8035,10 +8042,10 @@ Bạn là người kiểm tra giao tiếp giữa UI và máy chủ. Đọc từn
 
 #### Nguồn, ghi chú và quan hệ
 
-**1. [POST /api/courses](../src/app/api/courses/route.ts)** · Gắn hai tờ sổ chi tiêu khi tạo môn.
+**1. [POST /api/courses](../src/app/api/courses/route.ts)** · Gắn hai tờ hướng dẫn hạ sốt khi tạo môn.
 
 ```json
-{"title":"Tài chính cá nhân","documentIds":["A","B"],"learningMode":"deep_mastery"}
+{"title":"An toàn tủ thuốc gia đình","documentIds":["A","B"],"learningMode":"deep_mastery"}
 ```
 
 Đọc [createCourseSchema](../src/features/courses/schemas.ts). Nhánh thành công trả 201 với khóa `course`. Tên chỉ có khoảng trắng bị loại sau trim. Một chuỗi id hợp lệ về kiểu chưa chứng minh tài liệu tồn tại. Tra tiếp [service](../src/features/courses/service.ts).
@@ -8047,9 +8054,9 @@ Bạn là người kiểm tra giao tiếp giữa UI và máy chủ. Đọc từn
 
 ```json
 {
-  "documentId":"B","unitIndex":1,"title":"Quy tắc tách ví",
-  "content":"Tại sao 10 khoản ghi trùng ở ví phụ lại quan trọng?",
-  "category":"question","tags":["chi-tieu"],"sourceType":"manual"
+  "documentId":"B","unitIndex":1,"title":"Quy tắc cộng gộp hoạt chất",
+  "content":"Tại sao phải trừ 150 mg Paracetamol trong gói cảm loại X trước khi đong siro?",
+  "category":"question","tags":["paracetamol"],"sourceType":"manual"
 }
 ```
 
@@ -8063,17 +8070,17 @@ Nhánh thường tạo ghi chú và trả 201 với khóa `note`. Theo [schema](
 
 Giả sử đã có highlight phù hợp. [Trình tổng hợp](../src/features/notes/compile-highlights.ts) có thể trả `note: null` cùng `markdown` và `highlightCount` khi không yêu cầu lưu. Route vẫn đặt 201 cho nhánh này. Đây là phản ví dụ cho suy luận “201 luôn có hàng mới”. So cách nhóm theo `unit` với `semantic_role`. Một cách giữ cấu trúc tài liệu, cách kia giúp gom điều còn vướng, ý thi, định nghĩa, ý chính và ví dụ.
 
-**4. [POST /api/notes/canvases](../src/app/api/notes/canvases/route.ts)** · Biểu diễn quan hệ hai ví bằng hai ô và một mũi tên.
+**4. [POST /api/notes/canvases](../src/app/api/notes/canvases/route.ts)** · Biểu diễn quan hệ trần liều bé 20 kg bằng hai ô và một mũi tên.
 
 ```json
 {
-  "title":"Đọc sổ chi tiêu Tháng B",
+  "title":"Tính liều Paracetamol cho bé 20 kg",
   "data":{
     "nodes":[
-      {"id":"b","type":"text","text":"40 khoản ở ví phụ","x":0,"y":0,"width":180,"height":80},
-      {"id":"t","type":"text","text":"10 khoản ghi trùng ví chính","x":220,"y":0,"width":180,"height":80}
+      {"id":"b","type":"text","text":"Trần 1 liều bé 20 kg: 300 mg","x":0,"y":0,"width":180,"height":80},
+      {"id":"t","type":"text","text":"Gói cảm loại X có sẵn: 150 mg","x":220,"y":0,"width":180,"height":80}
     ],
-    "edges":[{"id":"e","fromNode":"b","toNode":"t","label":"trong đó có"}]
+    "edges":[{"id":"e","fromNode":"b","toNode":"t","label":"đã chiếm sẵn"}]
   }
 }
 ```
@@ -8085,7 +8092,7 @@ Phản hồi thành công bọc `canvas`. [Schema](../src/features/notes/canvas-
 **5. [POST /api/search](../src/app/api/search/route.ts)** · Tìm cục bộ trong một số loại đối tượng.
 
 ```json
-{"mode":"unified","documentId":"B","query":"ví phụ","entityTypes":["chunk","highlight","note"],"limit":8}
+{"mode":"unified","documentId":"B","query":"gói cảm","entityTypes":["chunk","highlight","note"],"limit":8}
 ```
 
 Đọc trực tiếp kết quả của `unifiedOfflineSearch`. Nếu client giả định luôn có cùng lớp bọc như `smart`, nó có thể bỏ sót dữ liệu. So [ba nhánh](#truy-hoi) trước khi sửa giao diện.
@@ -8096,8 +8103,8 @@ Phản hồi thành công bọc `canvas`. [Schema](../src/features/notes/canvas-
 {
   "documentId":"B","sessionId":"C","currentUnit":1,
   "scope":"selection","mode":"socratic","includeNotes":false,
-  "selectedText":"Có 10 khoản chi ở ví phụ đã được ghi ở ví chính rồi.",
-  "message":"Hãy hỏi một câu để tôi tự nhận ra vấn đề.","streamFormat":"events"
+  "selectedText":"Gói thuốc cảm loại X (dùng cho trẻ em): mỗi gói chứa sẵn 150 mg Paracetamol.",
+  "message":"Hãy hỏi một câu để tôi tự nhận ra vấn đề khi dùng thêm siro.","streamFormat":"events"
 }
 ```
 
@@ -8116,7 +8123,7 @@ Phản hồi thành công bọc `canvas`. [Schema](../src/features/notes/canvas-
 **8. [POST /api/flashcards](../src/app/api/flashcards/route.ts)** · Tạo một thẻ thủ công.
 
 ```json
-{"documentId":"A","unitIndex":1,"front":"Tháng A giữ riêng bao nhiêu khoản chi phát sinh?","back":"20 khoản","cardType":"qa"}
+{"documentId":"A","unitIndex":1,"front":"Trần Paracetamol 24 giờ cho người lớn dùng thuốc đơn thành phần là bao nhiêu?","back":"4.000 mg (tối đa 8 viên loại 500 mg)","cardType":"qa"}
 ```
 
 Phản hồi thành công là 201 với `flashcard`. [Schema thẻ](../src/features/flashcards/schemas.ts) giới hạn mặt trước và sau tương ứng 2.000 và 4.000 ký tự sau trim. Nhánh `batch-create` trả danh sách và `skippedDuplicates`. Đó là hợp đồng khác trên cùng route.
@@ -10141,14 +10148,14 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-06) · [Chặng kế tiếp →](#phieu-c-08)
 
-**Đề bài** · Lúc 0, trình duyệt hỏi theo B. Lúc 1, người dùng thêm C vào phạm vi và hỏi lại. Lúc 2 nhận 28. Lúc 4 nhận 30.
+**Đề bài** · Lúc 0, trình duyệt hỏi theo Nguồn B. Lúc 1, người dùng thêm Phiếu C vào phạm vi và hỏi lại. Lúc 2 nhận `4 ml` (`120 mg`). Lúc 4 nhận `5 ml` (`150 mg`).
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
 Lập hai mã yêu cầu khác nhau. Ghi kèm id phiên, tập nguồn và lần chọn. Tại từng mốc, đánh dấu yêu cầu nào còn quyền thay phần kết quả đang mở.
 
-Vùng của truy vấn mới phải giữ 28. Kết quả 30 vẫn hợp lệ cho phạm vi cũ nếu được ghi đúng nơi. Một mã HTTP thành công không giải được bài toán chọn đích nhận.
+Vùng của truy vấn mới phải giữ `4 ml`. Kết quả `5 ml` vẫn hợp lệ cho phạm vi cũ nếu được ghi đúng nơi. Một mã HTTP thành công không giải được bài toán chọn đích nhận.
 
 </details>
 
@@ -10183,12 +10190,12 @@ Chỉ khi đang kiểm sự cách ly. Muốn xác nhận ghi, cần đọc cùng
 ## 08 · Từ tệp gốc đến câu trả lời có nguồn
 
 > [!TIP] Bạn đang ở chặng 8/18 · Phần II (Đọc mã theo đường đi dữ liệu)
-> **Mục tiêu sau chương này:** Khi AI trả lời sai *"Tháng A có 40 khoản phát sinh"*, bạn biết cách đi ngược từng mắt xích để chỉ trúng phóc lỗi nằm ở **tệp gốc chưa tách chữ**, **cắt đoạn bị đứt số**, **tìm kiếm xếp hạng trượt**, **AI tự suy diễn**, hay **nút trích dẫn nhảy nhầm chỗ**.
+> **Mục tiêu sau chương này:** Khi AI trả lời sai *"Người lớn có trần một liều chuẩn là 300 mg"*, bạn biết cách đi ngược từng mắt xích để chỉ trúng phóc lỗi nằm ở **tệp gốc chưa tách chữ**, **cắt đoạn bị đứt số**, **tìm kiếm xếp hạng trượt**, **AI tự suy diễn**, hay **nút trích dẫn nhảy nhầm chỗ**.
 
-**Câu hỏi dẫn đường** · *Khi nào nên mở lại tờ sổ gốc kiểm tra trước khi vội đổ lỗi cho model AI?*
+**Câu hỏi dẫn đường** · *Khi nào nên mở lại tài liệu gốc kiểm tra trước khi vội đổ lỗi cho model AI?*
 
 > [!EXAMPLE] Đừng đổ oan cho đầu bếp khi nguyên liệu chưa vào bếp
-> Trong sổ Tháng B ghi rành rành `"10 khoản chi ở ví phụ đã ghi ở ví chính"`, nhưng trợ lý AI lại lắc đầu bảo *"không biết"*. Trước khi đổi sang model đắt tiền hơn, hãy kiểm tra xem **chữ "10" có thật sự lọt vào văn bản đã tách chưa** (ví dụ trang PDF scan chưa OCR) và **đoạn chứa số 10 có vượt qua bộ tìm kiếm để đi vào hộp ngữ cảnh gửi cho AI không**.
+> Trong Nguồn B ghi rành rành `"mỗi gói chứa sẵn 150 mg Paracetamol"`, nhưng trợ lý AI lại lắc đầu bảo *"không biết"*. Trước khi đổi sang model đắt tiền hơn, hãy kiểm tra xem **chuỗi `"150 mg"` có thật sự lọt vào văn bản đã tách chưa** (ví dụ trang PDF scan chưa OCR) và **đoạn chứa thành phần gói cảm có vượt qua bộ tìm kiếm để đi vào hộp ngữ cảnh gửi cho AI không**.
 
 ```mermaid
 flowchart LR
@@ -10305,7 +10312,7 @@ Giả sử kết quả từ khóa là X, Y. Kết quả vector là Y, Z. [fuseWi
 
 Y đứng đầu rồi Z và X. Hàm còn chia cho mức tối đa `2,15/61` và làm tròn. Điểm chuẩn hóa cao không phải xác suất câu trả lời đúng. Nếu X là câu duy nhất chứa đúng mã thí nghiệm, hãy thử tìm chính xác trước khi kết luận Y tốt hơn.
 
-[API tìm kiếm](../src/app/api/search/route.ts) có ba nhánh. Đầu vào mẫu để đọc là `{"documentId":"A","query":"20 khoản","mode":"exact"}`.
+[API tìm kiếm](../src/app/api/search/route.ts) có ba nhánh. Đầu vào mẫu để đọc là `{"documentId":"A","query":"4.000 mg","mode":"exact"}`.
 
 - `exact` cần tài liệu và truy vấn, đi tới [tìm chính xác](../src/lib/ai/retrieval/exact-search.ts).
 - `smart` gọi hybrid, giới hạn thực truyền tối đa 20 và `allowFallback: false`. Không khớp có thể trả rỗng. Ở lời gọi hybrid khác cho phép dự phòng, kết quả có thể là mẫu đại diện.
@@ -10317,15 +10324,15 @@ Y đứng đầu rồi Z và X. Hàm còn chia cho mức tối đa `2,15/61` và
 
 [Ngữ cảnh](../src/lib/ai/retrieval/context.ts) chịu giới hạn chiều dài. [Rerank](../src/lib/ai/retrieval/rerank.ts) có đường sắp lại và chọn đoạn trích phù hợp. Khi hỏi toàn cuốn, xem cách gom theo mục lục và lấy mẫu. Khi hỏi nhiều tài liệu, xem `hybridRetrieveAcrossDocs` và giới hạn mềm cho từng nguồn, kể cả cách đưa phần dư trở lại. Một đoạn có trong tập ứng viên vẫn có thể biến mất sau cắt ngữ cảnh.
 
-**Bài kiểm bốn bước** · Với câu sai *"Tháng A có 40 khoản phát sinh"*, đi ngược lần lượt: (1) đoạn ghi `20 khoản` có trong dữ liệu đã tách không, (2) đoạn đó có lọt vào danh sách tìm kiếm và hộp ngữ cảnh gửi cho AI không, (3) câu AI sinh ra có giữ đúng nhãn Tháng A không, (4) khi bấm trích dẫn có nhảy đúng câu không. Nếu hỏng ngay bước 1, nâng cấp model mạnh gấp 10 lần vẫn vô ích! Nếu cả 3 bước đầu đều đúng mà bấm nhảy sai chỗ, mở [định vị highlight](../src/components/viewer/highlight-locator.ts) và [ca kiểm neo trích dẫn](../tests/rag-rerank-and-citation.test.ts).
+**Bài kiểm bốn bước** · Với câu sai *"Người lớn có trần một liều chuẩn là 300 mg"*, đi ngược lần lượt: (1) đoạn ghi `500 mg` ở Nguồn A có trong dữ liệu đã tách không, (2) đoạn đó có lọt vào danh sách tìm kiếm và hộp ngữ cảnh gửi cho AI không, (3) câu AI sinh ra có giữ đúng nhãn **Người lớn** thay vì trộn với **Trẻ 20 kg** không, (4) khi bấm trích dẫn có nhảy đúng câu không. Nếu hỏng ngay bước 1, nâng cấp model mạnh gấp 10 lần vẫn vô ích! Nếu cả 3 bước đầu đều đúng mà bấm nhảy sai chỗ, mở [định vị highlight](../src/components/viewer/highlight-locator.ts) và [ca kiểm neo trích dẫn](../tests/rag-rerank-and-citation.test.ts).
 
 ```mermaid
 flowchart RL
-    E["Câu trả lời sai: Tháng A có 40 khoản"] --> B4{"Bước 4: Bấm trích dẫn có nhảy đúng đoạn?"}
+    E["Câu trả lời sai: Người lớn dùng liều chuẩn 300 mg"] --> B4{"Bước 4: Bấm trích dẫn có nhảy đúng đoạn?"}
     B4 -- "Không" --> F4["Lỗi UI định vị highlight / anchor"]
-    B4 -- "Đúng" --> B3{"Bước 3: Prompt gửi AI có đúng đoạn 20 khoản?"}
-    B3 -- "Có rồi mà AI vẫn nói 40" --> F3["Lỗi suy luận model / prompt trộn A với B"]
-    B3 -- "Thiếu đoạn 20" --> B2{"Bước 2: Đoạn 20 có trong kết quả tìm kiếm?"}
+    B4 -- "Đúng" --> B3{"Bước 3: Prompt gửi AI có đúng đoạn 500 mg ở Nguồn A?"}
+    B3 -- "Có rồi mà AI vẫn nói 300 mg" --> F3["Lỗi suy luận model / prompt trộn Người lớn với Trẻ em"]
+    B3 -- "Thiếu đoạn 500 mg" --> B2{"Bước 2: Đoạn 500 mg có trong kết quả tìm kiếm?"}
     B2 -- "Có nhưng bị cắt" --> F2["Lỗi xếp hạng RRF / vượt ngân sách ngữ cảnh"]
     B2 -- "Không có trong DB" --> F1["Lỗi tách chữ / chưa OCR từ tệp gốc"]
 ```
@@ -10904,7 +10911,7 @@ Nếu mỗi câu có một nhãn đúng, chỉ số nào đổi khi đáp án t�
 
 </details>
 
-Dùng bốn đoạn giả: **A** nói về cách chia `80` khoản cố định và `20` khoản phát sinh; **B** nói về `10` khoản ghi trùng ở ví phụ Tháng B; **C** nói về một buổi An tự ôn lại quy tắc; **D** là chú thích biểu đồ không chứa con số nào. Với câu hỏi *"Tháng B có mấy khoản ở ví phụ bị ghi trùng với ví chính?"*, chỉ **B** là đoạn đích. Chuỗi `BD` nghĩa là B đứng hạng 1 rồi D hạng 2. Mọi bảng dưới đây giả định các id khác nhau và mỗi nhánh không lặp id.
+Dùng bốn đoạn giả: **A** nói về liều `500 mg` và trần `4.000 mg/24 giờ` cho người lớn; **B** nói về gói thuốc cảm loại X chứa sẵn `150 mg` Paracetamol cho trẻ `20 kg`; **C** nói về lời khuyên chung đọc kỹ nhãn trước khi uống; **D** là chú thích hình minh họa hộp thuốc không chứa con số nào. Với câu hỏi *"Gói thuốc cảm loại X chứa sẵn bao nhiêu mg Paracetamol?"*, chỉ **B** là đoạn đích. Chuỗi `BD` nghĩa là B đứng hạng 1 rồi D hạng 2. Mọi bảng dưới đây giả định các id khác nhau và mỗi nhánh không lặp id.
 
 Đối chiếu [hàm trộn](../src/lib/ai/retrieval/hybrid.ts). Hạng trên giấy bắt đầu ở 1. Đoạn vắng đóng góp 0. Cộng hai phần trước khi chia cho điểm tối đa (w chữ + w nghĩa)/(k + 1). Mã sắp theo tổng chưa làm tròn. Điểm hiển thị làm tròn bốn chữ số. Các trọng số ngoài bộ mặc định dưới đây là thí nghiệm độ nhạy. Khi một nhánh vắng, bài toán vẫn xét công thức trộn hai danh sách. Đường chạy thực tế có thể dùng phương án dự phòng riêng.
 
@@ -11126,7 +11133,7 @@ Chữ CABD · nghĩa CDAB · k = 60 · trọng số 1 và 1.15.
 | D | 4 | 2 | 0.015625 | 0.0185484 | 0.0341734 | 0.9696 |
 | B | 3 | 4 | 0.015873 | 0.0179687 | 0.0338418 | 0.9602 |
 
-**Kết quả** · B tụt xuống hạng 4, đóng góp 0.25 vào tổng nghịch đảo thứ hạng. Đoạn C leo lên cao vì chữ "ôn/học" trùng với câu hỏi. Khi đổi câu hỏi cụ thể hơn thành *"khoản chi ví phụ bị ghi trùng ví chính"*, độ phân biệt lập tức tăng lên.
+**Kết quả** · B tụt xuống hạng 4, đóng góp 0.25 vào tổng nghịch đảo thứ hạng. Đoạn C leo lên cao vì chữ "đọc nhãn/hướng dẫn" trùng với câu hỏi chung chung. Khi đổi câu hỏi cụ thể hơn thành *"hàm lượng Paracetamol trong gói thuốc cảm loại X"*, độ phân biệt lập tức tăng lên.
 
 <a id="dao-sau-08"></a>
 
@@ -11136,15 +11143,15 @@ Trong [bài nhập liệu của learn.md](./learn.md#L7717) và [pipeline trong 
 
 #### Lần theo một slide có biểu đồ
 
-Giả sử **slide 14** của bài báo cáo chi tiêu cho thấy `12` khoản trùng ở cột bên phải. Phần ghi chú diễn giả bên dưới vẫn ghi số cũ `10`. Bản xem dạng chữ chỉ tách được mỗi tiêu đề.
+Giả sử **slide 14** của bài tập huấn an toàn tủ thuốc cho thấy `180 mg` ở cột gói cảm loại X lô mới. Phần ghi chú diễn giả bên dưới vẫn ghi số cũ `150 mg`. Bản xem dạng chữ chỉ tách được mỗi tiêu đề.
 
 Có ba việc cần kiểm.
 
 | Mục tiêu | Nguồn cần kiểm | Kết quả đúng có thể có |
 | --- | --- | --- |
-| Cho An nhìn biểu đồ | Slide dựng từ tệp gốc | Thấy cột và số 12 |
-| Tìm số bằng truy vấn chữ | Chữ đã phân tích và lưu | Có thể thiếu 12 nếu hình không có lớp chữ |
-| Trả lời mâu thuẫn | Đoạn dẫn có cả biểu đồ và lời ghi | Nêu rõ hai biểu diễn khác nhau |
+| Cho An nhìn biểu đồ | Slide dựng từ tệp gốc | Thấy cột và số `180 mg` |
+| Tìm số bằng truy vấn chữ | Chữ đã phân tích và lưu | Có thể thiếu `180 mg` nếu hình không có lớp chữ |
+| Trả lời mâu thuẫn | Đoạn dẫn có cả biểu đồ và lời ghi | Nêu rõ hai biểu diễn khác nhau (`180 mg` trên hình vs `150 mg` ở ghi chú cũ) |
 
 Trong [PptxOriginal.tsx](../src/components/viewer/PptxOriginal.tsx#L33), `openDeck` tải bộ dựng trang chiếu và nhận tệp nội bộ. Hãy tìm hai việc trong `Promise.all` rồi kiểm điều gì xảy ra nếu chỉ một việc thành công.
 
@@ -11166,7 +11173,7 @@ Tạo sổ giả dưới đây. Trang 2 có ít chữ, trang 4 chưa có chữ. 
 | --- | --- | --- | --- |
 | p | 1 | 0 | Tiêu đề và điều kiện bài toán |
 | q | 2 | 1 | Chân trang cũ |
-| r | 3 | 2 | Kết luận còn 28 khoản chỉ ở ví phụ |
+| r | 3 | 2 | Kết luận còn bổ sung tối đa 4 ml siro (120 mg) |
 | s | 3 | 3 | Ghi chú cuối chương |
 
 Kết quả OCR hợp lệ của trang 2 sẽ tạo hai đoạn mới u và v. Hãy dự đoán thứ tự nếu chỉ nối hai đoạn vào cuối.
@@ -11248,17 +11255,17 @@ Xét bốn tài liệu D1, D2, D3, D4 đều có ít nhất một đoạn. Chỉ
 
 #### Bài kiểm cuối đường truy hồi
 
-Nộp một bản ghi điều tra cho câu hỏi *"Có bao nhiêu khoản chỉ nằm ở ví phụ (chưa ghi ở ví chính)?"*. Dùng các trường sau để hai người bất kỳ có thể kiểm chứng độc lập:
+Nộp một bản ghi điều tra cho câu hỏi *"Bé 20 kg vừa uống 1 gói cảm loại X thì được bổ sung thêm tối đa bao nhiêu ml siro?"*. Dùng các trường sau để hai người bất kỳ có thể kiểm chứng độc lập:
 
 | Trường | Ví dụ trên giấy | Hỏi lại khi thiếu |
 | --- | --- | --- |
-| Phiên bản câu hỏi | Sau khi bổ sung điều kiện "Tháng B" | Câu gốc có nêu rõ tháng không? |
-| Phạm vi | Sổ A và Sổ B | Có loại nguồn ngoài lựa chọn chưa? |
-| Vùng văn bản | Hai câu của B nêu `40` và `10` | Hai con số có bị cắt sang hai đoạn khác nhau không? |
+| Phiên bản câu hỏi | Có đủ "bé 20 kg", "1 gói cảm loại X", "ml siro" | Câu gốc có nêu rõ đối tượng và đơn vị không? |
+| Phạm vi | Tài liệu A và Tài liệu B | Có loại nguồn ngoài lựa chọn chưa? |
+| Vùng văn bản | Hai đoạn của B nêu trần `300 mg`, gói cảm `150 mg`, siro `150 mg / 5 ml` | Ba con số có bị cắt rời sang các đoạn bị bỏ bớt không? |
 | Nhánh trả kết quả | Trộn lai (Hybrid) có ứng viên | Có bị rơi sang nhánh lấy mẫu ngẫu nhiên không? |
-| Ngữ cảnh thực gửi | Có tên Tháng B và đủ cả hai số | Cắt bớt độ dài có làm mất điều kiện nào không? |
-| Kết luận | `30` theo bảng B ban đầu | Có ghi rõ giả thiết mỗi ví chỉ ghi mỗi khoản 1 lần không? |
-| Đích khi mở | Sổ B, mục đầu tiên và đúng đoạn | Có nhảy nhầm sang Sổ A vì cả hai cùng có cụm "80 khoản" không? |
+| Ngữ cảnh thực gửi | Có đủ đối tượng trẻ `20 kg` và ba thông số liều | Cắt bớt độ dài có làm mất điều kiện nào không? |
+| Kết luận | `5 ml` (`150 mg`) theo Nguồn B ban đầu | Có ghi rõ giả thiết bé chưa dùng thêm Paracetamol nào khác trong 4 giờ không? |
+| Đích khi mở | Tài liệu B, đúng mục chế phẩm tủ thuốc | Có nhảy nhầm sang Tài liệu A vì cả hai cùng có từ `"Paracetamol"` không? |
 
 Kết quả mong muốn của bài là tìm được **bước đầu tiên** không thỏa điều kiện. Khi bước đó chưa xác định, giữ lại hai giả thuyết và một phép thử tách chúng.
 
@@ -11287,23 +11294,23 @@ Kết quả mong muốn của bài là tìm được **bước đầu tiên** kh
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-07) · [Chặng kế tiếp →](#phieu-c-09)
 
-**Đề bài** · Danh sách ba đoạn đưa vào hộp ngữ cảnh có Sổ B ở đầu, Sổ A ở giữa, Phiếu C ở cuối. AI vẫn đáp `30` và trích dẫn Sổ B. Trước hết nên tăng số đoạn tìm kiếm (`top-k`) hay kiểm tra lại nội dung 3 đoạn đó?
+**Đề bài** · Danh sách ba đoạn đưa vào hộp ngữ cảnh có Tài liệu B ở đầu, Tài liệu A ở giữa, Phiếu C ở cuối. AI vẫn đáp `5 ml` (`150 mg`) và trích dẫn Tài liệu B. Trước hết nên tăng số đoạn tìm kiếm (`top-k`) hay kiểm tra lại nội dung 3 đoạn đó?
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
-Đọc nguyên văn 3 đoạn thực sự được gửi đi. Nếu đoạn Phiếu C bị cắt cụt đúng cụm *"đính chính cho Tháng B"*, thì có mặt tài liệu C trong danh sách vẫn chưa đủ bằng chứng. Nếu cụm đó còn nguyên vẹn, thử hỏi tách riêng *"Phiếu nào sửa phiếu nào?"* để kiểm tra khả năng tổng hợp của model.
+Đọc nguyên văn 3 đoạn thực sự được gửi đi. Nếu đoạn Phiếu C bị cắt cụt đúng cụm *"đổi hàm lượng gói thuốc cảm loại X lên 180 mg"*, thì có mặt tài liệu C trong danh sách vẫn chưa đủ bằng chứng. Nếu cụm đó còn nguyên vẹn, thử hỏi tách riêng *"Phiếu nào sửa thông số của chế phẩm nào?"* để kiểm tra khả năng tổng hợp của model.
 
 Tăng `top-k` khi đoạn đúng đã nằm sẵn trong prompt chỉ nhồi thêm nhiễu và tốn tiền mà không giải quyết sai quan hệ.
 
 </details>
 
-**Đổi một điều kiện** · Nếu Sổ B (Tháng B) và một tờ đính chính khác thuộc Tháng D (hai tháng khác nhau) thì sao?
+**Đổi một điều kiện** · Nếu Tài liệu B nói về **gói cảm loại X** còn một tờ đính chính khác nói về **gói cảm loại Y** (hai chế phẩm khác nhau) thì sao?
 
 <details>
 <summary>Đối chiếu lời giải biến thể</summary>
 
-Tuyệt đối không thay số của Tháng B bằng số của Tháng D! Bảo toàn hai kết quả độc lập — ca kiểm này thử khả năng nhận đúng chủ thể của hệ thống.
+Tuyệt đối không thay hàm lượng của gói cảm loại X bằng hàm lượng của gói cảm loại Y! Bảo toàn hai kết quả độc lập — ca kiểm này thử khả năng nhận đúng chủ thể của hệ thống.
 
 </details>
 
@@ -11429,7 +11436,7 @@ Một lượt người dùng có thể sinh nhiều bước gọi model và côn
 | Chờ quyết định | [Checkpoint](../src/features/chat/harness/run-checkpoint-service.ts), [xử lý phê duyệt](../src/features/chat/harness/approval-executor.ts) | Đúng run, đúng hành động và đúng đối tượng trước khi tiếp tục |
 | Trả kết quả | [Nhận luồng](../src/features/chat/consumeChatStream.ts), [hoàn tất](../src/features/chat/finishChatStream.ts), [client](../src/features/chat/stream-client.ts) | Tách văn bản, trích dẫn, thẻ hành động, trạng thái đã lưu và lỗi |
 
-**Ví dụ** · “Đọc A rồi đề xuất sửa ghi chú Tách tập.” Chọn câu nguồn và so bản nháp với ghi chú gốc. Nếu chỉ đang xin đề xuất, một bản diff đủ đáp ứng. Nếu có yêu cầu ghi, kiểm id, nội dung cũ, phần đổi và quyền trước khi xác nhận. Từ chối phải có ca thử riêng. Kiểm kết quả thật trước khi nói đã lưu. Khi mạng đứt sau phê duyệt, tra trạng thái và phiên bản trước khi gửi lại.
+**Ví dụ** · “Đọc A rồi đề xuất sửa ghi chú Quy tắc cộng gộp hoạt chất.” Chọn câu nguồn và so bản nháp với ghi chú gốc. Nếu chỉ đang xin đề xuất, một bản diff đủ đáp ứng. Nếu có yêu cầu ghi, kiểm id, nội dung cũ, phần đổi và quyền trước khi xác nhận. Từ chối phải có ca thử riêng. Kiểm kết quả thật trước khi nói đã lưu. Khi mạng đứt sau phê duyệt, tra trạng thái và phiên bản trước khi gửi lại.
 
 Trong [chính sách công cụ](../src/core/agent-harness/index.ts), `safe`, `review`, `dangerous` là mức rủi ro. `allow`, `ask`, `deny` là quyết định. Hàm `evaluateToolPermission` xem danh sách cấm trước, rồi mức an toàn, danh sách cho phép và điều kiện tự duyệt của nhóm review. Tên có thể có quy tắc suy đoán khi chưa đăng ký. Với công cụ mới, khai báo rủi ro rõ ràng và kiểm đường thực thi thật. Hàm chính sách là một lớp trong chuỗi bảo vệ.
 
@@ -11480,11 +11487,11 @@ Hãy tách chuỗi `{"type":"demo","text":"học"}` tại ba vị trí, gồm gi
 
 ### 9.5 Tạo được thẻ tốt trước khi tính lịch
 
-| Dạng thẻ | Ví dụ đời thường từ sổ của An | Lỗi hay gặp cần tránh |
+| Dạng thẻ | Ví dụ đời thường từ tài liệu của An | Lỗi hay gặp cần tránh |
 |---|---|---|
-| Hỏi đáp | “Trong Tháng A, bao nhiêu khoản chi phát sinh được giữ riêng?” → “20 khoản” | Nhồi cùng lúc cả số lượng, lý do lẫn công thức vào một mặt thẻ |
-| Điền khuyết | `Tháng B có {{c1::10::số khoản}} khoản ở ví phụ bị ghi trùng ví chính.` | Gợi ý vô tình để lộ đáp án. [Bộ đọc điền khuyết](../src/lib/learning/cloze.ts) cần xử lý dấu ngoặc lồng |
-| Che hình | Che nhãn “10 khoản trùng” trên sơ đồ hai vòng tròn bạn tự vẽ | Che mất luôn cả tên ví khiến nhìn hình không biết đang hỏi cái gì. So hai chế độ trong [schema](../src/features/flashcards/schemas.ts) |
+| Hỏi đáp | “Trần Paracetamol 24 giờ cho người lớn dùng thuốc đơn thành phần là bao nhiêu?” → “4.000 mg (tối đa 8 viên 500 mg)” | Nhồi cùng lúc cả số lượng, lý do lẫn công thức đổi `ml` vào một mặt thẻ |
+| Điền khuyết | `Gói thuốc cảm loại X cho trẻ em chứa sẵn {{c1::150 mg::hàm lượng}} Paracetamol mỗi gói.` | Gợi ý vô tình để lộ đáp án. [Bộ đọc điền khuyết](../src/lib/learning/cloze.ts) cần xử lý dấu ngoặc lồng |
+| Che hình | Che nhãn “150 mg gói cảm” trên thanh trần liều `300 mg` bạn tự vẽ | Che mất luôn cả cân nặng bé và nồng độ siro khiến nhìn hình không biết đang hỏi cái gì. So hai chế độ trong [schema](../src/features/flashcards/schemas.ts) |
 
 Nếu một thẻ liên tục sai, xác định nó mơ hồ, cần kiến thức nền hay đang kiểm quá nhiều ý. [Dịch vụ chấm và sửa thẻ](../src/features/flashcards/review-service.ts) có xử lý `isLeech` khi sửa nội dung. Khi xuất sang Anki, kiểm [gói APKG](../src/lib/learning/anki-apkg.ts), ảnh và nội dung sau mở. Xuất thành công không tự bảo đảm lịch sử học giữa hai hệ trùng nhau.
 
@@ -11514,9 +11521,9 @@ Nếu một thẻ liên tục sai, xác định nó mơ hồ, cần kiến thứ
 
 [Schema quiz](../src/features/quiz/schemas.ts) phân biệt câu trắc nghiệm `mcq` với tự luận `open`, tạo thủ công, ngoại tuyến, nâng cấp và yêu cầu sinh theo phạm vi. Các chế độ có lựa chọn khác nhau. Những nhãn `understand`, `apply`, `case_study`, `adaptive_mix` là tùy chọn của quiz. Đừng đồng nhất chúng với bài tự đánh giá bậc cao ở chương 17.
 
-- Với trắc nghiệm (MCQ), luôn bắt giải thích vì sao từng đáp án nhiễu lại sai: `40` là tổng số dòng ví phụ Tháng B, còn `30` là số khoản chỉ ở ví phụ chưa bị ghi trùng. Câu hỏi phải nói rõ đang hỏi đại lượng nào.
-- Với tự luận, lập bảng tiêu chí trước khi chấm: mỗi ý *"đúng tờ sổ"*, *"đúng phép trừ"* và *"nêu giả thiết không trùng trong cùng một ví"* được 1 điểm. Đối chiếu [chấm](../src/features/quiz/grading.ts), [rubric](../src/features/quiz/rubric-grading.ts) và [nguồn](../src/features/quiz/grounding.ts) để tách lỗi máy chấm khỏi lỗi người học.
-- Viết lại bằng lời của người chưa học tài chính. [Feynman check](../src/features/notes/checkFeynman.ts) giúp soi chỗ giải thích còn sáo rỗng. Nếu chỉ nói *"bị đếm trùng"* mà không chỉ ra trùng giữa ví nào và lệch bao nhiêu, hãy yêu cầu nêu thêm ví dụ đối chứng.
+- Với trắc nghiệm (MCQ), luôn bắt giải thích vì sao từng đáp án nhiễu lại sai: `10 ml` (`300 mg`) là liều siro khi quên trừ gói cảm, `5 ml` (`150 mg`) là lượng bổ sung đúng theo Nguồn B gốc, còn `4 ml` (`120 mg`) là kết quả sau Phiếu C. Câu hỏi phải nói rõ đang hỏi theo lô nào và đại lượng nào.
+- Với tự luận, lập bảng tiêu chí trước khi chấm: mỗi ý *"đúng đối tượng & tài liệu"*, *"trừ đúng phần hoạt chất trùng `300 − 150`"* và *"đổi chuẩn sang `5 ml` kèm điều kiện chưa dùng nguồn Paracetamol nào khác trong 4 giờ"* được 1 điểm. Đối chiếu [chấm](../src/features/quiz/grading.ts), [rubric](../src/features/quiz/rubric-grading.ts) và [nguồn](../src/features/quiz/grounding.ts) để tách lỗi máy chấm khỏi lỗi người học.
+- Viết lại bằng lời của người chưa từng học y dược. [Feynman check](../src/features/notes/checkFeynman.ts) giúp soi chỗ giải thích còn sáo rỗng. Nếu chỉ nói *"coi chừng quá liều"* mà không chỉ ra hoạt chất nào trùng giữa hai sản phẩm và vượt trần bao nhiêu mg, hãy yêu cầu nêu thêm ví dụ đối chứng.
 
 <a id="muc-09-08"></a>
 
@@ -12634,7 +12641,7 @@ Khi lập hồ sơ sự cố, bốn thông tin hữu ích là phạm vi được
 
 Tách tìm thẻ, nhận diện quan hệ với C, đề xuất khác biệt, kiểm bằng nguồn và quyết định ghi. Ở bước đề xuất, cố định nội dung thẻ và ghi nhận phiên bản nền. Với thẻ chưa chắc liên quan, để riêng.
 
-Thẻ hỏi “B ban đầu ghi gì?” phải giữ 10. Thẻ hỏi số hiện dùng phải mang điều kiện theo C. Không có lý do tự sinh thêm một lượt ôn cho cả hai. Đây là thiết kế giả định.
+Thẻ hỏi “Nguồn B ban đầu ghi gói cảm loại X chứa bao nhiêu mg?” phải giữ `150 mg`. Thẻ hỏi liều bổ sung hiện dùng phải mang điều kiện theo Phiếu C (`180 mg` → `4 ml`). Không có lý do tự sinh thêm một lượt ôn cho cả hai. Đây là thiết kế giả định.
 
 </details>
 
@@ -13842,7 +13849,7 @@ Hai lệnh scaffold chuyên biệt là `npm run scaffold:ai-task -- <group> <tas
 
 Một **command** cho người dùng cách gọi. Một **tool** nhận dữ liệu có cấu trúc và thực hiện việc cụ thể. **Workflow** sắp các bước, có thể rẽ nhánh. **Skill** cung cấp hướng dẫn chuyên môn. **Hook** chạy tại một thời điểm của vòng đời. **MCP** là giao diện kết nối dịch vụ công cụ bên ngoài. Không coi mọi tiện ích đều chỉ là văn bản.
 
-Ví dụ thiết kế lệnh ôn lại một đoạn. Đầu vào giả `{"source":"A","topic":"tách tập"}`. Mẫu `Hỏi tôi một câu về {{topic}} trong {{source}}.` cho kết quả “Hỏi tôi một câu về tách tập trong A.” Đây là ví dụ cho [hàm render](../src/features/chat-extensions/engines/template.ts), không phải manifest hoàn chỉnh. Đổi `topic` thành trường không tồn tại để đọc nhánh lỗi. Không đặt khóa bí mật trong mẫu hay ghi chú.
+Ví dụ thiết kế lệnh ôn lại một đoạn. Đầu vào giả `{"source":"A","topic":"trần liều 24 giờ"}`. Mẫu `Hỏi tôi một câu về {{topic}} trong {{source}}.` cho kết quả “Hỏi tôi một câu về trần liều 24 giờ trong A.” Đây là ví dụ cho [hàm render](../src/features/chat-extensions/engines/template.ts), không phải manifest hoàn chỉnh. Đổi `topic` thành trường không tồn tại để đọc nhánh lỗi. Không đặt khóa bí mật trong mẫu hay ghi chú.
 
 - Tra [schema Extension Studio](../src/features/chat-extensions/schemas.ts). Bảy loại công cụ gồm `lookup`, `template`, `http`, `js_sandbox`, `workflow`, `cli`, `mcp`. Bắt đầu bằng loại có ít quyền nhất đáp ứng mục tiêu. Ba phạm vi khai báo là `global`, `project` và `assistant`.
 - Đọc [workflow](../src/features/chat-extensions/engines/workflow-engine.ts) và [hook](../src/features/chat-extensions/hook-runner.ts). Đặt một điểm quan sát trước gửi, trước gọi tool, sau gọi tool và sau phản hồi. Nếu chỉ muốn ngăn một thao tác, quan sát sau khi thực hiện đã quá muộn.
@@ -13862,7 +13869,7 @@ flowchart TD
 
 [Danh sách runtime](../src/features/sandbox/schemas.ts) phân biệt `pyodide`, `python_local`, `browser_js`, `server_js`, `sql`, `web_preview` và `local_command`. Cùng một đoạn tính tổng có thể chạy trong worker trình duyệt hoặc tiến trình cục bộ. Hai nơi đó có quyền, tệp, thư viện và cách hủy khác nhau.
 
-Bài mô phỏng dùng ba dòng `ThangA_PhatSinh,20`, `ThangB_ViPhu,40`, `ThangB_Trung,10`. Viết phép tính trên giấy, xác định chỉ cần đọc một tệp, không cần mạng, không ghi ngoài vùng thử. Theo [hệ tệp workspace](../src/features/sandbox/workspace-fs-service.ts), [lịch sử run](../src/features/sandbox/runs-service.ts), [ảnh chụp](../src/features/sandbox/snapshot-service.ts) và [giới hạn tiến trình](../src/features/sandbox/local-runtime-service.ts). Kết quả mong đợi là `30` khoản chỉ ở ví phụ Tháng B. Ghi riêng stdout, trạng thái thoát, tệp thay đổi, thời gian và khả năng phục hồi. Một thư mục riêng và biến môi trường đã lọc chưa chứng minh cách ly hoàn toàn ở mức hệ điều hành.
+Bài mô phỏng dùng ba dòng `TranLieuBe20kg_mg,300`, `GoiCamX_mg,150`, `SiroNongDo_mg_ml,30`. Viết phép tính trên giấy, xác định chỉ cần đọc một tệp, không cần mạng, không ghi ngoài vùng thử. Theo [hệ tệp workspace](../src/features/sandbox/workspace-fs-service.ts), [lịch sử run](../src/features/sandbox/runs-service.ts), [ảnh chụp](../src/features/sandbox/snapshot-service.ts) và [giới hạn tiến trình](../src/features/sandbox/local-runtime-service.ts). Kết quả mong đợi là `150 mg` (`5 ml` siro bổ sung tối đa cho bé `20 kg`). Ghi riêng stdout, trạng thái thoát, tệp thay đổi, thời gian và khả năng phục hồi. Một thư mục riêng và biến môi trường đã lọc chưa chứng minh cách ly hoàn toàn ở mức hệ điều hành.
 
 <a id="muc-11-05"></a>
 
@@ -16548,7 +16555,7 @@ Lấy một bộ dữ liệu giả gồm ghi chú N dẫn tới ảnh P và tài
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-11) · [Chặng kế tiếp →](#phieu-c-13)
 
-**Đề bài** · Một bản sao được tạo sau lúc nhập C nhưng trước khi An sửa ghi chú. Sau phục hồi, thư viện có C nhưng ghi chú vẫn ghi 30.
+**Đề bài** · Một bản sao được tạo sau lúc nhập Phiếu C nhưng trước khi An sửa ghi chú. Sau phục hồi, thư viện có C nhưng ghi chú vẫn ghi `5 ml` (`150 mg`).
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
@@ -17847,7 +17854,7 @@ flowchart TD
 - Giả thuyết 3 dự đoán render có bản nháp cục bộ. Nếu state cha đúng mà input con vẫn cũ, kiểm component con và thời điểm khởi tạo.
 - Cách nghiệm thu đề xuất gồm hai thứ tự phản hồi, hai tài liệu cùng vị trí, đổi tài liệu trong lúc chờ và lỗi giữa hai lượt. Lưu bằng chứng đã che nội dung. Nêu điều gì chưa loại trừ như hai cửa sổ cùng ghi.
 
-**Bài chuyển giao** · Thay dấu trang bằng kết quả tìm kiếm. Với truy vấn *"ví phụ"* rồi *"ví phụ trùng"*, chỉ phản hồi khớp với truy vấn đang mở mới được cập nhật danh sách. Trường hợp đọc này khác một lệnh ghi vì hủy đọc không có nghĩa đã hoàn tác thao tác máy chủ.
+**Bài chuyển giao** · Thay dấu trang bằng kết quả tìm kiếm. Với truy vấn *"gói cảm"* rồi *"gói cảm loại X"*, chỉ phản hồi khớp với truy vấn đang mở mới được cập nhật danh sách. Trường hợp đọc này khác một lệnh ghi vì hủy đọc không có nghĩa đã hoàn tác thao tác máy chủ.
 
 <a id="muc-14-02"></a>
 
@@ -18854,7 +18861,7 @@ flowchart LR
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-13) · [Chặng kế tiếp →](#phieu-c-15)
 
-**Đề bài** · Gõ câu hỏi mới hoàn toàn trong phiên sạch thì nhận 28, hỏi tiếp trong phiên cũ thì nhận 30. Đổi model không làm mất khác biệt.
+**Đề bài** · Gõ câu hỏi mới hoàn toàn trong phiên sạch thì nhận `4 ml` (`120 mg`), hỏi tiếp trong phiên cũ thì nhận `5 ml` (`150 mg`). Đổi model không làm mất khác biệt.
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
@@ -18900,7 +18907,7 @@ So hai lịch nhận với cùng nội dung, sau đó giữ thứ tự và đổ
 **Câu hỏi dẫn đường** · *Thiết kế bạn vừa chọn đang đẩy phần việc vất vả sang vai ai?*
 
 > [!EXAMPLE] Không có lựa chọn miễn phí trong kỹ thuật
-> Cho phép người học gõ liên kết `[[Quy tắc tách ví]]` tới một ghi chú **chưa hề tạo** giúp mạch suy nghĩ không bị ngắt quãng. Nhưng sự tiện lợi đó lập tức đẩy phần việc sang bộ xử lý đồ thị (phải vẽ "nút mờ" chưa tạo) và sang chính người dùng khi sau này có hai ghi chú trùng tên. Chủ dự án trưởng thành luôn ghi rõ cả mặt được lẫn hóa đơn phải trả!
+> Cho phép người học gõ liên kết `[[Quy tắc cộng gộp hoạt chất]]` tới một ghi chú **chưa hề tạo** giúp mạch suy nghĩ không bị ngắt quãng. Nhưng sự tiện lợi đó lập tức đẩy phần việc sang bộ xử lý đồ thị (phải vẽ "nút mờ" chưa tạo) và sang chính người dùng khi sau này có hai ghi chú trùng tên. Chủ dự án trưởng thành luôn ghi rõ cả mặt được lẫn hóa đơn phải trả!
 
 ```mermaid
 flowchart LR
@@ -21281,25 +21288,25 @@ Sau bước học thêm = 0,6311 + (1 − 0,6311) × 0,22 ≈ 0,7123
 
 ### 17.5 Trí nhớ cá nhân và phản biện
 
-Trong [Memory](../src/features/memory/claims-service.ts), lưu thử trên giấy nhận định *"tất cả 40 khoản ở ví phụ Tháng B đều là khoản chi mới"*. Chọn lập trường tạm thời, gắn mục đích đọc là kiểm chứng và trỏ đúng câu trong Sổ B. Khi nhìn thấy câu *"có 10 khoản đã ghi ở ví chính rồi"*, cập nhật nhận định thành *"còn 30 khoản chỉ ở ví phụ nếu mỗi ví chỉ ghi mỗi khoản một lần"*, giữ nguyên cả lý do sửa và thời điểm. [Schema](../src/features/memory/schemas.ts) phân biệt rõ lập trường, trạng thái và loại thay đổi (`correction` khác `evidence_update`).
+Trong [Memory](../src/features/memory/claims-service.ts), lưu thử trên giấy nhận định *"bé 20 kg có thể uống đủ 10 ml siro (300 mg) ngay sau khi uống gói cảm loại X"*. Chọn lập trường tạm thời, gắn mục đích đọc là kiểm chứng và trỏ đúng câu trong Tài liệu B. Khi nhìn thấy dòng *"gói thuốc cảm loại X chứa sẵn 150 mg Paracetamol"*, cập nhật nhận định thành *"chỉ được bổ sung tối đa 5 ml siro (150 mg) nếu bé chưa dùng thêm nguồn Paracetamol nào khác trong 4 giờ"*, giữ nguyên cả lý do sửa và thời điểm. [Schema](../src/features/memory/schemas.ts) phân biệt rõ lập trường, trạng thái và loại thay đổi (`correction` khác `evidence_update`).
 
 Bản sửa nhận định và bản chụp ghi chú phục vụ hai mục đích. [Dịch vụ phiên bản ghi chú](../src/features/memory/revisions-service.ts) có chống trùng, khoảng nghỉ tự động 10 giây và giới hạn 80 bản mỗi ghi chú tại mốc đọc. Vì vậy không hứa có một bản cho mỗi phím gõ. Đọc [ghi chú](../src/features/notes/service.ts) để tìm nơi gọi trước khi ghi đè.
 
-| Thao tác phản biện | Câu hỏi áp dụng ngay vào Sổ B |
+| Thao tác phản biện | Câu hỏi áp dụng ngay vào Tài liệu B |
 |---|---|
-| `critique` | Kết luận nào đang nói quá xa so với con số trong sổ? |
-| `assumptions` | Ta đã mặc định "một khoản" là một món chi thật hay chỉ là một dòng sao kê? |
-| `steelman` | Lý do hợp lý nhất để ai đó cố tình ghi trùng vào hai sổ là gì (ví dụ để đối chiếu chéo)? |
-| `contradictions` | Hai con số 20 (Tháng A) và 40 (Tháng B) có thật sự nói về cùng một tháng và cùng một ví không? |
-| `self_explain` | Đóng sổ lại, tự giải thích bằng lời mình vì sao ghi trùng làm sai lệch báo cáo chi tiêu |
+| `critique` | Kết luận nào đang nói quá xa so với dữ kiện liều an toàn trong tài liệu? |
+| `assumptions` | Ta đã mặc định bé chỉ uống đúng 1 gói cảm loại X và chưa uống thêm thuốc ho/viên đặt có Paracetamol nào khác? |
+| `steelman` | Lý do hợp lý nhất để nhà sản xuất phối hợp sẵn Paracetamol trong gói thuốc cảm là gì (giảm số loại thuốc phải uống cùng lúc khi không dùng thêm thuốc hạ sốt riêng)? |
+| `contradictions` | Hai con số `500 mg` (Nguồn A) và `300 mg` (Nguồn B) có thật sự nói về cùng một đối tượng và cùng cân nặng không? |
+| `self_explain` | Đóng tài liệu lại, tự giải thích bằng lời mình vì sao uống kèm thuốc phối hợp dễ gây quá liều Paracetamol |
 
-[Phân tích](../src/features/epistemic/analysis-service.ts) tách bạch dữ kiện, suy luận, phỏng đoán và giới hạn. Xem [tìm mâu thuẫn](../src/features/epistemic/contradiction-detector.ts) cùng [ghi sự kiện tự chủ](../src/features/epistemic/independence-service.ts). Câu *"Tháng B ví phụ có 40 dòng"* là **dữ kiện**; *"còn 30 khoản riêng"* là **suy luận có điều kiện**; *"Tháng A tiêu tiết kiệm hơn Tháng B"* là **khẳng định không có căn cứ**.
+[Phân tích](../src/features/epistemic/analysis-service.ts) tách bạch dữ kiện, suy luận, phỏng đoán và giới hạn. Xem [tìm mâu thuẫn](../src/features/epistemic/contradiction-detector.ts) cùng [ghi sự kiện tự chủ](../src/features/epistemic/independence-service.ts). Câu *"gói cảm loại X chứa sẵn 150 mg Paracetamol"* là **dữ kiện**; *"chỉ còn được bổ sung tối đa 5 ml siro"* là **suy luận có điều kiện**; *"dùng siro hạ sốt luôn nhanh và tốt hơn viên nén"* là **khẳng định không có căn cứ**.
 
 <a id="muc-17-06"></a>
 
 ### 17.6 Một người tự thử hai phương pháp học
 
-[Bài học bậc cao](../src/features/efficacy/bloom-service.ts) dùng các mức nội bộ 5 phân tích, 6 đánh giá và 7 sáng tạo. Từ 1–5 khái niệm, có thể đặt bài theo tiêu chí, tự chấm và lưu bằng chứng — ví dụ phân tích lỗi ghi trùng giữa hai ví, đánh giá hai cách khắc phục, rồi tự thiết kế quy trình đối chiếu sao kê cho hai thẻ ngân hàng. Tách rõ phần tự chấm với đánh giá độc lập.
+[Bài học bậc cao](../src/features/efficacy/bloom-service.ts) dùng các mức nội bộ 5 phân tích, 6 đánh giá và 7 sáng tạo. Từ 1–5 khái niệm, có thể đặt bài theo tiêu chí, tự chấm và lưu bằng chứng — ví dụ phân tích lỗi cộng dồn hoạt chất trùng giữa gói cảm và siro, đánh giá hai cách ghi nhãn cảnh báo trong tủ thuốc gia đình, rồi tự thiết kế bảng theo dõi ngưỡng Caffeine hằng ngày từ nhiều đồ uống. Tách rõ phần tự chấm với đánh giá độc lập.
 
 **Đề cương thử nghiệm cá nhân** · So tự nhớ trước khi đọc lại với tự giải thích bằng ví dụ. Chọn nhóm khái niệm có độ khó tương đương, cùng quỹ thời gian. Định trước khi nào được xem gợi ý, sau bao lâu chấm lại và tiêu chí cho bài mới. Lưu cả lần bỏ dở. Nếu một phương pháp luôn áp dụng cho khái niệm khó, kết quả thấp hơn chưa đủ kết luận phương pháp kém.
 
@@ -22347,14 +22354,14 @@ flowchart LR
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-16) · [Chặng kế tiếp →](#phieu-c-18)
 
-**Đề bài** · Trước khi nhận C, An trả lời 30 sau khi tự làm từ B. Sau khi nhận C, An tiếp tục trả lời 30 cho câu đã nêu rõ theo phiếu C.
+**Đề bài** · Trước khi nhận Phiếu C, An trả lời `5 ml` (`150 mg`) sau khi tự làm từ Nguồn B. Sau khi nhận Phiếu C, An tiếp tục trả lời `5 ml` cho câu đã nêu rõ theo lô mới trong Phiếu C.
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
-Ghi phạm vi từng đề và dữ kiện sẵn có lúc nộp. Chấm lượt đầu theo B, lượt sau theo C. Đặt thêm câu hỏi yêu cầu An giải thích điều kiện thay đổi chứ chưa kết luận An quên cách trừ.
+Ghi phạm vi từng đề và dữ kiện sẵn có lúc nộp. Chấm lượt đầu theo Nguồn B, lượt sau theo Phiếu C. Đặt thêm câu hỏi yêu cầu An giải thích điều kiện thay đổi chứ chưa kết luận An quên nguyên tắc cộng gộp hoạt chất.
 
-Một câu chẩn đoán tốt là “Bây giờ phần giao là bao nhiêu?”. Nếu An vẫn nói 10, ưu tiên khâu cập nhật nguồn. Nếu nói 12 mà vẫn tính 30, kiểm lại phép tính hoặc việc chọn mẫu số.
+Một câu chẩn đoán tốt là “Bây giờ mỗi gói cảm loại X chứa bao nhiêu mg Paracetamol?”. Nếu An vẫn nói `150 mg`, ưu tiên khâu cập nhật nguồn. Nếu nói `180 mg` mà vẫn tính ra `5 ml`, kiểm lại phép trừ `300 − 180` hoặc bước chia `30 mg/ml`.
 
 </details>
 
@@ -22427,7 +22434,7 @@ flowchart LR
 
 | Biến thể | Bằng chứng cần nộp | Phản ví dụ bắt buộc |
 |---|---|---|
-| Truy hồi cho môn có hai nguồn gần giống | Tập câu hỏi có nhãn, kết quả từng tầng, neo trích dẫn, chi phí | Nguồn chứa từ khóa đứng đầu nhưng nói về tháng chi tiêu khác |
+| Truy hồi cho môn có hai nguồn gần giống | Tập câu hỏi có nhãn, kết quả từng tầng, neo trích dẫn, chi phí | Nguồn chứa từ khóa `"Paracetamol"` đứng đầu nhưng nói về đối tượng khác (người lớn vs trẻ 20 kg) |
 | Đồng bộ ghi chú qua hai bản sao ngoại tuyến | Mô hình sự kiện, xung đột, thứ tự nhận lại, kiểm tra hội tụ | Một bên đổi tên trong lúc bên kia sửa thân bài, sau đó nhận lặp |
 | Trợ giảng khuyến khích tự giải | Quy tắc gợi ý, quyền riêng tư, so kết quả sau bảy ngày, cách đo độc lập | Điểm ngay sau khi xem lời giải tăng nhưng bài chuyển giao giảm |
 
@@ -22604,7 +22611,7 @@ Chốt trước yêu cầu không đổi hàng, không ghi thêm lượt và c�
 <details>
 <summary>Luận điểm, vật chứng và lỗi cần phát hiện</summary>
 
-Đặt câu so số khoản phát sinh/ví phụ ghi trong hai tháng A và B. Đáp án cần `20` ở Tháng A và `40` ở Tháng B. Phần khoản chỉ nằm ở ví phụ của Tháng B bằng `30` là một kết luận khác (cần thêm điều kiện trừ `10` khoản trùng).
+Đặt câu so trần một liều chuẩn giữa Người lớn (Nguồn A) và Trẻ `20 kg` (Nguồn B). Đáp án cần `500 mg` ở Nguồn A và `300 mg` ở Nguồn B. Lượng siro bổ sung `5 ml` (`150 mg`) cho bé `20 kg` là một kết luận khác (cần thêm điều kiện đã uống 1 gói cảm loại X và đổi qua nồng độ `30 mg/ml`).
 
 **Bằng chứng nộp kèm** · Ma trận câu hỏi, mệnh đề, nguồn và câu trích. Dùng một ô cho mỗi mệnh đề.
 
@@ -23476,16 +23483,16 @@ flowchart TD
 
 [Đọc phiếu đính chính](#phieu-c) · [← Chặng trước](#phieu-c-17) · [Xem lại 18 chặng](#phieu-c)
 
-**Đề bài** · Hãy giải thích cả hai con số `30` và `28` trong đúng một phút cho một người chưa từng cầm ba tờ sổ. Sau đó hội đồng sẽ giấu bớt một tờ bất kỳ và hỏi lại câu ban đầu.
+**Đề bài** · Hãy giải thích cả hai con số `5 ml` (`150 mg`) và `4 ml` (`120 mg`) trong đúng một phút cho một người chưa từng cầm ba tài liệu. Sau đó hội đồng sẽ giấu bớt một tài liệu bất kỳ và hỏi lại câu ban đầu.
 
 <details>
 <summary>Xem cách giải và giới hạn của kết luận</summary>
 
-Nói thật rõ bằng tiếng Việt đời thường: `30` là số khoản chỉ nằm ở ví phụ Tháng B **theo bảng tổng kết ban đầu (B)**, còn `28` là con số **sau khi có sao kê đính chính (C)** tăng số khoản ghi trùng từ `10` lên `12`. Nêu rõ giả thiết mỗi khoản trong từng ví chỉ ghi 1 lần, giữ Tháng A (`20` phát sinh) đứng riêng ngoài phạm vi đính chính, và nói thẳng một điều **chưa biết**: tổng số tiền An đã tiêu trong cả hai tháng!
+Nói thật rõ bằng tiếng Việt đời thường: `5 ml` (`150 mg`) là lượng siro hạ sốt tối đa được bổ sung cho bé `20 kg` sau 1 gói cảm loại X **theo Nguồn B ban đầu (`150 mg`/gói)**, còn `4 ml` (`120 mg`) là con số **sau khi có thông báo đính chính của nhà thuốc (Phiếu C)** tăng hàm lượng gói cảm loại X lên `180 mg`. Nêu rõ giả thiết bé chưa dùng thêm nguồn Paracetamol nào khác trong 4 giờ, giữ hướng dẫn Người lớn (Nguồn A: `500 mg/liều`, trần `4.000 mg/24 giờ`) đứng riêng ngoài phạm vi đính chính, và nói thẳng một điều **chưa biết**: nguyên nhân gây sốt của bé hay loại thuốc nào hạ sốt nhanh hơn!
 
-- Nếu giấu **C**: chỉ còn phép tính theo B (`40 − 10 = 30`), và phải nói rõ chưa thấy bản đính chính.
-- Nếu giấu **B**: tờ C chỉ nhắc con số `12` khoản trùng chứ không nêu tổng `40` dòng ví phụ → không tự suy ra `28` được nếu thiếu B!
-- Nếu giấu **A**: kết luận về Tháng B và Phiếu C giữ nguyên.
+- Nếu giấu **Phiếu C**: chỉ còn phép tính theo Nguồn B (`(300 − 150) / 30 = 5 ml`), và phải nói rõ chưa thấy thông báo đổi công thức nào.
+- Nếu giấu **Nguồn B**: tờ Phiếu C chỉ nhắc hàm lượng mới `180 mg`/gói chứ không nêu cân nặng `20 kg`, trần `300 mg` hay nồng độ siro `30 mg/ml` → không tự suy ra `4 ml` (`120 mg`) được nếu thiếu B!
+- Nếu giấu **Nguồn A**: kết luận cho trẻ `20 kg` từ Nguồn B và Phiếu C giữ nguyên.
 
 </details>
 
@@ -23530,7 +23537,7 @@ flowchart LR
 > [!QUESTION] Câu hỏi nhập học (ghi câu trả lời ra sổ trước khi bắt đầu Ngày 001)
 > Bạn bấm lưu dấu trang hai lần. Màn hình hiện hai dòng. Sau khi tải lại trang (<kbd>F5</kbd>) chỉ còn một. Nếu chỉ được quan sát thêm **đúng một thứ**, bạn sẽ xem gì trước? Ghi câu trả lời, lý do và điều khiến bạn đổi ý. Mở lại đối chiếu vào ngày 056!
 
-Mỗi tuần có một bài áp dụng vào PageWise để làm sau khi học nguyên lý. Liên kết kiểm thử là nơi học cách đặt câu hỏi, không ngụ ý tệp ấy đã bao phủ toàn bộ bài tập. Dùng [bộ sổ chi tiêu A và B](#bai-mo-dau) nếu bài không đòi dữ liệu riêng. Các lệnh chạy dự án chỉ dành cho [bản sao học tập đã cô lập](#ch-03).
+Mỗi tuần có một bài áp dụng vào PageWise để làm sau khi học nguyên lý. Liên kết kiểm thử là nơi học cách đặt câu hỏi, không ngụ ý tệp ấy đã bao phủ toàn bộ bài tập. Dùng [hai tài liệu hướng dẫn hạ sốt A và B](#bai-mo-dau) nếu bài không đòi dữ liệu riêng. Các lệnh chạy dự án chỉ dành cho [bản sao học tập đã cô lập](#ch-03).
 
 <a id="cach-hoc"></a>
 
@@ -25155,13 +25162,13 @@ Một yêu cầu bị hủy cần dừng công việc liên quan.
 
 **Bài liên quan** — [8.4 · RAG và phép tính xếp hạng bằng tay](#muc-08-04)
 
-**Mô hình bốn đoạn để vẽ bằng tay.** Cùng một tài liệu giả có A *"Quy tắc chia ví cố định và phát sinh"*, B *"FSRS tính ngày ôn thẻ"*, C *"Thẻ mới chưa có lịch sử"* và D *"Độ khó của thẻ ảnh hưởng lịch"*. Với câu *"Ngày học lại được tính thế nào?"*, gạch dưới từ trùng rồi đánh dấu đoạn có thể cung cấp bằng chứng về nghĩa. Không coi hai danh sách xếp hạng giả ở ví dụ tháng là số đo thật.
+**Mô hình bốn đoạn để vẽ bằng tay.** Cùng một tài liệu giả có A *"Quy tắc cộng gộp liều Paracetamol an toàn"*, B *"FSRS tính ngày ôn thẻ"*, C *"Thẻ mới chưa có lịch sử"* và D *"Độ khó của thẻ ảnh hưởng lịch"*. Với câu *"Ngày học lại được tính thế nào?"*, gạch dưới từ trùng rồi đánh dấu đoạn có thể cung cấp bằng chứng về nghĩa. Không coi hai danh sách xếp hạng giả ở ví dụ tháng là số đo thật.
 
 #### Ngày 127 · Chia đoạn
 
 Đoạn nhỏ tăng độ chính xác vị trí nhưng có thể cắt mất ngữ cảnh.
 
-**Thực hành** — Chia ví dụ hai chủ đề (như quy tắc chia ví và lịch ôn FSRS, hoặc đoạn mẫu trong tệp test) thành hai đoạn riêng. Tạo một câu hỏi cần cả hai đoạn mới trả lời trọn vẹn.
+**Thực hành** — Chia ví dụ hai chủ đề (như quy tắc liều thuốc an toàn và lịch ôn FSRS, hoặc đoạn mẫu trong tệp test) thành hai đoạn riêng. Tạo một câu hỏi cần cả hai đoạn mới trả lời trọn vẹn.
 
 #### Ngày 128 · Tìm từ
 
@@ -27074,7 +27081,7 @@ Kết quả 0.667 và 0.500. Hai danh sách có cùng cặp số này vẫn có 
 
 **Bài liên quan** — [17.9 · Cùng một lượt ôn, ba cách chấm và một phép thử mô hình](#dao-sau-17)
 
-**Tạo nhãn trước khi xem kết quả.** Dùng tài liệu giả có mục 1 về *"Quy tắc chia ví chi tiêu"*, mục 2 về *"FSRS tính lịch ôn thẻ"*. Câu *"Thành phần nào tính ngày học lại?"* có mục kỳ vọng 2. Nếu đoạn nguồn là *"FSRS tính lịch ôn thẻ"*, hãy lưu chính đoạn đó làm bằng chứng. Chỉ sau khi chốt nhãn mới mở bảng kết quả. Các câu có cùng họ nên đi cùng nhau khi chia tập.
+**Tạo nhãn trước khi xem kết quả.** Dùng tài liệu giả có mục 1 về *"Quy tắc dùng thuốc hạ sốt Paracetamol an toàn"*, mục 2 về *"FSRS tính lịch ôn thẻ"*. Câu *"Thành phần nào tính ngày học lại?"* có mục kỳ vọng 2. Nếu đoạn nguồn là *"FSRS tính lịch ôn thẻ"*, hãy lưu chính đoạn đó làm bằng chứng. Chỉ sau khi chốt nhãn mới mở bảng kết quả. Các câu có cùng họ nên đi cùng nhau khi chia tập.
 
 #### Ngày 302 · Đơn vị chấm
 
@@ -30654,7 +30661,7 @@ Mỗi nhóm làm trong 15 phút. Ghi câu trả lời trước khi mở phần �
 
 **Q01** · Vì sao đọc hết tài liệu A chưa đủ để xác nhận An hiểu?
 
-**Q02** · Câu *"có bao nhiêu khoản chi ở ví phụ / phát sinh?"* còn thiếu thông tin gì?
+**Q02** · Câu *"mỗi liều Paracetamol tối đa bao nhiêu mg?"* còn thiếu thông tin gì?
 
 **Q03** · Tại sao nên giữ nguyên câu trả lời trước gợi ý?
 
@@ -30678,14 +30685,14 @@ Mỗi nhóm làm trong 15 phút. Ghi câu trả lời trước khi mở phần �
 | Câu | Ý chính cần tự giải thích |
 | --- | --- |
 | 01 | Tiến độ là bằng chứng hoạt động. Cần một lần tự giải và bài chuyển giao sau khoảng trễ. |
-| 02 | Thiếu tên tháng và loại khoản đang đếm. Tháng A có `20` khoản phát sinh, Tháng B có `40` dòng ví phụ, trong đó `30` khoản chỉ ở ví phụ chưa ghi trùng (hoặc `28` sau sao kê C). |
+| 02 | Thiếu đối tượng và bối cảnh dùng kèm thuốc phối hợp. Người lớn (Nguồn A) có liều chuẩn `500 mg`, trần `4.000 mg/24 giờ` khi dùng đơn thành phần; trẻ `20 kg` (Nguồn B) có trần `300 mg/liều`, sau 1 gói cảm loại X (`150 mg`) chỉ bổ sung tối đa `150 mg` = `5 ml` siro (hoặc `120 mg` = `4 ml` sau Phiếu C). |
 | 03 | Nó giúp tách điều đã tự nhớ khỏi điều nhận ra sau hỗ trợ. |
 | 04 | Đặt bookmark cho vị trí, highlight câu gốc, ghi lời diễn giải vào note. |
 | 05 | Khi cần đối chiếu nhiều nguồn cùng phạm vi môn. Giữ id nguồn riêng cho từng nhận định. |
 | 06 | Phần sau dấu # kèm định danh khối chỉ đoạn đích. Đổi nội dung hoặc định danh cần thử lại neo. |
 | 07 | Có thể chưa có cạnh, đang lọc hoặc chỉ mục chưa cập nhật. Đọc trực tiếp note và kiểm link. |
 | 08 | Đổi zoom và viewport, kiểm lớp, trang, id nút đã lưu cùng lần mở lại. |
-| 09 | Mở chính bản XLSX xuất, thay C3, tính lại và so D3. CSV không chứng minh trạng thái công thức. |
+| 09 | Mở chính bản XLSX xuất, thay C3 từ `150` thành `180`, tính lại và so D3 (`120`) và E3 (`4`). CSV không chứng minh trạng thái công thức. |
 | 10 | Dùng nguồn cục bộ, ghi chú, thẻ thủ công, tự kiểm và tạo quiz ngoại tuyến khi đủ học liệu. |
 
 </details>

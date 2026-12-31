@@ -4,7 +4,7 @@ import { getTodayKey } from "@/lib/utils";
 import { dailyMinutes } from "@/lib/learning/study-plan";
 import { computeDocumentMastery } from "@/lib/learning/mastery";
 import { getCardCounts } from "@/features/flashcards/server";
-import { listCourses } from "@/features/courses/server";
+import { listCourses } from "@/lib/learning/course-query";
 import { computeDashboardNorthStar } from "./north-star-service";
 import type {
   ActivityDayPoint,

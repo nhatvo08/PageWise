@@ -139,62 +139,26 @@ function EngagementBar({ webMeta }: { webMeta: WebDocumentMeta }) {
   );
 }
 
-/**
- * Adaptive Smart Card for Reels, Videos, and single-unit Social Posts.
- * - Vertical 9:16 Reels render as a 2-column Studio Theater on desktop (player + info/caption/notes).
- * - Landscape Videos render as a full-width Cinema Theater with integrated metadata & caption.
- * - Social Posts render as a cohesive editorial card with avatar chip, prose, mosaic gallery & stats.
- */
-export const WebReelTheater = React.memo(function WebReelTheater({
-  documentId,
-  documentTitle,
-  author,
-  webMeta,
-  section,
-  meta,
-  sourceUrl,
-  sectionHighlights,
-  activeHighlightId,
-  searchQuery = "",
-  activeSearchIndex = -1,
-  noteCount,
-  isFlashed,
-  refreshing,
-  refreshMsg,
-  onRefresh,
-  onCleanMode,
-  onOpenLightbox,
-  onQuickNote,
-  onInspectHighlight,
-  onNavigateUnit,
-  onAskTutor,
-  onCreateFlashcard,
-}: WebHeroCardProps) {
+function ReelInfoPanel({ props, galleryItems, isMediaHero, canRefresh, durationLabel }: {
+  props: WebHeroCardProps;
+  galleryItems: WebMediaItem[];
+  isMediaHero: boolean;
+  canRefresh: boolean;
+  durationLabel: ReturnType<typeof formatVideoDuration>;
+}) {
+  const {
+    documentId, documentTitle, author, webMeta, section, meta, sourceUrl, sectionHighlights,
+    activeHighlightId, searchQuery = "", activeSearchIndex = -1, noteCount,
+    refreshing, refreshMsg, onRefresh, onCleanMode, onQuickNote, onInspectHighlight,
+    onNavigateUnit, onAskTutor, onCreateFlashcard,
+  } = props;
   const { t } = useApp();
   const contentRef = useRef<HTMLDivElement | null>(null);
   const badge = formatPlatformBadge(webMeta.platform, webMeta.domain);
-  const videos = collectHeroVideos(webMeta, meta);
-  const primaryVideo = videos[0];
-  const isVerticalReel = Boolean(primaryVideo && primaryVideo.aspectRatio === "9:16");
-  const isMediaHero = videos.length > 0 && webMeta.kind === "media";
-
-  const galleryItems: WebMediaItem[] =
-    meta?.mediaItems && meta.mediaItems.length > 0
-      ? meta.mediaItems
-      : meta?.mediaUrls && meta.mediaUrls.length > 0
-        ? meta.mediaUrls.map((src) => ({ src }))
-        : [];
   const rawProse = stripGalleryFigures(section.content, galleryItems);
   const proseHtml = isMediaHero ? stripRawUrlOnlyCaption(rawProse, sourceUrl) : rawProse;
   const displayAuthor = meta?.author || author || webMeta.siteName || webMeta.domain;
   const readableDate = formatReadableDate(meta?.timestamp || webMeta.publishedAt);
-  const durationLabel = formatVideoDuration(primaryVideo?.durationSeconds);
-  const canRefresh = Boolean(
-    sourceUrl &&
-      documentId &&
-      webMeta.captureSource !== "clipper" &&
-      webMeta.captureSource !== "mhtml"
-  );
   const hlCount = sectionHighlights?.length || 0;
 
   useLayoutEffect(() => {
@@ -237,7 +201,7 @@ export const WebReelTheater = React.memo(function WebReelTheater({
       !proseHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().startsWith(documentTitle.replace(/…$/, "").slice(0, 48))
   );
 
-  const infoPanel = (
+  return (
     <div className="flex min-w-0 flex-1 flex-col gap-3.5">
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -377,6 +341,37 @@ export const WebReelTheater = React.memo(function WebReelTheater({
       </div>
     </div>
   );
+}
+
+/**
+ * Adaptive Smart Card for Reels, Videos, and single-unit Social Posts.
+ * - Vertical 9:16 Reels render as a 2-column Studio Theater on desktop (player + info/caption/notes).
+ * - Landscape Videos render as a full-width Cinema Theater with integrated metadata & caption.
+ * - Social Posts render as a cohesive editorial card with avatar chip, prose, mosaic gallery & stats.
+ */
+export const WebReelTheater = React.memo(function WebReelTheater(props: WebHeroCardProps) {
+  const {
+    documentId, webMeta, section, meta, sourceUrl, isFlashed, refreshing, onRefresh, onOpenLightbox,
+  } = props;
+  const videos = collectHeroVideos(webMeta, meta);
+  const primaryVideo = videos[0];
+  const isVerticalReel = Boolean(primaryVideo && primaryVideo.aspectRatio === "9:16");
+  const isMediaHero = videos.length > 0 && webMeta.kind === "media";
+
+  const galleryItems: WebMediaItem[] =
+    meta?.mediaItems && meta.mediaItems.length > 0
+      ? meta.mediaItems
+      : meta?.mediaUrls && meta.mediaUrls.length > 0
+        ? meta.mediaUrls.map((src) => ({ src }))
+        : [];
+  const durationLabel = formatVideoDuration(primaryVideo?.durationSeconds);
+  const canRefresh = Boolean(
+    sourceUrl &&
+      documentId &&
+      webMeta.captureSource !== "clipper" &&
+      webMeta.captureSource !== "mhtml"
+  );
+  const infoPanel = <ReelInfoPanel {...{ props, galleryItems, isMediaHero, canRefresh, durationLabel }} />;
 
   return (
     <article

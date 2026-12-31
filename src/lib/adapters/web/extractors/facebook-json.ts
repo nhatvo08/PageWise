@@ -57,7 +57,7 @@ export function fbMediaIdentity(url: string): string {
   }
 }
 
-export function extractTargetFacebookVideoId(pageUrl: string): string | null {
+function extractTargetFacebookVideoId(pageUrl: string): string | null {
   try {
     const u = new URL(pageUrl);
     const pathMatch = /\/(?:reel|reels|videos)\/(\d{6,25})/i.exec(u.pathname);
@@ -412,13 +412,7 @@ export function extractFacebookEmbeddedJson(html: string, pageUrl: string): Face
   const publishedAt = createdSec > 1_000_000_000 ? new Date(createdSec * 1000).toISOString() : undefined;
 
   const statsScope = isVideoPage ? videoScope : fullBlob;
-  const likes = Number(/"reaction_count"\s*:\s*\{\s*"count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
-  const comments = Number(/"total_comment_count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
-  const shares = Number(/"share_count"\s*:\s*\{\s*"count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
-  const stats =
-    likes !== undefined || comments !== undefined || shares !== undefined
-      ? { likes, comments, shares }
-      : undefined;
+  const stats = parseFacebookStats(statsScope);
 
   const { sharedLink, quotedPost } = isVideoPage
     ? {}
@@ -437,4 +431,15 @@ export function extractFacebookEmbeddedJson(html: string, pageUrl: string): Face
     quotedPost,
     stats,
   };
+}
+
+function parseFacebookStats(statsScope: string) {
+  const likes = Number(/"reaction_count"\s*:\s*\{\s*"count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
+  const comments = Number(/"total_comment_count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
+  const shares = Number(/"share_count"\s*:\s*\{\s*"count"\s*:\s*(\d+)/.exec(statsScope)?.[1] || 0) || undefined;
+  const stats =
+    likes !== undefined || comments !== undefined || shares !== undefined
+      ? { likes, comments, shares }
+      : undefined;
+  return stats;
 }

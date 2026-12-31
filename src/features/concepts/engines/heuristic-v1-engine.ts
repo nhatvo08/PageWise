@@ -1,3 +1,4 @@
+import { predictFromKnowledge } from "./prediction";
 import type {
   ConceptBeliefEstimate,
   ConceptDiagnosisTag,
@@ -139,14 +140,9 @@ export const heuristicV1Engine: LearnerModelEngine = {
     };
   },
 
-  predictNextOutcome(
-    input: LearnerModelInput,
-    targetConceptId: string,
-    nowMs: number
-  ): number {
-    const snap = this.estimate({ ...input, nowMs });
-    const est = snap.estimates.find((e) => e.conceptId === targetConceptId);
-    if (!est) return 0.5;
-    return clamp(est.pKnow * 0.85 + 0.08, 0.05, 0.95);
+  predictNextOutcome(input, targetConceptId, nowMs) {
+    return predictFromKnowledge(this, input, targetConceptId, nowMs, (pKnow) =>
+      clamp(pKnow * 0.85 + 0.08, 0.05, 0.95)
+    );
   },
 };

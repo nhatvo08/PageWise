@@ -1,6 +1,7 @@
 import type sanitizeHtml from "sanitize-html";
 
 export function createDocumentSanitizeOptions(opts?: {
+  allowSection?: boolean;
   extraTags?: string[];
   extraAttributes?: Record<string, string[]>;
 }): sanitizeHtml.IOptions {
@@ -10,7 +11,8 @@ export function createDocumentSanitizeOptions(opts?: {
       "p", "br", "hr", "blockquote", "pre", "code",
       "ul", "ol", "li", "strong", "b", "em", "i", "u", "s", "sub", "sup",
       "table", "thead", "tbody", "tr", "th", "td",
-      "a", "img", "figure", "figcaption", "span", "div", "section",
+      "a", "img", "figure", "figcaption", "span", "div",
+      ...(opts?.allowSection === false ? [] : ["section"]),
       ...(opts?.extraTags ?? []),
     ],
     allowedAttributes: {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Compass, Layers, Sparkles } from "lucide-react";
+import { CategoryFilters } from "./CategoryFilters";
 import { cn } from "@/lib/utils";
 import type { LandingCopy, RouteCategoryId } from "../data/landing-content";
 
@@ -86,23 +87,12 @@ export function AppMapSection({ copy }: AppMapSectionProps) {
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="mt-10 flex flex-wrap items-center gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-all cursor-pointer",
-                category === cat
-                  ? "border-accent bg-accent text-accent-foreground shadow-xs"
-                  : "border-border-subtle bg-bg-elevated text-text-secondary hover:border-border-strong hover:text-text-primary"
-              )}
-            >
-              {copy.filterLabels[cat]}
-            </button>
-          ))}
-        </div>
+        <CategoryFilters
+          categories={CATEGORIES}
+          category={category}
+          labels={copy.filterLabels}
+          onSelect={setCategory}
+        />
 
         {/* Filterable Route Atlas Grid */}
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

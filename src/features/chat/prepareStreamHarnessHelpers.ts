@@ -33,7 +33,7 @@ export interface HarnessPauseContext {
   emitLiveEvent: (ev: ChatStreamEvent) => void;
 }
 
-export function buildSerializedLoopState(
+function buildSerializedLoopState(
   ctx: HarnessPauseContext,
   extra?: Partial<SerializedHarnessLoopState>
 ): SerializedHarnessLoopState {
@@ -51,7 +51,7 @@ export function buildSerializedLoopState(
   };
 }
 
-export function maybeCapturePreMutationCheckpoint(
+function maybeCapturePreMutationCheckpoint(
   ctx: HarnessPauseContext,
   toolName: string,
   input: unknown

@@ -6,7 +6,7 @@ import type { FolderDeleteImpact, VaultTrashItemKind } from "@/contracts";
 import { rebuildAllNoteLinks } from "./link-index-service";
 import { permanentlyDeleteNoteAttachment } from "./attachment-service";
 
-export function collectDescendantFolderIds(rootFolderId: string): string[] {
+function collectDescendantFolderIds(rootFolderId: string): string[] {
   const db = getDb();
   const activeFolders = db
     .select({

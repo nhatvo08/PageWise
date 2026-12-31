@@ -1,5 +1,6 @@
 "use client";
 
+import { shouldIgnoreWorkspaceShortcut } from "./workspace-shortcuts";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -44,11 +45,7 @@ function WorkspaceFrame({ pathname, children }: { pathname: string; children: Re
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest(".cm-editor") || document.activeElement?.closest?.(".cm-editor")) {
-        return;
-      }
+      if (shouldIgnoreWorkspaceShortcut(e)) return;
       if (matchesShortcut(e, bindings.toggleSidebar)) {
         e.preventDefault();
         if (window.matchMedia("(min-width: 1024px)").matches) window.dispatchEvent(new Event("pw:toggle-sidebar"));

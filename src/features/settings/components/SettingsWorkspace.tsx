@@ -47,14 +47,7 @@ export function SettingsWorkspace({ slots }: { slots?: SettingsWorkspaceSlots } 
   const [modified, setModified] = useState(false);
   const searching = !!query.trim() || modified || tier !== "all";
   const values: Record<string, unknown> = { ...ws.appSettings, theme, locale };
-  const counts: Record<string, number> = {};
-  let count = 0;
-  for (const d of settingsRegistry.list()) {
-    if (ws.loading || d.secret || !isSettingModified(d, values[d.id])) continue;
-    const key = tabFor(d.section);
-    counts[key] = (counts[key] ?? 0) + 1;
-    count++;
-  }
+  const { counts, count } = countModifiedSettings(values, ws.loading);
 
   const clear = () => { setQuery(""); setTier("all"); setModified(false); };
   const select = (next: string) => {
@@ -193,4 +186,16 @@ export function SettingsWorkspace({ slots }: { slots?: SettingsWorkspaceSlots } 
       />
     </main>
   );
+}
+
+function countModifiedSettings(values: Record<string, unknown>, loading: boolean) {
+  const counts: Record<string, number> = {};
+  let count = 0;
+  for (const d of settingsRegistry.list()) {
+    if (loading || d.secret || !isSettingModified(d, values[d.id])) continue;
+    const key = tabFor(d.section);
+    counts[key] = (counts[key] ?? 0) + 1;
+    count++;
+  }
+  return { counts, count };
 }

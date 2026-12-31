@@ -1,65 +1,14 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import type { AskQuestionAnswers, ExecutionMode } from "@/core";
-import type { ChatMessagePart, ChatRuntimeOptions } from "../types";
+import type { ChatRuntimeOptions } from "../types";
+import { loadAssistantMessageParts, saveAssistantMessageParts } from "./checkpoint-message";
 import {
   getRunCheckpoint,
   saveRunCheckpoint,
   type RunCheckpointRecord,
 } from "./run-checkpoint-service";
-
-function loadAssistantMessageParts(checkpoint: RunCheckpointRecord): {
-  parts: ChatMessagePart[];
-  exists: boolean;
-} {
-  const db = getDb();
-  const isCourse = checkpoint.surface === "course";
-  const row = isCourse
-    ? db
-        .select({ partsJson: schema.courseChatMessages.partsJson })
-        .from(schema.courseChatMessages)
-        .where(
-          and(
-            eq(schema.courseChatMessages.sessionId, checkpoint.sessionId),
-            eq(schema.courseChatMessages.id, checkpoint.assistantMessageId),
-            eq(schema.courseChatMessages.role, "assistant")
-          )
-        )
-        .get()
-    : db
-        .select({ partsJson: schema.chatMessages.partsJson })
-        .from(schema.chatMessages)
-        .where(
-          and(
-            eq(schema.chatMessages.sessionId, checkpoint.sessionId),
-            eq(schema.chatMessages.id, checkpoint.assistantMessageId),
-            eq(schema.chatMessages.role, "assistant")
-          )
-        )
-        .get();
-  if (!row) return { parts: [], exists: false };
-  return { parts: safeJsonParse<ChatMessagePart[]>(row.partsJson, []), exists: true };
-}
-
-function saveAssistantMessageParts(
-  checkpoint: RunCheckpointRecord,
-  parts: ChatMessagePart[]
-): void {
-  const db = getDb();
-  const partsJson = JSON.stringify(parts);
-  if (checkpoint.surface === "course") {
-    db.update(schema.courseChatMessages)
-      .set({ partsJson })
-      .where(eq(schema.courseChatMessages.id, checkpoint.assistantMessageId))
-      .run();
-  } else {
-    db.update(schema.chatMessages)
-      .set({ partsJson })
-      .where(eq(schema.chatMessages.id, checkpoint.assistantMessageId))
-      .run();
-  }
-}
 
 export function resolveRunQuestionAnswer(args: {
   runId: string;

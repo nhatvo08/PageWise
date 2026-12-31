@@ -252,65 +252,7 @@ export async function importLibraryUrl(
     return persistDocument(file, url, apiParsed, input, locale);
   }
 
-  const browserHeaders: Record<string, string> = {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7" : "en-US,en;q=0.9,vi;q=0.8",
-    "Accept-Encoding": "gzip, deflate, br",
-    Accept:
-      "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.8,*/*;q=0.7",
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "none",
-    "Sec-Fetch-User": "?1",
-    "Upgrade-Insecure-Requests": "1",
-  };
-  const fetchWithHeaders = (headers: Record<string, string>, sig: AbortSignal) =>
-    fetchExternalFollowingSafeRedirects(
-      url.href,
-      {
-        headers,
-        signal: sig,
-        maxResponseBytes: MAX_BYTES,
-      },
-      6
-    );
-
-  const timeout = AbortSignal.timeout(25_000);
-  const fetchSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  let result = await fetchWithHeaders(browserHeaders, fetchSignal).catch((error: unknown) => {
-    const reason = error instanceof Error ? error.message : "";
-    if (/exceeds maximum/i.test(reason) || (error as NodeJS.ErrnoException)?.code === "ERR_BUFFER_TOO_LARGE") {
-      throw new ApiError(413, messages.importUrlLarge);
-    }
-    if (/private|internal network|not allowed|only http/i.test(reason)) {
-      throw new ApiError(400, messages.importUrlInvalid);
-    }
-    if (timeout.aborted || signal?.aborted) throw new ApiError(408, messages.importUrlTimeout);
-    throw new ApiError(400, messages.importUrlFetchError);
-  });
-
-  // Some APIs/CDNs (e.g. Wikimedia) reject Sec-Fetch-* browser headers; retry once with clean reader headers.
-  if (
-    !result.response.ok &&
-    [400, 403, 406, 429, 503].includes(result.response.status) &&
-    !isFacebookHost(result.url) &&
-    !fetchSignal.aborted
-  ) {
-    const fallbackResult = await fetchWithHeaders(
-      {
-        "User-Agent": "PageWise/1.0 (+https://pagewise.local; Educational Reader)",
-        "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en;q=0.8" : "en-US,en;q=0.9,vi;q=0.8",
-        "Accept-Encoding": "gzip, deflate, br",
-        Accept:
-          "text/html,application/xhtml+xml,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.9,*/*;q=0.8",
-      },
-      fetchSignal
-    ).catch(() => null);
-    if (fallbackResult && fallbackResult.response.ok) {
-      result = fallbackResult;
-    }
-  }
+  const result = await fetchLibrarySource(url, locale, signal);
 
   url = result.url;
   const { response } = result;
@@ -318,12 +260,7 @@ export async function importLibraryUrl(
     if (isFacebookVideoUrl(url.href)) {
       return persistFacebookVideoFallback(url, input, locale);
     }
-    const isAuth = [401, 403, 407, 429, 451].includes(response.status);
-    if (isAuth && isFacebookHost(url)) {
-      throw new ApiError(422, messages.importUrlFacebookLogin, "FACEBOOK_LOGIN_REQUIRED");
-    }
-    const message = isAuth ? messages.importUrlDenied : messages.importUrlFetchError;
-    throw new ApiError(400, `${message} (HTTP ${response.status})`);
+    throwImportError(url, response.status, messages);
   }
   const respMime = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (respMime.startsWith("video/")) {
@@ -426,4 +363,77 @@ async function importFile(
 
   if (signal?.aborted) throw new ApiError(408, messages.importUrlTimeout);
   return persistDocument(file, url, parsed, input, locale);
+}
+
+function throwImportError(url: URL, status: number, messages: typeof viCommon | typeof enCommon): never {
+  const isAuth = [401, 403, 407, 429, 451].includes(status);
+  if (isAuth && isFacebookHost(url)) {
+    throw new ApiError(422, messages.importUrlFacebookLogin, "FACEBOOK_LOGIN_REQUIRED");
+  }
+  const message = isAuth ? messages.importUrlDenied : messages.importUrlFetchError;
+  throw new ApiError(400, `${message} (HTTP ${status})`);
+}
+
+async function fetchLibrarySource(url: URL, locale: "vi" | "en", signal?: AbortSignal) {
+  const messages = locale === "vi" ? viCommon : enCommon;
+  const browserHeaders: Record<string, string> = {
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7" : "en-US,en;q=0.9,vi;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    Accept:
+      "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.8,*/*;q=0.7",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+  };
+  const fetchWithHeaders = (headers: Record<string, string>, sig: AbortSignal) =>
+    fetchExternalFollowingSafeRedirects(
+      url.href,
+      {
+        headers,
+        signal: sig,
+        maxResponseBytes: MAX_BYTES,
+      },
+      6
+    );
+
+  const timeout = AbortSignal.timeout(25_000);
+  const fetchSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let result = await fetchWithHeaders(browserHeaders, fetchSignal).catch((error: unknown) => {
+    const reason = error instanceof Error ? error.message : "";
+    if (/exceeds maximum/i.test(reason) || (error as NodeJS.ErrnoException)?.code === "ERR_BUFFER_TOO_LARGE") {
+      throw new ApiError(413, messages.importUrlLarge);
+    }
+    if (/private|internal network|not allowed|only http/i.test(reason)) {
+      throw new ApiError(400, messages.importUrlInvalid);
+    }
+    if (timeout.aborted || signal?.aborted) throw new ApiError(408, messages.importUrlTimeout);
+    throw new ApiError(400, messages.importUrlFetchError);
+  });
+
+  // Some APIs/CDNs (e.g. Wikimedia) reject Sec-Fetch-* browser headers; retry once with clean reader headers.
+  if (
+    !result.response.ok &&
+    [400, 403, 406, 429, 503].includes(result.response.status) &&
+    !isFacebookHost(result.url) &&
+    !fetchSignal.aborted
+  ) {
+    const fallbackResult = await fetchWithHeaders(
+      {
+        "User-Agent": "PageWise/1.0 (+https://pagewise.local; Educational Reader)",
+        "Accept-Language": locale === "vi" ? "vi-VN,vi;q=0.9,en;q=0.8" : "en-US,en;q=0.9,vi;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
+        Accept:
+          "text/html,application/xhtml+xml,application/pdf,application/rss+xml,image/avif,image/webp,image/png,image/jpeg,text/plain;q=0.9,*/*;q=0.8",
+      },
+      fetchSignal
+    ).catch(() => null);
+    if (fallbackResult && fallbackResult.response.ok) {
+      result = fallbackResult;
+    }
+  }
+  return result;
 }

@@ -48,82 +48,18 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
     course,
     targetDocIds,
     citationRegistry,
-    providerCfg,
     runtimeOpts,
-    deepResearch,
-    webEnabled,
     sessionId,
     message,
     locale,
     providerId,
-    parsedImage,
-    attachments,
     turn,
   } = args;
 
-  const caps = resolveModelCapabilities({
-    providerType: providerCfg.providerType,
-    model: providerCfg.model,
-    baseUrl: providerCfg.baseUrl,
-    options: providerCfg.options,
-  });
-
-  const preSlash = buildSlashCommandDirectivesBlock({
-    userRequest: message,
-    locale,
-    surface: "course",
-  });
-  const allowAgenticTools =
-    deepResearch || preSlash.requiresTools || runtimeOpts.agenticTools !== false;
-  const effectiveWebSearch = Boolean(
-    webEnabled || runtimeOpts.webSearch || preSlash.runtimePatch.webSearch
-  );
-  const effectiveUrlContext = Boolean(
-    webEnabled || runtimeOpts.urlContext || preSlash.runtimePatch.urlContext
-  );
-  const nativeToolFlags = {
-    webSearch: effectiveWebSearch,
-    urlContext: effectiveUrlContext,
-    codeExecution: Boolean(
-      runtimeOpts.codeExecution || preSlash.runtimePatch.codeExecution
-    ),
-  };
-
-  let nativeToolsResult = buildNativeProviderTools(providerCfg, nativeToolFlags, locale);
-  let nativeToolsFallback = false;
-  if (
-    allowAgenticTools &&
-    nativeToolsResult.hasProviderDefinedTools &&
-    !caps.supportsMixedProviderAndCustomTools
-  ) {
-    nativeToolsResult = buildNativeProviderTools(
-      providerCfg,
-      { ...nativeToolFlags, allowProviderDefined: false },
-      locale
-    );
-    nativeToolsFallback = true;
-  }
-
-  const { tools: extensionTools, activeSkillSlugs, skillsSummaryBlock, priorityTools, extensions } =
-    await buildChatPluginRuntime({
-      turn,
-      fileKinds: [
-        ...(parsedImage ? ["image"] : []),
-        ...attachments.flatMap((f) => [f.kind, f.name.split(".").pop()?.toLowerCase() ?? ""]),
-      ],
-      surface: "standalone",
-      sessionId,
-      userRequest: message,
-      locale,
-      allowTools: allowAgenticTools && caps.supportsFunctionCalling,
-      mcp: allowAgenticTools && caps.supportsFunctionCalling ? await buildExternalMcpTools() : {},
-    });
-  const slashDirectives = buildSlashCommandDirectivesBlock({
-    userRequest: message,
-    locale,
-    surface: "course",
-    activeSkillSlugs,
-  });
+  const {
+    caps, allowAgenticTools, effectiveWebSearch, effectiveUrlContext, nativeToolsResult,
+    nativeToolsFallback, extensionTools, skillsSummaryBlock, priorityTools, extensions, slashDirectives,
+  } = await resolveCourseToolRuntime(args);
 
   const canAttachArtifacts =
     allowAgenticTools ||
@@ -254,5 +190,78 @@ export async function buildCourseChatTools(args: BuildCourseChatToolsArgs) {
     extensions,
     warnings: nativeToolsResult.warnings,
     toolsHintBlock,
+  };
+}
+
+async function resolveCourseToolRuntime(args: BuildCourseChatToolsArgs) {
+  const {
+    providerCfg, message, locale, deepResearch, runtimeOpts, webEnabled, turn, parsedImage, attachments, sessionId,
+  } = args;
+  const caps = resolveModelCapabilities({
+    providerType: providerCfg.providerType,
+    model: providerCfg.model,
+    baseUrl: providerCfg.baseUrl,
+    options: providerCfg.options,
+  });
+
+  const preSlash = buildSlashCommandDirectivesBlock({
+    userRequest: message,
+    locale,
+    surface: "course",
+  });
+  const allowAgenticTools =
+    deepResearch || preSlash.requiresTools || runtimeOpts.agenticTools !== false;
+  const effectiveWebSearch = Boolean(
+    webEnabled || runtimeOpts.webSearch || preSlash.runtimePatch.webSearch
+  );
+  const effectiveUrlContext = Boolean(
+    webEnabled || runtimeOpts.urlContext || preSlash.runtimePatch.urlContext
+  );
+  const nativeToolFlags = {
+    webSearch: effectiveWebSearch,
+    urlContext: effectiveUrlContext,
+    codeExecution: Boolean(
+      runtimeOpts.codeExecution || preSlash.runtimePatch.codeExecution
+    ),
+  };
+
+  let nativeToolsResult = buildNativeProviderTools(providerCfg, nativeToolFlags, locale);
+  let nativeToolsFallback = false;
+  if (
+    allowAgenticTools &&
+    nativeToolsResult.hasProviderDefinedTools &&
+    !caps.supportsMixedProviderAndCustomTools
+  ) {
+    nativeToolsResult = buildNativeProviderTools(
+      providerCfg,
+      { ...nativeToolFlags, allowProviderDefined: false },
+      locale
+    );
+    nativeToolsFallback = true;
+  }
+
+  const { tools: extensionTools, activeSkillSlugs, skillsSummaryBlock, priorityTools, extensions } =
+    await buildChatPluginRuntime({
+      turn,
+      fileKinds: [
+        ...(parsedImage ? ["image"] : []),
+        ...attachments.flatMap((f) => [f.kind, f.name.split(".").pop()?.toLowerCase() ?? ""]),
+      ],
+      surface: "standalone",
+      sessionId,
+      userRequest: message,
+      locale,
+      allowTools: allowAgenticTools && caps.supportsFunctionCalling,
+      mcp: allowAgenticTools && caps.supportsFunctionCalling ? await buildExternalMcpTools() : {},
+    });
+  const slashDirectives = buildSlashCommandDirectivesBlock({
+    userRequest: message,
+    locale,
+    surface: "course",
+    activeSkillSlugs,
+  });
+  return {
+    caps, allowAgenticTools, effectiveWebSearch, effectiveUrlContext, nativeToolsResult,
+    nativeToolsFallback, extensionTools, skillsSummaryBlock, priorityTools, extensions, slashDirectives,
   };
 }

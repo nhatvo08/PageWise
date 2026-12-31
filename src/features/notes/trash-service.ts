@@ -11,7 +11,6 @@ import { rebuildAllNoteLinks } from "./link-index-service";
 import { permanentlyDeleteNoteAttachment } from "./attachment-service";
 
 export {
-  collectDescendantFolderIds,
   emptyTrash,
   getFolderDeleteImpact,
   permanentlyDeleteTrashItem,
@@ -64,7 +63,7 @@ function computeDaysRemaining(deletedAt: number, retentionDays: number): number 
   return Math.max(0, Math.ceil((expiresAt - Date.now()) / MS_PER_DAY));
 }
 
-export function purgeExpiredTrash(retentionDaysOverride?: number): { purgedCount: number } {
+function purgeExpiredTrash(retentionDaysOverride?: number): { purgedCount: number } {
   const retentionDays = retentionDaysOverride ?? getRetentionDays();
   if (retentionDays <= 0) return { purgedCount: 0 };
 

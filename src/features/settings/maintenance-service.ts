@@ -151,7 +151,7 @@ function collectReferencedMediaNames(): {
   return { uploadNames, noteAssetNames, noteAttachmentPaths, courseAudioNames };
 }
 
-export function scanOrphanMediaFiles(): {
+function scanOrphanMediaFiles(): {
   scannedAt: number;
   totalFiles: number;
   totalBytes: number;

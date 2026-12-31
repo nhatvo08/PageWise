@@ -15,6 +15,8 @@ import {
   cloneSessionSandboxForSubagent,
   computeSubagentSandboxDiffs,
   createSubagentRun,
+  updateSubagentRun,
+  buildStatefulSubagentTools,
   deleteCustomSubagent,
   discardSubagentDiffs,
   getCustomSubagentBySlug,
@@ -143,7 +145,7 @@ describe("Milestone 3: Isolated Sandbox Coder Subagent & Diff Merge", () => {
     expect(getSubagentRun(branchId)?.diffStatus).toBe("applied");
   });
 
-  it("manages persisted subagent runs, diff discard, and custom subagent presets", () => {
+  it("manages persisted subagent runs, diff discard, and custom subagent presets", async () => {
     const now = Date.now();
     const sessionId = "ses_sub_crud";
     getDb()
@@ -165,6 +167,17 @@ describe("Milestone 3: Isolated Sandbox Coder Subagent & Diff Merge", () => {
       initialTask: "Verify all edge cases",
     });
     expect(listSubagentRunsForSession(sessionId).map((r) => r.id)).toContain(run.id);
+    updateSubagentRun(run.id, { summary: "Checked", status: "done" });
+    const list = (scope: string) => {
+      const tools = buildStatefulSubagentTools({
+        model: "test/unused", sessionId: scope, availableTools: {}, locale: "en",
+      });
+      return tools.list_subagents.execute!({}, { toolCallId: "list", messages: [], context: {} });
+    };
+    expect(await list(sessionId)).toMatchObject({
+      subagents: [{ subagentId: run.id, summary: "Checked", status: "done" }],
+    });
+    expect(await list("other-session")).toEqual({ ok: true, subagents: [] });
     expect(discardSubagentDiffs(run.id)).toBe(true);
     expect(getSubagentRun(run.id)?.diffStatus).toBe("discarded");
 

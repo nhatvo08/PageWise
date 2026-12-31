@@ -1,17 +1,15 @@
 "use client";
 
-import { translations, extensionTranslations } from "@/lib/i18n/translations";
+import { translations } from "@/lib/i18n/translations";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
-import type { MissionControlTabId } from "@/core";
 import { useChatScroll, useHarnessClientBridge, useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
 } from "@/features/artifacts";
-import { subscribeOpenSandbox } from "@/features/sandbox";
 import { getChatAccentCssVars } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
@@ -24,6 +22,11 @@ import { renderComposer } from "./renderComposer";
 import { ChatStage } from "./ChatStage";
 import { TurnRewindDialog } from "./TurnRewindDialog";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
+import {
+  StandaloneWorkspaceModals,
+  useMissionPaneState,
+  useWorkspaceAutoEffects,
+} from "./StandaloneWorkspaceParts";
 
 const ArtifactSplitPane = dynamic(
   () => import("./ArtifactSplitPane").then((m) => m.ArtifactSplitPane),
@@ -37,182 +40,11 @@ const MissionControlWorkbench = dynamic(
   () => import("./MissionControlWorkbench").then((m) => m.MissionControlWorkbench),
   { ssr: false }
 );
-const ProviderDrawer = dynamic(
-  () => import("@/features/settings").then((m) => m.ProviderDrawer),
-  { ssr: false }
-);
-const ProjectModal = dynamic(
-  () => import("./ProjectModal").then((m) => m.ProjectModal),
-  { ssr: false }
-);
-const AssistantModal = dynamic(
-  () => import("./AssistantModal").then((m) => m.AssistantModal),
-  { ssr: false }
-);
 
 interface StandaloneChatWorkspaceProps {
   architect?: string;
   initialSessionId?: string | null;
   startNew?: boolean;
-}
-
-function useWorkspaceAutoEffects({
-  startNew,
-  architect,
-  locale,
-  chat,
-  showArtifactPane,
-  setSidebarOpen,
-  voice,
-}: {
-  startNew: boolean;
-  architect?: string;
-  locale: "vi" | "en";
-  chat: ReturnType<typeof useStandaloneChat>;
-  showArtifactPane: boolean;
-  setSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  voice: ReturnType<typeof useVoiceIO>;
-}) {
-  const architectOpened = useRef(false);
-  useEffect(() => {
-    if (startNew && architect && !architectOpened.current) {
-      architectOpened.current = true;
-      chat.setInput(extensionTranslations[locale].architectDraft + architect + ". ");
-      chat.handleUpdateRuntimeOptions({ workspaceTools: true });
-    }
-  }, [startNew, architect, chat, locale]);
-
-  // Run one-shot catch-up tick for due scheduled briefings on mount
-  const tickRanRef = useRef(false);
-  useEffect(() => {
-    if (tickRanRef.current) return;
-    tickRanRef.current = true;
-    void fetch("/api/chat/schedules/tick", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ran?: unknown[] } | null) => {
-        if (data?.ran?.length) void chat.refreshSessions();
-      })
-      .catch(() => {});
-  }, [chat]);
-
-  // Clear unread briefing indicator when user opens a briefing session
-  useEffect(() => {
-    if (chat.activeSession?.settings?.hasUnreadBriefing) {
-      chat.handleUpdateRuntimeOptions({ hasUnreadBriefing: false });
-    }
-  }, [chat]);
-
-  // Auto-collapse left conversation sidebar on < 1440px when Artifact Studio opens
-  // so Chat + Artifact Studio get spacious Claude-style width
-  const prevShowArtifactRef = useRef(false);
-  useEffect(() => {
-    if (
-      showArtifactPane &&
-      !prevShowArtifactRef.current &&
-      typeof window !== "undefined" &&
-      window.innerWidth < 1440
-    ) {
-      setSidebarOpen(false);
-    }
-    prevShowArtifactRef.current = showArtifactPane;
-  }, [setSidebarOpen, showArtifactPane]);
-
-  const wasStreamingRef = useRef(false);
-  useEffect(() => {
-    if (
-      wasStreamingRef.current &&
-      !chat.streaming &&
-      chat.appSettings.chatAutoReadReplies &&
-      voice.ttsSupported
-    ) {
-      const last = [...chat.messages]
-        .reverse()
-        .find((m) => m.role === "assistant" && m.content.trim());
-      if (last) {
-        voice.toggleSpeak(last.id, last.content);
-      }
-    }
-    wasStreamingRef.current = chat.streaming;
-  }, [
-    chat.appSettings.chatAutoReadReplies,
-    chat.messages,
-    chat.streaming,
-    voice,
-  ]);
-}
-
-function StandaloneWorkspaceModals({
-  providerDrawer,
-  projectModalOpen,
-  setProjectModalOpen,
-  editingProject,
-  assistantModalOpen,
-  setAssistantModalOpen,
-  editingAssistant,
-  chat,
-  locale,
-}: {
-  providerDrawer: ReturnType<typeof useInlineProviderDrawer>;
-  projectModalOpen: boolean;
-  setProjectModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  editingProject: ChatProjectItem | null;
-  assistantModalOpen: boolean;
-  setAssistantModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  editingAssistant: ChatAssistantItem | null;
-  chat: ReturnType<typeof useStandaloneChat>;
-  locale: "vi" | "en";
-}) {
-  return (
-    <>
-      {providerDrawer.open && (
-        <ProviderDrawer
-          open={providerDrawer.open}
-          form={providerDrawer.form}
-          saving={providerDrawer.saving}
-          testingKey={providerDrawer.testingKey}
-          testResult={providerDrawer.testResult}
-          discoveringModels={providerDrawer.discoveringModels}
-          discoveredModels={providerDrawer.discoveredModels}
-          discoverError={providerDrawer.discoverError}
-          onChange={providerDrawer.setForm}
-          onApplyPreset={providerDrawer.applyPreset}
-          onDiscoverModels={() => void providerDrawer.handleDiscover()}
-          onTestChat={() => void providerDrawer.handleTest(false)}
-          onTestEmbedding={() => void providerDrawer.handleTest(true)}
-          onClose={providerDrawer.close}
-          onSubmit={providerDrawer.handleSubmit}
-        />
-      )}
-
-      {projectModalOpen && (
-        <ProjectModal
-          open={projectModalOpen}
-          editing={editingProject}
-          providers={chat.providers}
-          locale={locale}
-          onClose={() => setProjectModalOpen(false)}
-          onSave={chat.handleSaveProject}
-          onDelete={chat.handleDeleteProject}
-        />
-      )}
-
-      {assistantModalOpen && (
-        <AssistantModal
-          open={assistantModalOpen}
-          editing={editingAssistant}
-          providers={chat.providers}
-          locale={locale}
-          onClose={() => setAssistantModalOpen(false)}
-          onSave={chat.handleSaveAssistant}
-          onDelete={chat.handleDeleteAssistant}
-        />
-      )}
-    </>
-  );
 }
 
 export function StandaloneChatWorkspace({
@@ -289,71 +121,17 @@ export function StandaloneChatWorkspace({
   const setArtifactsOpen = artifactStudio.setOpen;
   const activeArtifactId = artifactStudio.activeArtifactId;
   const setActiveArtifactId = artifactStudio.setActiveArtifactId;
-  const [sandboxOpen, setSandboxOpen] = useState(false);
-  const [missionOpen, setMissionOpen] = useState(false);
-  const [missionTab, setMissionTab] = useState<MissionControlTabId>("plan");
-
-  const handleOpenMissionControl = useCallback((tab?: MissionControlTabId) => {
-    setMissionOpen(true);
-    if (tab) setMissionTab(tab);
-  }, []);
-  const handleSelectMissionTab = useCallback(
-    (tab: MissionControlTabId) => {
-      setMissionTab(tab);
-      setSandboxOpen(tab === "sandbox");
-      setArtifactsOpen(tab === "artifacts");
-    },
-    [setArtifactsOpen]
-  );
-  const handleCloseRightPane = useCallback(() => {
-    setMissionOpen(false);
-    setSandboxOpen(false);
-    setArtifactsOpen(false);
-  }, [setArtifactsOpen]);
-
-  const handleToggleSandbox = useCallback(() => {
-    setSandboxOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        setArtifactsOpen(false);
-        setMissionOpen(true);
-        setMissionTab("sandbox");
-      } else if (missionTab === "sandbox") {
-        setMissionOpen(false);
-      }
-      return next;
-    });
-  }, [missionTab, setArtifactsOpen]);
-  const handleSetArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback(
-    (updater) => setArtifactsOpen((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      if (next) {
-        setSandboxOpen(false);
-        setMissionOpen(true);
-        setMissionTab("artifacts");
-      } else if (missionTab === "artifacts") {
-        setMissionOpen(false);
-      }
-      return next;
-    }),
-    [missionTab, setArtifactsOpen]
-  );
-  useEffect(
-    () =>
-      subscribeOpenSandbox(() => {
-        setArtifactsOpen(false);
-        setSandboxOpen(true);
-        setMissionOpen(true);
-        setMissionTab("sandbox");
-      }),
-    [setArtifactsOpen]
-  );
-  const showRightPane = missionOpen || artifactsOpen || sandboxOpen;
-  const effectiveMissionTab: MissionControlTabId = sandboxOpen
-    ? "sandbox"
-    : artifactsOpen
-      ? "artifacts"
-      : missionTab;
+  const {
+    sandboxOpen,
+    setSandboxOpen,
+    showRightPane,
+    effectiveMissionTab,
+    handleOpenMissionControl,
+    handleSelectMissionTab,
+    handleCloseRightPane,
+    handleToggleSandbox,
+    handleSetArtifactsOpen,
+  } = useMissionPaneState(artifactsOpen, setArtifactsOpen);
 
   useWorkspaceAutoEffects({
     startNew,
@@ -365,20 +143,12 @@ export function StandaloneChatWorkspace({
     voice,
   });
 
-  const prevArtifactsOpenRef = useRef(artifactsOpen);
-  useEffect(() => {
-    if (artifactsOpen && !prevArtifactsOpenRef.current) {
-      setSandboxOpen(false);
-    }
-    prevArtifactsOpenRef.current = artifactsOpen;
-  }, [artifactsOpen]);
-
   const handleOpenArtifact = useCallback(
     (art: CanvasArtifact) => {
       setSandboxOpen(false);
       artifactStudio.openArtifactById(art.id);
     },
-    [artifactStudio]
+    [artifactStudio, setSandboxOpen]
   );
 
   const handleAskAiFixArtifactError = useCallback(

@@ -79,24 +79,7 @@ function resolveSendContext(
       : "Analyze and explain the attached file(s)/image in context of the document.";
   const trimmed = expandedText.trim() || (hasVisualOrFile ? defaultAttachmentPrompt : "");
 
-  const mergedRuntimePatch: Partial<ChatRuntimeOptions> = {};
-  if (parsedLeading?.commands.length) {
-    for (const token of parsedLeading.commands) {
-      const def =
-        SLASH_COMMANDS.find((c) => c.command === token) ||
-        deps.pluginCommands.find((c) => c.command === token);
-      if (def && "runtimePatch" in def && def.runtimePatch) {
-        Object.assign(mergedRuntimePatch, def.runtimePatch);
-      }
-      if (!def) mergedRuntimePatch.agenticTools = true;
-    }
-  } else if (slashParsed?.cmd.runtimePatch) {
-    Object.assign(mergedRuntimePatch, slashParsed.cmd.runtimePatch);
-  }
-  const effectiveRuntimeOpts: ChatRuntimeOptions =
-    Object.keys(mergedRuntimePatch).length > 0
-      ? { ...deps.runtimeOptions, ...mergedRuntimePatch }
-      : deps.runtimeOptions;
+  const effectiveRuntimeOpts = resolveCommandRuntime(deps, parsedLeading, slashParsed);
 
   const useSelection =
     opts?.overrideSelection !== undefined
@@ -449,4 +432,30 @@ export async function executeReaderSend(
       });
     }
   }
+}
+
+function resolveCommandRuntime(
+  deps: ReaderSendDeps,
+  parsedLeading: ReturnType<typeof extractLeadingSkillTokens> | null,
+  slashParsed: ReturnType<typeof matchSlashCommand> | null
+) {
+  const mergedRuntimePatch: Partial<ChatRuntimeOptions> = {};
+  if (parsedLeading?.commands.length) {
+    for (const token of parsedLeading.commands) {
+      const def =
+        SLASH_COMMANDS.find((c) => c.command === token) ||
+        deps.pluginCommands.find((c) => c.command === token);
+      if (def && "runtimePatch" in def && def.runtimePatch) {
+        Object.assign(mergedRuntimePatch, def.runtimePatch);
+      }
+      if (!def) mergedRuntimePatch.agenticTools = true;
+    }
+  } else if (slashParsed?.cmd.runtimePatch) {
+    Object.assign(mergedRuntimePatch, slashParsed.cmd.runtimePatch);
+  }
+  const effectiveRuntimeOpts: ChatRuntimeOptions =
+    Object.keys(mergedRuntimePatch).length > 0
+      ? { ...deps.runtimeOptions, ...mergedRuntimePatch }
+      : deps.runtimeOptions;
+  return effectiveRuntimeOpts;
 }

@@ -15,7 +15,6 @@ export {
 } from "./provenance";
 
 export {
-  ProvenanceBadge,
   type ProvenanceBadgeProps,
 } from "./components/ProvenanceBadge";
 

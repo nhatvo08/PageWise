@@ -1,3 +1,4 @@
+import { predictFromKnowledge } from "./prediction";
 import type {
   ConceptBeliefEstimate,
   ConceptDiagnosisTag,
@@ -180,6 +181,85 @@ function traceSingleConcept(
  * Bayesian Prerequisite Graph Propagation, Illusion-of-Competence estimation,
  * Near/Far Transfer separation, and Recurring Cognitive Error Taxonomy.
  */
+function traceConceptGraph(input: LearnerModelInput) {
+  const eventsByConcept = new Map<string, LearnerEventRecord[]>();
+  for (const ev of input.events) {
+    const list = eventsByConcept.get(ev.conceptId) ?? [];
+    list.push(ev);
+    eventsByConcept.set(ev.conceptId, list);
+  }
+
+  const conceptMap = new Map(input.concepts.map((c) => [c.id, c]));
+  const posteriors = new Map<string, InternalPosterior>();
+  for (const c of input.concepts) {
+    posteriors.set(
+      c.id,
+      traceSingleConcept(
+        c.id,
+        c.stabilityDays,
+        c.activeMisconceptionsCount,
+        eventsByConcept.get(c.id) ?? [],
+        input.nowMs
+      )
+    );
+  }
+
+  // Build prerequisite adjacency: source --prerequisite--> target
+  const prereqsOf = new Map<string, Array<{ prereqId: string; weight: number }>>();
+  const dependentsOf = new Map<string, Array<{ depId: string; weight: number }>>();
+  const confusablesOf = new Map<string, string[]>();
+
+  for (const edge of input.edges) {
+    if (
+      !conceptMap.has(edge.sourceConceptId) ||
+      !conceptMap.has(edge.targetConceptId)
+    ) {
+      continue;
+    }
+    if (edge.relationType === "prerequisite") {
+      const pList = prereqsOf.get(edge.targetConceptId) ?? [];
+      pList.push({ prereqId: edge.sourceConceptId, weight: edge.weight });
+      prereqsOf.set(edge.targetConceptId, pList);
+
+      const dList = dependentsOf.get(edge.sourceConceptId) ?? [];
+      dList.push({ depId: edge.targetConceptId, weight: edge.weight });
+      dependentsOf.set(edge.sourceConceptId, dList);
+    } else if (edge.relationType === "confusable") {
+      const aList = confusablesOf.get(edge.sourceConceptId) ?? [];
+      aList.push(edge.targetConceptId);
+      confusablesOf.set(edge.sourceConceptId, aList);
+      const bList = confusablesOf.get(edge.targetConceptId) ?? [];
+      bList.push(edge.sourceConceptId);
+      confusablesOf.set(edge.targetConceptId, bList);
+    }
+  }
+
+  // Pass 1 (Upstream Bayesian Pull): repeated downstream failures imply weak untested prerequisites
+  for (const [prereqId, deps] of dependentsOf.entries()) {
+    const prePost = posteriors.get(prereqId);
+    if (!prePost) continue;
+    let failingWeight = 0;
+    let succeedingWeight = 0;
+    for (const { depId, weight } of deps) {
+      const depPost = posteriors.get(depId);
+      if (!depPost || depPost.evidenceCount === 0) continue;
+      if (depPost.pKnow < 0.45 && depPost.recentFailRate >= 0.5) {
+        failingWeight += weight;
+      } else if (depPost.pKnow >= 0.78) {
+        succeedingWeight += weight;
+      }
+    }
+    if (failingWeight > 0 && prePost.evidenceCount < 3) {
+      const pull = Math.min(0.28, failingWeight * 0.14);
+      prePost.pKnow = clamp(prePost.pKnow - pull, 0.05, 0.95);
+    } else if (succeedingWeight > 0 && prePost.evidenceCount === 0) {
+      const boost = Math.min(0.22, succeedingWeight * 0.12);
+      prePost.pKnow = clamp(prePost.pKnow + boost, 0.05, 0.85);
+    }
+  }
+  return { posteriors, prereqsOf, dependentsOf, confusablesOf, conceptMap };
+}
+
 export const graphBayesianV2Engine: LearnerModelEngine = {
   id: "graph-bayesian-v2",
   name: "Graph-Bayesian Longitudinal Model (v2)",
@@ -188,81 +268,7 @@ export const graphBayesianV2Engine: LearnerModelEngine = {
     "BKT + FSRS forgetting + bidirectional prerequisite graph propagation + illusion & transfer diagnostics.",
 
   estimate(input: LearnerModelInput): LongitudinalLearnerSnapshot {
-    const eventsByConcept = new Map<string, LearnerEventRecord[]>();
-    for (const ev of input.events) {
-      const list = eventsByConcept.get(ev.conceptId) ?? [];
-      list.push(ev);
-      eventsByConcept.set(ev.conceptId, list);
-    }
-
-    const conceptMap = new Map(input.concepts.map((c) => [c.id, c]));
-    const posteriors = new Map<string, InternalPosterior>();
-    for (const c of input.concepts) {
-      posteriors.set(
-        c.id,
-        traceSingleConcept(
-          c.id,
-          c.stabilityDays,
-          c.activeMisconceptionsCount,
-          eventsByConcept.get(c.id) ?? [],
-          input.nowMs
-        )
-      );
-    }
-
-    // Build prerequisite adjacency: source --prerequisite--> target
-    const prereqsOf = new Map<string, Array<{ prereqId: string; weight: number }>>();
-    const dependentsOf = new Map<string, Array<{ depId: string; weight: number }>>();
-    const confusablesOf = new Map<string, string[]>();
-
-    for (const edge of input.edges) {
-      if (
-        !conceptMap.has(edge.sourceConceptId) ||
-        !conceptMap.has(edge.targetConceptId)
-      ) {
-        continue;
-      }
-      if (edge.relationType === "prerequisite") {
-        const pList = prereqsOf.get(edge.targetConceptId) ?? [];
-        pList.push({ prereqId: edge.sourceConceptId, weight: edge.weight });
-        prereqsOf.set(edge.targetConceptId, pList);
-
-        const dList = dependentsOf.get(edge.sourceConceptId) ?? [];
-        dList.push({ depId: edge.targetConceptId, weight: edge.weight });
-        dependentsOf.set(edge.sourceConceptId, dList);
-      } else if (edge.relationType === "confusable") {
-        const aList = confusablesOf.get(edge.sourceConceptId) ?? [];
-        aList.push(edge.targetConceptId);
-        confusablesOf.set(edge.sourceConceptId, aList);
-        const bList = confusablesOf.get(edge.targetConceptId) ?? [];
-        bList.push(edge.sourceConceptId);
-        confusablesOf.set(edge.targetConceptId, bList);
-      }
-    }
-
-    // Pass 1 (Upstream Bayesian Pull): repeated downstream failures imply weak untested prerequisites
-    for (const [prereqId, deps] of dependentsOf.entries()) {
-      const prePost = posteriors.get(prereqId);
-      if (!prePost) continue;
-      let failingWeight = 0;
-      let succeedingWeight = 0;
-      for (const { depId, weight } of deps) {
-        const depPost = posteriors.get(depId);
-        if (!depPost || depPost.evidenceCount === 0) continue;
-        if (depPost.pKnow < 0.45 && depPost.recentFailRate >= 0.5) {
-          failingWeight += weight;
-        } else if (depPost.pKnow >= 0.78) {
-          succeedingWeight += weight;
-        }
-      }
-      if (failingWeight > 0 && prePost.evidenceCount < 3) {
-        const pull = Math.min(0.28, failingWeight * 0.14);
-        prePost.pKnow = clamp(prePost.pKnow - pull, 0.05, 0.95);
-      } else if (succeedingWeight > 0 && prePost.evidenceCount === 0) {
-        const boost = Math.min(0.22, succeedingWeight * 0.12);
-        prePost.pKnow = clamp(prePost.pKnow + boost, 0.05, 0.85);
-      }
-    }
+    const { posteriors, prereqsOf, dependentsOf, confusablesOf, conceptMap } = traceConceptGraph(input);
 
     // Pass 2 (Downstream Readiness & Root-Cause Attribution)
     const blockingMap = new Map<string, Set<string>>();
@@ -430,16 +436,10 @@ export const graphBayesianV2Engine: LearnerModelEngine = {
     };
   },
 
-  predictNextOutcome(
-    input: LearnerModelInput,
-    targetConceptId: string,
-    nowMs: number
-  ): number {
-    const snap = this.estimate({ ...input, nowMs });
-    const est = snap.estimates.find((e) => e.conceptId === targetConceptId);
-    if (!est) return 0.5;
-    const pCorrect =
-      est.pKnow * (1 - BKT_SLIP) + (1 - est.pKnow) * BKT_GUESS;
-    return clamp(Number(pCorrect.toFixed(4)), 0.04, 0.96);
+  predictNextOutcome(input, targetConceptId, nowMs) {
+    return predictFromKnowledge(this, input, targetConceptId, nowMs, (pKnow) => {
+      const pCorrect = pKnow * (1 - BKT_SLIP) + (1 - pKnow) * BKT_GUESS;
+      return clamp(Number(pCorrect.toFixed(4)), 0.04, 0.96);
+    });
   },
 };

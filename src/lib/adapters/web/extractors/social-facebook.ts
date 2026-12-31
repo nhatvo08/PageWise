@@ -281,28 +281,8 @@ function extractFacebookFromHtml(
     el.remove();
   }
 
-  const groupHeading = document.querySelector("h1")?.textContent?.trim() || "";
-  const domGroupName =
-    groupHeading && groupHeading.length <= 120 && !/^facebook$/i.test(groupHeading)
-      ? groupHeading
-      : "";
-  const groupName = domGroupName || embedded.groupName || "";
-
-  const articles = Array.from(document.querySelectorAll('[role="article"], article'));
-  const primary = articles[0];
-  const domAuthor = primary ? extractArticleAuthor(primary) : "";
-  const mainAuthor = domAuthor || embedded.author || parsedOg.authorFromOg || "";
-
-  const domOpText = primary ? extractArticleBody(primary) : "";
-  const cleanOgDesc = cleanFacebookText(ogDesc);
-  const urlIsVideo = isFacebookVideoUrl(cleanUrl);
-  const opText = urlIsVideo
-    ? domOpText || embedded.messageText || cleanOgDesc
-    : domOpText.length >= (embedded.messageText?.length || 0)
-      ? domOpText || cleanOgDesc
-      : embedded.messageText || domOpText || cleanOgDesc;
-
-  const domOpImages = primary ? extractImagesFromElement(primary, cleanUrl) : [];
+  const { groupName, articles, primary, mainAuthor, urlIsVideo, opText, domOpImages } =
+    readFacebookPost(document, cleanUrl, ogDesc, embedded, parsedOg);
   const ogMediaItems: WebMediaItem[] = harvested.ogImages
     .filter((u) => !/rsrc\.php|static\.xx\.fbcdn\.net\/rsrc/i.test(u))
     .map((u) => ({ src: u, originalUrl: u }));
@@ -318,25 +298,7 @@ function extractFacebookFromHtml(
     isVideo: videos.length > 0 || urlIsVideo,
   });
 
-  if (videos.length === 0 && urlIsVideo) {
-    videos = [
-      {
-        kind: "embed",
-        embedUrl: buildFacebookVideoEmbedUrl(cleanUrl),
-        provider: "facebook",
-        poster: domOpImages[0]?.src || ogImage || undefined,
-        title,
-        aspectRatio: isFacebookReelUrl(cleanUrl) ? "9:16" : "16:9",
-        originalUrl: cleanUrl,
-      },
-    ];
-  } else if (videos.length > 0) {
-    videos[0] = {
-      ...videos[0],
-      poster: videos[0].poster || ogImage || domOpImages[0]?.src || undefined,
-      title: videos[0].title || title,
-    };
-  }
+  videos = completeVideoMetadata(videos, urlIsVideo, cleanUrl, title, domOpImages, ogImage);
 
   // Never show random video-thumbnail gallery on dedicated Video/Reel pages
   const mergedOpImages =
@@ -355,14 +317,8 @@ function extractFacebookFromHtml(
     embedded.publishedAt ||
     undefined;
 
-  const hasMeaningfulContent =
-    opText.length >= 10 ||
-    mergedOpImages.length > 0 ||
-    videos.length > 0 ||
-    Boolean(embedded.sharedLink) ||
-    Boolean(embedded.quotedPost);
-
-  if (!hasMeaningfulContent) return null;
+  const hasMedia = mergedOpImages.length + videos.length > 0;
+  if (opText.length < 10 && !hasMedia && !embedded.sharedLink && !embedded.quotedPost) return null;
 
   const hashtags = extractHashtags(opText);
   const mediaUrls = mergedOpImages.map((m) => m.src);
@@ -407,12 +363,7 @@ function extractFacebookFromHtml(
     publishedAt: embedded.publishedAt,
     groupName: groupName || undefined,
     items,
-    stats: {
-      views: parsedOg.views ?? embedded.stats?.views,
-      likes: embedded.stats?.likes ?? parsedOg.likes,
-      shares: embedded.stats?.shares,
-      comments: Math.max(embedded.stats?.comments || 0, Math.max(0, items.length - 1)),
-    },
+    stats: facebookStats(parsedOg, embedded, items),
     suggestedTags: Array.from(
       new Set([
         "facebook",
@@ -443,3 +394,70 @@ export const facebookExtractorPlugin: WebExtractorPlugin<
   extractFromHtml: async (html, url, ctx) =>
     extractFacebookFromHtml(html, url, ctx.maxComments),
 };
+
+function readFacebookPost(
+  document: Document, cleanUrl: string, ogDesc: string,
+  embedded: ReturnType<typeof extractFacebookEmbeddedJson>, parsedOg: ReturnType<typeof parseFacebookOgTitle>
+) {
+  const groupHeading = document.querySelector("h1")?.textContent?.trim() || "";
+  const domGroupName =
+    groupHeading && groupHeading.length <= 120 && !/^facebook$/i.test(groupHeading)
+      ? groupHeading
+      : "";
+  const groupName = domGroupName || embedded.groupName || "";
+
+  const articles = Array.from(document.querySelectorAll('[role="article"], article'));
+  const primary = articles[0];
+  const domAuthor = primary ? extractArticleAuthor(primary) : "";
+  const mainAuthor = domAuthor || embedded.author || parsedOg.authorFromOg || "";
+
+  const domOpText = primary ? extractArticleBody(primary) : "";
+  const cleanOgDesc = cleanFacebookText(ogDesc);
+  const urlIsVideo = isFacebookVideoUrl(cleanUrl);
+  const opText = urlIsVideo
+    ? domOpText || embedded.messageText || cleanOgDesc
+    : domOpText.length >= (embedded.messageText?.length || 0)
+      ? domOpText || cleanOgDesc
+      : embedded.messageText || domOpText || cleanOgDesc;
+
+  const domOpImages = primary ? extractImagesFromElement(primary, cleanUrl) : [];
+  return { groupName, articles, primary, mainAuthor, urlIsVideo, opText, domOpImages };
+}
+
+function completeVideoMetadata(
+  videos: WebVideoItem[], urlIsVideo: boolean, cleanUrl: string, title: string,
+  domOpImages: WebMediaItem[], ogImage: string | undefined
+) {
+  if (videos.length === 0 && urlIsVideo) {
+    videos = [
+      {
+        kind: "embed",
+        embedUrl: buildFacebookVideoEmbedUrl(cleanUrl),
+        provider: "facebook",
+        poster: domOpImages[0]?.src || ogImage || undefined,
+        title,
+        aspectRatio: isFacebookReelUrl(cleanUrl) ? "9:16" : "16:9",
+        originalUrl: cleanUrl,
+      },
+    ];
+  } else if (videos.length > 0) {
+    videos[0] = {
+      ...videos[0],
+      poster: videos[0].poster || ogImage || domOpImages[0]?.src || undefined,
+      title: videos[0].title || title,
+    };
+  }
+  return videos;
+}
+
+function facebookStats(
+  parsedOg: ReturnType<typeof parseFacebookOgTitle>, embedded: ReturnType<typeof extractFacebookEmbeddedJson>,
+  items: StructuredWebItem[]
+) {
+  return {
+    views: parsedOg.views ?? embedded.stats?.views,
+    likes: embedded.stats?.likes ?? parsedOg.likes,
+    shares: embedded.stats?.shares,
+    comments: Math.max(embedded.stats?.comments || 0, Math.max(0, items.length - 1)),
+  };
+}

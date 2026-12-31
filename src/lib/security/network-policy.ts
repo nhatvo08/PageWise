@@ -1,3 +1,4 @@
+import { domainMatchesPattern as domainMatches } from "./domain-pattern";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 
@@ -13,22 +14,12 @@ const DEFAULT_POLICY: RuntimeNetworkPolicy = {
   maxExternalFetchMb: 20,
 };
 
-function domainMatches(hostname: string, pattern: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/\.$/, "");
-  const rule = pattern.trim().toLowerCase().replace(/\.$/, "");
-  if (!host || !rule) return false;
-  if (rule.startsWith("*.")) {
-    const suffix = rule.slice(2);
-    return suffix.length > 0 && host.endsWith("." + suffix) && host.length > suffix.length + 1;
-  }
-  return host === rule || host.endsWith("." + rule);
-}
 
 /**
  * Reads the persisted Security Policy from SQLite if available.
  * Fails open to defaults only when DB is not accessible in isolated unit tests.
  */
-export function readRuntimeNetworkPolicy(): RuntimeNetworkPolicy {
+function readRuntimeNetworkPolicy(): RuntimeNetworkPolicy {
   try {
     const db = getDb();
     const row = db

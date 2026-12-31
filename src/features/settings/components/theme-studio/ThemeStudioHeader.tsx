@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeTabButton } from "./ThemeTabButton";
 import { useRef } from "react";
 import {
   Download,
@@ -116,25 +117,15 @@ export function ThemeStudioHeader({
               { id: "gallery", icon: Palette, vi: "Thư viện Theme", en: "Theme Gallery" },
               { id: "pairing", icon: Monitor, vi: "Tự động Sáng/Tối OS", en: "OS Auto Pairing" },
             ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = view === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectView(tab.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: active ? "var(--accent-soft)" : "transparent",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{isVi ? tab.vi : tab.en}</span>
-              </button>
-            );
-          })}
+          ).map((tab) => (
+            <ThemeTabButton
+              key={tab.id}
+              active={view === tab.id}
+              icon={tab.icon}
+              label={isVi ? tab.vi : tab.en}
+              onSelect={() => onSelectView(tab.id)}
+            />
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
