@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import {
@@ -20,7 +21,11 @@ export function prepareSyncFolders({ dir, dryRun, options }: PrepareSyncFoldersA
   const stamp = formatSyncTimestamp(now);
   const manifest = readManifest(dir);
 
-  const folders = db.select().from(schema.noteFolders).all();
+  const folders = db
+    .select()
+    .from(schema.noteFolders)
+    .where(isNull(schema.noteFolders.deletedAt))
+    .all();
   const folderPathById = buildFolderPathMap(folders);
   const folderIdByRelPath = new Map<string, string>();
   for (const [fid, fpath] of folderPathById.entries()) {
@@ -60,7 +65,11 @@ export function prepareSyncFolders({ dir, dryRun, options }: PrepareSyncFoldersA
     return parentId;
   };
 
-  const dbNotes = db.select().from(schema.notes).all();
+  const dbNotes = db
+    .select()
+    .from(schema.notes)
+    .where(isNull(schema.notes.deletedAt))
+    .all();
   const noteById = new Map(dbNotes.map((n) => [n.id, n]));
   const noteByRelPath = new Map<string, string>();
   for (const [nid, entry] of Object.entries(manifest.entries)) {

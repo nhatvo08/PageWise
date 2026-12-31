@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowUp, CornerDownRight, ListOrdered, Mic, MicOff, Square } from "lucide-react";
+import type { StandaloneRuntimeOptions } from "../types";
+import { ExecutionModeBar } from "./ExecutionModeBar";
 
 interface ComposerFooterProps {
   sttSupported: boolean;
@@ -13,14 +15,27 @@ interface ComposerFooterProps {
   canSend: boolean;
   canSteer?: boolean;
   onSteerOrQueue?: (mode: "auto" | "queue") => void;
+  runtimeOptions: StandaloneRuntimeOptions;
+  sessionId?: string | null;
+  projectId?: string | null;
+  onChangeRuntimeOptions: (patch: Partial<StandaloneRuntimeOptions>) => void;
 }
 
 export function ComposerFooter({
   sttSupported, onToggleListening, listening, locale, streaming, onStop, onSend, canSend,
-  canSteer = false, onSteerOrQueue,
+  canSteer = false, onSteerOrQueue, runtimeOptions, sessionId, projectId,
+  onChangeRuntimeOptions,
 }: ComposerFooterProps) {
   return (
     <div className="flex items-center gap-1.5 shrink-0">
+      <ExecutionModeBar
+        runtimeOptions={runtimeOptions}
+        sessionId={sessionId}
+        projectId={projectId}
+        locale={locale}
+        onChangeRuntimeOptions={onChangeRuntimeOptions}
+      />
+
       {sttSupported && (
         <button
           type="button"

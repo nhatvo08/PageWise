@@ -15,6 +15,7 @@ export interface NoteMarkdownProps {
   resolveNote?: (targetTitle: string) => ResolvedEmbedNote | null;
   onOpenWikiLink?: (targetTitle: string, heading?: string) => void;
   onOpenDocument?: (documentId: string) => void;
+  onInsertAttachmentMarkdown?: (markdown: string) => void;
   onClickTag?: (tag: string) => void;
   visitedNoteIds?: string[];
   mermaidDocumentId?: string | null;
@@ -42,6 +43,7 @@ export const NoteMarkdown = React.memo(function NoteMarkdown({
   resolveNote,
   onOpenWikiLink,
   onOpenDocument,
+  onInsertAttachmentMarkdown,
   onClickTag,
   visitedNoteIds,
   mermaidDocumentId,
@@ -63,6 +65,7 @@ export const NoteMarkdown = React.memo(function NoteMarkdown({
       extractEmbedSection={extractSectionByHeading}
       onOpenWikiLink={onOpenWikiLink}
       onOpenDocument={onOpenDocument}
+      onInsertAttachmentMarkdown={onInsertAttachmentMarkdown}
       onClickTag={onClickTag}
       visitedNoteIds={visitedNoteIds}
       mermaidDocumentId={mermaidDocumentId}

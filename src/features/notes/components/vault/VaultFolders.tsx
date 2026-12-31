@@ -26,7 +26,10 @@ interface VaultFoldersProps {
   setCreatingFolderParent: React.Dispatch<React.SetStateAction<string | null | undefined>>;
   setNewFolderName: React.Dispatch<React.SetStateAction<string>>;
   setExpanded: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-  setPendingDelete: React.Dispatch<React.SetStateAction<{ kind: 'folder'; id: string; name: string; } | { kind: 'canvas'; id: string; title: string; } | null>>;
+  setPendingDelete: (folder: NoteFolderItem) => void;
+  onContextMenuFolder?: (e: React.MouseEvent, folder: NoteFolderItem) => void;
+  selectedKeys?: Set<string>;
+  onToggleSelect?: (key: string) => void;
   creatingFolderParent: string | null | undefined;
   newFolderName: string;
   submitNewFolder: () => Promise<void>;
@@ -37,8 +40,8 @@ export function VaultFolders({
   childFolders, expanded, renamingFolderId, dragOverFolder, setDragOverFolder,
   handleDropOnFolder, depth, toggleExpand, renameText, setRenameText, submitRename,
   setRenamingFolderId, onCreateNote, activeScopeDocId, t, setCreatingFolderParent,
-  setNewFolderName, setExpanded, setPendingDelete, creatingFolderParent, newFolderName,
-  submitNewFolder, renderFolderBranch,
+  setNewFolderName, setExpanded, setPendingDelete, onContextMenuFolder, selectedKeys,
+  onToggleSelect, creatingFolderParent, newFolderName, submitNewFolder, renderFolderBranch,
 }: VaultFoldersProps) {
   return (
     <>
@@ -66,12 +69,30 @@ export function VaultFolders({
                 }
               }}
               onDrop={(e) => handleDropOnFolder(e, folder.id)}
+              onContextMenu={(e) => {
+                if (!onContextMenuFolder) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onContextMenuFolder(e, folder);
+              }}
               className="group flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
               style={{
                 paddingLeft: `${depth * 14 + 6}px`,
-                backgroundColor: isDragTarget ? "var(--accent-soft)" : undefined,
+                backgroundColor: selectedKeys?.has(`folder:${folder.id}`)
+                  ? "color-mix(in srgb, var(--accent) 22%, transparent)"
+                  : isDragTarget
+                    ? "var(--accent-soft)"
+                    : undefined,
               }}
-              onClick={() => !isRenaming && toggleExpand(folder.id)}
+              onClick={(e) => {
+                if ((e.ctrlKey || e.metaKey) && onToggleSelect) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleSelect(`folder:${folder.id}`);
+                  return;
+                }
+                if (!isRenaming) toggleExpand(folder.id);
+              }}
             >
               {isOpen ? (
                 <ChevronDown
@@ -177,13 +198,7 @@ export function VaultFolders({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPendingDelete({
-                          kind: "folder",
-                          id: folder.id,
-                          name: folder.name,
-                        })
-                      }
+                      onClick={() => setPendingDelete(folder)}
                       className="rounded p-0.5 hover:bg-[var(--bg-elevated)] cursor-pointer"
                       style={{ color: "var(--danger)" }}
                       title={t("delete")}

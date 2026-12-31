@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import { type NoteTemplate } from "@/lib/learning/note-templates";
-import type { NoteCanvasItem, NoteFolderItem, NoteItem } from "@/contracts";
+import type { CustomNoteTemplateItem, NoteCanvasItem, NoteFolderItem, NoteItem } from "@/contracts";
+import {
+  createCustomNoteTemplateApi,
+  fetchCustomNoteTemplatesApi,
+} from "../../vault-extras-api";
+import { VaultNoteHistoryModal } from "./VaultNoteHistoryModal";
 import { useNotePreview } from "../../hooks/useNotePreview";
 import { useNoteAiActions } from "../../hooks/useNoteAiActions";
 import { extractInlineTags, removeInlineTagFromMarkdown } from "@/lib/notes/wikilink-parser";
@@ -83,7 +88,16 @@ export function VaultNotePane({
 
   const [copied, setCopied] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState<CustomNoteTemplateItem[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const templatesTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!showTemplates) return;
+    fetchCustomNoteTemplatesApi()
+      .then((res) => setCustomTemplates(res.templates || []))
+      .catch(() => {});
+  }, [showTemplates]);
   const {
     showAiMenu, setShowAiMenu, aiLoading, aiError, setAiError, aiResult, setAiResult,
     aiFlashcardMsg, setAiFlashcardMsg, creatingGapCards, undoReplaceBackup,
@@ -173,6 +187,40 @@ export function VaultNotePane({
     if (patch.category !== undefined) setCategory(patch.category);
   };
 
+  const applyCustomTemplate = (ct: CustomNoteTemplateItem) => {
+    setShowTemplates(false);
+    markDirty();
+    const nextContent = content.trim()
+      ? `${content.trimEnd()}\n\n${ct.content}`
+      : ct.content;
+    if (editorRef?.current) {
+      editorRef.current.replaceContent(nextContent);
+    } else {
+      setContent(nextContent);
+    }
+    if (!title.trim() || title === "Ghi chú mới" || title === "Untitled Note") {
+      setTitle(ct.name);
+    }
+    setCategory(ct.category);
+  };
+
+  const handleSaveAsTemplate = async () => {
+    setShowTemplates(false);
+    const tplName = title.trim() || (locale === "vi" ? "Bản mẫu tùy chỉnh" : "Custom Template");
+    try {
+      const { template } = await createCustomNoteTemplateApi({
+        name: tplName,
+        description: locale === "vi" ? "Tạo từ ghi chú" : "Saved from note",
+        category,
+        content,
+        tags,
+      });
+      setCustomTemplates((prev) => [template, ...prev]);
+    } catch {
+      // ignore error silently
+    }
+  };
+
   const handleCopy = () => {
     copyNoteToClipboard(title, content, () => {
       setCopied(true);
@@ -186,7 +234,10 @@ export function VaultNotePane({
       <VaultNoteHeader {...{
         readOnly, title, markDirty, setTitle, persist, t, saveState, locale,
         templatesTriggerRef, setShowTemplates, setShowAiMenu, showTemplates, content,
-        applyTemplate, showAiMenu, aiLoading, documentId, handleRunAi, setIsPinned, isPinned,
+        applyTemplate, customTemplates, onApplyCustomTemplate: applyCustomTemplate,
+        onSaveAsTemplate: () => void handleSaveAsTemplate(),
+        onOpenHistory: () => setHistoryOpen(true),
+        showAiMenu, aiLoading, documentId, handleRunAi, setIsPinned, isPinned,
         canSplit, onSplitRight, note, snapshot, documents, handleCopy, copied, onDeleteNote,
       }} />
 
@@ -260,6 +311,7 @@ export function VaultNotePane({
           }}
           placeholder={t("notePlaceholder")}
           units={docUnits}
+          noteId={note.id}
           documentId={documentId}
           noteTitle={title}
           autocompleteSources={autocompleteSources}
@@ -277,6 +329,24 @@ export function VaultNotePane({
           }
         />
       </div>
+      <VaultNoteHistoryModal
+        open={historyOpen}
+        noteId={note.id}
+        noteTitle={title}
+        currentContent={content}
+        locale={locale}
+        onClose={() => setHistoryOpen(false)}
+        onRestored={(restored) => {
+          markDirty();
+          setTitle(restored.title);
+          if (editorRef?.current) {
+            editorRef.current.replaceContent(restored.content);
+          } else {
+            setContent(restored.content);
+          }
+          onNoteUpdated({ ...note, ...snapshot(), title: restored.title, content: restored.content, updatedAt: Date.now() });
+        }}
+      />
     </div>
   );
 }

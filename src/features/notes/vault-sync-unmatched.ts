@@ -7,9 +7,10 @@ import type { prepareSyncWrites } from "./prepareSyncWrites";
 
 export function syncUnmatchedNotes(
   state: ReturnType<typeof prepareSyncFolders>, writes: ReturnType<typeof prepareSyncWrites>,
-  dryRun: boolean, handledNoteIds: Set<string>, nextEntries: Record<string, SyncManifestEntry>
+  dryRun: boolean, handledNoteIds: Set<string>, nextEntries: Record<string, SyncManifestEntry>,
+  mode: "two_way" | "push_only" | "pull_only" = "two_way"
 ) {
-  const { diskScanTruncated, dbNotes, manifest, db, folderPathById } = state;
+  const { diskScanTruncated, dbNotes, manifest, db, folderPathById, now } = state;
   const { chooseUniqueNoteRelPath, queueWriteFile } = writes;
   let pushedCreated = 0;
   let deletedInDb = 0;
@@ -35,8 +36,9 @@ export function syncUnmatchedNotes(
         ? folderPathById.get(note.folderId) || ""
         : "";
 
-      // Previously synced note whose disk file was removed
+      // Previously synced note whose disk file was removed -> move safely to PageWise Trash
       if (
+        mode !== "push_only" &&
         prevEntry &&
         prevEntry.dbHash &&
         currentDbHash === prevEntry.dbHash &&
@@ -45,9 +47,24 @@ export function syncUnmatchedNotes(
           folderOfRelPath(prevEntry.relPath).toLowerCase()
       ) {
         if (!dryRun) {
-          db.delete(schema.notes).where(eq(schema.notes.id, note.id)).run();
+          db.update(schema.notes)
+            .set({
+              deletedAt: now,
+              deletedOriginalFolderId: note.folderId,
+              deletedBatchId: null,
+              updatedAt: now,
+            })
+            .where(eq(schema.notes.id, note.id))
+            .run();
         }
         deletedInDb += 1;
+        continue;
+      }
+
+      if (mode === "pull_only") {
+        if (prevEntry && !nextEntries[note.id]) {
+          nextEntries[note.id] = prevEntry;
+        }
         continue;
       }
 

@@ -176,6 +176,8 @@ export {
   type OcrLanguageMode,
   type QuizDifficultyDefault,
   type RagSettings,
+  type VaultAttachmentDefaultView,
+  type VaultSyncMode,
 } from "./domain-settings-types";
 export { AppearanceSection } from "./components/AppearanceSection";
 export {

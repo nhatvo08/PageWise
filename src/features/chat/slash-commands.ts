@@ -265,6 +265,31 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
         ? `Hãy gọi get_concept_graph({ unitIndex: ${unit} }) và search_user_notes để đọc những gì tôi vừa tự ghi chú/tổng hợp tại mục ${unit}. Hãy phản biện nhẹ nhàng, chỉ ra lỗ hổng hoặc điểm dễ nhầm, và mở rộng liên hệ sâu hơn.${arg ? ` Chủ đề: ${arg}` : ""}`
         : `Call get_concept_graph({ unitIndex: ${unit} }) and search_user_notes to review what I compiled at unit ${unit}. Gently critique gaps or blind spots, deepen the causal links, and ask one transfer question.${arg ? ` Focus: ${arg}` : ""}`,
   },
+  {
+    id: "goal",
+    command: "/goal",
+    labelVi: "Chế độ Mục tiêu & Tự kiểm chứng (/goal)",
+    labelEn: "Goal & Verification Loop (/goal)",
+    descVi: "Thực thi mục tiêu phức tạp kèm lập kế hoạch, kiểm chứng tiêu chí và ngân sách giới hạn",
+    descEn: "Execute a multi-step goal with structured plan, verifier check, and bounded budget",
+    runtimePatch: { agenticTools: true },
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `[CHẾ ĐỘ MỤC TIÊU /goal]: Hãy lập kế hoạch rõ ràng bằng update_task_plan, thực thi từng bước và tự gọi sub-agent verifier kiểm chứng kỹ kết quả trước khi kết luận cho mục tiêu sau: ${arg || "(nêu rõ mục tiêu cần hoàn thành)"}`
+        : `[GOAL MODE /goal]: Create an explicit step checklist with update_task_plan, execute systematically, and invoke a verifier sub-agent to audit acceptance criteria before concluding for: ${arg || "(specify the goal)"}`,
+  },
+  {
+    id: "compact",
+    command: "/compact",
+    labelVi: "Nén ngữ cảnh hội thoại (/compact)",
+    labelEn: "Compact conversation context (/compact)",
+    descVi: "Tóm tắt cấu trúc giữ lại mục tiêu, quyết định, file đã sửa và giải phóng token",
+    descEn: "Fold older turns into a structured state summary preserving goals, decisions, and modified files",
+    buildPrompt: (arg, locale) =>
+      locale === "vi"
+        ? `Hãy tóm tắt ngắn gọn trạng thái hiện tại của phiên làm việc gồm 4 mục (Mục tiêu · Quyết định đã chốt · File/Artifact đã sửa · Việc còn lại)${arg ? ` — ưu tiên giữ kỹ phần: ${arg}` : ""}.`
+        : `Summarize the current session state into 4 crisp sections (Active Goal · Confirmed Decisions · Modified Files/Artifacts · Open Items)${arg ? ` — prioritizing: ${arg}` : ""}.`,
+  },
 ];
 
 // Register built-in slash commands into the core plugin socket (idempotent for HMR/tests).

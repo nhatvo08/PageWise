@@ -1,4 +1,4 @@
-import { desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import { maskCodeRegions, normalizeNoteKey } from "@/lib/notes/wikilink-parser";
@@ -91,7 +91,7 @@ export function queryNoteBacklinksAndOutgoing(noteId: string): {
       aliasesJson: schema.notes.aliasesJson,
     })
     .from(schema.notes)
-    .where(eq(schema.notes.id, noteId))
+    .where(and(eq(schema.notes.id, noteId), isNull(schema.notes.deletedAt)))
     .get();
 
   if (!target) {
@@ -142,7 +142,7 @@ export function queryNoteBacklinksAndOutgoing(noteId: string): {
       updatedAt: schema.notes.updatedAt,
     })
     .from(schema.notes)
-    .where(ne(schema.notes.id, noteId))
+    .where(and(ne(schema.notes.id, noteId), isNull(schema.notes.deletedAt)))
     .all();
 
   const noteMap = new Map(allNotes.map((n) => [n.id, n]));

@@ -1,12 +1,15 @@
 "use client";
 
 import React from "react";
-import { BookOpen, FolderKanban, Network, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, FolderKanban, FolderSync, Network, RotateCcw, Trash2 } from "lucide-react";
 import {
   DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS,
   type AudioLengthDefault,
   type HighlightColorDefault,
   type KnowledgeWorkspaceSettings,
+  type VaultAttachmentDefaultView,
+  type VaultSyncMode,
 } from "../domain-settings-types";
 import type { SaveIndicatorState } from "../types";
 import { SaveStatusBadge } from "./SaveStatusBadge";
@@ -231,6 +234,87 @@ function NotesVaultGraphCard({
             <span className="font-medium">{isVi ? item.vi : item.en}</span>
           </label>
         ))}
+      </div>
+
+      <div
+        className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t pt-4 text-xs"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
+        <label className="block space-y-1">
+          <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Hiển thị tài liệu đính kèm mặc định" : "Default attachment embed view"}
+          </span>
+          <select
+            value={settings.vaultAttachmentDefaultView}
+            onChange={(e) =>
+              patch(
+                { vaultAttachmentDefaultView: e.target.value as VaultAttachmentDefaultView },
+                true
+              )
+            }
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+          >
+            <option value="compact">{isVi ? "Thẻ thông minh gọn" : "Compact smart card"}</option>
+            <option value="expanded">{isVi ? "Mở sẵn xem trực tiếp" : "Expanded inline preview"}</option>
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Tự động dọn Thùng rác Ghi chú" : "Notes Trash auto-purge"}
+          </span>
+          <select
+            value={settings.vaultTrashRetentionDays}
+            onChange={(e) =>
+              patch({ vaultTrashRetentionDays: Number(e.target.value) }, true)
+            }
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+          >
+            <option value={7}>{isVi ? "Sau 7 ngày" : "After 7 days"}</option>
+            <option value={30}>{isVi ? "Sau 30 ngày" : "After 30 days"}</option>
+            <option value={90}>{isVi ? "Sau 90 ngày" : "After 90 days"}</option>
+            <option value={0}>{isVi ? "Không tự xóa" : "Never"}</option>
+          </select>
+        </label>
+
+        <label className="block space-y-1">
+          <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Chế độ đồng bộ thư mục Local" : "Local folder sync mode"}
+          </span>
+          <select
+            value={settings.vaultSyncMode}
+            onChange={(e) =>
+              patch({ vaultSyncMode: e.target.value as VaultSyncMode }, true)
+            }
+            className="w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none"
+            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+          >
+            <option value="two_way">{isVi ? "2 chiều (PageWise ⇄ Local)" : "Two-way"}</option>
+            <option value="push_only">{isVi ? "Chỉ đẩy ra máy" : "Push only"}</option>
+            <option value="pull_only">{isVi ? "Chỉ kéo về" : "Pull only"}</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+        <Link
+          href="/notes?settings=trash"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium hover:bg-[var(--bg-hover)]"
+          style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+        >
+          <Trash2 className="h-3.5 w-3.5" style={{ color: "var(--danger)" }} />
+          <span>{isVi ? "Mở Thùng rác Ghi chú" : "Open Notes Trash"}</span>
+        </Link>
+        <Link
+          href="/notes?settings=sync"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium hover:bg-[var(--bg-hover)]"
+          style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
+        >
+          <FolderSync className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+          <span>{isVi ? "Cấu hình Đồng bộ thư mục Local" : "Configure Local Folder Sync"}</span>
+        </Link>
       </div>
     </section>
   );

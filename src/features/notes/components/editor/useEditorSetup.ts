@@ -28,6 +28,7 @@ interface UseEditorSetupArgs {
   localeRef: React.RefObject<"vi" | "en">;
   currentUnitInfoRef: React.RefObject<{ index: number; label: string; } | null>;
   pickImageRef: React.RefObject<() => void>;
+  pickAttachmentRef: React.RefObject<() => void>;
   initialValueRef: React.RefObject<string>;
   placeholderCompartmentRef: React.RefObject<Compartment>;
   placeholder: string | undefined;
@@ -55,21 +56,21 @@ function handleClipboardImagePaste(
   if (dt.getData("text/plain").trim() || dt.getData("text/html").trim()) {
     return false;
   }
-  const imageFiles: File[] = [];
+  const files: File[] = [];
   for (const item of Array.from(dt.items || [])) {
-    if (item.kind === "file" && item.type.startsWith("image/")) {
+    if (item.kind === "file") {
       const f = item.getAsFile();
-      if (f) imageFiles.push(f);
+      if (f) files.push(f);
     }
   }
-  if (imageFiles.length === 0 && dt.files?.length) {
+  if (files.length === 0 && dt.files?.length) {
     for (const f of Array.from(dt.files)) {
-      if (f.type.startsWith("image/")) imageFiles.push(f);
+      files.push(f);
     }
   }
-  if (imageFiles.length > 0) {
+  if (files.length > 0) {
     event.preventDefault();
-    void uploadAndInsertImages(imageFiles);
+    void uploadAndInsertImages(files);
     return true;
   }
   return false;
@@ -80,9 +81,7 @@ function handleImageDrop(
   view: EditorView,
   uploadAndInsertImages: (files: File[], insertPos?: number) => Promise<void>
 ): boolean {
-  const files = Array.from(event.dataTransfer?.files || []).filter((f) =>
-    f.type.startsWith("image/")
-  );
+  const files = Array.from(event.dataTransfer?.files || []);
   if (files.length === 0) return false;
   event.preventDefault();
   const pos =
@@ -98,6 +97,7 @@ function buildEditorExtensions(a: UseEditorSetupArgs): Extension[] {
     getLocale: () => a.localeRef.current,
     getCurrentUnit: () => a.currentUnitInfoRef.current,
     onPickImage: () => a.pickImageRef.current(),
+    onPickAttachment: () => a.pickAttachmentRef.current(),
   });
 
   return [

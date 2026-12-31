@@ -41,6 +41,7 @@ interface SyncLoopContext {
   state: SyncState;
   writes: SyncWrites;
   dryRun: boolean;
+  mode: "two_way" | "push_only" | "pull_only";
   counters: SyncCounters;
 }
 
@@ -260,7 +261,7 @@ function pushUpdatedDbNote(
 }
 
 export function processDiskNoteItem(ctx: SyncLoopContext, diskItem: DiskItem): void {
-  const { state, writes, counters } = ctx;
+  const { state, writes, counters, mode } = ctx;
   const match = matchDiskNote(state, diskItem, counters.handledNoteIds);
   const { parsedFm, cleanRelFolder, fileBaseTitle } = match;
   let { matchedNoteId } = match;
@@ -269,7 +270,7 @@ export function processDiskNoteItem(ctx: SyncLoopContext, diskItem: DiskItem): v
     const prevEntry = state.manifest.entries[matchedNoteId];
     const diskUnchangedSinceSync =
       Boolean(prevEntry?.diskHash) && diskItem.hash === prevEntry.diskHash;
-    if (diskUnchangedSinceSync) {
+    if (diskUnchangedSinceSync && mode !== "pull_only") {
       const trashRelPath = writes.planTrashMove(diskItem.relPath);
       counters.trashedOnDisk += 1;
       counters.trashedFiles.push({
@@ -285,6 +286,10 @@ export function processDiskNoteItem(ctx: SyncLoopContext, diskItem: DiskItem): v
   }
 
   if (!matchedNoteId || !state.noteById.has(matchedNoteId)) {
+    if (mode === "push_only") {
+      counters.unchanged += 1;
+      return;
+    }
     pullNewDiskNote(ctx, diskItem, cleanRelFolder, fileBaseTitle, parsedFm);
     return;
   }
@@ -294,6 +299,28 @@ export function processDiskNoteItem(ctx: SyncLoopContext, diskItem: DiskItem): v
   const diff = diffVaultNote(state, diskItem, note, parsedFm, fileBaseTitle, cleanRelFolder);
 
   if (diff.contentEqual) {
+    if (mode === "push_only" && diff.diskMoved) {
+      counters.unchanged += 1;
+      counters.nextEntries[note.id] = {
+        relPath: diskItem.relPath,
+        diskHash: diskItem.hash,
+        dbHash: diff.dbHash,
+        title: note.title || fileBaseTitle,
+        updatedAt: note.updatedAt,
+      };
+      return;
+    }
+    if (mode === "pull_only" && !diff.diskMoved && (diff.dbTitleChanged || diff.dbFolderChanged)) {
+      counters.unchanged += 1;
+      counters.nextEntries[note.id] = {
+        relPath: diskItem.relPath,
+        diskHash: diskItem.hash,
+        dbHash: diff.dbHash,
+        title: note.title || fileBaseTitle,
+        updatedAt: note.updatedAt,
+      };
+      return;
+    }
     reconcileEqualContentNote(ctx, diskItem, note, diff, fileBaseTitle, cleanRelFolder);
     return;
   }
@@ -308,6 +335,15 @@ export function processDiskNoteItem(ctx: SyncLoopContext, diskItem: DiskItem): v
       ...(diff.carryConflict ? { conflict: true } : {}),
       updatedAt: diff.prevEntry?.updatedAt || note.updatedAt,
     };
+    return;
+  }
+
+  if (mode === "push_only") {
+    pushUpdatedDbNote(ctx, diskItem, note, diff, fileBaseTitle, cleanRelFolder);
+    return;
+  }
+  if (mode === "pull_only") {
+    pullUpdatedDiskNote(ctx, diskItem, note, diff, parsedFm, cleanRelFolder);
     return;
   }
 

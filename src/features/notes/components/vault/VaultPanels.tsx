@@ -99,6 +99,12 @@ export function VaultPanels({
               onMoveCanvasToFolder={vault.handleMoveCanvasToFolder}
               onRenameCanvas={vault.handleRenameCanvas}
               onDeleteNote={vault.handleDeleteNote}
+              onDeleteNotePermanent={vault.handleDeleteNotePermanent}
+              onDuplicateNote={async (n) => {
+                await vault.handleDuplicateNote(n);
+              }}
+              onTogglePinNote={vault.handleTogglePinNote}
+              onUploadFilesToFolder={vault.handleUploadFilesToFolder}
               onDeleteCanvas={(id) =>
                 void runSafe(
                   () => vault.handleDeleteCanvas(id),
@@ -113,6 +119,7 @@ export function VaultPanels({
                   "Failed to create canvas"
                 )
               }
+              onReloadVault={() => vault.loadVault({ silent: true })}
             />
           ) : sidebarMode === "search" ? (
             <VaultSearchPanel

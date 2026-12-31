@@ -19,6 +19,7 @@ interface EditorOverlaysProps {
   resolveNote: ((targetTitle: string) => ResolvedEmbedNote | null) | undefined;
   onOpenWikiLink: ((targetTitle: string, heading?: string) => void) | undefined;
   onOpenDocument: ((docId: string) => void) | undefined;
+  onInsertAttachmentMarkdown?: ((markdown: string) => void) | undefined;
   onClickTag: ((tag: string) => void) | undefined;
   visitedNoteIds: string[] | undefined;
   documentId: string | null;
@@ -32,7 +33,7 @@ interface EditorOverlaysProps {
 
 export function EditorOverlays({
   minHeight, hostRef, showEditor, effectiveViewMode, readOnly, readingContainerRef, value,
-  onNavigateUnit, resolveNote, onOpenWikiLink, onOpenDocument, onClickTag, visitedNoteIds,
+  onNavigateUnit, resolveNote, onOpenWikiLink, onOpenDocument, onInsertAttachmentMarkdown, onClickTag, visitedNoteIds,
   documentId, noteTitle, onChange, onAskTutor, onCreateFlashcardFromText, onOpenCanvas,
   placeholder,
 }: EditorOverlaysProps) {
@@ -79,6 +80,7 @@ export function EditorOverlays({
                 resolveNote={resolveNote}
                 onOpenWikiLink={onOpenWikiLink}
                 onOpenDocument={onOpenDocument}
+                onInsertAttachmentMarkdown={onInsertAttachmentMarkdown}
                 onClickTag={onClickTag}
                 visitedNoteIds={visitedNoteIds}
                 mermaidDocumentId={documentId}

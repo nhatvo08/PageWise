@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { serializeNoteRow } from "@/lib/learning/note-templates";
@@ -14,6 +14,7 @@ import type { CreateNoteInput, UpdateNoteInput } from "./schemas";
 import { mergeNoteTags } from "@/lib/notes/wikilink-parser";
 import {
   getLinkCountsByNote,
+  rebuildAllNoteLinks,
   syncNoteLinksForNote,
   updateIncomingLinksOnRenameDetailed,
 } from "./link-index-service";
@@ -57,7 +58,7 @@ function searchNoteIdsViaFts(query: string): Set<string> | null {
     const sqlite = getSqlite();
     const rows = sqlite
       .prepare(
-        `SELECT n.id FROM notes_fts f JOIN notes n ON n.rowid = f.rowid WHERE notes_fts MATCH ? LIMIT 200`
+        `SELECT n.id FROM notes_fts f JOIN notes n ON n.rowid = f.rowid WHERE n.deleted_at IS NULL AND notes_fts MATCH ? LIMIT 200`
       )
       .all(matchExpr) as Array<{ id: string }>;
     return new Set(rows.map((r) => r.id));
@@ -94,12 +95,18 @@ export function listNotesAndHighlights(filter: ListNotesFilter): {
     ? db
         .select()
         .from(schema.notes)
-        .where(eq(schema.notes.documentId, filter.documentId))
+        .where(
+          and(
+            eq(schema.notes.documentId, filter.documentId),
+            isNull(schema.notes.deletedAt)
+          )
+        )
         .orderBy(desc(schema.notes.isPinned), desc(schema.notes.updatedAt))
         .all()
     : db
         .select()
         .from(schema.notes)
+        .where(isNull(schema.notes.deletedAt))
         .orderBy(desc(schema.notes.isPinned), desc(schema.notes.updatedAt))
         .all();
 
@@ -267,7 +274,7 @@ export function getNoteById(id: string): NoteItem {
   const row = db
     .select()
     .from(schema.notes)
-    .where(eq(schema.notes.id, id))
+    .where(and(eq(schema.notes.id, id), isNull(schema.notes.deletedAt)))
     .get();
   if (!row) {
     throw new ApiError(404, "Note not found");
@@ -294,7 +301,7 @@ export function updateNoteWithDetails(
   const existing = db
     .select()
     .from(schema.notes)
-    .where(eq(schema.notes.id, id))
+    .where(and(eq(schema.notes.id, id), isNull(schema.notes.deletedAt)))
     .get();
 
   if (!existing) {
@@ -353,7 +360,37 @@ export function updateNote(id: string, input: UpdateNoteInput): NoteItem {
   return updateNoteWithDetails(id, input).note;
 }
 
-export function deleteNote(id: string): void {
+export function deleteNote(
+  id: string,
+  options?: { permanent?: boolean; batchId?: string | null }
+): void {
   const db = getDb();
-  db.delete(schema.notes).where(eq(schema.notes.id, id)).run();
+  const existing = db
+    .select({
+      id: schema.notes.id,
+      folderId: schema.notes.folderId,
+      deletedAt: schema.notes.deletedAt,
+    })
+    .from(schema.notes)
+    .where(eq(schema.notes.id, id))
+    .get();
+  if (!existing) return;
+
+  if (options?.permanent || existing.deletedAt !== null) {
+    db.delete(schema.notes).where(eq(schema.notes.id, id)).run();
+    rebuildAllNoteLinks();
+    return;
+  }
+
+  const now = Date.now();
+  db.update(schema.notes)
+    .set({
+      deletedAt: now,
+      deletedOriginalFolderId: existing.folderId,
+      deletedBatchId: options?.batchId ?? null,
+      updatedAt: now,
+    })
+    .where(eq(schema.notes.id, id))
+    .run();
+  rebuildAllNoteLinks();
 }

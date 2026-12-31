@@ -294,3 +294,102 @@ export type StudioTab =
   | "quiz"
   | "mindmap"
   | "coach";
+
+export type NoteAttachmentKind =
+  | "pdf"
+  | "docx"
+  | "pptx"
+  | "spreadsheet"
+  | "markdown"
+  | "code"
+  | "text"
+  | "image"
+  | "audio"
+  | "video"
+  | "html"
+  | "epub"
+  | "file";
+
+export interface NoteAttachmentTablePreview {
+  name: string;
+  headers: string[];
+  rows: string[][];
+  totalRows: number;
+}
+
+export interface NoteAttachmentSlidePreview {
+  index: number;
+  title: string;
+  body: string;
+}
+
+export interface NoteAttachmentMetadata {
+  pageCount?: number;
+  slideCount?: number;
+  sheetNames?: string[];
+  wordCount?: number;
+  lineCount?: number;
+  language?: string;
+  previewExcerpt?: string;
+  previewText?: string;
+  previewTables?: NoteAttachmentTablePreview[];
+  previewSlides?: NoteAttachmentSlidePreview[];
+}
+
+export interface NoteAttachmentItem {
+  id: string;
+  noteId: string | null;
+  fileName: string;
+  storedName: string;
+  mimeType: string;
+  fileKind: NoteAttachmentKind;
+  fileSize: number;
+  sha256: string;
+  metadata: NoteAttachmentMetadata;
+  extractedText?: string;
+  linkedDocumentId: string | null;
+  url: string;
+  markdown: string;
+  referencedByNoteCount?: number;
+  isOrphan?: boolean;
+  deletedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type VaultTrashItemKind = "note" | "folder" | "canvas" | "attachment";
+
+export interface VaultTrashItem {
+  kind: VaultTrashItemKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  originalPath: string;
+  deletedAt: number;
+  deletedBatchId: string | null;
+  daysRemaining: number | null;
+  sizeBytes?: number;
+  fileKind?: NoteAttachmentKind;
+  previewText?: string;
+  itemCount?: number;
+}
+
+export interface FolderDeleteImpact {
+  folderId: string;
+  folderName: string;
+  subfolderCount: number;
+  noteCount: number;
+  canvasCount: number;
+  totalItems: number;
+}
+
+export interface CustomNoteTemplateItem {
+  id: string;
+  name: string;
+  description: string;
+  category: NoteCategory;
+  content: string;
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+}

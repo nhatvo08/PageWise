@@ -351,6 +351,40 @@ export function applyStreamEvent(
     case "approval-required":
       applyApprovalRequiredEvent(acc, ev);
       break;
+    case "question-required":
+      if (!acc.timelineParts.some((p) => p.type === "ask-question" && p.id === ev.prompt.id)) {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          {
+            type: "ask-question",
+            id: ev.prompt.id,
+            runId: ev.runId,
+            prompt: ev.prompt,
+            status: "pending",
+            stepIndex: acc.currentStepIndex,
+          },
+        ];
+      }
+      break;
+    case "plan-proposal":
+      if (!acc.timelineParts.some((p) => p.type === "plan-proposal" && p.id === ev.plan.id)) {
+        acc.timelineParts = [
+          ...acc.timelineParts,
+          {
+            type: "plan-proposal",
+            id: ev.plan.id,
+            runId: ev.runId,
+            plan: ev.plan,
+            stepIndex: acc.currentStepIndex,
+          },
+        ];
+      }
+      break;
+    case "turn-checkpoint":
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("pagewise:turn-checkpoint", { detail: ev.checkpoint }));
+      }
+      break;
     case "client-tool-request": {
       const exists = acc.timelineParts.some(
         (p) => p.type === "code-execution" && p.toolCallId === ev.toolCallId
@@ -426,37 +460,4 @@ export function buildAccumulatorParts(acc: StreamAccumulator): ChatMessagePart[]
   return parts;
 }
 
-export async function consumeChatEventStream(
-  res: Response,
-  onEvent: (ev: ChatStreamEvent) => void,
-  signal?: AbortSignal
-): Promise<void> {
-  signal?.throwIfAborted();
-  if (!res.body) return;
-  const reader = res.body.getReader();
-  const cancel = () => { void reader.cancel().catch(() => {}); };
-  signal?.addEventListener("abort", cancel, { once: true });
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const dispatch = (line: string) => {
-    signal?.throwIfAborted();
-    if (!line.trim()) return;
-    const event = JSON.parse(line) as ChatStreamEvent;
-    if (!event || typeof event.type !== "string") throw new SyntaxError("Invalid chat event");
-    onEvent(event);
-  };
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) dispatch(line);
-    }
-    dispatch(buffer + decoder.decode());
-  } catch (error) { cancel(); throw error; } finally {
-    signal?.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
-}
+export { consumeChatEventStream } from "./stream-client-reader";

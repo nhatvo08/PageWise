@@ -5,14 +5,16 @@ import { Layers, Sparkles, PanelRightOpen } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import type { BookmarkItem, NoteItem } from "@/contracts";
 import type {
-  ChatActionCardPart, ChatAttachmentItem, ChatCitation, ChatCodeExecutionPart,
-  ChatGeneratedFilePart, ChatMessageItem, ChatProviderOption, ChatSourcesPart,
-  ChatTaskPlanPart,
+  ChatActionCardPart, ChatAskQuestionPart, ChatAttachmentItem, ChatCitation,
+  ChatCodeExecutionPart, ChatGeneratedFilePart, ChatInteractivePlanPart,
+  ChatMessageItem, ChatProviderOption, ChatSourcesPart, ChatTaskPlanPart,
 } from "../schemas";
 import { hasTimelineParts } from "../message-parts";
 import { AgenticTimeline } from "./AgenticTimeline";
+import { AskQuestionCard } from "./AskQuestionCard";
 import { CodeExecutionBlock } from "./CodeExecutionBlock";
 import { GeneratedFileCard } from "./GeneratedFileCard";
+import { InteractivePlanCard } from "./InteractivePlanCard";
 import { TaskPlanCard } from "./TaskPlanCard";
 import { WebSourcesBar } from "./WebSourcesBar";
 import { ChatActionCard } from "./ChatActionCard";
@@ -96,6 +98,8 @@ function partitionMessageParts(parts: NonNullable<ChatMessageItem["parts"]>) {
     actionCardParts: parts.filter((p): p is ChatActionCardPart => p.type === "action-card"),
     generatedFileParts: parts.filter((p): p is ChatGeneratedFilePart => p.type === "generated-file"),
     taskPlanParts: parts.filter((p): p is ChatTaskPlanPart => p.type === "task-plan"),
+    askQuestionParts: parts.filter((p): p is ChatAskQuestionPart => p.type === "ask-question"),
+    planProposalParts: parts.filter((p): p is ChatInteractivePlanPart => p.type === "plan-proposal"),
   };
 }
 
@@ -282,7 +286,8 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
   const currentSiblingPos = siblings.indexOf(msg.id);
   const parts = msg.parts ?? [];
   const {
-    showTimeline, codeExecParts, sourcesPart, actionCardParts, generatedFileParts, taskPlanParts,
+    showTimeline, codeExecParts, sourcesPart, actionCardParts, generatedFileParts,
+    taskPlanParts, askQuestionParts, planProposalParts,
   } = partitionMessageParts(parts);
 
   const meta = msg.meta;
@@ -330,6 +335,14 @@ export const ChatMessageBubble = React.memo(function ChatMessageBubble({
 
         {taskPlanParts.map((tp) => (
           <TaskPlanCard key={tp.id} part={tp} />
+        ))}
+
+        {askQuestionParts.map((qp) => (
+          <AskQuestionCard key={qp.id} part={qp} locale={locale} />
+        ))}
+
+        {planProposalParts.map((pp) => (
+          <InteractivePlanCard key={pp.id} part={pp} locale={locale} />
         ))}
 
         {msg.content ? (

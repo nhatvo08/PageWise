@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowDown, CheckCircle2, Sparkles, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import type { MissionControlTabId } from "@/core";
 import { ChatHistory, useChatFollowups, type CanvasArtifact } from "@/features/chat";
 import { useArtifactStudio, type VersionedStudioArtifact } from "@/features/artifacts";
 import { getChatWidthClass } from "@/features/settings";
@@ -14,6 +15,7 @@ import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { StandaloneHeader } from "./StandaloneHeader";
 import { StandaloneMessageList } from "./StandaloneMessageList";
 import { StarterPlaybooksStrip } from "./StarterPlaybooksStrip";
+import { LiveFocusPlanHud } from "./LiveFocusPlanHud";
 
 interface ChatStageProps {
   chat: ReturnType<typeof useStandaloneChat>;
@@ -43,6 +45,11 @@ interface ChatStageProps {
   artifactStudio: ReturnType<typeof useArtifactStudio>;
   showScrollBottom: boolean;
   scrollToBottom: () => void;
+  rewindableUserMessageIds?: Set<string>;
+  onRequestRewind?: (userMessageId: string) => void;
+  checkpointCount?: number;
+  missionOpen?: boolean;
+  onOpenMissionControl?: (tab?: MissionControlTabId) => void;
 }
 
 interface ChatStageErrorBannerProps {
@@ -245,7 +252,8 @@ export function ChatStage({
   chat, allArtifacts, artifactsOpen, sandboxOpen, sandboxFileCount, locale, setMobileSidebarOpen, setSidebarOpen,
   providerDrawer, activeArtifactId, setActiveArtifactId, setArtifactsOpen, onToggleSandbox, openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
   retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
-  showScrollBottom, scrollToBottom,
+  showScrollBottom, scrollToBottom, rewindableUserMessageIds, onRequestRewind,
+  checkpointCount = 0, missionOpen = false, onOpenMissionControl,
 }: ChatStageProps) {
   const lastAssistant = [...chat.messages].reverse().find((m) => m.role === "assistant");
   const lastUser = [...chat.messages].reverse().find((m) => m.role === "user");
@@ -391,6 +399,8 @@ export function ChatStage({
                   artifactStudio.openAttachmentFile(att.url, att.name)
                 }
                 onSaveMemory={chat.handleSaveMemory}
+                rewindableUserMessageIds={rewindableUserMessageIds}
+                onRequestRewind={onRequestRewind}
               />
             )}
 
@@ -449,6 +459,18 @@ export function ChatStage({
                 <ArrowDown className="h-4 w-4" />
               </button>
             </div>
+          )}
+
+          {onOpenMissionControl && (
+            <LiveFocusPlanHud
+              messages={chat.messages}
+              streaming={chat.streaming}
+              runtimeOptions={chat.runtimeOptions}
+              checkpointCount={checkpointCount}
+              locale={locale}
+              missionOpen={missionOpen}
+              onOpenMissionControl={onOpenMissionControl}
+            />
           )}
 
           {composerElement}

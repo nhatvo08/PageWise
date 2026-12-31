@@ -26,9 +26,10 @@ export const PATCH = withApiHandler(
 );
 
 export const DELETE = withApiHandler(
-  async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
     const { id } = await params;
-    deleteNote(id);
-    return NextResponse.json({ ok: true });
+    const permanent = new URL(req.url).searchParams.get("permanent") === "true";
+    deleteNote(id, { permanent });
+    return NextResponse.json({ ok: true, trashed: !permanent });
   }
 );

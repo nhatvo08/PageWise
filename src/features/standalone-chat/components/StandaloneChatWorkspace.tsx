@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
+import type { MissionControlTabId } from "@/core";
 import { useChatScroll, useHarnessClientBridge, useWorkspaceFiles, type CanvasArtifact, type UploadableWorkspaceEntry } from "@/features/chat";
 import {
   buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
@@ -14,12 +15,14 @@ import { subscribeOpenSandbox } from "@/features/sandbox";
 import { getChatAccentCssVars } from "@/features/settings";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
+import { useTurnCheckpoints } from "../hooks/useTurnCheckpoints";
 import { useVoiceIO } from "../hooks/useVoiceIO";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
 import { type ChatSettingsTabId } from "./settings/ChatSettingsModal";
 import { createSidebar } from "./createSidebar";
 import { renderComposer } from "./renderComposer";
 import { ChatStage } from "./ChatStage";
+import { TurnRewindDialog } from "./TurnRewindDialog";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 
 const ArtifactSplitPane = dynamic(
@@ -28,6 +31,10 @@ const ArtifactSplitPane = dynamic(
 );
 const SandboxWorkbench = dynamic(
   () => import("@/features/sandbox").then((m) => m.SandboxWorkbench),
+  { ssr: false }
+);
+const MissionControlWorkbench = dynamic(
+  () => import("./MissionControlWorkbench").then((m) => m.MissionControlWorkbench),
   { ssr: false }
 );
 const ProviderDrawer = dynamic(
@@ -248,6 +255,8 @@ export function StandaloneChatWorkspace({
   const [assistantModalOpen, setAssistantModalOpen] = useState(false);
   const [editingAssistant, setEditingAssistant] =
     useState<ChatAssistantItem | null>(null);
+  const [rewindCheckpointId, setRewindCheckpointId] = useState<string | null>(null);
+  const turnCheckpoints = useTurnCheckpoints(chat.activeSessionId || null);
 
   const { scrollRef, stickToBottomRef, handleScroll, scrollIfNearBottom, showScrollBottom, scrollToBottom } = useChatScroll();
 
@@ -264,24 +273,70 @@ export function StandaloneChatWorkspace({
   const activeArtifactId = artifactStudio.activeArtifactId;
   const setActiveArtifactId = artifactStudio.setActiveArtifactId;
   const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [missionOpen, setMissionOpen] = useState(false);
+  const [missionTab, setMissionTab] = useState<MissionControlTabId>("plan");
+
+  const handleOpenMissionControl = useCallback((tab?: MissionControlTabId) => {
+    setMissionOpen(true);
+    if (tab) setMissionTab(tab);
+  }, []);
+  const handleSelectMissionTab = useCallback(
+    (tab: MissionControlTabId) => {
+      setMissionTab(tab);
+      setSandboxOpen(tab === "sandbox");
+      setArtifactsOpen(tab === "artifacts");
+    },
+    [setArtifactsOpen]
+  );
+  const handleCloseRightPane = useCallback(() => {
+    setMissionOpen(false);
+    setSandboxOpen(false);
+    setArtifactsOpen(false);
+  }, [setArtifactsOpen]);
 
   const handleToggleSandbox = useCallback(() => {
     setSandboxOpen((prev) => {
       const next = !prev;
-      if (next) setArtifactsOpen(false);
+      if (next) {
+        setArtifactsOpen(false);
+        setMissionOpen(true);
+        setMissionTab("sandbox");
+      } else if (missionTab === "sandbox") {
+        setMissionOpen(false);
+      }
       return next;
     });
-  }, [setArtifactsOpen]);
+  }, [missionTab, setArtifactsOpen]);
   const handleSetArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback(
     (updater) => setArtifactsOpen((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
-      if (next) setSandboxOpen(false);
+      if (next) {
+        setSandboxOpen(false);
+        setMissionOpen(true);
+        setMissionTab("artifacts");
+      } else if (missionTab === "artifacts") {
+        setMissionOpen(false);
+      }
       return next;
     }),
+    [missionTab, setArtifactsOpen]
+  );
+  useEffect(
+    () =>
+      subscribeOpenSandbox(() => {
+        setArtifactsOpen(false);
+        setSandboxOpen(true);
+        setMissionOpen(true);
+        setMissionTab("sandbox");
+      }),
     [setArtifactsOpen]
   );
-  useEffect(() => subscribeOpenSandbox(() => { setArtifactsOpen(false); setSandboxOpen(true); }), [setArtifactsOpen]);
-  const showRightPane = artifactsOpen || sandboxOpen;
+  const showRightPane = missionOpen || artifactsOpen || sandboxOpen;
+  const effectiveMissionTab: MissionControlTabId = sandboxOpen
+    ? "sandbox"
+    : artifactsOpen
+      ? "artifacts"
+      : missionTab;
 
   useWorkspaceAutoEffects({
     startNew,
@@ -374,7 +429,31 @@ export function StandaloneChatWorkspace({
     },
     [chat, scrollIfNearBottom, stickToBottomRef]
   );
-  useHarnessClientBridge({ sessionId: chat.activeSessionId || null, streaming: chat.streaming, onAutoResume: handleAskSandboxAi });
+  useHarnessClientBridge({
+    sessionId: chat.activeSessionId || null,
+    streaming: chat.streaming,
+    onAutoResume: handleAskSandboxAi,
+    onTurnRewound: ({ restoredPrompt }) => {
+      if (chat.activeSessionId) void chat.selectSession(chat.activeSessionId);
+      void workspaceFiles.refresh();
+      void turnCheckpoints.refresh();
+      if (restoredPrompt) chat.setInput(restoredPrompt);
+    },
+  });
+
+  const rewindableUserMessageIds = useMemo(
+    () => new Set(turnCheckpoints.checkpoints.map((c) => c.userMessageId)),
+    [turnCheckpoints.checkpoints]
+  );
+  const handleRequestRewind = useCallback(
+    (userMessageId: string) => {
+      const matched = turnCheckpoints.checkpoints.find(
+        (c) => c.userMessageId === userMessageId
+      );
+      if (matched) setRewindCheckpointId(matched.id);
+    },
+    [turnCheckpoints.checkpoints]
+  );
 
   const centerStage = (
     <ChatStage {...{
@@ -386,7 +465,10 @@ export function StandaloneChatWorkspace({
       onToggleSandbox: handleToggleSandbox,
       openSettings, isEmptyHero, composerElement, stickToBottomRef, scrollIfNearBottom,
       retryLastTurn, scrollRef, handleScroll, t, voice, handleOpenArtifact, artifactStudio,
-      showScrollBottom, scrollToBottom,
+      showScrollBottom, scrollToBottom, rewindableUserMessageIds, onRequestRewind: handleRequestRewind,
+      checkpointCount: turnCheckpoints.checkpoints.length,
+      missionOpen: showRightPane,
+      onOpenMissionControl: handleOpenMissionControl,
     }} />
   );
 
@@ -431,34 +513,52 @@ export function StandaloneChatWorkspace({
               />
               <Panel id="standalone-chat-right-pane" order={2} defaultSize={58} minSize={35}>
                 <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
-                  {sandboxOpen ? (
-                    <SandboxWorkbench
-                      sessionId={chat.activeSessionId || null}
-                      projectId={chat.activeSession?.projectId || null}
-                      locale={locale}
-                      isDark={theme === "dark"}
-                      ensureSession={chat.ensureSession}
-                      onFilesMutated={() => void workspaceFiles.refresh()}
-                      onAskAiPrompt={handleAskSandboxAi}
-                      onClose={() => setSandboxOpen(false)}
-                    />
-                  ) : (
-                    <ArtifactSplitPane
-                      artifacts={allArtifacts}
-                      activeArtifactId={activeArtifactId}
-                      locale={locale}
-                      isDark={theme === "dark"}
-                      loadingFile={artifactStudio.loadingFile}
-                      inspectError={artifactStudio.inspectError}
-                      draftStore={artifactStudio.draftStore}
-                      onCreate={artifactStudio.createArtifact}
-                      onSelectArtifact={artifactStudio.openArtifactById}
-                      onClose={() => setArtifactsOpen(false)}
-                      onAskAiFixError={handleAskAiFixArtifactError}
-                      onRefineArtifact={handleRefineArtifact}
-                      onSaveRevision={artifactStudio.saveUserRevision}
-                    />
-                  )}
+                  <MissionControlWorkbench
+                    activeTab={effectiveMissionTab}
+                    onSelectTab={handleSelectMissionTab}
+                    onClose={handleCloseRightPane}
+                    sessionId={chat.activeSessionId || null}
+                    projectId={chat.activeSession?.projectId || null}
+                    contextWindow={
+                      chat.providers.find((p) => p.id === chat.selectedProviderId)?.options
+                        ?.contextWindow ?? null
+                    }
+                    locale={locale}
+                    messages={chat.messages}
+                    checkpoints={turnCheckpoints.checkpoints}
+                    onRequestRewind={(cpId) => setRewindCheckpointId(cpId)}
+                    artifactsCount={allArtifacts.length}
+                    sandboxFileCount={workspaceFiles.files.length}
+                    sandboxPaneNode={
+                      <SandboxWorkbench
+                        sessionId={chat.activeSessionId || null}
+                        projectId={chat.activeSession?.projectId || null}
+                        locale={locale}
+                        isDark={theme === "dark"}
+                        ensureSession={chat.ensureSession}
+                        onFilesMutated={() => void workspaceFiles.refresh()}
+                        onAskAiPrompt={handleAskSandboxAi}
+                        onClose={handleCloseRightPane}
+                      />
+                    }
+                    artifactsPaneNode={
+                      <ArtifactSplitPane
+                        artifacts={allArtifacts}
+                        activeArtifactId={activeArtifactId}
+                        locale={locale}
+                        isDark={theme === "dark"}
+                        loadingFile={artifactStudio.loadingFile}
+                        inspectError={artifactStudio.inspectError}
+                        draftStore={artifactStudio.draftStore}
+                        onCreate={artifactStudio.createArtifact}
+                        onSelectArtifact={artifactStudio.openArtifactById}
+                        onClose={handleCloseRightPane}
+                        onAskAiFixError={handleAskAiFixArtifactError}
+                        onRefineArtifact={handleRefineArtifact}
+                        onSaveRevision={artifactStudio.saveUserRevision}
+                      />
+                    }
+                  />
                 </div>
               </Panel>
             </>
@@ -485,6 +585,21 @@ export function StandaloneChatWorkspace({
         chat={chat}
         locale={locale}
       />
+
+      {chat.activeSessionId && (
+        <TurnRewindDialog
+          open={Boolean(rewindCheckpointId)}
+          sessionId={chat.activeSessionId}
+          projectId={chat.activeSession?.projectId ?? null}
+          checkpoint={
+            turnCheckpoints.checkpoints.find((c) => c.id === rewindCheckpointId) ??
+            turnCheckpoints.checkpoints[0] ??
+            null
+          }
+          locale={locale}
+          onClose={() => setRewindCheckpointId(null)}
+        />
+      )}
     </div>
   );
 }

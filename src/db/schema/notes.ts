@@ -60,10 +60,16 @@ export const noteFolders = sqliteTable(
     }),
     icon: text("icon").default("").notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
+    deletedAt: integer("deleted_at"),
+    deletedOriginalParentId: text("deleted_original_parent_id"),
+    deletedBatchId: text("deleted_batch_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("idx_note_folders_parent").on(table.parentId)]
+  (table) => [
+    index("idx_note_folders_parent").on(table.parentId),
+    index("idx_note_folders_deleted").on(table.deletedAt),
+  ]
 );
 
 export const notes = sqliteTable(
@@ -90,6 +96,9 @@ export const notes = sqliteTable(
     privacyMode: text("privacy_mode").default("standard").notNull(), // standard | local_only
     provenanceOrigin: text("provenance_origin").default("human").notNull(), // source | human | ai_inferred | ai_verified_by_human
     provenanceJson: text("provenance_json").default("{}").notNull(),
+    deletedAt: integer("deleted_at"),
+    deletedOriginalFolderId: text("deleted_original_folder_id"),
+    deletedBatchId: text("deleted_batch_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -100,6 +109,7 @@ export const notes = sqliteTable(
     index("idx_notes_daily_date").on(table.dailyDate),
     index("idx_notes_pinned_updated").on(table.isPinned, table.updatedAt),
     index("idx_notes_updated").on(table.updatedAt),
+    index("idx_notes_deleted").on(table.deletedAt),
   ]
 );
 
@@ -140,10 +150,61 @@ export const noteCanvases = sqliteTable(
       onDelete: "set null",
     }),
     dataJson: text("data_json").default('{"nodes":[],"edges":[]}').notNull(),
+    deletedAt: integer("deleted_at"),
+    deletedOriginalFolderId: text("deleted_original_folder_id"),
+    deletedBatchId: text("deleted_batch_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("idx_note_canvases_folder").on(table.folderId)]
+  (table) => [
+    index("idx_note_canvases_folder").on(table.folderId),
+    index("idx_note_canvases_deleted").on(table.deletedAt),
+  ]
+);
+
+export const noteAttachments = sqliteTable(
+  "note_attachments",
+  {
+    id: text("id").primaryKey(),
+    noteId: text("note_id").references(() => notes.id, {
+      onDelete: "set null",
+    }),
+    fileName: text("file_name").notNull(),
+    storedName: text("stored_name").notNull(),
+    mimeType: text("mime_type").default("application/octet-stream").notNull(),
+    fileKind: text("file_kind").default("file").notNull(), // pdf | docx | pptx | spreadsheet | markdown | code | text | image | audio | video | html | epub | file
+    fileSize: integer("file_size").default(0).notNull(),
+    sha256: text("sha256").default("").notNull(),
+    metadataJson: text("metadata_json").default("{}").notNull(),
+    extractedText: text("extracted_text").default("").notNull(),
+    linkedDocumentId: text("linked_document_id").references(() => documents.id, {
+      onDelete: "set null",
+    }),
+    deletedAt: integer("deleted_at"),
+    deletedBatchId: text("deleted_batch_id"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_note_attachments_note").on(table.noteId),
+    index("idx_note_attachments_deleted").on(table.deletedAt),
+    index("idx_note_attachments_linked_doc").on(table.linkedDocumentId),
+  ]
+);
+
+export const noteTemplates = sqliteTable(
+  "note_templates",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    category: text("category").default("general").notNull(),
+    content: text("content").default("").notNull(),
+    tagsJson: text("tags_json").default("[]").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_note_templates_updated").on(table.updatedAt)]
 );
 
 export const feynmanChecks = sqliteTable(

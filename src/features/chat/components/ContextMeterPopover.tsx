@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, Gauge, Layers, Minimize2, StickyNote, X } from "lucide-react";
 import type { ChatAttachmentItem, ChatMessageItem, PinnedContextItem } from "../types";
+import { ContextInspectorSection } from "./ContextInspectorSection";
 
 interface ContextMeterPopoverProps {
   messages: ChatMessageItem[];
@@ -423,6 +424,14 @@ export const ContextMeterPopover = React.memo(function ContextMeterPopover({
             stats={stats}
             locale={locale}
           />
+
+          {sessionId && (
+            <ContextInspectorSection
+              sessionId={sessionId}
+              contextWindow={contextWindow}
+              locale={locale}
+            />
+          )}
 
           {sessionId && messages.length > 4 && (
             <CompactContextRow

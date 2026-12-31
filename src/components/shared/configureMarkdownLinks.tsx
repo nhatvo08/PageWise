@@ -5,6 +5,7 @@ import { type Components } from "react-markdown";
 import { ExternalLink } from "lucide-react";
 import { safeDecodeUriComponent } from "./obsidian-markdown";
 import { type ResolvedEmbedNote } from "./RichMarkdown";
+import { NoteAttachmentEmbed } from "./NoteAttachmentEmbed";
 import {
   formatWebCitationTooltip,
   type WebCitationSource,
@@ -18,6 +19,7 @@ interface ConfigureMarkdownLinksArgs {
   webSources?: WebCitationSource[];
   onNavigateUnit: ((unitIndex: number) => void) | undefined;
   onOpenDocument: ((documentId: string) => void) | undefined;
+  onInsertAttachmentMarkdown?: ((markdown: string) => void) | undefined;
   onClickTag: ((tag: string) => void) | undefined;
   resolveNote: ((targetTitle: string) => ResolvedEmbedNote | null) | undefined;
   onOpenWikiLink: ((targetTitle: string, heading?: string) => void) | undefined;
@@ -317,6 +319,20 @@ export function configureMarkdownLinks(args: ConfigureMarkdownLinksArgs) {
         if (href.startsWith("#pw-tag-")) return renderTagLink(href, children, args.onClickTag);
         if (href.startsWith("#pw-wiki-")) return renderWikiLink(href, children, args);
         if (href.startsWith("#pw-embed-")) return renderEmbedLink(href, args);
+        if (href.startsWith("#pw-attachment-")) {
+          const payload = href.replace("#pw-attachment-", "");
+          const [rawId, rawLabel = ""] = payload.split("::");
+          const attachmentId = safeDecodeUriComponent(rawId || "");
+          const label = safeDecodeUriComponent(rawLabel || "");
+          return (
+            <NoteAttachmentEmbed
+              attachmentId={attachmentId}
+              fallbackLabel={label}
+              onOpenDocument={args.onOpenDocument}
+              onInsertMarkdown={args.onInsertAttachmentMarkdown}
+            />
+          );
+        }
       }
     }
     return renderStandardLink(href, children);

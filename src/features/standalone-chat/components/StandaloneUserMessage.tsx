@@ -1,6 +1,6 @@
 "use client";
 
-import { Paperclip } from "lucide-react";
+import { Paperclip, RotateCcw } from "lucide-react";
 import { PromptActions, type ChatAttachmentItem } from "@/features/chat";
 import { type ChatAppearanceSettings } from "@/features/settings";
 import type { StandaloneMessageItem } from "../types";
@@ -18,11 +18,14 @@ interface StandaloneUserMessageProps {
   onEditMessage: (messageId: string, nextText: string) => void;
   streaming: boolean;
   onSwitchBranch: (targetMessageId: string) => void;
+  canRewind?: boolean;
+  onRequestRewind?: (userMessageId: string) => void;
 }
 
 export function StandaloneUserMessage({
   appearance, userUsesAccentFill, msg, onOpenAttachment, locale, isEditing, editDraft,
-  setEditDraft, setEditingId, onEditMessage, streaming, onSwitchBranch,
+  setEditDraft, setEditingId, onEditMessage, streaming, onSwitchBranch, canRewind,
+  onRequestRewind,
 }: StandaloneUserMessageProps) {
   return (
     <div
@@ -143,11 +146,29 @@ export function StandaloneUserMessage({
       </div>
 
       {!isEditing && (
-        <PromptActions msg={msg} locale={locale} streaming={streaming} onSwitchBranch={onSwitchBranch}
-          onEdit={() => {
-            setEditingId(msg.id);
-            setEditDraft(msg.content);
-          }} />
+        <div className="flex items-center gap-1.5">
+          <PromptActions msg={msg} locale={locale} streaming={streaming} onSwitchBranch={onSwitchBranch}
+            onEdit={() => {
+              setEditingId(msg.id);
+              setEditDraft(msg.content);
+            }} />
+          {canRewind && onRequestRewind && !streaming && (
+            <button
+              type="button"
+              onClick={() => onRequestRewind(msg.id)}
+              title={locale === "vi" ? "Quay ngược trạng thái về trước lượt này" : "Rewind session state before this turn"}
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
+              }}
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{locale === "vi" ? "Rewind" : "Rewind"}</span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

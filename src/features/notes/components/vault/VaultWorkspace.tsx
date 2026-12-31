@@ -6,9 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightItem } from "@/contracts";
 import { updateNoteApi } from "../../api";
+import { fetchVaultTrashApi } from "../../vault-extras-api";
 import { useVaultState } from "../../hooks/useVaultState";
+import { useVaultAutoSync } from "../../hooks/useVaultAutoSync";
 import type { ObsidianEditorHandle } from "../editor/ObsidianEditor";
 import { VaultRibbon, type VaultSidebarMode } from "./VaultRibbon";
+import type { VaultSettingsTabId } from "./settings/VaultSettingsModal";
 import { useVaultUrl } from "./useVaultUrl";
 import { createTabRenderer } from "./createTabRenderer";
 import { useVaultPanels } from "./useVaultPanels";
@@ -37,6 +40,48 @@ export function VaultWorkspace() {
   const switcherRef = useRef<React.Dispatch<React.SetStateAction<boolean>> | null>(null);
   const openQuickSwitcher = useCallback(() => switcherRef.current?.(true), []);
   const [importExportOpen, setImportExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<VaultSettingsTabId>("general");
+  const [trashCount, setTrashCount] = useState(0);
+
+  const refreshTrashCount = useCallback(() => {
+    fetchVaultTrashApi()
+      .then((res) => setTrashCount(res.counts.all))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshTrashCount();
+  }, [refreshTrashCount, vault.notes.length, vault.folders.length, vault.canvases.length]);
+
+  useEffect(() => {
+    const requestedSettings = searchParams.get("settings");
+    if (
+      requestedSettings === "general" ||
+      requestedSettings === "trash" ||
+      requestedSettings === "sync" ||
+      requestedSettings === "storage"
+    ) {
+      setSettingsTab(requestedSettings);
+      setSettingsOpen(true);
+    }
+  }, [searchParams]);
+
+  const autoSync = useVaultAutoSync(() => {
+    void vault.loadVault({ silent: true });
+    refreshTrashCount();
+  });
+
+  const handleOpenSettings = useCallback((tab: VaultSettingsTabId = "general") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
+  const handleVaultSettingsMutated = useCallback(() => {
+    void vault.loadVault({ silent: true });
+    refreshTrashCount();
+    void autoSync.refreshConfig();
+  }, [vault, refreshTrashCount, autoSync]);
 
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
@@ -209,6 +254,9 @@ export function VaultWorkspace() {
         sidebarOpen={sidebarOpen}
         inspectorOpen={inspectorOpen}
         synthesisActive={activeTab?.kind === "synthesis"}
+        trashCount={trashCount}
+        syncStatus={autoSync.status}
+        syncConflictCount={autoSync.conflictCount}
         onSelectSidebar={handleSelectSidebar}
         onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
         onToggleInspector={toggleInspector}
@@ -230,6 +278,7 @@ export function VaultWorkspace() {
         }
         onOpenQuickSwitcher={openQuickSwitcher}
         onOpenImportExport={() => setImportExportOpen(true)}
+        onOpenSettings={handleOpenSettings}
       />
 
       <div className="relative flex-1 min-w-0 h-full">
@@ -250,6 +299,12 @@ export function VaultWorkspace() {
         handleOpenDocument={handleOpenDocument}
         importExportOpen={importExportOpen}
         setImportExportOpen={setImportExportOpen}
+        settingsOpen={settingsOpen}
+        settingsTab={settingsTab}
+        setSettingsOpen={setSettingsOpen}
+        trashCount={trashCount}
+        syncConflictCount={autoSync.conflictCount}
+        onVaultSettingsMutated={handleVaultSettingsMutated}
         vaultError={vaultError}
         setVaultError={setVaultError}
         t={t}

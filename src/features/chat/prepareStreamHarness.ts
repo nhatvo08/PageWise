@@ -1,24 +1,29 @@
 import { type ToolSet } from "ai";
 import { bindSandboxLiveContext } from "@/features/sandbox/server";
 import {
+  applyExecutionModeToolFilter,
+  buildAskUserQuestionTool,
   buildDiscoverWorkspaceToolsTool,
   buildReadToolOutputTool,
+  buildStatefulSubagentTools,
   buildSubAgentTool,
+  buildSubmitExecutionPlanTool,
   createHarnessLoopController,
-  DIRECT_MUTATION_REVIEW_TOOLS,
   filterSafeSubAgentTools,
   inferExplicitIntentDomains,
   inferIntentDomains,
   resolveInitialActiveToolNames,
-  saveRunCheckpoint,
   ToolOutputOffloadStore,
   wrapToolsWithHarness,
 } from "./harness";
-import { getToolLabel } from "./stream-event-helpers";
-import { createId } from "@/lib/utils";
-import { evaluateToolPermission, type PendingApprovalItem } from "@/core";
+import {
+  evaluateHarnessPermissionGate,
+  pauseRunForPlanReview,
+  pauseRunForQuestion,
+  type HarnessPauseContext,
+} from "./prepareStreamHarnessHelpers";
+import { resolveExecutionMode, type ContextBudgetSnapshot } from "@/core";
 import type { ChatMessagePart, ChatStreamEvent } from "./types";
-import type { ContextBudgetSnapshot } from "@/core";
 import type { StreamRunnerArgs } from "./stream-runner";
 
 interface PrepareStreamHarnessArgs {
@@ -38,7 +43,8 @@ export function prepareStreamHarness({
   pendingPostFinishEvents,
   emitLiveEvent,
 }: PrepareStreamHarnessArgs) {
-  const entries = Object.entries(args.tools ?? {});
+  const executionMode = resolveExecutionMode(args.permissionPolicy);
+  const rawEntries = Object.entries(args.tools ?? {});
   bindSandboxLiveContext(args.tools, {
     runId: effectiveRunId,
     abortSignal: args.abortSignal,
@@ -62,10 +68,17 @@ export function prepareStreamHarness({
   });
 
   const denied = (name: string) => args.permissionPolicy?.deniedTools?.includes(name);
-  // Only local tools can be denied by the execution wrapper.
-  const available = Object.fromEntries(entries.filter(([name, tool]) => !denied(name) || tool.execute));
-  const hasTools = Object.keys(available).length > 0;
+  const unfilteredAvailable = Object.fromEntries(
+    rawEntries.filter(([name, tool]) => !denied(name) || tool.execute)
+  );
+  // Physically strip mutating tools in `ask` and `plan` modes
+  const available = applyExecutionModeToolFilter(unfilteredAvailable, executionMode);
+  const hasTools = Object.keys(available).length > 0 || executionMode === "plan";
+
   const offloadStore = new ToolOutputOffloadStore();
+  if (args.initialOffloadedEntries?.length) {
+    offloadStore.importEntries(args.initialOffloadedEntries);
+  }
 
   const explicitDomains = inferExplicitIntentDomains({
     userRequest: args.userRequest ?? "",
@@ -77,11 +90,16 @@ export function prepareStreamHarness({
     disabledDomains: args.permissionPolicy?.disabledDomains,
   });
 
-  const allowed = Object.fromEntries(entries.filter(([name]) => !denied(name)));
-  // A provider-only tool set must stay native-only on models that cannot mix
-  // native and custom tools. Never expose denied functions to a nested call.
-  const hasLocal = Object.values(allowed).some((t) => typeof t.execute === "function");
+  const allowed = Object.fromEntries(
+    Object.entries(available).filter(([name]) => !denied(name))
+  );
+  const hasLocal =
+    Object.values(allowed).some((t) => typeof t.execute === "function") ||
+    executionMode === "plan";
   const safeTools = filterSafeSubAgentTools(allowed);
+
+  // Lazy holder initialized once harnessController exists
+  const pauseCtxRef: { current: HarnessPauseContext | null } = { current: null };
 
   const upsertSubAgentTimeline = (ev: import("@/core").SubAgentProgressEvent) => {
     const stepIndex = ev.stepIndex ?? harnessController.state.stepIndex;
@@ -109,6 +127,45 @@ export function prepareStreamHarness({
       ? buildReadToolOutputTool(offloadStore, args.locale)
       : {}),
     ...(hasLocal &&
+    args.sessionId &&
+    args.pauseOnDangerousTools &&
+    !denied("ask_user_question")
+      ? buildAskUserQuestionTool({
+          runId: args.runId || effectiveRunId,
+          locale: args.locale,
+          onQuestionPaused: (prompt) => {
+            if (pauseCtxRef.current) pauseRunForQuestion(pauseCtxRef.current, prompt);
+          },
+        })
+      : {}),
+    ...(executionMode === "plan" &&
+    args.sessionId &&
+    args.pauseOnDangerousTools &&
+    !denied("submit_execution_plan")
+      ? buildSubmitExecutionPlanTool({
+          runId: args.runId || effectiveRunId,
+          locale: args.locale,
+          onPlanSubmitted: (plan) => {
+            if (pauseCtxRef.current) pauseRunForPlanReview(pauseCtxRef.current, plan);
+          },
+        })
+      : {}),
+    ...(hasLocal &&
+    args.enableSubAgent &&
+    args.sessionId &&
+    !denied("invoke_subagent")
+      ? buildStatefulSubagentTools({
+          model: args.model,
+          availableTools: safeTools,
+          locale: args.locale,
+          sessionId: args.sessionId,
+          projectId: args.projectId ?? null,
+          parentRunId: args.runId || effectiveRunId,
+          abortSignal: args.abortSignal,
+          onProgress: upsertSubAgentTimeline,
+        })
+      : {}),
+    ...(hasLocal &&
     args.enableSubAgent &&
     !denied("delegate_subagent") &&
     !denied("delegate_subagents") &&
@@ -124,7 +181,7 @@ export function prepareStreamHarness({
   };
 
   const useDynamicActiveTools = hasLocal && Object.keys(baseToolsForDiscovery).length > 32;
-  const initialActiveTools = useDynamicActiveTools
+  const computedInitialActive = useDynamicActiveTools
     ? resolveInitialActiveToolNames({
         allTools: {
           ...baseToolsForDiscovery,
@@ -132,6 +189,14 @@ export function prepareStreamHarness({
         },
         activatedDomains,
         explicitDomains,
+        priorityTools: [
+          ...(args.initialDynamicActiveTools ?? []),
+          "ask_user_question",
+          "invoke_subagent",
+          "message_subagent",
+          "list_subagents",
+          ...(executionMode === "plan" ? ["submit_execution_plan"] : []),
+        ],
         maxInitial: args.providerCfg.providerType === "openai-compatible" ? 28 : 38,
       })
     : undefined;
@@ -142,7 +207,8 @@ export function prepareStreamHarness({
     locale: args.locale,
     runId: effectiveRunId,
     contextWindow: args.providerCfg.options?.contextWindow,
-    initialActiveTools,
+    offloadStore,
+    initialActiveTools: computedInitialActive,
     initialActivatedDomains: activatedDomains,
     onSteeringApplied: (steeringEntries, stepNumber) => {
       for (const entry of steeringEntries) {
@@ -162,20 +228,30 @@ export function prepareStreamHarness({
     },
   });
 
-  const mergedToolsWithOffload: ToolSet | undefined =
-    hasTools && args.tools
-      ? {
-          ...baseToolsForDiscovery,
-          ...(hasLocal && !denied("discover_workspace_tools")
-            ? buildDiscoverWorkspaceToolsTool({
-                allTools: baseToolsForDiscovery,
-                locale: args.locale,
-                onActivate: (names, domains) =>
-                  harnessController.activateTools(names, domains),
-              })
-            : {}),
-        }
-      : undefined;
+  pauseCtxRef.current = {
+    args,
+    effectiveRunId,
+    initialBudget,
+    harnessController,
+    offloadStore,
+    timelineParts,
+    pendingPostFinishEvents,
+    emitLiveEvent,
+  };
+
+  const mergedToolsWithOffload: ToolSet | undefined = hasTools
+    ? {
+        ...baseToolsForDiscovery,
+        ...(hasLocal && !denied("discover_workspace_tools")
+          ? buildDiscoverWorkspaceToolsTool({
+              allTools: baseToolsForDiscovery,
+              locale: args.locale,
+              onActivate: (names, domains) =>
+                harnessController.activateTools(names, domains),
+            })
+          : {}),
+      }
+    : undefined;
 
   const harnessTools =
     hasTools && mergedToolsWithOffload
@@ -187,94 +263,8 @@ export function prepareStreamHarness({
           middlewares: harnessController.middlewares,
           runHook: args.turn?.run,
           maxOutputChars: offloadStore.threshold,
-          onPermissionCheck: async ({ toolName, toolCallId, input, stepIndex, confirm }) => {
-            const { decision, riskLevel } = evaluateToolPermission(toolName, args.permissionPolicy);
-            const deny = (error: string) => ({ allow: false, overrideOutput: { ok: false, error } });
-            if (decision === "deny") {
-              return deny(
-                args.locale === "vi"
-                  ? 'Công cụ "' + toolName + '" đã bị tắt trong chính sách phiên này.'
-                  : 'Tool "' + toolName + '" is denied by this session policy.'
-              );
-            }
-            const needsConfirmation =
-              confirm && !args.permissionPolicy?.alwaysAllowTools?.includes(toolName);
-            const dangerous =
-              args.pauseOnDangerousTools && decision === "ask" && riskLevel === "dangerous";
-            const guidedDirectMutation =
-              args.pauseOnDangerousTools &&
-              decision === "ask" &&
-              riskLevel === "review" &&
-              DIRECT_MUTATION_REVIEW_TOOLS.has(toolName);
-
-            if (!needsConfirmation && !dangerous && !guidedDirectMutation) {
-              return { allow: true };
-            }
-            if (!args.sessionId || !args.pauseOnDangerousTools) {
-              return deny(
-                confirm ||
-                  (args.locale === "vi"
-                    ? "Cần phiên để phê duyệt."
-                    : "Approval requires an active session.")
-              );
-            }
-
-            const state = harnessController.state;
-            const runId = state.pendingApprovals.length
-              ? createId("run")
-              : args.runId || createId("run");
-            const approval: PendingApprovalItem = {
-              id: createId("apr"),
-              toolCallId,
-              toolName,
-              stepIndex,
-              riskLevel,
-              label: confirm || getToolLabel(toolName, args.locale),
-              args:
-                input && typeof input === "object"
-                  ? (input as Record<string, unknown>)
-                  : undefined,
-            };
-            try {
-              saveRunCheckpoint({
-                id: runId,
-                sessionId: args.sessionId,
-                surface: args.surface ?? "reader",
-                assistantMessageId: args.assistantId,
-                status: "paused_for_approval",
-                stepIndex,
-                pendingApproval: approval,
-                checkpointPayload: {
-                  toolName,
-                  toolInput: input && typeof input === "object" ? input : {},
-                  locale: args.locale,
-                  projectId: args.projectId ?? null,
-                  documentId: args.documentId,
-                  courseId: args.courseId,
-                  providerId: args.providerCfg.id,
-                },
-                contextBudget: initialBudget,
-              });
-            } catch {
-              return deny(
-                args.locale === "vi"
-                  ? "Không lưu được yêu cầu phê duyệt."
-                  : "Could not save the approval request."
-              );
-            }
-            state.pausedForApproval = true;
-            state.pendingApprovals.push(approval);
-            timelineParts.push({
-              type: "approval-prompt",
-              id: approval.id,
-              runId,
-              approval,
-              status: "pending",
-              stepIndex,
-            });
-            pendingPostFinishEvents.push({ type: "approval-required", runId, approval });
-            return { allow: false };
-          },
+          onPermissionCheck: (call) =>
+            evaluateHarnessPermissionGate(pauseCtxRef.current!, call),
           onOversizedOutput: ({ toolName, serialized, rawOutput }) => {
             if (denied("read_tool_output")) return undefined;
             const offloaded = offloadStore.store(toolName, serialized);

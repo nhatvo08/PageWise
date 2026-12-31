@@ -10,7 +10,16 @@ import type { ChatWorkspaceFileItem } from "@/features/chat";
 import { prepareSessionHistory } from "./prepareSessionHistory";
 import { resolveSessionSettings } from "./resolveSessionSettings";
 
-const MAX_HISTORY_CHARS = 56_000;
+const DEFAULT_MAX_HISTORY_CHARS = 56_000;
+
+function resolveHistoryCharBudget(contextWindow?: number | null): number {
+  if (!contextWindow || contextWindow < 8_192) return DEFAULT_MAX_HISTORY_CHARS;
+  // Allocate ~40% of context window (at ~3.6 chars/token) to conversation history, bounded [56K..180K]
+  return Math.max(
+    DEFAULT_MAX_HISTORY_CHARS,
+    Math.min(180_000, Math.round(contextWindow * 3.6 * 0.4))
+  );
+}
 
 interface BuildSessionMessagesArgs {
   providerCfg: ResolvedProviderConfig;
@@ -90,11 +99,12 @@ async function buildHistoryModelMessage(
 async function buildBoundedHistory(
   existingRows: ExistingRow[],
   hasReadUserNote: boolean,
-  ctx: HistoryBuildContext
+  ctx: HistoryBuildContext,
+  maxHistoryChars: number
 ): Promise<ModelMessage[]> {
   const boundedHistory: ModelMessage[] = [];
   let usedChars = 0;
-  const candidateHistory = existingRows.slice(-28);
+  const candidateHistory = existingRows.slice(-36);
   const state: HistoryMediaState = { imagesIncluded: 0, attachmentsIncluded: 0 };
 
   for (let i = candidateHistory.length - 1; i >= 0; i--) {
@@ -103,7 +113,7 @@ async function buildBoundedHistory(
     const content =
       m.role === "assistant" && hasReadUserNote ? noteHistoryText(m.content, m.partsJson) : m.content;
     const visibleContent = isLatestTurn ? content : content.slice(0, 16_000);
-    if (boundedHistory.length > 0 && usedChars + visibleContent.length > MAX_HISTORY_CHARS) {
+    if (boundedHistory.length > 0 && usedChars + visibleContent.length > maxHistoryChars) {
       break;
     }
     const msg = await buildHistoryModelMessage(m, visibleContent, isLatestTurn, ctx, state);
@@ -163,11 +173,16 @@ export async function buildSessionMessages({
   workspaceFiles,
 }: BuildSessionMessagesArgs) {
   const supportsHistoryVision = supportsVisionModel(providerCfg.providerType, providerCfg.model, providerCfg);
-  const boundedHistory = await buildBoundedHistory(existingRows, Boolean(combinedTools.read_user_note), {
-    supportsHistoryVision,
-    caps,
-    locale: parsed.locale,
-  });
+  const boundedHistory = await buildBoundedHistory(
+    existingRows,
+    Boolean(combinedTools.read_user_note),
+    {
+      supportsHistoryVision,
+      caps,
+      locale: parsed.locale,
+    },
+    resolveHistoryCharBudget(providerCfg.options?.contextWindow)
+  );
   const normalizedHistory = mergeConsecutiveRoles(boundedHistory);
 
   const lastMsg = normalizedHistory[normalizedHistory.length - 1];

@@ -1,4 +1,5 @@
 import { recordAiRequestLog } from "@/features/settings/server";
+import { finishRunTrace, recordRunTraceStep } from "./harness";
 import { hasReplyContent } from "./message-parts";
 import { appendStudioResults } from "./stream-output";
 import { draftNoteFromReply } from "./note-fallback";
@@ -11,7 +12,14 @@ import {
   type FinishChatStreamArgs,
 } from "./finishChatStreamHelpers";
 
-export async function finishChatStream(input: FinishChatStreamArgs) {
+export async function finishChatStream(
+  input: FinishChatStreamArgs & {
+    effectiveRunId?: string;
+    compactedMidRun?: boolean;
+    doomLoopTripped?: boolean;
+    pausedForApproval?: boolean;
+  }
+) {
   const {
     event, args, toolPartsMap, timelineParts, pendingPostFinishEvents,
     actionCards, appendTimelineText, filterResponse, searchQueries, sourcesByUrl,
@@ -96,6 +104,34 @@ export async function finishChatStream(input: FinishChatStreamArgs) {
       scope: args.sessionId ? "session" : "",
       scopeId: args.sessionId ?? "",
     });
+    if (args.sessionId && input.effectiveRunId) {
+      for (const { part } of toolPartsMap.values()) {
+        recordRunTraceStep({
+          runId: input.effectiveRunId,
+          stepIndex: part.stepIndex ?? 0,
+          kind: "tool",
+          name: part.toolName,
+          status: part.status === "error" ? "error" : "done",
+          durationMs: part.durationMs ?? 0,
+          summary: part.summary ?? part.label,
+        });
+      }
+      finishRunTrace({
+        runId: input.effectiveRunId,
+        status: input.pausedForApproval
+          ? "paused"
+          : progress.streamErrored
+            ? "error"
+            : "completed",
+        totalSteps: Array.isArray(event.steps) ? event.steps.length : 1,
+        inputTokens: progress.latestMeta.inputTokens ?? 0,
+        outputTokens: progress.latestMeta.outputTokens ?? 0,
+        cacheReadTokens: progress.latestMeta.cachedTokens ?? 0,
+        estimatedCostUsd: progress.latestMeta.estimatedCostUsd ?? 0,
+        compactionCount: input.compactedMidRun ? 1 : 0,
+        doomLoopTrips: input.doomLoopTripped ? 1 : 0,
+      });
+    }
   } catch {
     // Telemetry must never interrupt chat completion.
   }

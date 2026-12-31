@@ -84,7 +84,10 @@ export const skillSpec = z.object({
   references: z.array(z.object({ path: name, content: z.string().max(16000) })).max(16).default([]),
 });
 export const chatHookSpec = z.object({
-  ...base, event: z.enum(["before_send","before_tool_call","after_tool_call","after_response"]),
+  ...base, event: z.enum([
+    "session_start","before_send","before_step","before_tool_call","after_tool_call",
+    "pre_compact","subagent_start","subagent_stop","on_stop","after_response",
+  ]),
   priority: z.int().default(0),
   matcher: z.object({ tool: name.optional(), command: name.optional(), regex: regex.optional() }).default({}),
   actionKind: z.enum(["js_sandbox","prompt_inject","block_or_confirm"]),

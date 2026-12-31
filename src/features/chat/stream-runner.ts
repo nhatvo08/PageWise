@@ -1,9 +1,15 @@
 import { streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import type { PreparedTurn, buildExtensionRuntime } from "@/features/chat-extensions/server";
 import { configureWorkflow, workflowStream } from "./workflow-stream";
-import { repairStudioCall } from "./harness";
+import {
+  finishRunTrace,
+  parseGoalSlashCommand,
+  repairStudioCall,
+  startRunTrace,
+  type OffloadedToolEntry,
+} from "./harness";
 import { getAiFailure } from "@/lib/ai/provider-error";
-import { type ChatSurface, type ToolPermissionPolicy } from "@/core";
+import { resolveExecutionMode, type ChatSurface, type ToolPermissionPolicy } from "@/core";
 import { createId } from "@/lib/utils";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import type { ChatCitation, ChatMessageMeta, ChatMessagePart } from "./types";
@@ -46,6 +52,8 @@ export interface StreamRunnerArgs {
   permissionPolicy?: ToolPermissionPolicy;
   pauseOnDangerousTools?: boolean;
   enableSubAgent?: boolean;
+  initialOffloadedEntries?: OffloadedToolEntry[];
+  initialDynamicActiveTools?: string[];
   routedTier?: "fast" | "balanced" | "deep";
   routedReason?: string;
   userMessageId?: string;
@@ -90,6 +98,16 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     sessionId: args.sessionId,
     steerable: hasTools && harnessController.maxSteps > 1,
   });
+  if (args.sessionId) {
+    startRunTrace({
+      id: effectiveRunId,
+      sessionId: args.sessionId,
+      surface: args.surface ?? "standalone",
+      assistantMessageId: args.assistantId,
+      executionMode: resolveExecutionMode(args.permissionPolicy),
+      goalConfig: args.userRequest ? parseGoalSlashCommand(args.userRequest) : null,
+    });
+  }
   const isPlainTextStream = args.streamFormat === "text";
 
   const result = streamText({
@@ -115,19 +133,28 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     onError: ({ error }) => {
       unregisterSteerableRun(effectiveRunId);
       state.progress.streamErrored = true;
-      console.warn(
-        "[PageWise Chat Stream Error]",
+      const errMsg =
         getAiFailure(error, args.locale)?.message ??
-          (error instanceof Error ? error.message : error)
-      );
+        (error instanceof Error ? error.message : String(error));
+      if (args.sessionId) {
+        finishRunTrace({ runId: effectiveRunId, status: "error", errorMessage: errMsg });
+      }
+      console.warn("[PageWise Chat Stream Error]", errMsg);
     },
     onAbort: ({ steps }) => {
       unregisterSteerableRun(effectiveRunId);
+      if (args.sessionId) {
+        finishRunTrace({ runId: effectiveRunId, status: "aborted", totalSteps: steps.length });
+      }
       handleStreamAbort(state, args, Boolean(filterResponse), steps);
     },
     onFinish: async (event) => {
       unregisterSteerableRun(effectiveRunId);
       await finishChatStream({
+        effectiveRunId,
+        compactedMidRun: Boolean(harnessController.state.compactedMidRun),
+        doomLoopTripped: Boolean(harnessController.state.doomLoopTripped),
+        pausedForApproval: Boolean(harnessController.state.pausedForApproval),
         event,
         harnessTools,
         args,

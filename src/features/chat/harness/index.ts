@@ -41,7 +41,110 @@ export {
   resolveRunApprovalDecision,
   type RunCheckpointStatus,
   type RunCheckpointRecord,
+  type SerializedHarnessLoopState,
 } from "./run-checkpoint-service";
+
+export {
+  resolveRunQuestionAnswer,
+  resolveRunPlanDecision,
+} from "./pause-resolution-service";
+
+export {
+  listPermissionRules,
+  resolveActivePermissionRules,
+  upsertPermissionRule,
+  deletePermissionRule,
+} from "./permission-rules";
+
+export {
+  applyExecutionModeToolFilter,
+  buildSubmitExecutionPlanTool,
+  buildExecutionModePromptHint,
+  type SubmitPlanToolOptions,
+} from "./plan-mode-guard";
+
+export {
+  buildAskUserQuestionTool,
+  type BuildAskUserQuestionToolOptions,
+} from "./ask-question-tool";
+
+export { buildApprovalDiffPreview } from "./diff-preview-builder";
+
+export {
+  captureTurnCheckpoint,
+  listTurnCheckpoints,
+  rewindSessionToCheckpoint,
+  type RewindSessionResult,
+} from "./turn-rewind-service";
+
+export {
+  buildPromptCacheEnvelope,
+  type PromptCacheEnvelope,
+} from "./prompt-cache-builder";
+
+export {
+  microCompactToolMessages,
+  buildStructuredMidRunCompaction,
+  validateToolCallResultPairing,
+  type MicroCompactResult,
+  type ToolPairingValidation,
+} from "./micro-compact";
+
+export {
+  listInstructionRules,
+  resolveHierarchicalRules,
+  upsertInstructionRule,
+  deleteInstructionRule,
+  formatHierarchicalRulesBlock,
+} from "./instruction-rules-service";
+
+export { inspectSessionContext } from "./context-inspector";
+
+export {
+  createSubagentRun,
+  updateSubagentRun,
+  getSubagentRun,
+  listSubagentRunsForSession,
+  listCustomSubagents,
+  getCustomSubagentBySlug,
+  upsertCustomSubagent,
+  deleteCustomSubagent,
+  abortBackgroundSubagent,
+} from "./subagent-store";
+
+export {
+  cloneSessionSandboxForSubagent,
+  buildIsolatedSandboxCoderTools,
+  computeSubagentSandboxDiffs,
+  applySubagentDiffsToSession,
+  discardSubagentDiffs,
+} from "./subagent-sandbox-isolation";
+
+export {
+  buildStatefulSubagentTools,
+  type StatefulSubagentOrchestratorOptions,
+} from "./subagent-orchestrator";
+
+export {
+  startRunTrace,
+  recordRunTraceStep,
+  finishRunTrace,
+  getRunTraceById,
+  listRunTracesForSession,
+} from "./trace-recorder";
+
+export {
+  normalizeGoalLoopConfig,
+  parseGoalSlashCommand,
+  GoalLoopBudgetGuard,
+  runGoalVerificationLoop,
+  type RunGoalLoopArgs,
+} from "./goal-loop-controller";
+
+export {
+  partitionLazyMcpTools,
+  type LazyMcpPartition,
+} from "./mcp-lazy-discovery";
 
 export {
   buildSubAgentTool,

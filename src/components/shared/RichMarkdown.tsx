@@ -56,6 +56,7 @@ export interface RichMarkdownProps {
   extractEmbedSection?: (content: string, heading: string) => string | null;
   onOpenWikiLink?: (targetTitle: string, heading?: string) => void;
   onOpenDocument?: (documentId: string) => void;
+  onInsertAttachmentMarkdown?: (markdown: string) => void;
   onClickTag?: (tag: string) => void;
   embedDepth?: number;
   visitedNoteIds?: string[];
@@ -116,6 +117,7 @@ interface BuildComponentsArgs {
   extractEmbedSection?: (content: string, heading: string) => string | null;
   onOpenWikiLink?: (targetTitle: string, heading?: string) => void;
   onOpenDocument?: (documentId: string) => void;
+  onInsertAttachmentMarkdown?: (markdown: string) => void;
   onClickTag?: (tag: string) => void;
   embedDepth: number;
   mermaidDocumentId: string | null;
@@ -189,7 +191,8 @@ function createObsidianParagraph(): Components["p"] {
             c.type === "element" &&
             c.tagName === "a" &&
             typeof c.properties?.href === "string" &&
-            c.properties.href.startsWith("#pw-embed-")
+            (c.properties.href.startsWith("#pw-embed-") ||
+              c.properties.href.startsWith("#pw-attachment-"))
         )
       : false;
     return hasEmbed ? <div className="my-2">{children}</div> : <p>{children}</p>;
@@ -306,6 +309,7 @@ function buildMarkdownComponents(args: BuildComponentsArgs): Components {
     webSources: args.webSources,
     onNavigateUnit: args.onNavigateUnit,
     onOpenDocument: args.onOpenDocument,
+    onInsertAttachmentMarkdown: args.onInsertAttachmentMarkdown,
     onClickTag: args.onClickTag,
     resolveNote: args.resolveNote,
     onOpenWikiLink: args.onOpenWikiLink,
@@ -329,6 +333,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
   extractEmbedSection,
   onOpenWikiLink,
   onOpenDocument,
+  onInsertAttachmentMarkdown,
   onClickTag,
   embedDepth = 0,
   visitedNoteIds = [],
@@ -382,6 +387,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
         extractEmbedSection,
         onOpenWikiLink,
         onOpenDocument,
+        onInsertAttachmentMarkdown,
         onClickTag,
         embedDepth,
         mermaidDocumentId,
@@ -402,6 +408,7 @@ export const RichMarkdown = React.memo(function RichMarkdown({
       onOpenWikiLink,
       vaultWikiLinkPreview,
       onOpenDocument,
+      onInsertAttachmentMarkdown,
       onClickTag,
       embedDepth,
       visitedKey,

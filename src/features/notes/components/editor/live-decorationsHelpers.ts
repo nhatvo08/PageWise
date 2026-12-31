@@ -9,6 +9,7 @@ import {
   MarkdownLinkWidget,
   type LivePreviewCallbacks,
 } from "./cm-live-preview-widgets";
+import { AttachmentEmbedWidget } from "./cm-attachment-widget";
 
 export interface DecoItem {
   from: number;
@@ -279,7 +280,27 @@ export function decorateWikilinks(ctx: LineDecoContext): void {
     blocked.push([start, end]);
     if (touched(start, end)) continue;
 
-    const widget = buildWikilinkChip(m[2].trim(), m[1] === "!", callbacksRef);
+    const isEmbed = m[1] === "!";
+    const inner = m[2].trim();
+    if (isEmbed) {
+      const attM = /^attachment:([^|\s#]+)(?:\|(.*))?$/i.exec(inner);
+      if (attM) {
+        const attId = attM[1].trim();
+        const label = (attM[2] || attId).trim();
+        items.push({
+          from: start,
+          to: end,
+          deco: Decoration.replace({
+            widget: new AttachmentEmbedWidget(attId, label, callbacksRef),
+          }),
+          priority: 3,
+          isReplace: true,
+        });
+        continue;
+      }
+    }
+
+    const widget = buildWikilinkChip(inner, isEmbed, callbacksRef);
     if (!widget) continue;
     items.push({
       from: start,

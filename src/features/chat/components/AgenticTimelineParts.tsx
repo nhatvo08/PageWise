@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { CheckCircle2, Code2, CornerDownRight, Sparkles, XCircle } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import { ApprovalPromptCard } from "./ApprovalPromptCard";
+import { SubagentTranscriptView } from "./SubagentTranscriptView";
 import type {
   ChatApprovalPromptPart,
   ChatMessagePart,
@@ -149,6 +150,7 @@ export function buildTimelineHeaderLabel(args: {
 
 function SubagentStepRow({ part, locale }: { part: ChatSubAgentPart; locale: "vi" | "en" }) {
   const isRunning = part.status === "running";
+  const [inspectOpen, setInspectOpen] = useState(false);
   return (
     <div
       className="rounded-lg border px-2.5 py-1.5 flex items-start gap-2 text-[11.5px]"
@@ -201,6 +203,21 @@ function SubagentStepRow({ part, locale }: { part: ChatSubAgentPart; locale: "vi
           <p className="mt-0.5 text-[11px] break-words" style={{ color: "var(--text-muted)" }}>
             {part.summary}
           </p>
+        )}
+        <button
+          type="button"
+          onClick={() => setInspectOpen((v) => !v)}
+          className="mt-1 text-[10px] font-medium cursor-pointer hover:underline"
+          style={{ color: "var(--accent)" }}
+        >
+          {inspectOpen
+            ? locale === "vi" ? "Ẩn chi tiết" : "Hide details"
+            : translations[locale].chatSubagentInspect}
+        </button>
+        {inspectOpen && (
+          <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+            <SubagentTranscriptView subagentId={part.id} locale={locale} />
+          </div>
         )}
       </div>
     </div>

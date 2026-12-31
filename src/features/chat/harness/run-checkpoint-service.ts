@@ -2,20 +2,45 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import type {
+  AskQuestionPrompt,
   ChatSurface,
   ContextBudgetSnapshot,
+  ExecutionMode,
+  InteractivePlanProposal,
   PendingApprovalItem,
+  PermissionRuleScope,
+  RunPauseKind,
   ToolPermissionPolicy,
+  WorkspaceDomainId,
 } from "@/core";
+import type { ModelMessage } from "ai";
 import type { ChatMessagePart, ChatRuntimeOptions } from "../types";
+import type { OffloadedToolEntry } from "./context-engine";
+import { upsertPermissionRule } from "./permission-rules";
 
 export type RunCheckpointStatus =
   | "running"
   | "paused_for_approval"
+  | "paused_for_question"
+  | "paused_for_plan"
   | "awaiting_client_tool"
   | "completed"
   | "failed"
   | "aborted";
+
+export interface SerializedHarnessLoopState {
+  system?: string;
+  messages?: ModelMessage[];
+  maxSteps?: number;
+  activatedDomains?: WorkspaceDomainId[];
+  dynamicActiveTools?: string[];
+  offloadedEntries?: OffloadedToolEntry[];
+  executionMode?: ExecutionMode;
+  planProposal?: InteractivePlanProposal | null;
+  questionPrompt?: AskQuestionPrompt | null;
+  toolCallId?: string;
+  toolName?: string;
+}
 
 export interface RunCheckpointRecord {
   id: string;
@@ -23,9 +48,11 @@ export interface RunCheckpointRecord {
   surface: ChatSurface;
   assistantMessageId: string;
   status: RunCheckpointStatus;
+  pauseKind: RunPauseKind;
   stepIndex: number;
   pendingApproval: PendingApprovalItem | null;
   checkpointPayload: Record<string, unknown>;
+  serializedLoopState: SerializedHarnessLoopState;
   contextBudget: ContextBudgetSnapshot | null;
   createdAt: number;
   updatedAt: number;
@@ -37,9 +64,11 @@ export function saveRunCheckpoint(input: {
   surface?: ChatSurface;
   assistantMessageId: string;
   status: RunCheckpointStatus;
+  pauseKind?: RunPauseKind;
   stepIndex?: number;
   pendingApproval?: PendingApprovalItem | null;
   checkpointPayload?: Record<string, unknown>;
+  serializedLoopState?: SerializedHarnessLoopState;
   contextBudget?: ContextBudgetSnapshot | null;
 }): RunCheckpointRecord {
   const db = getDb();
@@ -51,18 +80,28 @@ export function saveRunCheckpoint(input: {
     .get();
 
   const surface = input.surface ?? (existing?.surface as ChatSurface) ?? "reader";
+  const pauseKind: RunPauseKind =
+    input.pauseKind ?? (existing?.pauseKind as RunPauseKind) ?? "approval";
   const stepIndex = input.stepIndex ?? existing?.stepIndex ?? 0;
   const pendingApprovalJson = JSON.stringify(input.pendingApproval ?? null);
   const checkpointPayloadJson = JSON.stringify(input.checkpointPayload ?? {});
+  const serializedLoopStateJson = JSON.stringify(
+    input.serializedLoopState ??
+      (existing
+        ? safeJsonParse<SerializedHarnessLoopState>(existing.serializedLoopStateJson, {})
+        : {})
+  );
   const contextBudgetJson = JSON.stringify(input.contextBudget ?? null);
 
   if (existing) {
     db.update(schema.chatRunCheckpoints)
       .set({
         status: input.status,
+        pauseKind,
         stepIndex,
         pendingApprovalJson,
         checkpointPayloadJson,
+        serializedLoopStateJson,
         contextBudgetJson,
         updatedAt: now,
       })
@@ -76,9 +115,11 @@ export function saveRunCheckpoint(input: {
         surface,
         assistantMessageId: input.assistantMessageId,
         status: input.status,
+        pauseKind,
         stepIndex,
         pendingApprovalJson,
         checkpointPayloadJson,
+        serializedLoopStateJson,
         contextBudgetJson,
         createdAt: now,
         updatedAt: now,
@@ -92,9 +133,15 @@ export function saveRunCheckpoint(input: {
     surface,
     assistantMessageId: input.assistantMessageId,
     status: input.status,
+    pauseKind,
     stepIndex,
     pendingApproval: input.pendingApproval ?? null,
     checkpointPayload: input.checkpointPayload ?? {},
+    serializedLoopState:
+      input.serializedLoopState ??
+      (existing
+        ? safeJsonParse<SerializedHarnessLoopState>(existing.serializedLoopStateJson, {})
+        : {}),
     contextBudget: input.contextBudget ?? null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
@@ -110,6 +157,7 @@ function hydrateCheckpointRow(
     surface: (row.surface as ChatSurface) || "reader",
     assistantMessageId: row.assistantMessageId,
     status: (row.status as RunCheckpointStatus) || "running",
+    pauseKind: (row.pauseKind as RunPauseKind) || "approval",
     stepIndex: row.stepIndex,
     pendingApproval: safeJsonParse<PendingApprovalItem | null>(
       row.pendingApprovalJson,
@@ -117,6 +165,10 @@ function hydrateCheckpointRow(
     ),
     checkpointPayload: safeJsonParse<Record<string, unknown>>(
       row.checkpointPayloadJson,
+      {}
+    ),
+    serializedLoopState: safeJsonParse<SerializedHarnessLoopState>(
+      row.serializedLoopStateJson,
       {}
     ),
     contextBudget: safeJsonParse<ContextBudgetSnapshot | null>(
@@ -227,6 +279,11 @@ interface ApprovalDecision {
   approvalId?: string;
   decision: "approve" | "reject" | "approve_always";
   reason?: string;
+  savePatternRule?: {
+    scope: PermissionRuleScope;
+    toolPattern: string;
+    argPattern?: string;
+  };
 }
 
 export function resolveRunApprovalDecision(args: ApprovalDecision) {
@@ -299,6 +356,21 @@ function applyDecision(args: ApprovalDecision): {
       checkpoint.pendingApproval.toolName,
       checkpoint.surface
     );
+  }
+  if (args.decision !== "reject" && args.savePatternRule?.toolPattern) {
+    const projectId =
+      typeof checkpoint.checkpointPayload?.projectId === "string"
+        ? checkpoint.checkpointPayload.projectId
+        : null;
+    upsertPermissionRule({
+      scope: args.savePatternRule.scope,
+      projectId,
+      sessionId: checkpoint.sessionId,
+      toolPattern: args.savePatternRule.toolPattern,
+      argPattern: args.savePatternRule.argPattern ?? "",
+      decision: "allow",
+      note: `Approved from run ${checkpoint.id}`,
+    });
   }
 
   const nextStatus: RunCheckpointStatus =

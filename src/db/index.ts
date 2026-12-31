@@ -25,6 +25,12 @@ export function getNoteAssetsDir(): string {
   return dir;
 }
 
+export function getNoteAttachmentsDir(): string {
+  const dir = path.join(getDataDir(), "note-attachments");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 export function getCourseAudioDir(): string {
   const dir = path.join(getDataDir(), "course-audio");
   fs.mkdirSync(dir, { recursive: true });

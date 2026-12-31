@@ -14,6 +14,7 @@ export interface SlashCommandOptions {
   getLocale: () => Locale;
   getCurrentUnit?: () => { index: number; label: string } | null;
   onPickImage?: () => void;
+  onPickAttachment?: () => void;
 }
 
 type SlashGroup = "heading" | "list" | "block" | "insert" | "template";
@@ -29,6 +30,7 @@ interface SlashCommandItem {
   cursorOffset?: number;
   triggerCompletion?: boolean;
   pickImage?: boolean;
+  pickAttachment?: boolean;
 }
 
 function item(
@@ -74,6 +76,7 @@ function buildSlashCommands(
     item("wikilink", "[[", "insert", "inline", { vi: "Liên kết ghi chú [[...]]", en: "Link note [[...]]" }, ["wikilink", "link", "lien ket"], "[[]]", { cursorOffset: 2, triggerCompletion: true }),
     item("unit-link", "📍", "insert", "inline", { vi: "Chèn [[unit:...]]", en: "Insert [[unit:...]]" }, ["unit", "trang", "muc", "page"], unitText, { cursorOffset: unitText.length }),
     item("image", "🖼", "insert", "action", { vi: "Chèn ảnh", en: "Insert image" }, ["image", "anh", "picture"], undefined, { pickImage: true }),
+    item("attach", "📎", "insert", "action", { vi: "Đính kèm tài liệu (PDF, Word, Excel, PPT, Code...)", en: "Attach document (PDF, DOCX, Excel, PPT, Code...)" }, ["attach", "file", "tai lieu", "pdf", "word", "excel", "dinh kem", "document"], undefined, { pickAttachment: true }),
   ];
 
   // Only surface templates in the locale that is currently active, but keep
@@ -120,6 +123,11 @@ function applySlashCommand(
   if (command.kind === "action" && command.pickImage) {
     view.dispatch({ changes: { from, to, insert: "" } });
     options.onPickImage?.();
+    return;
+  }
+  if (command.kind === "action" && command.pickAttachment) {
+    view.dispatch({ changes: { from, to, insert: "" } });
+    options.onPickAttachment?.();
     return;
   }
 

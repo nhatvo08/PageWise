@@ -30,6 +30,7 @@ export async function runChatHooks(hooks: ChatHookSpec[], event: ChatHookEvent, 
   }));
   const ordered = [...list, ...chatHookRegistry.filter(h => h.event === event)].sort((a,b) => a.priority - b.priority);
   let confirm: string | undefined;
+  let continueWithFeedback: string | undefined;
   for (const hook of ordered) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -38,9 +39,12 @@ export async function runChatHooks(hooks: ChatHookSpec[], event: ChatHookEvent, 
       })]);
       if (result.blocked) return result;
       if (result.confirm) confirm = result.confirm;
+      if (result.continueWithFeedback && !continueWithFeedback) {
+        continueWithFeedback = result.continueWithFeedback.slice(0, 1500);
+      }
       value = result.value;
     } catch { /* Faulty optional hooks are isolated to this event. */ }
     finally { clearTimeout(timer); }
   }
-  return { value, confirm };
+  return { value, confirm, ...(continueWithFeedback ? { continueWithFeedback } : {}) };
 }

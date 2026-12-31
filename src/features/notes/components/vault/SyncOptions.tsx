@@ -1,7 +1,9 @@
 "use client";
 
-import { Loader2, FolderSync, AlertTriangle } from "lucide-react";
+import { useState } from "react";
+import { Loader2, FolderSync, AlertTriangle, FolderOpen } from "lucide-react";
 import { type VaultFolderSyncSummary } from "../../api";
+import { LocalFolderBrowserModal } from "./settings/LocalFolderBrowserModal";
 
 interface SyncOptionsProps {
   locale: "vi" | "en";
@@ -13,6 +15,7 @@ interface SyncOptionsProps {
 }
 
 export function SyncOptions({ locale, syncDir, setSyncDir, syncing, handleFolderSync, syncResult }: SyncOptionsProps) {
+  const [browserOpen, setBrowserOpen] = useState(false);
   return (
     <section
       className="rounded-xl border p-3.5 space-y-2.5"
@@ -37,19 +40,40 @@ export function SyncOptions({ locale, syncDir, setSyncDir, syncing, handleFolder
           ? "Đồng bộ ghi chú Markdown 2 chiều với một thư mục local (tự tạo file conflict riêng nếu cả 2 phía cùng sửa)."
           : "Sync Markdown notes two-way with a local folder (creates safe conflict copies when both sides changed)."}
       </p>
-      <input
-        value={syncDir}
-        onChange={(e) => setSyncDir(e.target.value)}
-        placeholder={
-          locale === "vi"
-            ? "VD: D:\\Obsidian\\PageWiseVault hoặc /home/user/vault"
-            : "e.g. D:\\Obsidian\\PageWiseVault or /home/user/vault"
-        }
-        className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono outline-none"
-        style={{
-          backgroundColor: "var(--bg-elevated)",
-          borderColor: "var(--border-subtle)",
-        }}
+      <div className="flex items-center gap-1.5">
+        <input
+          value={syncDir}
+          onChange={(e) => setSyncDir(e.target.value)}
+          placeholder={
+            locale === "vi"
+              ? "VD: D:\\Obsidian\\PageWiseVault hoặc /home/user/vault"
+              : "e.g. D:\\Obsidian\\PageWiseVault or /home/user/vault"
+          }
+          className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-mono outline-none"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => setBrowserOpen(true)}
+          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer hover:bg-[var(--bg-hover)] shrink-0"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <FolderOpen className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+          <span>{locale === "vi" ? "Chọn..." : "Browse..."}</span>
+        </button>
+      </div>
+      <LocalFolderBrowserModal
+        open={browserOpen}
+        locale={locale}
+        initialPath={syncDir}
+        onClose={() => setBrowserOpen(false)}
+        onSelect={(selected) => setSyncDir(selected)}
       />
       <div className="flex items-center gap-2">
         <button

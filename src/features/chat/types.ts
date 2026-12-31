@@ -1,10 +1,15 @@
 import type { ReasoningEffortOption } from "@/lib/ai/provider-options";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type {
+  AskQuestionAnswers,
+  AskQuestionPrompt,
   AutonomyMode,
   ContextBudgetSnapshot,
+  ExecutionMode,
+  InteractivePlanProposal,
   PendingApprovalItem,
   SubAgentProgressEvent,
+  TurnCheckpointSummary,
   WorkspaceDomainId,
 } from "@/core";
 import type { TutorMode } from "@/contracts";
@@ -20,6 +25,7 @@ export interface ChatRuntimeOptions {
   agenticTools?: boolean;
   followPage?: boolean;
   autoPageVision?: boolean;
+  executionMode?: ExecutionMode;
   autonomyMode?: AutonomyMode;
   autoApproveSafeWrites?: boolean;
   alwaysAllowTools?: string[];
@@ -242,6 +248,24 @@ export interface ChatSteeringPart {
   stepIndex?: number;
 }
 
+export interface ChatAskQuestionPart {
+  type: "ask-question";
+  id: string;
+  runId: string;
+  prompt: AskQuestionPrompt;
+  status: "pending" | "answered" | "dismissed";
+  answers?: AskQuestionAnswers;
+  stepIndex?: number;
+}
+
+export interface ChatInteractivePlanPart {
+  type: "plan-proposal";
+  id: string;
+  runId: string;
+  plan: InteractivePlanProposal;
+  stepIndex?: number;
+}
+
 export type ChatMessagePart =
   | ChatReasoningPart
   | ChatTextPart
@@ -253,7 +277,9 @@ export type ChatMessagePart =
   | ChatTaskPlanPart
   | ChatApprovalPromptPart
   | ChatSubAgentPart
-  | ChatSteeringPart;
+  | ChatSteeringPart
+  | ChatAskQuestionPart
+  | ChatInteractivePlanPart;
 
 export type WorkspaceUiAction =
   | {
@@ -425,6 +451,9 @@ export type ChatStreamEvent =
   | { type: "ui-action"; action: WorkspaceUiAction }
   | { type: "citations"; citations: ChatCitation[] }
   | { type: "approval-required"; runId: string; approval: PendingApprovalItem }
+  | { type: "question-required"; runId: string; prompt: AskQuestionPrompt }
+  | { type: "plan-proposal"; runId: string; plan: InteractivePlanProposal }
+  | { type: "turn-checkpoint"; checkpoint: TurnCheckpointSummary }
   | {
       type: "client-tool-request";
       runId: string;

@@ -18,13 +18,17 @@ interface VaultCanvasesProps {
   submitRenameCanvas: () => Promise<void>;
   setRenamingCanvasId: React.Dispatch<React.SetStateAction<string | null>>;
   t: ReturnType<typeof useApp>["t"];
-  setPendingDelete: React.Dispatch<React.SetStateAction<{ kind: 'folder'; id: string; name: string; } | { kind: 'canvas'; id: string; title: string; } | null>>;
+  onRequestDeleteCanvas: (canvas: NoteCanvasItem, shiftKey?: boolean) => void;
+  onContextMenuCanvas?: (e: React.MouseEvent, canvas: NoteCanvasItem) => void;
+  selectedKeys?: Set<string>;
+  onToggleSelect?: (key: string) => void;
 }
 
 export function VaultCanvases({
   childCanvases, activeTabKey, renamingCanvasId, setDragOverFolder, parentId,
   handleDropOnFolder, onOpenCanvas, depth, renameCanvasText, setRenameCanvasText,
-  submitRenameCanvas, setRenamingCanvasId, t, setPendingDelete,
+  submitRenameCanvas, setRenamingCanvasId, t, onRequestDeleteCanvas, onContextMenuCanvas,
+  selectedKeys, onToggleSelect,
 }: VaultCanvasesProps) {
   return (
     <>
@@ -44,11 +48,29 @@ export function VaultCanvases({
               setDragOverFolder(parentId ?? "__root__");
             }}
             onDrop={(e) => handleDropOnFolder(e, parentId)}
-            onClick={() => !isRenamingCanvas && onOpenCanvas(canvas)}
+            onContextMenu={(e) => {
+              if (!onContextMenuCanvas) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onContextMenuCanvas(e, canvas);
+            }}
+            onClick={(e) => {
+              if ((e.ctrlKey || e.metaKey) && onToggleSelect) {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleSelect(`canvas:${canvas.id}`);
+                return;
+              }
+              if (!isRenamingCanvas) onOpenCanvas(canvas);
+            }}
             className="group flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
             style={{
               paddingLeft: `${depth * 14 + 14}px`,
-              backgroundColor: active ? "var(--accent-soft)" : undefined,
+              backgroundColor: selectedKeys?.has(`canvas:${canvas.id}`)
+                ? "color-mix(in srgb, var(--accent) 22%, transparent)"
+                : active
+                  ? "var(--accent-soft)"
+                  : undefined,
               color: active ? "var(--accent)" : "var(--text-primary)",
             }}
           >
@@ -109,13 +131,7 @@ export function VaultCanvases({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setPendingDelete({
-                        kind: "canvas",
-                        id: canvas.id,
-                        title: canvas.title,
-                      })
-                    }
+                    onClick={(e) => onRequestDeleteCanvas(canvas, e.shiftKey)}
                     className="rounded p-0.5 cursor-pointer hover:bg-[var(--bg-elevated)]"
                     style={{ color: "var(--danger)" }}
                     title={t("delete")}

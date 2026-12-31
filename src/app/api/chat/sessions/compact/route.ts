@@ -16,6 +16,7 @@ const compactSessionSchema = z.object({
   sessionId: z.string().min(1),
   locale: z.enum(["vi", "en"]).default("vi"),
   providerId: z.string().optional(),
+  focus: z.string().max(400).optional(),
 });
 
 export const POST = withApiHandler(async (req: Request) => {
@@ -62,6 +63,7 @@ export const POST = withApiHandler(async (req: Request) => {
     maxHistoryTokens: 1, // Force compaction when user clicks Compact manually
     keepRecentMessages: 4,
     existingSummary: sessionRow.rollingSummary || "",
+    focus: parsed.focus,
     fastModel,
     locale: parsed.locale,
   });

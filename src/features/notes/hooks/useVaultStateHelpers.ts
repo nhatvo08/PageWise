@@ -4,11 +4,15 @@ import type { Locale } from "@/lib/i18n/translations";
 import {
   createNoteApi,
   createNoteFolderApi,
-  deleteNoteFolderApi,
   openDailyNoteApi,
   updateNoteApi,
   updateNoteFolderApi,
 } from "../api";
+import {
+  deleteNoteFolderWithModeApi,
+  deleteNotePermanentApi,
+  uploadNoteAttachmentApi,
+} from "../vault-extras-api";
 import { extractWikiLinks, normalizeNoteKey } from "@/lib/notes/wikilink-parser";
 import { notifyVaultChange } from "../vault-events";
 
@@ -201,8 +205,8 @@ export function useVaultFolderActions(
   );
 
   const handleDeleteFolder = useCallback(
-    async (id: string) => {
-      await deleteNoteFolderApi(id);
+    async (id: string, mode: "keep_children" | "cascade" = "keep_children") => {
+      await deleteNoteFolderWithModeApi(id, { mode });
       // Silent refresh preserves FileTree expanded state and filters without unmounting
       await loadVault({ silent: true });
     },
@@ -325,6 +329,61 @@ export function useVaultNoteActions(args: {
     [closeTab, deletingNotes, lastDeletedTabKeyRef, scheduleDelete, setNotes, tabs]
   );
 
+  const handleDeleteNotePermanent = useCallback(
+    async (note: NoteItem) => {
+      const tabKey = `note:${note.id}`;
+      deletingNotes.current.set(note.id, note);
+      setNotes((prev) => prev.filter((n) => n.id !== note.id));
+      closeTab(tabKey);
+      try {
+        await deleteNotePermanentApi(note.id);
+        trackChange(note.id, null);
+        setGraphVersion((v) => v + 1);
+      } finally {
+        deletingNotes.current.delete(note.id);
+      }
+    },
+    [closeTab, deletingNotes, setGraphVersion, setNotes, trackChange]
+  );
+
+  const handleDuplicateNote = useCallback(
+    async (note: NoteItem) => {
+      const suffix = locale === "vi" ? " (Bản sao)" : " (Copy)";
+      return handleCreateNote({
+        title: `${note.title.trim() || "Untitled"}${suffix}`,
+        content: note.content,
+        folderId: note.folderId,
+        documentId: note.documentId,
+      });
+    },
+    [handleCreateNote, locale]
+  );
+
+  const handleTogglePinNote = useCallback(
+    async (note: NoteItem) => {
+      const { note: saved } = await updateNoteApi(note.id, {
+        isPinned: !note.isPinned,
+      });
+      handleNoteUpdated(saved);
+    },
+    [handleNoteUpdated]
+  );
+
+  const handleUploadFilesToFolder = useCallback(
+    async (files: File[], folderId: string | null = null) => {
+      for (const file of files) {
+        const att = await uploadNoteAttachmentApi(file, null);
+        const cleanTitle = file.name.replace(/\.[^.]+$/, "").trim() || file.name;
+        await handleCreateNote({
+          title: cleanTitle,
+          content: `# ${cleanTitle}\n\n${att.markdown}\n`,
+          folderId,
+        });
+      }
+    },
+    [handleCreateNote]
+  );
+
   const handleMoveNoteToFolder = useCallback(
     async (noteId: string, folderId: string | null) => {
       const { note } = await updateNoteApi(noteId, { folderId });
@@ -351,6 +410,10 @@ export function useVaultNoteActions(args: {
     handleOpenOrCreateWikiLink,
     handleNoteUpdated,
     handleDeleteNote,
+    handleDeleteNotePermanent,
+    handleDuplicateNote,
+    handleTogglePinNote,
+    handleUploadFilesToFolder,
     handleMoveNoteToFolder,
     handleOpenDailyNote,
   };

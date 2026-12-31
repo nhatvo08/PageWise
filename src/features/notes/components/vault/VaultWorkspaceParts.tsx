@@ -15,6 +15,10 @@ import type { ObsidianEditorHandle } from "../editor/ObsidianEditor";
 import { UndoDeleteToast } from "../UndoDeleteToast";
 import { QuickSwitcherModal } from "./QuickSwitcherModal";
 import { VaultImportExportModal } from "./VaultImportExportModal";
+import {
+  VaultSettingsModal,
+  type VaultSettingsTabId,
+} from "./settings/VaultSettingsModal";
 import type { useVaultState } from "../../hooks/useVaultState";
 
 export function buildHighlightQuoteSnippet(hl: HighlightItem): string {
@@ -143,6 +147,12 @@ export function VaultWorkspaceOverlays({
   handleOpenDocument,
   importExportOpen,
   setImportExportOpen,
+  settingsOpen,
+  settingsTab,
+  setSettingsOpen,
+  trashCount,
+  syncConflictCount,
+  onVaultSettingsMutated,
   vaultError,
   setVaultError,
   t,
@@ -157,6 +167,12 @@ export function VaultWorkspaceOverlays({
   handleOpenDocument: (docId: string) => void;
   importExportOpen: boolean;
   setImportExportOpen: (open: boolean) => void;
+  settingsOpen: boolean;
+  settingsTab: VaultSettingsTabId;
+  setSettingsOpen: (open: boolean) => void;
+  trashCount: number;
+  syncConflictCount: number;
+  onVaultSettingsMutated: () => void;
   vaultError: string | null;
   setVaultError: (err: string | null) => void;
   t: (key: TranslationKey) => string;
@@ -199,7 +215,16 @@ export function VaultWorkspaceOverlays({
       <VaultImportExportModal
         open={importExportOpen}
         onClose={() => setImportExportOpen(false)}
-        onImported={() => void vault.loadVault({ silent: true })}
+        onImported={onVaultSettingsMutated}
+      />
+
+      <VaultSettingsModal
+        open={settingsOpen}
+        initialTab={settingsTab}
+        trashCount={trashCount}
+        conflictCount={syncConflictCount}
+        onClose={() => setSettingsOpen(false)}
+        onVaultMutated={onVaultSettingsMutated}
       />
 
       {(vaultError || vault.loadFailed) && (

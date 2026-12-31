@@ -7,23 +7,27 @@ import type { NoteItem } from "@/contracts";
 interface VaultNotesProps {
   childNotes: NoteItem[];
   activeTabKey: string | null;
+  selectedKeys?: Set<string>;
   setDragOverFolder: React.Dispatch<React.SetStateAction<string | null>>;
   parentId: string | null;
   handleDropOnFolder: (e: React.DragEvent, targetFolderId: string | null) => void;
   onOpenNote: (note: NoteItem) => void;
+  onToggleSelect?: (key: string) => void;
+  onContextMenuNote?: (e: React.MouseEvent, note: NoteItem) => void;
   depth: number;
-  onDeleteNote: (note: NoteItem) => void;
+  onDeleteNote: (note: NoteItem, shiftKey?: boolean) => void;
   t: ReturnType<typeof useApp>["t"];
 }
 
 export function VaultNotes({
-  childNotes, activeTabKey, setDragOverFolder, parentId, handleDropOnFolder, onOpenNote,
-  depth, onDeleteNote, t,
+  childNotes, activeTabKey, selectedKeys, setDragOverFolder, parentId, handleDropOnFolder,
+  onOpenNote, onToggleSelect, onContextMenuNote, depth, onDeleteNote, t,
 }: VaultNotesProps) {
   return (
     <>
       {childNotes.map((note) => {
         const active = activeTabKey === `note:${note.id}`;
+        const isSelected = Boolean(selectedKeys?.has(`note:${note.id}`));
         return (
           <div
             key={note.id}
@@ -37,11 +41,29 @@ export function VaultNotes({
               setDragOverFolder(parentId ?? "__root__");
             }}
             onDrop={(e) => handleDropOnFolder(e, parentId)}
-            onClick={() => onOpenNote(note)}
+            onContextMenu={(e) => {
+              if (!onContextMenuNote) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onContextMenuNote(e, note);
+            }}
+            onClick={(e) => {
+              if ((e.ctrlKey || e.metaKey) && onToggleSelect) {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleSelect(`note:${note.id}`);
+                return;
+              }
+              onOpenNote(note);
+            }}
             className="group flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
             style={{
               paddingLeft: `${depth * 14 + 14}px`,
-              backgroundColor: active ? "var(--accent-soft)" : undefined,
+              backgroundColor: isSelected
+                ? "color-mix(in srgb, var(--accent) 22%, transparent)"
+                : active
+                  ? "var(--accent-soft)"
+                  : undefined,
               color: active ? "var(--accent)" : "var(--text-primary)",
             }}
           >
@@ -71,7 +93,7 @@ export function VaultNotes({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onDeleteNote(note);
+                onDeleteNote(note, e.shiftKey);
               }}
               className="hidden rounded p-0.5 group-hover:block cursor-pointer hover:bg-[var(--bg-elevated)]"
               style={{ color: "var(--danger)" }}

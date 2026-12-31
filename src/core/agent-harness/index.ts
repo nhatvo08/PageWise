@@ -1,4 +1,15 @@
 import { createRegistry } from "../registry";
+import {
+  evaluatePatternPermission,
+  type ApprovalDiffPreview,
+  type ExecutionMode,
+  type PermissionRule,
+} from "./execution-contracts";
+
+export * from "./execution-contracts";
+export * from "./context-contracts";
+export * from "./subagent-contracts";
+export * from "./trace-contracts";
 
 /**
  * Socket 7: Unified Agent Harness Contracts (client-safe).
@@ -153,7 +164,9 @@ export interface ToolRiskDescriptor {
 }
 
 export interface ToolPermissionPolicy {
-  /** Session-level autonomy mode ("guided" vs "autonomous"). */
+  /** 4-tier execution mode ("ask" | "plan" | "guided" | "autonomous"). */
+  executionMode?: ExecutionMode;
+  /** Legacy session-level autonomy mode ("guided" vs "autonomous"). */
   autonomyMode?: AutonomyMode;
   /** Session-level auto-approve mode for non-dangerous tools. */
   autoApproveSafeWrites?: boolean;
@@ -161,6 +174,8 @@ export interface ToolPermissionPolicy {
   alwaysAllowTools?: string[];
   /** Tool names explicitly denied for the session. */
   deniedTools?: string[];
+  /** Scoped pattern permission rules (`tool(argPattern)`). */
+  permissionRules?: PermissionRule[];
   /** Workspace domains explicitly disabled by the user for this session. */
   disabledDomains?: WorkspaceDomainId[];
 }
@@ -176,6 +191,9 @@ export interface ContextBudgetSnapshot {
   utilizationRatio: number;
   compacted?: boolean;
   offloadedOutputs?: number;
+  staticPrefixHash?: string;
+  cacheReadTokens?: number;
+  microCompactedCalls?: number;
 }
 
 export interface PendingApprovalItem {
@@ -186,6 +204,7 @@ export interface PendingApprovalItem {
   riskLevel: ToolRiskLevel;
   args?: Record<string, unknown>;
   summary?: string;
+  diffPreview?: ApprovalDiffPreview;
   stepIndex: number;
 }
 
@@ -302,6 +321,7 @@ const REVIEW_TOOL_PATTERNS = [
   /^repair_mindmap_mermaid$/i,
   /^create_scheduled_workflow$/i,
   /^toggle_scheduled_workflow$/i,
+  /^apply_subagent_diff$/i,
 ];
 
 /**
@@ -326,29 +346,20 @@ export function resolveToolRiskLevel(
 
 /**
  * Evaluates whether a tool invocation is allowed, requires approval, or is denied
- * under the active session permission policy.
+ * under the active session permission policy (and optional pattern rules / tool args).
  */
 export function evaluateToolPermission(
   toolName: string,
   policy?: ToolPermissionPolicy,
-  registry = toolRiskRegistry
-): { decision: PermissionDecision; riskLevel: ToolRiskLevel } {
+  registry = toolRiskRegistry,
+  toolArgs?: unknown
+): { decision: PermissionDecision; riskLevel: ToolRiskLevel; matchedRuleId?: string; reason?: string } {
   const riskLevel = resolveToolRiskLevel(toolName, registry);
-
-  if (policy?.deniedTools?.includes(toolName)) {
-    return { decision: "deny", riskLevel };
-  }
-  if (riskLevel === "safe") {
-    return { decision: "allow", riskLevel };
-  }
-  if (policy?.alwaysAllowTools?.includes(toolName)) {
-    return { decision: "allow", riskLevel };
-  }
-  if (
-    riskLevel === "review" &&
-    (policy?.autoApproveSafeWrites || policy?.autonomyMode === "autonomous")
-  ) {
-    return { decision: "allow", riskLevel };
-  }
-  return { decision: "ask", riskLevel };
+  return evaluatePatternPermission({
+    toolName,
+    toolArgs,
+    riskLevel,
+    policy,
+    registry,
+  });
 }

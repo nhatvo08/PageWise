@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, withApiHandler } from "@/shared/api/route-handler";
 import {
+  canRunStatefulResume,
   executeApprovedCheckpointTool,
   getRunCheckpoint,
   resolveRunApprovalDecision,
+  resumeStatefulChatRun,
 } from "@/features/chat/server";
 
 const resumeDecisionSchema = z.object({
@@ -12,6 +14,14 @@ const resumeDecisionSchema = z.object({
   approvalId: z.string().min(1).max(120).optional(),
   reason: z.string().max(400).optional(),
   executeTool: z.boolean().optional().default(true),
+  streamContinuation: z.boolean().optional().default(false),
+  savePatternRule: z
+    .object({
+      scope: z.enum(["global", "project", "session"]),
+      toolPattern: z.string().min(1).max(120),
+      argPattern: z.string().max(300).optional(),
+    })
+    .optional(),
 });
 
 export const GET = withApiHandler(
@@ -44,6 +54,7 @@ export const POST = withApiHandler(
       decision: parsed.decision,
       approvalId: parsed.approvalId,
       reason: parsed.reason,
+      savePatternRule: parsed.savePatternRule,
     });
     if (!resolved) {
       throw new ApiError(
@@ -57,10 +68,25 @@ export const POST = withApiHandler(
         ? await executeApprovedCheckpointTool(resolved.checkpoint)
         : null;
 
+    if (
+      parsed.streamContinuation &&
+      parsed.decision !== "reject" &&
+      executionResult?.autoResumePrompt &&
+      canRunStatefulResume(resolved.checkpoint)
+    ) {
+      const streamRes = resumeStatefulChatRun({
+        checkpoint: resolved.checkpoint,
+        continuationNote: executionResult.autoResumePrompt,
+        abortSignal: req.signal,
+      });
+      if (streamRes) return streamRes;
+    }
+
     return NextResponse.json({
       ok: true,
       checkpoint: resolved.checkpoint,
       policy: resolved.policy,
+      statefulResumeAvailable: canRunStatefulResume(resolved.checkpoint),
       ...(executionResult
         ? {
             executionResult,

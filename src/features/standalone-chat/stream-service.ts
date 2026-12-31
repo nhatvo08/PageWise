@@ -5,9 +5,10 @@ import { applyModelSystemPrefix } from "@/lib/ai/provider-factory";
 import { parseAndValidateImageDataUrl } from "@/lib/ai/vision-utils";
 import { ApiError } from "@/shared/api/route-handler";
 import {
-  ensureChatPluginsRegistered, repairLegacyMessageParents, resolveActiveMessageChain,
-  runChatStream, shapeToolsForModel,
+  ensureChatPluginsRegistered, extractAutoMemoriesFromTurn, repairLegacyMessageParents,
+  resolveActiveMessageChain, resolveActivePermissionRules, runChatStream, shapeToolsForModel,
 } from "@/features/chat/server";
+import { resolveExecutionMode } from "@/core";
 import { createRunStreamResponse, registerStandaloneRun, type StandaloneTurnLock } from "./run-manager";
 import type { PrepareCompareTurnInput, StandaloneStreamRequestInput } from "./schemas";
 import { getSyncedChatDefaults } from "./session-service";
@@ -222,6 +223,12 @@ export async function streamStandaloneChatReply(
     { maxTools: 120, priorityTools }
   );
 
+  const executionMode = resolveExecutionMode(runtimeOpts);
+  const activePermissionRules = resolveActivePermissionRules({
+    projectId: sessionRow.projectId,
+    sessionId: parsed.sessionId,
+  });
+
   let sourceResponse: Response;
   try {
     sourceResponse = runChatStream({
@@ -237,7 +244,7 @@ export async function streamStandaloneChatReply(
       // Long notes are read in chunks (16k chars each). A note-writing turn may
       // need search + many reads + propose, so reserve enough tool steps for the
       // whole read-before-write workflow.
-      maxSteps: hasTools ? Number(aiTask.taskParams.maxSteps) : 1,
+      maxSteps: hasTools || executionMode === "plan" ? Number(aiTask.taskParams.maxSteps) : 1,
       abortSignal: combinedSignal,
       streamFormat: "events",
       assistantId,
@@ -247,11 +254,13 @@ export async function streamStandaloneChatReply(
       runId,
       surface: "standalone",
       permissionPolicy: {
-        autonomyMode: runtimeOpts.autonomyMode,
-        autoApproveSafeWrites: runtimeOpts.autoApproveSafeWrites,
+        executionMode,
+        autonomyMode: executionMode === "autonomous" ? "autonomous" : "guided",
+        autoApproveSafeWrites: executionMode === "autonomous",
         alwaysAllowTools: runtimeOpts.alwaysAllowTools,
         deniedTools: runtimeOpts.deniedTools,
         disabledDomains: runtimeOpts.disabledDomains,
+        permissionRules: activePermissionRules,
       },
       pauseOnDangerousTools: true,
       enableSubAgent: hasTools,
@@ -265,7 +274,19 @@ export async function streamStandaloneChatReply(
       locale: parsed.locale,
       minAbortPersistChars: 1,
       finalizeCitations: () => [],
-      onPersistAssistant: persistAssistantMessage,
+      onPersistAssistant: (payload) => {
+        persistAssistantMessage(payload);
+        try {
+          extractAutoMemoriesFromTurn({
+            userText: userRequest,
+            sessionId: parsed.sessionId,
+            projectId: sessionRow.projectId,
+            messageId: pendingUserRow?.id ?? parsed.existingUserMessageId ?? null,
+          });
+        } catch {
+          // Auto-memory extraction is strictly non-fatal
+        }
+      },
       onCleanupFailedUser: cleanupFailedUser,
     });
   } catch (err) {

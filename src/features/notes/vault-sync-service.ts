@@ -11,15 +11,26 @@ import { prepareSyncFolders } from "./prepareSyncFolders";
 import { prepareSyncWrites } from "./prepareSyncWrites";
 import { executeSyncWrites } from "./executeSyncWrites";
 import { createSyncCounters, processDiskNoteItem } from "./vault-sync-serviceHelpers";
+import {
+  syncVaultAttachmentsWithFolder,
+  syncVaultCanvasesWithFolder,
+} from "./vault-sync-extras";
 
 export { assertSafeSyncDirectory, getVaultSyncConfig, type VaultFolderSyncResult };
 
 export function syncVaultWithLocalFolder(
   rawDir: string,
-  options?: { dryRun?: boolean; maxFiles?: number }
+  options?: {
+    dryRun?: boolean;
+    maxFiles?: number;
+    mode?: "two_way" | "push_only" | "pull_only";
+    includeAttachments?: boolean;
+    includeCanvases?: boolean;
+  }
 ): VaultFolderSyncResult {
   const dir = assertSafeSyncDirectory(rawDir);
   const dryRun = Boolean(options?.dryRun);
+  const mode = options?.mode ?? "two_way";
 
   if (!dryRun) {
     fs.mkdirSync(dir, { recursive: true });
@@ -37,7 +48,7 @@ export function syncVaultWithLocalFolder(
   const counters = createSyncCounters();
 
   const syncTx = state.sqlite.transaction(() => {
-    const loopCtx = { state, writes, dryRun, counters };
+    const loopCtx = { state, writes, dryRun, mode, counters };
     for (const diskItem of writes.orderedDiskItems) {
       processDiskNoteItem(loopCtx, diskItem);
     }
@@ -47,7 +58,8 @@ export function syncVaultWithLocalFolder(
       writes,
       dryRun,
       counters.handledNoteIds,
-      counters.nextEntries
+      counters.nextEntries,
+      mode
     );
     counters.deletedInDb = unmatched.deletedInDb;
     counters.pushedCreated = unmatched.pushedCreated;
@@ -67,9 +79,24 @@ export function syncVaultWithLocalFolder(
     nextEntries: counters.nextEntries,
   });
 
+  const attStats = options?.includeAttachments
+    ? syncVaultAttachmentsWithFolder(dir, dryRun, mode)
+    : { attachmentsPushed: 0, attachmentsPulled: 0 };
+
+  const canvasStats = options?.includeCanvases
+    ? syncVaultCanvasesWithFolder(
+        dir,
+        dryRun,
+        mode,
+        state.folderPathById,
+        state.ensureFolderChain
+      )
+    : { canvasesPushed: 0, canvasesPulled: 0 };
+
   return {
     directory: dir,
     dryRun,
+    mode,
     pushedCreated: counters.pushedCreated,
     pushedUpdated: counters.pushedUpdated,
     pulledCreated: counters.pulledCreated,
@@ -77,6 +104,10 @@ export function syncVaultWithLocalFolder(
     trashedOnDisk: counters.trashedOnDisk,
     deletedInDb: counters.deletedInDb,
     unchanged: counters.unchanged,
+    attachmentsPushed: attStats.attachmentsPushed,
+    attachmentsPulled: attStats.attachmentsPulled,
+    canvasesPushed: canvasStats.canvasesPushed,
+    canvasesPulled: canvasStats.canvasesPulled,
     truncated: state.diskScanTruncated,
     trashedFiles: counters.trashedFiles,
     conflicts: counters.conflicts,

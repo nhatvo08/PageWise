@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
@@ -47,6 +47,7 @@ export function listNoteCanvases(): NoteCanvasItem[] {
   const rows = db
     .select()
     .from(schema.noteCanvases)
+    .where(isNull(schema.noteCanvases.deletedAt))
     .orderBy(desc(schema.noteCanvases.updatedAt))
     .all();
   return rows.map(serializeCanvas);
@@ -57,7 +58,7 @@ export function getNoteCanvasById(id: string): NoteCanvasItem {
   const row = db
     .select()
     .from(schema.noteCanvases)
-    .where(eq(schema.noteCanvases.id, id))
+    .where(and(eq(schema.noteCanvases.id, id), isNull(schema.noteCanvases.deletedAt)))
     .get();
   if (!row) {
     throw new ApiError(404, "Canvas not found");
@@ -84,6 +85,9 @@ export function createNoteCanvas(input: CreateCanvasInput): NoteCanvasItem {
     title: input.title.trim(),
     folderId: input.folderId ?? null,
     dataJson: JSON.stringify(input.data ?? EMPTY_CANVAS),
+    deletedAt: null,
+    deletedOriginalFolderId: null,
+    deletedBatchId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -137,7 +141,30 @@ export function updateNoteCanvas(
   return serializeCanvas(updated!);
 }
 
-export function deleteNoteCanvas(id: string): void {
+export function deleteNoteCanvas(
+  id: string,
+  options?: { permanent?: boolean; batchId?: string | null }
+): void {
   const db = getDb();
-  db.delete(schema.noteCanvases).where(eq(schema.noteCanvases.id, id)).run();
+  if (options?.permanent) {
+    db.delete(schema.noteCanvases).where(eq(schema.noteCanvases.id, id)).run();
+    return;
+  }
+  const existing = db
+    .select({ id: schema.noteCanvases.id, folderId: schema.noteCanvases.folderId })
+    .from(schema.noteCanvases)
+    .where(eq(schema.noteCanvases.id, id))
+    .get();
+  if (!existing) return;
+
+  const now = Date.now();
+  db.update(schema.noteCanvases)
+    .set({
+      deletedAt: now,
+      deletedOriginalFolderId: existing.folderId,
+      deletedBatchId: options?.batchId ?? null,
+      updatedAt: now,
+    })
+    .where(eq(schema.noteCanvases.id, id))
+    .run();
 }

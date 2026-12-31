@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, forwardRef } from "r
 import { Compartment } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useApp } from "@/components/providers/AppProvider";
+import { usePreferences } from "@/features/settings";
 import type { ResolvedEmbedNote } from "@/components/shared/RichMarkdown";
 import type { NoteCanvasItem } from "@/contracts";
 import type { UnitOption } from "@/lib/learning/units";
@@ -43,6 +44,7 @@ export interface ObsidianEditorProps {
   units?: UnitOption[];
   currentUnit?: number;
   currentUnitLabel?: string;
+  noteId?: string | null;
   documentId?: string | null;
   noteTitle?: string;
   autocompleteSources: ObsidianAutocompleteSources;
@@ -86,6 +88,7 @@ export const ObsidianEditor = forwardRef<
     minHeight = "260px",
     currentUnit,
     currentUnitLabel,
+    noteId = null,
     documentId = null,
     noteTitle = "",
     autocompleteSources,
@@ -103,6 +106,8 @@ export const ObsidianEditor = forwardRef<
   ref
 ) {
   const { t, locale, theme } = useApp();
+  const attachmentDefaultExpanded =
+    usePreferences().knowledgeWorkspaceSettings.vaultAttachmentDefaultView === "expanded";
   const [viewMode, setViewMode] = useState<ObsidianViewMode>(
     readOnly ? "reading" : initialMode
   );
@@ -112,6 +117,7 @@ export const ObsidianEditor = forwardRef<
   const hostRef = useRef<HTMLDivElement | null>(null);
   const readingContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const modeCompartmentRef = useRef(new Compartment());
@@ -134,9 +140,23 @@ export const ObsidianEditor = forwardRef<
       : null;
   const pickImageRef = useRef<() => void>(() => {});
   pickImageRef.current = () => fileInputRef.current?.click();
+  const pickAttachmentRef = useRef<() => void>(() => {});
+  pickAttachmentRef.current = () => attachmentInputRef.current?.click();
 
   const sourcesRef = useRef<ObsidianAutocompleteSources>(autocompleteSources);
   sourcesRef.current = autocompleteSources;
+
+  const insertAttachmentMarkdown = useCallback((md: string) => {
+    const view = viewRef.current;
+    if (view && !readOnly) {
+      const pos = view.state.doc.length;
+      view.dispatch({
+        changes: { from: pos, to: pos, insert: md },
+      });
+    } else if (!readOnly) {
+      onChangeRef.current(`${initialValueRef.current}${md}`);
+    }
+  }, [readOnly]);
 
   const callbacksRef = useRef<LivePreviewCallbacks>({});
   callbacksRef.current = {
@@ -145,6 +165,8 @@ export const ObsidianEditor = forwardRef<
     onOpenDocument,
     onNavigateUnit,
     onClickTag,
+    onInsertAttachmentMarkdown: readOnly ? undefined : insertAttachmentMarkdown,
+    attachmentDefaultExpanded,
     theme,
     locale,
     documentId,
@@ -192,13 +214,19 @@ export const ObsidianEditor = forwardRef<
   }, []);
 
   const uploadAndInsertImagesRef = useRef<
-    (files: File[], insertPos?: number) => Promise<void>
+    (files: File[], insertPos?: number, forceAttachment?: boolean) => Promise<void>
   >(async () => {});
 
-  uploadAndInsertImagesRef.current = (files: File[], insertPos?: number) =>
+  uploadAndInsertImagesRef.current = (
+    files: File[],
+    insertPos?: number,
+    forceAttachment = false
+  ) =>
     uploadAndInsertEditorImages({
       files,
       insertPos,
+      noteId,
+      forceAttachment,
       mountedRef,
       viewRef,
       onChangeRef,
@@ -212,7 +240,7 @@ export const ObsidianEditor = forwardRef<
   // Mount CodeMirror 6 ONCE and keep alive across Reading/Live mode switches so Undo history & cursor survive!
   useEditorSetup({
     hostRef, mountedRef, getModeExtension, effectiveViewMode, lightweightActive, localeRef,
-    currentUnitInfoRef, pickImageRef, initialValueRef, placeholderCompartmentRef, placeholder,
+    currentUnitInfoRef, pickImageRef, pickAttachmentRef, initialValueRef, placeholderCompartmentRef, placeholder,
     sourcesRef, modeCompartmentRef, selectionAiActionRef, uploadAndInsertImagesRef,
     editorValue, onChangeRef, viewRef, autocompleteSources, theme, locale, value,
   });
@@ -226,14 +254,14 @@ export const ObsidianEditor = forwardRef<
   const readingMinutes =
     wordCount === 0 ? 0 : Math.max(1, Math.ceil(wordCount / 200));
 
-  const handleToolbarUploadFiles = (files: File[]) => {
+  const handleToolbarUploadFiles = (files: File[], forceAttachment = false) => {
     const fromReading = viewMode === "reading";
     if (fromReading) setViewMode("live");
     const applyUpload = () => {
       const insertPos = fromReading
         ? viewRef.current?.state.doc.length
         : undefined;
-      void uploadAndInsertImagesRef.current(files, insertPos);
+      void uploadAndInsertImagesRef.current(files, insertPos, forceAttachment);
     };
     if (fromReading) requestAnimationFrame(applyUpload);
     else applyUpload();
@@ -253,6 +281,7 @@ export const ObsidianEditor = forwardRef<
         currentUnit={currentUnit}
         currentUnitLabel={currentUnitLabel}
         fileInputRef={fileInputRef}
+        attachmentInputRef={attachmentInputRef}
         onSelectMode={setViewMode}
         onRunInEditorView={runInEditorView}
         onInsertBlockSnippet={insertBlockSnippet}
@@ -276,6 +305,7 @@ export const ObsidianEditor = forwardRef<
         value, onNavigateUnit, resolveNote, onOpenWikiLink, onOpenDocument, onClickTag,
         visitedNoteIds, documentId, noteTitle, onChange, onAskTutor,
         onCreateFlashcardFromText, onOpenCanvas, placeholder,
+        onInsertAttachmentMarkdown: readOnly ? undefined : insertAttachmentMarkdown,
       }} />
 
       <EditorStatusBar

@@ -47,6 +47,7 @@ export interface SyncManifest {
 export interface VaultFolderSyncResult {
   directory: string;
   dryRun: boolean;
+  mode?: "two_way" | "push_only" | "pull_only";
   pushedCreated: number;
   pushedUpdated: number;
   pulledCreated: number;
@@ -54,6 +55,10 @@ export interface VaultFolderSyncResult {
   trashedOnDisk: number;
   deletedInDb: number;
   unchanged: number;
+  attachmentsPushed?: number;
+  attachmentsPulled?: number;
+  canvasesPushed?: number;
+  canvasesPulled?: number;
   truncated: boolean;
   trashedFiles: Array<{
     noteId: string;
@@ -268,7 +273,8 @@ export function assertSafeSyncDirectory(rawDir: string): string {
   if (
     lower === lowerDataDir ||
     lower.startsWith(`${lowerDataDir}/uploads`) ||
-    lower.startsWith(`${lowerDataDir}/note-assets`)
+    lower.startsWith(`${lowerDataDir}/note-assets`) ||
+    lower.startsWith(`${lowerDataDir}/note-attachments`)
   ) {
     throw new ApiError(400, "Refusing to sync inside PageWise's internal data folders");
   }

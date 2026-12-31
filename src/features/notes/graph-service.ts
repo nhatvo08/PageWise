@@ -1,3 +1,4 @@
+import { isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { safeJsonParse } from "@/lib/utils";
 import type {
@@ -40,6 +41,7 @@ function queryVaultGraphRows() {
       isPinned: schema.notes.isPinned,
     })
     .from(schema.notes)
+    .where(isNull(schema.notes.deletedAt))
     .all();
 
   const docRows = db

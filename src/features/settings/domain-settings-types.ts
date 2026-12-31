@@ -75,6 +75,9 @@ export const DEFAULT_FSRS_ADVANCED_SETTINGS: FsrsAdvancedSettings = {
   quizDefaultDifficulty: "mixed",
 };
 
+export type VaultAttachmentDefaultView = "compact" | "expanded";
+export type VaultSyncMode = "two_way" | "push_only" | "pull_only";
+
 export interface KnowledgeWorkspaceSettings {
   readerDefaultHighlightColor: HighlightColorDefault;
   readerAutoSaveScroll: boolean;
@@ -83,6 +86,13 @@ export interface KnowledgeWorkspaceSettings {
   vaultAutoSyncOnSave: boolean;
   vaultDailyNoteFormat: string;
   vaultWikiLinkPreview: boolean;
+  vaultTrashRetentionDays: number;
+  vaultAttachmentDefaultView: VaultAttachmentDefaultView;
+  vaultSyncAutoEnabled: boolean;
+  vaultSyncMode: VaultSyncMode;
+  vaultSyncIncludeAttachments: boolean;
+  vaultSyncIncludeCanvases: boolean;
+  vaultSyncIntervalSec: number;
   graphShowOrphans: boolean;
   graphChargeStrength: number;
   courseDefaultAudioRate: number;
@@ -99,6 +109,13 @@ export const DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS: KnowledgeWorkspaceSettings = 
   vaultAutoSyncOnSave: false,
   vaultDailyNoteFormat: "YYYY-MM-DD",
   vaultWikiLinkPreview: true,
+  vaultTrashRetentionDays: 30,
+  vaultAttachmentDefaultView: "compact",
+  vaultSyncAutoEnabled: false,
+  vaultSyncMode: "two_way",
+  vaultSyncIncludeAttachments: true,
+  vaultSyncIncludeCanvases: true,
+  vaultSyncIntervalSec: 30,
   graphShowOrphans: true,
   graphChargeStrength: -180,
   courseDefaultAudioRate: 1.0,
@@ -197,6 +214,17 @@ export function parseKnowledgeWorkspaceSettings(
       p.courseDefaultAudioLength === "short" || p.courseDefaultAudioLength === "deep"
         ? p.courseDefaultAudioLength
         : "standard";
+    const vaultAttachmentDefaultView: VaultAttachmentDefaultView =
+      p.vaultAttachmentDefaultView === "expanded" ? "expanded" : "compact";
+    const vaultSyncMode: VaultSyncMode =
+      p.vaultSyncMode === "push_only" || p.vaultSyncMode === "pull_only"
+        ? p.vaultSyncMode
+        : "two_way";
+    const rawRetention = Number(p.vaultTrashRetentionDays);
+    const vaultTrashRetentionDays =
+      rawRetention === 0 || rawRetention === 7 || rawRetention === 30 || rawRetention === 90
+        ? rawRetention
+        : DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS.vaultTrashRetentionDays;
     return {
       readerDefaultHighlightColor,
       readerAutoSaveScroll: p.readerAutoSaveScroll !== false,
@@ -208,6 +236,13 @@ export function parseKnowledgeWorkspaceSettings(
           ? p.vaultDailyNoteFormat.trim().slice(0, 32)
           : DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS.vaultDailyNoteFormat,
       vaultWikiLinkPreview: p.vaultWikiLinkPreview !== false,
+      vaultTrashRetentionDays,
+      vaultAttachmentDefaultView,
+      vaultSyncAutoEnabled: p.vaultSyncAutoEnabled === true,
+      vaultSyncMode,
+      vaultSyncIncludeAttachments: p.vaultSyncIncludeAttachments !== false,
+      vaultSyncIncludeCanvases: p.vaultSyncIncludeCanvases !== false,
+      vaultSyncIntervalSec: Math.trunc(clampNum(p.vaultSyncIntervalSec, 10, 600, DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS.vaultSyncIntervalSec)),
       graphShowOrphans: p.graphShowOrphans !== false,
       graphChargeStrength: Math.trunc(clampNum(p.graphChargeStrength, -600, -40, DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS.graphChargeStrength)),
       courseDefaultAudioRate: clampNum(p.courseDefaultAudioRate, 0.75, 2, DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS.courseDefaultAudioRate, 2),

@@ -14,9 +14,11 @@ import {
   buildAgentResearchTools, buildExternalMcpTools, registeredArtifactTools,
   buildChatPluginRuntime, buildWorkspaceFileTools, buildWorkspaceManifestPrompt,
   buildWorkspaceSandboxTool, listWorkspaceFilesForContext,
-  buildFullWorkspaceDomainTools, buildWorkspaceHarnessPromptHint,
-  filterToolsByDisabledDomains, inferIntentDomains,
+  buildExecutionModePromptHint, buildFullWorkspaceDomainTools, buildPromptCacheEnvelope,
+  buildWorkspaceHarnessPromptHint, filterToolsByDisabledDomains, formatHierarchicalRulesBlock,
+  inferIntentDomains, resolveActiveMemories, resolveHierarchicalRules,
 } from "@/features/chat/server";
+import { resolveExecutionMode } from "@/core";
 import { sanitizeChatRuntimeOptions } from "@/features/chat";
 import { type StandaloneTurnLock } from "./run-manager";
 import type { StandaloneStreamRequestInput } from "./schemas";
@@ -365,9 +367,9 @@ export async function resolveSessionSettings({
     surface: "standalone",
     disabledDomains: runtimeOpts.disabledDomains,
   });
-  const autonomyMode =
-    runtimeOpts.autonomyMode ??
-    (runtimeOpts.autoApproveSafeWrites ? "autonomous" : "guided");
+  const executionMode = resolveExecutionMode(runtimeOpts);
+  const autonomyMode = executionMode === "autonomous" ? "autonomous" : "guided";
+  const executionModeHint = buildExecutionModePromptHint(executionMode, parsed.locale);
   const harnessHint = toolsBundle.allowWorkspaceTools
     ? buildWorkspaceHarnessPromptHint({
         locale: parsed.locale,
@@ -377,33 +379,65 @@ export async function resolveSessionSettings({
       })
     : "";
 
-  const systemPrompt =
-    buildStandaloneSystemPrompt({
-      locale: parsed.locale,
-      globalSystemPrompt: defaults.chatGlobalSystemPrompt,
-      activeRules,
-      assistantName: builtInAssistant?.name || customAssistant?.name,
-      assistantSystemPrompt: builtInAssistant?.systemPrompt || customAssistant?.systemPrompt,
-      projectName: projectRow?.name,
-      projectSystemPrompt: projectRow?.systemPrompt,
-      sessionCustomSystemPrompt: effectiveCustomPrompt,
-      memoryItems: defaults.chatMemoryItems.filter((item) => item.enabled).map((item) => item.content),
-      learnerProfileBlock,
-      rollingSummaryBlock,
-      workspaceContextBlock: [
-        workspaceContextBlock,
-        workspaceFilesManifest,
-        toolsBundle.skillsSummaryBlock,
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
-      workspaceToolsEnabled: toolsBundle.allowWorkspaceTools,
-      documentScopedNotes: Boolean(toolsBundle.noteDocumentId),
-      nativeToolsDropped: toolsBundle.nativeToolsDropped,
-      workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
-    }) +
-    harnessHint +
-    webSearchGuidance;
+  const hierarchicalRules = resolveHierarchicalRules({
+    projectId: sessionRow.projectId,
+    sessionId: parsed.sessionId,
+  });
+  const staticHierarchicalRules = formatHierarchicalRulesBlock(
+    hierarchicalRules,
+    parsed.locale,
+    "static"
+  );
+  const sessionHierarchicalRules = formatHierarchicalRulesBlock(
+    hierarchicalRules,
+    parsed.locale,
+    "session"
+  );
+  const structuredMemories = resolveActiveMemories({
+    projectId: sessionRow.projectId,
+  });
+  const mergedMemoryItems = [
+    ...defaults.chatMemoryItems.filter((item) => item.enabled).map((item) => item.content),
+    ...structuredMemories.map((m) => m.content),
+  ];
+
+  const baseSystemPrompt = buildStandaloneSystemPrompt({
+    locale: parsed.locale,
+    globalSystemPrompt: defaults.chatGlobalSystemPrompt,
+    activeRules,
+    assistantName: builtInAssistant?.name || customAssistant?.name,
+    assistantSystemPrompt: builtInAssistant?.systemPrompt || customAssistant?.systemPrompt,
+    projectName: projectRow?.name,
+    projectSystemPrompt: projectRow?.systemPrompt,
+    sessionCustomSystemPrompt: effectiveCustomPrompt,
+    memoryItems: mergedMemoryItems,
+    learnerProfileBlock,
+    rollingSummaryBlock,
+    workspaceContextBlock: [
+      workspaceContextBlock,
+      workspaceFilesManifest,
+      toolsBundle.skillsSummaryBlock,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    workspaceToolsEnabled: toolsBundle.allowWorkspaceTools,
+    documentScopedNotes: Boolean(toolsBundle.noteDocumentId),
+    nativeToolsDropped: toolsBundle.nativeToolsDropped,
+    workspaceToolPermissions: defaults.chatWorkspaceToolPermissions,
+  });
+
+  // Assemble with deterministic Static Cache Prefix before Dynamic Suffix
+  const cacheEnvelope = buildPromptCacheEnvelope({
+    staticBlocks: [baseSystemPrompt, staticHierarchicalRules],
+    dynamicBlocks: [
+      sessionHierarchicalRules,
+      executionModeHint,
+      harnessHint,
+      webSearchGuidance,
+    ],
+    providerType: providerCfg.providerType,
+  });
+  const systemPrompt = cacheEnvelope.combinedSystem;
 
   return {
     combinedTools: toolsBundle.combinedTools,

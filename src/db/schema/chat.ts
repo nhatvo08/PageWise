@@ -196,10 +196,12 @@ export const chatRunCheckpoints = sqliteTable(
     sessionId: text("session_id").notNull(),
     surface: text("surface").default("reader").notNull(), // reader | standalone | course
     assistantMessageId: text("assistant_message_id").notNull(),
-    status: text("status").default("running").notNull(), // running | paused_for_approval | completed | failed | aborted
+    status: text("status").default("running").notNull(), // running | paused_for_approval | paused_for_question | paused_for_plan | awaiting_client_tool | completed | failed | aborted
+    pauseKind: text("pause_kind").default("approval").notNull(), // approval | question | plan_review
     stepIndex: integer("step_index").default(0).notNull(),
     pendingApprovalJson: text("pending_approval_json").default("null").notNull(),
     checkpointPayloadJson: text("checkpoint_payload_json").default("{}").notNull(),
+    serializedLoopStateJson: text("serialized_loop_state_json").default("{}").notNull(),
     contextBudgetJson: text("context_budget_json").default("{}").notNull(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
@@ -207,6 +209,183 @@ export const chatRunCheckpoints = sqliteTable(
   (table) => [
     index("idx_chat_run_checkpoints_session").on(table.sessionId, table.updatedAt),
     index("idx_chat_run_checkpoints_status").on(table.status),
+  ]
+);
+
+export const chatTurnCheckpoints = sqliteTable(
+  "chat_turn_checkpoints",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    userMessageId: text("user_message_id").notNull(),
+    assistantMessageId: text("assistant_message_id").notNull(),
+    sandboxSnapshotId: text("sandbox_snapshot_id"),
+    artifactBaselinesJson: text("artifact_baselines_json").default("[]").notNull(),
+    noteBaselinesJson: text("note_baselines_json").default("[]").notNull(),
+    touchedTargetsJson: text("touched_targets_json").default("[]").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_turn_checkpoints_session").on(table.sessionId, table.createdAt),
+    index("idx_chat_turn_checkpoints_user_msg").on(table.sessionId, table.userMessageId),
+  ]
+);
+
+export const chatPermissionRules = sqliteTable(
+  "chat_permission_rules",
+  {
+    id: text("id").primaryKey(),
+    scope: text("scope").default("global").notNull(), // global | project | session
+    projectId: text("project_id").references(() => chatProjects.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => chatSessions.id, { onDelete: "cascade" }),
+    toolPattern: text("tool_pattern").notNull(),
+    argPattern: text("arg_pattern").default("").notNull(),
+    decision: text("decision").default("allow").notNull(), // allow | ask | deny
+    note: text("note").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_permission_rules_scope").on(table.scope, table.projectId, table.sessionId),
+  ]
+);
+
+export const chatInstructionRules = sqliteTable(
+  "chat_instruction_rules",
+  {
+    id: text("id").primaryKey(),
+    scope: text("scope").default("global").notNull(), // global | project | session
+    projectId: text("project_id").references(() => chatProjects.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").references(() => chatSessions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    contentMarkdown: text("content_markdown").default("").notNull(),
+    enabled: integer("enabled").default(1).notNull(),
+    priority: integer("priority").default(100).notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_instruction_rules_scope").on(table.scope, table.projectId, table.sessionId),
+  ]
+);
+
+export const chatMemoryEntries = sqliteTable(
+  "chat_memory_entries",
+  {
+    id: text("id").primaryKey(),
+    scope: text("scope").default("global").notNull(), // global | project
+    projectId: text("project_id").references(() => chatProjects.id, { onDelete: "cascade" }),
+    category: text("category").default("fact").notNull(), // preference | fact | decision | workflow
+    content: text("content").notNull(),
+    sourceSessionId: text("source_session_id"),
+    sourceMessageId: text("source_message_id"),
+    provenance: text("provenance").default("manual").notNull(), // manual | auto_extracted
+    pinned: integer("pinned").default(0).notNull(),
+    confidence: integer("confidence").default(80).notNull(), // 0..100
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_memory_entries_scope").on(table.scope, table.projectId, table.updatedAt),
+  ]
+);
+
+export const chatSubagentRuns = sqliteTable(
+  "chat_subagent_runs",
+  {
+    id: text("id").primaryKey(),
+    parentSessionId: text("parent_session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    parentRunId: text("parent_run_id"),
+    agentType: text("agent_type").default("researcher").notNull(),
+    role: text("role").notNull(),
+    mode: text("mode").default("sync").notNull(), // sync | background
+    status: text("status").default("running").notNull(), // running | done | error | aborted
+    summary: text("summary").default("").notNull(),
+    messagesJson: text("messages_json").default("[]").notNull(),
+    toolCallsJson: text("tool_calls_json").default("[]").notNull(),
+    sandboxBranchId: text("sandbox_branch_id"),
+    proposedDiffsJson: text("proposed_diffs_json").default("[]").notNull(),
+    diffStatus: text("diff_status").default("none").notNull(), // none | pending | applied | discarded
+    durationMs: integer("duration_ms").default(0).notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    errorMessage: text("error_message"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_chat_subagent_runs_session").on(table.parentSessionId, table.updatedAt),
+    index("idx_chat_subagent_runs_status").on(table.status),
+  ]
+);
+
+export const chatCustomSubagents = sqliteTable(
+  "chat_custom_subagents",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    systemPrompt: text("system_prompt").default("").notNull(),
+    allowSandboxWrite: integer("allow_sandbox_write").default(0).notNull(),
+    maxSteps: integer("max_steps").default(8).notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_chat_custom_subagents_slug").on(table.slug)]
+);
+
+export const chatRunTraces = sqliteTable(
+  "chat_run_traces",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    surface: text("surface").default("standalone").notNull(),
+    assistantMessageId: text("assistant_message_id").notNull(),
+    executionMode: text("execution_mode").default("guided").notNull(),
+    status: text("status").default("running").notNull(), // running | completed | paused | error | aborted
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    totalSteps: integer("total_steps").default(0).notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    cacheReadTokens: integer("cache_read_tokens").default(0).notNull(),
+    estimatedCostUsd: integer("estimated_cost_micro_usd").default(0).notNull(), // micro-USD (1e-6) for exact integer storage
+    compactionCount: integer("compaction_count").default(0).notNull(),
+    doomLoopTrips: integer("doom_loop_trips").default(0).notNull(),
+    goalConfigJson: text("goal_config_json").default("null").notNull(),
+    errorMessage: text("error_message"),
+  },
+  (table) => [
+    index("idx_chat_run_traces_session").on(table.sessionId, table.startedAt),
+    index("idx_chat_run_traces_status").on(table.status),
+  ]
+);
+
+export const chatRunTraceSteps = sqliteTable(
+  "chat_run_trace_steps",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => chatRunTraces.id, { onDelete: "cascade" }),
+    stepIndex: integer("step_index").default(0).notNull(),
+    kind: text("kind").notNull(), // llm | tool | subagent | compact | hook | verify
+    name: text("name").notNull(),
+    status: text("status").default("done").notNull(), // running | done | error
+    startedAt: integer("started_at").notNull(),
+    durationMs: integer("duration_ms").default(0).notNull(),
+    inputTokens: integer("input_tokens").default(0).notNull(),
+    outputTokens: integer("output_tokens").default(0).notNull(),
+    summary: text("summary").default("").notNull(),
+    payloadJson: text("payload_json").default("{}").notNull(),
+  },
+  (table) => [
+    index("idx_chat_run_trace_steps_run").on(table.runId, table.stepIndex, table.startedAt),
   ]
 );
 

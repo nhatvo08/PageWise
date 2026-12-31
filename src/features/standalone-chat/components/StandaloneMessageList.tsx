@@ -5,10 +5,11 @@ import React, { useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { RichMarkdown } from "@/components/shared/RichMarkdown";
 import {
-  indexConversation, AgenticTimeline, hasTimelineParts, TaskPlanCard, ChatActionCard,
-  CodeExecutionBlock, GeneratedFileCard, WebSourcesBar, type CanvasArtifact,
-  type ChatActionCardPart, type ChatAttachmentItem, type ChatCodeExecutionPart,
-  type ChatGeneratedFilePart, type ChatSourcesPart,
+  indexConversation, AgenticTimeline, AskQuestionCard, hasTimelineParts, InteractivePlanCard,
+  TaskPlanCard, ChatActionCard, CodeExecutionBlock, GeneratedFileCard, WebSourcesBar,
+  type CanvasArtifact, type ChatActionCardPart, type ChatAskQuestionPart,
+  type ChatAttachmentItem, type ChatCodeExecutionPart, type ChatGeneratedFilePart,
+  type ChatInteractivePlanPart, type ChatSourcesPart,
 } from "@/features/chat";
 import { detectStudioArtifactsInMarkdown, studioChatText } from "@/features/artifacts";
 import {
@@ -39,6 +40,8 @@ interface StandaloneMessageListProps {
   onOpenGeneratedFile?: (part: ChatGeneratedFilePart) => void;
   onOpenAttachment?: (att: ChatAttachmentItem) => void;
   onSaveMemory?: (content: string) => Promise<void>;
+  rewindableUserMessageIds?: Set<string>;
+  onRequestRewind?: (userMessageId: string) => void;
 }
 
 // A draft change must not invalidate every message in the conversation.
@@ -130,6 +133,8 @@ const MessageRow = React.memo(function MessageRow({
   onOpenGeneratedFile,
   onOpenAttachment,
   onSaveMemory,
+  rewindableUserMessageIds,
+  onRequestRewind,
 }: RowProps) {
   const userUsesAccentFill =
     appearance.accentPreset !== "default" && appearance.messageStyle === "bubble";
@@ -170,6 +175,8 @@ const MessageRow = React.memo(function MessageRow({
         appearance, userUsesAccentFill, msg, onOpenAttachment, locale, isEditing, editDraft,
         setEditDraft, setEditingId, onEditMessage, streaming,
         onSwitchBranch,
+        canRewind: Boolean(rewindableUserMessageIds?.has(msg.id)),
+        onRequestRewind,
       }} />
     );
   }
@@ -264,6 +271,12 @@ const MessageRow = React.memo(function MessageRow({
         )}
         {parts.map((part) => part.type === "task-plan" && (
           <TaskPlanCard key={part.id} part={part} />
+        ))}
+        {parts.map((part) => part.type === "ask-question" && (
+          <AskQuestionCard key={part.id} part={part as ChatAskQuestionPart} locale={locale} />
+        ))}
+        {parts.map((part) => part.type === "plan-proposal" && (
+          <InteractivePlanCard key={part.id} part={part as ChatInteractivePlanPart} locale={locale} />
         ))}
         {msg.meta?.warnings?.map((warning) => (
           <p key={warning} role="status" className="text-xs break-words text-[var(--text-secondary)]">

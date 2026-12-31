@@ -1,10 +1,57 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import type { useApp } from "@/components/providers/AppProvider";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
+
+export function VaultBulkSelectBar({
+  count,
+  isVi,
+  onTrash,
+  onClear,
+}: {
+  count: number;
+  isVi: boolean;
+  onTrash: () => void;
+  onClear: () => void;
+}) {
+  if (count <= 0) return null;
+  return (
+    <div
+      className="flex items-center justify-between gap-1.5 border-b px-2.5 py-1.5 text-[11px] shrink-0"
+      style={{
+        backgroundColor: "var(--accent-soft)",
+        borderColor: "var(--accent)",
+        color: "var(--accent)",
+      }}
+    >
+      <span className="font-semibold">
+        {count} {isVi ? "đã chọn" : "selected"}
+      </span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onTrash}
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold cursor-pointer"
+          style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+        >
+          <Trash2 className="h-3 w-3" />
+          <span>{isVi ? "Thùng rác" : "Trash"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onClear}
+          className="rounded p-0.5 cursor-pointer hover:opacity-75"
+          title={isVi ? "Bỏ chọn" : "Clear selection"}
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export type PendingTreeDelete =
   | { kind: "folder"; id: string; name: string }

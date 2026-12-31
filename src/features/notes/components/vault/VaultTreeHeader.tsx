@@ -1,19 +1,22 @@
 "use client";
 
-import { FolderPlus, FilePlus2, LayoutDashboard } from "lucide-react";
+import { FolderPlus, FilePlus2, LayoutDashboard, Paperclip } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 
 interface VaultTreeHeaderProps {
   t: ReturnType<typeof useApp>["t"];
+  locale: "vi" | "en";
   onCreateNote: (folderId?: string | null, documentId?: string | null) => void;
   scopeFilter: string;
   setCreatingFolderParent: React.Dispatch<React.SetStateAction<string | null | undefined>>;
   setNewFolderName: React.Dispatch<React.SetStateAction<string>>;
   onCreateCanvas: (folderId?: string | null) => void;
+  onUploadDocRoot?: () => void;
 }
 
 export function VaultTreeHeader({
-  t, onCreateNote, scopeFilter, setCreatingFolderParent, setNewFolderName, onCreateCanvas,
+  t, locale, onCreateNote, scopeFilter, setCreatingFolderParent, setNewFolderName,
+  onCreateCanvas, onUploadDocRoot,
 }: VaultTreeHeaderProps) {
   return (
     <div
@@ -45,6 +48,21 @@ export function VaultTreeHeader({
         >
           <FilePlus2 className="h-3.5 w-3.5" />
         </button>
+        {onUploadDocRoot && (
+          <button
+            type="button"
+            onClick={onUploadDocRoot}
+            className="rounded-md p-2.5 md:p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
+            style={{ color: "var(--accent)" }}
+            title={
+              locale === "vi"
+                ? "Tải tài liệu từ máy tạo ghi chú thông minh"
+                : "Upload local document as smart note"
+            }
+          >
+            <Paperclip className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {

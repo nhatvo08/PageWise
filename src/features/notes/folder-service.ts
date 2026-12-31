@@ -1,5 +1,5 @@
 import { parseKnowledgeWorkspaceSettings, resolveSetting } from "@/features/settings/server";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
 import { createId } from "@/lib/utils";
 import { ApiError } from "@/shared/api/route-handler";
@@ -14,6 +14,7 @@ import {
   getLinkCountsByNote,
   syncNoteLinksForNote,
 } from "./link-index-service";
+import { deleteFolderCascade } from "./trash-bulk-service";
 
 function serializeFolder(
   row: typeof schema.noteFolders.$inferSelect
@@ -34,6 +35,7 @@ export function listNoteFolders(): NoteFolderItem[] {
   const rows = db
     .select()
     .from(schema.noteFolders)
+    .where(isNull(schema.noteFolders.deletedAt))
     .orderBy(asc(schema.noteFolders.sortOrder), asc(schema.noteFolders.name))
     .all();
   return rows.map(serializeFolder);
@@ -53,6 +55,7 @@ function assertUniqueSiblingFolderName(
       parentId: schema.noteFolders.parentId,
     })
     .from(schema.noteFolders)
+    .where(isNull(schema.noteFolders.deletedAt))
     .all()
     .filter((f) => (f.parentId ?? null) === (parentId ?? null) && f.id !== excludeId);
 
@@ -84,6 +87,9 @@ export function createNoteFolder(input: CreateFolderInput): NoteFolderItem {
     parentId,
     icon: input.icon || "",
     sortOrder: input.sortOrder ?? 0,
+    deletedAt: null,
+    deletedOriginalParentId: null,
+    deletedBatchId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -174,22 +180,31 @@ export function updateNoteFolder(
   return serializeFolder(updated!);
 }
 
-export function deleteNoteFolder(id: string): void {
+export function deleteNoteFolder(
+  id: string,
+  options?: { mode?: "keep_children" | "cascade"; permanent?: boolean }
+): { batchId?: string } {
   const db = getDb();
   const existing = db
     .select({ id: schema.noteFolders.id, parentId: schema.noteFolders.parentId })
     .from(schema.noteFolders)
-    .where(eq(schema.noteFolders.id, id))
+    .where(and(eq(schema.noteFolders.id, id), isNull(schema.noteFolders.deletedAt)))
     .get();
   if (!existing) {
     throw new ApiError(404, "Folder not found");
   }
 
+  const mode = options?.mode ?? "keep_children";
+  const permanent = options?.permanent === true;
   const sqlite = getSqlite();
+  const now = Date.now();
+
+  if (mode === "cascade") {
+    return deleteFolderCascade(id, permanent);
+  }
+
   const targetParentId = existing.parentId ?? null;
   const tx = sqlite.transaction(() => {
-    const now = Date.now();
-    // Collect existing sibling names at targetParentId (excluding the deleted folder)
     const targetSiblings = db
       .select({
         id: schema.noteFolders.id,
@@ -197,6 +212,7 @@ export function deleteNoteFolder(id: string): void {
         parentId: schema.noteFolders.parentId,
       })
       .from(schema.noteFolders)
+      .where(isNull(schema.noteFolders.deletedAt))
       .all()
       .filter((f) => (f.parentId ?? null) === targetParentId && f.id !== id);
     const takenNames = new Set(
@@ -209,7 +225,7 @@ export function deleteNoteFolder(id: string): void {
         name: schema.noteFolders.name,
       })
       .from(schema.noteFolders)
-      .where(eq(schema.noteFolders.parentId, id))
+      .where(and(eq(schema.noteFolders.parentId, id), isNull(schema.noteFolders.deletedAt)))
       .all();
 
     for (const child of children) {
@@ -230,16 +246,29 @@ export function deleteNoteFolder(id: string): void {
 
     db.update(schema.notes)
       .set({ folderId: targetParentId })
-      .where(eq(schema.notes.folderId, id))
+      .where(and(eq(schema.notes.folderId, id), isNull(schema.notes.deletedAt)))
       .run();
     db.update(schema.noteCanvases)
       .set({ folderId: targetParentId })
-      .where(eq(schema.noteCanvases.folderId, id))
+      .where(and(eq(schema.noteCanvases.folderId, id), isNull(schema.noteCanvases.deletedAt)))
       .run();
 
-    db.delete(schema.noteFolders).where(eq(schema.noteFolders.id, id)).run();
+    if (permanent) {
+      db.delete(schema.noteFolders).where(eq(schema.noteFolders.id, id)).run();
+    } else {
+      db.update(schema.noteFolders)
+        .set({
+          deletedAt: now,
+          deletedOriginalParentId: existing.parentId,
+          deletedBatchId: null,
+          updatedAt: now,
+        })
+        .where(eq(schema.noteFolders.id, id))
+        .run();
+    }
   });
   tx();
+  return {};
 }
 
 function ensureDailyFolder(): NoteFolderItem {
@@ -247,6 +276,7 @@ function ensureDailyFolder(): NoteFolderItem {
   const allRoot = db
     .select()
     .from(schema.noteFolders)
+    .where(isNull(schema.noteFolders.deletedAt))
     .all()
     .filter((f) => !f.parentId);
 
@@ -278,7 +308,7 @@ export function getDailyNoteByDate(dateKey?: string): NoteItem | null {
   const row = db
     .select()
     .from(schema.notes)
-    .where(eq(schema.notes.dailyDate, key))
+    .where(and(eq(schema.notes.dailyDate, key), isNull(schema.notes.deletedAt)))
     .get();
   if (!row) return null;
   const docTitle = row.documentId
@@ -308,7 +338,7 @@ export function getOrCreateDailyNote(input: DailyNoteInput): {
     const existing = db
       .select()
       .from(schema.notes)
-      .where(eq(schema.notes.dailyDate, dateKey))
+      .where(and(eq(schema.notes.dailyDate, dateKey), isNull(schema.notes.deletedAt)))
       .get();
 
     if (existing) {

@@ -2,6 +2,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import { uploadNoteImageApi } from "../../api";
+import { uploadNoteAttachmentApi } from "../../vault-extras-api";
 
 export function countWordsFast(text: string): number {
   let count = 0;
@@ -28,6 +29,8 @@ function formatByteSize(bytes: number): string {
 interface UploadImagesParams {
   files: File[];
   insertPos?: number;
+  noteId?: string | null;
+  forceAttachment?: boolean;
   mountedRef: React.MutableRefObject<boolean>;
   viewRef: React.MutableRefObject<EditorView | null>;
   onChangeRef: React.MutableRefObject<(next: string) => void>;
@@ -38,9 +41,18 @@ interface UploadImagesParams {
   fallbackErrorMsg: string;
 }
 
+const DIRECT_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
 export async function uploadAndInsertEditorImages({
   files,
   insertPos,
+  noteId,
+  forceAttachment = false,
   mountedRef,
   viewRef,
   onChangeRef,
@@ -50,8 +62,7 @@ export async function uploadAndInsertEditorImages({
   setUploadError,
   fallbackErrorMsg,
 }: UploadImagesParams) {
-  const imageFiles = files.filter((f) => f.type.startsWith("image/"));
-  if (imageFiles.length === 0) return;
+  if (files.length === 0) return;
 
   setUploadingImage(true);
   setUploadError(null);
@@ -62,9 +73,14 @@ export async function uploadAndInsertEditorImages({
 
   try {
     const uploadedMarkdowns: string[] = [];
-    for (const file of imageFiles) {
-      const asset = await uploadNoteImageApi(file);
-      uploadedMarkdowns.push(asset.markdown);
+    for (const file of files) {
+      if (!forceAttachment && DIRECT_IMAGE_TYPES.has(file.type)) {
+        const asset = await uploadNoteImageApi(file);
+        uploadedMarkdowns.push(asset.markdown);
+      } else {
+        const att = await uploadNoteAttachmentApi(file, noteId ?? null);
+        uploadedMarkdowns.push(att.markdown);
+      }
     }
 
     if (!mountedRef.current) return;

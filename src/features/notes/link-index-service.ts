@@ -42,6 +42,7 @@ function loadAllNoteLookupEntries(): NoteLookupEntry[] {
       aliasesJson: schema.notes.aliasesJson,
     })
     .from(schema.notes)
+    .where(isNull(schema.notes.deletedAt))
     .all();
 
   return rows.map((r) => ({
@@ -66,7 +67,7 @@ export function syncNoteLinksForNote(noteId: string): void {
       aliasesJson: schema.notes.aliasesJson,
     })
     .from(schema.notes)
-    .where(eq(schema.notes.id, noteId))
+    .where(and(eq(schema.notes.id, noteId), isNull(schema.notes.deletedAt)))
     .get();
 
   if (!source) return;
@@ -174,6 +175,7 @@ export function rebuildAllNoteLinks(): void {
   const allNotes = db
     .select({ id: schema.notes.id })
     .from(schema.notes)
+    .where(isNull(schema.notes.deletedAt))
     .all();
 
   db.delete(schema.noteLinks).run();

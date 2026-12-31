@@ -16,6 +16,7 @@ import {
   Loader2,
   MapPin,
   MessageSquareQuote,
+  Paperclip,
   Quote,
   Sigma,
   Sparkles,
@@ -37,6 +38,7 @@ interface ObsidianEditorToolbarProps {
   currentUnit?: number;
   currentUnitLabel?: string;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  attachmentInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectMode: (mode: ObsidianViewMode) => void;
   onRunInEditorView: (fn: (view: EditorView) => void) => void;
   onInsertBlockSnippet: (snippet: string, cursorOffset?: number) => void;
@@ -46,7 +48,7 @@ interface ObsidianEditorToolbarProps {
     placeholder?: string,
     triggerAutocomplete?: boolean
   ) => void;
-  onUploadFiles: (files: File[]) => void;
+  onUploadFiles: (files: File[], forceAttachment?: boolean) => void;
 }
 
 export function ObsidianEditorToolbar({
@@ -61,6 +63,7 @@ export function ObsidianEditorToolbar({
   currentUnit,
   currentUnitLabel,
   fileInputRef,
+  attachmentInputRef,
   onSelectMode,
   onRunInEditorView,
   onInsertBlockSnippet,
@@ -212,6 +215,43 @@ export function ObsidianEditorToolbar({
               ) : (
                 <ImagePlus className="h-3.5 w-3.5" />
               )}
+            </button>
+
+            <input
+              ref={attachmentInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.tsv,.md,.markdown,.txt,.html,.htm,.epub,.json,.yaml,.yml,.py,.ts,.tsx,.js,.jsx,.sql,.css,.java,.go,.rs,.c,.cpp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.png,.jpg,.jpeg,.webp,.gif,.svg"
+              multiple
+              onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                if (files.length > 0) {
+                  onUploadFiles(files, true);
+                }
+                e.target.value = "";
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploadingImage}
+              onClick={() => {
+                if (viewMode === "reading") {
+                  onSelectMode("live");
+                  requestAnimationFrame(() => attachmentInputRef.current?.click());
+                } else {
+                  attachmentInputRef.current?.click();
+                }
+              }}
+              className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
+              style={{ color: "var(--accent)" }}
+              title={
+                locale === "vi"
+                  ? "Đính kèm tài liệu từ máy (PDF, Word, Excel, PPT, Code, Audio/Video...)"
+                  : "Attach local document (PDF, DOCX, Excel, PPTX, Code, Audio/Video...)"
+              }
+              aria-label={locale === "vi" ? "Đính kèm tài liệu" : "Attach document"}
+            >
+              <Paperclip className="h-3.5 w-3.5" />
             </button>
           </>
         )}

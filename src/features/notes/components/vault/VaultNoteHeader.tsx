@@ -1,9 +1,9 @@
 "use client";
 
-import { Pin, Copy, Check, Trash2, FileText, Columns2, AlertCircle, ChevronDown } from "lucide-react";
+import { Pin, Copy, Check, Trash2, FileText, Columns2, AlertCircle, ChevronDown, Clock, BookmarkPlus } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { NOTE_TEMPLATES, type NoteTemplate } from "@/lib/learning/note-templates";
-import type { NoteCategory, NoteItem } from "@/contracts";
+import type { CustomNoteTemplateItem, NoteCategory, NoteItem } from "@/contracts";
 import type { VaultDocSummary } from "../../hooks/useVaultState";
 import { NoteAiMenu } from "../NoteAiMenu";
 import { NoteDownloadMenu } from "../NoteDownloadMenu";
@@ -25,6 +25,10 @@ interface VaultNoteHeaderProps {
   showTemplates: boolean;
   content: string;
   applyTemplate: (tpl: NoteTemplate) => void;
+  customTemplates?: CustomNoteTemplateItem[];
+  onApplyCustomTemplate?: (tpl: CustomNoteTemplateItem) => void;
+  onSaveAsTemplate?: () => void;
+  onOpenHistory?: () => void;
   showAiMenu: boolean;
   aiLoading: string | null;
   documentId: string | null;
@@ -43,7 +47,8 @@ interface VaultNoteHeaderProps {
 
 export function VaultNoteHeader({
   readOnly, title, markDirty, setTitle, persist, t, saveState, locale, templatesTriggerRef,
-  setShowTemplates, setShowAiMenu, showTemplates, content, applyTemplate, showAiMenu,
+  setShowTemplates, setShowAiMenu, showTemplates, content, applyTemplate,
+  customTemplates = [], onApplyCustomTemplate, onSaveAsTemplate, onOpenHistory, showAiMenu,
   aiLoading, documentId, handleRunAi, setIsPinned, isPinned, canSplit, onSplitRight, note,
   snapshot, documents, handleCopy, copied, onDeleteNote,
 }: VaultNoteHeaderProps) {
@@ -167,6 +172,59 @@ export function VaultNoteHeader({
                     </div>
                   </button>
                 ))}
+                {customTemplates.length > 0 && (
+                  <>
+                    <div
+                      className="my-1 border-t px-2 pt-1.5 text-[10px] font-bold uppercase tracking-wider"
+                      style={{
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      {locale === "vi" ? "Mẫu của bạn" : "Your templates"}
+                    </div>
+                    {customTemplates.map((ct) => (
+                      <button
+                        key={ct.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => onApplyCustomTemplate?.(ct)}
+                        className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer transition-colors"
+                      >
+                        <div className="text-xs font-semibold truncate">{ct.name}</div>
+                        {ct.description && (
+                          <div
+                            className="text-[10px] truncate"
+                            style={{ color: "var(--text-muted)" }}
+                          >
+                            {ct.description}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </>
+                )}
+                {onSaveAsTemplate && content.trim() && (
+                  <div
+                    className="mt-1 border-t pt-1"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onSaveAsTemplate}
+                      className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold cursor-pointer hover:bg-[var(--bg-secondary)]"
+                      style={{ color: "var(--accent)" }}
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {locale === "vi"
+                          ? "Lưu ghi chú này thành bản mẫu"
+                          : "Save current note as template"}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </AnchoredMenu>
             </div>
 
@@ -220,6 +278,23 @@ export function VaultNoteHeader({
             aria-label={t("vaultSplitRight")}
           >
             <Columns2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {!readOnly && onOpenHistory && (
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="rounded-lg border p-1.5 cursor-pointer hover:opacity-80"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+            title={locale === "vi" ? "Lịch sử phiên bản & Khôi phục" : "Version History & Restore"}
+            aria-label={locale === "vi" ? "Lịch sử phiên bản" : "Version History"}
+          >
+            <Clock className="h-3.5 w-3.5" />
           </button>
         )}
 

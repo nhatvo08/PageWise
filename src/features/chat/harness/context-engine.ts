@@ -116,6 +116,25 @@ export class ToolOutputOffloadStore {
     return this.entries.size;
   }
 
+  exportEntries(): OffloadedToolEntry[] {
+    return this.order
+      .map((id) => this.entries.get(id))
+      .filter((e): e is OffloadedToolEntry => Boolean(e));
+  }
+
+  importEntries(entries: readonly OffloadedToolEntry[]): void {
+    for (const entry of entries.slice(-this.maxEntries)) {
+      if (!entry?.id || typeof entry.content !== "string") continue;
+      this.entries.set(entry.id, entry);
+      if (!this.order.includes(entry.id)) this.order.push(entry.id);
+      const match = /^out_(\d+)$/.exec(entry.id);
+      if (match) {
+        const n = Number(match[1]);
+        if (Number.isFinite(n) && n > this.counter) this.counter = n;
+      }
+    }
+  }
+
   store(toolName: string, content: string): {
     offloadedId: string;
     totalChars: number;
@@ -223,6 +242,7 @@ export async function compactConversationHistory(args: {
   maxHistoryTokens: number;
   keepRecentMessages?: number;
   existingSummary?: string;
+  focus?: string;
   fastModel?: LanguageModel | null;
   locale: "vi" | "en";
   abortSignal?: AbortSignal;
@@ -270,10 +290,15 @@ export async function compactConversationHistory(args: {
 
   if (args.fastModel && transcript && !args.abortSignal?.aborted) {
     try {
+      const focusInstruction = args.focus?.trim()
+        ? args.locale === "vi"
+          ? `\nTRỌNG TÂM ƯU TIÊN GIỮ LẠI: ${args.focus.trim()}`
+          : `\nPRIORITY FOCUS TO PRESERVE: ${args.focus.trim()}`
+        : "";
       const prompt =
         args.locale === "vi"
-          ? `Cập nhật bản nén ngữ cảnh hội thoại có cấu trúc (<= 220 từ, giữ nguyên ngôn ngữ hội thoại) gồm 3 mục ngắn:\n1. Mục tiêu hiện tại\n2. Dữ kiện, quyết định & kết quả đã xác nhận\n3. Việc còn dở hoặc câu hỏi mở\n\nBẢN NÉN TRƯỚC ĐÓ:\n${compactedSummary || "(trống)"}\n\nCÁC LƯỢT MỚI CẦN GỘP:\n${transcript}`
-          : `Update the structured conversation compaction memory (<= 220 words, same language) with 3 crisp sections:\n1. Active Goal\n2. Confirmed Facts, Decisions & Results\n3. Open Questions / Remaining Work\n\nPREVIOUS SUMMARY:\n${compactedSummary || "(none)"}\n\nNEW EXCHANGES TO FOLD IN:\n${transcript}`;
+          ? `Cập nhật bản nén ngữ cảnh hội thoại có cấu trúc (<= 240 từ, giữ nguyên ngôn ngữ hội thoại) gồm 4 mục ngắn:\n1. Mục tiêu hiện tại\n2. Dữ kiện, quyết định & kết quả đã xác nhận\n3. Tệp / Artifact / Ghi chú đã tạo hoặc sửa\n4. Việc còn dở hoặc câu hỏi mở${focusInstruction}\n\nBẢN NÉN TRƯỚC ĐÓ:\n${compactedSummary || "(trống)"}\n\nCÁC LƯỢT MỚI CẦN GỘP:\n${transcript}`
+          : `Update the structured conversation compaction memory (<= 240 words, same language) with 4 crisp sections:\n1. Active Goal\n2. Confirmed Facts, Decisions & Results\n3. Files / Artifacts / Notes Modified\n4. Open Questions / Remaining Work${focusInstruction}\n\nPREVIOUS SUMMARY:\n${compactedSummary || "(none)"}\n\nNEW EXCHANGES TO FOLD IN:\n${transcript}`;
       const res = await generateText({
         maxRetries: 0,
         model: args.fastModel,

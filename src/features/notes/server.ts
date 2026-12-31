@@ -90,6 +90,50 @@ export {
   type VaultFolderSyncResult,
 } from "./vault-sync-service";
 export {
+  browseLocalDirectories,
+  createLocalSyncSubfolder,
+  type LocalDirBrowseResult,
+  type LocalDirEntry,
+} from "./vault-folder-browser";
+export {
+  listVaultSyncConflicts,
+  resolveVaultSyncConflict,
+  type VaultSyncConflictItem,
+} from "./vault-sync-conflicts";
+export {
+  MAX_NOTE_ATTACHMENT_BYTES,
+  buildAttachmentEmbedMarkdown,
+  uploadNoteAttachment,
+  listNoteAttachments,
+  getNoteAttachmentById,
+  resolveNoteAttachmentFile,
+  softDeleteNoteAttachment,
+  permanentlyDeleteNoteAttachment,
+  cleanupOrphanAttachmentsToTrash,
+  promoteAttachmentToLibrary,
+} from "./attachment-service";
+export {
+  attachmentAiActionSchema,
+  runAttachmentAiAction,
+  type AttachmentAiAction,
+} from "./attachment-ai-service";
+export {
+  listTrashItems,
+  restoreTrashItem,
+  restoreAllTrash,
+  permanentlyDeleteTrashItem,
+  emptyTrash,
+  purgeExpiredTrash,
+  getFolderDeleteImpact,
+  runVaultBulkAction,
+} from "./trash-service";
+export {
+  createCustomTemplateSchema,
+  listCustomNoteTemplates,
+  createCustomNoteTemplate,
+  deleteCustomNoteTemplate,
+} from "./template-service";
+export {
   saveNoteImageAsset,
   resolveNoteImageAsset,
   type SavedNoteImageAsset,

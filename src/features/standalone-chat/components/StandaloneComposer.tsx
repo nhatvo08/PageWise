@@ -329,12 +329,16 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
             hasCustomParams,
           }} />
 
-          {/* Right: Mic + Send/Stop */}
+          {/* Right: Mode/Permissions + Mic + Send/Stop */}
           <ComposerFooter {...{
             sttSupported, onToggleListening, listening, locale, streaming, onStop, onSend,
             canSend,
             canSteer: streaming && Boolean(onSendQueued) && Boolean(input.trim()),
             onSteerOrQueue: onSendQueued ? (mode: "auto" | "queue") => void handleSteerOrQueue(mode) : undefined,
+            runtimeOptions,
+            sessionId,
+            projectId: workspaceProjectId,
+            onChangeRuntimeOptions,
           }} />
         </div>
       </div>

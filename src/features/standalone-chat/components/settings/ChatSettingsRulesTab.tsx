@@ -7,6 +7,7 @@ import {
   type AppSettingsValues,
 } from "@/features/settings";
 import type { ChatAssistantItem, ChatProjectItem } from "../../types";
+import { HierarchicalRulesMemoryPanel } from "./HierarchicalRulesMemoryPanel";
 
 interface ChatSettingsRulesTabProps {
   appSettings: AppSettingsValues;
@@ -49,6 +50,8 @@ export function ChatSettingsRulesTab({
         locale={locale}
         onUpdateSettings={onUpdateSettings}
       />
+
+      <HierarchicalRulesMemoryPanel locale={locale} />
 
       {/* Assistants Manager */}
       <section className="space-y-2.5">

@@ -32,6 +32,8 @@ export {
   type PinnedContextItem,
   type ChatActionCardData,
   type ChatActionCardPart,
+  type ChatAskQuestionPart,
+  type ChatInteractivePlanPart,
   type ChatWebSource,
   type ChatCodeExecutionPart,
   type ChatToolInvocationPart,
@@ -69,6 +71,10 @@ export {
 } from "./components/MarkdownDiffView";
 export { ContextMeterPopover } from "./components/ContextMeterPopover";
 export {
+  ContextInspectorSection,
+  type ContextInspectorSectionProps,
+} from "./components/ContextInspectorSection";
+export {
   HarnessControlPopover,
   type HarnessControlPopoverProps,
 } from "./components/HarnessControlPopover";
@@ -76,11 +82,29 @@ export { useHarnessClientBridge } from "./hooks/useHarnessClientBridge";
 export {
   dispatchHarnessAutoResume,
   subscribeHarnessAutoResume,
+  dispatchHarnessStatefulResume,
+  subscribeHarnessStatefulResume,
+  dispatchTurnRewound,
+  subscribeTurnRewound,
   dispatchWorkspaceNavigate,
   subscribeWorkspaceNavigate,
   type HarnessAutoResumeDetail,
+  type HarnessStatefulResumeDetail,
+  type HarnessTurnRewoundDetail,
   type WorkspaceNavigateDetail,
 } from "./harness-events";
+export {
+  AskQuestionCard,
+  type AskQuestionCardProps,
+} from "./components/AskQuestionCard";
+export {
+  InteractivePlanCard,
+  type InteractivePlanCardProps,
+} from "./components/InteractivePlanCard";
+export {
+  SubagentTranscriptView,
+  type SubagentTranscriptViewProps,
+} from "./components/SubagentTranscriptView";
 export {
   ArtifactDrawer,
   buildVersionedArtifacts,

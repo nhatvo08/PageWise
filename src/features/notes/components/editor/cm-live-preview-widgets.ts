@@ -11,6 +11,8 @@ export interface LivePreviewCallbacks {
   onOpenDocument?: (docId: string) => void;
   onNavigateUnit?: (unitIndex: number) => void;
   onClickTag?: (tag: string) => void;
+  onInsertAttachmentMarkdown?: (markdown: string) => void;
+  attachmentDefaultExpanded?: boolean;
   theme?: ThemeMode;
   locale?: Locale;
   documentId?: string | null;

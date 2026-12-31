@@ -312,6 +312,20 @@ export function transformObsidianMarkdown(
           }
         );
 
+        // ![[attachment:attId|Display Name]] smart document embeds
+        work = work.replace(
+          /!\[\[attachment:([^|\s#\[\]]+)(?:\|([^\[\]\n]+))?\]\]/gi,
+          (_, attId, label) => {
+            const cleanId = String(attId).trim();
+            const display = (label || cleanId).trim();
+            return shield(
+              `[${escapeLinkLabel(display)}](#pw-attachment-${encodeURIComponent(
+                cleanId
+              )}::${encodeURIComponent(display)})`
+            );
+          }
+        );
+
         // ![[Note Title#Heading]] embeds
         work = work.replace(/!\[\[([^\[\]\n]+)\]\]/g, (full, rawInner) => {
           const inner = String(rawInner).trim();

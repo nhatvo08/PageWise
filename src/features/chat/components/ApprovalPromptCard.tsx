@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, CheckCircle2, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Check, CheckCircle2, Globe, ShieldAlert, ShieldCheck, Terminal, X } from "lucide-react";
 import type { ChatApprovalPromptPart } from "../types";
 import { dispatchHarnessAutoResume } from "../harness-events";
+import { MarkdownDiffView } from "./MarkdownDiffView";
 
 export interface ApprovalPromptCardProps {
   part: ChatApprovalPromptPart;
@@ -27,7 +28,12 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
   const [execSummary, setExecSummary] = useState<string | null>(null);
 
   const handleDecision = async (
-    decision: "approve" | "reject" | "approve_always"
+    decision: "approve" | "reject" | "approve_always",
+    savePatternRule?: {
+      scope: "global" | "project" | "session";
+      toolPattern: string;
+      argPattern?: string;
+    }
   ) => {
     if (busy || status !== "pending") return;
     setBusy(true);
@@ -38,7 +44,11 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ decision, approvalId: part.id }),
+          body: JSON.stringify({
+            decision,
+            approvalId: part.id,
+            ...(savePatternRule ? { savePatternRule } : {}),
+          }),
         }
       );
       const data = (await res.json().catch(() => ({}))) as {
@@ -147,7 +157,48 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
         </span>
       </div>
 
-      {part.approval.args && Object.keys(part.approval.args).length > 0 && (
+      {part.approval.diffPreview?.kind === "text-diff" ? (
+        <div className="space-y-1">
+          {part.approval.diffPreview.targetPath && (
+            <div className="text-[10.5px] font-mono" style={{ color: "var(--text-muted)" }}>
+              {part.approval.diffPreview.targetPath}
+            </div>
+          )}
+          <MarkdownDiffView
+            before={part.approval.diffPreview.before ?? ""}
+            after={part.approval.diffPreview.after ?? ""}
+            locale={locale}
+          />
+        </div>
+      ) : part.approval.diffPreview?.kind === "command" ? (
+        <div
+          className="rounded-lg border px-2.5 py-2 font-mono text-[11px] space-y-1"
+          style={{
+            backgroundColor: "var(--bg-secondary)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <div className="flex items-center gap-1.5 text-[10px] font-sans font-semibold" style={{ color: "var(--text-muted)" }}>
+            <Terminal className="h-3 w-3" />
+            <span>{part.approval.diffPreview.cwd || (locale === "vi" ? "Lệnh cục bộ" : "Local command")}</span>
+          </div>
+          <div className="whitespace-pre-wrap break-all">$ {part.approval.diffPreview.command}</div>
+        </div>
+      ) : part.approval.diffPreview?.kind === "http" ? (
+        <div
+          className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px]"
+          style={{
+            backgroundColor: "var(--bg-secondary)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          <Globe className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+          <span className="font-semibold">{part.approval.diffPreview.method || "GET"}</span>
+          <span className="truncate">{part.approval.diffPreview.url}</span>
+        </div>
+      ) : part.approval.args && Object.keys(part.approval.args).length > 0 ? (
         <pre
           className="max-h-24 overflow-auto pw-chat-scroll-subtle rounded p-1.5 text-[10px] font-mono whitespace-pre-wrap break-words"
           style={{
@@ -157,7 +208,7 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
         >
           {JSON.stringify(part.approval.args, null, 2)}
         </pre>
-      )}
+      ) : null}
 
       {error && (
         <p className="text-[10.5px]" style={{ color: "var(--danger)" }}>
@@ -193,6 +244,33 @@ export const ApprovalPromptCard = React.memo(function ApprovalPromptCard({
           >
             {locale === "vi" ? "Luôn duyệt tool này" : "Always allow"}
           </button>
+          {part.approval.diffPreview?.suggestedRule?.argPattern && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                handleDecision("approve", {
+                  scope: "session",
+                  toolPattern: part.approval.diffPreview!.suggestedRule!.toolPattern,
+                  argPattern: part.approval.diffPreview!.suggestedRule!.argPattern,
+                })
+              }
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-mono cursor-pointer disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--bg-secondary)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--accent)",
+              }}
+              title={
+                locale === "vi"
+                  ? "Lưu quy tắc tự duyệt cho mẫu lệnh/URL tương tự trong phiên này"
+                  : "Save a pattern allow rule for matching calls in this session"
+              }
+            >
+              {locale === "vi" ? "Luôn duyệt mẫu: " : "Allow rule: "}
+              {part.approval.diffPreview.suggestedRule.argPattern}
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}

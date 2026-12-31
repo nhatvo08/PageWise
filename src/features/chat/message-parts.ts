@@ -16,6 +16,8 @@ export function hasReplyContent(content: string, parts: ChatMessagePart[]): bool
     part.type === "code-execution" ||
     part.type === "generated-file" ||
     part.type === "task-plan" ||
-    part.type === "approval-prompt"
+    part.type === "approval-prompt" ||
+    part.type === "ask-question" ||
+    part.type === "plan-proposal"
   );
 }
