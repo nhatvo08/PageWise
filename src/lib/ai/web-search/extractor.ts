@@ -276,6 +276,61 @@ async function extractRemotePdfText(buffer: Buffer): Promise<string> {
   }
 }
 
+function pickExcerpt(text: string, queries: string[] | undefined, maxChars: number): string {
+  return queries && queries.length > 0
+    ? extractRelevantPassages(text, queries, maxChars)
+    : text.slice(0, maxChars);
+}
+
+async function buildHtmlPageResult(args: {
+  rawUrl: string;
+  finalUrl: URL;
+  rawText: string;
+  headers: Headers;
+  locale: "vi" | "en";
+  queries?: string[];
+  maxChars: number;
+  enablePlaywrightFallback?: boolean;
+  signal?: AbortSignal;
+}): Promise<ExtractedPageContent> {
+  let extracted = extractHtmlContent(args.rawText, args.finalUrl.toString());
+  let readStatus: WebReadStatus = "full";
+
+  if (extracted.looksLikeJsShell && args.enablePlaywrightFallback) {
+    const renderedHtml = await renderSpaPageSafely({
+      url: args.finalUrl,
+      initialHtml: args.rawText,
+      headers: args.headers,
+      locale: args.locale,
+      signal: args.signal,
+    });
+    if (renderedHtml) {
+      const rendered = extractHtmlContent(renderedHtml, args.finalUrl.toString());
+      if (rendered.content.length > extracted.content.length + 120) {
+        extracted = rendered;
+        readStatus = "playwright";
+      }
+    }
+  }
+
+  const fullStored = extracted.content.slice(0, 24_000);
+  const result: ExtractedPageContent = {
+    url: args.rawUrl,
+    finalUrl: args.finalUrl.toString(),
+    ok: fullStored.length >= 60,
+    title: extracted.title,
+    content: fullStored,
+    excerpt: pickExcerpt(fullStored, args.queries, args.maxChars),
+    publishedDate: extracted.publishedDate,
+    author: extracted.author,
+    readStatus: fullStored.length >= 60 ? readStatus : "snippet",
+    charCount: fullStored.length,
+    error: fullStored.length < 60 ? "Page returned minimal readable text" : undefined,
+  };
+  if (result.ok) extractedPageCache.set(args.rawUrl, result);
+  return result;
+}
+
 export async function fetchAndExtractPage(
   rawUrl: string,
   opts: {
@@ -290,14 +345,7 @@ export async function fetchAndExtractPage(
   const maxChars = opts.maxChars ?? 3_400;
   const cached = extractedPageCache.get(rawUrl);
   if (cached) {
-    const tailored =
-      opts.queries && opts.queries.length > 0
-        ? extractRelevantPassages(cached.content, opts.queries, maxChars)
-        : cached.content.slice(0, maxChars);
-    return {
-      ...cached,
-      excerpt: tailored,
-    };
+    return { ...cached, excerpt: pickExcerpt(cached.content, opts.queries, maxChars) };
   }
 
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? 11_000);
@@ -350,10 +398,7 @@ export async function fetchAndExtractPage(
           finalUrl.pathname.split("/").pop() || finalUrl.hostname
         ),
         content: pdfText.slice(0, 24_000),
-        excerpt:
-          opts.queries && opts.queries.length > 0
-            ? extractRelevantPassages(pdfText, opts.queries, maxChars)
-            : pdfText.slice(0, maxChars),
+        excerpt: pickExcerpt(pdfText, opts.queries, maxChars),
         readStatus: "pdf",
         charCount: pdfText.length,
         error: pdfText.length === 0 ? "Empty PDF text layer" : undefined,
@@ -366,63 +411,28 @@ export async function fetchAndExtractPage(
 
     // 2. HTML extraction (+ optional safe Playwright SPA fallback)
     if (contentType.includes("text/html") || rawText.trimStart().startsWith("<")) {
-      let extracted = extractHtmlContent(rawText, finalUrl.toString());
-      let readStatus: WebReadStatus = "full";
-
-      if (extracted.looksLikeJsShell && opts.enablePlaywrightFallback) {
-        const renderedHtml = await renderSpaPageSafely({
-          url: finalUrl,
-          initialHtml: rawText,
-          headers: response.headers,
-          locale: opts.locale,
-          signal: opts.signal,
-        });
-        if (renderedHtml) {
-          const rendered = extractHtmlContent(renderedHtml, finalUrl.toString());
-          if (rendered.content.length > extracted.content.length + 120) {
-            extracted = rendered;
-            readStatus = "playwright";
-          }
-        }
-      }
-
-      const fullStored = extracted.content.slice(0, 24_000);
-      const excerpt =
-        opts.queries && opts.queries.length > 0
-          ? extractRelevantPassages(fullStored, opts.queries, maxChars)
-          : fullStored.slice(0, maxChars);
-
-      const result: ExtractedPageContent = {
-        url: rawUrl,
-        finalUrl: finalUrl.toString(),
-        ok: fullStored.length >= 60,
-        title: extracted.title,
-        content: fullStored,
-        excerpt,
-        publishedDate: extracted.publishedDate,
-        author: extracted.author,
-        readStatus: fullStored.length >= 60 ? readStatus : "snippet",
-        charCount: fullStored.length,
-        error: fullStored.length < 60 ? "Page returned minimal readable text" : undefined,
-      };
-      if (result.ok) extractedPageCache.set(rawUrl, result);
-      return result;
+      return await buildHtmlPageResult({
+        rawUrl,
+        finalUrl,
+        rawText,
+        headers: response.headers,
+        locale: opts.locale,
+        queries: opts.queries,
+        maxChars,
+        enablePlaywrightFallback: opts.enablePlaywrightFallback,
+        signal: opts.signal,
+      });
     }
 
     // 3. Plain text / Markdown / JSON
     const cleanPlain = rawText.trim().slice(0, 24_000);
-    const excerpt =
-      opts.queries && opts.queries.length > 0
-        ? extractRelevantPassages(cleanPlain, opts.queries, maxChars)
-        : cleanPlain.slice(0, maxChars);
-
     const result: ExtractedPageContent = {
       url: rawUrl,
       finalUrl: finalUrl.toString(),
       ok: cleanPlain.length > 0,
       title: finalUrl.hostname,
       content: cleanPlain,
-      excerpt,
+      excerpt: pickExcerpt(cleanPlain, opts.queries, maxChars),
       readStatus: "full",
       charCount: cleanPlain.length,
     };

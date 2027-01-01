@@ -34,6 +34,138 @@ export interface SandboxWorkbenchProps {
   headerLeftExtra?: React.ReactNode;
 }
 
+function SandboxIdeActionBar(props: {
+  t: (typeof translations)[keyof typeof translations];
+  explorerOpen: boolean;
+  activePath: string | null;
+  isDirty: boolean;
+  running: boolean;
+  canAskAi: boolean;
+  onToggleExplorer: () => void;
+  onAskAiAboutFile: () => void;
+  onSaveFile: () => void;
+  onResetKernels: () => void;
+  onRunActiveFile: () => void;
+}) {
+  const { t, explorerOpen, activePath, isDirty, running, canAskAi } = props;
+  return (
+    <div
+      className="flex items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs shrink-0"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-center gap-1.5 min-w-0">
+        <button
+          type="button"
+          onClick={props.onToggleExplorer}
+          className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+          style={{ color: explorerOpen ? "var(--accent)" : "var(--text-muted)" }}
+          title={t.sandboxToggleExplorer}
+          aria-label={t.sandboxToggleExplorer}
+        >
+          <FolderTree className="h-3.5 w-3.5" />
+        </button>
+        <span className="truncate font-mono text-[11.5px] font-medium">
+          {activePath ?? t.sandboxNoFileSelected}
+        </span>
+        {isDirty && (
+          <span className="text-[10px]" style={{ color: "var(--accent)" }}>
+            ({t.sandboxUnsaved})
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        {activePath && canAskAi && (
+          <button
+            type="button"
+            onClick={props.onAskAiAboutFile}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
+            style={{
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <Sparkles className="h-3 w-3" />
+            <span className="hidden sm:inline">{t.sandboxAskAiFile}</span>
+          </button>
+        )}
+        {activePath && isDirty && (
+          <button
+            type="button"
+            onClick={props.onSaveFile}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
+            style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+          >
+            <Save className="h-3 w-3" />
+            <span>{t.sandboxSave}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={props.onResetKernels}
+          className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+          style={{ color: "var(--text-muted)" }}
+          title={t.sandboxRestartKernel}
+          aria-label={t.sandboxRestartKernel}
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={running || !activePath}
+          onClick={props.onRunActiveFile}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-45"
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-foreground)",
+          }}
+        >
+          {running ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
+          <span>{t.sandboxRun}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SandboxEmptyState({
+  welcomeDesc,
+  locale,
+  onApplyTemplate,
+}: {
+  welcomeDesc: string;
+  locale: "vi" | "en";
+  onApplyTemplate: (id: (typeof SANDBOX_TEMPLATES)[number]["id"]) => void;
+}) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-xs">
+      <p className="max-w-sm" style={{ color: "var(--text-muted)" }}>
+        {welcomeDesc}
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {SANDBOX_TEMPLATES.slice(0, 4).map((tpl) => (
+          <button
+            key={tpl.id}
+            type="button"
+            onClick={() => onApplyTemplate(tpl.id)}
+            className="rounded-full border px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {locale === "vi" ? tpl.nameVi : tpl.nameEn}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const SandboxWorkbench = React.memo(function SandboxWorkbench({
   sessionId,
   projectId,
@@ -167,90 +299,19 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
             />
           ) : (
             <>
-              {/* IDE Action Sub-Bar */}
-              <div
-                className="flex items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs shrink-0"
-                style={{
-                  backgroundColor: "var(--bg-secondary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setExplorerOpen((v) => !v)}
-                    className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-                    style={{ color: explorerOpen ? "var(--accent)" : "var(--text-muted)" }}
-                    title={t.sandboxToggleExplorer}
-                    aria-label={t.sandboxToggleExplorer}
-                  >
-                    <FolderTree className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="truncate font-mono text-[11.5px] font-medium">
-                    {sb.activePath ?? t.sandboxNoFileSelected}
-                  </span>
-                  {isDirty && (
-                    <span className="text-[10px]" style={{ color: "var(--accent)" }}>
-                      ({t.sandboxUnsaved})
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  {sb.activePath && onAskAiPrompt && (
-                    <button
-                      type="button"
-                      onClick={handleAskAiAboutFile}
-                      className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
-                      style={{
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span className="hidden sm:inline">{t.sandboxAskAiFile}</span>
-                    </button>
-                  )}
-                  {sb.activePath && isDirty && (
-                    <button
-                      type="button"
-                      onClick={() => void sb.saveFile(sb.activePath!)}
-                      className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
-                      style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-                    >
-                      <Save className="h-3 w-3" />
-                      <span>{t.sandboxSave}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={sb.resetKernels}
-                    className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-                    style={{ color: "var(--text-muted)" }}
-                    title={t.sandboxRestartKernel}
-                    aria-label={t.sandboxRestartKernel}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sb.running || !sb.activePath}
-                    onClick={() => void sb.runActiveFile()}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-45"
-                    style={{
-                      backgroundColor: "var(--accent)",
-                      color: "var(--accent-foreground)",
-                    }}
-                  >
-                    {sb.running ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Play className="h-3 w-3" />
-                    )}
-                    <span>{t.sandboxRun}</span>
-                  </button>
-                </div>
-              </div>
+              <SandboxIdeActionBar
+                t={t}
+                explorerOpen={explorerOpen}
+                activePath={sb.activePath}
+                isDirty={isDirty}
+                running={sb.running}
+                canAskAi={Boolean(onAskAiPrompt)}
+                onToggleExplorer={() => setExplorerOpen((v) => !v)}
+                onAskAiAboutFile={handleAskAiAboutFile}
+                onSaveFile={() => void sb.saveFile(sb.activePath!)}
+                onResetKernels={sb.resetKernels}
+                onRunActiveFile={() => void sb.runActiveFile()}
+              />
 
               {/* Split Editor + Output */}
               <div className="flex flex-1 min-h-0 flex-col">
@@ -265,28 +326,11 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
                       onSaveShortcut={() => void sb.saveFile(sb.activePath!)}
                     />
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-xs">
-                      <p className="max-w-sm" style={{ color: "var(--text-muted)" }}>
-                        {t.sandboxWelcomeDesc}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        {SANDBOX_TEMPLATES.slice(0, 4).map((tpl) => (
-                          <button
-                            key={tpl.id}
-                            type="button"
-                            onClick={() => void sb.applyTemplate(tpl.id)}
-                            className="rounded-full border px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                            style={{
-                              backgroundColor: "var(--bg-elevated)",
-                              borderColor: "var(--border-subtle)",
-                              color: "var(--text-primary)",
-                            }}
-                          >
-                            {locale === "vi" ? tpl.nameVi : tpl.nameEn}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <SandboxEmptyState
+                      welcomeDesc={t.sandboxWelcomeDesc}
+                      locale={locale}
+                      onApplyTemplate={(id) => void sb.applyTemplate(id)}
+                    />
                   )}
                 </div>
 

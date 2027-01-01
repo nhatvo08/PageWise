@@ -1,9 +1,7 @@
 "use client";
 
-import { translations } from "@/lib/i18n/translations";
 import { useChatScroll } from "../hooks/useChatScroll";
 import React, { useEffect, useRef, useCallback, useState } from "react";
-import dynamic from "next/dynamic";
 import { useApp } from "@/components/providers/AppProvider";
 import type { BookmarkItem, HighlightItem, NoteItem } from "@/contracts";
 import type { TocItem } from "@/lib/adapters/types";
@@ -16,23 +14,16 @@ import { useHarnessClientBridge } from "../hooks/useHarnessClientBridge";
 import { useWorkspaceFiles, type UploadableWorkspaceEntry } from "../hooks/useWorkspaceFiles";
 import { useEventCallback } from "@/shared/useEventCallback";
 import { ChatSessionBar } from "./ChatSessionBar";
-import {
-  buildArtifactRefinePrompt, useArtifactStudio, type VersionedStudioArtifact,
-} from "@/features/artifacts";
+import { useArtifactStudio } from "@/features/artifacts";
 import { subscribeOpenSandbox } from "@/features/sandbox";
 import type { CanvasArtifact } from "./ArtifactPreviewCard";
-import { StudyMaterials } from "./StudyMaterials";
 import { ReaderConversation } from "./ReaderConversation";
 import { ReaderComposer } from "./ReaderComposer";
-
-const ArtifactDrawer = dynamic(
-  () => import("./ArtifactDrawer").then((m) => m.ArtifactDrawer),
-  { ssr: false }
-);
-const SandboxDrawer = dynamic(
-  () => import("@/features/sandbox").then((m) => m.SandboxDrawer),
-  { ssr: false }
-);
+import {
+  AIChatPanelDrawers,
+  useArtifactPanelActions,
+  usePanelLayoutAndShortcut,
+} from "./AIChatPanelParts";
 
 export interface AIChatPanelProps {
   videoStudy?: boolean;
@@ -72,106 +63,6 @@ export interface AIChatPanelProps {
   }) => Promise<BookmarkItem | null>;
   onFlashcardsSaved?: () => void;
   onHighlightSaved?: () => void;
-}
-
-function usePanelLayoutAndShortcut(
-  panelRef: React.RefObject<HTMLDivElement | null>,
-  videoStudy: boolean,
-  composerInputRef: React.RefObject<HTMLTextAreaElement | null>,
-  setArtifactDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>
-) {
-  const [canPinColumn, setCanPinColumn] = useState(false);
-
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!panel || videoStudy || typeof ResizeObserver === "undefined") return;
-    // The pinned editor occupies up to 640px. Leave space for the composer too.
-    const observer = new ResizeObserver(([entry]) => setCanPinColumn(entry.contentRect.width >= 960));
-    observer.observe(panel);
-    return () => observer.disconnect();
-  }, [panelRef, videoStudy]);
-
-  useEffect(() => {
-    let frame = 0;
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "l" && panelRef.current?.getClientRects().length) {
-        event.preventDefault();
-        setArtifactDrawerOpen(false);
-        frame = requestAnimationFrame(() => composerInputRef.current?.focus());
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [composerInputRef, panelRef, setArtifactDrawerOpen]);
-
-  return canPinColumn;
-}
-
-function useArtifactPanelActions({
-  locale,
-  currentUnit,
-  onSaveToNote,
-  sendMessage,
-  stickToBottomRef,
-  scrollIfNearBottom,
-}: {
-  locale: "vi" | "en";
-  currentUnit: number;
-  onSaveToNote: AIChatPanelProps["onSaveToNote"];
-  sendMessage: ReturnType<typeof useChatSession>["sendMessage"];
-  stickToBottomRef: React.RefObject<boolean>;
-  scrollIfNearBottom: () => void;
-}) {
-  const handleAskAiFixError = useCallback(
-    (art: VersionedStudioArtifact, errorMessage: string) => {
-      const prompt = buildArtifactRefinePrompt({
-        artifact: art,
-        instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage,
-        latestCode: art.code,
-        locale,
-      });
-      stickToBottomRef.current = true;
-      void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
-    },
-    [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
-  );
-
-  const handleRefineArtifact = useCallback(
-    (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
-      const prompt = buildArtifactRefinePrompt({
-        artifact: art,
-        instruction,
-        latestCode,
-        locale,
-      });
-      stickToBottomRef.current = true;
-      void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
-    },
-    [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
-  );
-
-  const handleSaveArtifactToNote = useCallback(
-    async (art: VersionedStudioArtifact, code: string): Promise<boolean> => {
-      if (!onSaveToNote) return false;
-      const saved = await onSaveToNote({
-        title: art.title || "AI Artifact",
-        content:
-          art.kind === "markdown"
-            ? code
-            : `\`\`\`${art.codeLang}\n${code}\n\`\`\``,
-        unitIndex: currentUnit,
-        sourceType: "ai_chat",
-        tags: ["artifact", art.kind],
-      });
-      return Boolean(saved);
-    },
-    [currentUnit, onSaveToNote]
-  );
-
-  return { handleAskAiFixError, handleRefineArtifact, handleSaveArtifactToNote };
 }
 
 export const AIChatPanel = React.memo(function AIChatPanel({
@@ -395,66 +286,28 @@ export const AIChatPanel = React.memo(function AIChatPanel({
         }} />
       </div>
 
-      {artifactDrawerOpen && (
-        <ArtifactDrawer
-          artifacts={allArtifacts}
-          activeArtifactId={activeArtifactId}
-          locale={locale}
-          isDark={theme === "dark"}
-          loadingFile={artifactStudio.loadingFile}
-          inspectError={artifactStudio.inspectError}
-          inline={!showPinnedArtifact}
-          startContent={(!videoStudy || hasTranscript) && (
-            <StudyMaterials
-              video={videoStudy}
-              range={currentUnitLabel}
-              unit={currentUnit}
-              busy={chat.streaming || !chat.activeSessionId}
-              enabled={chat.providers.length > 0}
-              generate={(prompt) => {
-                setArtifactDrawerOpen(false);
-                stickToBottomRef.current = true;
-                void sendMessage(prompt, {
-                  overrideScope: "unit",
-                  overrideUnit: currentUnit,
-                  overrideSelection: null,
-                  overrideImage: null,
-                  preserveDraft: true,
-                  onStreamChunk: scrollIfNearBottom,
-                });
-              }}
-            />
-          )}
-          pinnedColumn={showPinnedArtifact}
-          canPinColumn={!videoStudy && canPinColumn}
-          onTogglePinColumn={() => setPinnedArtifactColumn(!showPinnedArtifact)}
-          draftStore={artifactStudio.draftStore}
-          onCreate={artifactStudio.createArtifact}
-          onSelectArtifact={artifactStudio.openArtifactById}
-          onClose={() => setArtifactDrawerOpen(false)}
-          onAskAiFixError={handleAskAiFixError}
-          onRefineArtifact={handleRefineArtifact}
-          onSaveToNote={onSaveToNote ? handleSaveArtifactToNote : undefined}
-          onSaveRevision={artifactStudio.saveUserRevision}
-        />
-      )}
-
-      {sandboxOpen && !artifactDrawerOpen && (
-        <SandboxDrawer
-          sessionId={chat.activeSessionId || null}
-          locale={locale}
-          isDark={theme === "dark"}
-          mode={showPinnedSandbox ? "pinned" : "inline"}
-          ensureSession={chat.handleCreateSession}
-          onFilesMutated={() => void workspaceFiles.refresh()}
-          onAskAiPrompt={(prompt) => {
-            setSandboxOpen(false);
-            stickToBottomRef.current = true;
-            void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
-          }}
-          onClose={() => setSandboxOpen(false)}
-        />
-      )}
+      <AIChatPanelDrawers
+        videoStudy={videoStudy}
+        hasTranscript={hasTranscript}
+        currentUnit={currentUnit}
+        currentUnitLabel={currentUnitLabel}
+        locale={locale}
+        theme={theme}
+        chat={chat}
+        artifactStudio={artifactStudio}
+        workspaceFiles={workspaceFiles}
+        sandboxOpen={sandboxOpen}
+        showPinnedArtifact={showPinnedArtifact}
+        showPinnedSandbox={showPinnedSandbox}
+        canPinColumn={canPinColumn}
+        stickToBottomRef={stickToBottomRef}
+        scrollIfNearBottom={scrollIfNearBottom}
+        onSetPinnedArtifactColumn={setPinnedArtifactColumn}
+        onCloseSandbox={() => setSandboxOpen(false)}
+        onAskAiFixError={handleAskAiFixError}
+        onRefineArtifact={handleRefineArtifact}
+        onSaveToNote={onSaveToNote ? handleSaveArtifactToNote : undefined}
+      />
     </div>
   );
 });

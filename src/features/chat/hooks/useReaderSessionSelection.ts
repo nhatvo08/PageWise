@@ -9,50 +9,34 @@ interface UseReaderSessionSelectionArgs {
   sendMessage: (textToSend: string, opts?: ReaderSendOptions) => Promise<void>;
 }
 
-export function useReaderSessionSelection(
-  {
+function usePendingTriggerEffect(
+  state: ReaderChatState,
+  sendMessage: UseReaderSessionSelectionArgs["sendMessage"]
+) {
+  const {
     pendingTrigger, activeSessionId, uploadingAttachments, streaming, loadedSessionId,
     onConsumeTrigger, setAttachedImage, setAttachedSelection, setScope,
-    lastNonSelectionScopeRef, videoStudy, currentUnit, activeSessionIdRef, cancelPendingAsync,
-    resetComposerContext, lastUserSelectionRef, setErrorMsg, setMessages, setFollowups,
-    setIsEditingTitle, setActiveSessionId, setTutorMode, setSessions, userChangedScopeRef,
-    creatingSession, deletingSession, uploadEpochRef, documentId, newSessionLabel, tutorMode,
-    sessionsRef, drafts, applyRestoredDraft,
-  }: ReaderChatState,
-  { sendMessage }: UseReaderSessionSelectionArgs
-) {
+    lastNonSelectionScopeRef, videoStudy, currentUnit,
+  } = state;
   const lastTriggerNonce = useRef<number>(0);
+
   useEffect(() => {
-    if (!pendingTrigger || pendingTrigger.nonce === lastTriggerNonce.current) {
-      return;
-    }
-    if (
-      !activeSessionId ||
-      uploadingAttachments ||
-      streaming ||
-      loadedSessionId !== activeSessionId
-    ) {
+    if (!pendingTrigger || pendingTrigger.nonce === lastTriggerNonce.current) return;
+    if (!activeSessionId || uploadingAttachments || streaming || loadedSessionId !== activeSessionId) {
       return;
     }
 
     lastTriggerNonce.current = pendingTrigger.nonce;
     onConsumeTrigger?.();
 
-    const { selection, customPrompt, imageDataUrl, overrideScope, unitIndex } =
-      pendingTrigger;
-
-    if (imageDataUrl) {
-      setAttachedImage(imageDataUrl);
-    }
-
+    const { selection, customPrompt, imageDataUrl, overrideScope, unitIndex } = pendingTrigger;
+    if (imageDataUrl) setAttachedImage(imageDataUrl);
     if (selection) {
       setAttachedSelection(selection);
       setScope("selection");
     } else if (overrideScope) {
       setAttachedSelection(null);
-      if (overrideScope !== "selection") {
-        lastNonSelectionScopeRef.current = overrideScope;
-      }
+      if (overrideScope !== "selection") lastNonSelectionScopeRef.current = overrideScope;
       setScope(overrideScope);
     }
 
@@ -70,6 +54,20 @@ export function useReaderSessionSelection(
     streaming, currentUnit, onConsumeTrigger, sendMessage, setAttachedImage,
     setAttachedSelection, setScope, lastNonSelectionScopeRef,
   ]);
+}
+
+export function useReaderSessionSelection(
+  state: ReaderChatState,
+  { sendMessage }: UseReaderSessionSelectionArgs
+) {
+  const {
+    activeSessionIdRef, cancelPendingAsync, resetComposerContext, lastUserSelectionRef,
+    setErrorMsg, setMessages, setFollowups, setIsEditingTitle, setActiveSessionId,
+    setTutorMode, setSessions, userChangedScopeRef, lastNonSelectionScopeRef, setScope,
+    setAttachedSelection, creatingSession, deletingSession, uploadEpochRef, documentId,
+    newSessionLabel, tutorMode, sessionsRef, drafts, applyRestoredDraft,
+  } = state;
+  usePendingTriggerEffect(state, sendMessage);
 
   const handleSelectSession = useCallback(
     (nextSessionId: string) => {

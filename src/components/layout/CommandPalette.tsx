@@ -2,16 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  BookOpen,
-  Brain,
-  Highlighter,
-  Layers,
-  Loader2,
-  Search,
-  StickyNote,
-  X,
-} from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { HighlightSemanticRole } from "@/contracts";
 import { usePreferences } from "@/features/settings";
@@ -27,28 +18,14 @@ import {
   type RemoteDocItem,
   type RemoteNoteItem,
 } from "./CommandPaletteParts";
+import {
+  buildUnifiedPaletteEntries,
+  CommandPaletteFilterBar,
+  type UnifiedFilterTab,
+  type UnifiedHitPayload,
+} from "./CommandPaletteUnifiedParts";
 
 export type { PaletteEntry };
-
-type UnifiedFilterTab = "all" | "chunk" | "highlight" | "note" | "flashcard" | "concept";
-
-interface UnifiedHitPayload {
-  id: string;
-  entityType: "chunk" | "highlight" | "note" | "flashcard" | "concept";
-  documentId: string | null;
-  documentTitle: string;
-  title: string;
-  snippet: string;
-  unitIndex: number | null;
-  unitLabel: string;
-  meta?: {
-    color?: string;
-    highlightRole?: HighlightSemanticRole;
-    cardType?: string;
-    masteryTier?: string;
-    noteId?: string;
-  };
-}
 
 interface CommandPaletteProps {
   open: boolean;
@@ -65,62 +42,30 @@ let paletteCache: {
   notes: RemoteNoteItem[];
 } | null = null;
 
-export function CommandPalette({
-  open,
-  onClose,
-  documentId,
-  onJumpToUnit,
-}: CommandPaletteProps) {
-  const router = useRouter();
-  const { t, theme, setTheme, locale, setLocale } = useApp();
-  const { uiThemeStudio, appAppearanceSettings } = usePreferences();
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-
-  const [query, setQuery] = useState("");
-  const [selectedIndex, setSelectedIndex] = useState(0);
+function useCommandPaletteRemoteData(open: boolean) {
   const [loadingRemote, setLoadingRemote] = useState(false);
-  const [loadingUnified, setLoadingUnified] = useState(false);
-  const [entityFilter, setEntityFilter] = useState<UnifiedFilterTab>("all");
-  const [roleFilter, setRoleFilter] = useState<HighlightSemanticRole | "">("");
-  const [scopeCurrentDocOnly, setScopeCurrentDocOnly] = useState(false);
-  const [unifiedHits, setUnifiedHits] = useState<UnifiedHitPayload[]>([]);
   const [docs, setDocs] = useState<RemoteDocItem[]>([]);
   const [courses, setCourses] = useState<RemoteCourseItem[]>([]);
   const [notes, setNotes] = useState<RemoteNoteItem[]>([]);
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
-    setSelectedIndex(0);
-    setEntityFilter("all");
-    setRoleFilter("");
-    setScopeCurrentDocOnly(false);
-    setUnifiedHits([]);
-    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 10);
-
     const now = Date.now();
     if (paletteCache && now - paletteCache.ts < PALETTE_CACHE_TTL_MS) {
       setDocs(paletteCache.docs);
       setCourses(paletteCache.courses);
       setNotes(paletteCache.notes);
       setLoadingRemote(false);
-      return () => window.clearTimeout(focusTimer);
+      return;
     }
 
     const controller = new AbortController();
     const { signal } = controller;
     setLoadingRemote(true);
     Promise.all([
-      fetch("/api/documents", { signal })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-      fetch("/api/courses", { signal })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-      fetch("/api/notes", { signal })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
+      fetch("/api/documents", { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("/api/courses", { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("/api/notes", { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
       .then(([docData, courseData, noteData]) => {
         if (signal.aborted) return;
@@ -136,10 +81,43 @@ export function CommandPalette({
         if (!signal.aborted) setLoadingRemote(false);
       });
 
-    return () => {
-      controller.abort();
-      window.clearTimeout(focusTimer);
-    };
+    return () => controller.abort();
+  }, [open]);
+
+  return { loadingRemote, docs, courses, notes };
+}
+
+export function CommandPalette({
+  open,
+  onClose,
+  documentId,
+  onJumpToUnit,
+}: CommandPaletteProps) {
+  const router = useRouter();
+  const { t, theme, setTheme, locale, setLocale } = useApp();
+  const { uiThemeStudio, appAppearanceSettings } = usePreferences();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const [query, setQuery] = useState("");
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [loadingUnified, setLoadingUnified] = useState(false);
+  const [entityFilter, setEntityFilter] = useState<UnifiedFilterTab>("all");
+  const [roleFilter, setRoleFilter] = useState<HighlightSemanticRole | "">("");
+  const [scopeCurrentDocOnly, setScopeCurrentDocOnly] = useState(false);
+  const [unifiedHits, setUnifiedHits] = useState<UnifiedHitPayload[]>([]);
+  const { loadingRemote, docs, courses, notes } = useCommandPaletteRemoteData(open);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setSelectedIndex(0);
+    setEntityFilter("all");
+    setRoleFilter("");
+    setScopeCurrentDocOnly(false);
+    setUnifiedHits([]);
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 10);
+    return () => window.clearTimeout(focusTimer);
   }, [open]);
 
   // Unified instant offline FTS5 + multi-entity search (debounced 110ms)
@@ -203,78 +181,18 @@ export function CommandPalette({
     });
   }, [docs, courses, notes, t, theme, locale, router, onClose, setTheme, setLocale, uiThemeStudio, appAppearanceSettings]);
 
-  const unifiedEntries = useMemo<PaletteEntry[]>(() => {
-    const iconByType = {
-      chunk: BookOpen,
-      highlight: Highlighter,
-      note: StickyNote,
-      flashcard: Layers,
-      concept: Brain,
-    } as const;
-
-    const groupByType = {
-      chunk: t("unifiedGroupChunks"),
-      highlight: t("unifiedGroupHighlights"),
-      note: t("unifiedGroupNotes"),
-      flashcard: t("unifiedGroupFlashcards"),
-      concept: t("unifiedGroupConcepts"),
-    } as const;
-
-    return unifiedHits.map((hit) => {
-      const selectHit = () => {
-        onClose();
-        if (
-          hit.documentId &&
-          documentId &&
-          hit.documentId === documentId &&
-          hit.unitIndex &&
-          onJumpToUnit &&
-          (hit.entityType === "chunk" || hit.entityType === "highlight")
-        ) {
-          onJumpToUnit(hit.unitIndex, hit.snippet);
-          return;
-        }
-        if (hit.entityType === "note" && hit.meta?.noteId) {
-          router.push(`/notes?noteId=${encodeURIComponent(hit.meta.noteId)}`);
-          return;
-        }
-        if (hit.entityType === "concept") {
-          router.push(
-            hit.documentId
-              ? `/reader/${hit.documentId}?tab=coach${hit.unitIndex ? `&unit=${hit.unitIndex}` : ""}`
-              : "/mastery"
-          );
-          return;
-        }
-        if (hit.entityType === "flashcard" && hit.documentId) {
-          router.push(
-            `/reader/${hit.documentId}?tab=flashcards${hit.unitIndex ? `&unit=${hit.unitIndex}` : ""}`
-          );
-          return;
-        }
-        if (hit.documentId) {
-          router.push(
-            `/reader/${hit.documentId}${hit.unitIndex ? `?unit=${hit.unitIndex}` : ""}`
-          );
-        }
-      };
-
-      const subtitle = [hit.documentTitle, hit.unitLabel, hit.snippet]
-        .filter(Boolean)
-        .join(" · ");
-
-      return {
-        id: `unified-${hit.id}`,
-        group: groupByType[hit.entityType],
-        label: hit.title,
-        subtitle,
-        badge: hit.meta?.highlightRole || hit.meta?.masteryTier || hit.unitLabel || undefined,
-        keywords: "",
-        icon: iconByType[hit.entityType],
-        onSelect: selectHit,
-      };
-    });
-  }, [unifiedHits, t, onClose, documentId, onJumpToUnit, router]);
+  const unifiedEntries = useMemo<PaletteEntry[]>(
+    () =>
+      buildUnifiedPaletteEntries({
+        unifiedHits,
+        t,
+        onClose,
+        documentId,
+        onJumpToUnit,
+        pushRoute: (href) => router.push(href),
+      }),
+    [unifiedHits, t, onClose, documentId, onJumpToUnit, router]
+  );
 
   const filtered = useMemo(() => {
     if (entityFilter !== "all" || roleFilter) {
@@ -327,15 +245,6 @@ export function CommandPalette({
     }
   };
 
-  const filterChips: Array<{ id: UnifiedFilterTab; label: string }> = [
-    { id: "all", label: t("unifiedFilterAll") },
-    { id: "chunk", label: t("unifiedGroupChunks") },
-    { id: "highlight", label: t("unifiedGroupHighlights") },
-    { id: "note", label: t("unifiedGroupNotes") },
-    { id: "flashcard", label: t("unifiedGroupFlashcards") },
-    { id: "concept", label: t("unifiedGroupConcepts") },
-  ];
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh] sm:pt-[13vh]"
@@ -386,77 +295,22 @@ export function CommandPalette({
           </button>
         </div>
 
-        {/* Offline Multi-Entity Filter Chips */}
-        <div
-          className="flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-[11px]"
-          style={{
-            borderColor: "var(--border-subtle)",
-            backgroundColor: "var(--bg-secondary)",
+        <CommandPaletteFilterBar
+          t={t}
+          entityFilter={entityFilter}
+          roleFilter={roleFilter}
+          documentId={documentId}
+          scopeCurrentDocOnly={scopeCurrentDocOnly}
+          onSelectEntityFilter={(id) => {
+            setEntityFilter(id);
+            if (id !== "highlight") setRoleFilter("");
           }}
-        >
-          {filterChips.map((chip) => {
-            const active = entityFilter === chip.id && !roleFilter;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => {
-                  setEntityFilter(chip.id);
-                  if (chip.id !== "highlight") setRoleFilter("");
-                }}
-                className="rounded-full px-2 py-0.5 font-medium cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: active ? "var(--accent-soft)" : "var(--bg-elevated)",
-                  color: active ? "var(--accent)" : "var(--text-secondary)",
-                }}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-
-          <select
-            value={roleFilter}
-            onChange={(e) => {
-              const next = e.target.value as HighlightSemanticRole | "";
-              setRoleFilter(next);
-              if (next) setEntityFilter("highlight");
-            }}
-            className="ml-auto rounded-md border px-1.5 py-0.5 text-[10.5px] outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-            aria-label={t("unifiedHighlightRoleFilter")}
-          >
-            <option value="">{t("unifiedHighlightRoleFilter")}</option>
-            <option value="confusion">{t("hlRoleConfusion")}</option>
-            <option value="exam_focus">{t("hlRoleExamFocus")}</option>
-            <option value="definition">{t("hlRoleDefinition")}</option>
-            <option value="key_point">{t("hlRoleKeyPoint")}</option>
-            <option value="example">{t("hlRoleExample")}</option>
-          </select>
-
-          {documentId && (
-            <button
-              type="button"
-              onClick={() => setScopeCurrentDocOnly((v) => !v)}
-              className="rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer"
-              style={{
-                backgroundColor: scopeCurrentDocOnly
-                  ? "var(--accent-soft)"
-                  : "var(--bg-elevated)",
-                borderColor: scopeCurrentDocOnly
-                  ? "var(--accent)"
-                  : "var(--border-subtle)",
-                color: scopeCurrentDocOnly ? "var(--accent)" : "var(--text-muted)",
-              }}
-            >
-              {scopeCurrentDocOnly ? t("unifiedScopeThisDoc") : t("unifiedScopeAllDocs")}
-            </button>
-          )}
-        </div>
+          onChangeRoleFilter={(next) => {
+            setRoleFilter(next);
+            if (next) setEntityFilter("highlight");
+          }}
+          onToggleScopeCurrentDoc={() => setScopeCurrentDocOnly((v) => !v)}
+        />
 
         <CommandResults {...{ listRef, grouped, t, selectedIndex, setSelectedIndex }} />
 

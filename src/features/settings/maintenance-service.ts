@@ -291,136 +291,32 @@ export type MaintenanceActionType =
   | "purge_orphan_overrides"
   | "clean_orphans";
 
-export function runSystemMaintenanceAction(input: {
-  action: MaintenanceActionType;
-  dryRun?: boolean;
-  paths?: string[];
-}): {
+type MaintenanceActionResult = {
   ok: true;
   action: MaintenanceActionType;
   dryRun: boolean;
   affectedCount: number;
   reclaimedBytes: number;
   details: string;
-} {
-  const sqlite = getSqlite();
-  const dataDir = getDataDir();
-  const dryRun = Boolean(input.dryRun);
+};
 
-  if (input.action === "wal_checkpoint") {
-    const walBefore =
-      fs.lstatSync(path.join(dataDir, "pagewise.db-wal"), { throwIfNoEntry: false })?.size ?? 0;
-    if (dryRun) {
-      return {
-        ok: true,
-        action: input.action,
-        dryRun: true,
-        affectedCount: 1,
-        reclaimedBytes: walBefore,
-        details: `WAL size currently ${(walBefore / 1048576).toFixed(2)} MiB.`,
-      };
-    }
-    sqlite.pragma("wal_checkpoint(TRUNCATE)");
-    const walAfter =
-      fs.lstatSync(path.join(dataDir, "pagewise.db-wal"), { throwIfNoEntry: false })?.size ?? 0;
-    return {
-      ok: true,
-      action: input.action,
-      dryRun: false,
-      affectedCount: 1,
-      reclaimedBytes: Math.max(0, walBefore - walAfter),
-      details: `WAL checkpoint completed (${(walBefore / 1048576).toFixed(2)} → ${(walAfter / 1048576).toFixed(2)} MiB).`,
-    };
-  }
-
-  if (input.action === "vacuum") {
-    const dbPath = path.join(dataDir, "pagewise.db");
-    const sizeBefore = fs.lstatSync(dbPath, { throwIfNoEntry: false })?.size ?? 0;
-    const freelist = Number(sqlite.pragma("freelist_count", { simple: true }) ?? 0);
-    const pageSize = Number(sqlite.pragma("page_size", { simple: true }) ?? 4096);
-    if (dryRun) {
-      return {
-        ok: true,
-        action: input.action,
-        dryRun: true,
-        affectedCount: freelist,
-        reclaimedBytes: freelist * pageSize,
-        details: `${freelist} free page(s) (~${((freelist * pageSize) / 1048576).toFixed(2)} MiB reclaimable).`,
-      };
-    }
-    sqlite.exec("VACUUM; ANALYZE;");
-    const sizeAfter = fs.lstatSync(dbPath, { throwIfNoEntry: false })?.size ?? 0;
-    return {
-      ok: true,
-      action: input.action,
-      dryRun: false,
-      affectedCount: freelist,
-      reclaimedBytes: Math.max(0, sizeBefore - sizeAfter),
-      details: `VACUUM & ANALYZE completed (${(sizeBefore / 1048576).toFixed(2)} → ${(sizeAfter / 1048576).toFixed(2)} MiB).`,
-    };
-  }
-
-  if (input.action === "rebuild_fts") {
-    const totalChunks = Number(
-      sqlite.prepare("SELECT count(*) FROM document_chunks").pluck().get() ?? 0
-    );
-    if (dryRun) {
-      return {
-        ok: true,
-        action: input.action,
-        dryRun: true,
-        affectedCount: totalChunks,
-        reclaimedBytes: 0,
-        details: `Will rebuild document_chunks_fts across ${totalChunks} chunk(s).`,
-      };
-    }
-    sqlite.exec(`INSERT INTO document_chunks_fts(document_chunks_fts) VALUES('rebuild');`);
-    return {
-      ok: true,
-      action: input.action,
-      dryRun: false,
-      affectedCount: totalChunks,
-      reclaimedBytes: 0,
-      details: `Rebuilt FTS5 index for ${totalChunks} chunk(s).`,
-    };
-  }
-
-  if (input.action === "purge_orphan_overrides") {
-    const orphanCount = countOrphanScopeOverrides();
-    if (dryRun) {
-      return {
-        ok: true,
-        action: input.action,
-        dryRun: true,
-        affectedCount: orphanCount,
-        reclaimedBytes: 0,
-        details: `${orphanCount} orphaned scope override(s) found.`,
-      };
-    }
-    const res = runControlCenterRepairAction("clean_orphan_overrides");
-    return {
-      ok: true,
-      action: input.action,
-      dryRun: false,
-      affectedCount: res.fixedCount,
-      reclaimedBytes: 0,
-      details: res.message,
-    };
-  }
-
-  // clean_orphans (requires fresh verification against current orphan scan)
+function runCleanOrphansAction(
+  dataDir: string,
+  dryRun: boolean,
+  paths?: string[]
+): MaintenanceActionResult {
   const scan = scanOrphanMediaFiles();
   const allowedOrphans = new Map(scan.items.map((item) => [item.relativePath, item]));
   const requested =
-    input.paths && input.paths.length > 0
-      ? input.paths.filter((p) => allowedOrphans.has(p))
+    paths && paths.length > 0
+      ? paths.filter((p) => allowedOrphans.has(p))
       : scan.items.map((i) => i.relativePath);
 
   if (dryRun) {
     const bytes = requested.reduce((s, p) => s + (allowedOrphans.get(p)?.bytes ?? 0), 0);
     return {
       ok: true,
-      action: input.action,
+      action: "clean_orphans",
       dryRun: true,
       affectedCount: requested.length,
       reclaimedBytes: bytes,
@@ -449,15 +345,98 @@ export function runSystemMaintenanceAction(input: {
     }
   }
 
-  // Ensure table query works cleanly after file ops
   getDb().select({ key: schema.appSettings.key }).from(schema.appSettings).where(eq(schema.appSettings.key, "theme")).get();
 
   return {
     ok: true,
-    action: input.action,
+    action: "clean_orphans",
     dryRun: false,
     affectedCount: deleted,
     reclaimedBytes,
     details: `Deleted ${deleted} orphaned file(s), reclaimed ${(reclaimedBytes / 1048576).toFixed(2)} MiB.`,
   };
+}
+
+export function runSystemMaintenanceAction(input: {
+  action: MaintenanceActionType;
+  dryRun?: boolean;
+  paths?: string[];
+}): MaintenanceActionResult {
+  const sqlite = getSqlite();
+  const dataDir = getDataDir();
+  const dryRun = Boolean(input.dryRun);
+
+  if (input.action === "wal_checkpoint") {
+    const walBefore =
+      fs.lstatSync(path.join(dataDir, "pagewise.db-wal"), { throwIfNoEntry: false })?.size ?? 0;
+    if (dryRun) {
+      return {
+        ok: true, action: input.action, dryRun: true, affectedCount: 1, reclaimedBytes: walBefore,
+        details: `WAL size currently ${(walBefore / 1048576).toFixed(2)} MiB.`,
+      };
+    }
+    sqlite.pragma("wal_checkpoint(TRUNCATE)");
+    const walAfter =
+      fs.lstatSync(path.join(dataDir, "pagewise.db-wal"), { throwIfNoEntry: false })?.size ?? 0;
+    return {
+      ok: true, action: input.action, dryRun: false, affectedCount: 1,
+      reclaimedBytes: Math.max(0, walBefore - walAfter),
+      details: `WAL checkpoint completed (${(walBefore / 1048576).toFixed(2)} → ${(walAfter / 1048576).toFixed(2)} MiB).`,
+    };
+  }
+
+  if (input.action === "vacuum") {
+    const dbPath = path.join(dataDir, "pagewise.db");
+    const sizeBefore = fs.lstatSync(dbPath, { throwIfNoEntry: false })?.size ?? 0;
+    const freelist = Number(sqlite.pragma("freelist_count", { simple: true }) ?? 0);
+    const pageSize = Number(sqlite.pragma("page_size", { simple: true }) ?? 4096);
+    if (dryRun) {
+      return {
+        ok: true, action: input.action, dryRun: true, affectedCount: freelist,
+        reclaimedBytes: freelist * pageSize,
+        details: `${freelist} free page(s) (~${((freelist * pageSize) / 1048576).toFixed(2)} MiB reclaimable).`,
+      };
+    }
+    sqlite.exec("VACUUM; ANALYZE;");
+    const sizeAfter = fs.lstatSync(dbPath, { throwIfNoEntry: false })?.size ?? 0;
+    return {
+      ok: true, action: input.action, dryRun: false, affectedCount: freelist,
+      reclaimedBytes: Math.max(0, sizeBefore - sizeAfter),
+      details: `VACUUM & ANALYZE completed (${(sizeBefore / 1048576).toFixed(2)} → ${(sizeAfter / 1048576).toFixed(2)} MiB).`,
+    };
+  }
+
+  if (input.action === "rebuild_fts") {
+    const totalChunks = Number(
+      sqlite.prepare("SELECT count(*) FROM document_chunks").pluck().get() ?? 0
+    );
+    if (dryRun) {
+      return {
+        ok: true, action: input.action, dryRun: true, affectedCount: totalChunks, reclaimedBytes: 0,
+        details: `Will rebuild document_chunks_fts across ${totalChunks} chunk(s).`,
+      };
+    }
+    sqlite.exec(`INSERT INTO document_chunks_fts(document_chunks_fts) VALUES('rebuild');`);
+    return {
+      ok: true, action: input.action, dryRun: false, affectedCount: totalChunks, reclaimedBytes: 0,
+      details: `Rebuilt FTS5 index for ${totalChunks} chunk(s).`,
+    };
+  }
+
+  if (input.action === "purge_orphan_overrides") {
+    const orphanCount = countOrphanScopeOverrides();
+    if (dryRun) {
+      return {
+        ok: true, action: input.action, dryRun: true, affectedCount: orphanCount, reclaimedBytes: 0,
+        details: `${orphanCount} orphaned scope override(s) found.`,
+      };
+    }
+    const res = runControlCenterRepairAction("clean_orphan_overrides");
+    return {
+      ok: true, action: input.action, dryRun: false, affectedCount: res.fixedCount, reclaimedBytes: 0,
+      details: res.message,
+    };
+  }
+
+  return runCleanOrphansAction(dataDir, dryRun, input.paths);
 }

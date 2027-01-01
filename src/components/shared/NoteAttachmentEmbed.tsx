@@ -1,16 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  ExternalLink,
-  Loader2,
-  Maximize2,
-  Sparkles,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { usePreferences } from "@/features/settings";
 import type { NoteAttachmentItem } from "@/contracts";
@@ -19,6 +10,8 @@ import {
   ATTACHMENT_KIND_STYLE,
   AttachmentFullscreenModal,
   buildAttachmentMetaSummary,
+  NoteAttachmentHeaderActions,
+  type AttachmentAiAction,
 } from "./NoteAttachmentEmbedParts";
 
 const attachmentCache = new Map<string, NoteAttachmentItem>();
@@ -30,6 +23,70 @@ export interface NoteAttachmentEmbedCardProps {
   defaultExpanded?: boolean;
   onOpenDocument?: (docId: string) => void;
   onInsertMarkdown?: (markdown: string) => void;
+}
+
+function NoteAttachmentHeaderMeta({
+  attachment,
+  isVi,
+  onToggleExpand,
+}: {
+  attachment: NoteAttachmentItem;
+  isVi: boolean;
+  onToggleExpand: () => void;
+}) {
+  const style = ATTACHMENT_KIND_STYLE[attachment.fileKind] || ATTACHMENT_KIND_STYLE.file;
+  const Icon = style.icon;
+  const metaParts = buildAttachmentMetaSummary(attachment, isVi);
+
+  return (
+    <div
+      className="flex min-w-0 flex-1 items-center gap-2.5 cursor-pointer"
+      onClick={onToggleExpand}
+    >
+      <div
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+        style={{ backgroundColor: style.bg, color: style.color }}
+      >
+        <Icon className="h-4.5 w-4.5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span
+            className="truncate text-xs font-semibold"
+            style={{ color: "var(--text-primary)" }}
+            title={attachment.fileName}
+          >
+            {attachment.fileName}
+          </span>
+          <span
+            className="rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide shrink-0"
+            style={{ backgroundColor: style.bg, color: style.color }}
+          >
+            {style.label}
+          </span>
+          {attachment.linkedDocumentId && (
+            <span
+              className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+            >
+              {isVi ? "Thư viện" : "Library"}
+            </span>
+          )}
+        </div>
+        <div
+          className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {metaParts.map((part, i) => (
+            <span key={i}>
+              {i > 0 ? "· " : ""}
+              {part}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function NoteAttachmentEmbedCard({
@@ -117,9 +174,7 @@ export function NoteAttachmentEmbedCard({
     }
   };
 
-  const handleRunAi = async (
-    action: "summarize" | "key_points" | "study_table" | "checklist"
-  ) => {
+  const handleRunAi = async (action: AttachmentAiAction) => {
     if (!attachment || aiLoading) return;
     setAiMenuOpen(false);
     setAiLoading(true);
@@ -186,9 +241,6 @@ export function NoteAttachmentEmbedCard({
     );
   }
 
-  const style = ATTACHMENT_KIND_STYLE[attachment.fileKind] || ATTACHMENT_KIND_STYLE.file;
-  const Icon = style.icon;
-  const metaParts = buildAttachmentMetaSummary(attachment, isVi);
   const canAiExtract =
     attachment.fileKind !== "image" &&
     attachment.fileKind !== "audio" &&
@@ -210,152 +262,26 @@ export function NoteAttachmentEmbedCard({
           borderBottom: expanded ? "1px solid var(--border-subtle)" : undefined,
         }}
       >
-        <div
-          className="flex min-w-0 flex-1 items-center gap-2.5 cursor-pointer"
-          onClick={() => setExpanded((v) => !v)}
-        >
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: style.bg, color: style.color }}
-          >
-            <Icon className="h-4.5 w-4.5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span
-                className="truncate text-xs font-semibold"
-                style={{ color: "var(--text-primary)" }}
-                title={attachment.fileName}
-              >
-                {attachment.fileName}
-              </span>
-              <span
-                className="rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide shrink-0"
-                style={{ backgroundColor: style.bg, color: style.color }}
-              >
-                {style.label}
-              </span>
-              {attachment.linkedDocumentId && (
-                <span
-                  className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0"
-                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-                >
-                  {isVi ? "Thư viện" : "Library"}
-                </span>
-              )}
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-              {metaParts.map((part, i) => (
-                <span key={i}>
-                  {i > 0 ? "· " : ""}
-                  {part}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
+        <NoteAttachmentHeaderMeta
+          attachment={attachment}
+          isVi={isVi}
+          onToggleExpand={() => setExpanded((v) => !v)}
+        />
 
-        <div className="flex items-center gap-1 shrink-0">
-          {canAiExtract && (
-            <div className="relative">
-              <button
-                type="button"
-                disabled={aiLoading}
-                onClick={() => setAiMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85 disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  borderColor: "var(--accent)",
-                  color: "var(--accent)",
-                }}
-                title={isVi ? "AI trích xuất vào ghi chú" : "AI extract into note"}
-              >
-                {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                <span className="hidden sm:inline">AI</span>
-              </button>
-              {aiMenuOpen && (
-                <div
-                  className="absolute right-0 top-full z-30 mt-1 w-48 rounded-xl border p-1 shadow-lg"
-                  style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-strong)" }}
-                >
-                  {(
-                    [
-                      { id: "summarize", vi: "Tóm tắt vào ghi chú", en: "Summarize into note" },
-                      { id: "key_points", vi: "Trích ý chính", en: "Extract key points" },
-                      { id: "study_table", vi: "Tạo bảng tổng hợp", en: "Build summary table" },
-                      { id: "checklist", vi: "Tạo checklist ôn tập", en: "Create checklist" },
-                    ] as const
-                  ).map((act) => (
-                    <button
-                      key={act.id}
-                      type="button"
-                      onClick={() => void handleRunAi(act.id)}
-                      className="w-full rounded-lg px-2.5 py-1.5 text-left text-[11.5px] cursor-pointer hover:bg-[var(--bg-hover)]"
-                      style={{ color: "var(--text-primary)" }}
-                    >
-                      {isVi ? act.vi : act.en}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={importingLib}
-            onClick={() => void handleImportToLibrary()}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)] disabled:opacity-50"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            {importingLib ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : attachment.linkedDocumentId ? (
-              <ExternalLink className="h-3 w-3" />
-            ) : (
-              <BookOpen className="h-3 w-3" />
-            )}
-            <span className="hidden md:inline">
-              {attachment.linkedDocumentId
-                ? isVi ? "Mở Reader" : "Reader"
-                : isVi ? "Vào Thư viện" : "To Library"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFullscreenOpen(true)}
-            className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-            title={isVi ? "Phóng to toàn màn hình" : "Expand fullscreen"}
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
-
-          <a
-            href={`${attachment.url}?download=1`}
-            download={attachment.fileName}
-            className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-            title={isVi ? "Tải xuống" : "Download"}
-          >
-            <Download className="h-3.5 w-3.5" />
-          </a>
-
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
-            title={expanded ? (isVi ? "Thu gọn" : "Collapse") : (isVi ? "Xem trực tiếp" : "Expand preview")}
-          >
-            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+        <NoteAttachmentHeaderActions
+          attachment={attachment}
+          isVi={isVi}
+          canAiExtract={canAiExtract}
+          aiLoading={aiLoading}
+          aiMenuOpen={aiMenuOpen}
+          importingLib={importingLib}
+          expanded={expanded}
+          onToggleAiMenu={() => setAiMenuOpen((v) => !v)}
+          onRunAi={(act) => void handleRunAi(act)}
+          onImportToLibrary={() => void handleImportToLibrary()}
+          onOpenFullscreen={() => setFullscreenOpen(true)}
+          onToggleExpanded={() => setExpanded((v) => !v)}
+        />
       </div>
 
       {statusMsg && (

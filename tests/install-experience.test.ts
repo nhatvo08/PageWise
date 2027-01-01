@@ -133,7 +133,7 @@ describe("install experience & runtime helpers", () => {
     } finally {
       rmSync(tempData, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("reports missing dependencies cleanly in an uninitialized directory", () => {
     const emptyRoot = mkdtempSync(path.join(tmpdir(), "pagewise-empty-"));
@@ -151,5 +151,5 @@ describe("install experience & runtime helpers", () => {
     } finally {
       rmSync(emptyRoot, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });

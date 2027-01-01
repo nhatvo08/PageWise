@@ -31,6 +31,116 @@ export interface FlashcardsPanelProps {
   onReviewCompleted?: () => void;
 }
 
+function useFlashcardsOfflineAndUpgrade(params: {
+  documentId: string;
+  currentUnit: number;
+  locale: "vi" | "en";
+  cards: ReturnType<typeof useCardQueue>["cards"];
+  highlightSemanticsJson: string;
+  t: ReturnType<typeof useApp>["t"];
+  loadCards: () => Promise<void>;
+  setErrorMsg: (msg: string | null) => void;
+}) {
+  const {
+    documentId,
+    currentUnit,
+    locale,
+    cards,
+    highlightSemanticsJson,
+    t,
+    loadCards,
+    setErrorMsg,
+  } = params;
+  const [generatingOffline, setGeneratingOffline] = useState(false);
+  const [upgradingCards, setUpgradingCards] = useState(false);
+
+  const handleGenerateFromHighlightsOffline = async () => {
+    if (generatingOffline) return;
+    setGeneratingOffline(true);
+    setErrorMsg(null);
+    try {
+      const hlRes = await fetch(`/api/highlights?documentId=${encodeURIComponent(documentId)}`);
+      if (!hlRes.ok) throw new Error("Failed to load highlights");
+      const hlData = (await hlRes.json()) as { highlights?: HighlightItem[] };
+      const allHighlights = hlData.highlights || [];
+      if (allHighlights.length === 0) {
+        setErrorMsg(t("flashcardsNoHighlightsOffline"));
+        return;
+      }
+      const semantics = parseHighlightSemantics(highlightSemanticsJson);
+      const { cards: builtCards } = buildBatchCardsFromHighlights(
+        allHighlights,
+        semantics,
+        cards.map((c) => c.front),
+        locale
+      );
+      if (builtCards.length === 0) {
+        setErrorMsg(t("flashcardsAllHighlightsConverted"));
+        return;
+      }
+      const createRes = await fetch("/api/flashcards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "batch-create",
+          documentId,
+          cards: builtCards.map((c) => ({
+            front: c.front,
+            back: c.back,
+            cardType: c.cardType,
+            unitIndex: c.unitIndex ?? currentUnit,
+            unitLabel: c.unitLabel ?? "",
+            highlightId: c.highlightId ?? null,
+          })),
+        }),
+      });
+      if (!createRes.ok) throw new Error("Batch create failed");
+      await loadCards();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Offline generation failed");
+    } finally {
+      setGeneratingOffline(false);
+    }
+  };
+
+  const handleUpgradeManualCards = async () => {
+    if (upgradingCards || cards.length === 0) return;
+    setUpgradingCards(true);
+    setErrorMsg(null);
+    try {
+      const targetIds = cards
+        .filter((c) => c.cardType !== "image_occlusion")
+        .slice(0, 8)
+        .map((c) => c.id);
+      if (targetIds.length === 0) return;
+      const res = await fetch("/api/flashcards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upgrade-manual",
+          cardIds: targetIds,
+          createTransferVariants: true,
+          locale,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Card upgrade failed");
+      await loadCards();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Card upgrade failed");
+    } finally {
+      setUpgradingCards(false);
+    }
+  };
+
+  return {
+    generatingOffline,
+    upgradingCards,
+    handleGenerateFromHighlightsOffline,
+    handleUpgradeManualCards,
+  };
+}
+
 export function FlashcardsPanel({
   documentId,
   currentUnit,
@@ -88,8 +198,6 @@ export function FlashcardsPanel({
   const [generating, setGenerating] = useState(false);
   const [drafts, setDrafts] = useState<DraftCard[]>([]);
   const [savingDrafts, setSavingDrafts] = useState(false);
-  const [generatingOffline, setGeneratingOffline] = useState(false);
-  const [upgradingCards, setUpgradingCards] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const prefs = usePreferences();
@@ -185,84 +293,21 @@ export function FlashcardsPanel({
     loadCards,
   });
 
-  const handleGenerateFromHighlightsOffline = async () => {
-    if (generatingOffline) return;
-    setGeneratingOffline(true);
-    setErrorMsg(null);
-    try {
-      const hlRes = await fetch(`/api/highlights?documentId=${encodeURIComponent(documentId)}`);
-      if (!hlRes.ok) throw new Error("Failed to load highlights");
-      const hlData = (await hlRes.json()) as { highlights?: HighlightItem[] };
-      const allHighlights = hlData.highlights || [];
-      if (allHighlights.length === 0) {
-        setErrorMsg(t("flashcardsNoHighlightsOffline"));
-        return;
-      }
-      const semantics = parseHighlightSemantics(prefs.highlightSemanticsJson);
-      const { cards: builtCards } = buildBatchCardsFromHighlights(
-        allHighlights,
-        semantics,
-        cards.map((c) => c.front),
-        locale
-      );
-      if (builtCards.length === 0) {
-        setErrorMsg(t("flashcardsAllHighlightsConverted"));
-        return;
-      }
-      const createRes = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "batch-create",
-          documentId,
-          cards: builtCards.map((c) => ({
-            front: c.front,
-            back: c.back,
-            cardType: c.cardType,
-            unitIndex: c.unitIndex ?? currentUnit,
-            unitLabel: c.unitLabel ?? "",
-            highlightId: c.highlightId ?? null,
-          })),
-        }),
-      });
-      if (!createRes.ok) throw new Error("Batch create failed");
-      await loadCards();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Offline generation failed");
-    } finally {
-      setGeneratingOffline(false);
-    }
-  };
-
-  const handleUpgradeManualCards = async () => {
-    if (upgradingCards || cards.length === 0) return;
-    setUpgradingCards(true);
-    setErrorMsg(null);
-    try {
-      const targetIds = cards
-        .filter((c) => c.cardType !== "image_occlusion")
-        .slice(0, 8)
-        .map((c) => c.id);
-      if (targetIds.length === 0) return;
-      const res = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upgrade-manual",
-          cardIds: targetIds,
-          createTransferVariants: true,
-          locale,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Card upgrade failed");
-      await loadCards();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Card upgrade failed");
-    } finally {
-      setUpgradingCards(false);
-    }
-  };
+  const {
+    generatingOffline,
+    upgradingCards,
+    handleGenerateFromHighlightsOffline,
+    handleUpgradeManualCards,
+  } = useFlashcardsOfflineAndUpgrade({
+    documentId,
+    currentUnit,
+    locale,
+    cards,
+    highlightSemanticsJson: prefs.highlightSemanticsJson,
+    t,
+    loadCards,
+    setErrorMsg,
+  });
 
   return (
     <div className="flex h-full flex-col">

@@ -1,13 +1,11 @@
 "use client";
 
 import { QuickFill } from "@/features/chat-extensions";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ChatQueueBar,
   extractDroppedWorkspaceEntries,
   useChatQueueAndSteer,
-  usePopoverKeyboardNav,
-  useSkillPillInput,
   type ChatAttachmentItem,
   type ChatWorkspaceFileItem,
   type ProviderDefaultHints,
@@ -15,12 +13,12 @@ import {
 } from "@/features/chat";
 import { getChatWidthClass, type ChatContentWidth, type ChatSendKeyMode } from "@/features/settings";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
-import { searchWorkspaceRefsApi } from "../api";
 import { STANDALONE_SLASH_COMMANDS, type StandaloneSlashCommand } from "../presets";
 import type { StandaloneRuntimeOptions, WorkspaceRefItem } from "../types";
 import { ComposerMenus } from "./ComposerMenus";
 import { ComposerControls } from "./ComposerControls";
 import { ComposerFooter } from "./ComposerFooter";
+import { useStandaloneComposerPopovers } from "./useStandaloneComposerPopovers";
 
 interface StandaloneComposerProps {
   sessionId?: string | null;
@@ -123,137 +121,38 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [dragging, setDragging] = useState(false);
-  const [plusOpen, setPlusOpen] = useState(false);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const [toolsOpenAdvanced, setToolsOpenAdvanced] = useState(false);
-  const [mentionOpen, setMentionOpen] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<WorkspaceRefItem[]>([]);
-  const [slashDismissed, setSlashDismissed] = useState(false);
-  const [slashPickerOpen, setSlashPickerOpen] = useState(false);
 
-  const skillInput = useSkillPillInput({
+  const {
+    plusOpen,
+    setPlusOpen,
+    toolsOpen,
+    setToolsOpen,
+    toolsOpenAdvanced,
+    setToolsOpenAdvanced,
+    mentionOpen,
+    setMentionOpen,
+    mentionResults,
+    setSlashDismissed,
+    slashPickerOpen,
+    setSlashPickerOpen,
+    skillInput,
+    slashNav,
+    mentionNav,
+    handleSelectSlashCommand,
+    handleSelectMention,
+    handlePopoverKeyDown,
+    handleDraftChange,
+  } = useStandaloneComposerPopovers({
     input,
-    commands: slashCommands,
+    centered,
+    slashCommands,
+    textareaRef,
+    plusMenuRef,
+    toolsMenuRef,
     onInputChange,
-    slashDismissed: slashDismissed || mentionOpen,
-    forceOpen: slashPickerOpen && !mentionOpen,
+    onAddWorkspaceRef,
   });
-
-  const handleSelectSlashCommand = (command: string) => {
-    setSlashDismissed(true);
-    setSlashPickerOpen(false);
-    skillInput.attachCommand(command);
-    textareaRef.current?.focus();
-  };
-
-  const handleSelectMention = (ref: WorkspaceRefItem) => {
-    onAddWorkspaceRef(ref);
-    const cleaned = skillInput.draftText.replace(/(?:^|\s)@[^\s@]*$/, " ").trimStart();
-    skillInput.setDraftText(cleaned);
-    setMentionOpen(false);
-    setMentionQuery("");
-    textareaRef.current?.focus();
-  };
-
-  const hasSlashMenu = !mentionOpen && skillInput.slashMatches.length > 0;
-  const slashNav = usePopoverKeyboardNav({
-    isOpen: hasSlashMenu,
-    itemCount: skillInput.slashMatches.length,
-    resetKey: `${skillInput.slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
-    onSelectIndex: (idx) => {
-      const chosen = skillInput.slashMatches[idx];
-      if (chosen) handleSelectSlashCommand(chosen.command);
-    },
-    onClose: () => {
-      setSlashDismissed(true);
-      setSlashPickerOpen(false);
-    },
-  });
-
-  const mentionNav = usePopoverKeyboardNav({
-    isOpen: mentionOpen,
-    itemCount: mentionResults.length,
-    resetKey: mentionQuery,
-    onSelectIndex: (idx) => {
-      const chosen = mentionResults[idx];
-      if (chosen) handleSelectMention(chosen);
-    },
-    onClose: () => setMentionOpen(false),
-  });
-
-  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
-    if (mentionOpen && mentionNav.handleKeyDown(e)) return true;
-    return false;
-  };
-
-  // Auto-resize textarea smoothly
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    const nextHeight = Math.min(200, Math.max(centered ? 56 : 44, el.scrollHeight));
-    el.style.height = `${nextHeight}px`;
-  }, [skillInput.draftText, centered]);
-
-  // Close popovers on outside click / Escape
-  useEffect(() => {
-    if (!plusOpen && !toolsOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (plusOpen && plusMenuRef.current && !plusMenuRef.current.contains(target)) {
-        setPlusOpen(false);
-      }
-      if (toolsOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
-        setToolsOpen(false);
-        setToolsOpenAdvanced(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setPlusOpen(false);
-        setToolsOpen(false);
-        setToolsOpenAdvanced(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [plusOpen, toolsOpen]);
-
-  useEffect(() => {
-    if (!mentionOpen) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void searchWorkspaceRefsApi(mentionQuery).then((res) => {
-        if (!cancelled) setMentionResults(res);
-      });
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [mentionOpen, mentionQuery]);
-
-  const handleDraftChange = (val: string) => {
-    setSlashDismissed(false);
-    if (slashPickerOpen && !val.includes("/")) setSlashPickerOpen(false);
-    skillInput.setDraftText(val);
-    const atMatch = /(?:^|\s)@([^\s@]*)$/.exec(val);
-    if (atMatch) {
-      setMentionOpen(true);
-      setMentionQuery(atMatch[1]);
-      setSlashPickerOpen(false);
-    } else if (mentionOpen) {
-      setMentionOpen(false);
-    }
-  };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData.items);

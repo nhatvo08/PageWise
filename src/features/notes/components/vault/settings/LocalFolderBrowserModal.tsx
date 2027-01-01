@@ -26,6 +26,144 @@ interface LocalFolderBrowserModalProps {
   onSelect: (selectedPath: string) => void;
 }
 
+function LocalFolderNavBar({
+  isVi,
+  data,
+  onNavigate,
+  onToggleCreating,
+}: {
+  isVi: boolean;
+  data: LocalDirBrowseClientResult | null;
+  onNavigate: (dirPath: string) => void;
+  onToggleCreating: () => void;
+}) {
+  return (
+    <>
+      <div
+        className="flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-xs"
+        style={{
+          backgroundColor: "var(--bg-secondary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        {data?.homePath && (
+          <button
+            type="button"
+            onClick={() => onNavigate(data.homePath)}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <Home className="h-3 w-3" />
+            <span>Home</span>
+          </button>
+        )}
+        {(data?.roots || []).map((root) => (
+          <button
+            key={root}
+            type="button"
+            onClick={() => onNavigate(root)}
+            className="rounded-lg border px-2 py-1 font-mono text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            {root}
+          </button>
+        ))}
+        {data?.parentPath && (
+          <button
+            type="button"
+            onClick={() => onNavigate(data.parentPath!)}
+            className="ml-auto inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <ArrowUp className="h-3 w-3" />
+            <span>{isVi ? "Thư mục cha" : "Up"}</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        className="flex items-center gap-2 border-b px-3.5 py-2"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
+        <span
+          className="flex-1 truncate font-mono text-[11.5px]"
+          style={{ color: "var(--text-secondary)" }}
+          title={data?.currentPath || ""}
+        >
+          {data?.currentPath || "..."}
+        </span>
+        <button
+          type="button"
+          onClick={onToggleCreating}
+          className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <FolderPlus className="h-3.5 w-3.5" />
+          <span>{isVi ? "Thư mục mới" : "New Folder"}</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+function LocalFolderList({
+  isVi,
+  loading,
+  directories,
+  onNavigate,
+}: {
+  isVi: boolean;
+  loading: boolean;
+  directories: LocalDirBrowseClientResult["directories"];
+  onNavigate: (dirPath: string) => void;
+}) {
+  return (
+    <div className="flex-1 overflow-y-auto p-2 space-y-0.5 min-h-[220px]">
+      {loading ? (
+        <div
+          className="flex items-center justify-center py-12 text-xs"
+          style={{ color: "var(--text-muted)" }}
+        >
+          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+          <span>{isVi ? "Đang đọc thư mục..." : "Loading directories..."}</span>
+        </div>
+      ) : directories.length === 0 ? (
+        <div className="py-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+          {isVi ? "Không có thư mục con nào trong đây." : "No subdirectories here."}
+        </div>
+      ) : (
+        directories.map((dir) => (
+          <button
+            key={dir.path}
+            type="button"
+            onClick={() => onNavigate(dir.path)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs cursor-pointer hover:bg-[var(--bg-hover)]"
+          >
+            <Folder
+              className="h-4 w-4 shrink-0"
+              style={{ color: dir.hasObsidian ? "var(--accent)" : "var(--text-secondary)" }}
+            />
+            <span className="flex-1 truncate font-medium">{dir.name}</span>
+            {dir.hasObsidian && (
+              <span
+                className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+              >
+                Obsidian
+              </span>
+            )}
+            {dir.mdCount > 0 && (
+              <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                {dir.mdCount >= 50 ? "50+" : dir.mdCount} .md
+              </span>
+            )}
+          </button>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function LocalFolderBrowserModal({
   open,
   locale,
@@ -116,71 +254,12 @@ export function LocalFolderBrowserModal({
           </button>
         </div>
 
-        {/* Drives + Navigation bar */}
-        <div
-          className="flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-xs"
-          style={{
-            backgroundColor: "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          {data?.homePath && (
-            <button
-              type="button"
-              onClick={() => void loadDir(data.homePath)}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <Home className="h-3 w-3" />
-              <span>Home</span>
-            </button>
-          )}
-          {(data?.roots || []).map((root) => (
-            <button
-              key={root}
-              type="button"
-              onClick={() => void loadDir(root)}
-              className="rounded-lg border px-2 py-1 font-mono text-[11px] cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              {root}
-            </button>
-          ))}
-          {data?.parentPath && (
-            <button
-              type="button"
-              onClick={() => void loadDir(data.parentPath!)}
-              className="ml-auto inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-elevated)]"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <ArrowUp className="h-3 w-3" />
-              <span>{isVi ? "Thư mục cha" : "Up"}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Current path & New Folder trigger */}
-        <div
-          className="flex items-center gap-2 border-b px-3.5 py-2"
-          style={{ borderColor: "var(--border-subtle)" }}
-        >
-          <span
-            className="flex-1 truncate font-mono text-[11.5px]"
-            style={{ color: "var(--text-secondary)" }}
-            title={data?.currentPath || ""}
-          >
-            {data?.currentPath || "..."}
-          </span>
-          <button
-            type="button"
-            onClick={() => setCreating((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)]"
-            style={{ borderColor: "var(--border-subtle)" }}
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            <span>{isVi ? "Thư mục mới" : "New Folder"}</span>
-          </button>
-        </div>
+        <LocalFolderNavBar
+          isVi={isVi}
+          data={data}
+          onNavigate={(p) => void loadDir(p)}
+          onToggleCreating={() => setCreating((v) => !v)}
+        />
 
         {creating && (
           <div
@@ -238,47 +317,12 @@ export function LocalFolderBrowserModal({
           </div>
         )}
 
-        {/* Directory listing */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-0.5 min-h-[220px]">
-          {loading ? (
-            <div className="flex items-center justify-center py-12 text-xs" style={{ color: "var(--text-muted)" }}>
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              <span>{isVi ? "Đang đọc thư mục..." : "Loading directories..."}</span>
-            </div>
-          ) : (data?.directories || []).length === 0 ? (
-            <div className="py-10 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-              {isVi ? "Không có thư mục con nào trong đây." : "No subdirectories here."}
-            </div>
-          ) : (
-            (data?.directories || []).map((dir) => (
-              <button
-                key={dir.path}
-                type="button"
-                onClick={() => void loadDir(dir.path)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs cursor-pointer hover:bg-[var(--bg-hover)]"
-              >
-                <Folder
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: dir.hasObsidian ? "var(--accent)" : "var(--text-secondary)" }}
-                />
-                <span className="flex-1 truncate font-medium">{dir.name}</span>
-                {dir.hasObsidian && (
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                    style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-                  >
-                    Obsidian
-                  </span>
-                )}
-                {dir.mdCount > 0 && (
-                  <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                    {dir.mdCount >= 50 ? "50+" : dir.mdCount} .md
-                  </span>
-                )}
-              </button>
-            ))
-          )}
-        </div>
+        <LocalFolderList
+          isVi={isVi}
+          loading={loading}
+          directories={data?.directories || []}
+          onNavigate={(p) => void loadDir(p)}
+        />
 
         {/* Footer */}
         <div

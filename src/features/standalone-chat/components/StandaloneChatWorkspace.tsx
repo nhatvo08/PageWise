@@ -2,7 +2,6 @@
 
 import { translations } from "@/lib/i18n/translations";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useApp } from "@/components/providers/AppProvider";
@@ -23,28 +22,146 @@ import { ChatStage } from "./ChatStage";
 import { TurnRewindDialog } from "./TurnRewindDialog";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import {
+  StandaloneRightMissionPane,
   StandaloneWorkspaceModals,
   useMissionPaneState,
   useWorkspaceAutoEffects,
 } from "./StandaloneWorkspaceParts";
 
-const ArtifactSplitPane = dynamic(
-  () => import("./ArtifactSplitPane").then((m) => m.ArtifactSplitPane),
-  { ssr: false }
-);
-const SandboxWorkbench = dynamic(
-  () => import("@/features/sandbox").then((m) => m.SandboxWorkbench),
-  { ssr: false }
-);
-const MissionControlWorkbench = dynamic(
-  () => import("./MissionControlWorkbench").then((m) => m.MissionControlWorkbench),
-  { ssr: false }
-);
-
 interface StandaloneChatWorkspaceProps {
   architect?: string;
   initialSessionId?: string | null;
   startNew?: boolean;
+}
+
+function useStandaloneWorkspaceCallbacks(params: {
+  locale: "vi" | "en";
+  chat: ReturnType<typeof useStandaloneChat>;
+  workspaceFiles: ReturnType<typeof useWorkspaceFiles>;
+  artifactStudio: ReturnType<typeof useArtifactStudio>;
+  turnCheckpoints: ReturnType<typeof useTurnCheckpoints>;
+  stickToBottomRef: React.MutableRefObject<boolean>;
+  scrollIfNearBottom: () => void;
+  setSandboxOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setRewindCheckpointId: React.Dispatch<React.SetStateAction<string | null>>;
+}) {
+  const {
+    locale,
+    chat,
+    workspaceFiles,
+    artifactStudio,
+    turnCheckpoints,
+    stickToBottomRef,
+    scrollIfNearBottom,
+    setSandboxOpen,
+    setRewindCheckpointId,
+  } = params;
+
+  const handleOpenArtifact = useCallback(
+    (art: CanvasArtifact) => {
+      setSandboxOpen(false);
+      artifactStudio.openArtifactById(art.id);
+    },
+    [artifactStudio, setSandboxOpen]
+  );
+
+  const handleAskAiFixArtifactError = useCallback(
+    (art: VersionedStudioArtifact, errorMessage: string) => {
+      stickToBottomRef.current = true;
+      void chat.sendMessage(
+        buildArtifactRefinePrompt({
+          artifact: art,
+          instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage,
+          latestCode: art.code,
+          locale,
+        }),
+        { onChunk: scrollIfNearBottom }
+      );
+    },
+    [chat, locale, scrollIfNearBottom, stickToBottomRef]
+  );
+
+  const handleRefineArtifact = useCallback(
+    (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
+      stickToBottomRef.current = true;
+      void chat.sendMessage(
+        buildArtifactRefinePrompt({ artifact: art, instruction, latestCode, locale }),
+        { onChunk: scrollIfNearBottom }
+      );
+    },
+    [chat, locale, scrollIfNearBottom, stickToBottomRef]
+  );
+
+  const handleSend = useCallback(() => {
+    stickToBottomRef.current = true;
+    void chat.sendMessage(chat.input, { onChunk: scrollIfNearBottom });
+  }, [chat, scrollIfNearBottom, stickToBottomRef]);
+
+  const handleUploadWorkspaceEntries = useCallback(
+    async (entries: UploadableWorkspaceEntry[]) => {
+      if (entries.length === 0) return;
+      try {
+        const sid = chat.activeSessionId || (await chat.ensureSession());
+        await workspaceFiles.uploadEntries(entries, { sessionId: sid });
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") chat.setErrorMsg(String(err));
+      }
+    },
+    [chat, workspaceFiles]
+  );
+
+  const handleAskSandboxAi = useCallback(
+    (prompt: string) => {
+      stickToBottomRef.current = true;
+      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+    },
+    [chat, scrollIfNearBottom, stickToBottomRef]
+  );
+
+  const handleStatefulResume = useCallback(
+    (detail: Parameters<typeof chat.resumeStatefulRun>[0]) => {
+      stickToBottomRef.current = true;
+      void chat.resumeStatefulRun(detail, scrollIfNearBottom);
+    },
+    [chat, scrollIfNearBottom, stickToBottomRef]
+  );
+
+  useHarnessClientBridge({
+    sessionId: chat.activeSessionId || null,
+    streaming: chat.streaming,
+    onAutoResume: handleAskSandboxAi,
+    onStatefulResume: handleStatefulResume,
+    onTurnRewound: ({ restoredPrompt }) => {
+      if (chat.activeSessionId) void chat.selectSession(chat.activeSessionId);
+      void workspaceFiles.refresh();
+      void turnCheckpoints.refresh();
+      if (restoredPrompt) chat.setInput(restoredPrompt);
+    },
+  });
+
+  const rewindableUserMessageIds = useMemo(
+    () => new Set(turnCheckpoints.checkpoints.map((c) => c.userMessageId)),
+    [turnCheckpoints.checkpoints]
+  );
+
+  const handleRequestRewind = useCallback(
+    (userMessageId: string) => {
+      const matched = turnCheckpoints.checkpoints.find((c) => c.userMessageId === userMessageId);
+      if (matched) setRewindCheckpointId(matched.id);
+    },
+    [setRewindCheckpointId, turnCheckpoints.checkpoints]
+  );
+
+  return {
+    handleOpenArtifact,
+    handleAskAiFixArtifactError,
+    handleRefineArtifact,
+    handleSend,
+    handleUploadWorkspaceEntries,
+    handleAskSandboxAi,
+    rewindableUserMessageIds,
+    handleRequestRewind,
+  };
 }
 
 export function StandaloneChatWorkspace({
@@ -143,33 +260,26 @@ export function StandaloneChatWorkspace({
     voice,
   });
 
-  const handleOpenArtifact = useCallback(
-    (art: CanvasArtifact) => {
-      setSandboxOpen(false);
-      artifactStudio.openArtifactById(art.id);
-    },
-    [artifactStudio, setSandboxOpen]
-  );
-
-  const handleAskAiFixArtifactError = useCallback(
-    (art: VersionedStudioArtifact, errorMessage: string) => {
-      stickToBottomRef.current = true;
-      void chat.sendMessage(buildArtifactRefinePrompt({ artifact: art, instruction: translations[locale].studioRuntimeFix + "\n" + errorMessage, latestCode: art.code, locale }), { onChunk: scrollIfNearBottom });
-    },
-    [chat, locale, scrollIfNearBottom, stickToBottomRef]
-  );
-  const handleRefineArtifact = useCallback(
-    (art: VersionedStudioArtifact, instruction: string, latestCode: string) => {
-      stickToBottomRef.current = true;
-      void chat.sendMessage(buildArtifactRefinePrompt({ artifact: art, instruction, latestCode, locale }), { onChunk: scrollIfNearBottom });
-    },
-    [chat, locale, scrollIfNearBottom, stickToBottomRef]
-  );
-
-  const handleSend = useCallback(() => {
-    stickToBottomRef.current = true;
-    void chat.sendMessage(chat.input, { onChunk: scrollIfNearBottom });
-  }, [chat, scrollIfNearBottom, stickToBottomRef]);
+  const {
+    handleOpenArtifact,
+    handleAskAiFixArtifactError,
+    handleRefineArtifact,
+    handleSend,
+    handleUploadWorkspaceEntries,
+    handleAskSandboxAi,
+    rewindableUserMessageIds,
+    handleRequestRewind,
+  } = useStandaloneWorkspaceCallbacks({
+    locale,
+    chat,
+    workspaceFiles,
+    artifactStudio,
+    turnCheckpoints,
+    stickToBottomRef,
+    scrollIfNearBottom,
+    setSandboxOpen,
+    setRewindCheckpointId,
+  });
 
   const { sidebarNode } = createSidebar({
     chat, locale, setArtifactsOpen, setMobileSidebarOpen, setEditingProject,
@@ -191,64 +301,10 @@ export function StandaloneChatWorkspace({
     void chat.retryFailedTurn?.(scrollIfNearBottom);
   };
 
-  const handleUploadWorkspaceEntries = useCallback(
-    async (entries: UploadableWorkspaceEntry[]) => {
-      if (entries.length === 0) return;
-      try {
-        const sid = chat.activeSessionId || (await chat.ensureSession());
-        await workspaceFiles.uploadEntries(entries, { sessionId: sid });
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") chat.setErrorMsg(String(err));
-      }
-    },
-    [chat, workspaceFiles]
-  );
-
   const { composerElement } = renderComposer({
     chat, locale, isEmptyHero, workspaceFiles, voice, handleSend,
     handleUploadWorkspaceEntries, artifactStudio,
   });
-
-  const handleAskSandboxAi = useCallback(
-    (prompt: string) => {
-      stickToBottomRef.current = true;
-      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
-    },
-    [chat, scrollIfNearBottom, stickToBottomRef]
-  );
-  const handleStatefulResume = useCallback(
-    (detail: Parameters<typeof chat.resumeStatefulRun>[0]) => {
-      stickToBottomRef.current = true;
-      void chat.resumeStatefulRun(detail, scrollIfNearBottom);
-    },
-    [chat, scrollIfNearBottom, stickToBottomRef]
-  );
-  useHarnessClientBridge({
-    sessionId: chat.activeSessionId || null,
-    streaming: chat.streaming,
-    onAutoResume: handleAskSandboxAi,
-    onStatefulResume: handleStatefulResume,
-    onTurnRewound: ({ restoredPrompt }) => {
-      if (chat.activeSessionId) void chat.selectSession(chat.activeSessionId);
-      void workspaceFiles.refresh();
-      void turnCheckpoints.refresh();
-      if (restoredPrompt) chat.setInput(restoredPrompt);
-    },
-  });
-
-  const rewindableUserMessageIds = useMemo(
-    () => new Set(turnCheckpoints.checkpoints.map((c) => c.userMessageId)),
-    [turnCheckpoints.checkpoints]
-  );
-  const handleRequestRewind = useCallback(
-    (userMessageId: string) => {
-      const matched = turnCheckpoints.checkpoints.find(
-        (c) => c.userMessageId === userMessageId
-      );
-      if (matched) setRewindCheckpointId(matched.id);
-    },
-    [turnCheckpoints.checkpoints]
-  );
 
   const centerStage = (
     <ChatStage {...{
@@ -307,54 +363,22 @@ export function StandaloneChatWorkspace({
                 style={{ backgroundColor: "var(--border-subtle)" }}
               />
               <Panel id="standalone-chat-right-pane" order={2} defaultSize={58} minSize={35}>
-                <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
-                  <MissionControlWorkbench
-                    activeTab={effectiveMissionTab}
-                    onSelectTab={handleSelectMissionTab}
-                    onClose={handleCloseRightPane}
-                    sessionId={chat.activeSessionId || null}
-                    projectId={chat.activeSession?.projectId || null}
-                    contextWindow={
-                      chat.providers.find((p) => p.id === chat.selectedProviderId)?.options
-                        ?.contextWindow ?? null
-                    }
-                    locale={locale}
-                    messages={chat.messages}
-                    checkpoints={turnCheckpoints.checkpoints}
-                    onRequestRewind={(cpId) => setRewindCheckpointId(cpId)}
-                    artifactsCount={allArtifacts.length}
-                    sandboxFileCount={workspaceFiles.files.length}
-                    sandboxPaneNode={
-                      <SandboxWorkbench
-                        sessionId={chat.activeSessionId || null}
-                        projectId={chat.activeSession?.projectId || null}
-                        locale={locale}
-                        isDark={theme === "dark"}
-                        ensureSession={chat.ensureSession}
-                        onFilesMutated={() => void workspaceFiles.refresh()}
-                        onAskAiPrompt={handleAskSandboxAi}
-                        onClose={handleCloseRightPane}
-                      />
-                    }
-                    artifactsPaneNode={
-                      <ArtifactSplitPane
-                        artifacts={allArtifacts}
-                        activeArtifactId={activeArtifactId}
-                        locale={locale}
-                        isDark={theme === "dark"}
-                        loadingFile={artifactStudio.loadingFile}
-                        inspectError={artifactStudio.inspectError}
-                        draftStore={artifactStudio.draftStore}
-                        onCreate={artifactStudio.createArtifact}
-                        onSelectArtifact={artifactStudio.openArtifactById}
-                        onClose={handleCloseRightPane}
-                        onAskAiFixError={handleAskAiFixArtifactError}
-                        onRefineArtifact={handleRefineArtifact}
-                        onSaveRevision={artifactStudio.saveUserRevision}
-                      />
-                    }
-                  />
-                </div>
+                <StandaloneRightMissionPane
+                  effectiveMissionTab={effectiveMissionTab}
+                  onSelectTab={handleSelectMissionTab}
+                  onClose={handleCloseRightPane}
+                  chat={chat}
+                  locale={locale}
+                  theme={theme}
+                  checkpoints={turnCheckpoints.checkpoints}
+                  onRequestRewind={(cpId) => setRewindCheckpointId(cpId)}
+                  artifactStudio={artifactStudio}
+                  sandboxFileCount={workspaceFiles.files.length}
+                  onFilesMutated={() => void workspaceFiles.refresh()}
+                  onAskSandboxAi={handleAskSandboxAi}
+                  onAskAiFixArtifactError={handleAskAiFixArtifactError}
+                  onRefineArtifact={handleRefineArtifact}
+                />
               </Panel>
             </>
           )}

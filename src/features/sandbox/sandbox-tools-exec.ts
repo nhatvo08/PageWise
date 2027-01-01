@@ -62,34 +62,19 @@ export interface SandboxToolContext {
   live?: SandboxLiveContext;
 }
 
-export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
-  const { sessionId, projectId, locale, live } = ctx;
-  const scope: SandboxScope = { sessionId, projectId };
-  const isVi = locale === "vi";
-  const caps = getSandboxCapabilitiesStatus();
-
-  const runJsExecute = async ({ code, entryFile }: { code: string; entryFile?: string }) => {
+function createJsExecutor(sessionId: string, scope: SandboxScope, isVi: boolean) {
+  return async ({ code, entryFile }: { code: string; entryFile?: string }) => {
     const startedAt = Date.now();
     const { bridge, writtenFiles, generatedFiles } = buildUnifiedJsBridge(scope);
     const result = executeSandboxedJavaScript(code, 8_000, bridge);
     const durationMs = Date.now() - startedAt;
 
     recordSandboxRun({
-      sessionId,
-      runtime: "server_js",
-      trigger: "ai",
-      entryFile: entryFile ?? "",
-      code,
-      outcome: result.ok ? "ok" : "error",
-      stdout: result.stdout,
-      stderr: result.stderr,
-      durationMs,
+      sessionId, runtime: "server_js", trigger: "ai", entryFile: entryFile ?? "",
+      code, outcome: result.ok ? "ok" : "error", stdout: result.stdout, stderr: result.stderr, durationMs,
       artifacts: {
         outputFiles: writtenFiles.map((f) => ({
-          fileName: f.fileName,
-          relativePath: f.relativePath,
-          url: f.url,
-          size: f.size,
+          fileName: f.fileName, relativePath: f.relativePath, url: f.url, size: f.size,
         })),
       },
     });
@@ -102,54 +87,40 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
           ? isVi
             ? `Chạy JS thành công · ghi ${writtenFiles.length} tệp vào Sandbox`
             : `JS succeeded · wrote ${writtenFiles.length} file(s) to Sandbox`
-          : isVi
-            ? "Chạy JS Sandbox thành công"
-            : "Sandbox JS succeeded"
+          : isVi ? "Chạy JS Sandbox thành công" : "Sandbox JS succeeded"
         : result.error || "Execution failed",
       ...(writtenFiles.length > 0 ? { writtenFiles } : {}),
       ...(generatedFiles.length > 0
         ? {
-            generatedFiles: generatedFiles.map((g) => ({
-              fileName: g.fileName,
-              url: g.url,
-              size: g.size,
-            })),
+            generatedFiles: generatedFiles.map((g) => ({ fileName: g.fileName, url: g.url, size: g.size })),
             __pwGeneratedFiles: generatedFiles,
           }
         : {}),
     };
   };
+}
 
-  const runPythonExecute = async (
+function createPythonExecutor(
+  sessionId: string,
+  scope: SandboxScope,
+  isVi: boolean,
+  live?: SandboxLiveContext
+) {
+  return async (
     { code, entryFile }: { code: string; entryFile?: string },
     execOpts: { toolCallId?: string }
   ) => {
     const startedAt = Date.now();
-    const files = listSandboxFiles(scope);
-    const workspaceFiles = files
+    const workspaceFiles = listSandboxFiles(scope)
       .filter((f) => f.size <= MAX_PYTHON_BRIDGE_FILE_BYTES)
       .slice(0, MAX_PYTHON_BRIDGE_FILES)
-      .map((f) => ({
-        relativePath: f.relativePath,
-        url: f.url,
-        size: f.size,
-      }));
+      .map((f) => ({ relativePath: f.relativePath, url: f.url, size: f.size }));
 
-    // Live browser-worker roundtrip when an active SSE run is attached
     const toolCallId = execOpts?.toolCallId;
     if (live?.runId && live?.emitLiveCodeExec && toolCallId) {
-      live.emitLiveCodeExec({
-        toolCallId,
-        language: "python",
-        code,
-        workspaceFiles,
-      });
-
+      live.emitLiveCodeExec({ toolCallId, language: "python", code, workspaceFiles });
       const clientRes = await awaitClientSandboxExecution({
-        runId: live.runId,
-        toolCallId,
-        timeoutMs: 90_000,
-        abortSignal: live.abortSignal,
+        runId: live.runId, toolCallId, timeoutMs: 90_000, abortSignal: live.abortSignal,
       });
 
       if (clientRes) {
@@ -160,9 +131,7 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
               ? out.relativePath
               : `output/${path.posix.basename(out.fileName || "output.txt")}`;
             const written = writeSandboxFileBuffer({
-              scope,
-              relativePath: rel,
-              buffer: Buffer.from(out.base64, "base64"),
+              scope, relativePath: rel, buffer: Buffer.from(out.base64, "base64"),
             });
             syncedFiles.push(written.relativePath);
           } catch {
@@ -171,21 +140,11 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
         }
         const durationMs = clientRes.durationMs ?? Date.now() - startedAt;
         recordSandboxRun({
-          sessionId,
-          runtime: "pyodide",
-          trigger: "ai",
-          entryFile: entryFile ?? "",
-          code,
-          outcome: clientRes.outcome,
-          stdout: clientRes.stdout,
-          stderr: clientRes.stderr,
-          durationMs,
+          sessionId, runtime: "pyodide", trigger: "ai", entryFile: entryFile ?? "",
+          code, outcome: clientRes.outcome, stdout: clientRes.stdout, stderr: clientRes.stderr, durationMs,
           artifacts: {
             images: clientRes.images,
-            outputFiles: syncedFiles.map((rp) => ({
-              fileName: path.posix.basename(rp),
-              relativePath: rp,
-            })),
+            outputFiles: syncedFiles.map((rp) => ({ fileName: path.posix.basename(rp), relativePath: rp })),
           },
         });
 
@@ -213,44 +172,19 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
       }
     }
 
-    // Fallback: dispatch asynchronous client tool request if no live client responded
     return {
       ok: true,
       awaitingClientExecution: true,
       summary: isVi
         ? "Đã gửi mã Python sang Pyodide WASM Worker trên trình duyệt"
         : "Dispatched Python code to browser Pyodide WASM Worker",
-      __pwClientToolRequest: {
-        toolName: "run_workspace_python" as const,
-        code,
-        workspaceFiles,
-      },
+      __pwClientToolRequest: { toolName: "run_workspace_python" as const, code, workspaceFiles },
     };
   };
+}
 
-  const tools: ToolSet = {
-    run_workspace_js: tool({
-      description: isVi
-        ? "Chạy mã JavaScript (ES2022) trong Sandbox cách ly kết nối đọc-ghi với Workspace: `workspace.list()`, `workspace.readText(path)`, `workspace.readJson(path)`, `workspace.readCsv(path)`, `workspace.writeFile(path, content)`."
-        : "Run JavaScript (ES2022) in an isolated Sandbox with read-write Workspace access: `workspace.list()`, `workspace.readText(path)`, `workspace.readJson(path)`, `workspace.readCsv(path)`, `workspace.writeFile(path, content)`.",
-      inputSchema: z.object({
-        code: z.string().min(1).max(30_000),
-        entryFile: z.string().max(240).optional(),
-      }),
-      execute: runJsExecute,
-    }),
-
-    run_workspace_python: tool({
-      description: isVi
-        ? "Chạy mã Python trong kernel Pyodide WASM giữ trạng thái trên trình duyệt (hỗ trợ numpy, pandas, sympy, matplotlib và `%pip install <pkg>`). Tệp Workspace gắn tại `/workspace/<path>`, tệp lưu vào `/workspace/` hoặc `/output/` đồng bộ tự động (cả tệp nhị phân) và biểu đồ matplotlib + stdout/stderr trả trực tiếp về cho bạn."
-        : "Run Python in a stateful browser Pyodide WASM kernel (supports numpy, pandas, sympy, matplotlib, and `%pip install <pkg>`). Workspace files mount at `/workspace/<path>`, files saved to `/workspace/` or `/output/` sync back (binary-safe), and matplotlib charts + stdout/stderr return directly to you.",
-      inputSchema: z.object({
-        code: z.string().min(1).max(30_000),
-        entryFile: z.string().max(240).optional(),
-      }),
-      execute: runPythonExecute,
-    }),
-
+function buildSqlAndPreviewTools(sessionId: string, scope: SandboxScope, isVi: boolean): ToolSet {
+  return {
     sandbox_run_sql: tool({
       description: isVi
         ? "Chạy truy vấn SQLite trên các tệp CSV, TSV, JSON, XLSX, SQLite trong Workspace (tự động nạp thành bảng). Bỏ trống `sql` hoặc truyền `inspectOnly: true` để xem danh sách bảng và cột."
@@ -264,46 +198,25 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
         if (inspectOnly || !sql?.trim()) {
           const schema = inspectSandboxSqlSchema(scope);
           return {
-            ok: true,
-            tables: schema,
-            summary: isVi
-              ? `${schema.length} bảng SQL sẵn sàng trong Sandbox`
-              : `${schema.length} SQL table(s) available in Sandbox`,
+            ok: true, tables: schema,
+            summary: isVi ? `${schema.length} bảng SQL sẵn sàng trong Sandbox` : `${schema.length} SQL table(s) available in Sandbox`,
           };
         }
         const res = executeSandboxSql({ scope, sql, exportCsvPath });
         recordSandboxRun({
-          sessionId,
-          runtime: "sql",
-          trigger: "ai",
-          entryFile: exportCsvPath ?? "",
-          code: sql,
-          outcome: res.ok ? "ok" : "error",
-          stdout: res.ok
-            ? `${res.tables.length} result set(s), ${res.tables.reduce((s, t) => s + t.rowCount, 0)} rows`
-            : "",
-          stderr: res.error ?? "",
-          durationMs: res.durationMs,
+          sessionId, runtime: "sql", trigger: "ai", entryFile: exportCsvPath ?? "",
+          code: sql, outcome: res.ok ? "ok" : "error",
+          stdout: res.ok ? `${res.tables.length} result set(s), ${res.tables.reduce((s, t) => s + t.rowCount, 0)} rows` : "",
+          stderr: res.error ?? "", durationMs: res.durationMs,
           artifacts: {
             tables: res.tables,
-            ...(res.exportedPath
-              ? {
-                  outputFiles: [
-                    {
-                      fileName: path.posix.basename(res.exportedPath),
-                      relativePath: res.exportedPath,
-                    },
-                  ],
-                }
-              : {}),
+            ...(res.exportedPath ? { outputFiles: [{ fileName: path.posix.basename(res.exportedPath), relativePath: res.exportedPath }] } : {}),
           },
         });
         return {
           ...res,
           summary: res.ok
-            ? isVi
-              ? `SQL thành công (${res.durationMs}ms)`
-              : `SQL succeeded (${res.durationMs}ms)`
+            ? isVi ? `SQL thành công (${res.durationMs}ms)` : `SQL succeeded (${res.durationMs}ms)`
             : res.error || "SQL error",
         };
       },
@@ -329,31 +242,50 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
           };
         }
         recordSandboxRun({
-          sessionId,
-          runtime: "web_preview",
-          trigger: "ai",
-          entryFile: match.relativePath,
-          code: "",
-          outcome: "ok",
-          stdout: `Opened live preview for ${match.relativePath}`,
-          stderr: "",
-          durationMs: 0,
+          sessionId, runtime: "web_preview", trigger: "ai", entryFile: match.relativePath,
+          code: "", outcome: "ok", stdout: `Opened live preview for ${match.relativePath}`, stderr: "", durationMs: 0,
           artifacts: { previewEntry: match.relativePath },
         });
         return {
-          ok: true,
-          entryFile: match.relativePath,
-          title: title || match.relativePath,
-          summary: isVi
-            ? `Đã mở Live Preview cho ${match.relativePath}`
-            : `Opened Live Preview for ${match.relativePath}`,
-          __pwUiAction: {
-            kind: "open_sandbox_preview",
-            entryFile: match.relativePath,
-          },
+          ok: true, entryFile: match.relativePath, title: title || match.relativePath,
+          summary: isVi ? `Đã mở Live Preview cho ${match.relativePath}` : `Opened Live Preview for ${match.relativePath}`,
+          __pwUiAction: { kind: "open_sandbox_preview", entryFile: match.relativePath },
         };
       },
     }),
+  };
+}
+
+export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
+  const { sessionId, projectId, locale, live } = ctx;
+  const scope: SandboxScope = { sessionId, projectId };
+  const isVi = locale === "vi";
+  const caps = getSandboxCapabilitiesStatus();
+
+  const tools: ToolSet = {
+    run_workspace_js: tool({
+      description: isVi
+        ? "Chạy mã JavaScript (ES2022) trong Sandbox cách ly kết nối đọc-ghi với Workspace: `workspace.list()`, `workspace.readText(path)`, `workspace.readJson(path)`, `workspace.readCsv(path)`, `workspace.writeFile(path, content)`."
+        : "Run JavaScript (ES2022) in an isolated Sandbox with read-write Workspace access: `workspace.list()`, `workspace.readText(path)`, `workspace.readJson(path)`, `workspace.readCsv(path)`, `workspace.writeFile(path, content)`.",
+      inputSchema: z.object({
+        code: z.string().min(1).max(30_000),
+        entryFile: z.string().max(240).optional(),
+      }),
+      execute: createJsExecutor(sessionId, scope, isVi),
+    }),
+
+    run_workspace_python: tool({
+      description: isVi
+        ? "Chạy mã Python trong kernel Pyodide WASM giữ trạng thái trên trình duyệt (hỗ trợ numpy, pandas, sympy, matplotlib và `%pip install <pkg>`). Tệp Workspace gắn tại `/workspace/<path>`, tệp lưu vào `/workspace/` hoặc `/output/` đồng bộ tự động (cả tệp nhị phân) và biểu đồ matplotlib + stdout/stderr trả trực tiếp về cho bạn."
+        : "Run Python in a stateful browser Pyodide WASM kernel (supports numpy, pandas, sympy, matplotlib, and `%pip install <pkg>`). Workspace files mount at `/workspace/<path>`, files saved to `/workspace/` or `/output/` sync back (binary-safe), and matplotlib charts + stdout/stderr return directly to you.",
+      inputSchema: z.object({
+        code: z.string().min(1).max(30_000),
+        entryFile: z.string().max(240).optional(),
+      }),
+      execute: createPythonExecutor(sessionId, scope, isVi, live),
+    }),
+
+    ...buildSqlAndPreviewTools(sessionId, scope, isVi),
   };
 
   if (caps.localRuntimeEnabled) {
@@ -366,33 +298,19 @@ export function buildSandboxExecutionTools(ctx: SandboxToolContext): ToolSet {
         timeoutSec: z.number().int().min(2).max(120).optional(),
       }),
       execute: async ({ command, timeoutSec }) => {
-        const res = await executeLocalSandboxCommand({
-          scope,
-          command,
-          timeoutSec,
-        });
+        const res = await executeLocalSandboxCommand({ scope, command, timeoutSec });
         recordSandboxRun({
-          sessionId,
-          runtime: "local_command",
-          trigger: "ai",
-          code: command,
+          sessionId, runtime: "local_command", trigger: "ai", code: command,
           outcome: res.timedOut ? "timeout" : res.ok ? "ok" : "error",
-          stdout: res.stdout,
-          stderr: res.stderr,
-          durationMs: res.durationMs,
+          stdout: res.stdout, stderr: res.stderr, durationMs: res.durationMs,
           artifacts: {
-            outputFiles: res.syncedFiles.map((rp) => ({
-              fileName: path.posix.basename(rp),
-              relativePath: rp,
-            })),
+            outputFiles: res.syncedFiles.map((rp) => ({ fileName: path.posix.basename(rp), relativePath: rp })),
           },
         });
         return {
           ...res,
           summary: res.ok
-            ? isVi
-              ? `Lệnh Local thành công (${res.durationMs}ms)`
-              : `Local command succeeded (${res.durationMs}ms)`
+            ? isVi ? `Lệnh Local thành công (${res.durationMs}ms)` : `Local command succeeded (${res.durationMs}ms)`
             : res.error || "Local command failed",
         };
       },

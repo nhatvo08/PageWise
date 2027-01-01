@@ -221,6 +221,93 @@ export function useVaultFolderActions(
   };
 }
 
+function useVaultNoteExtraActions(args: {
+  locale: Locale;
+  handleCreateNote: (opts?: {
+    title?: string;
+    content?: string;
+    folderId?: string | null;
+    documentId?: string | null;
+    inSplit?: boolean;
+  }) => Promise<NoteItem>;
+  handleNoteUpdated: (updated: NoteItem) => void;
+  setFolders: React.Dispatch<React.SetStateAction<NoteFolderItem[]>>;
+  setNotes: React.Dispatch<React.SetStateAction<NoteItem[]>>;
+  setGraphVersion: React.Dispatch<React.SetStateAction<number>>;
+  trackChange: (id: string, note: NoteItem | null) => void;
+  openNoteTab: (note: NoteItem, opts?: { inSplit?: boolean }) => void;
+}) {
+  const {
+    locale, handleCreateNote, handleNoteUpdated, setFolders, setNotes,
+    setGraphVersion, trackChange, openNoteTab,
+  } = args;
+
+  const handleDuplicateNote = useCallback(
+    async (note: NoteItem) => {
+      const suffix = locale === "vi" ? " (Bản sao)" : " (Copy)";
+      return handleCreateNote({
+        title: `${note.title.trim() || "Untitled"}${suffix}`,
+        content: note.content,
+        folderId: note.folderId,
+        documentId: note.documentId,
+      });
+    },
+    [handleCreateNote, locale]
+  );
+
+  const handleTogglePinNote = useCallback(
+    async (note: NoteItem) => {
+      const { note: saved } = await updateNoteApi(note.id, { isPinned: !note.isPinned });
+      handleNoteUpdated(saved);
+    },
+    [handleNoteUpdated]
+  );
+
+  const handleUploadFilesToFolder = useCallback(
+    async (files: File[], folderId: string | null = null) => {
+      for (const file of files) {
+        const att = await uploadNoteAttachmentApi(file, null);
+        const cleanTitle = file.name.replace(/\.[^.]+$/, "").trim() || file.name;
+        await handleCreateNote({
+          title: cleanTitle,
+          content: `# ${cleanTitle}\n\n${att.markdown}\n`,
+          folderId,
+        });
+      }
+    },
+    [handleCreateNote]
+  );
+
+  const handleMoveNoteToFolder = useCallback(
+    async (noteId: string, folderId: string | null) => {
+      const { note } = await updateNoteApi(noteId, { folderId });
+      handleNoteUpdated(note);
+    },
+    [handleNoteUpdated]
+  );
+
+  const handleOpenDailyNote = useCallback(async () => {
+    const res = await openDailyNoteApi({ date: formatLocalDate(new Date()), locale });
+    if (res.folder) {
+      const folder = res.folder;
+      setFolders((prev) => (prev.some((f) => f.id === folder.id) ? prev : [folder, ...prev]));
+    }
+    if (res.created) trackChange(res.note.id, res.note);
+    setNotes((prev) => (prev.some((n) => n.id === res.note.id) ? prev : [res.note, ...prev]));
+    openNoteTab(res.note);
+    if (res.created) setGraphVersion((v) => v + 1);
+    return res.note;
+  }, [locale, openNoteTab, setFolders, setGraphVersion, setNotes, trackChange]);
+
+  return {
+    handleDuplicateNote,
+    handleTogglePinNote,
+    handleUploadFilesToFolder,
+    handleMoveNoteToFolder,
+    handleOpenDailyNote,
+  };
+}
+
 export function useVaultNoteActions(args: {
   locale: Locale;
   noteById: Map<string, NoteItem>;
@@ -324,7 +411,6 @@ export function useVaultNoteActions(args: {
       setNotes((prev) => prev.filter((n) => n.id !== note.id));
       closeTab(tabKey);
       scheduleDelete("note", note);
-      // Do NOT bump graphVersion here — wait until handleDeleteCommitted removes it from SQLite
     },
     [closeTab, deletingNotes, lastDeletedTabKeyRef, scheduleDelete, setNotes, tabs]
   );
@@ -346,64 +432,10 @@ export function useVaultNoteActions(args: {
     [closeTab, deletingNotes, setGraphVersion, setNotes, trackChange]
   );
 
-  const handleDuplicateNote = useCallback(
-    async (note: NoteItem) => {
-      const suffix = locale === "vi" ? " (Bản sao)" : " (Copy)";
-      return handleCreateNote({
-        title: `${note.title.trim() || "Untitled"}${suffix}`,
-        content: note.content,
-        folderId: note.folderId,
-        documentId: note.documentId,
-      });
-    },
-    [handleCreateNote, locale]
-  );
-
-  const handleTogglePinNote = useCallback(
-    async (note: NoteItem) => {
-      const { note: saved } = await updateNoteApi(note.id, {
-        isPinned: !note.isPinned,
-      });
-      handleNoteUpdated(saved);
-    },
-    [handleNoteUpdated]
-  );
-
-  const handleUploadFilesToFolder = useCallback(
-    async (files: File[], folderId: string | null = null) => {
-      for (const file of files) {
-        const att = await uploadNoteAttachmentApi(file, null);
-        const cleanTitle = file.name.replace(/\.[^.]+$/, "").trim() || file.name;
-        await handleCreateNote({
-          title: cleanTitle,
-          content: `# ${cleanTitle}\n\n${att.markdown}\n`,
-          folderId,
-        });
-      }
-    },
-    [handleCreateNote]
-  );
-
-  const handleMoveNoteToFolder = useCallback(
-    async (noteId: string, folderId: string | null) => {
-      const { note } = await updateNoteApi(noteId, { folderId });
-      handleNoteUpdated(note);
-    },
-    [handleNoteUpdated]
-  );
-
-  const handleOpenDailyNote = useCallback(async () => {
-    const res = await openDailyNoteApi({ date: formatLocalDate(new Date()), locale });
-    if (res.folder) {
-      const folder = res.folder;
-      setFolders((prev) => (prev.some((f) => f.id === folder.id) ? prev : [folder, ...prev]));
-    }
-    if (res.created) trackChange(res.note.id, res.note);
-    setNotes((prev) => (prev.some((n) => n.id === res.note.id) ? prev : [res.note, ...prev]));
-    openNoteTab(res.note);
-    if (res.created) setGraphVersion((v) => v + 1);
-    return res.note;
-  }, [locale, openNoteTab, setFolders, setGraphVersion, setNotes, trackChange]);
+  const extraActions = useVaultNoteExtraActions({
+    locale, handleCreateNote, handleNoteUpdated, setFolders, setNotes,
+    setGraphVersion, trackChange, openNoteTab,
+  });
 
   return {
     handleCreateNote,
@@ -411,10 +443,6 @@ export function useVaultNoteActions(args: {
     handleNoteUpdated,
     handleDeleteNote,
     handleDeleteNotePermanent,
-    handleDuplicateNote,
-    handleTogglePinNote,
-    handleUploadFilesToFolder,
-    handleMoveNoteToFolder,
-    handleOpenDailyNote,
+    ...extraActions,
   };
 }

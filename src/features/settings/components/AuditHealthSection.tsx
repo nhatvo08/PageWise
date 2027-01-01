@@ -32,6 +32,205 @@ export interface AuditHealthSectionProps {
   onSettingsChanged: () => Promise<void>;
 }
 
+type RepairActionId =
+  | "repair_broken_refs"
+  | "clean_orphan_overrides"
+  | "reset_circuit_breakers";
+
+function ConfigHealthChecksCard({
+  isVi,
+  snapshot,
+  loading,
+  busy,
+  notice,
+  error,
+  onReload,
+  onRepair,
+  onSelectTab,
+}: {
+  isVi: boolean;
+  snapshot: ControlCenterSnapshotDTO | null;
+  loading: boolean;
+  busy: boolean;
+  notice: string | null;
+  error: string | null;
+  onReload: () => void;
+  onRepair: (action: RepairActionId) => void;
+  onSelectTab: (tab: string) => void;
+}) {
+  return (
+    <section className="rounded-xl border border-border-subtle bg-bg-elevated p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-accent" />
+          <h2 className="text-base font-semibold">
+            {isVi
+              ? "Kiểm định Sức khỏe & Lệch Cấu hình"
+              : "Configuration Health & Drift Inspector"}
+          </h2>
+          {snapshot && (
+            <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-accent">
+              {snapshot.healthScore}/100
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onReload}
+          disabled={loading}
+          className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-xs hover:bg-bg-hover"
+        >
+          <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+          <span>{isVi ? "Kiểm tra lại" : "Re-scan"}</span>
+        </button>
+      </div>
+
+      {snapshot && (
+        <div className="space-y-2">
+          {snapshot.checks.map((chk) => (
+            <div
+              key={chk.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-primary px-3.5 py-2.5 text-xs"
+            >
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                {chk.severity === "ok" ? (
+                  <CheckCircle2
+                    size={15}
+                    className="mt-0.5 shrink-0"
+                    style={{ color: "var(--success)" }}
+                  />
+                ) : (
+                  <AlertTriangle
+                    size={15}
+                    className="mt-0.5 shrink-0"
+                    style={{
+                      color: chk.severity === "error" ? "var(--danger)" : "var(--warning)",
+                    }}
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold">{isVi ? chk.titleVi : chk.titleEn}</div>
+                  <div className="text-[11px] text-text-secondary">
+                    {isVi ? chk.detailVi : chk.detailEn}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {chk.repairAction && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRepair(chk.repairAction!)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-foreground disabled:opacity-40"
+                  >
+                    <Wrench size={12} />
+                    <span>{isVi ? "Tự sửa 1 chạm" : "1-Click Repair"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(chk.targetTab)}
+                  className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] hover:border-accent"
+                >
+                  {isVi ? "Mở mục" : "Inspect"}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {notice && (
+        <div className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{notice}</div>
+      )}
+      {error && (
+        <div className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>
+      )}
+    </section>
+  );
+}
+
+function AuditLogEntryRow({
+  entry,
+  locale,
+  isOpen,
+  busy,
+  onToggle,
+  onRequestRollback,
+}: {
+  entry: SettingsAuditLogItemDTO;
+  locale: "vi" | "en";
+  isOpen: boolean;
+  busy: boolean;
+  onToggle: () => void;
+  onRequestRollback: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-xs space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex items-center gap-1.5 text-left min-w-0 flex-1"
+        >
+          {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <span className="rounded bg-bg-secondary px-1.5 py-0.5 font-mono text-[10.5px] uppercase">
+            {entry.action}
+          </span>
+          {entry.scope !== "global" && (
+            <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10.5px] text-accent">
+              {entry.scope}
+            </span>
+          )}
+          <span className="font-medium truncate">{entry.summary}</span>
+        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] font-mono text-text-muted">
+            {new Date(entry.createdAt).toLocaleString(locale)}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onRequestRollback}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-medium hover:border-accent"
+          >
+            <RotateCcw size={11} />
+            <span>Rollback</span>
+          </button>
+        </div>
+      </div>
+
+      {isOpen && (
+        <div className="space-y-1.5 pt-2 border-t border-border-subtle">
+          {entry.changedKeys.map((key) => (
+            <div
+              key={key}
+              className="rounded-lg bg-bg-elevated p-2 space-y-1 font-mono text-[11px]"
+            >
+              <div className="font-semibold text-accent">{key}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="rounded bg-danger-soft/50 p-1.5 break-all">
+                  <span className="block text-[10px] text-text-muted">Before:</span>
+                  {entry.before[key] === null
+                    ? "<default/unset>"
+                    : String(entry.before[key]).slice(0, 300)}
+                </div>
+                <div className="rounded bg-accent-soft/50 p-1.5 break-all">
+                  <span className="block text-[10px] text-text-muted">After:</span>
+                  {entry.after[key] === null
+                    ? "<default/unset>"
+                    : String(entry.after[key]).slice(0, 300)}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AuditHealthSection({
   locale,
   onSelectTab,
@@ -126,83 +325,17 @@ export function AuditHealthSection({
 
   return (
     <div className="space-y-5">
-      {/* Live Config Health & Drift Inspector */}
-      <section className="rounded-xl border border-border-subtle bg-bg-elevated p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-accent" />
-            <h2 className="text-base font-semibold">
-              {isVi ? "Kiểm định Sức khỏe & Lệch Cấu hình" : "Configuration Health & Drift Inspector"}
-            </h2>
-            {snapshot && (
-              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-accent">
-                {snapshot.healthScore}/100
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            disabled={loading}
-            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-xs hover:bg-bg-hover"
-          >
-            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-            <span>{isVi ? "Kiểm tra lại" : "Re-scan"}</span>
-          </button>
-        </div>
-
-        {snapshot && (
-          <div className="space-y-2">
-            {snapshot.checks.map((chk) => (
-              <div
-                key={chk.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-bg-primary px-3.5 py-2.5 text-xs"
-              >
-                <div className="flex items-start gap-2 min-w-0 flex-1">
-                  {chk.severity === "ok" ? (
-                    <CheckCircle2 size={15} className="mt-0.5 shrink-0" style={{ color: "var(--success)" }} />
-                  ) : (
-                    <AlertTriangle
-                      size={15}
-                      className="mt-0.5 shrink-0"
-                      style={{ color: chk.severity === "error" ? "var(--danger)" : "var(--warning)" }}
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="font-semibold">{isVi ? chk.titleVi : chk.titleEn}</div>
-                    <div className="text-[11px] text-text-secondary">
-                      {isVi ? chk.detailVi : chk.detailEn}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {chk.repairAction && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRepair(chk.repairAction!)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-foreground disabled:opacity-40"
-                    >
-                      <Wrench size={12} />
-                      <span>{isVi ? "Tự sửa 1 chạm" : "1-Click Repair"}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onSelectTab(chk.targetTab)}
-                    className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] hover:border-accent"
-                  >
-                    {isVi ? "Mở mục" : "Inspect"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {notice && <div className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{notice}</div>}
-        {error && <div className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">{error}</div>}
-      </section>
+      <ConfigHealthChecksCard
+        isVi={isVi}
+        snapshot={snapshot}
+        loading={loading}
+        busy={busy}
+        notice={notice}
+        error={error}
+        onReload={() => void loadAll()}
+        onRepair={(act) => void handleRepair(act)}
+        onSelectTab={onSelectTab}
+      />
 
       {/* Settings Change Audit Trail & 1-Click Rollback */}
       <section className="rounded-xl border border-border-subtle bg-bg-elevated p-5 space-y-4">
@@ -262,69 +395,17 @@ export function AuditHealthSection({
           </p>
         ) : (
           <div className="space-y-2">
-            {logs.map((entry) => {
-              const isOpen = expandedId === entry.id;
-              return (
-                <div
-                  key={entry.id}
-                  className="rounded-xl border border-border-subtle bg-bg-primary p-3 text-xs space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(isOpen ? null : entry.id)}
-                      className="flex items-center gap-1.5 text-left min-w-0 flex-1"
-                    >
-                      {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      <span className="rounded bg-bg-secondary px-1.5 py-0.5 font-mono text-[10.5px] uppercase">
-                        {entry.action}
-                      </span>
-                      {entry.scope !== "global" && (
-                        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10.5px] text-accent">
-                          {entry.scope}
-                        </span>
-                      )}
-                      <span className="font-medium truncate">{entry.summary}</span>
-                    </button>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] font-mono text-text-muted">
-                        {new Date(entry.createdAt).toLocaleString(locale)}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setRollbackTarget(entry)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-medium hover:border-accent"
-                      >
-                        <RotateCcw size={11} />
-                        <span>Rollback</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {isOpen && (
-                    <div className="space-y-1.5 pt-2 border-t border-border-subtle">
-                      {entry.changedKeys.map((key) => (
-                        <div key={key} className="rounded-lg bg-bg-elevated p-2 space-y-1 font-mono text-[11px]">
-                          <div className="font-semibold text-accent">{key}</div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div className="rounded bg-danger-soft/50 p-1.5 break-all">
-                              <span className="block text-[10px] text-text-muted">Before:</span>
-                              {entry.before[key] === null ? "<default/unset>" : String(entry.before[key]).slice(0, 300)}
-                            </div>
-                            <div className="rounded bg-accent-soft/50 p-1.5 break-all">
-                              <span className="block text-[10px] text-text-muted">After:</span>
-                              {entry.after[key] === null ? "<default/unset>" : String(entry.after[key]).slice(0, 300)}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {logs.map((entry) => (
+              <AuditLogEntryRow
+                key={entry.id}
+                entry={entry}
+                locale={locale}
+                isOpen={expandedId === entry.id}
+                busy={busy}
+                onToggle={() => setExpandedId(expandedId === entry.id ? null : entry.id)}
+                onRequestRollback={() => setRollbackTarget(entry)}
+              />
+            ))}
           </div>
         )}
       </section>

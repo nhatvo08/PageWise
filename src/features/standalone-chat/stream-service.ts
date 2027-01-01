@@ -134,6 +134,69 @@ export function prepareCompareTurn(input: PrepareCompareTurnInput): {
   return { userMessageId, compareGroupId, sessionTitle };
 }
 
+function buildStandalonePermissionPolicy(
+  runtimeOpts: Awaited<ReturnType<typeof resolveSessionSettings>>["runtimeOpts"],
+  sessionRow: typeof schema.chatSessions.$inferSelect,
+  sessionId: string
+) {
+  const executionMode = resolveExecutionMode(runtimeOpts);
+  const activePermissionRules = resolveActivePermissionRules({
+    projectId: sessionRow.projectId,
+    sessionId,
+  });
+  return {
+    executionMode,
+    permissionPolicy: {
+      executionMode,
+      autonomyMode: (executionMode === "autonomous" ? "autonomous" : "guided") as "autonomous" | "guided",
+      autoApproveSafeWrites: executionMode === "autonomous",
+      alwaysAllowTools: runtimeOpts.alwaysAllowTools,
+      deniedTools: runtimeOpts.deniedTools,
+      disabledDomains: runtimeOpts.disabledDomains,
+      permissionRules: activePermissionRules,
+    },
+  };
+}
+
+function finalizeStandaloneStreamResponse(args: {
+  runId: string;
+  sessionId: string;
+  assistantId: string;
+  userMessageId?: string;
+  compareGroupId?: string;
+  compareSlot?: "A" | "B";
+  providerCfg: { id: string; name: string; model: string };
+  abortController: AbortController;
+  sourceResponse: Response;
+  turnLock?: StandaloneTurnLock;
+  resolvedSessionTitle: string;
+}): Response {
+  registerStandaloneRun({
+    summary: {
+      runId: args.runId,
+      sessionId: args.sessionId,
+      assistantId: args.assistantId,
+      userMessageId: args.userMessageId,
+      compareGroupId: args.compareGroupId,
+      compareSlot: args.compareSlot,
+      providerId: args.providerCfg.id,
+      providerName: args.providerCfg.name,
+      model: args.providerCfg.model,
+    },
+    abortController: args.abortController,
+    sourceResponse: args.sourceResponse,
+    turnLock: args.turnLock,
+  });
+
+  const extraHeaders: Record<string, string> = {};
+  if (args.resolvedSessionTitle) {
+    extraHeaders["X-Pagewise-Session-Title"] = encodeURIComponent(
+      args.resolvedSessionTitle.slice(0, 120)
+    );
+  }
+  return createRunStreamResponse(args.runId, extraHeaders);
+}
+
 export async function streamStandaloneChatReply(
   parsedInput: StandaloneStreamRequestInput,
   turnLock?: StandaloneTurnLock
@@ -143,145 +206,87 @@ export async function streamStandaloneChatReply(
   const sqlite = getSqlite();
   const defaults = getSyncedChatDefaults();
 
-  const {
-    parsed,
-    sessionRow,
-    projectRow,
-    activeAssistantId,
-    builtInAssistant,
-    customAssistant,
-    turn,
-    aiTask,
-    providerCfg,
-    parsedImage,
-    routedTier,
-    routedReason,
-  } = await loadStandaloneTurnContext({
-    parsed: parsedInput,
-    turnLock,
-    db,
-    defaults,
-  });
+  const ctx = await loadStandaloneTurnContext({ parsed: parsedInput, turnLock, db, defaults });
+  const { parsed, sessionRow, turn, aiTask, providerCfg, routedTier, routedReason } = ctx;
 
-  const {
-    existingRows, effectiveAttachments, resolvedSessionTitle: initialSessionTitle, emptyAssistantIdsToDelete,
-    deactivateSiblingsParentId, pendingUserRow, deactivateAssistantSiblingsParentId,
-    assistantParentId, assistantBranchIndex, assistantIsActive, previousActiveUserSiblingId,
-  } = prepareSessionHistory({ parsed, db, sessionRow, parsedImage, defaults });
-  const {
-    combinedTools, caps, workspaceFiles, runtimeOpts, priorityTools, extensions, systemPrompt,
-    userRequest, nativeToolsResult,
-  } = await resolveSessionSettings({
-    existingRows, parsed, sessionRow, providerCfg, turnLock, db, projectRow, turn,
-    parsedImage, activeAssistantId, defaults, builtInAssistant, customAssistant,
+  const history = prepareSessionHistory({
+    parsed, db, sessionRow, parsedImage: ctx.parsedImage, defaults,
+  });
+  const settings = await resolveSessionSettings({
+    existingRows: history.existingRows, parsed, sessionRow, providerCfg, turnLock, db,
+    projectRow: ctx.projectRow, turn, parsedImage: ctx.parsedImage,
+    activeAssistantId: ctx.activeAssistantId, defaults,
+    builtInAssistant: ctx.builtInAssistant, customAssistant: ctx.customAssistant,
   });
   const { normalizedHistory } = await buildSessionMessages({
-    providerCfg, existingRows, combinedTools, parsed, caps, effectiveAttachments,
-    workspaceFiles,
+    providerCfg, existingRows: history.existingRows, combinedTools: settings.combinedTools,
+    parsed, caps: settings.caps, effectiveAttachments: history.effectiveAttachments,
+    workspaceFiles: settings.workspaceFiles,
   });
 
   const { model, runAbortController, combinedSignal, maxOutputTokens, callParams } =
     computeStandaloneCallConfig({
-      aiTask,
-      providerCfg,
-      runtimeOpts,
-      caps,
-      turnLock,
+      aiTask, providerCfg, runtimeOpts: settings.runtimeOpts, caps: settings.caps, turnLock,
     });
 
-  const hasTools = Object.keys(combinedTools).length > 0;
+  const hasTools = Object.keys(settings.combinedTools).length > 0;
   if (turnLock?.abortController.signal.aborted) {
     throw new ApiError(409, "Generation was stopped.");
   }
 
   const assistantId = createId("msg");
   const runId = createId("run");
-
-  // Persist the user message & session title IMMEDIATELY before streaming starts
-  // so reloading or switching sessions mid-generation never loses the user's prompt.
-  const autoTitle = initialSessionTitle !== sessionRow.title ? initialSessionTitle : null;
+  const autoTitle = history.resolvedSessionTitle !== sessionRow.title ? history.resolvedSessionTitle : null;
   const resolvedSessionTitle = commitStandaloneTurnState({
-    sqlite,
-    db,
-    parsed,
-    sessionRow,
-    turn,
-    emptyAssistantIdsToDelete,
-    deactivateSiblingsParentId,
-    pendingUserRow,
-    resolvedSessionTitle: initialSessionTitle,
+    sqlite, db, parsed, sessionRow, turn,
+    emptyAssistantIdsToDelete: history.emptyAssistantIdsToDelete,
+    deactivateSiblingsParentId: history.deactivateSiblingsParentId,
+    pendingUserRow: history.pendingUserRow,
+    resolvedSessionTitle: history.resolvedSessionTitle,
   });
 
   const { persistAssistantMessage, cleanupFailedUser } = prepareSessionPersistence({
-    providerCfg, parsed, sqlite, db, deactivateAssistantSiblingsParentId, assistantId,
-    assistantParentId, assistantBranchIndex, assistantIsActive, pendingUserRow, autoTitle,
-    sessionRow, previousActiveUserSiblingId,
+    providerCfg, parsed, sqlite, db,
+    deactivateAssistantSiblingsParentId: history.deactivateAssistantSiblingsParentId,
+    assistantId, assistantParentId: history.assistantParentId,
+    assistantBranchIndex: history.assistantBranchIndex,
+    assistantIsActive: history.assistantIsActive,
+    pendingUserRow: history.pendingUserRow, autoTitle, sessionRow,
+    previousActiveUserSiblingId: history.previousActiveUserSiblingId,
   });
   const shapedStandaloneTools = shapeToolsForModel(
-    hasTools ? turn.selectTools(combinedTools) : undefined,
-    caps,
-    { maxTools: 120, priorityTools }
+    hasTools ? turn.selectTools(settings.combinedTools) : undefined,
+    settings.caps,
+    { maxTools: 120, priorityTools: settings.priorityTools }
   );
 
-  const executionMode = resolveExecutionMode(runtimeOpts);
-  const activePermissionRules = resolveActivePermissionRules({
-    projectId: sessionRow.projectId,
-    sessionId: parsed.sessionId,
-  });
+  const { executionMode, permissionPolicy } = buildStandalonePermissionPolicy(
+    settings.runtimeOpts, sessionRow, parsed.sessionId
+  );
+  const userMessageId = history.pendingUserRow?.id ?? parsed.existingUserMessageId;
 
   let sourceResponse: Response;
   try {
     sourceResponse = runChatStream({
-      turn, extensions,
-      model,
-      providerCfg,
-      system: applyModelSystemPrefix(systemPrompt, providerCfg),
-      messages: normalizedHistory,
-      userRequest,
-      callParams,
-      maxOutputTokens,
-      tools: shapedStandaloneTools.tools,
-      // Long notes are read in chunks (16k chars each). A note-writing turn may
-      // need search + many reads + propose, so reserve enough tool steps for the
-      // whole read-before-write workflow.
+      turn, extensions: settings.extensions, model, providerCfg,
+      system: applyModelSystemPrefix(settings.systemPrompt, providerCfg),
+      messages: normalizedHistory, userRequest: settings.userRequest,
+      callParams, maxOutputTokens, tools: shapedStandaloneTools.tools,
       maxSteps: hasTools || executionMode === "plan" ? Number(aiTask.taskParams.maxSteps) : 1,
-      abortSignal: combinedSignal,
-      streamFormat: "events",
-      assistantId,
-      sessionId: parsed.sessionId,
-      projectId: sessionRow.projectId,
-      documentId: sessionRow.documentId ?? undefined,
-      runId,
-      surface: "standalone",
-      permissionPolicy: {
-        executionMode,
-        autonomyMode: executionMode === "autonomous" ? "autonomous" : "guided",
-        autoApproveSafeWrites: executionMode === "autonomous",
-        alwaysAllowTools: runtimeOpts.alwaysAllowTools,
-        deniedTools: runtimeOpts.deniedTools,
-        disabledDomains: runtimeOpts.disabledDomains,
-        permissionRules: activePermissionRules,
-      },
-      pauseOnDangerousTools: true,
-      enableSubAgent: hasTools,
-      routedTier,
-      routedReason,
-      userMessageId: pendingUserRow?.id ?? parsed.existingUserMessageId,
-      resolvedSessionTitle,
-      initialCitations: [],
-      initialWarnings: nativeToolsResult.warnings,
-      compactHeaderCitations: encodeURIComponent("[]"),
-      locale: parsed.locale,
-      minAbortPersistChars: 1,
-      finalizeCitations: () => [],
+      abortSignal: combinedSignal, streamFormat: "events", assistantId,
+      sessionId: parsed.sessionId, projectId: sessionRow.projectId,
+      documentId: sessionRow.documentId ?? undefined, runId, surface: "standalone",
+      permissionPolicy, pauseOnDangerousTools: true, enableSubAgent: hasTools,
+      routedTier, routedReason, userMessageId, resolvedSessionTitle,
+      initialCitations: [], initialWarnings: settings.nativeToolsResult.warnings,
+      compactHeaderCitations: encodeURIComponent("[]"), locale: parsed.locale,
+      minAbortPersistChars: 1, finalizeCitations: () => [],
       onPersistAssistant: (payload) => {
         persistAssistantMessage(payload);
         try {
           extractAutoMemoriesFromTurn({
-            userText: userRequest,
-            sessionId: parsed.sessionId,
-            projectId: sessionRow.projectId,
-            messageId: pendingUserRow?.id ?? parsed.existingUserMessageId ?? null,
+            userText: settings.userRequest, sessionId: parsed.sessionId,
+            projectId: sessionRow.projectId, messageId: userMessageId ?? null,
           });
         } catch {
           // Auto-memory extraction is strictly non-fatal
@@ -290,34 +295,14 @@ export async function streamStandaloneChatReply(
       onCleanupFailedUser: cleanupFailedUser,
     });
   } catch (err) {
-    // streamText can throw synchronously on invalid options. Undo this turn's
-    // user branch so a 500 response never leaves a ghost prompt behind.
     cleanupFailedUser();
     throw err;
   }
 
-  registerStandaloneRun({
-    summary: {
-      runId,
-      sessionId: parsed.sessionId,
-      assistantId,
-      userMessageId: pendingUserRow?.id ?? parsed.existingUserMessageId,
-      compareGroupId: parsed.compareGroupId,
-      compareSlot: parsed.compareSlot,
-      providerId: providerCfg.id,
-      providerName: providerCfg.name,
-      model: providerCfg.model,
-    },
-    abortController: runAbortController,
-    sourceResponse,
-    turnLock,
+  return finalizeStandaloneStreamResponse({
+    runId, sessionId: parsed.sessionId, assistantId, userMessageId,
+    compareGroupId: parsed.compareGroupId, compareSlot: parsed.compareSlot,
+    providerCfg, abortController: runAbortController, sourceResponse, turnLock,
+    resolvedSessionTitle,
   });
-
-  const extraHeaders: Record<string, string> = {};
-  if (resolvedSessionTitle) {
-    extraHeaders["X-Pagewise-Session-Title"] = encodeURIComponent(
-      resolvedSessionTitle.slice(0, 120)
-    );
-  }
-  return createRunStreamResponse(runId, extraHeaders);
 }

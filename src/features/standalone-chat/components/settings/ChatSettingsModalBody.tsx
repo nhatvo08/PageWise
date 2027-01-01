@@ -69,6 +69,128 @@ export interface SettingsModalBodyProps {
   onSkillsChanged?: () => void;
 }
 
+function renderSecondarySettingsTab(props: SettingsModalBodyProps) {
+  const {
+    activeTab,
+    locale,
+    appSettings,
+    activeSessionId,
+    onNavigateExternal,
+    onUpdateSettings,
+    onExportAllChats,
+    onBulkDeleteSessions,
+  } = props;
+
+  if (activeTab === "general") {
+    return (
+      <div className="space-y-5">
+        <ChatSettingsGeneralTab
+          appSettings={appSettings}
+          locale={locale}
+          onUpdate={onUpdateSettings}
+        />
+        <ExternalSettingsLinkBar
+          locale={locale}
+          activeSessionId={activeSessionId}
+          currentChatTab="general"
+          onNavigate={onNavigateExternal}
+          links={[
+            { tab: "profile", labelVi: "Hồ sơ người học", labelEn: "Learner Profile" },
+            { tab: "keybindings", labelVi: "Phím tắt toàn cục", labelEn: "Global Keybindings" },
+          ]}
+        />
+      </div>
+    );
+  }
+  if (activeTab === "appearance") {
+    return (
+      <div className="space-y-5">
+        <ChatSettingsAppearanceTab
+          appSettings={appSettings}
+          locale={locale}
+          onUpdate={onUpdateSettings}
+        />
+        <ExternalSettingsLinkBar
+          locale={locale}
+          activeSessionId={activeSessionId}
+          currentChatTab="appearance"
+          onNavigate={onNavigateExternal}
+          links={[
+            {
+              tab: "appearance",
+              labelVi: "Chủ đề & Ngôn ngữ toàn app",
+              labelEn: "Global Theme & Language",
+            },
+          ]}
+        />
+      </div>
+    );
+  }
+  if (activeTab === "usage") {
+    return (
+      <div className="space-y-5">
+        <ChatSettingsUsageTab
+          appSettings={appSettings}
+          locale={locale}
+          onUpdateSettings={onUpdateSettings}
+        />
+        <ExternalSettingsLinkBar
+          locale={locale}
+          activeSessionId={activeSessionId}
+          currentChatTab="usage"
+          onNavigate={onNavigateExternal}
+          links={[
+            {
+              tab: "diagnostics",
+              labelVi: "Chẩn đoán & Nhật ký AI",
+              labelEn: "AI Diagnostics & Logs",
+            },
+          ]}
+        />
+      </div>
+    );
+  }
+  if (activeTab === "data") {
+    return (
+      <div className="space-y-5">
+        <ChatSettingsDataTab
+          locale={locale}
+          onExportAll={onExportAllChats}
+          onBulkDelete={onBulkDeleteSessions}
+        />
+        <ExternalSettingsLinkBar
+          locale={locale}
+          activeSessionId={activeSessionId}
+          currentChatTab="data"
+          onNavigate={onNavigateExternal}
+          links={[
+            {
+              tab: "json-editor",
+              labelVi: "JSON Editor & Profiles",
+              labelEn: "JSON Editor & Profiles",
+            },
+            {
+              tab: "diagnostics",
+              labelVi: "Sao lưu toàn bộ (.zip)",
+              labelEn: "Full Backup (.zip)",
+            },
+          ]}
+        />
+      </div>
+    );
+  }
+  if (activeTab === "external") {
+    return (
+      <ChatSettingsExternalTab
+        locale={locale}
+        activeSessionId={activeSessionId}
+        onNavigateExternal={onNavigateExternal}
+      />
+    );
+  }
+  return null;
+}
+
 export function SettingsModalBody(props: SettingsModalBodyProps) {
   const {
     activeTab,
@@ -105,8 +227,6 @@ export function SettingsModalBody(props: SettingsModalBodyProps) {
     onCreateProject,
     onEditProject,
     onDeleteProject,
-    onExportAllChats,
-    onBulkDeleteSessions,
     onSkillsChanged,
   } = props;
 
@@ -250,87 +370,7 @@ export function SettingsModalBody(props: SettingsModalBodyProps) {
       {activeTab === "schedules" && (
         <ChatSettingsSchedulesTab locale={locale} />
       )}
-      {activeTab === "general" && (
-        <div className="space-y-5">
-          <ChatSettingsGeneralTab
-            appSettings={appSettings}
-            locale={locale}
-            onUpdate={onUpdateSettings}
-          />
-          <ExternalSettingsLinkBar
-            locale={locale}
-            activeSessionId={activeSessionId}
-            currentChatTab="general"
-            onNavigate={onNavigateExternal}
-            links={[
-              { tab: "profile", labelVi: "Hồ sơ người học", labelEn: "Learner Profile" },
-              { tab: "keybindings", labelVi: "Phím tắt toàn cục", labelEn: "Global Keybindings" },
-            ]}
-          />
-        </div>
-      )}
-      {activeTab === "appearance" && (
-        <div className="space-y-5">
-          <ChatSettingsAppearanceTab
-            appSettings={appSettings}
-            locale={locale}
-            onUpdate={onUpdateSettings}
-          />
-          <ExternalSettingsLinkBar
-            locale={locale}
-            activeSessionId={activeSessionId}
-            currentChatTab="appearance"
-            onNavigate={onNavigateExternal}
-            links={[
-              { tab: "appearance", labelVi: "Chủ đề & Ngôn ngữ toàn app", labelEn: "Global Theme & Language" },
-            ]}
-          />
-        </div>
-      )}
-      {activeTab === "usage" && (
-        <div className="space-y-5">
-          <ChatSettingsUsageTab
-            appSettings={appSettings}
-            locale={locale}
-            onUpdateSettings={onUpdateSettings}
-          />
-          <ExternalSettingsLinkBar
-            locale={locale}
-            activeSessionId={activeSessionId}
-            currentChatTab="usage"
-            onNavigate={onNavigateExternal}
-            links={[
-              { tab: "diagnostics", labelVi: "Chẩn đoán & Nhật ký AI", labelEn: "AI Diagnostics & Logs" },
-            ]}
-          />
-        </div>
-      )}
-      {activeTab === "data" && (
-        <div className="space-y-5">
-          <ChatSettingsDataTab
-            locale={locale}
-            onExportAll={onExportAllChats}
-            onBulkDelete={onBulkDeleteSessions}
-          />
-          <ExternalSettingsLinkBar
-            locale={locale}
-            activeSessionId={activeSessionId}
-            currentChatTab="data"
-            onNavigate={onNavigateExternal}
-            links={[
-              { tab: "json-editor", labelVi: "JSON Editor & Profiles", labelEn: "JSON Editor & Profiles" },
-              { tab: "diagnostics", labelVi: "Sao lưu toàn bộ (.zip)", labelEn: "Full Backup (.zip)" },
-            ]}
-          />
-        </div>
-      )}
-      {activeTab === "external" && (
-        <ChatSettingsExternalTab
-          locale={locale}
-          activeSessionId={activeSessionId}
-          onNavigateExternal={onNavigateExternal}
-        />
-      )}
+      {renderSecondarySettingsTab(props)}
     </div>
   );
 }

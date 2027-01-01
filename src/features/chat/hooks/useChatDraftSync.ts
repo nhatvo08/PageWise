@@ -40,6 +40,110 @@ export function readRestoredChatDraft(key: string): RestoredChatDraft {
   };
 }
 
+function isDraftEqual(synced: RestoredChatDraft | null, next: RestoredChatDraft): boolean {
+  return Boolean(
+    synced &&
+      synced.text === next.text &&
+      synced.attachedImage === next.attachedImage &&
+      synced.attachments.length === next.attachments.length &&
+      synced.workspaceRefs.length === next.workspaceRefs.length &&
+      JSON.stringify(synced.attachments) === JSON.stringify(next.attachments) &&
+      JSON.stringify(synced.workspaceRefs) === JSON.stringify(next.workspaceRefs)
+  );
+}
+
+function useDraftSyncEffects(args: {
+  draftKey: string | null;
+  text: string;
+  attachments: ChatAttachmentItem[];
+  workspaceRefs: ChatDraftWorkspaceRef[];
+  attachedImage: string | null;
+  hydratedKeyRef: React.RefObject<string | null>;
+  dirtyRef: React.RefObject<boolean>;
+  syncedRef: React.RefObject<RestoredChatDraft | null>;
+  timerRef: React.RefObject<ReturnType<typeof setTimeout> | null>;
+  latestRef: React.RefObject<{
+    draftKey: string | null;
+    text: string;
+    attachments: ChatAttachmentItem[];
+    workspaceRefs: ChatDraftWorkspaceRef[];
+    attachedImage: string | null;
+  }>;
+  onRestoreRef: React.RefObject<(draft: RestoredChatDraft) => void>;
+  cancelTimer: () => void;
+  persistSnapshot: (key: string) => void;
+  flush: () => void;
+}) {
+  const {
+    draftKey, text, attachments, workspaceRefs, attachedImage, hydratedKeyRef, dirtyRef,
+    syncedRef, timerRef, latestRef, onRestoreRef, cancelTimer, persistSnapshot, flush,
+  } = args;
+
+  useEffect(() => {
+    if (!draftKey || hydratedKeyRef.current !== draftKey) return;
+    if (isDraftEqual(syncedRef.current, { text, attachments, workspaceRefs, attachedImage })) {
+      return;
+    }
+    dirtyRef.current = true;
+    saveTransientDraftImage(draftKey, attachedImage);
+    cancelTimer();
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (hydratedKeyRef.current === draftKey) persistSnapshot(draftKey);
+    }, SAVE_DEBOUNCE_MS);
+    return cancelTimer;
+  }, [
+    draftKey, text, attachments, workspaceRefs, attachedImage, cancelTimer, persistSnapshot,
+    dirtyRef, hydratedKeyRef, syncedRef, timerRef,
+  ]);
+
+  useEffect(() => {
+    if (!draftKey) {
+      cancelTimer();
+      hydratedKeyRef.current = null;
+      syncedRef.current = null;
+      dirtyRef.current = false;
+      return;
+    }
+    if (hydratedKeyRef.current === draftKey) return;
+    const prevKey = hydratedKeyRef.current;
+    cancelTimer();
+    if (dirtyRef.current && prevKey && prevKey !== draftKey) {
+      persistSnapshot(prevKey);
+    }
+    const restored = readRestoredChatDraft(draftKey);
+    hydratedKeyRef.current = draftKey;
+    syncedRef.current = restored;
+    dirtyRef.current = false;
+    latestRef.current = {
+      draftKey,
+      text: restored.text,
+      attachments: restored.attachments,
+      workspaceRefs: restored.workspaceRefs,
+      attachedImage: restored.attachedImage,
+    };
+    onRestoreRef.current(restored);
+  }, [
+    draftKey, cancelTimer, persistSnapshot, dirtyRef, hydratedKeyRef, latestRef,
+    onRestoreRef, syncedRef,
+  ]);
+
+  useEffect(() => {
+    const handlePageHide = () => flush();
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", handlePageHide);
+      window.addEventListener("beforeunload", handlePageHide);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("pagehide", handlePageHide);
+        window.removeEventListener("beforeunload", handlePageHide);
+      }
+      flush();
+    };
+  }, [flush]);
+}
+
 export function useChatDraftSync({
   draftKey,
   text,
@@ -160,89 +264,13 @@ export function useChatDraftSync({
     [cancelTimer]
   );
 
-  // Debounced persist whenever composer content changes for the hydrated key.
-  // Declared BEFORE the hydration effect so a freshly hydrated key waits for
-  // the restored state render to commit instead of reading stale pre-restore text.
-  useEffect(() => {
-    if (!draftKey || hydratedKeyRef.current !== draftKey) return;
-    const synced = syncedRef.current;
-    if (
-      synced &&
-      synced.text === text &&
-      synced.attachedImage === attachedImage &&
-      synced.attachments.length === attachments.length &&
-      synced.workspaceRefs.length === workspaceRefs.length &&
-      JSON.stringify(synced.attachments) === JSON.stringify(attachments) &&
-      JSON.stringify(synced.workspaceRefs) === JSON.stringify(workspaceRefs)
-    ) {
-      return;
-    }
-    dirtyRef.current = true;
-    saveTransientDraftImage(draftKey, attachedImage);
-    cancelTimer();
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      if (hydratedKeyRef.current === draftKey) {
-        persistSnapshot(draftKey);
-      }
-    }, SAVE_DEBOUNCE_MS);
-    return cancelTimer;
-  }, [draftKey, text, attachments, workspaceRefs, attachedImage, cancelTimer, persistSnapshot]);
-
-  // Hydrate whenever draftKey changes (including initial mount) if not already
-  // hydrated synchronously by restoreForKey / migrateTo.
-  useEffect(() => {
-    if (!draftKey) {
-      cancelTimer();
-      hydratedKeyRef.current = null;
-      syncedRef.current = null;
-      dirtyRef.current = false;
-      return;
-    }
-    if (hydratedKeyRef.current === draftKey) return;
-    const prevKey = hydratedKeyRef.current;
-    cancelTimer();
-    if (dirtyRef.current && prevKey && prevKey !== draftKey) {
-      persistSnapshot(prevKey);
-    }
-    const restored = readRestoredChatDraft(draftKey);
-    hydratedKeyRef.current = draftKey;
-    syncedRef.current = restored;
-    dirtyRef.current = false;
-    latestRef.current = {
-      draftKey,
-      text: restored.text,
-      attachments: restored.attachments,
-      workspaceRefs: restored.workspaceRefs,
-      attachedImage: restored.attachedImage,
-    };
-    onRestoreRef.current(restored);
-  }, [draftKey, cancelTimer, persistSnapshot]);
-
-  // Flush synchronously on page hide / tab close / component unmount.
-  useEffect(() => {
-    const handlePageHide = () => flush();
-    if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", handlePageHide);
-      window.addEventListener("beforeunload", handlePageHide);
-    }
-    return () => {
-      if (typeof window !== "undefined") {
-        window.removeEventListener("pagehide", handlePageHide);
-        window.removeEventListener("beforeunload", handlePageHide);
-      }
-      flush();
-    };
-  }, [flush]);
+  useDraftSyncEffects({
+    draftKey, text, attachments, workspaceRefs, attachedImage, hydratedKeyRef, dirtyRef,
+    syncedRef, timerRef, latestRef, onRestoreRef, cancelTimer, persistSnapshot, flush,
+  });
 
   return useMemo(
-    () => ({
-      flush,
-      prepareForSwitch,
-      restoreForKey,
-      migrateTo,
-      clear,
-    }),
+    () => ({ flush, prepareForSwitch, restoreForKey, migrateTo, clear }),
     [flush, prepareForSwitch, restoreForKey, migrateTo, clear]
   );
 }

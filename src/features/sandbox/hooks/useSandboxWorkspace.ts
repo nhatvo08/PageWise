@@ -2,43 +2,34 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  applySandboxTemplateApi,
   clearSandboxRunsApi,
-  createSandboxSnapshotApi,
-  deleteSandboxFileApi,
-  executeSandboxSqlApi,
   fetchSandboxSqlSchemaApi,
   listSandboxFilesApi,
   listSandboxRunsApi,
   listSandboxSnapshotsApi,
   loadSandboxNotebookApi,
-  readSandboxFileApi,
-  renameSandboxFileApi,
-  restoreSandboxSnapshotApi,
-  writeSandboxFileApi,
 } from "../api";
 import type {
   SandboxCapabilitiesStatus,
   SandboxFileEntry,
   SandboxImageOutput,
+  SandboxNotebookCell,
   SandboxRunRecord,
   SandboxSnapshotItem,
   SandboxSqlSchemaTable,
   SandboxSqlTableResult,
-  SandboxTemplateId,
 } from "../schemas";
 import { resetJsKernel } from "../runtimes/js-worker-runner";
 import { resetPythonKernel, type PyodideKernelStage } from "../runtimes/pyodide-kernel";
 import { subscribeSandboxChanged } from "../runtimes/sandbox-events";
-import { getSandboxTemplate } from "../templates";
 import { useSandboxNotebook } from "./useSandboxNotebook";
 import {
+  useSandboxExecutionActions,
+  useSandboxFileActions,
+} from "./useSandboxWorkspaceActions";
+import {
   DEFAULT_SANDBOX_CAPS,
-  detectRuntimeForPath,
   fetchSandboxTextFilesMap,
-  runJsWorkspaceSnippet,
-  runLocalWorkspaceCommand,
-  runPythonWorkspaceSnippet,
   type PythonEngineMode,
   type SandboxConsoleEntry,
   type SandboxOutputTab,
@@ -46,6 +37,124 @@ import {
 } from "./useSandboxWorkspaceHelpers";
 
 export type { SandboxConsoleEntry, SandboxOutputTab, SandboxWorkbenchMode };
+
+function useSandboxWorkspaceLoader(args: {
+  sessionId: string | null;
+  projectId?: string | null;
+  dirtyPaths: Set<string>;
+  filesRef: React.RefObject<SandboxFileEntry[]>;
+  fileContentsRef: React.RefObject<Record<string, string>>;
+  userToggledOfflineRef: React.RefObject<boolean>;
+  userSelectedEngineRef: React.RefObject<boolean>;
+  hydrateNotebookRef: React.RefObject<((cells: SandboxNotebookCell[]) => void) | null>;
+  setLoading: React.Dispatch<React.SetStateAction<boolean>>;
+  setFiles: React.Dispatch<React.SetStateAction<SandboxFileEntry[]>>;
+  setFileContents: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  setActivePath: React.Dispatch<React.SetStateAction<string | null>>;
+  setPreviewEntry: React.Dispatch<React.SetStateAction<string | null>>;
+  setCapabilities: React.Dispatch<React.SetStateAction<SandboxCapabilitiesStatus>>;
+  setStrictOffline: React.Dispatch<React.SetStateAction<boolean>>;
+  setPythonEngine: React.Dispatch<React.SetStateAction<PythonEngineMode>>;
+  setSnapshots: React.Dispatch<React.SetStateAction<SandboxSnapshotItem[]>>;
+  setRuns: React.Dispatch<React.SetStateAction<SandboxRunRecord[]>>;
+  setSqlSchema: React.Dispatch<React.SetStateAction<SandboxSqlSchemaTable[]>>;
+  onFilesMutated?: () => void;
+}) {
+  const {
+    sessionId, projectId, dirtyPaths, filesRef, fileContentsRef, userToggledOfflineRef,
+    userSelectedEngineRef, hydrateNotebookRef, setLoading, setFiles, setFileContents,
+    setActivePath, setPreviewEntry, setCapabilities, setStrictOffline, setPythonEngine,
+    setSnapshots, setRuns, setSqlSchema, onFilesMutated,
+  } = args;
+
+  const loadTextFilesCache = useCallback(
+    async (sid: string, entries: SandboxFileEntry[]) => {
+      const loaded = await fetchSandboxTextFilesMap({ sessionId: sid, projectId, entries });
+      setFileContents((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of Object.entries(loaded)) {
+          if (!dirtyPaths.has(k)) next[k] = v;
+        }
+        fileContentsRef.current = next;
+        return next;
+      });
+    },
+    [dirtyPaths, fileContentsRef, projectId, setFileContents]
+  );
+
+  const refreshAll = useCallback(async (overrideSessionId?: string) => {
+    const activeSid = overrideSessionId ?? sessionId;
+    if (!activeSid) {
+      setFiles([]);
+      setSnapshots([]);
+      setRuns([]);
+      setSqlSchema([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const [fileRes, snapRes, runRes, nbRes, schemaRes] = await Promise.all([
+        listSandboxFilesApi(activeSid, projectId),
+        listSandboxSnapshotsApi(activeSid).catch(() => ({ snapshots: [] })),
+        listSandboxRunsApi(activeSid).catch(() => ({ runs: [] })),
+        loadSandboxNotebookApi(activeSid).catch(() => ({ cells: [] })),
+        fetchSandboxSqlSchemaApi(activeSid, projectId).catch(() => ({ tables: [] })),
+      ]);
+
+      setFiles(fileRes.files);
+      filesRef.current = fileRes.files;
+      setCapabilities(fileRes.capabilities);
+      if (!userToggledOfflineRef.current) setStrictOffline(fileRes.capabilities.strictOffline);
+      if (!userSelectedEngineRef.current) {
+        const preferLocal =
+          fileRes.capabilities.defaultRuntime === "local" &&
+          fileRes.capabilities.localRuntimeEnabled &&
+          fileRes.capabilities.localPythonAvailable;
+        setPythonEngine(preferLocal ? "local" : "pyodide");
+      } else if (!fileRes.capabilities.localRuntimeEnabled || !fileRes.capabilities.localPythonAvailable) {
+        setPythonEngine("pyodide");
+      }
+      setSnapshots(snapRes.snapshots);
+      setRuns(runRes.runs);
+      setSqlSchema(schemaRes.tables);
+      hydrateNotebookRef.current?.(nbRes.cells);
+
+      if (fileRes.files.length > 0) {
+        await loadTextFilesCache(activeSid, fileRes.files);
+        setActivePath((curr) =>
+          curr && fileRes.files.some((f) => f.relativePath === curr)
+            ? curr
+            : (fileRes.files.find((f) => f.isText)?.relativePath ?? fileRes.files[0].relativePath)
+        );
+        const webCandidate = fileRes.files.find((f) => /\.(html|htm|tsx|jsx)$/i.test(f.relativePath));
+        if (webCandidate) setPreviewEntry((curr) => curr || webCandidate.relativePath);
+      } else {
+        setActivePath(null);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    filesRef, hydrateNotebookRef, loadTextFilesCache, projectId, sessionId, setActivePath,
+    setCapabilities, setFiles, setLoading, setPreviewEntry, setPythonEngine, setRuns,
+    setSnapshots, setSqlSchema, setStrictOffline, userSelectedEngineRef, userToggledOfflineRef,
+  ]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  useEffect(() => {
+    return subscribeSandboxChanged((detail) => {
+      if (!detail.sessionId || detail.sessionId === sessionId) {
+        void refreshAll();
+        onFilesMutated?.();
+      }
+    });
+  }, [onFilesMutated, refreshAll, sessionId]);
+
+  return refreshAll;
+}
 
 export function useSandboxWorkspace(args: {
   sessionId: string | null;
@@ -85,7 +194,7 @@ export function useSandboxWorkspace(args: {
   const [previewNonce, setPreviewNonce] = useState(0);
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(false);
-  const hydrateNotebookRef = useRef<((cells: import("../schemas").SandboxNotebookCell[]) => void) | null>(null);
+  const hydrateNotebookRef = useRef<((cells: SandboxNotebookCell[]) => void) | null>(null);
 
   const appendLog = useCallback(
     (level: SandboxConsoleEntry["level"], text: string, runtime?: string) => {
@@ -104,330 +213,29 @@ export function useSandboxWorkspace(args: {
     return (await ensureSession()) || null;
   }, [ensureSession, sessionId]);
 
-  const loadTextFilesCache = useCallback(
-    async (sid: string, entries: SandboxFileEntry[]) => {
-      const loaded = await fetchSandboxTextFilesMap({ sessionId: sid, projectId, entries });
-      setFileContents((prev) => {
-        const next = { ...prev };
-        for (const [k, v] of Object.entries(loaded)) {
-          if (!dirtyPaths.has(k)) next[k] = v;
-        }
-        fileContentsRef.current = next;
-        return next;
-      });
-    },
-    [dirtyPaths, projectId]
-  );
+  const refreshAll = useSandboxWorkspaceLoader({
+    sessionId, projectId, dirtyPaths, filesRef, fileContentsRef, userToggledOfflineRef,
+    userSelectedEngineRef, hydrateNotebookRef, setLoading, setFiles, setFileContents,
+    setActivePath, setPreviewEntry, setCapabilities, setStrictOffline, setPythonEngine,
+    setSnapshots, setRuns, setSqlSchema, onFilesMutated,
+  });
 
-  const refreshAll = useCallback(async (overrideSessionId?: string) => {
-    const activeSid = overrideSessionId ?? sessionId;
-    if (!activeSid) {
-      setFiles([]);
-      setSnapshots([]);
-      setRuns([]);
-      setSqlSchema([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      const [fileRes, snapRes, runRes, nbRes, schemaRes] = await Promise.all([
-        listSandboxFilesApi(activeSid, projectId),
-        listSandboxSnapshotsApi(activeSid).catch(() => ({ snapshots: [] })),
-        listSandboxRunsApi(activeSid).catch(() => ({ runs: [] })),
-        loadSandboxNotebookApi(activeSid).catch(() => ({ cells: [] })),
-        fetchSandboxSqlSchemaApi(activeSid, projectId).catch(() => ({ tables: [] })),
-      ]);
+  const fileActions = useSandboxFileActions({
+    sessionId, projectId, locale, activePath, fileContents, filesRef, fileContentsRef,
+    hydrateNotebookRef, setFiles, setFileContents, setActivePath, setDirtyPaths,
+    setOutputTab, setPreviewEntry, setPreviewNonce, resolveActiveSessionId,
+    refreshAll, onFilesMutated,
+  });
 
-      setFiles(fileRes.files);
-      filesRef.current = fileRes.files;
-      setCapabilities(fileRes.capabilities);
-      if (!userToggledOfflineRef.current) {
-        setStrictOffline(fileRes.capabilities.strictOffline);
-      }
-      if (!userSelectedEngineRef.current) {
-        const preferLocal =
-          fileRes.capabilities.defaultRuntime === "local" &&
-          fileRes.capabilities.localRuntimeEnabled &&
-          fileRes.capabilities.localPythonAvailable;
-        setPythonEngine(preferLocal ? "local" : "pyodide");
-      } else if (
-        !fileRes.capabilities.localRuntimeEnabled ||
-        !fileRes.capabilities.localPythonAvailable
-      ) {
-        setPythonEngine("pyodide");
-      }
-      setSnapshots(snapRes.snapshots);
-      setRuns(runRes.runs);
-      setSqlSchema(schemaRes.tables);
-      hydrateNotebookRef.current?.(nbRes.cells);
+  const execActions = useSandboxExecutionActions({
+    sessionId, projectId, activePath, dirtyPaths, previewEntry, capabilities, pythonEngine,
+    strictOffline, filesRef, fileContentsRef, setFileContents, setRunning, setLastError,
+    setPreviewEntry, setPreviewNonce, setOutputTab, setSqlQuery, setSqlResults, setSqlSchema,
+    setLatestImages, setRuns, setKernelStage, setKernelStageDetail, appendLog,
+    resolveActiveSessionId, saveFile: fileActions.saveFile, refreshAll,
+  });
 
-      if (fileRes.files.length > 0) {
-        await loadTextFilesCache(activeSid, fileRes.files);
-        setActivePath((curr) =>
-          curr && fileRes.files.some((f) => f.relativePath === curr)
-            ? curr
-            : (fileRes.files.find((f) => f.isText)?.relativePath ?? fileRes.files[0].relativePath)
-        );
-        const webCandidate = fileRes.files.find((f) => /\.(html|htm|tsx|jsx)$/i.test(f.relativePath));
-        if (webCandidate) setPreviewEntry((curr) => curr || webCandidate.relativePath);
-      } else {
-        setActivePath(null);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [loadTextFilesCache, projectId, sessionId]);
-
-  useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
-
-  useEffect(() => {
-    return subscribeSandboxChanged((detail) => {
-      if (!detail.sessionId || detail.sessionId === sessionId) {
-        void refreshAll();
-        onFilesMutated?.();
-      }
-    });
-  }, [onFilesMutated, refreshAll, sessionId]);
-
-  const selectFile = useCallback(
-    async (relPath: string) => {
-      setActivePath(relPath);
-      if (!sessionId || Object.prototype.hasOwnProperty.call(fileContents, relPath)) return;
-      try {
-        const res = await readSandboxFileApi({ sessionId, projectId, path: relPath });
-        setFileContents((prev) => ({ ...prev, [relPath]: res.content }));
-      } catch {
-        // binary or unreadable
-      }
-    },
-    [fileContents, projectId, sessionId]
-  );
-
-  const editFileContent = useCallback((relPath: string, nextContent: string) => {
-    setFileContents((prev) => ({ ...prev, [relPath]: nextContent }));
-    setDirtyPaths((prev) => new Set(prev).add(relPath));
-  }, []);
-
-  const saveFile = useCallback(
-    async (relPath: string, contentOverride?: string) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return false;
-      await writeSandboxFileApi({
-        sessionId: sid,
-        projectId,
-        path: relPath,
-        content: contentOverride ?? fileContents[relPath] ?? "",
-      });
-      setDirtyPaths((prev) => {
-        const next = new Set(prev);
-        next.delete(relPath);
-        return next;
-      });
-      setPreviewNonce((n) => n + 1);
-      onFilesMutated?.();
-      await refreshAll(sid);
-      return true;
-    },
-    [fileContents, onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
-  );
-
-  const createFile = useCallback(
-    async (relPath: string, initialContent = "") => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return;
-      const res = await writeSandboxFileApi({ sessionId: sid, projectId, path: relPath, content: initialContent });
-      setFileContents((prev) => ({ ...prev, [res.file.relativePath]: initialContent }));
-      setActivePath(res.file.relativePath);
-      if (/\.(html|htm|tsx|jsx|svg)$/i.test(res.file.relativePath)) setPreviewEntry(res.file.relativePath);
-      onFilesMutated?.();
-      await refreshAll(sid);
-    },
-    [onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
-  );
-
-  const renameFile = useCallback(
-    async (oldPath: string, newPath: string) => {
-      if (!sessionId) return;
-      const res = await renameSandboxFileApi({ sessionId, projectId, oldPath, newPath });
-      setFileContents((prev) => {
-        const next = { ...prev };
-        if (oldPath in next) { next[res.file.relativePath] = next[oldPath]; delete next[oldPath]; }
-        return next;
-      });
-      if (activePath === oldPath) setActivePath(res.file.relativePath);
-      onFilesMutated?.();
-      await refreshAll();
-    },
-    [activePath, onFilesMutated, projectId, refreshAll, sessionId]
-  );
-
-  const deleteFile = useCallback(
-    async (relPath: string) => {
-      if (!sessionId) return;
-      await deleteSandboxFileApi({ sessionId, projectId, path: relPath, createSnapshot: true });
-      setFileContents((prev) => { const next = { ...prev }; delete next[relPath]; return next; });
-      if (activePath === relPath) setActivePath(null);
-      onFilesMutated?.();
-      await refreshAll();
-    },
-    [activePath, onFilesMutated, projectId, refreshAll, sessionId]
-  );
-
-  const applyTemplate = useCallback(
-    async (templateId: SandboxTemplateId) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return;
-      const res = await applySandboxTemplateApi({ sessionId: sid, projectId, templateId, locale });
-      const tpl = getSandboxTemplate(templateId);
-      const seededContents: Record<string, string> = {};
-      for (const f of tpl.files) seededContents[f.path] = f.content;
-      fileContentsRef.current = { ...fileContentsRef.current, ...seededContents };
-      setFileContents((prev) => ({ ...prev, ...seededContents }));
-      filesRef.current = res.files;
-      setFiles(res.files);
-      setActivePath(res.defaultEntry);
-      setOutputTab(res.defaultOutputTab);
-      if (res.defaultOutputTab === "preview") { setPreviewEntry(res.defaultEntry); setPreviewNonce((n) => n + 1); }
-      hydrateNotebookRef.current?.(res.notebookCells);
-      onFilesMutated?.();
-      await refreshAll(sid);
-    },
-    [locale, onFilesMutated, projectId, refreshAll, resolveActiveSessionId]
-  );
-
-  const createSnapshot = useCallback(async (label?: string) => {
-    const sid = await resolveActiveSessionId();
-    if (!sid) return;
-    await createSandboxSnapshotApi({ sessionId: sid, projectId, label });
-    await refreshAll(sid);
-  }, [projectId, refreshAll, resolveActiveSessionId]);
-
-  const restoreSnapshot = useCallback(async (snapshotId: string) => {
-    if (!sessionId) return;
-    await restoreSandboxSnapshotApi({ sessionId, projectId, snapshotId });
-    setDirtyPaths(new Set());
-    setFileContents({});
-    onFilesMutated?.();
-    await refreshAll();
-  }, [onFilesMutated, projectId, refreshAll, sessionId]);
-
-  const executeCodeSnippet = useCallback(
-    async (opts: { kind: "python" | "javascript" | "typescript" | "sql" | "web"; code: string; entryFile?: string }) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return null;
-      setRunning(true);
-      setLastError(null);
-      try {
-        if (opts.kind === "web") {
-          const entry = opts.entryFile || activePath || previewEntry;
-          if (entry) {
-            if (dirtyPaths.has(entry)) await saveFile(entry);
-            setPreviewEntry(entry);
-            setPreviewNonce((n) => n + 1);
-            setOutputTab("preview");
-          }
-          return { outcome: "ok" as const, stdout: "", stderr: "", images: [], tables: [], durationMs: 0 };
-        }
-        if (opts.kind === "sql") {
-          const res = await executeSandboxSqlApi({ sessionId: sid, projectId, sql: opts.code });
-          setSqlResults(res.tables);
-          setSqlSchema(res.schema);
-          setOutputTab("sql");
-          if (res.ok) appendLog("info", `SQL OK (${res.durationMs}ms · ${res.tables.length} result set)`, "sql");
-          else {
-            setLastError(res.error || "SQL Error");
-            appendLog("stderr", res.error || "SQL Error", "sql");
-          }
-          await refreshAll(sid);
-          return {
-            outcome: (res.ok ? "ok" : "error") as "ok" | "error",
-            stdout: res.ok ? `${res.tables.length} result set(s)` : "",
-            stderr: res.error ?? "",
-            images: [] as SandboxImageOutput[],
-            tables: res.tables,
-            durationMs: res.durationMs,
-          };
-        }
-        if (opts.kind === "python") {
-          const effectiveEngine: PythonEngineMode =
-            pythonEngine === "local" &&
-            capabilities.localRuntimeEnabled &&
-            capabilities.localPythonAvailable
-              ? "local"
-              : "pyodide";
-          const res = await runPythonWorkspaceSnippet({
-            sessionId: sid,
-            projectId,
-            code: opts.code,
-            entryFile: opts.entryFile,
-            files: filesRef.current,
-            fileContents: fileContentsRef.current,
-            strictOffline,
-            engine: effectiveEngine,
-            onLog: appendLog,
-            onError: setLastError,
-            onImages: (imgs) => { setLatestImages(imgs); setOutputTab("charts"); },
-            onRunsUpdated: setRuns,
-            onKernelStatus: (stage, detail) => {
-              setKernelStage(stage);
-              setKernelStageDetail(detail ?? "");
-            },
-          });
-          if (res.images.length === 0) setOutputTab("console");
-          return res;
-        }
-        setOutputTab("console");
-        return await runJsWorkspaceSnippet({
-          sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile, fileContents: fileContentsRef.current,
-          onLog: appendLog, onError: setLastError, onRunsUpdated: setRuns,
-        });
-      } finally {
-        setRunning(false);
-      }
-    },
-    [activePath, appendLog, capabilities.localPythonAvailable, capabilities.localRuntimeEnabled, dirtyPaths, previewEntry, projectId, pythonEngine, refreshAll, resolveActiveSessionId, saveFile, strictOffline]
-  );
-
-  const runActiveFile = useCallback(async () => {
-    if (!activePath) return;
-    if (dirtyPaths.has(activePath)) await saveFile(activePath);
-    let content = fileContentsRef.current[activePath];
-    if (content === undefined && sessionId) {
-      try {
-        const loaded = await readSandboxFileApi({ sessionId, projectId, path: activePath });
-        content = loaded.content;
-        fileContentsRef.current = { ...fileContentsRef.current, [activePath]: content };
-        setFileContents((prev) => ({ ...prev, [activePath]: content! }));
-      } catch {
-        content = "";
-      }
-    }
-    const finalCode = content ?? "";
-    const kind = detectRuntimeForPath(activePath);
-    if (kind === "sql") setSqlQuery(finalCode);
-    await executeCodeSnippet({ kind: kind === "js" ? "typescript" : kind, code: finalCode, entryFile: activePath });
-  }, [activePath, dirtyPaths, executeCodeSnippet, projectId, saveFile, sessionId]);
-
-  const runLocalCommand = useCallback(
-    async (command: string) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid || !command.trim()) return null;
-      setRunning(true);
-      setLastError(null);
-      try {
-        return await runLocalWorkspaceCommand({
-          sessionId: sid, projectId, command, onLog: appendLog, onError: setLastError, onRunsUpdated: setRuns,
-        });
-      } finally {
-        setRunning(false);
-      }
-    },
-    [appendLog, projectId, resolveActiveSessionId]
-  );
-
-  const notebook = useSandboxNotebook({ sessionId, executeCodeSnippet });
+  const notebook = useSandboxNotebook({ sessionId, executeCodeSnippet: execActions.executeCodeSnippet });
   hydrateNotebookRef.current = notebook.hydrateNotebookCells;
 
   const toggleStrictOffline = useCallback((updater: boolean | ((prev: boolean) => boolean)) => {
@@ -466,9 +274,7 @@ export function useSandboxWorkspace(args: {
     snapshots, runs, notebookCells: notebook.notebookCells,
     sqlSchema, sqlQuery, setSqlQuery, sqlResults, consoleLogs, setConsoleLogs, appendLog,
     latestImages, lastError, setLastError, previewEntry, setPreviewEntry, previewNonce,
-    setPreviewNonce, running, loading, refreshAll, selectFile, editFileContent, saveFile,
-    createFile, renameFile, deleteFile, applyTemplate, createSnapshot, restoreSnapshot,
-    executeCodeSnippet, runActiveFile, runLocalCommand,
+    setPreviewNonce, running, loading, refreshAll, ...fileActions, ...execActions,
     persistNotebookCells: notebook.persistNotebookCells,
     runNotebookCell: notebook.runNotebookCell,
     addNotebookCell: notebook.addNotebookCell,

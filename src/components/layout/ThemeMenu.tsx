@@ -51,6 +51,161 @@ export const THEME_OPTIONS: ThemeOption[] = [
   },
 ];
 
+function ThemeMenuDropdown({
+  isSidebar,
+  isVi,
+  theme,
+  t,
+  activeStudioTheme,
+  customThemes,
+  onSelectClassic,
+  onSelectStudio,
+  onClose,
+}: {
+  isSidebar: boolean;
+  isVi: boolean;
+  theme: ThemeMode;
+  t: (key: TranslationKey) => string;
+  activeStudioTheme: UiThemeDefinition | null;
+  customThemes: UiThemeDefinition[];
+  onSelectClassic: (mode: ThemeMode) => void;
+  onSelectStudio: (item: UiThemeDefinition) => void;
+  onClose: () => void;
+}) {
+  const renderStudioItem = (item: UiThemeDefinition) => {
+    const active = activeStudioTheme?.id === item.id;
+    const itemName = isVi && item.nameVi ? item.nameVi : item.name;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        role="menuitemradio"
+        aria-checked={active}
+        onClick={() => onSelectStudio(item)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+        style={{
+          backgroundColor: active ? "var(--accent-soft)" : "transparent",
+          color: active ? "var(--accent)" : "var(--text-primary)",
+        }}
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <span
+            className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border shadow-2xs"
+            style={{
+              backgroundColor: item.palette.bgPrimary,
+              borderColor: item.palette.borderStrong,
+            }}
+          >
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: item.palette.accent }}
+            />
+          </span>
+          <span className="truncate">{itemName}</span>
+        </span>
+        {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+      </button>
+    );
+  };
+
+  return (
+    <div
+      role="menu"
+      className={
+        isSidebar
+          ? "absolute left-0 bottom-full mb-1.5 w-60 rounded-xl border p-1.5 shadow-xl z-50"
+          : "absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl z-50"
+      }
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: "var(--border-strong)",
+      }}
+    >
+      <div
+        className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
+        style={{ color: "var(--text-muted)" }}
+      >
+        {isVi ? "Cơ bản (Classic)" : "Classic"}
+      </div>
+      <div className="grid grid-cols-3 gap-1 pb-1.5">
+        {THEME_OPTIONS.map((opt) => {
+          const active = !activeStudioTheme && theme === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={active}
+              onClick={() => onSelectClassic(opt.id)}
+              className="flex flex-col items-center gap-1 rounded-lg border px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer"
+              style={{
+                backgroundColor: active ? "var(--accent-soft)" : "var(--bg-primary)",
+                borderColor: active ? "var(--accent)" : "var(--border-subtle)",
+                color: active ? "var(--accent)" : "var(--text-primary)",
+              }}
+            >
+              <span
+                className="flex h-4 w-4 items-center justify-center rounded-full border"
+                style={{
+                  backgroundColor: opt.bgSwatch,
+                  borderColor: opt.borderSwatch,
+                }}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: opt.accentSwatch }}
+                />
+              </span>
+              <span className="truncate">{t(opt.labelKey)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {customThemes.length > 0 && (
+        <div className="border-t pt-1.5 pb-1" style={{ borderColor: "var(--border-subtle)" }}>
+          <div
+            className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {isVi ? "Theme của bạn" : "My Custom Themes"}
+          </div>
+          <div className="max-h-28 overflow-y-auto space-y-0.5">
+            {customThemes.map(renderStudioItem)}
+          </div>
+        </div>
+      )}
+
+      <div className="border-t pt-1.5" style={{ borderColor: "var(--border-subtle)" }}>
+        <div
+          className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {isVi ? "Studio Giao diện" : "Theme Studio"}
+        </div>
+        <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
+          {CURATED_UI_THEMES.map(renderStudioItem)}
+        </div>
+      </div>
+
+      <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: "var(--border-subtle)" }}>
+        <Link
+          href="/settings?tab=theme-studio"
+          onClick={onClose}
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            color: "var(--accent)",
+          }}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>{isVi ? "Mở Studio Giao diện" : "Open Theme Studio"}</span>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function ThemeMenu({
   variant = "button",
   collapsed = false,
@@ -130,42 +285,6 @@ export function ThemeMenu({
 
   const isSidebar = variant === "sidebar";
 
-  const renderStudioItem = (item: UiThemeDefinition) => {
-    const active = activeStudioTheme?.id === item.id;
-    const itemName = isVi && item.nameVi ? item.nameVi : item.name;
-    return (
-      <button
-        key={item.id}
-        type="button"
-        role="menuitemradio"
-        aria-checked={active}
-        onClick={() => applyStudioTheme(item)}
-        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer"
-        style={{
-          backgroundColor: active ? "var(--accent-soft)" : "transparent",
-          color: active ? "var(--accent)" : "var(--text-primary)",
-        }}
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          <span
-            className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border shadow-2xs"
-            style={{
-              backgroundColor: item.palette.bgPrimary,
-              borderColor: item.palette.borderStrong,
-            }}
-          >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: item.palette.accent }}
-            />
-          </span>
-          <span className="truncate">{itemName}</span>
-        </span>
-        {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-      </button>
-    );
-  };
-
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -226,100 +345,17 @@ export function ThemeMenu({
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className={
-            isSidebar
-              ? "absolute left-0 bottom-full mb-1.5 w-60 rounded-xl border p-1.5 shadow-xl z-50"
-              : "absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl z-50"
-          }
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-strong)",
-          }}
-        >
-          <div
-            className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {isVi ? "Cơ bản (Classic)" : "Classic"}
-          </div>
-          <div className="grid grid-cols-3 gap-1 pb-1.5">
-            {THEME_OPTIONS.map((opt) => {
-              const active = !activeStudioTheme && theme === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  onClick={() => applyClassicTheme(opt.id)}
-                  className="flex flex-col items-center gap-1 rounded-lg border px-1.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: active ? "var(--accent-soft)" : "var(--bg-primary)",
-                    borderColor: active ? "var(--accent)" : "var(--border-subtle)",
-                    color: active ? "var(--accent)" : "var(--text-primary)",
-                  }}
-                >
-                  <span
-                    className="flex h-4 w-4 items-center justify-center rounded-full border"
-                    style={{
-                      backgroundColor: opt.bgSwatch,
-                      borderColor: opt.borderSwatch,
-                    }}
-                  >
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: opt.accentSwatch }}
-                    />
-                  </span>
-                  <span className="truncate">{t(opt.labelKey)}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {uiThemeStudio.customThemes.length > 0 && (
-            <div className="border-t pt-1.5 pb-1" style={{ borderColor: "var(--border-subtle)" }}>
-              <div
-                className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {isVi ? "Theme của bạn" : "My Custom Themes"}
-              </div>
-              <div className="max-h-28 overflow-y-auto space-y-0.5">
-                {uiThemeStudio.customThemes.map(renderStudioItem)}
-              </div>
-            </div>
-          )}
-
-          <div className="border-t pt-1.5" style={{ borderColor: "var(--border-subtle)" }}>
-            <div
-              className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {isVi ? "Studio Giao diện" : "Theme Studio"}
-            </div>
-            <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
-              {CURATED_UI_THEMES.map(renderStudioItem)}
-            </div>
-          </div>
-
-          <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: "var(--border-subtle)" }}>
-            <Link
-              href="/settings?tab=theme-studio"
-              onClick={() => setOpen(false)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>{isVi ? "Mở Studio Giao diện" : "Open Theme Studio"}</span>
-            </Link>
-          </div>
-        </div>
+        <ThemeMenuDropdown
+          isSidebar={isSidebar}
+          isVi={isVi}
+          theme={theme}
+          t={t}
+          activeStudioTheme={activeStudioTheme}
+          customThemes={uiThemeStudio.customThemes}
+          onSelectClassic={applyClassicTheme}
+          onSelectStudio={applyStudioTheme}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

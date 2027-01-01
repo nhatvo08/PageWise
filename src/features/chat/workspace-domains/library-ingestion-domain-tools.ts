@@ -22,13 +22,8 @@ export interface LibraryIngestionToolsOptions {
   allowWrites?: boolean;
 }
 
-export function buildLibraryIngestionDomainTools(
-  opts: LibraryIngestionToolsOptions
-): ToolSet {
-  const isVi = opts.locale === "vi";
-  const allowWrites = opts.allowWrites !== false;
-
-  const readTools: ToolSet = {
+function buildLibraryReadTools(opts: LibraryIngestionToolsOptions, isVi: boolean): ToolSet {
+  return {
     list_library_documents_overview: tool({
       description: isVi
         ? "Liệt kê tài liệu trong Thư viện PageWise kèm thư mục, thẻ (tags), tiến độ đọc, loại tệp và số thẻ Flashcard/Ghi chú."
@@ -45,9 +40,7 @@ export function buildLibraryIngestionDomainTools(
         if (query?.trim()) {
           const q = query.trim().toLowerCase();
           docs = docs.filter(
-            (d) =>
-              d.title.toLowerCase().includes(q) ||
-              (d.author ?? "").toLowerCase().includes(q)
+            (d) => d.title.toLowerCase().includes(q) || (d.author ?? "").toLowerCase().includes(q)
           );
         }
         if (folder?.trim()) {
@@ -56,50 +49,29 @@ export function buildLibraryIngestionDomainTools(
         }
         if (tag?.trim()) {
           const t = tag.trim().toLowerCase();
-          docs = docs.filter((d) =>
-            (d.tags ?? []).some((x) => x.toLowerCase() === t)
-          );
+          docs = docs.filter((d) => (d.tags ?? []).some((x) => x.toLowerCase() === t));
         }
         const sliced = docs.slice(0, limit ?? 20);
         return {
-          ok: true,
-          totalMatched: docs.length,
-          stats,
-          summary: isVi
-            ? `${sliced.length}/${docs.length} tài liệu trong Thư viện`
-            : `${sliced.length}/${docs.length} document(s) in Library`,
+          ok: true, totalMatched: docs.length, stats,
+          summary: isVi ? `${sliced.length}/${docs.length} tài liệu trong Thư viện` : `${sliced.length}/${docs.length} document(s) in Library`,
           documents: sliced.map((d) => ({
-            id: d.id,
-            title: d.title,
-            author: d.author,
-            fileType: d.fileType,
-            folder: d.folder,
-            tags: d.tags,
-            totalUnits: d.totalUnits,
-            currentUnit: d.currentUnit,
-            flashcardCount: d.flashcardCount,
-            highlightCount: d.highlightCount,
+            id: d.id, title: d.title, author: d.author, fileType: d.fileType,
+            folder: d.folder, tags: d.tags, totalUnits: d.totalUnits,
+            currentUnit: d.currentUnit, flashcardCount: d.flashcardCount, highlightCount: d.highlightCount,
           })),
         };
       },
     }),
 
     list_document_bookmarks: tool({
-      description: isVi
-        ? "Liệt kê tất cả dấu trang (Bookmarks) của một tài liệu."
-        : "List all saved bookmarks for a document.",
-      inputSchema: z.object({
-        documentId: z.string().min(1).max(160).optional(),
-      }),
+      description: isVi ? "Liệt kê tất cả dấu trang (Bookmarks) của một tài liệu." : "List all saved bookmarks for a document.",
+      inputSchema: z.object({ documentId: z.string().min(1).max(160).optional() }),
       execute: async ({ documentId }) => {
         const target = documentId ?? opts.documentId;
         if (!target) return { ok: false, error: "documentId is required." };
         const bookmarks = listBookmarksByDocument(target);
-        return {
-          ok: true,
-          summary: isVi ? `${bookmarks.length} dấu trang` : `${bookmarks.length} bookmark(s)`,
-          bookmarks,
-        };
+        return { ok: true, summary: isVi ? `${bookmarks.length} dấu trang` : `${bookmarks.length} bookmark(s)`, bookmarks };
       },
     }),
 
@@ -107,30 +79,23 @@ export function buildLibraryIngestionDomainTools(
       description: isVi
         ? "Đọc mục lục (TOC) và thông tin cấu trúc của bất kỳ tài liệu nào trong thư viện theo documentId."
         : "Inspect the Table of Contents (TOC) and metadata of any document in the library by documentId.",
-      inputSchema: z.object({
-        documentId: z.string().min(1).max(160).optional(),
-      }),
+      inputSchema: z.object({ documentId: z.string().min(1).max(160).optional() }),
       execute: async ({ documentId }) => {
         const target = documentId ?? opts.documentId;
         if (!target) return { ok: false, error: "documentId is required." };
         const detail = getDocumentDetailById(target);
         if (!detail) return { ok: false, error: `Document not found: ${target}` };
         return {
-          ok: true,
-          documentId: detail.id,
-          title: detail.title,
-          totalUnits: detail.totalUnits,
-          toc: detail.toc,
-          summary: `${detail.title} (${detail.toc.length} TOC entries)`,
+          ok: true, documentId: detail.id, title: detail.title, totalUnits: detail.totalUnits,
+          toc: detail.toc, summary: `${detail.title} (${detail.toc.length} TOC entries)`,
         };
       },
     }),
   };
+}
 
-  if (!allowWrites) return readTools;
-
+function buildLibraryImportAndOrgTools(opts: LibraryIngestionToolsOptions, isVi: boolean): ToolSet {
   return {
-    ...readTools,
     import_library_url: tool({
       description: isVi
         ? "Nhập một bài viết web, tài liệu hoặc video YouTube (URL công khai an toàn) trực tiếp vào Thư viện PageWise (qua bộ lọc chống SSRF)."
@@ -142,35 +107,21 @@ export function buildLibraryIngestionDomainTools(
       }),
       execute: async ({ url, folder, tags }) => {
         const imported = await importLibraryUrl({
-          url,
-          folder: folder ?? "",
-          tags: tags ?? [],
-          renderMode: "auto",
-          duplicateAction: "check",
+          url, folder: folder ?? "", tags: tags ?? [], renderMode: "auto", duplicateAction: "check",
         });
         if (imported.duplicate && imported.existing) {
           return {
-            ok: true,
-            duplicate: true,
-            documentId: imported.existing.id,
-            title: imported.existing.title,
-            readerUrl: `/reader/${imported.existing.id}`,
+            ok: true, duplicate: true, documentId: imported.existing.id,
+            title: imported.existing.title, readerUrl: `/reader/${imported.existing.id}`,
             summary: isVi
               ? `Tài liệu "${imported.existing.title}" đã tồn tại trong Thư viện`
               : `Document "${imported.existing.title}" already exists in Library`,
           };
         }
         return {
-          ok: true,
-          documentId: imported.id,
-          title: imported.title,
-          fileType: imported.fileType,
-          totalUnits: imported.totalUnits,
-          chunkCount: imported.chunkCount,
-          readerUrl: `/reader/${imported.id}`,
-          summary: isVi
-            ? `Đã nhập "${imported.title}" vào Thư viện`
-            : `Imported "${imported.title}" into Library`,
+          ok: true, documentId: imported.id, title: imported.title, fileType: imported.fileType,
+          totalUnits: imported.totalUnits, chunkCount: imported.chunkCount, readerUrl: `/reader/${imported.id}`,
+          summary: isVi ? `Đã nhập "${imported.title}" vào Thư viện` : `Imported "${imported.title}" into Library`,
         };
       },
     }),
@@ -179,16 +130,10 @@ export function buildLibraryIngestionDomainTools(
       description: isVi
         ? "Cập nhật lại nội dung mới nhất cho một tài liệu web đã nhập trong Thư viện."
         : "Refresh a previously imported web document with the latest page content.",
-      inputSchema: z.object({
-        documentId: z.string().min(1).max(160),
-      }),
+      inputSchema: z.object({ documentId: z.string().min(1).max(160) }),
       execute: async ({ documentId }) => {
         const refreshed = await refreshWebDocument(documentId, opts.locale);
-        return {
-          ok: true,
-          document: refreshed,
-          summary: isVi ? "Đã làm mới tài liệu web" : "Refreshed web document",
-        };
+        return { ok: true, document: refreshed, summary: isVi ? "Đã làm mới tài liệu web" : "Refreshed web document" };
       },
     }),
 
@@ -205,15 +150,16 @@ export function buildLibraryIngestionDomainTools(
       execute: async ({ ids, action, folder, tags }) => {
         const res = runBulkDocumentAction({ ids, action, folder, tags });
         return {
-          ok: true,
-          ...res,
-          summary: isVi
-            ? `Đã cập nhật ${res.affected} tài liệu (${action})`
-            : `Updated ${res.affected} document(s) (${action})`,
+          ok: true, ...res,
+          summary: isVi ? `Đã cập nhật ${res.affected} tài liệu (${action})` : `Updated ${res.affected} document(s) (${action})`,
         };
       },
     }),
+  };
+}
 
+function buildLibraryBookmarkTocOcrTools(opts: LibraryIngestionToolsOptions, isVi: boolean): ToolSet {
+  return {
     create_document_bookmark: tool({
       description: isVi
         ? "Tạo trực tiếp một dấu trang (Bookmark) tại một trang/mục cụ thể của tài liệu."
@@ -228,39 +174,25 @@ export function buildLibraryIngestionDomainTools(
         const target = documentId ?? opts.documentId;
         if (!target) return { ok: false, error: "documentId is required." };
         const bm = createBookmark({
-          documentId: target,
-          unitIndex,
+          documentId: target, unitIndex,
           unitLabel: isVi ? `Trang/Mục ${unitIndex}` : `Unit ${unitIndex}`,
-          title,
-          note: note ?? "",
+          title, note: note ?? "",
         });
-        return {
-          ok: true,
-          bookmark: bm,
-          summary: isVi ? `Đã tạo dấu trang "${bm.title}"` : `Created bookmark "${bm.title}"`,
-        };
+        return { ok: true, bookmark: bm, summary: isVi ? `Đã tạo dấu trang "${bm.title}"` : `Created bookmark "${bm.title}"` };
       },
     }),
 
     delete_document_bookmark: tool({
-      description: isVi
-        ? "Xóa một dấu trang (Bookmark) theo ID (yêu cầu người dùng phê duyệt)."
-        : "Delete a bookmark by ID (requires user approval).",
-      inputSchema: z.object({
-        bookmarkId: z.string().min(1).max(160),
-      }),
+      description: isVi ? "Xóa một dấu trang (Bookmark) theo ID (yêu cầu người dùng phê duyệt)." : "Delete a bookmark by ID (requires user approval).",
+      inputSchema: z.object({ bookmarkId: z.string().min(1).max(160) }),
       execute: async ({ bookmarkId }) => {
         const ok = deleteBookmark(bookmarkId);
-        return ok
-          ? { ok: true, summary: isVi ? "Đã xóa dấu trang" : "Deleted bookmark" }
-          : { ok: false, error: "Bookmark not found." };
+        return ok ? { ok: true, summary: isVi ? "Đã xóa dấu trang" : "Deleted bookmark" } : { ok: false, error: "Bookmark not found." };
       },
     }),
 
     redetect_document_toc: tool({
-      description: isVi
-        ? "Tự động phân tích và nhận diện lại mục lục (TOC) cho một tài liệu."
-        : "Re-detect the Table of Contents (TOC) structure for a document.",
+      description: isVi ? "Tự động phân tích và nhận diện lại mục lục (TOC) cho một tài liệu." : "Re-detect the Table of Contents (TOC) structure for a document.",
       inputSchema: z.object({
         documentId: z.string().min(1).max(160).optional(),
         useAi: z.boolean().optional().default(false),
@@ -268,17 +200,10 @@ export function buildLibraryIngestionDomainTools(
       execute: async ({ documentId, useAi }) => {
         const target = documentId ?? opts.documentId;
         if (!target) return { ok: false, error: "documentId is required." };
-        const res = await redetectDocumentToc({
-          documentId: target,
-          mode: useAi ? "ai" : "algorithm",
-          locale: opts.locale,
-        });
+        const res = await redetectDocumentToc({ documentId: target, mode: useAi ? "ai" : "algorithm", locale: opts.locale });
         return {
-          ok: true,
-          tocCount: res.toc.length,
-          summary: isVi
-            ? `Đã nhận diện lại ${res.toc.length} mục lục`
-            : `Re-detected ${res.toc.length} TOC entries`,
+          ok: true, tocCount: res.toc.length,
+          summary: isVi ? `Đã nhận diện lại ${res.toc.length} mục lục` : `Re-detected ${res.toc.length} TOC entries`,
           toc: res.toc.slice(0, 40),
         };
       },
@@ -297,24 +222,31 @@ export function buildLibraryIngestionDomainTools(
         const target = documentId ?? opts.documentId;
         if (!target) return { ok: false, error: "documentId is required." };
         const res = await ocrPdfPageWithVision(target, {
-          unitIndex: pageIndex,
-          unitLabel: isVi ? `Trang ${pageIndex}` : `Page ${pageIndex}`,
-          imageDataUrl,
-          locale: opts.locale,
-          providerId: opts.providerId,
+          unitIndex: pageIndex, unitLabel: isVi ? `Trang ${pageIndex}` : `Page ${pageIndex}`,
+          imageDataUrl, locale: opts.locale, providerId: opts.providerId,
         });
         return {
-          ok: true,
-          pageIndex,
-          extractedChars: res.extractedChars,
-          chunksCreated: res.chunksCreated,
-          ocrStatus: res.ocrStatus,
-          remainingScannedPages: res.remainingScannedPages,
+          ok: true, pageIndex, extractedChars: res.extractedChars, chunksCreated: res.chunksCreated,
+          ocrStatus: res.ocrStatus, remainingScannedPages: res.remainingScannedPages,
           summary: isVi
             ? `Đã OCR trang ${pageIndex} (${res.extractedChars} ký tự, ${res.chunksCreated} đoạn)`
             : `OCR completed for page ${pageIndex} (${res.extractedChars} chars, ${res.chunksCreated} chunks)`,
         };
       },
     }),
+  };
+}
+
+export function buildLibraryIngestionDomainTools(
+  opts: LibraryIngestionToolsOptions
+): ToolSet {
+  const isVi = opts.locale === "vi";
+  const allowWrites = opts.allowWrites !== false;
+  const readTools = buildLibraryReadTools(opts, isVi);
+  if (!allowWrites) return readTools;
+  return {
+    ...readTools,
+    ...buildLibraryImportAndOrgTools(opts, isVi),
+    ...buildLibraryBookmarkTocOcrTools(opts, isVi),
   };
 }

@@ -16,8 +16,6 @@ import {
 } from "react-resizable-panels";
 import { GripVertical } from "lucide-react";
 import { DocumentViewer } from "@/components/viewer/DocumentViewer";
-import { CommandPalette } from "@/components/layout/CommandPalette";
-import dynamic from "next/dynamic";
 import type { VisionCaptureRequest } from "@/features/vision";
 import {
   WorkspaceProvider,
@@ -37,11 +35,7 @@ import type {
   NoteItem,
   StudioTab,
 } from "@/contracts";
-
-const HighlightPopover = dynamic(() => import("@/components/viewer/HighlightPopover").then(m => m.HighlightPopover));
-const SelectionQuickCard = dynamic(() => import("@/components/viewer/SelectionQuickCard").then(m => m.SelectionQuickCard));
-const VisionQuickCard = dynamic(() => import("@/features/vision").then(m => m.VisionQuickCard));
-const ImageOcclusionEditorModal = dynamic(() => import("@/features/flashcards").then(m => m.ImageOcclusionEditorModal));
+import { SplitPaneOverlays } from "./SplitPaneOverlays";
 
 interface SplitPaneWorkspaceProps {
   readerPreferences: KnowledgeWorkspaceSettings;
@@ -91,6 +85,7 @@ function SplitPaneWorkspaceInner() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [bindings.openCommandPalette]);
+  const workspace = useWorkspace();
   const {
     doc,
     units,
@@ -109,10 +104,6 @@ function SplitPaneWorkspaceInner() {
     handleGoForward,
     inspectedHighlight,
     handleInspectHighlight,
-    closeInspectedHighlight,
-    handleUpdateHighlight,
-    handleDeleteHighlight,
-    handleAskAiFromHighlight,
     handleCreateBookmark,
     handleUpdateBookmark,
     handleDeleteBookmark,
@@ -121,24 +112,14 @@ function SplitPaneWorkspaceInner() {
     studioPanelRef,
     setStudioCollapsed,
     mobilePane,
-    quickCards,
-    toggleQuickCardPin,
-    focusQuickCard,
-    closeQuickCardById,
-    visionCapture,
     openVisionCapture,
-    closeVisionCapture,
-    handleContinueVisionInChat,
     handleUnitChange,
     handleTocChange,
     handleNavigate,
     handleCreateHighlight,
-    handleSelectHighlight,
     handleQuickAiAction,
-    handleContinueQuickCardInChat,
     handleAskTutorDeep,
     handleCreateFlashcardFromText,
-    handleCreateFlashcardFromHighlight,
     handleQuickNoteForUnit,
     handleOpenNoteById,
     handleLaunchRemedialQuiz,
@@ -148,7 +129,7 @@ function SplitPaneWorkspaceInner() {
     bumpFlashcardsRefresh,
     refreshWeakSpotCount,
     registerPageCapture,
-  } = useWorkspace();
+  } = workspace;
 
   const instantCapture = useInstantCapture({
     documentId: doc.id,
@@ -300,103 +281,14 @@ function SplitPaneWorkspaceInner() {
         </div>
       )}
 
-      {/* Inline Interactive Highlight Popover (5 colors, quick note, AI, delete) */}
-      {inspectedHighlight && <HighlightPopover
-        highlight={inspectedHighlight?.item ?? null}
-        anchorRect={inspectedHighlight?.rect ?? null}
-        onClose={closeInspectedHighlight}
-        onUpdate={handleUpdateHighlight}
-        onDelete={handleDeleteHighlight}
-        onOpenInStudio={handleSelectHighlight}
-        onAskAi={handleAskAiFromHighlight}
-        onCreateFlashcard={handleCreateFlashcardFromHighlight}
-        onInstantCloze={instantCapture.handleInstantClozeHighlight}
-        onInstantConcept={instantCapture.handleInstantConceptHighlight}
-      />}
-
-      {instantCapture.toast && (
-        <div
-          role="status"
-          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-xl"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-strong)",
-            color: "var(--text-primary)",
-          }}
-        >
-          <span>{instantCapture.toast.message}</span>
-          {instantCapture.toast.actionLabel && instantCapture.toast.onAction && (
-            <button
-              type="button"
-              onClick={() => {
-                instantCapture.toast?.onAction?.();
-                instantCapture.dismissToast();
-              }}
-              className="rounded-md px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent)",
-              }}
-            >
-              {instantCapture.toast.actionLabel}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Floating Inline AI Quick Cards on text selection (draggable, resizable, pinnable) */}
-      {quickCards.map((card, idx) => (
-        <SelectionQuickCard
-          key={card.id}
-          documentId={doc.id}
-          selection={card.selection}
-          action={card.action}
-          pinned={card.pinned}
-          cascadeIndex={idx}
-          zIndex={card.zIndex}
-          onFocus={() => focusQuickCard(card.id)}
-          onTogglePin={() => toggleQuickCardPin(card.id)}
-          onClose={() => closeQuickCardById(card.id)}
-          onContinueInChat={handleContinueQuickCardInChat}
-          onSaveToNote={handleSaveToNote}
-          onFlashcardSaved={bumpFlashcardsRefresh}
-        />
-      ))}
-
-      {/* Multimodal AI Vision Quick Card (PDF Region Snip & PPTX Slide Images) */}
-      {visionCapture && <VisionQuickCard
-        documentId={doc.id}
-        capture={visionCapture}
-        onClose={closeVisionCapture}
-        onContinueInChat={handleContinueVisionInChat}
-        onSaveToNote={handleSaveToNote}
-        onCreateFlashcardFromText={handleCreateFlashcardFromText}
-        onOpenImageOcclusion={(cap) => {
-          closeVisionCapture();
-          setOcclusionCapture(cap);
-        }}
-        onFlashcardSaved={bumpFlashcardsRefresh}
-      />}
-
-      {/* Unified Offline Search CommandPalette inside Reader */}
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        documentId={doc.id}
-        onJumpToUnit={(unitIdx, snippet) => handleNavigate(unitIdx, snippet)}
+      <SplitPaneOverlays
+        workspace={workspace}
+        instantCapture={instantCapture}
+        paletteOpen={paletteOpen}
+        onClosePalette={() => setPaletteOpen(false)}
+        occlusionCapture={occlusionCapture}
+        onSetOcclusionCapture={setOcclusionCapture}
       />
-
-      {/* Image Occlusion Card Editor triggered directly from PDF Snip / PPTX Slide */}
-      {occlusionCapture && <ImageOcclusionEditorModal
-        open={Boolean(occlusionCapture)}
-        documentId={doc.id}
-        unitIndex={occlusionCapture?.unitIndex ?? currentUnit}
-        unitLabel={occlusionCapture?.unitLabel ?? ""}
-        initialImageDataUrl={occlusionCapture?.imageDataUrl ?? null}
-        initialTitle={doc.title}
-        onClose={() => setOcclusionCapture(null)}
-        onCreated={() => bumpFlashcardsRefresh()}
-      />}
     </div>
   );
 }

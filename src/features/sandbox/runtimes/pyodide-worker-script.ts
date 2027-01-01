@@ -194,20 +194,7 @@ json.dumps({
 })
 `.trim();
 
-/**
- * Builds the Blob Web Worker script for the stateful Pyodide WASM kernel.
- * All Python code and URL arrays are serialized via `JSON.stringify` to
- * guarantee zero string-escaping corruption.
- */
-export function buildPyodideWorkerScript(
-  cdnUrls: readonly string[] = PYODIDE_CDN_URLS
-): string {
-  return `
-const PYODIDE_URLS = ${JSON.stringify(cdnUrls)};
-const INIT_PY = ${JSON.stringify(PYODIDE_INIT_PYTHON)};
-const RESET_PY = ${JSON.stringify(PYODIDE_RESET_PYTHON)};
-const EXEC_PY = ${JSON.stringify(PYODIDE_EXEC_PYTHON)};
-
+const PYODIDE_WORKER_BODY = `
 let pyodideInstance = null;
 let pyodideLoadingPromise = null;
 let activeCdnUrl = null;
@@ -418,4 +405,21 @@ self.onmessage = (event) => {
   queue = queue.then(() => handleRequest(event.data)).catch(() => {});
 };
 `.trim();
+
+/**
+ * Builds the Blob Web Worker script for the stateful Pyodide WASM kernel.
+ * All Python code and URL arrays are serialized via `JSON.stringify` to
+ * guarantee zero string-escaping corruption.
+ */
+export function buildPyodideWorkerScript(
+  cdnUrls: readonly string[] = PYODIDE_CDN_URLS
+): string {
+  return [
+    `const PYODIDE_URLS = ${JSON.stringify(cdnUrls)};`,
+    `const INIT_PY = ${JSON.stringify(PYODIDE_INIT_PYTHON)};`,
+    `const RESET_PY = ${JSON.stringify(PYODIDE_RESET_PYTHON)};`,
+    `const EXEC_PY = ${JSON.stringify(PYODIDE_EXEC_PYTHON)};`,
+    "",
+    PYODIDE_WORKER_BODY,
+  ].join("\n");
 }

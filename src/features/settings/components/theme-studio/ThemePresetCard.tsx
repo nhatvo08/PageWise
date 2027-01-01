@@ -47,19 +47,13 @@ export interface ThemePresetCardProps {
   onDelete?: () => void;
 }
 
-export function ThemePresetCard({
+function ThemeMiniSwatch({
   theme,
-  locale,
   active,
-  onSelect,
-  onRemix,
-  onEdit,
-  onDelete,
-}: ThemePresetCardProps) {
-  const isVi = locale === "vi";
-  const displayName = isVi && theme.nameVi ? theme.nameVi : theme.name;
-  const displayDesc =
-    isVi && theme.descriptionVi ? theme.descriptionVi : theme.description ?? "";
+}: {
+  theme: UiThemeDefinition;
+  active: boolean;
+}) {
   const radius = getRadiusPx(theme.style.radiusScale);
   const backdrop = getPreviewBackdrop(theme);
   const { palette, style } = theme;
@@ -77,6 +71,118 @@ export function ThemePresetCard({
 
   return (
     <div
+      className="relative h-24 w-full overflow-hidden border p-2 flex gap-2"
+      style={{
+        borderRadius: `${radius}px`,
+        backgroundColor: palette.bgPrimary,
+        borderColor: palette.borderSubtle,
+        backgroundImage: backdrop,
+        backgroundSize:
+          style.atmosphere === "dots"
+            ? "10px 10px"
+            : style.atmosphere === "grid"
+              ? "14px 14px"
+              : undefined,
+      }}
+    >
+      <div
+        className="w-1/4 shrink-0 border p-1.5 flex flex-col gap-1"
+        style={{
+          borderRadius: `${Math.max(3, radius - 3)}px`,
+          backgroundColor: palette.sidebarBg,
+          borderColor: palette.borderSubtle,
+        }}
+      >
+        <div className="h-2 w-3/4 rounded-full" style={{ backgroundColor: palette.accent }} />
+        <div className="h-2.5 w-full rounded" style={{ backgroundColor: palette.navActiveBg }} />
+        <div
+          className="h-1.5 w-4/5 rounded-full"
+          style={{ backgroundColor: palette.textMuted, opacity: 0.5 }}
+        />
+        <div
+          className="h-1.5 w-2/3 rounded-full"
+          style={{ backgroundColor: palette.textMuted, opacity: 0.35 }}
+        />
+      </div>
+
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-1">
+          <span
+            className="h-2 w-14 rounded-full"
+            style={{ backgroundColor: palette.textPrimary, opacity: 0.85 }}
+          />
+          <span
+            className="px-1.5 py-0.5 text-[8px] font-semibold leading-none"
+            style={{
+              borderRadius: `${Math.max(3, radius - 3)}px`,
+              backgroundColor: palette.accent,
+              color: palette.accentForeground,
+            }}
+          >
+            Aa
+          </span>
+        </div>
+
+        <div
+          className="flex-1 border p-1.5 flex flex-col justify-between"
+          style={{
+            borderRadius: `${Math.max(3, radius - 3)}px`,
+            backgroundColor: surfaceBg,
+            borderColor: palette.borderSubtle,
+            boxShadow: surfaceShadow,
+          }}
+        >
+          <div className="space-y-1">
+            <div
+              className="h-1.5 w-4/5 rounded-full"
+              style={{ backgroundColor: palette.textPrimary, opacity: 0.7 }}
+            />
+            <div
+              className="h-1.5 w-3/5 rounded-full"
+              style={{ backgroundColor: palette.textSecondary, opacity: 0.55 }}
+            />
+          </div>
+          <div className="flex items-center gap-1 pt-1">
+            <span className="h-2 w-7 rounded-full" style={{ backgroundColor: accentSoft }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.hlYellow }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.hlGreen }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.hlBlue }} />
+          </div>
+        </div>
+      </div>
+
+      {active && (
+        <span
+          className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full shadow-sm"
+          style={{
+            backgroundColor: palette.accent,
+            color: palette.accentForeground,
+          }}
+        >
+          <Check className="h-3 w-3" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ThemePresetCard({
+  theme,
+  locale,
+  active,
+  onSelect,
+  onRemix,
+  onEdit,
+  onDelete,
+}: ThemePresetCardProps) {
+  const isVi = locale === "vi";
+  const displayName = isVi && theme.nameVi ? theme.nameVi : theme.name;
+  const displayDesc =
+    isVi && theme.descriptionVi ? theme.descriptionVi : theme.description ?? "";
+  const { style } = theme;
+
+  return (
+    <div
       className="group flex flex-col rounded-xl border p-3 transition-all min-w-0"
       style={{
         backgroundColor: active ? "var(--accent-soft)" : "var(--bg-primary)",
@@ -89,120 +195,7 @@ export function ThemePresetCard({
         aria-pressed={active}
         className="w-full text-left cursor-pointer focus-visible:outline-2"
       >
-        {/* Miniature Workspace Swatch */}
-        <div
-          className="relative h-24 w-full overflow-hidden border p-2 flex gap-2"
-          style={{
-            borderRadius: `${radius}px`,
-            backgroundColor: palette.bgPrimary,
-            borderColor: palette.borderSubtle,
-            backgroundImage: backdrop,
-            backgroundSize:
-              style.atmosphere === "dots"
-                ? "10px 10px"
-                : style.atmosphere === "grid"
-                  ? "14px 14px"
-                  : undefined,
-          }}
-        >
-          {/* Mini Sidebar */}
-          <div
-            className="w-1/4 shrink-0 border p-1.5 flex flex-col gap-1"
-            style={{
-              borderRadius: `${Math.max(3, radius - 3)}px`,
-              backgroundColor: palette.sidebarBg,
-              borderColor: palette.borderSubtle,
-            }}
-          >
-            <div
-              className="h-2 w-3/4 rounded-full"
-              style={{ backgroundColor: palette.accent }}
-            />
-            <div
-              className="h-2.5 w-full rounded"
-              style={{ backgroundColor: palette.navActiveBg }}
-            />
-            <div
-              className="h-1.5 w-4/5 rounded-full"
-              style={{ backgroundColor: palette.textMuted, opacity: 0.5 }}
-            />
-            <div
-              className="h-1.5 w-2/3 rounded-full"
-              style={{ backgroundColor: palette.textMuted, opacity: 0.35 }}
-            />
-          </div>
-
-          {/* Mini Content Area */}
-          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-1">
-              <span
-                className="h-2 w-14 rounded-full"
-                style={{ backgroundColor: palette.textPrimary, opacity: 0.85 }}
-              />
-              <span
-                className="px-1.5 py-0.5 text-[8px] font-semibold leading-none"
-                style={{
-                  borderRadius: `${Math.max(3, radius - 3)}px`,
-                  backgroundColor: palette.accent,
-                  color: palette.accentForeground,
-                }}
-              >
-                Aa
-              </span>
-            </div>
-
-            <div
-              className="flex-1 border p-1.5 flex flex-col justify-between"
-              style={{
-                borderRadius: `${Math.max(3, radius - 3)}px`,
-                backgroundColor: surfaceBg,
-                borderColor: palette.borderSubtle,
-                boxShadow: surfaceShadow,
-              }}
-            >
-              <div className="space-y-1">
-                <div
-                  className="h-1.5 w-4/5 rounded-full"
-                  style={{ backgroundColor: palette.textPrimary, opacity: 0.7 }}
-                />
-                <div
-                  className="h-1.5 w-3/5 rounded-full"
-                  style={{ backgroundColor: palette.textSecondary, opacity: 0.55 }}
-                />
-              </div>
-              <div className="flex items-center gap-1 pt-1">
-                <span
-                  className="h-2 w-7 rounded-full"
-                  style={{ backgroundColor: accentSoft }}
-                />
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: palette.hlYellow }}
-                />
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: palette.hlGreen }}
-                />
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: palette.hlBlue }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {active && (
-            <span
-              className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full shadow-sm"
-              style={{
-                backgroundColor: palette.accent,
-                color: palette.accentForeground,
-              }}
-            >
-              <Check className="h-3 w-3" />
-            </span>
-          )}
-        </div>
+        <ThemeMiniSwatch theme={theme} active={active} />
 
         {/* Title & Metadata */}
         <div className="mt-2.5 flex items-center justify-between gap-2 min-w-0">

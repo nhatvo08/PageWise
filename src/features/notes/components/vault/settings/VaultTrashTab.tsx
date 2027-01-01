@@ -25,6 +25,140 @@ interface VaultTrashTabProps {
   onVaultMutated: () => void;
 }
 
+function VaultTrashHeaderBar(props: {
+  isVi: boolean;
+  retentionDays: number;
+  totalCount: number;
+  bulkBusy: boolean;
+  onChangeRetentionDays: (days: number) => void;
+  onRestoreAll: () => void;
+  onRequestEmpty: () => void;
+}) {
+  const {
+    isVi,
+    retentionDays,
+    totalCount,
+    bulkBusy,
+    onChangeRetentionDays,
+    onRestoreAll,
+    onRequestEmpty,
+  } = props;
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5"
+      style={{
+        backgroundColor: "var(--bg-primary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div>
+        <h4 className="text-xs font-bold">
+          {isVi ? "Thùng rác Ghi chú" : "Notes Trash"}
+        </h4>
+        <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+          {isVi
+            ? "Các ghi chú, thư mục, canvas và tệp đính kèm đã xóa được giữ an toàn để bạn khôi phục bất cứ lúc nào."
+            : "Deleted notes, folders, canvases, and attachments are kept safely here for easy recovery."}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-[11px]">
+          <span style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Tự dọn sau:" : "Auto-purge:"}
+          </span>
+          <select
+            value={retentionDays}
+            onChange={(e) => onChangeRetentionDays(Number(e.target.value))}
+            className="rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <option value={7}>{isVi ? "7 ngày" : "7 days"}</option>
+            <option value={30}>{isVi ? "30 ngày" : "30 days"}</option>
+            <option value={90}>{isVi ? "90 ngày" : "90 days"}</option>
+            <option value={0}>{isVi ? "Không tự xóa" : "Never"}</option>
+          </select>
+        </label>
+
+        {totalCount > 0 && (
+          <>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={onRestoreAll}
+              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{isVi ? "Khôi phục tất cả" : "Restore all"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={onRequestEmpty}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50"
+              style={{
+                backgroundColor: "var(--danger-soft)",
+                color: "var(--danger)",
+              }}
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>{isVi ? "Dọn sạch thùng rác" : "Empty trash"}</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function VaultTrashPreviewBox({
+  item,
+  isVi,
+  onClose,
+}: {
+  item: VaultTrashItem;
+  isVi: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="rounded-xl border p-3.5 space-y-2"
+      style={{
+        backgroundColor: "var(--bg-primary)",
+        borderColor: "var(--accent)",
+      }}
+    >
+      <div className="flex items-center justify-between text-xs font-semibold">
+        <span>
+          {isVi ? "Xem trước:" : "Preview:"} {item.title}
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-[11px] underline cursor-pointer"
+          style={{ color: "var(--text-muted)" }}
+        >
+          {isVi ? "Đóng" : "Close"}
+        </button>
+      </div>
+      <pre
+        className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg p-2.5 text-[11px] font-mono"
+        style={{
+          backgroundColor: "var(--bg-secondary)",
+          color: "var(--text-primary)",
+        }}
+      >
+        {item.previewText}
+      </pre>
+    </div>
+  );
+}
+
 export function VaultTrashTab({
   locale,
   retentionDays,
@@ -142,76 +276,15 @@ export function VaultTrashTab({
 
   return (
     <div className="space-y-4">
-      {/* Header & Retention Policy */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5"
-        style={{
-          backgroundColor: "var(--bg-primary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div>
-          <h4 className="text-xs font-bold">
-            {isVi ? "Thùng rác Ghi chú" : "Notes Trash"}
-          </h4>
-          <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            {isVi
-              ? "Các ghi chú, thư mục, canvas và tệp đính kèm đã xóa được giữ an toàn để bạn khôi phục bất cứ lúc nào."
-              : "Deleted notes, folders, canvases, and attachments are kept safely here for easy recovery."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[11px]">
-            <span style={{ color: "var(--text-secondary)" }}>
-              {isVi ? "Tự dọn sau:" : "Auto-purge:"}
-            </span>
-            <select
-              value={retentionDays}
-              onChange={(e) => onChangeRetentionDays(Number(e.target.value))}
-              className="rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            >
-              <option value={7}>{isVi ? "7 ngày" : "7 days"}</option>
-              <option value={30}>{isVi ? "30 ngày" : "30 days"}</option>
-              <option value={90}>{isVi ? "90 ngày" : "90 days"}</option>
-              <option value={0}>{isVi ? "Không tự xóa" : "Never"}</option>
-            </select>
-          </label>
-
-          {counts.all > 0 && (
-            <>
-              <button
-                type="button"
-                disabled={bulkBusy}
-                onClick={() => void handleRestoreAll()}
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)] disabled:opacity-50"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>{isVi ? "Khôi phục tất cả" : "Restore all"}</span>
-              </button>
-              <button
-                type="button"
-                disabled={bulkBusy}
-                onClick={() => setConfirmEmpty(true)}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:opacity-90 disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--danger-soft)",
-                  color: "var(--danger)",
-                }}
-              >
-                <Trash2 className="h-3 w-3" />
-                <span>{isVi ? "Dọn sạch thùng rác" : "Empty trash"}</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+      <VaultTrashHeaderBar
+        isVi={isVi}
+        retentionDays={retentionDays}
+        totalCount={counts.all}
+        bulkBusy={bulkBusy}
+        onChangeRetentionDays={onChangeRetentionDays}
+        onRestoreAll={() => void handleRestoreAll()}
+        onRequestEmpty={() => setConfirmEmpty(true)}
+      />
 
       {/* Filter pills & search */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -300,38 +373,12 @@ export function VaultTrashTab({
         </div>
       )}
 
-      {/* Preview box */}
       {previewItem && (
-        <div
-          className="rounded-xl border p-3.5 space-y-2"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--accent)",
-          }}
-        >
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span>
-              {isVi ? "Xem trước:" : "Preview:"} {previewItem.title}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPreviewItem(null)}
-              className="text-[11px] underline cursor-pointer"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {isVi ? "Đóng" : "Close"}
-            </button>
-          </div>
-          <pre
-            className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg p-2.5 text-[11px] font-mono"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              color: "var(--text-primary)",
-            }}
-          >
-            {previewItem.previewText}
-          </pre>
-        </div>
+        <VaultTrashPreviewBox
+          item={previewItem}
+          isVi={isVi}
+          onClose={() => setPreviewItem(null)}
+        />
       )}
 
       <ConfirmDialog

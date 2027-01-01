@@ -36,6 +36,224 @@ const CELL_BADGE_COLORS: Record<SandboxCellKind, string> = {
   markdown: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
 };
 
+function SandboxNotebookCellCard({
+  cell,
+  idx,
+  totalCells,
+  running,
+  runLabel,
+  askAiLabel,
+  onRunCell,
+  onAskAiAboutCell,
+  onMoveCell,
+  onRemoveCell,
+  onUpdateSource,
+}: {
+  cell: SandboxNotebookCell;
+  idx: number;
+  totalCells: number;
+  running: boolean;
+  runLabel: string;
+  askAiLabel: string;
+  onRunCell: (id: string) => void;
+  onAskAiAboutCell?: (cell: SandboxNotebookCell) => void;
+  onMoveCell: (idx: number, dir: -1 | 1) => void;
+  onRemoveCell: (id: string) => void;
+  onUpdateSource: (id: string, source: string) => void;
+}) {
+  return (
+    <div
+      className="rounded-2xl border overflow-hidden shadow-xs"
+      style={{
+        backgroundColor: "var(--bg-elevated)",
+        borderColor: cell.lastOutcome === "error" ? "var(--danger)" : "var(--border-subtle)",
+      }}
+    >
+      <div
+        className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+        style={{
+          backgroundColor: "var(--bg-secondary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10.5px] opacity-65">
+            [{cell.executionCount ?? " "}]
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${CELL_BADGE_COLORS[cell.kind]}`}
+          >
+            {cell.kind}
+          </span>
+          {cell.durationMs !== undefined && cell.durationMs > 0 && (
+            <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+              {cell.durationMs}ms
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          {cell.kind !== "markdown" && (
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => onRunCell(cell.id)}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-45"
+              style={{ color: "var(--accent)" }}
+            >
+              <Play className="h-3 w-3" />
+              <span>{runLabel}</span>
+            </button>
+          )}
+          {onAskAiAboutCell && (
+            <button
+              type="button"
+              onClick={() => onAskAiAboutCell(cell)}
+              className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+              style={{ color: "var(--text-secondary)" }}
+              title={askAiLabel}
+            >
+              <Sparkles className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={idx === 0}
+            onClick={() => onMoveCell(idx, -1)}
+            className="rounded-md p-1 cursor-pointer disabled:opacity-30"
+            aria-label="Move cell up"
+          >
+            <ArrowUp className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            disabled={idx === totalCells - 1}
+            onClick={() => onMoveCell(idx, 1)}
+            className="rounded-md p-1 cursor-pointer disabled:opacity-30"
+            aria-label="Move cell down"
+          >
+            <ArrowDown className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onRemoveCell(cell.id)}
+            className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ color: "var(--danger)" }}
+            aria-label="Delete cell"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      <textarea
+        rows={Math.min(18, Math.max(2, cell.source.split("\n").length + 1))}
+        value={cell.source}
+        onChange={(e) => onUpdateSource(cell.id, e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && cell.kind !== "markdown") {
+            e.preventDefault();
+            onRunCell(cell.id);
+          }
+        }}
+        className="block w-full resize-y px-3.5 py-2.5 font-mono text-[12.5px] leading-relaxed outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          color: "var(--text-primary)",
+        }}
+      />
+
+      {cell.kind === "markdown" && cell.source.trim() && (
+        <div className="border-t px-4 py-2.5 text-sm" style={{ borderColor: "var(--border-subtle)" }}>
+          <RichMarkdown content={cell.source} />
+        </div>
+      )}
+
+      {(cell.stdout ||
+        cell.stderr ||
+        (cell.images?.length ?? 0) > 0 ||
+        (cell.tables?.length ?? 0) > 0) && (
+        <div
+          className="border-t divide-y text-xs"
+          style={{
+            borderColor: "var(--border-subtle)",
+            backgroundColor: "var(--bg-secondary)",
+          }}
+        >
+          {cell.stdout && (
+            <pre className="m-0 px-3.5 py-2 font-mono text-[12px] whitespace-pre-wrap overflow-x-auto">
+              {cell.stdout}
+            </pre>
+          )}
+          {cell.stderr && (
+            <div
+              className="px-3.5 py-2 space-y-1"
+              style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+            >
+              <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase">
+                <AlertTriangle className="h-3 w-3" />
+                <span>Error</span>
+              </div>
+              <pre className="m-0 font-mono text-[11.5px] whitespace-pre-wrap overflow-x-auto">
+                {cell.stderr}
+              </pre>
+            </div>
+          )}
+          {cell.images && cell.images.length > 0 && (
+            <div className="p-3 space-y-2">
+              {cell.images.map((img, i) => (
+                <img
+                  key={`${img.name}-${i}`}
+                  src={img.dataUrl}
+                  alt={img.name}
+                  className="max-w-full rounded-xl border bg-white"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                />
+              ))}
+            </div>
+          )}
+          {cell.tables && cell.tables.length > 0 && (
+            <div className="p-2.5 overflow-x-auto">
+              {cell.tables.map((tbl, ti) => (
+                <table key={ti} className="w-full border-collapse font-mono text-[11px]">
+                  <thead>
+                    <tr>
+                      {tbl.columns.map((c) => (
+                        <th
+                          key={c}
+                          className="border-b px-2 py-1 text-left font-semibold"
+                          style={{ borderColor: "var(--border-subtle)" }}
+                        >
+                          {c}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tbl.rows.slice(0, 30).map((row, ri) => (
+                      <tr key={ri}>
+                        {row.map((val, ci) => (
+                          <td
+                            key={ci}
+                            className="border-b px-2 py-1"
+                            style={{ borderColor: "var(--border-subtle)" }}
+                          >
+                            {val === null ? "NULL" : String(val)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const SandboxNotebookView = React.memo(function SandboxNotebookView({
   locale,
   cells,
@@ -132,195 +350,20 @@ export const SandboxNotebookView = React.memo(function SandboxNotebookView({
       {/* Cells List */}
       <div className="flex-1 overflow-y-auto pw-chat-scroll-subtle p-3 space-y-3">
         {cells.map((cell, idx) => (
-          <div
+          <SandboxNotebookCellCard
             key={cell.id}
-            className="rounded-2xl border overflow-hidden shadow-xs"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor:
-                cell.lastOutcome === "error" ? "var(--danger)" : "var(--border-subtle)",
-            }}
-          >
-            {/* Cell Header */}
-            <div
-              className="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
-              style={{
-                backgroundColor: "var(--bg-secondary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10.5px] opacity-65">
-                  [{cell.executionCount ?? " "}]
-                </span>
-                <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${CELL_BADGE_COLORS[cell.kind]}`}>
-                  {cell.kind}
-                </span>
-                {cell.durationMs !== undefined && cell.durationMs > 0 && (
-                  <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                    {cell.durationMs}ms
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1">
-                {cell.kind !== "markdown" && (
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() => onRunCell(cell.id)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold cursor-pointer hover:bg-[var(--bg-elevated)] disabled:opacity-45"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    <Play className="h-3 w-3" />
-                    <span>{t.sandboxRun}</span>
-                  </button>
-                )}
-                {onAskAiAboutCell && (
-                  <button
-                    type="button"
-                    onClick={() => onAskAiAboutCell(cell)}
-                    className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-                    style={{ color: "var(--text-secondary)" }}
-                    title={t.sandboxAskAiCell}
-                  >
-                    <Sparkles className="h-3 w-3" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() => moveCell(idx, -1)}
-                  className="rounded-md p-1 cursor-pointer disabled:opacity-30"
-                  aria-label="Move cell up"
-                >
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === cells.length - 1}
-                  onClick={() => moveCell(idx, 1)}
-                  className="rounded-md p-1 cursor-pointer disabled:opacity-30"
-                  aria-label="Move cell down"
-                >
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeCell(cell.id)}
-                  className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-                  style={{ color: "var(--danger)" }}
-                  aria-label="Delete cell"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-
-            {/* Cell Editor */}
-            <textarea
-              rows={Math.min(18, Math.max(2, cell.source.split("\n").length + 1))}
-              value={cell.source}
-              onChange={(e) => updateCellSource(cell.id, e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && cell.kind !== "markdown") {
-                  e.preventDefault();
-                  onRunCell(cell.id);
-                }
-              }}
-              className="block w-full resize-y px-3.5 py-2.5 font-mono text-[12.5px] leading-relaxed outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                color: "var(--text-primary)",
-              }}
-            />
-
-            {/* Markdown preview */}
-            {cell.kind === "markdown" && cell.source.trim() && (
-              <div
-                className="border-t px-4 py-2.5 text-sm"
-                style={{ borderColor: "var(--border-subtle)" }}
-              >
-                <RichMarkdown content={cell.source} />
-              </div>
-            )}
-
-            {/* Cell Outputs */}
-            {(cell.stdout || cell.stderr || (cell.images?.length ?? 0) > 0 || (cell.tables?.length ?? 0) > 0) && (
-              <div
-                className="border-t divide-y text-xs"
-                style={{
-                  borderColor: "var(--border-subtle)",
-                  backgroundColor: "var(--bg-secondary)",
-                }}
-              >
-                {cell.stdout && (
-                  <pre className="m-0 px-3.5 py-2 font-mono text-[12px] whitespace-pre-wrap overflow-x-auto">
-                    {cell.stdout}
-                  </pre>
-                )}
-                {cell.stderr && (
-                  <div
-                    className="px-3.5 py-2 space-y-1"
-                    style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
-                  >
-                    <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase">
-                      <AlertTriangle className="h-3 w-3" />
-                      <span>Error</span>
-                    </div>
-                    <pre className="m-0 font-mono text-[11.5px] whitespace-pre-wrap overflow-x-auto">
-                      {cell.stderr}
-                    </pre>
-                  </div>
-                )}
-                {cell.images && cell.images.length > 0 && (
-                  <div className="p-3 space-y-2">
-                    {cell.images.map((img, i) => (
-                      <img
-                        key={`${img.name}-${i}`}
-                        src={img.dataUrl}
-                        alt={img.name}
-                        className="max-w-full rounded-xl border bg-white"
-                        style={{ borderColor: "var(--border-subtle)" }}
-                      />
-                    ))}
-                  </div>
-                )}
-                {cell.tables && cell.tables.length > 0 && (
-                  <div className="p-2.5 overflow-x-auto">
-                    {cell.tables.map((tbl, ti) => (
-                      <table key={ti} className="w-full border-collapse font-mono text-[11px]">
-                        <thead>
-                          <tr>
-                            {tbl.columns.map((c) => (
-                              <th
-                                key={c}
-                                className="border-b px-2 py-1 text-left font-semibold"
-                                style={{ borderColor: "var(--border-subtle)" }}
-                              >
-                                {c}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {tbl.rows.slice(0, 30).map((row, ri) => (
-                            <tr key={ri}>
-                              {row.map((val, ci) => (
-                                <td key={ci} className="border-b px-2 py-1" style={{ borderColor: "var(--border-subtle)" }}>
-                                  {val === null ? "NULL" : String(val)}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+            cell={cell}
+            idx={idx}
+            totalCells={cells.length}
+            running={running}
+            runLabel={t.sandboxRun}
+            askAiLabel={t.sandboxAskAiCell}
+            onRunCell={onRunCell}
+            onAskAiAboutCell={onAskAiAboutCell}
+            onMoveCell={moveCell}
+            onRemoveCell={removeCell}
+            onUpdateSource={updateCellSource}
+          />
         ))}
       </div>
     </div>

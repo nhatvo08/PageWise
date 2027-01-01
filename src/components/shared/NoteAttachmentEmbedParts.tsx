@@ -2,14 +2,20 @@
 
 import {
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
+  ExternalLink,
   FileCode2,
   FileImage,
   FileSpreadsheet,
   FileText,
   Film,
+  Loader2,
+  Maximize2,
   Music,
   Presentation,
+  Sparkles,
   X,
 } from "lucide-react";
 import type { NoteAttachmentItem, NoteAttachmentKind } from "@/contracts";
@@ -123,6 +129,146 @@ export function AttachmentFullscreenModal({
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+export type AttachmentAiAction = "summarize" | "key_points" | "study_table" | "checklist";
+
+export function NoteAttachmentHeaderActions(props: {
+  attachment: NoteAttachmentItem;
+  isVi: boolean;
+  canAiExtract: boolean;
+  aiLoading: boolean;
+  aiMenuOpen: boolean;
+  importingLib: boolean;
+  expanded: boolean;
+  onToggleAiMenu: () => void;
+  onRunAi: (action: AttachmentAiAction) => void;
+  onImportToLibrary: () => void;
+  onOpenFullscreen: () => void;
+  onToggleExpanded: () => void;
+}) {
+  const {
+    attachment,
+    isVi,
+    canAiExtract,
+    aiLoading,
+    aiMenuOpen,
+    importingLib,
+    expanded,
+    onToggleAiMenu,
+    onRunAi,
+    onImportToLibrary,
+    onOpenFullscreen,
+    onToggleExpanded,
+  } = props;
+
+  return (
+    <div className="flex items-center gap-1 shrink-0">
+      {canAiExtract && (
+        <div className="relative">
+          <button
+            type="button"
+            disabled={aiLoading}
+            onClick={onToggleAiMenu}
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85 disabled:opacity-50"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              borderColor: "var(--accent)",
+              color: "var(--accent)",
+            }}
+            title={isVi ? "AI trích xuất vào ghi chú" : "AI extract into note"}
+          >
+            {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+            <span className="hidden sm:inline">AI</span>
+          </button>
+          {aiMenuOpen && (
+            <div
+              className="absolute right-0 top-full z-30 mt-1 w-48 rounded-xl border p-1 shadow-lg"
+              style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-strong)" }}
+            >
+              {(
+                [
+                  { id: "summarize", vi: "Tóm tắt vào ghi chú", en: "Summarize into note" },
+                  { id: "key_points", vi: "Trích ý chính", en: "Extract key points" },
+                  { id: "study_table", vi: "Tạo bảng tổng hợp", en: "Build summary table" },
+                  { id: "checklist", vi: "Tạo checklist ôn tập", en: "Create checklist" },
+                ] as const
+              ).map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => onRunAi(act.id)}
+                  className="w-full rounded-lg px-2.5 py-1.5 text-left text-[11.5px] cursor-pointer hover:bg-[var(--bg-hover)]"
+                  style={{ color: "var(--text-primary)" }}
+                >
+                  {isVi ? act.vi : act.en}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <button
+        type="button"
+        disabled={importingLib}
+        onClick={onImportToLibrary}
+        className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-hover)] disabled:opacity-50"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+          color: "var(--text-secondary)",
+        }}
+      >
+        {importingLib ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : attachment.linkedDocumentId ? (
+          <ExternalLink className="h-3 w-3" />
+        ) : (
+          <BookOpen className="h-3 w-3" />
+        )}
+        <span className="hidden md:inline">
+          {attachment.linkedDocumentId
+            ? isVi
+              ? "Mở Reader"
+              : "Reader"
+            : isVi
+              ? "Vào Thư viện"
+              : "To Library"}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpenFullscreen}
+        className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+        title={isVi ? "Phóng to toàn màn hình" : "Expand fullscreen"}
+      >
+        <Maximize2 className="h-3.5 w-3.5" />
+      </button>
+
+      <a
+        href={`${attachment.url}?download=1`}
+        download={attachment.fileName}
+        className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+        title={isVi ? "Tải xuống" : "Download"}
+      >
+        <Download className="h-3.5 w-3.5" />
+      </a>
+
+      <button
+        type="button"
+        onClick={onToggleExpanded}
+        className="rounded-lg border p-1.5 cursor-pointer hover:bg-[var(--bg-hover)]"
+        style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+        title={expanded ? (isVi ? "Thu gọn" : "Collapse") : (isVi ? "Xem trực tiếp" : "Expand preview")}
+      >
+        {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+      </button>
     </div>
   );
 }

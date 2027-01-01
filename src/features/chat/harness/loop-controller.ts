@@ -79,6 +79,59 @@ export function resolveDynamicStepBudget(
   return Number.isFinite(base) ? Math.max(1, Math.min(24, Math.floor(base))) : 12;
 }
 
+function applyMidRunCompaction(
+  messages: ModelMessage[],
+  opts: HarnessLoopControllerOptions,
+  state: HarnessLoopState
+): ModelMessage[] | undefined {
+  let working = messages;
+  let nextMessages: ModelMessage[] | undefined;
+  let budget = computeContextBudget({
+    contextWindow: opts.contextWindow,
+    messages: working,
+  });
+
+  if (budget.utilizationRatio >= 0.56) {
+    const micro = microCompactToolMessages({
+      messages: working,
+      keepRecentToolMessages: 4,
+      offloadStore: opts.offloadStore,
+    });
+    if (micro.compactedToolResults > 0) {
+      working = micro.messages;
+      nextMessages = working;
+      budget = computeContextBudget({
+        contextWindow: opts.contextWindow,
+        messages: working,
+        offloadedOutputs: opts.offloadStore?.size,
+      });
+      budget.microCompactedCalls =
+        (state.budgetSnapshot?.microCompactedCalls ?? 0) +
+        micro.compactedToolResults;
+    }
+  }
+
+  if (budget.utilizationRatio >= 0.76 && working.length > 8) {
+    const sem = buildStructuredMidRunCompaction({
+      messages: working,
+      locale: opts.locale,
+      keepTailMessages: 6,
+    });
+    if (sem.didCompact) {
+      nextMessages = sem.messages;
+      state.compactedMidRun = true;
+      budget = computeContextBudget({
+        contextWindow: opts.contextWindow,
+        messages: sem.messages,
+        compacted: true,
+        offloadedOutputs: opts.offloadStore?.size,
+      });
+    }
+  }
+  state.budgetSnapshot = budget;
+  return nextMessages;
+}
+
 export function createHarnessLoopController(
   opts: HarnessLoopControllerOptions
 ): HarnessLoopController {
@@ -142,63 +195,14 @@ export function createHarnessLoopController(
     }
     for (const mw of middlewares) {
       if (mw.beforeStep) {
-        await mw.beforeStep({
-          stepIndex: stepNumber,
-          maxSteps,
-          state,
-        });
+        await mw.beforeStep({ stepIndex: stepNumber, maxSteps, state });
       }
     }
 
-    let nextMessages: ModelMessage[] | undefined;
-    if (Array.isArray(messages) && stepNumber >= 2 && messages.length > 6) {
-      let working = messages;
-      let budget = computeContextBudget({
-        contextWindow: opts.contextWindow,
-        messages: working,
-      });
-
-      // Tier 1: Tool-pair-safe Micro-Compaction (prunes stale verbose tool outputs while preserving cache prefix)
-      if (budget.utilizationRatio >= 0.56) {
-        const micro = microCompactToolMessages({
-          messages: working,
-          keepRecentToolMessages: 4,
-          offloadStore: opts.offloadStore,
-        });
-        if (micro.compactedToolResults > 0) {
-          working = micro.messages;
-          nextMessages = working;
-          budget = computeContextBudget({
-            contextWindow: opts.contextWindow,
-            messages: working,
-            offloadedOutputs: opts.offloadStore?.size,
-          });
-          budget.microCompactedCalls =
-            (state.budgetSnapshot?.microCompactedCalls ?? 0) +
-            micro.compactedToolResults;
-        }
-      }
-
-      // Tier 2: Structured tool-pair-safe Semantic Mid-Run Compaction
-      if (budget.utilizationRatio >= 0.76 && working.length > 8) {
-        const sem = buildStructuredMidRunCompaction({
-          messages: working,
-          locale: opts.locale,
-          keepTailMessages: 6,
-        });
-        if (sem.didCompact) {
-          nextMessages = sem.messages;
-          state.compactedMidRun = true;
-          budget = computeContextBudget({
-            contextWindow: opts.contextWindow,
-            messages: sem.messages,
-            compacted: true,
-            offloadedOutputs: opts.offloadStore?.size,
-          });
-        }
-      }
-      state.budgetSnapshot = budget;
-    }
+    let nextMessages =
+      Array.isArray(messages) && stepNumber >= 2 && messages.length > 6
+        ? applyMidRunCompaction(messages, opts, state)
+        : undefined;
 
     const steeringEntries = drainRunSteering(opts.runId);
     if (steeringEntries.length > 0 && Array.isArray(messages)) {
@@ -214,8 +218,6 @@ export function createHarnessLoopController(
       opts.onSteeringApplied?.(steeringEntries, stepNumber);
     }
 
-    // Reserve the final step (or post-doom-loop step) for final answer synthesis
-    // so the user never receives an empty tool-only turn.
     const disableTools =
       opts.hasTools &&
       (state.doomLoopTripped || (maxSteps > 1 && stepNumber >= maxSteps - 1));
@@ -243,11 +245,7 @@ export function createHarnessLoopController(
   const onStepFinish = async (finishReason?: string): Promise<void> => {
     for (const mw of middlewares) {
       if (mw.onStepFinish) {
-        await mw.onStepFinish({
-          stepIndex: state.stepIndex,
-          finishReason,
-          state,
-        });
+        await mw.onStepFinish({ stepIndex: state.stepIndex, finishReason, state });
       }
     }
   };

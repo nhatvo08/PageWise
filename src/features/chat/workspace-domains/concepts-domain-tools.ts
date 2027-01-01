@@ -19,11 +19,8 @@ export interface ConceptsDomainToolsOptions {
   allowWrites?: boolean;
 }
 
-export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): ToolSet {
-  const isVi = opts.locale === "vi";
-  const allowWrites = opts.allowWrites !== false;
-
-  const readTools: ToolSet = {
+function buildConceptReadTools(opts: ConceptsDomainToolsOptions, isVi: boolean): ToolSet {
+  return {
     get_mastery_overview: tool({
       description: isVi
         ? "Đọc tổng quan mô hình người học & đồ thị khái niệm: mức thành thạo (verified/cram_ready/practicing/fragile/unseen), calibration κ, điểm mù ảo tưởng hiểu biết và danh sách hiểu nhầm (misconceptions) đang hoạt động."
@@ -31,9 +28,7 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       inputSchema: z.object({
         documentId: z.string().max(160).optional(),
         courseId: z.string().max(160).optional(),
-        tier: z
-          .enum(["unseen", "fragile", "practicing", "cram_ready", "verified"])
-          .optional(),
+        tier: z.enum(["unseen", "fragile", "practicing", "cram_ready", "verified"]).optional(),
       }),
       execute: async ({ documentId, courseId, tier }) => {
         const overview = getMasteryOverview({
@@ -52,12 +47,8 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
           overconfidentConceptsCount: overview.overconfidentConceptsCount,
           activeMisconceptions: overview.activeMisconceptions.slice(0, 15),
           concepts: overview.concepts.slice(0, 35).map((c) => ({
-            id: c.id,
-            title: c.title,
-            documentId: c.documentId,
-            masteryTier: c.masteryTier,
-            scaffoldLevel: c.scaffoldLevel,
-            retrievability: Number(c.retrievabilityCache.toFixed(2)),
+            id: c.id, title: c.title, documentId: c.documentId, masteryTier: c.masteryTier,
+            scaffoldLevel: c.scaffoldLevel, retrievability: Number(c.retrievabilityCache.toFixed(2)),
             unitIndex: c.unitIndex,
           })),
         };
@@ -68,27 +59,21 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       description: isVi
         ? "Xem chi tiết một khái niệm: định nghĩa ngắn, khái niệm tiên quyết/phụ thuộc, lịch sử bằng chứng truy hồi và lỗi sai liên quan."
         : "Inspect a specific concept in detail: definition, prerequisite/dependent edges, retrieval evidence history, and related misconceptions.",
-      inputSchema: z.object({
-        conceptId: z.string().min(1).max(160),
-      }),
+      inputSchema: z.object({ conceptId: z.string().min(1).max(160) }),
       execute: async ({ conceptId }) => {
         const detail = getConceptDetail(conceptId);
         return {
-          ok: true,
-          summary: detail.concept.title,
-          concept: detail.concept,
-          edges: detail.edges,
-          misconceptions: detail.misconceptions,
+          ok: true, summary: detail.concept.title, concept: detail.concept,
+          edges: detail.edges, misconceptions: detail.misconceptions,
           recentEvidence: detail.recentEvidence.slice(0, 12),
         };
       },
     }),
   };
+}
 
-  if (!allowWrites) return readTools;
-
+function buildConceptCoreWriteTools(opts: ConceptsDomainToolsOptions, isVi: boolean): ToolSet {
   return {
-    ...readTools,
     create_concept: tool({
       description: isVi
         ? "Tạo mới một khái niệm (Concept) gắn với tài liệu trong đồ thị Mastery."
@@ -102,19 +87,13 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       }),
       execute: async ({ documentId, title, shortDefinition, unitIndex, unitLabel }) => {
         const targetDocId = documentId ?? opts.documentId;
-        if (!targetDocId) {
-          return { ok: false, error: "documentId is required to create a concept." };
-        }
+        if (!targetDocId) return { ok: false, error: "documentId is required to create a concept." };
         const created = createManualConcept({
-          documentId: targetDocId,
-          title,
-          shortDefinition: shortDefinition ?? "",
-          unitIndex: unitIndex ?? 1,
-          unitLabel: unitLabel ?? "",
+          documentId: targetDocId, title, shortDefinition: shortDefinition ?? "",
+          unitIndex: unitIndex ?? 1, unitLabel: unitLabel ?? "",
         });
         return {
-          ok: true,
-          concept: created,
+          ok: true, concept: created,
           summary: isVi ? `Đã tạo khái niệm "${created.title}"` : `Created concept "${created.title}"`,
         };
       },
@@ -134,8 +113,7 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       execute: async ({ conceptId, ...patch }) => {
         const updated = updateConcept(conceptId, patch);
         return {
-          ok: true,
-          concept: updated,
+          ok: true, concept: updated,
           summary: isVi ? `Đã cập nhật khái niệm "${updated.title}"` : `Updated concept "${updated.title}"`,
         };
       },
@@ -145,16 +123,13 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       description: isVi
         ? "Khởi tạo nhanh danh sách khái niệm từ mục lục (TOC) của tài liệu mà không tốn token AI."
         : "Seed initial concepts offline directly from a document's table of contents (TOC).",
-      inputSchema: z.object({
-        documentId: z.string().min(1).max(160).optional(),
-      }),
+      inputSchema: z.object({ documentId: z.string().min(1).max(160).optional() }),
       execute: async ({ documentId }) => {
         const targetDocId = documentId ?? opts.documentId;
         if (!targetDocId) return { ok: false, error: "documentId is required." };
         const seeded = ensureTocFallbackConcepts(targetDocId);
         return {
-          ok: true,
-          createdCount: seeded.length,
+          ok: true, createdCount: seeded.length,
           summary: isVi
             ? `Đã khởi tạo ${seeded.length} khái niệm từ mục lục`
             : `Seeded ${seeded.length} concept(s) from TOC`,
@@ -162,6 +137,24 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       },
     }),
 
+    delete_concept: tool({
+      description: isVi
+        ? "Xóa vĩnh viễn một khái niệm khỏi đồ thị Mastery (yêu cầu người dùng phê duyệt)."
+        : "Permanently delete a concept from the Mastery graph (requires explicit user approval).",
+      inputSchema: z.object({ conceptId: z.string().min(1).max(160) }),
+      execute: async ({ conceptId }) => {
+        deleteConcept(conceptId);
+        return {
+          ok: true, conceptId,
+          summary: isVi ? `Đã xóa khái niệm ${conceptId}` : `Deleted concept ${conceptId}`,
+        };
+      },
+    }),
+  };
+}
+
+function buildConceptRelationWriteTools(opts: ConceptsDomainToolsOptions, isVi: boolean): ToolSet {
+  return {
     record_misconception: tool({
       description: isVi
         ? "Ghi nhận một lỗi hiểu nhầm (misconception) cụ thể của người học cho một khái niệm để theo dõi và sửa triệt để."
@@ -174,28 +167,16 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
         correctModel: z.string().max(600).optional(),
         severity: z.enum(["low", "medium", "high"]).optional().default("medium"),
       }),
-      execute: async ({
-        conceptId,
-        documentId,
-        description,
-        learnerBelief,
-        correctModel,
-        severity,
-      }) => {
+      execute: async ({ conceptId, documentId, description, learnerBelief, correctModel, severity }) => {
         const targetDocId = documentId ?? opts.documentId;
         if (!targetDocId) return { ok: false, error: "documentId is required." };
         const res = recordMisconception({
-          conceptId,
-          documentId: targetDocId,
-          sourceType: "chat",
-          patternSummary: description,
-          learnerBelief: learnerBelief ?? "",
-          correctModel: correctModel ?? "",
-          severity: severity ?? "medium",
+          conceptId, documentId: targetDocId, sourceType: "chat",
+          patternSummary: description, learnerBelief: learnerBelief ?? "",
+          correctModel: correctModel ?? "", severity: severity ?? "medium",
         });
         return {
-          ok: true,
-          misconceptionId: res.id,
+          ok: true, misconceptionId: res.id,
           summary: isVi ? "Đã ghi nhận hiểu nhầm mới" : "Recorded misconception",
         };
       },
@@ -212,12 +193,8 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       execute: async ({ misconceptionId, status }) => {
         updateMisconceptionStatus(misconceptionId, status);
         return {
-          ok: true,
-          misconceptionId,
-          status,
-          summary: isVi
-            ? `Đã chuyển trạng thái hiểu nhầm → ${status}`
-            : `Marked misconception as ${status}`,
+          ok: true, misconceptionId, status,
+          summary: isVi ? `Đã chuyển trạng thái hiểu nhầm → ${status}` : `Marked misconception as ${status}`,
         };
       },
     }),
@@ -226,38 +203,30 @@ export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): Tool
       description: isVi
         ? "Liên kết tự động các khái niệm trùng lặp/liên quan xuyên suốt nhiều tài liệu trong một Khóa học."
         : "Automatically link related/overlapping concepts across documents inside a Course.",
-      inputSchema: z.object({
-        courseId: z.string().min(1).max(160).optional(),
-      }),
+      inputSchema: z.object({ courseId: z.string().min(1).max(160).optional() }),
       execute: async ({ courseId }) => {
         const target = courseId ?? opts.courseId;
         if (!target) return { ok: false, error: "courseId is required." };
         const res = linkCourseConcepts(target);
         return {
-          ok: true,
-          ...res,
+          ok: true, ...res,
           summary: isVi
             ? `Đã liên kết ${res.linkedCount} khái niệm (${res.canonicalGroups} nhóm)`
             : `Linked ${res.linkedCount} concept(s) into ${res.canonicalGroups} group(s)`,
         };
       },
     }),
+  };
+}
 
-    delete_concept: tool({
-      description: isVi
-        ? "Xóa vĩnh viễn một khái niệm khỏi đồ thị Mastery (yêu cầu người dùng phê duyệt)."
-        : "Permanently delete a concept from the Mastery graph (requires explicit user approval).",
-      inputSchema: z.object({
-        conceptId: z.string().min(1).max(160),
-      }),
-      execute: async ({ conceptId }) => {
-        deleteConcept(conceptId);
-        return {
-          ok: true,
-          conceptId,
-          summary: isVi ? `Đã xóa khái niệm ${conceptId}` : `Deleted concept ${conceptId}`,
-        };
-      },
-    }),
+export function buildConceptsDomainTools(opts: ConceptsDomainToolsOptions): ToolSet {
+  const isVi = opts.locale === "vi";
+  const allowWrites = opts.allowWrites !== false;
+  const readTools = buildConceptReadTools(opts, isVi);
+  if (!allowWrites) return readTools;
+  return {
+    ...readTools,
+    ...buildConceptCoreWriteTools(opts, isVi),
+    ...buildConceptRelationWriteTools(opts, isVi),
   };
 }

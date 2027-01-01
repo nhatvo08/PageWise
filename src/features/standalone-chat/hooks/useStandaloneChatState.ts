@@ -25,6 +25,47 @@ export interface StandaloneChatArgs {
   syncLocation?: boolean;
 }
 
+function useStandaloneChatRefs(
+  activeSessionId: string | null,
+  messages: StandaloneMessageItem[],
+  runtimeOptions: StandaloneRuntimeOptions
+) {
+  const activeSessionIdRef = useRef<string | null>(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+  const syncedMetaSessionIdRef = useRef<string | null>(null);
+  const viewStreamControllersRef = useRef<AbortController[]>([]);
+  const sendInFlightRef = useRef(false);
+  const listRequestRef = useRef<AbortController | null>(null);
+  const cancelListRequest = useCallback(() => listRequestRef.current?.abort(), []);
+  const creatingRef = useRef<Promise<string> | null>(null);
+  const branchPendingRef = useRef(false);
+  const stopPendingRef = useRef(false);
+  const messagesRef = useRef<StandaloneMessageItem[]>([]);
+  messagesRef.current = messages;
+  const viewEpochRef = useRef(0);
+  const uploadCountRef = useRef(0);
+  const providerTouchedRef = useRef(false);
+  const settingsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSettingsPatchRef = useRef<Partial<AppSettingsValues>>({});
+  const runtimeTouchedRef = useRef(false);
+  const runtimeOptionsRef = useRef(runtimeOptions);
+  runtimeOptionsRef.current = runtimeOptions;
+
+  const detachViewStreams = useCallback(() => {
+    for (const ctrl of viewStreamControllersRef.current) {
+      ctrl.abort();
+    }
+    viewStreamControllersRef.current = [];
+  }, []);
+
+  return {
+    activeSessionIdRef, syncedMetaSessionIdRef, viewStreamControllersRef, sendInFlightRef,
+    listRequestRef, cancelListRequest, creatingRef, branchPendingRef, stopPendingRef,
+    messagesRef, viewEpochRef, uploadCountRef, providerTouchedRef, settingsSaveTimerRef,
+    pendingSettingsPatchRef, runtimeTouchedRef, runtimeOptionsRef, detachViewStreams,
+  };
+}
+
 export function useStandaloneChatState(args: StandaloneChatArgs) {
   const { locale, initialSessionId, startNew = false, syncLocation = true } = args;
 
@@ -82,35 +123,11 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     activeSessionId && runningSessionIds.includes(activeSessionId)
   );
 
-  const activeSessionIdRef = useRef<string | null>(activeSessionId);
-  activeSessionIdRef.current = activeSessionId;
-  const syncedMetaSessionIdRef = useRef<string | null>(null);
-  const viewStreamControllersRef = useRef<AbortController[]>([]);
-  const sendInFlightRef = useRef(false);
-  const listRequestRef = useRef<AbortController | null>(null);
-  const cancelListRequest = useCallback(() => listRequestRef.current?.abort(), []);
-  const creatingRef = useRef<Promise<string> | null>(null);
-  const branchPendingRef = useRef(false);
-  const stopPendingRef = useRef(false);
-  const messagesRef = useRef<StandaloneMessageItem[]>([]);
-  messagesRef.current = messages;
-  const viewEpochRef = useRef(0);
-  const uploadCountRef = useRef(0);
-  const providerTouchedRef = useRef(false);
-  const settingsSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
-  const pendingSettingsPatchRef = useRef<Partial<AppSettingsValues>>({});
-  const runtimeTouchedRef = useRef(false);
-  const runtimeOptionsRef = useRef(runtimeOptions);
-  runtimeOptionsRef.current = runtimeOptions;
-
-  const detachViewStreams = useCallback(() => {
-    for (const ctrl of viewStreamControllersRef.current) {
-      ctrl.abort();
-    }
-    viewStreamControllersRef.current = [];
-  }, []);
+  const refs = useStandaloneChatRefs(activeSessionId, messages, runtimeOptions);
+  const {
+    viewEpochRef, creatingRef, sendInFlightRef, branchPendingRef, stopPendingRef,
+    uploadCountRef, providerTouchedRef, runtimeTouchedRef, detachViewStreams,
+  } = refs;
 
   const edits = useSessionEdits(
     (sessionId, patch) => patchStandaloneSessionApi({ sessionId, ...patch }, true),
@@ -151,7 +168,10 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     setUploadingAttachments(false);
     providerTouchedRef.current = false;
     runtimeTouchedRef.current = false;
-  }, [detachViewStreams, edits]);
+  }, [
+    branchPendingRef, creatingRef, detachViewStreams, edits, providerTouchedRef,
+    runtimeTouchedRef, sendInFlightRef, stopPendingRef, uploadCountRef, viewEpochRef,
+  ]);
 
   const markSessionRunning = useCallback(
     (sessionId: string, isRunning: boolean) => {
@@ -190,11 +210,7 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
     setCustomSystemPrompt, workspaceRefs, setWorkspaceRefs, attachments, setAttachments,
     attachedImage, setAttachedImage, uploadingAttachments, setUploadingAttachments, input,
     setInput, runningSessionIds, setRunningSessionIds, errorMsg, setErrorMsg, statusToast,
-    settingsSaveStatus, setSettingsSaveStatus, streaming, activeSessionIdRef,
-    syncedMetaSessionIdRef, viewStreamControllersRef, sendInFlightRef, listRequestRef,
-    cancelListRequest, creatingRef, branchPendingRef, stopPendingRef, messagesRef,
-    viewEpochRef, uploadCountRef, providerTouchedRef, settingsSaveTimerRef,
-    pendingSettingsPatchRef, runtimeTouchedRef, runtimeOptionsRef, detachViewStreams, edits,
+    settingsSaveStatus, setSettingsSaveStatus, streaming, ...refs, edits,
     drafts, applyRestoredDraft, resetView, markSessionRunning, showToast,
   };
 }

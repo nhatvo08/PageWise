@@ -3,13 +3,26 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { extensionTranslations } from "@/lib/i18n/translations";
-import type { MissionControlTabId } from "@/core";
+import type { MissionControlTabId, TurnCheckpointSummary } from "@/core";
+import type { useArtifactStudio, VersionedStudioArtifact } from "@/features/artifacts";
 import { subscribeOpenSandbox } from "@/features/sandbox";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useVoiceIO } from "../hooks/useVoiceIO";
 import type { ChatAssistantItem, ChatProjectItem } from "../types";
 
+const ArtifactSplitPane = dynamic(
+  () => import("./ArtifactSplitPane").then((m) => m.ArtifactSplitPane),
+  { ssr: false }
+);
+const SandboxWorkbench = dynamic(
+  () => import("@/features/sandbox").then((m) => m.SandboxWorkbench),
+  { ssr: false }
+);
+const MissionControlWorkbench = dynamic(
+  () => import("./MissionControlWorkbench").then((m) => m.MissionControlWorkbench),
+  { ssr: false }
+);
 const ProviderDrawer = dynamic(
   () => import("@/features/settings").then((m) => m.ProviderDrawer),
   { ssr: false }
@@ -276,5 +289,92 @@ export function StandaloneWorkspaceModals({
         />
       )}
     </>
+  );
+}
+
+export function StandaloneRightMissionPane({
+  effectiveMissionTab,
+  onSelectTab,
+  onClose,
+  chat,
+  locale,
+  theme,
+  checkpoints,
+  onRequestRewind,
+  artifactStudio,
+  sandboxFileCount,
+  onFilesMutated,
+  onAskSandboxAi,
+  onAskAiFixArtifactError,
+  onRefineArtifact,
+}: {
+  effectiveMissionTab: MissionControlTabId;
+  onSelectTab: (tab: MissionControlTabId) => void;
+  onClose: () => void;
+  chat: ReturnType<typeof useStandaloneChat>;
+  locale: "vi" | "en";
+  theme: string;
+  checkpoints: TurnCheckpointSummary[];
+  onRequestRewind: (cpId: string) => void;
+  artifactStudio: ReturnType<typeof useArtifactStudio>;
+  sandboxFileCount: number;
+  onFilesMutated: () => void;
+  onAskSandboxAi: (prompt: string) => void;
+  onAskAiFixArtifactError: (art: VersionedStudioArtifact, errorMessage: string) => void;
+  onRefineArtifact: (
+    art: VersionedStudioArtifact,
+    instruction: string,
+    latestCode: string
+  ) => void;
+}) {
+  return (
+    <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
+      <MissionControlWorkbench
+        activeTab={effectiveMissionTab}
+        onSelectTab={onSelectTab}
+        onClose={onClose}
+        sessionId={chat.activeSessionId || null}
+        projectId={chat.activeSession?.projectId || null}
+        contextWindow={
+          chat.providers.find((p) => p.id === chat.selectedProviderId)?.options
+            ?.contextWindow ?? null
+        }
+        locale={locale}
+        messages={chat.messages}
+        checkpoints={checkpoints}
+        onRequestRewind={onRequestRewind}
+        artifactsCount={artifactStudio.artifacts.length}
+        sandboxFileCount={sandboxFileCount}
+        sandboxPaneNode={
+          <SandboxWorkbench
+            sessionId={chat.activeSessionId || null}
+            projectId={chat.activeSession?.projectId || null}
+            locale={locale}
+            isDark={theme === "dark"}
+            ensureSession={chat.ensureSession}
+            onFilesMutated={onFilesMutated}
+            onAskAiPrompt={onAskSandboxAi}
+            onClose={onClose}
+          />
+        }
+        artifactsPaneNode={
+          <ArtifactSplitPane
+            artifacts={artifactStudio.artifacts}
+            activeArtifactId={artifactStudio.activeArtifactId}
+            locale={locale}
+            isDark={theme === "dark"}
+            loadingFile={artifactStudio.loadingFile}
+            inspectError={artifactStudio.inspectError}
+            draftStore={artifactStudio.draftStore}
+            onCreate={artifactStudio.createArtifact}
+            onSelectArtifact={artifactStudio.openArtifactById}
+            onClose={onClose}
+            onAskAiFixError={onAskAiFixArtifactError}
+            onRefineArtifact={onRefineArtifact}
+            onSaveRevision={artifactStudio.saveUserRevision}
+          />
+        }
+      />
+    </div>
   );
 }

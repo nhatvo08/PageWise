@@ -25,6 +25,103 @@ interface ChatSettingsAssistantsTabProps {
   onDeleteProject: (id: string) => Promise<void>;
 }
 
+function ProjectsManagerSection({
+  isVi,
+  projects,
+  onCreateProject,
+  onEditProject,
+  onDeleteProject,
+}: {
+  isVi: boolean;
+  projects: ChatProjectItem[];
+  onCreateProject: () => void;
+  onEditProject: (project: ChatProjectItem) => void;
+  onDeleteProject: (id: string) => Promise<void>;
+}) {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Folder className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: "var(--text-muted)" }}
+          >
+            {isVi ? `Dự án (${projects.length})` : `Projects (${projects.length})`}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCreateProject}
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:bg-[var(--bg-secondary)]"
+          style={{ borderColor: "var(--border-subtle)", color: "var(--accent)" }}
+        >
+          <Plus className="h-3 w-3" />
+          <span>{isVi ? "Tạo Dự án" : "New Project"}</span>
+        </button>
+      </div>
+
+      {projects.length === 0 ? (
+        <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+          {isVi
+            ? "Chưa có dự án nào. Tạo dự án để gom nhóm hội thoại kèm System Prompt và tài liệu ghim riêng."
+            : "No projects yet. Create one to group chats with shared instructions and pinned references."}
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          {projects.map((p) => (
+            <div
+              key={p.id}
+              className="rounded-2xl border px-3 py-2.5 flex items-center justify-between gap-2"
+              style={{
+                backgroundColor: "var(--bg-primary)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Folder
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: p.color || "var(--accent)" }}
+                />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">{p.name}</div>
+                  <div
+                    className="text-[10.5px] truncate"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {p.sessionCount ?? 0} {isVi ? "hội thoại" : "chats"}
+                    {p.pinnedRefs.length > 0
+                      ? ` · ${p.pinnedRefs.length} ${isVi ? "tài liệu ghim" : "pinned refs"}`
+                      : ""}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onEditProject(p)}
+                  className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onDeleteProject(p.id)}
+                  className="rounded-lg p-1 cursor-pointer hover:bg-[var(--danger-soft)]"
+                  style={{ color: "var(--danger)" }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ChatSettingsAssistantsTab({
   appSettings,
   assistants,
@@ -204,87 +301,13 @@ export function ChatSettingsAssistantsTab({
         </div>
       </section>
 
-      {/* Projects Manager */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Folder className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
-            <span
-              className="text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {isVi ? `Dự án (${projects.length})` : `Projects (${projects.length})`}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onCreateProject}
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer hover:bg-[var(--bg-secondary)]"
-            style={{ borderColor: "var(--border-subtle)", color: "var(--accent)" }}
-          >
-            <Plus className="h-3 w-3" />
-            <span>{isVi ? "Tạo Dự án" : "New Project"}</span>
-          </button>
-        </div>
-
-        {projects.length === 0 ? (
-          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {isVi
-              ? "Chưa có dự án nào. Tạo dự án để gom nhóm hội thoại kèm System Prompt và tài liệu ghim riêng."
-              : "No projects yet. Create one to group chats with shared instructions and pinned references."}
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            {projects.map((p) => (
-              <div
-                key={p.id}
-                className="rounded-2xl border px-3 py-2.5 flex items-center justify-between gap-2"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Folder
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: p.color || "var(--accent)" }}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{p.name}</div>
-                    <div
-                      className="text-[10.5px] truncate"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {p.sessionCount ?? 0} {isVi ? "hội thoại" : "chats"}
-                      {p.pinnedRefs.length > 0
-                        ? ` · ${p.pinnedRefs.length} ${isVi ? "tài liệu ghim" : "pinned refs"}`
-                        : ""}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onEditProject(p)}
-                    className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onDeleteProject(p.id)}
-                    className="rounded-lg p-1 cursor-pointer hover:bg-[var(--danger-soft)]"
-                    style={{ color: "var(--danger)" }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <ProjectsManagerSection
+        isVi={isVi}
+        projects={projects}
+        onCreateProject={onCreateProject}
+        onEditProject={onEditProject}
+        onDeleteProject={onDeleteProject}
+      />
     </div>
   );
 }

@@ -235,19 +235,85 @@ async function executeSubagentTurn(args: {
   }
 }
 
+async function runInvokeSubagentTool(
+  opts: StatefulSubagentOrchestratorOptions,
+  safeReadTools: ToolSet,
+  params: { agentType: string; role: string; task: string; background: boolean; maxSteps?: number }
+) {
+  const { agentType, role, task, background, maxSteps } = params;
+  const isVi = opts.locale === "vi";
+  const cleanType = agentType.trim().toLowerCase();
+  const builtin = BUILTIN_SUBAGENT_ROLES.find((r) => r.type === (cleanType as BuiltInSubagentType));
+  const custom = builtin ? null : getCustomSubagentBySlug(cleanType);
+  const allowWrite = builtin?.allowIsolatedSandboxWrite ?? custom?.allowSandboxWrite ?? false;
+  const stepCap = maxSteps ?? builtin?.defaultMaxSteps ?? custom?.maxSteps ?? 8;
+
+  const subagentId = createId("sub");
+  let sandboxBranchId: string | null = null;
+  if (allowWrite) {
+    const cloned = cloneSessionSandboxForSubagent({
+      scope: { sessionId: opts.sessionId, projectId: opts.projectId ?? null },
+      branchId: subagentId,
+    });
+    sandboxBranchId = cloned.branchId;
+  }
+
+  const run = createSubagentRun({
+    id: subagentId,
+    parentSessionId: opts.sessionId,
+    parentRunId: opts.parentRunId ?? null,
+    agentType: cleanType,
+    role,
+    mode: background ? "background" : "sync",
+    initialTask: task,
+    sandboxBranchId,
+  });
+
+  const system = resolveRolePrompt(cleanType, role, opts.locale, custom?.systemPrompt);
+  const tools = sandboxBranchId
+    ? { ...safeReadTools, ...buildIsolatedSandboxCoderTools({ branchId: sandboxBranchId, locale: opts.locale }) }
+    : safeReadTools;
+
+  if (background) {
+    const bgCtrl = new AbortController();
+    registerBackgroundSubagent(subagentId, bgCtrl);
+    void executeSubagentTurn({
+      run, opts, system, tools, maxSteps: stepCap, signal: bgCtrl.signal,
+    }).finally(() => unregisterBackgroundSubagent(subagentId));
+
+    return {
+      ok: true,
+      subagentId,
+      status: "running",
+      mode: "background",
+      role,
+      message: isVi
+        ? `Sub-agent "${role}" (${subagentId}) đang chạy nền. Dùng list_subagents hoặc message_subagent để kiểm tra/nhắn tiếp.`
+        : `Sub-agent "${role}" (${subagentId}) started in background. Use list_subagents or message_subagent to inspect or follow up.`,
+    };
+  }
+
+  const finished = await executeSubagentTurn({
+    run, opts, system, tools, maxSteps: stepCap, signal: opts.abortSignal,
+  });
+  const lastReply = finished.messages[finished.messages.length - 1]?.text ?? "";
+  return {
+    ok: finished.status === "done",
+    subagentId: finished.id,
+    agentType: finished.agentType,
+    role: finished.role,
+    status: finished.status,
+    durationMs: finished.durationMs,
+    result: lastReply,
+    proposedDiffCount: finished.proposedDiffs.length,
+    proposedDiffPaths: finished.proposedDiffs.map((d) => `${d.status}:${d.relativePath}`),
+    error: finished.error ?? undefined,
+  };
+}
+
 export function buildStatefulSubagentTools(opts: StatefulSubagentOrchestratorOptions) {
   const safeReadTools = filterSafeSubAgentTools(opts.availableTools);
   const isVi = opts.locale === "vi";
-
-  const resolveToolSetForAgent = (agentType: string, branchId: string | null): ToolSet => {
-    if (branchId) {
-      return {
-        ...safeReadTools,
-        ...buildIsolatedSandboxCoderTools({ branchId, locale: opts.locale }),
-      };
-    }
-    return safeReadTools;
-  };
 
   return {
     invoke_subagent: tool({
@@ -261,84 +327,7 @@ export function buildStatefulSubagentTools(opts: StatefulSubagentOrchestratorOpt
         background: z.boolean().optional().default(false),
         maxSteps: z.number().int().min(2).max(14).optional(),
       }),
-      execute: async ({ agentType, role, task, background, maxSteps }) => {
-        const cleanType = agentType.trim().toLowerCase();
-        const builtin = BUILTIN_SUBAGENT_ROLES.find((r) => r.type === (cleanType as BuiltInSubagentType));
-        const custom = builtin ? null : getCustomSubagentBySlug(cleanType);
-        const allowWrite = builtin?.allowIsolatedSandboxWrite ?? custom?.allowSandboxWrite ?? false;
-        const stepCap = maxSteps ?? builtin?.defaultMaxSteps ?? custom?.maxSteps ?? 8;
-
-        const subagentId = createId("sub");
-        let sandboxBranchId: string | null = null;
-        if (allowWrite) {
-          const cloned = cloneSessionSandboxForSubagent({
-            scope: { sessionId: opts.sessionId, projectId: opts.projectId ?? null },
-            branchId: subagentId,
-          });
-          sandboxBranchId = cloned.branchId;
-        }
-
-        const run = createSubagentRun({
-          id: subagentId,
-          parentSessionId: opts.sessionId,
-          parentRunId: opts.parentRunId ?? null,
-          agentType: cleanType,
-          role,
-          mode: background ? "background" : "sync",
-          initialTask: task,
-          sandboxBranchId,
-        });
-
-        const system = resolveRolePrompt(cleanType, role, opts.locale, custom?.systemPrompt);
-        const tools = resolveToolSetForAgent(cleanType, sandboxBranchId);
-
-        if (background) {
-          const bgCtrl = new AbortController();
-          registerBackgroundSubagent(subagentId, bgCtrl);
-          void executeSubagentTurn({
-            run,
-            opts,
-            system,
-            tools,
-            maxSteps: stepCap,
-            signal: bgCtrl.signal,
-          }).finally(() => unregisterBackgroundSubagent(subagentId));
-
-          return {
-            ok: true,
-            subagentId,
-            status: "running",
-            mode: "background",
-            role,
-            message: isVi
-              ? `Sub-agent "${role}" (${subagentId}) đang chạy nền. Dùng list_subagents hoặc message_subagent để kiểm tra/nhắn tiếp.`
-              : `Sub-agent "${role}" (${subagentId}) started in background. Use list_subagents or message_subagent to inspect or follow up.`,
-          };
-        }
-
-        const finished = await executeSubagentTurn({
-          run,
-          opts,
-          system,
-          tools,
-          maxSteps: stepCap,
-          signal: opts.abortSignal,
-        });
-
-        const lastReply = finished.messages[finished.messages.length - 1]?.text ?? "";
-        return {
-          ok: finished.status === "done",
-          subagentId: finished.id,
-          agentType: finished.agentType,
-          role: finished.role,
-          status: finished.status,
-          durationMs: finished.durationMs,
-          result: lastReply,
-          proposedDiffCount: finished.proposedDiffs.length,
-          proposedDiffPaths: finished.proposedDiffs.map((d) => `${d.status}:${d.relativePath}`),
-          error: finished.error ?? undefined,
-        };
-      },
+      execute: (params) => runInvokeSubagentTool(opts, safeReadTools, params),
     }),
 
     message_subagent: tool({
@@ -365,25 +354,17 @@ export function buildStatefulSubagentTools(opts: StatefulSubagentOrchestratorOpt
         const updated =
           updateSubagentRun(existing.id, { status: "running", messages: nextMessages }) ??
           existing;
-
         const custom = getCustomSubagentBySlug(existing.agentType);
         const system = resolveRolePrompt(
-          existing.agentType,
-          existing.role,
-          opts.locale,
-          custom?.systemPrompt
+          existing.agentType, existing.role, opts.locale, custom?.systemPrompt
         );
-        const tools = resolveToolSetForAgent(existing.agentType, existing.sandboxBranchId ?? null);
+        const tools = existing.sandboxBranchId
+          ? { ...safeReadTools, ...buildIsolatedSandboxCoderTools({ branchId: existing.sandboxBranchId, locale: opts.locale }) }
+          : safeReadTools;
 
         const finished = await executeSubagentTurn({
-          run: updated,
-          opts,
-          system,
-          tools,
-          maxSteps: 8,
-          signal: opts.abortSignal,
+          run: updated, opts, system, tools, maxSteps: 8, signal: opts.abortSignal,
         });
-
         const lastReply = finished.messages[finished.messages.length - 1]?.text ?? "";
         return {
           ok: finished.status === "done",

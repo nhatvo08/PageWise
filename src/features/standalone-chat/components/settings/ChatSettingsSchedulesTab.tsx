@@ -16,6 +16,211 @@ const PRESET_EXPRS = [
   { value: "interval@12h", labelVi: "Mỗi 12 giờ", labelEn: "Every 12 hours" },
 ];
 
+function CreateScheduleForm(props: {
+  isVi: boolean;
+  name: string;
+  kind: ScheduledWorkflowKind;
+  scheduleExpr: string;
+  customPrompt: string;
+  creating: boolean;
+  onNameChange: (v: string) => void;
+  onKindChange: (v: ScheduledWorkflowKind) => void;
+  onScheduleExprChange: (v: string) => void;
+  onCustomPromptChange: (v: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+}) {
+  const { isVi, name, kind, scheduleExpr, customPrompt, creating } = props;
+  return (
+    <form
+      onSubmit={props.onSubmit}
+      className="rounded-2xl border p-4 space-y-3"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-center gap-1.5 text-xs font-semibold">
+        <CalendarClock className="h-4 w-4 text-[var(--accent)]" />
+        <span>
+          {isVi
+            ? "Tạo lịch tự động (Briefing & Workflow)"
+            : "Create Scheduled Briefing / Workflow"}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <input
+          value={name}
+          onChange={(e) => props.onNameChange(e.target.value)}
+          placeholder={isVi ? "Tên lịch chạy..." : "Schedule name..."}
+          className="rounded-xl border px-3 py-1.5 text-xs outline-none"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+          }}
+        />
+        <select
+          value={kind}
+          onChange={(e) => props.onKindChange(e.target.value as ScheduledWorkflowKind)}
+          className="rounded-xl border px-2.5 py-1.5 text-xs outline-none"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          <option value="daily_briefing">
+            {isVi
+              ? "Bản tin ôn tập (FSRS + Khái niệm yếu)"
+              : "Daily Study Briefing (FSRS + Weak Concepts)"}
+          </option>
+          <option value="weekly_review">
+            {isVi ? "Tổng kết tuần học tập" : "Weekly Learning Review"}
+          </option>
+          <option value="custom_workflow">
+            {isVi ? "Quy trình tùy chỉnh" : "Custom Prompt Workflow"}
+          </option>
+        </select>
+        <select
+          value={scheduleExpr}
+          onChange={(e) => props.onScheduleExprChange(e.target.value)}
+          className="rounded-xl border px-2.5 py-1.5 text-xs outline-none"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          {PRESET_EXPRS.map((p) => (
+            <option key={p.value} value={p.value}>
+              {isVi ? p.labelVi : p.labelEn}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <textarea
+        rows={2}
+        value={customPrompt}
+        onChange={(e) => props.onCustomPromptChange(e.target.value)}
+        placeholder={
+          isVi
+            ? "Chỉ dẫn bổ sung (tùy chọn): VD. Tập trung vào môn Giải tích và đề xuất 3 mục tiêu trong 30 phút..."
+            : "Optional focus instructions: e.g. Prioritize Calculus and propose 3 goals for 30 minutes..."
+        }
+        className="w-full resize-none rounded-xl border px-3 py-2 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          {isVi
+            ? "Tự chạy khi app mở & tự bù tối đa 1 lần nếu lỡ lịch lúc tắt máy."
+            : "Runs while PageWise is open with automatic single catch-up on launch."}
+        </span>
+        <button
+          type="submit"
+          disabled={creating || !name.trim()}
+          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-45"
+          style={{
+            backgroundColor: "var(--accent)",
+            color: "var(--accent-foreground)",
+          }}
+        >
+          {creating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+          <span>{isVi ? "Thêm lịch" : "Add schedule"}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ScheduleListRow({
+  item,
+  isVi,
+  isBusy,
+  onRunNow,
+  onToggle,
+  onDelete,
+}: {
+  item: ScheduledWorkflowDTO;
+  isVi: boolean;
+  isBusy: boolean;
+  onRunNow: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-xs"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold truncate">{item.name}</span>
+          <span
+            className="rounded-full px-2 py-0.5 font-mono text-[10px]"
+            style={{
+              backgroundColor: "var(--bg-primary)",
+              color: "var(--text-muted)",
+            }}
+          >
+            {item.scheduleExpr}
+          </span>
+        </div>
+        <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          {isVi ? "Chạy tiếp theo: " : "Next run: "}
+          {new Date(item.nextRunAt).toLocaleString()}
+          {item.lastRunAt ? ` · ${isVi ? "Lần cuối" : "Last"}: ${item.lastStatus}` : ""}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={onRunNow}
+          className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-primary)] disabled:opacity-45"
+          style={{
+            borderColor: "var(--border-subtle)",
+            color: "var(--accent)",
+          }}
+          title={isVi ? "Chạy thử ngay" : "Run now"}
+        >
+          {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
+          <span>{isVi ? "Chạy ngay" : "Run"}</span>
+        </button>
+        <input
+          type="checkbox"
+          checked={item.enabled}
+          disabled={isBusy}
+          onChange={onToggle}
+          className="h-4 w-4 accent-[var(--accent)] cursor-pointer"
+          aria-label={item.name}
+        />
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={onDelete}
+          className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-primary)]"
+          style={{ color: "var(--danger)" }}
+          title={isVi ? "Xóa lịch" : "Delete schedule"}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ChatSettingsSchedulesTab({
   locale,
   onOpenSession,
@@ -135,110 +340,19 @@ export function ChatSettingsSchedulesTab({
 
   return (
     <div className="space-y-5">
-      <form
+      <CreateScheduleForm
+        isVi={isVi}
+        name={name}
+        kind={kind}
+        scheduleExpr={scheduleExpr}
+        customPrompt={customPrompt}
+        creating={creating}
+        onNameChange={setName}
+        onKindChange={setKind}
+        onScheduleExprChange={setScheduleExpr}
+        onCustomPromptChange={setCustomPrompt}
         onSubmit={(e) => void handleCreate(e)}
-        className="rounded-2xl border p-4 space-y-3"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <CalendarClock className="h-4 w-4 text-[var(--accent)]" />
-          <span>
-            {isVi
-              ? "Tạo lịch tự động (Briefing & Workflow)"
-              : "Create Scheduled Briefing / Workflow"}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={isVi ? "Tên lịch chạy..." : "Schedule name..."}
-            className="rounded-xl border px-3 py-1.5 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as ScheduledWorkflowKind)}
-            className="rounded-xl border px-2.5 py-1.5 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <option value="daily_briefing">
-              {isVi ? "Bản tin ôn tập (FSRS + Khái niệm yếu)" : "Daily Study Briefing (FSRS + Weak Concepts)"}
-            </option>
-            <option value="weekly_review">
-              {isVi ? "Tổng kết tuần học tập" : "Weekly Learning Review"}
-            </option>
-            <option value="custom_workflow">
-              {isVi ? "Quy trình tùy chỉnh" : "Custom Prompt Workflow"}
-            </option>
-          </select>
-          <select
-            value={scheduleExpr}
-            onChange={(e) => setScheduleExpr(e.target.value)}
-            className="rounded-xl border px-2.5 py-1.5 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-primary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            {PRESET_EXPRS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {isVi ? p.labelVi : p.labelEn}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <textarea
-          rows={2}
-          value={customPrompt}
-          onChange={(e) => setCustomPrompt(e.target.value)}
-          placeholder={
-            isVi
-              ? "Chỉ dẫn bổ sung (tùy chọn): VD. Tập trung vào môn Giải tích và đề xuất 3 mục tiêu trong 30 phút..."
-              : "Optional focus instructions: e.g. Prioritize Calculus and propose 3 goals for 30 minutes..."
-          }
-          className="w-full resize-none rounded-xl border px-3 py-2 text-xs outline-none"
-          style={{
-            backgroundColor: "var(--bg-primary)",
-            borderColor: "var(--border-subtle)",
-          }}
-        />
-
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            {isVi
-              ? "Tự chạy khi app mở & tự bù tối đa 1 lần nếu lỡ lịch lúc tắt máy."
-              : "Runs while PageWise is open with automatic single catch-up on launch."}
-          </span>
-          <button
-            type="submit"
-            disabled={creating || !name.trim()}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-45"
-            style={{
-              backgroundColor: "var(--accent)",
-              color: "var(--accent-foreground)",
-            }}
-          >
-            {creating ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
-            <span>{isVi ? "Thêm lịch" : "Add schedule"}</span>
-          </button>
-        </div>
-      </form>
+      />
 
       {notice && (
         <div
@@ -268,80 +382,17 @@ export function ChatSettingsSchedulesTab({
               : "No scheduled workflows yet. Create a Morning Study Briefing so PageWise prepares your study plan automatically."}
           </div>
         ) : (
-          items.map((item) => {
-            const isBusy = busyId === item.id;
-            return (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 text-xs"
-                style={{
-                  backgroundColor: "var(--bg-secondary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold truncate">{item.name}</span>
-                    <span
-                      className="rounded-full px-2 py-0.5 font-mono text-[10px]"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {item.scheduleExpr}
-                    </span>
-                  </div>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    {isVi ? "Chạy tiếp theo: " : "Next run: "}
-                    {new Date(item.nextRunAt).toLocaleString()}
-                    {item.lastRunAt
-                      ? ` · ${isVi ? "Lần cuối" : "Last"}: ${item.lastStatus}`
-                      : ""}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleRunNow(item)}
-                    className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:bg-[var(--bg-primary)] disabled:opacity-45"
-                    style={{
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--accent)",
-                    }}
-                    title={isVi ? "Chạy thử ngay" : "Run now"}
-                  >
-                    {isBusy ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Play className="h-3 w-3" />
-                    )}
-                    <span>{isVi ? "Chạy ngay" : "Run"}</span>
-                  </button>
-                  <input
-                    type="checkbox"
-                    checked={item.enabled}
-                    disabled={isBusy}
-                    onChange={() => void handleToggle(item)}
-                    className="h-4 w-4 accent-[var(--accent)] cursor-pointer"
-                    aria-label={item.name}
-                  />
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleDelete(item.id)}
-                    className="rounded-lg p-1.5 cursor-pointer hover:bg-[var(--bg-primary)]"
-                    style={{ color: "var(--danger)" }}
-                    title={isVi ? "Xóa lịch" : "Delete schedule"}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })
+          items.map((item) => (
+            <ScheduleListRow
+              key={item.id}
+              item={item}
+              isVi={isVi}
+              isBusy={busyId === item.id}
+              onRunNow={() => void handleRunNow(item)}
+              onToggle={() => void handleToggle(item)}
+              onDelete={() => void handleDelete(item.id)}
+            />
+          ))
         )}
       </div>
     </div>

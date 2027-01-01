@@ -32,13 +32,8 @@ const INSPECTABLE_SETTING_KEYS = [
   "fsrsDailyReviewLimit",
 ] as const;
 
-export function buildSettingsAutomationDomainTools(
-  opts: SettingsAutomationToolsOptions
-): ToolSet {
-  const isVi = opts.locale === "vi";
-  const allowWrites = opts.allowWrites !== false;
-
-  const readTools: ToolSet = {
+function buildSettingsReadTools(isVi: boolean): ToolSet {
+  return {
     inspect_workspace_settings: tool({
       description: isVi
         ? "Xem các thiết lập workspace không bí mật đang áp dụng (Sandbox, Chat AI, FSRS...) theo phạm vi toàn cục, khóa học hoặc tài liệu."
@@ -133,11 +128,10 @@ export function buildSettingsAutomationDomainTools(
       },
     }),
   };
+}
 
-  if (!allowWrites) return readTools;
-
+function buildSettingsWriteTools(locale: "vi" | "en", isVi: boolean): ToolSet {
   return {
-    ...readTools,
     create_scheduled_workflow: tool({
       description: isVi
         ? "Tạo mới một lịch tự động hóa / briefing định kỳ (ví dụ daily@08:00, weekly@mon:09:00, interval@24h)."
@@ -155,7 +149,7 @@ export function buildSettingsAutomationDomainTools(
       execute: async (input) => {
         const created = createScheduledWorkflow({
           ...input,
-          locale: opts.locale,
+          locale,
         });
         return {
           ok: true,
@@ -220,5 +214,18 @@ export function buildSettingsAutomationDomainTools(
         };
       },
     }),
+  };
+}
+
+export function buildSettingsAutomationDomainTools(
+  opts: SettingsAutomationToolsOptions
+): ToolSet {
+  const isVi = opts.locale === "vi";
+  const allowWrites = opts.allowWrites !== false;
+  const readTools = buildSettingsReadTools(isVi);
+  if (!allowWrites) return readTools;
+  return {
+    ...readTools,
+    ...buildSettingsWriteTools(opts.locale, isVi),
   };
 }

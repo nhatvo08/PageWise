@@ -285,25 +285,13 @@ function buildToolsHintBlock(args: {
   );
 }
 
-export async function buildChatTools({
-  existingRows,
-  sessionRow,
-  parsed,
-  doc,
-  allUniqueCitations,
-  providerCfg,
-  lessonOnly,
-  turn,
-  parsedImage,
-  learnerProfileBlock,
-  masteryBlock,
-  rollingSummaryBlock,
-  tocBlock,
-  contextBlock,
-  selectionBlock,
-  userNotesBlock,
-  task,
-}: BuildChatToolsArgs) {
+function resolveReaderRuntimeAndContext(args: {
+  sessionRow: BuildChatToolsArgs["sessionRow"];
+  parsed: ChatRequestInput;
+  doc: BuildChatToolsArgs["doc"];
+  allUniqueCitations: ChatCitation[];
+}) {
+  const { sessionRow, parsed, doc, allUniqueCitations } = args;
   const sessionSettings = safeJsonParse<ChatRuntimeOptions>(sessionRow.settingsJson, {});
   const preSlash = buildSlashCommandDirectivesBlock({
     userRequest: parsed.message,
@@ -346,6 +334,17 @@ export async function buildChatTools({
   }
   appendUniqueCitations(allUniqueCitations, pinnedCtx.citations);
 
+  return { runtimeOpts, effectiveCustomSystemPrompt, activePageCtx, pinnedCtx };
+}
+
+export async function buildChatTools({
+  existingRows, sessionRow, parsed, doc, allUniqueCitations, providerCfg, lessonOnly,
+  turn, parsedImage, learnerProfileBlock, masteryBlock, rollingSummaryBlock, tocBlock,
+  contextBlock, selectionBlock, userNotesBlock, task,
+}: BuildChatToolsArgs) {
+  const { runtimeOpts, effectiveCustomSystemPrompt, activePageCtx, pinnedCtx } =
+    resolveReaderRuntimeAndContext({ sessionRow, parsed, doc, allUniqueCitations });
+
   const caps = resolveModelCapabilities({
     providerType: providerCfg.providerType,
     model: providerCfg.model,
@@ -361,12 +360,7 @@ export async function buildChatTools({
   const allowAgenticDocTools = !lessonOnly && runtimeOpts.agenticTools !== false;
 
   const { nativeToolsResult, nativeToolsFallback } = resolveNativeToolsWithFallback(
-    providerCfg,
-    runtimeOpts,
-    caps,
-    allowAgenticDocTools,
-    workspaceFiles.length > 0,
-    parsed.locale
+    providerCfg, runtimeOpts, caps, allowAgenticDocTools, workspaceFiles.length > 0, parsed.locale
   );
 
   const allowExternalTools = allowAgenticDocTools && caps.supportsFunctionCalling;
@@ -396,25 +390,13 @@ export async function buildChatTools({
       caps.supportsMixedProviderAndCustomTools);
 
   const combinedTools = await assembleCombinedTools({
-    nativeToolsResult,
-    canAttachFileGenTools,
-    allowAgenticDocTools,
-    parsed,
-    existingRows,
-    doc,
-    allUniqueCitations,
-    runtimeOpts,
-    extensionTools,
-    workspaceFiles,
+    nativeToolsResult, canAttachFileGenTools, allowAgenticDocTools, parsed,
+    existingRows, doc, allUniqueCitations, runtimeOpts, extensionTools, workspaceFiles,
   });
 
   const toolsHintBlock = buildToolsHintBlock({
-    allowAgenticDocTools,
-    locale: parsed.locale,
-    studioCtx: parsed.studioContext,
-    workspaceFilesManifest,
-    skillsSummaryBlock,
-    nativeToolsFallback,
+    allowAgenticDocTools, locale: parsed.locale, studioCtx: parsed.studioContext,
+    workspaceFilesManifest, skillsSummaryBlock, nativeToolsFallback,
   });
 
   const webSearchGuidance =
@@ -464,14 +446,7 @@ export async function buildChatTools({
     (task ? videoLessonRules(parsed.scope, parsed.locale) : "");
 
   return {
-    allowAgenticDocTools,
-    caps,
-    workspaceFiles,
-    runtimeOpts,
-    combinedTools,
-    priorityTools,
-    extensions,
-    systemPrompt,
-    nativeToolsResult,
+    allowAgenticDocTools, caps, workspaceFiles, runtimeOpts, combinedTools,
+    priorityTools, extensions, systemPrompt, nativeToolsResult,
   };
 }

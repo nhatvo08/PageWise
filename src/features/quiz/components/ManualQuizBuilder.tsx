@@ -31,6 +31,134 @@ function emptyDraft(): DraftQuestion {
   };
 }
 
+function ManualQuestionDraftCard({
+  d,
+  idx,
+  canDelete,
+  locale,
+  t,
+  onUpdate,
+  onRemove,
+}: {
+  d: DraftQuestion;
+  idx: number;
+  canDelete: boolean;
+  locale: "vi" | "en";
+  t: ReturnType<typeof useApp>["t"];
+  onUpdate: (patch: Partial<DraftQuestion>) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div
+      className="rounded-lg border p-2.5 space-y-2"
+      style={{
+        backgroundColor: "var(--bg-secondary)",
+        borderColor: "var(--border-subtle)",
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold">#{idx + 1}</span>
+        <div className="flex items-center gap-1.5">
+          <select
+            value={d.type}
+            onChange={(e) => onUpdate({ type: e.target.value as "mcq" | "open" })}
+            className="rounded-md border px-2 py-0.5 text-[11px]"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <option value="mcq">{t("quizTypeMcq")}</option>
+            <option value="open">{t("quizTypeOpen")}</option>
+          </select>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="rounded-md p-1 cursor-pointer"
+              style={{ color: "var(--danger)" }}
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <textarea
+        rows={2}
+        value={d.question}
+        onChange={(e) => onUpdate({ question: e.target.value })}
+        placeholder={t("quizManualQuestionPlaceholder")}
+        className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+
+      {d.type === "mcq" ? (
+        <div className="space-y-1.5">
+          {d.options.map((opt, oi) => (
+            <div key={oi} className="flex items-center gap-1.5">
+              <input
+                type="radio"
+                name={`man-correct-${idx}`}
+                checked={Boolean(opt.trim()) && d.correctAnswer === opt}
+                onChange={() => onUpdate({ correctAnswer: opt })}
+                title={t("quizManualCorrectOption")}
+              />
+              <input
+                type="text"
+                value={opt}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const nextOpts = [...d.options];
+                  const wasCorrect = d.correctAnswer === nextOpts[oi];
+                  nextOpts[oi] = val;
+                  onUpdate({
+                    options: nextOpts,
+                    ...(wasCorrect ? { correctAnswer: val } : {}),
+                  });
+                }}
+                placeholder={`${locale === "vi" ? "Phương án" : "Option"} ${String.fromCharCode(65 + oi)}`}
+                className="flex-1 rounded-md border px-2 py-1 text-xs outline-none"
+                style={{
+                  backgroundColor: "var(--bg-primary)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <textarea
+          rows={2}
+          value={d.correctAnswer}
+          onChange={(e) => onUpdate({ correctAnswer: e.target.value })}
+          placeholder={t("quizManualReferencePlaceholder")}
+          className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
+          style={{
+            backgroundColor: "var(--bg-primary)",
+            borderColor: "var(--border-subtle)",
+          }}
+        />
+      )}
+
+      <input
+        type="text"
+        value={d.explanation}
+        onChange={(e) => onUpdate({ explanation: e.target.value })}
+        placeholder={t("quizManualExplanationPlaceholder")}
+        className="w-full rounded-md border px-2 py-1 text-xs outline-none"
+        style={{
+          backgroundColor: "var(--bg-primary)",
+          borderColor: "var(--border-subtle)",
+        }}
+      />
+    </div>
+  );
+}
+
 export function ManualQuizBuilder({
   documentId,
   currentUnit,
@@ -177,122 +305,16 @@ export function ManualQuizBuilder({
 
       <div className="space-y-3">
         {drafts.map((d, idx) => (
-          <div
+          <ManualQuestionDraftCard
             key={idx}
-            className="rounded-lg border p-2.5 space-y-2"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold">#{idx + 1}</span>
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={d.type}
-                  onChange={(e) =>
-                    updateDraft(idx, {
-                      type: e.target.value as "mcq" | "open",
-                    })
-                  }
-                  className="rounded-md border px-2 py-0.5 text-[11px]"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <option value="mcq">{t("quizTypeMcq")}</option>
-                  <option value="open">{t("quizTypeOpen")}</option>
-                </select>
-                {drafts.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDrafts((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="rounded-md p-1 cursor-pointer"
-                    style={{ color: "var(--danger)" }}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <textarea
-              rows={2}
-              value={d.question}
-              onChange={(e) => updateDraft(idx, { question: e.target.value })}
-              placeholder={t("quizManualQuestionPlaceholder")}
-              className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            />
-
-            {d.type === "mcq" ? (
-              <div className="space-y-1.5">
-                {d.options.map((opt, oi) => (
-                  <div key={oi} className="flex items-center gap-1.5">
-                    <input
-                      type="radio"
-                      name={`man-correct-${idx}`}
-                      checked={Boolean(opt.trim()) && d.correctAnswer === opt}
-                      onChange={() => updateDraft(idx, { correctAnswer: opt })}
-                      title={t("quizManualCorrectOption")}
-                    />
-                    <input
-                      type="text"
-                      value={opt}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const nextOpts = [...d.options];
-                        const wasCorrect = d.correctAnswer === nextOpts[oi];
-                        nextOpts[oi] = val;
-                        updateDraft(idx, {
-                          options: nextOpts,
-                          ...(wasCorrect ? { correctAnswer: val } : {}),
-                        });
-                      }}
-                      placeholder={`${locale === "vi" ? "Phương án" : "Option"} ${String.fromCharCode(65 + oi)}`}
-                      className="flex-1 rounded-md border px-2 py-1 text-xs outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-primary)",
-                        borderColor: "var(--border-subtle)",
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <textarea
-                rows={2}
-                value={d.correctAnswer}
-                onChange={(e) =>
-                  updateDraft(idx, { correctAnswer: e.target.value })
-                }
-                placeholder={t("quizManualReferencePlaceholder")}
-                className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
-                style={{
-                  backgroundColor: "var(--bg-primary)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              />
-            )}
-
-            <input
-              type="text"
-              value={d.explanation}
-              onChange={(e) => updateDraft(idx, { explanation: e.target.value })}
-              placeholder={t("quizManualExplanationPlaceholder")}
-              className="w-full rounded-md border px-2 py-1 text-xs outline-none"
-              style={{
-                backgroundColor: "var(--bg-primary)",
-                borderColor: "var(--border-subtle)",
-              }}
-            />
-          </div>
+            d={d}
+            idx={idx}
+            canDelete={drafts.length > 1}
+            locale={locale}
+            t={t}
+            onUpdate={(patch) => updateDraft(idx, patch)}
+            onRemove={() => setDrafts((prev) => prev.filter((_, i) => i !== idx))}
+          />
         ))}
       </div>
 

@@ -45,6 +45,128 @@ interface VaultNoteHeaderProps {
   onDeleteNote: (note: NoteItem) => void;
 }
 
+function VaultTemplatesMenu({
+  templatesTriggerRef,
+  showTemplates,
+  onToggle,
+  onClose,
+  content,
+  locale,
+  t,
+  applyTemplate,
+  customTemplates,
+  onApplyCustomTemplate,
+  onSaveAsTemplate,
+}: {
+  templatesTriggerRef: React.RefObject<HTMLButtonElement | null>;
+  showTemplates: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  content: string;
+  locale: "vi" | "en";
+  t: ReturnType<typeof useApp>["t"];
+  applyTemplate: (tpl: NoteTemplate) => void;
+  customTemplates: CustomNoteTemplateItem[];
+  onApplyCustomTemplate?: (tpl: CustomNoteTemplateItem) => void;
+  onSaveAsTemplate?: () => void;
+}) {
+  return (
+    <div className="relative">
+      <button
+        ref={templatesTriggerRef}
+        type="button"
+        onClick={onToggle}
+        aria-expanded={showTemplates}
+        aria-haspopup="menu"
+        className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85 transition-colors"
+        style={{
+          backgroundColor: showTemplates ? "var(--accent-soft)" : "var(--bg-elevated)",
+          borderColor: showTemplates ? "var(--accent)" : "var(--border-subtle)",
+          color: showTemplates ? "var(--accent)" : "var(--text-secondary)",
+        }}
+      >
+        <FileText className="h-3 w-3 shrink-0" />
+        <span className="hidden md:inline">{t("chooseTemplate")}</span>
+        <ChevronDown
+          className={`h-3 w-3 shrink-0 transition-transform ${showTemplates ? "rotate-180" : ""}`}
+        />
+      </button>
+      <AnchoredMenu
+        open={showTemplates}
+        anchorRef={templatesTriggerRef}
+        onClose={onClose}
+        align="right"
+        width={260}
+      >
+        {(content.trim()
+          ? NOTE_TEMPLATES.filter((tpl) => tpl.id !== "blank")
+          : NOTE_TEMPLATES
+        ).map((tpl) => (
+          <button
+            key={tpl.id}
+            type="button"
+            role="menuitem"
+            onClick={() => applyTemplate(tpl)}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer transition-colors"
+          >
+            <div className="text-xs font-semibold">{tpl.label[locale]}</div>
+            <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+              {tpl.description[locale]}
+            </div>
+          </button>
+        ))}
+        {customTemplates.length > 0 && (
+          <>
+            <div
+              className="my-1 border-t px-2 pt-1.5 text-[10px] font-bold uppercase tracking-wider"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
+              }}
+            >
+              {locale === "vi" ? "Mẫu của bạn" : "Your templates"}
+            </div>
+            {customTemplates.map((ct) => (
+              <button
+                key={ct.id}
+                type="button"
+                role="menuitem"
+                onClick={() => onApplyCustomTemplate?.(ct)}
+                className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer transition-colors"
+              >
+                <div className="text-xs font-semibold truncate">{ct.name}</div>
+                {ct.description && (
+                  <div className="text-[10px] truncate" style={{ color: "var(--text-muted)" }}>
+                    {ct.description}
+                  </div>
+                )}
+              </button>
+            ))}
+          </>
+        )}
+        {onSaveAsTemplate && content.trim() && (
+          <div className="mt-1 border-t pt-1" style={{ borderColor: "var(--border-subtle)" }}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onSaveAsTemplate}
+              className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold cursor-pointer hover:bg-[var(--bg-secondary)]"
+              style={{ color: "var(--accent)" }}
+            >
+              <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {locale === "vi"
+                  ? "Lưu ghi chú này thành bản mẫu"
+                  : "Save current note as template"}
+              </span>
+            </button>
+          </div>
+        )}
+      </AnchoredMenu>
+    </div>
+  );
+}
+
 export function VaultNoteHeader({
   readOnly, title, markDirty, setTitle, persist, t, saveState, locale, templatesTriggerRef,
   setShowTemplates, setShowAiMenu, showTemplates, content, applyTemplate,
@@ -112,121 +234,22 @@ export function VaultNoteHeader({
       <div className="flex flex-wrap items-center gap-1 min-w-0">
         {!readOnly && (
           <>
-            <div className="relative">
-              <button
-                ref={templatesTriggerRef}
-                type="button"
-                onClick={() => {
-                  setShowTemplates((v) => !v);
-                  setShowAiMenu(false);
-                }}
-                aria-expanded={showTemplates}
-                aria-haspopup="menu"
-                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer hover:opacity-85 transition-colors"
-                style={{
-                  backgroundColor: showTemplates
-                    ? "var(--accent-soft)"
-                    : "var(--bg-elevated)",
-                  borderColor: showTemplates
-                    ? "var(--accent)"
-                    : "var(--border-subtle)",
-                  color: showTemplates
-                    ? "var(--accent)"
-                    : "var(--text-secondary)",
-                }}
-              >
-                <FileText className="h-3 w-3 shrink-0" />
-                <span className="hidden md:inline">{t("chooseTemplate")}</span>
-                <ChevronDown
-                  className={`h-3 w-3 shrink-0 transition-transform ${
-                    showTemplates ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-              <AnchoredMenu
-                open={showTemplates}
-                anchorRef={templatesTriggerRef}
-                onClose={() => setShowTemplates(false)}
-                align="right"
-                width={260}
-              >
-                {(content.trim()
-                  ? NOTE_TEMPLATES.filter((tpl) => tpl.id !== "blank")
-                  : NOTE_TEMPLATES
-                ).map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => applyTemplate(tpl)}
-                    className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer transition-colors"
-                  >
-                    <div className="text-xs font-semibold">
-                      {tpl.label[locale]}
-                    </div>
-                    <div
-                      className="text-[10px]"
-                      style={{ color: "var(--text-muted)" }}
-                    >
-                      {tpl.description[locale]}
-                    </div>
-                  </button>
-                ))}
-                {customTemplates.length > 0 && (
-                  <>
-                    <div
-                      className="my-1 border-t px-2 pt-1.5 text-[10px] font-bold uppercase tracking-wider"
-                      style={{
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {locale === "vi" ? "Mẫu của bạn" : "Your templates"}
-                    </div>
-                    {customTemplates.map((ct) => (
-                      <button
-                        key={ct.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => onApplyCustomTemplate?.(ct)}
-                        className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--bg-secondary)] cursor-pointer transition-colors"
-                      >
-                        <div className="text-xs font-semibold truncate">{ct.name}</div>
-                        {ct.description && (
-                          <div
-                            className="text-[10px] truncate"
-                            style={{ color: "var(--text-muted)" }}
-                          >
-                            {ct.description}
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </>
-                )}
-                {onSaveAsTemplate && content.trim() && (
-                  <div
-                    className="mt-1 border-t pt-1"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={onSaveAsTemplate}
-                      className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold cursor-pointer hover:bg-[var(--bg-secondary)]"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        {locale === "vi"
-                          ? "Lưu ghi chú này thành bản mẫu"
-                          : "Save current note as template"}
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </AnchoredMenu>
-            </div>
+            <VaultTemplatesMenu
+              templatesTriggerRef={templatesTriggerRef}
+              showTemplates={showTemplates}
+              onToggle={() => {
+                setShowTemplates((v) => !v);
+                setShowAiMenu(false);
+              }}
+              onClose={() => setShowTemplates(false)}
+              content={content}
+              locale={locale}
+              t={t}
+              applyTemplate={applyTemplate}
+              customTemplates={customTemplates}
+              onApplyCustomTemplate={onApplyCustomTemplate}
+              onSaveAsTemplate={onSaveAsTemplate}
+            />
 
             <NoteAiMenu
               open={showAiMenu}

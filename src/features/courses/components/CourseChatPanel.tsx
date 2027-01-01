@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useApp } from "@/components/providers/AppProvider";
 import { subscribeOpenSandbox } from "@/features/sandbox";
@@ -15,16 +15,9 @@ import {
   type HarnessStatefulResumeDetail,
   type WorkspaceUiAction,
 } from "@/features/chat";
-import { listCourseChatSessionsApi } from "../api";
 import { useCourseChatTurnActions } from "./useCourseChatTurnActions";
-import {
-  createNewCourseChatSession,
-  loadCourseChatSession,
-  reconnectCourseChatRun,
-  removeCourseChatSession,
-  runCourseStatefulResume,
-  useCourseChatLifecycleEffects,
-} from "./CourseChatPanelHelpers";
+import { runCourseStatefulResume } from "./CourseChatPanelHelpers";
+import { useCourseChatSessionControls } from "./useCourseChatSessions";
 import type {
   CourseChatMessage,
   CourseChatSessionSummary,
@@ -57,6 +50,111 @@ interface CourseChatPanelProps {
   }) => Promise<void>;
   onCourseUiAction?: (action: WorkspaceUiAction) => void;
   onCourseStudioSaved?: (itemId?: string) => void;
+}
+
+function CourseChatFollowupsBar({
+  followups,
+  onSelect,
+}: {
+  followups: string[];
+  onSelect: (q: string) => void;
+}) {
+  if (followups.length === 0) return null;
+  return (
+    <div
+      className="flex flex-wrap gap-1.5 px-3 py-1.5 border-t"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      {followups.map((q, idx) => (
+        <button
+          key={idx}
+          type="button"
+          onClick={() => onSelect(q)}
+          className="rounded-full border px-2.5 py-0.5 text-[11px] cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          style={{
+            backgroundColor: "var(--bg-elevated)",
+            borderColor: "var(--border-subtle)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          {q}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function useCourseChatBridges(params: {
+  courseId: string;
+  activeSessionId: string | null;
+  streaming: boolean;
+  messages: CourseChatMessage[];
+  locale: "vi" | "en";
+  runtimeOptions: ChatRuntimeOptions;
+  setSandboxOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setStreaming: React.Dispatch<React.SetStateAction<boolean>>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string | null>>;
+  setMessages: React.Dispatch<React.SetStateAction<CourseChatMessage[]>>;
+  scrollEndRef: React.RefObject<HTMLDivElement | null>;
+  loadSessionDetail: (sessionId: string) => Promise<void>;
+  sendMessage: ReturnType<typeof useCourseSend>["sendMessage"];
+}) {
+  const {
+    courseId,
+    activeSessionId,
+    streaming,
+    messages,
+    locale,
+    runtimeOptions,
+    setSandboxOpen,
+    setStreaming,
+    setErrorMsg,
+    setMessages,
+    scrollEndRef,
+    loadSessionDetail,
+    sendMessage,
+  } = params;
+
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const { suggestions: followups, clearSuggestions } = useChatFollowups({
+    surface: "course",
+    courseId,
+    sessionId: activeSessionId,
+    streaming,
+    lastUserText: lastUser?.content,
+    lastAssistantText: lastAssistant?.content,
+    lastAssistantId: lastAssistant?.id,
+    locale,
+  });
+
+  useEffect(() => subscribeOpenSandbox(() => setSandboxOpen(true)), [setSandboxOpen]);
+  const handleHarnessAutoResume = useEventCallback((prompt: string) => {
+    void sendMessage(prompt, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
+  });
+  const handleHarnessStatefulResume = useEventCallback(
+    (detail: HarnessStatefulResumeDetail) => {
+      if (streaming) return;
+      void runCourseStatefulResume({
+        detail,
+        activeSessionId,
+        locale,
+        setStreaming,
+        setErrorMsg,
+        setMessages,
+        scrollEndRef,
+        loadSessionDetail,
+      });
+    }
+  );
+  useHarnessClientBridge({
+    sessionId: activeSessionId,
+    streaming,
+    onAutoResume: handleHarnessAutoResume,
+    onStatefulResume: handleHarnessStatefulResume,
+  });
+
+  return { followups, clearSuggestions };
 }
 
 export function CourseChatPanel({
@@ -98,6 +196,10 @@ export function CourseChatPanel({
 
   const hasDocuments = course.documents.length > 0;
 
+  const refreshSessionsHolderRef = useRef<(selectFirst?: boolean) => Promise<void>>(
+    async () => {}
+  );
+
   const { sendMessage, stopGeneration, consumeResponseIntoMessage } = useCourseSend({
     input,
     streaming,
@@ -122,124 +224,49 @@ export function CourseChatPanel({
     abortRef,
     scrollEndRef,
     refreshSessions: async (selectFirst = false) => {
-      await refreshSessionsRef.current(selectFirst);
+      await refreshSessionsHolderRef.current(selectFirst);
     },
     onCourseUiAction,
   });
 
-  const reconnectActiveRun = useCallback(
-    (sessionId: string, seq: number) =>
-      reconnectCourseChatRun({
-        courseId: course.id,
-        sessionId,
-        seq,
-        sessionLoadSeqRef,
-        abortRef,
-        setReconnecting,
-        setStreaming,
-        setMessages,
-        consumeResponseIntoMessage,
-      }),
-    [consumeResponseIntoMessage, course.id]
-  );
-
-  const reconnectActiveRunRef = useRef(reconnectActiveRun);
-  reconnectActiveRunRef.current = reconnectActiveRun;
-
-  const loadSessionDetail = useCallback(
-    (sessionId: string) =>
-      loadCourseChatSession({
-        courseId: course.id,
-        sessionId,
-        sessionLoadSeqRef,
-        activeSessionIdRef,
-        setActiveSessionId,
-        setMode,
-        setSelectedProviderId,
-        setRuntimeOptions,
-        setMessages,
-        setErrorMsg,
-        onReconnect: (id, seq) => {
-          void reconnectActiveRun(id, seq);
-        },
-      }),
-    [course.id, reconnectActiveRun]
-  );
-
-  const refreshSessions = useCallback(
-    async (selectFirst = false) => {
-      try {
-        const res = await listCourseChatSessionsApi(course.id);
-        setSessions(res.sessions);
-        if (selectFirst && res.sessions.length > 0 && !activeSessionIdRef.current) {
-          await loadSessionDetail(res.sessions[0].id);
-        }
-      } catch {
-        // Non-fatal on initial load
-      } finally {
-        setLoadingSessions(false);
-      }
-    },
-    [course.id, loadSessionDetail]
-  );
-
-  const refreshSessionsRef = useRef(refreshSessions);
-  refreshSessionsRef.current = refreshSessions;
-
-  useCourseChatLifecycleEffects({
+  const {
+    loadSessionDetail,
+    refreshSessionsRef,
+    handleNewChat,
+    handleDeleteSession,
+  } = useCourseChatSessionControls({
     courseId: course.id,
+    locale,
     active,
-    loadingSessions,
     streaming,
+    loadingSessions,
+    sessions,
+    activeSessionId,
+    mode,
+    selectedDocIds,
+    selectedProviderId,
+    runtimeOptions,
     pendingPrompt,
     onPendingPromptConsumed,
     abortRef,
     sendingRef,
     activeSessionIdRef,
     sessionLoadSeqRef,
-    reconnectActiveRunRef,
-    refreshSessionsRef,
-    setProviders,
-    setLoadingSessions,
-    setMessages,
+    setSessions,
     setActiveSessionId,
+    setLoadingSessions,
+    setReconnecting,
+    setMode,
+    setSelectedProviderId,
+    setRuntimeOptions,
+    setMessages,
+    setStreaming,
+    setErrorMsg,
+    setProviders,
     setInput,
+    consumeResponseIntoMessage,
   });
-
-  const handleNewChat = () => {
-    if (streaming || sendingRef.current) return;
-    void createNewCourseChatSession({
-      courseId: course.id,
-      locale,
-      mode,
-      selectedDocIds,
-      selectedProviderId,
-      runtimeOptions,
-      sessionLoadSeqRef,
-      activeSessionIdRef,
-      setActiveSessionId,
-      setMessages,
-      setSessions,
-      setErrorMsg,
-      refreshSessions,
-    });
-  };
-
-  const handleDeleteSession = () => {
-    if (!activeSessionId || streaming || sendingRef.current) return;
-    void removeCourseChatSession({
-      courseId: course.id,
-      activeSessionId,
-      sessions,
-      sessionLoadSeqRef,
-      activeSessionIdRef,
-      setSessions,
-      setActiveSessionId,
-      setMessages,
-      setErrorMsg,
-      loadSessionDetail,
-    });
-  };
+  refreshSessionsHolderRef.current = refreshSessionsRef.current;
 
   const {
     handleModeChange,
@@ -267,43 +294,20 @@ export function CourseChatPanel({
     sendMessage,
   });
 
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
-  const { suggestions: followups, clearSuggestions } = useChatFollowups({
-    surface: "course",
+  const { followups, clearSuggestions } = useCourseChatBridges({
     courseId: course.id,
-    sessionId: activeSessionId,
+    activeSessionId,
     streaming,
-    lastUserText: lastUser?.content,
-    lastAssistantText: lastAssistant?.content,
-    lastAssistantId: lastAssistant?.id,
+    messages,
     locale,
-  });
-
-  useEffect(() => subscribeOpenSandbox(() => setSandboxOpen(true)), []);
-  const handleHarnessAutoResume = useEventCallback((prompt: string) => {
-    void sendMessage(prompt, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
-  });
-  const handleHarnessStatefulResume = useEventCallback(
-    (detail: HarnessStatefulResumeDetail) => {
-      if (streaming) return;
-      void runCourseStatefulResume({
-        detail,
-        activeSessionId,
-        locale,
-        setStreaming,
-        setErrorMsg,
-        setMessages,
-        scrollEndRef,
-        loadSessionDetail,
-      });
-    }
-  );
-  useHarnessClientBridge({
-    sessionId: activeSessionId,
-    streaming,
-    onAutoResume: handleHarnessAutoResume,
-    onStatefulResume: handleHarnessStatefulResume,
+    runtimeOptions,
+    setSandboxOpen,
+    setStreaming,
+    setErrorMsg,
+    setMessages,
+    scrollEndRef,
+    loadSessionDetail,
+    sendMessage,
   });
 
   return (
@@ -351,27 +355,18 @@ export function CourseChatPanel({
         onCourseStudioSaved={onCourseStudioSaved}
       />
 
-      {!streaming && followups.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-3 py-1.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-          {followups.map((q, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                clearSuggestions();
-                void sendMessage(q, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
-              }}
-              className="rounded-full border px-2.5 py-0.5 text-[11px] cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              {q}
-            </button>
-          ))}
-        </div>
+      {!streaming && (
+        <CourseChatFollowupsBar
+          followups={followups}
+          onSelect={(q) => {
+            clearSuggestions();
+            void sendMessage(q, {
+              deep: false,
+              web: Boolean(runtimeOptions.webSearch),
+              save: false,
+            });
+          }}
+        />
       )}
 
       <CourseChatComposer

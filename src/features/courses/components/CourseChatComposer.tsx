@@ -55,6 +55,160 @@ function readComposerImageFile(file: File, onLoaded: (url: string) => void) {
   reader.readAsDataURL(file);
 }
 
+function buildCourseSkillCommands(
+  enabledSkills: ReturnType<typeof useEnabledSkills>
+): SkillPillCommandOption[] {
+  const base: SkillPillCommandOption[] = courseCommands().map((c) => ({
+    id: c.id,
+    command: c.command,
+    labelVi: c.labelVi,
+    labelEn: c.labelEn,
+    descVi: c.descVi,
+    descEn: c.descEn,
+    isSkill: c.command === "/grill-me",
+    skillSlug: c.command === "/grill-me" ? "grill-me" : undefined,
+  }));
+  const used = new Set(base.map((c) => c.command.toLowerCase()));
+  const skillEntries: SkillPillCommandOption[] = enabledSkills
+    .filter((s) => !used.has(`/${s.slug.toLowerCase()}`))
+    .map((s) => ({
+      id: `skill:${s.slug}`,
+      command: `/${s.slug.toLowerCase()}`,
+      labelVi: s.name,
+      labelEn: s.name,
+      descVi: s.description || `Skill: ${s.name}`,
+      descEn: s.description || `Skill: ${s.name}`,
+      isSkill: true,
+      skillSlug: s.slug,
+    }));
+  return [...base, ...skillEntries];
+}
+
+function CourseComposerTextarea({
+  textareaRef,
+  draftText,
+  attachedCommands,
+  locale,
+  placeholder,
+  streaming,
+  input,
+  onPaste,
+  onDraftChange,
+  onPopoverKeyDown,
+  onPopLastCommand,
+  onSteerOrQueue,
+}: {
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  draftText: string;
+  attachedCommands: string[];
+  locale: "vi" | "en";
+  placeholder: string;
+  streaming: boolean;
+  input: string;
+  onPaste: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
+  onDraftChange: (val: string) => void;
+  onPopoverKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  onPopLastCommand: () => void;
+  onSteerOrQueue: (mode: "auto" | "queue") => void;
+}) {
+  return (
+    <textarea
+      ref={textareaRef}
+      rows={2}
+      maxLength={8000}
+      value={draftText}
+      onPaste={onPaste}
+      onChange={(e) => onDraftChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (onPopoverKeyDown(e)) return;
+        if (e.key === "Backspace" && !draftText && attachedCommands.length > 0) {
+          e.preventDefault();
+          onPopLastCommand();
+          return;
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          if (streaming && input.trim()) {
+            onSteerOrQueue(e.altKey ? "queue" : "auto");
+            return;
+          }
+          e.currentTarget.form?.requestSubmit();
+        }
+      }}
+      placeholder={
+        attachedCommands[0]
+          ? locale === "vi"
+            ? `Nhập yêu cầu cho ${attachedCommands[0]}... (gõ / để gắn thêm skill)`
+            : `Describe your request for ${attachedCommands[0]}... (type / to add skill)`
+          : placeholder
+      }
+      className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1.5 text-[13px] leading-relaxed outline-none max-h-40"
+    />
+  );
+}
+
+function useCourseComposerPopoverNavs(params: {
+  hasSlashMenu: boolean;
+  slashMatches: SkillPillCommandOption[];
+  slashQuery: string | null;
+  slashPickerOpen: boolean;
+  mention: RegExpMatchArray | null;
+  mentionItems: ReturnType<typeof mentionOptions>;
+  onSelectSlashCommand: (command: string) => void;
+  onSelectMention: (token: string) => void;
+  setSlashDismissed: React.Dispatch<React.SetStateAction<boolean>>;
+  setSlashPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setMentionDismissed: React.Dispatch<React.SetStateAction<boolean>>;
+}) {
+  const {
+    hasSlashMenu,
+    slashMatches,
+    slashQuery,
+    slashPickerOpen,
+    mention,
+    mentionItems,
+    onSelectSlashCommand,
+    onSelectMention,
+    setSlashDismissed,
+    setSlashPickerOpen,
+    setMentionDismissed,
+  } = params;
+
+  const slashNav = usePopoverKeyboardNav({
+    isOpen: hasSlashMenu,
+    itemCount: slashMatches.length,
+    resetKey: `${slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
+    onSelectIndex: (idx) => {
+      const chosen = slashMatches[idx];
+      if (chosen) onSelectSlashCommand(chosen.command);
+    },
+    onClose: () => {
+      setSlashDismissed(true);
+      setSlashPickerOpen(false);
+    },
+  });
+
+  const mentionNav = usePopoverKeyboardNav({
+    isOpen: Boolean(mention),
+    itemCount: mentionItems.length,
+    resetKey: mention?.[1] ?? "",
+    onSelectIndex: (idx) => {
+      const chosen = mentionItems[idx];
+      if (chosen) onSelectMention(chosen.token);
+    },
+    onClose: () => setMentionDismissed(true),
+  });
+
+  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
+    if (mention && mentionNav.handleKeyDown(e)) return true;
+    return false;
+  };
+
+  return { slashNav, mentionNav, handlePopoverKeyDown };
+}
+
 export function CourseChatComposer({
   sessionId = null,
   course,
@@ -78,32 +232,10 @@ export function CourseChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const enabledSkills = useEnabledSkills();
 
-  const effectiveCommands = useMemo<SkillPillCommandOption[]>(() => {
-    const base: SkillPillCommandOption[] = courseCommands().map((c) => ({
-      id: c.id,
-      command: c.command,
-      labelVi: c.labelVi,
-      labelEn: c.labelEn,
-      descVi: c.descVi,
-      descEn: c.descEn,
-      isSkill: c.command === "/grill-me",
-      skillSlug: c.command === "/grill-me" ? "grill-me" : undefined,
-    }));
-    const used = new Set(base.map((c) => c.command.toLowerCase()));
-    const skillEntries: SkillPillCommandOption[] = enabledSkills
-      .filter((s) => !used.has(`/${s.slug.toLowerCase()}`))
-      .map((s) => ({
-        id: `skill:${s.slug}`,
-        command: `/${s.slug.toLowerCase()}`,
-        labelVi: s.name,
-        labelEn: s.name,
-        descVi: s.description || `Skill: ${s.name}`,
-        descEn: s.description || `Skill: ${s.name}`,
-        isSkill: true,
-        skillSlug: s.slug,
-      }));
-    return [...base, ...skillEntries];
-  }, [enabledSkills]);
+  const effectiveCommands = useMemo<SkillPillCommandOption[]>(
+    () => buildCourseSkillCommands(enabledSkills),
+    [enabledSkills]
+  );
 
   const skillInput = useSkillPillInput({
     input,
@@ -146,36 +278,19 @@ export function CourseChatComposer({
     textareaRef.current?.focus();
   };
 
-  const slashNav = usePopoverKeyboardNav({
-    isOpen: hasSlashMenu,
-    itemCount: skillInput.slashMatches.length,
-    resetKey: `${skillInput.slashQuery ?? ""}:${slashPickerOpen ? "1" : "0"}`,
-    onSelectIndex: (idx) => {
-      const chosen = skillInput.slashMatches[idx];
-      if (chosen) handleSelectSlashCommand(chosen.command);
-    },
-    onClose: () => {
-      setSlashDismissed(true);
-      setSlashPickerOpen(false);
-    },
+  const { slashNav, mentionNav, handlePopoverKeyDown } = useCourseComposerPopoverNavs({
+    hasSlashMenu,
+    slashMatches: skillInput.slashMatches,
+    slashQuery: skillInput.slashQuery,
+    slashPickerOpen,
+    mention,
+    mentionItems,
+    onSelectSlashCommand: handleSelectSlashCommand,
+    onSelectMention: handleSelectMention,
+    setSlashDismissed,
+    setSlashPickerOpen,
+    setMentionDismissed,
   });
-
-  const mentionNav = usePopoverKeyboardNav({
-    isOpen: Boolean(mention),
-    itemCount: mentionItems.length,
-    resetKey: mention?.[1] ?? "",
-    onSelectIndex: (idx) => {
-      const chosen = mentionItems[idx];
-      if (chosen) handleSelectMention(chosen.token);
-    },
-    onClose: () => setMentionDismissed(true),
-  });
-
-  const handlePopoverKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (hasSlashMenu && slashNav.handleKeyDown(e)) return true;
-    if (mention && mentionNav.handleKeyDown(e)) return true;
-    return false;
-  };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData?.items ?? []);
@@ -296,48 +411,24 @@ export function CourseChatComposer({
           onRemove={skillInput.removeCommand}
           compact
         />
-        <textarea
-          ref={textareaRef}
-          rows={2}
-          maxLength={8000}
-          value={skillInput.draftText}
+        <CourseComposerTextarea
+          textareaRef={textareaRef}
+          draftText={skillInput.draftText}
+          attachedCommands={skillInput.attachedCommands}
+          locale={locale}
+          placeholder={t("nbAsk2")}
+          streaming={streaming}
+          input={input}
           onPaste={handlePaste}
-          onChange={(e) => {
-            const val = e.target.value;
+          onDraftChange={(val) => {
             setSlashDismissed(false);
             setMentionDismissed(false);
             if (slashPickerOpen && !val.includes("/")) setSlashPickerOpen(false);
             skillInput.setDraftText(val);
           }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (handlePopoverKeyDown(e)) return;
-            if (
-              e.key === "Backspace" &&
-              !skillInput.draftText &&
-              skillInput.attachedCommands.length > 0
-            ) {
-              e.preventDefault();
-              skillInput.popLastCommand();
-              return;
-            }
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              if (streaming && input.trim()) {
-                handleSteerOrQueue(e.altKey ? "queue" : "auto");
-                return;
-              }
-              e.currentTarget.form?.requestSubmit();
-            }
-          }}
-          placeholder={
-            skillInput.attachedCommands[0]
-              ? locale === "vi"
-                ? `Nhập yêu cầu cho ${skillInput.attachedCommands[0]}... (gõ / để gắn thêm skill)`
-                : `Describe your request for ${skillInput.attachedCommands[0]}... (type / to add skill)`
-              : t("nbAsk2")
-          }
-          className="block w-full resize-none bg-transparent px-3 pt-2.5 pb-1.5 text-[13px] leading-relaxed outline-none max-h-40"
+          onPopoverKeyDown={handlePopoverKeyDown}
+          onPopLastCommand={skillInput.popLastCommand}
+          onSteerOrQueue={handleSteerOrQueue}
         />
         <ComposerActionBar
           fileInputRef={fileInputRef}

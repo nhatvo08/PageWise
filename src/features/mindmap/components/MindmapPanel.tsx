@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useApp } from "@/components/providers/AppProvider";
 import type { NoteItem, StudyArtifactSource, SummaryFormat } from "@/contracts";
 import { findSavedNoteForSummary, type MindmapSaveMode } from "../note-export";
+import { useMindmapActions } from "./useMindmapActions";
 import { useMindmapSave } from "./useMindmapSave";
 import { MindmapToolbar } from "./MindmapToolbar";
 import { MindmapPanelBody } from "./MindmapPanelParts";
@@ -53,38 +54,6 @@ export interface MindmapPanelProps {
   onOpenNote?: (noteId: string) => void;
 }
 
-function buildGenerateSummaryPayload(opts: {
-  documentId: string;
-  scope: "book" | "unit";
-  format: SummaryFormat;
-  currentUnit: number;
-  locale: string;
-  forceRegenerate: boolean;
-  active: SummaryRecord | null;
-}) {
-  const { forceRegenerate, active } = opts;
-  const targetScope =
-    forceRegenerate && active
-      ? active.scopeKey.startsWith("book")
-        ? "book"
-        : "unit"
-      : opts.scope;
-  const targetFormat =
-    forceRegenerate && active?.format ? active.format : opts.format;
-  const unitMatch =
-    forceRegenerate && active ? active.scopeKey.match(/^unit-(\d+)/) : null;
-  const targetUnit = unitMatch ? Number(unitMatch[1]) : opts.currentUnit;
-
-  return {
-    documentId: opts.documentId,
-    scope: targetScope,
-    format: targetFormat,
-    unitIndex: targetUnit,
-    forceRegenerate,
-    locale: opts.locale,
-  };
-}
-
 export function MindmapPanel({
   documentId,
   currentUnit,
@@ -104,11 +73,6 @@ export function MindmapPanel({
   const [activeId, setActiveId] = useState<string>("");
   const [scope, setScope] = useState<"book" | "unit">("book");
   const [format, setFormat] = useState<SummaryFormat>("overview");
-  const [generating, setGenerating] = useState(false);
-  const [upgrading, setUpgrading] = useState(false);
-  const [editingManual, setEditingManual] = useState(false);
-  const [savingManual, setSavingManual] = useState(false);
-  const [repairing, setRepairing] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -226,141 +190,30 @@ export function MindmapPanel({
     }
   };
 
-  const handleGenerate = async (forceRegenerate = false) => {
-    setConfirmRegenerate(false);
-    setGenerating(true);
-    setErrorMsg(null);
-    try {
-      const payload = buildGenerateSummaryPayload({
-        documentId,
-        scope,
-        format,
-        currentUnit,
-        locale,
-        forceRegenerate,
-        active,
-      });
-      const res = await fetch("/api/summaries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Summary generation failed");
-      await loadSummaries();
-      if (data.summary?.id) setActiveId(data.summary.id);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to generate");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleGenerateDeterministic = async () => {
-    setConfirmRegenerate(false);
-    setEditingManual(false);
-    setGenerating(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/summaries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "deterministic",
-          documentId,
-          scope,
-          format,
-          unitIndex: currentUnit,
-          locale,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Local summary failed");
-      await loadSummaries();
-      if (data.summary?.id) setActiveId(data.summary.id);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to generate");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleUpgradeWithAi = async () => {
-    if (!active || upgrading) return;
-    setUpgrading(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/summaries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "upgrade",
-          summaryId: active.id,
-          locale,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "AI deepen failed");
-      await loadSummaries();
-      setEditingManual(false);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "AI deepen failed");
-    } finally {
-      setUpgrading(false);
-    }
-  };
-
-  const handleSaveManual = async (patch: {
-    summaryMarkdown: string;
-    mermaidCode: string;
-  }) => {
-    if (!active || savingManual) return;
-    setSavingManual(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/summaries", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_manual",
-          summaryId: active.id,
-          ...patch,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Manual save failed");
-      await loadSummaries();
-      setEditingManual(false);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Save failed");
-    } finally {
-      setSavingManual(false);
-    }
-  };
-
-  const handleRepairMermaid = async (errorMessage: string) => {
-    if (!active || repairing) return;
-    setRepairing(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/summaries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "repair_mermaid",
-          summaryId: active.id,
-          errorMessage,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Repair failed");
-      await loadSummaries();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Repair failed");
-    } finally {
-      setRepairing(false);
-    }
-  };
+  const {
+    generating,
+    upgrading,
+    editingManual,
+    setEditingManual,
+    savingManual,
+    repairing,
+    handleGenerate,
+    handleGenerateDeterministic,
+    handleUpgradeWithAi,
+    handleSaveManual,
+    handleRepairMermaid,
+  } = useMindmapActions({
+    documentId,
+    scope,
+    format,
+    currentUnit,
+    locale,
+    active,
+    loadSummaries,
+    setActiveId,
+    setConfirmRegenerate,
+    setErrorMsg,
+  });
 
   const { handleSaveNewNote, handleAppendExistingNote } = useMindmapSave({
     active, onSaveToNote, savingNote, locale, setSavingNote, setErrorMsg, documentNotes,

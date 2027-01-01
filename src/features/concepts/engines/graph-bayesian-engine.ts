@@ -260,6 +260,106 @@ function traceConceptGraph(input: LearnerModelInput) {
   return { posteriors, prereqsOf, dependentsOf, confusablesOf, conceptMap };
 }
 
+function buildConceptEstimate(
+  c: LearnerModelInput["concepts"][number],
+  post: InternalPosterior,
+  prereqs: Array<{ prereqId: string; weight: number }>,
+  posteriors: Map<string, InternalPosterior>,
+  dependentsOf: Map<string, Array<{ depId: string; weight: number }>>,
+  confusablesOf: Map<string, string[]>,
+  conceptMap: Map<string, LearnerModelInput["concepts"][number]>,
+  blockingMap: Map<string, Set<string>>,
+  nowMs: number
+): ConceptBeliefEstimate {
+  let maxPrereqRisk = 0;
+  const rootCauseIds: string[] = [];
+
+  for (const { prereqId, weight } of prereqs) {
+    const prePost = posteriors.get(prereqId);
+    if (!prePost) continue;
+    const gap = Math.max(0, 0.65 - prePost.pKnow);
+    const weightedRisk = clamp((gap / 0.65) * Math.min(1.3, weight), 0, 1);
+    if (weightedRisk > maxPrereqRisk) maxPrereqRisk = weightedRisk;
+    if (prePost.pKnow < 0.52) {
+      rootCauseIds.push(prereqId);
+      const blockedSet = blockingMap.get(prereqId) ?? new Set();
+      blockedSet.add(c.id);
+      blockingMap.set(prereqId, blockedSet);
+    }
+  }
+
+  // Confusable neighbor with active misconception adds slight interference
+  const hasConfusableConflict = (confusablesOf.get(c.id) ?? []).some(
+    (cid) => (conceptMap.get(cid)?.activeMisconceptionsCount ?? 0) > 0
+  );
+  const confusablePenalty = hasConfusableConflict ? 0.08 : 0;
+
+  // Downstream effective mastery reflects prerequisite readiness
+  const effectivePKnow = clamp(
+    post.pKnow * (1 - maxPrereqRisk * 0.35) - confusablePenalty,
+    0.04,
+    0.98
+  );
+
+  const elapsedDays =
+    post.lastUnassistedAt !== null
+      ? Math.max(0, (nowMs - post.lastUnassistedAt) / DAY_MS)
+      : 0;
+  const predictedRetentionNow =
+    post.evidenceCount > 0
+      ? fsrsRetrievability(elapsedDays, post.stabilityDays)
+      : clamp(effectivePKnow, 0.1, 0.6);
+
+  // Diagnosis classification
+  let diagnosisTag: ConceptDiagnosisTag = "unseen";
+  if (post.pIllusion >= 0.35) {
+    diagnosisTag = "illusion_of_competence";
+  } else if (rootCauseIds.length > 0 && effectivePKnow < 0.65) {
+    diagnosisTag = "prerequisite_blocked";
+  } else if (post.evidenceCount === 0) {
+    diagnosisTag = "unseen";
+  } else if (
+    post.farTransferScore !== null &&
+    post.farTransferScore < 0.6 &&
+    effectivePKnow >= 0.55
+  ) {
+    diagnosisTag = "weak_transfer";
+  } else if (effectivePKnow >= 0.78 && predictedRetentionNow >= 0.72) {
+    diagnosisTag = "mastered";
+  } else {
+    diagnosisTag = "needs_review";
+  }
+
+  const prereqCentralityBonus = (dependentsOf.get(c.id)?.length ?? 0) * 8;
+  const illusionBonus = post.pIllusion * 25;
+  const reviewPriority = Math.round(
+    clamp(
+      (1 - effectivePKnow) * 65 +
+        (1 - predictedRetentionNow) * 20 +
+        prereqCentralityBonus +
+        illusionBonus,
+      0,
+      100
+    )
+  );
+
+  return {
+    conceptId: c.id,
+    canonicalKey: c.canonicalKey,
+    title: c.title,
+    pKnow: Number(effectivePKnow.toFixed(3)),
+    pIllusion: Number(post.pIllusion.toFixed(3)),
+    predictedRetentionNow: Number(predictedRetentionNow.toFixed(3)),
+    nearTransferScore: post.nearTransferScore,
+    farTransferScore: post.farTransferScore,
+    prerequisiteRisk: Number(maxPrereqRisk.toFixed(3)),
+    rootCausePrerequisiteIds: rootCauseIds,
+    reviewPriority,
+    diagnosisTag,
+    evidenceCount: post.evidenceCount,
+  };
+}
+
 export const graphBayesianV2Engine: LearnerModelEngine = {
   id: "graph-bayesian-v2",
   name: "Graph-Bayesian Longitudinal Model (v2)",
@@ -272,97 +372,19 @@ export const graphBayesianV2Engine: LearnerModelEngine = {
 
     // Pass 2 (Downstream Readiness & Root-Cause Attribution)
     const blockingMap = new Map<string, Set<string>>();
-    const estimates: ConceptBeliefEstimate[] = input.concepts.map((c) => {
-      const post = posteriors.get(c.id)!;
-      const prereqs = prereqsOf.get(c.id) ?? [];
-      let maxPrereqRisk = 0;
-      const rootCauseIds: string[] = [];
-
-      for (const { prereqId, weight } of prereqs) {
-        const prePost = posteriors.get(prereqId);
-        if (!prePost) continue;
-        const gap = Math.max(0, 0.65 - prePost.pKnow);
-        const weightedRisk = clamp((gap / 0.65) * Math.min(1.3, weight), 0, 1);
-        if (weightedRisk > maxPrereqRisk) maxPrereqRisk = weightedRisk;
-        if (prePost.pKnow < 0.52) {
-          rootCauseIds.push(prereqId);
-          const blockedSet = blockingMap.get(prereqId) ?? new Set();
-          blockedSet.add(c.id);
-          blockingMap.set(prereqId, blockedSet);
-        }
-      }
-
-      // Confusable neighbor with active misconception adds slight interference
-      const hasConfusableConflict = (confusablesOf.get(c.id) ?? []).some(
-        (cid) => (conceptMap.get(cid)?.activeMisconceptionsCount ?? 0) > 0
-      );
-      const confusablePenalty = hasConfusableConflict ? 0.08 : 0;
-
-      // Downstream effective mastery reflects prerequisite readiness
-      const effectivePKnow = clamp(
-        post.pKnow * (1 - maxPrereqRisk * 0.35) - confusablePenalty,
-        0.04,
-        0.98
-      );
-
-      const elapsedDays =
-        post.lastUnassistedAt !== null
-          ? Math.max(0, (input.nowMs - post.lastUnassistedAt) / DAY_MS)
-          : 0;
-      const predictedRetentionNow =
-        post.evidenceCount > 0
-          ? fsrsRetrievability(elapsedDays, post.stabilityDays)
-          : clamp(effectivePKnow, 0.1, 0.6);
-
-      // Diagnosis classification
-      let diagnosisTag: ConceptDiagnosisTag = "unseen";
-      if (post.pIllusion >= 0.35) {
-        diagnosisTag = "illusion_of_competence";
-      } else if (rootCauseIds.length > 0 && effectivePKnow < 0.65) {
-        diagnosisTag = "prerequisite_blocked";
-      } else if (post.evidenceCount === 0) {
-        diagnosisTag = "unseen";
-      } else if (
-        post.farTransferScore !== null &&
-        post.farTransferScore < 0.6 &&
-        effectivePKnow >= 0.55
-      ) {
-        diagnosisTag = "weak_transfer";
-      } else if (effectivePKnow >= 0.78 && predictedRetentionNow >= 0.72) {
-        diagnosisTag = "mastered";
-      } else {
-        diagnosisTag = "needs_review";
-      }
-
-      const prereqCentralityBonus = (dependentsOf.get(c.id)?.length ?? 0) * 8;
-      const illusionBonus = post.pIllusion * 25;
-      const reviewPriority = Math.round(
-        clamp(
-          (1 - effectivePKnow) * 65 +
-            (1 - predictedRetentionNow) * 20 +
-            prereqCentralityBonus +
-            illusionBonus,
-          0,
-          100
-        )
-      );
-
-      return {
-        conceptId: c.id,
-        canonicalKey: c.canonicalKey,
-        title: c.title,
-        pKnow: Number(effectivePKnow.toFixed(3)),
-        pIllusion: Number(post.pIllusion.toFixed(3)),
-        predictedRetentionNow: Number(predictedRetentionNow.toFixed(3)),
-        nearTransferScore: post.nearTransferScore,
-        farTransferScore: post.farTransferScore,
-        prerequisiteRisk: Number(maxPrereqRisk.toFixed(3)),
-        rootCausePrerequisiteIds: rootCauseIds,
-        reviewPriority,
-        diagnosisTag,
-        evidenceCount: post.evidenceCount,
-      };
-    });
+    const estimates: ConceptBeliefEstimate[] = input.concepts.map((c) =>
+      buildConceptEstimate(
+        c,
+        posteriors.get(c.id)!,
+        prereqsOf.get(c.id) ?? [],
+        posteriors,
+        dependentsOf,
+        confusablesOf,
+        conceptMap,
+        blockingMap,
+        input.nowMs
+      )
+    );
 
     const missingPrerequisites: MissingPrerequisiteAlert[] = Array.from(
       blockingMap.entries()

@@ -161,6 +161,45 @@ export interface LocalPythonExecutionResult {
   error?: string;
 }
 
+function makePythonErrorResult(msg: string): LocalPythonExecutionResult {
+  return {
+    ok: false,
+    outcome: "error",
+    stdout: "",
+    stderr: msg,
+    images: [],
+    syncedFiles: [],
+    durationMs: 0,
+    error: msg,
+  };
+}
+
+function readLocalPythonJsonResult(resultPath: string): {
+  outcome?: "ok" | "error";
+  stdout?: string;
+  stderr?: string;
+  images?: SandboxImageOutput[];
+} | null {
+  try {
+    if (fs.existsSync(resultPath)) {
+      return JSON.parse(fs.readFileSync(resultPath, "utf8"));
+    }
+  } catch {
+    // ignore malformed result file
+  }
+  return null;
+}
+
+function cleanupTempFiles(paths: string[]): void {
+  for (const p of paths) {
+    try {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
 export async function executeLocalPythonCode(args: {
   scope: SandboxScope;
   code: string;
@@ -171,47 +210,21 @@ export async function executeLocalPythonCode(args: {
   const startedAt = Date.now();
   const caps = getSandboxCapabilitiesStatus();
   if (!caps.localRuntimeAllowedByEnv) {
-    const msg = "Local Sandbox Runtime is disabled on public/cloud installations.";
-    return {
-      ok: false,
-      outcome: "error",
-      stdout: "",
-      stderr: msg,
-      images: [],
-      syncedFiles: [],
-      durationMs: 0,
-      error: msg,
-    };
+    return makePythonErrorResult(
+      "Local Sandbox Runtime is disabled on public/cloud installations."
+    );
   }
   if (!caps.localRuntimeEnabled && !args.bypassSettingCheck) {
-    const msg =
-      "Local Sandbox Runtime is disabled. Enable it in Settings → Code & Data Sandbox.";
-    return {
-      ok: false,
-      outcome: "error",
-      stdout: "",
-      stderr: msg,
-      images: [],
-      syncedFiles: [],
-      durationMs: 0,
-      error: msg,
-    };
+    return makePythonErrorResult(
+      "Local Sandbox Runtime is disabled. Enable it in Settings → Code & Data Sandbox."
+    );
   }
 
   const pyInfo = detectLocalPythonRuntime();
   if (!pyInfo.available || !pyInfo.executable) {
-    const msg =
-      "No working local Python 3 interpreter was found on PATH. Install Python 3 or switch to Browser Pyodide WASM.";
-    return {
-      ok: false,
-      outcome: "error",
-      stdout: "",
-      stderr: msg,
-      images: [],
-      syncedFiles: [],
-      durationMs: 0,
-      error: msg,
-    };
+    return makePythonErrorResult(
+      "No working local Python 3 interpreter was found on PATH. Install Python 3 or switch to Browser Pyodide WASM."
+    );
   }
 
   const sandboxDir = getIsolatedSandboxDir(args.scope.sessionId);
@@ -230,16 +243,6 @@ export async function executeLocalPythonCode(args: {
     Math.min(120_000, (args.timeoutSec ?? caps.localTimeoutSec) * 1000)
   );
   const env = buildSanitizedEnv(sandboxDir, caps.localAllowNetwork);
-
-  const cleanupTempFiles = () => {
-    for (const p of [runnerPath, codePath, resultPath]) {
-      try {
-        if (fs.existsSync(p)) fs.unlinkSync(p);
-      } catch {
-        // non-fatal
-      }
-    }
-  };
 
   return new Promise<LocalPythonExecutionResult>((resolve) => {
     let rawStdout = "";
@@ -280,21 +283,8 @@ export async function executeLocalPythonCode(args: {
       settled = true;
       clearTimeout(timer);
 
-      let parsed: {
-        outcome?: "ok" | "error";
-        stdout?: string;
-        stderr?: string;
-        images?: SandboxImageOutput[];
-      } | null = null;
-      try {
-        if (fs.existsSync(resultPath)) {
-          parsed = JSON.parse(fs.readFileSync(resultPath, "utf8"));
-        }
-      } catch {
-        parsed = null;
-      }
-
-      cleanupTempFiles();
+      const parsed = readLocalPythonJsonResult(resultPath);
+      cleanupTempFiles([runnerPath, codePath, resultPath]);
 
       const syncedFiles = syncBackSandboxDirChanges({
         scope: args.scope,

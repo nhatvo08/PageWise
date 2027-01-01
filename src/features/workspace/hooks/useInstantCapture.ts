@@ -44,6 +44,54 @@ interface UseInstantCaptureArgs {
   refreshWeakSpotCount: () => Promise<void>;
 }
 
+async function postClozeFlashcard(args: {
+  documentId: string;
+  locale: "vi" | "en";
+  text: string;
+  unitIndex: number;
+  unitLabel: string;
+  note?: string;
+  highlightId?: string;
+}): Promise<boolean> {
+  const draft = buildClozeFromText(args.text, args.note, args.locale);
+  const res = await fetch("/api/flashcards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      documentId: args.documentId,
+      front: draft.front,
+      back: draft.back,
+      cardType: draft.cardType,
+      unitIndex: args.unitIndex,
+      unitLabel: args.unitLabel,
+      highlightId: args.highlightId ?? null,
+    }),
+  });
+  return res.ok;
+}
+
+async function postConceptCapture(args: {
+  documentId: string;
+  text: string;
+  unitIndex: number;
+  note?: string;
+}): Promise<string | null> {
+  const { term, definition } = extractTermAndDefinition(args.text, args.note);
+  const res = await fetch("/api/concepts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      documentId: args.documentId,
+      title: term,
+      shortDefinition: definition.slice(0, 600),
+      unitIndex: args.unitIndex,
+      sourceQuote: args.text.slice(0, 500),
+      extractionSource: "highlight",
+    }),
+  });
+  return res.ok ? term : null;
+}
+
 export function useInstantCapture({
   documentId,
   notes,
@@ -76,21 +124,16 @@ export function useInstantCapture({
       note?: string,
       highlightId?: string
     ) => {
-      const draft = buildClozeFromText(text, note, locale);
-      const res = await fetch("/api/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentId,
-          front: draft.front,
-          back: draft.back,
-          cardType: draft.cardType,
-          unitIndex,
-          unitLabel,
-          highlightId: highlightId ?? null,
-        }),
+      const ok = await postClozeFlashcard({
+        documentId,
+        locale,
+        text,
+        unitIndex,
+        unitLabel,
+        note,
+        highlightId,
       });
-      if (!res.ok) return;
+      if (!ok) return;
       bumpFlashcardsRefresh();
       showToast(t("captureToastCardCreated"), t("captureToastOpenCards"), () => {
         setActiveTab("flashcards");
@@ -101,20 +144,8 @@ export function useInstantCapture({
 
   const createConceptFromText = useCallback(
     async (text: string, unitIndex: number, note?: string) => {
-      const { term, definition } = extractTermAndDefinition(text, note);
-      const res = await fetch("/api/concepts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          documentId,
-          title: term,
-          shortDefinition: definition.slice(0, 600),
-          unitIndex,
-          sourceQuote: text.slice(0, 500),
-          extractionSource: "highlight",
-        }),
-      });
-      if (!res.ok) return;
+      const term = await postConceptCapture({ documentId, text, unitIndex, note });
+      if (!term) return;
       void refreshWeakSpotCount();
       showToast(
         `${t("captureToastConceptSaved")}: ${term}`,

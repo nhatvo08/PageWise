@@ -48,6 +48,127 @@ interface VaultNotePaneProps {
   onOpenCanvas?: (canvas: NoteCanvasItem) => void;
 }
 
+function useVaultNoteTemplates(params: {
+  locale: "vi" | "en";
+  title: string;
+  content: string;
+  category: NoteItem["category"];
+  tags: string[];
+  unitIndex: number | null;
+  unitLabel: string;
+  editorRef?: React.RefObject<ObsidianEditorHandle | null>;
+  markDirty: () => void;
+  setTitle: (v: string) => void;
+  setContent: (v: string) => void;
+  setCategory: (v: NoteItem["category"]) => void;
+}) {
+  const {
+    locale,
+    title,
+    content,
+    category,
+    tags,
+    unitIndex,
+    unitLabel,
+    editorRef,
+    markDirty,
+    setTitle,
+    setContent,
+    setCategory,
+  } = params;
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState<CustomNoteTemplateItem[]>([]);
+
+  useEffect(() => {
+    if (!showTemplates) return;
+    fetchCustomNoteTemplatesApi()
+      .then((res) => setCustomTemplates(res.templates || []))
+      .catch(() => {});
+  }, [showTemplates]);
+
+  const applyTemplate = (tpl: NoteTemplate) => {
+    setShowTemplates(false);
+    markDirty();
+    const patch = computeTemplateApplication({
+      tpl,
+      locale,
+      content,
+      title,
+      unitIndex,
+      unitLabel,
+    });
+    if (patch.content !== undefined) setContent(patch.content);
+    if (patch.title !== undefined) setTitle(patch.title);
+    if (patch.category !== undefined) setCategory(patch.category);
+  };
+
+  const applyCustomTemplate = (ct: CustomNoteTemplateItem) => {
+    setShowTemplates(false);
+    markDirty();
+    const nextContent = content.trim() ? `${content.trimEnd()}\n\n${ct.content}` : ct.content;
+    if (editorRef?.current) editorRef.current.replaceContent(nextContent);
+    else setContent(nextContent);
+    if (!title.trim() || title === "Ghi chú mới" || title === "Untitled Note") {
+      setTitle(ct.name);
+    }
+    setCategory(ct.category);
+  };
+
+  const handleSaveAsTemplate = async () => {
+    setShowTemplates(false);
+    const tplName = title.trim() || (locale === "vi" ? "Bản mẫu tùy chỉnh" : "Custom Template");
+    try {
+      const { template } = await createCustomNoteTemplateApi({
+        name: tplName,
+        description: locale === "vi" ? "Tạo từ ghi chú" : "Saved from note",
+        category,
+        content,
+        tags,
+      });
+      setCustomTemplates((prev) => [template, ...prev]);
+    } catch {
+      // ignore error silently
+    }
+  };
+
+  return {
+    showTemplates,
+    setShowTemplates,
+    customTemplates,
+    applyTemplate,
+    applyCustomTemplate,
+    handleSaveAsTemplate,
+  };
+}
+
+function useVaultNoteTagHandler(params: {
+  indexedContent: string;
+  latestRef: React.MutableRefObject<{ content: string }>;
+  editorRef?: React.RefObject<ObsidianEditorHandle | null>;
+  markDirty: () => void;
+  setContent: React.Dispatch<React.SetStateAction<string>>;
+  setTags: React.Dispatch<React.SetStateAction<string[]>>;
+}) {
+  const { indexedContent, latestRef, editorRef, markDirty, setContent, setTags } = params;
+  return useCallback(
+    (targetTag: string, isInline: boolean) => {
+      markDirty();
+      setTags((prev) => prev.filter((tg) => tg.toLowerCase() !== targetTag.toLowerCase()));
+      if (isInline || indexedContent !== latestRef.current.content) {
+        const { content: cleaned, changed } = removeInlineTagFromMarkdown(
+          latestRef.current.content,
+          targetTag
+        );
+        if (changed) {
+          if (editorRef?.current) editorRef.current.replaceContent(cleaned);
+          else setContent(cleaned);
+        }
+      }
+    },
+    [editorRef, indexedContent, latestRef, markDirty, setContent, setTags]
+  );
+}
+
 export function VaultNotePane({
   shortcutsEnabled = true,
   note,
@@ -87,17 +208,29 @@ export function VaultNotePane({
   });
 
   const [copied, setCopied] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [customTemplates, setCustomTemplates] = useState<CustomNoteTemplateItem[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const templatesTriggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!showTemplates) return;
-    fetchCustomNoteTemplatesApi()
-      .then((res) => setCustomTemplates(res.templates || []))
-      .catch(() => {});
-  }, [showTemplates]);
+  const {
+    showTemplates,
+    setShowTemplates,
+    customTemplates,
+    applyTemplate,
+    applyCustomTemplate,
+    handleSaveAsTemplate,
+  } = useVaultNoteTemplates({
+    locale,
+    title,
+    content,
+    category,
+    tags,
+    unitIndex,
+    unitLabel,
+    editorRef,
+    markDirty,
+    setTitle,
+    setContent,
+    setCategory,
+  });
   const {
     showAiMenu, setShowAiMenu, aiLoading, aiError, setAiError, aiResult, setAiResult,
     aiFlashcardMsg, setAiFlashcardMsg, creatingGapCards, undoReplaceBackup,
@@ -140,28 +273,14 @@ export function VaultNotePane({
     [indexedContent]
   );
 
-  const handleRemoveTag = useCallback(
-    (targetTag: string, isInline: boolean) => {
-      markDirty();
-      setTags((prev) =>
-        prev.filter((tg) => tg.toLowerCase() !== targetTag.toLowerCase())
-      );
-      if (isInline || indexedContent !== latestRef.current.content) {
-        const { content: cleaned, changed } = removeInlineTagFromMarkdown(
-          latestRef.current.content,
-          targetTag
-        );
-        if (changed) {
-          if (editorRef?.current) {
-            editorRef.current.replaceContent(cleaned);
-          } else {
-            setContent(cleaned);
-          }
-        }
-      }
-    },
-    [editorRef, indexedContent, latestRef, markDirty, setContent, setTags]
-  );
+  const handleRemoveTag = useVaultNoteTagHandler({
+    indexedContent,
+    latestRef,
+    editorRef,
+    markDirty,
+    setContent,
+    setTags,
+  });
 
   const visitedIds = useMemo(() => [note.id], [note.id]);
   const handleNavigateUnit = useCallback(
@@ -170,56 +289,6 @@ export function VaultNotePane({
     },
     [documentId, onNavigateUnit]
   );
-
-  const applyTemplate = (tpl: NoteTemplate) => {
-    setShowTemplates(false);
-    markDirty();
-    const patch = computeTemplateApplication({
-      tpl,
-      locale,
-      content,
-      title,
-      unitIndex,
-      unitLabel,
-    });
-    if (patch.content !== undefined) setContent(patch.content);
-    if (patch.title !== undefined) setTitle(patch.title);
-    if (patch.category !== undefined) setCategory(patch.category);
-  };
-
-  const applyCustomTemplate = (ct: CustomNoteTemplateItem) => {
-    setShowTemplates(false);
-    markDirty();
-    const nextContent = content.trim()
-      ? `${content.trimEnd()}\n\n${ct.content}`
-      : ct.content;
-    if (editorRef?.current) {
-      editorRef.current.replaceContent(nextContent);
-    } else {
-      setContent(nextContent);
-    }
-    if (!title.trim() || title === "Ghi chú mới" || title === "Untitled Note") {
-      setTitle(ct.name);
-    }
-    setCategory(ct.category);
-  };
-
-  const handleSaveAsTemplate = async () => {
-    setShowTemplates(false);
-    const tplName = title.trim() || (locale === "vi" ? "Bản mẫu tùy chỉnh" : "Custom Template");
-    try {
-      const { template } = await createCustomNoteTemplateApi({
-        name: tplName,
-        description: locale === "vi" ? "Tạo từ ghi chú" : "Saved from note",
-        category,
-        content,
-        tags,
-      });
-      setCustomTemplates((prev) => [template, ...prev]);
-    } catch {
-      // ignore error silently
-    }
-  };
 
   const handleCopy = () => {
     copyNoteToClipboard(title, content, () => {

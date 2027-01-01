@@ -284,75 +284,27 @@ async function resolveToolsForSession(params: {
   };
 }
 
-export async function resolveSessionSettings({
-  existingRows, parsed, sessionRow, providerCfg, turnLock, db, projectRow, turn, parsedImage,
-  activeAssistantId, defaults, builtInAssistant, customAssistant,
-}: ResolveSessionSettingsArgs) {
-  // Regeneration and comparison must use the persisted question for retrieval and tools.
-  const userRequest = existingRows[existingRows.length - 1]?.content ?? parsed.message;
-  const rollingSummary = await resolveRollingSummary({
-    existingRows,
-    parsed,
-    sessionRow,
-    turnLock,
-    db,
-  });
-
-  const sessionSettings = safeJsonParse<StandaloneRuntimeOptions>(sessionRow.settingsJson, {});
-  const preSlashCheck = buildSlashCommandDirectivesBlock({
-    userRequest,
-    locale: parsed.locale,
-    surface: "standalone",
-  });
-  const runtimeOpts: StandaloneRuntimeOptions = sanitizeChatRuntimeOptions({
-    ...sessionSettings,
-    ...(parsed.runtimeOptions || {}),
-    ...(preSlashCheck.runtimePatch.workspaceTools ? { workspaceTools: true } : {}),
-    ...(preSlashCheck.runtimePatch.webSearch ? { webSearch: true } : {}),
-    ...(preSlashCheck.runtimePatch.codeExecution ? { codeExecution: true } : {}),
-  });
-
-  const effectiveCustomPrompt =
-    parsed.customSystemPrompt !== undefined
-      ? parsed.customSystemPrompt
-      : sessionRow.customSystemPrompt || "";
-
-  const { allRefs, workspaceContextBlock } = await resolveWorkspaceContext({
-    sessionRow,
-    projectRow,
-    parsed,
-    providerCfg,
-    userRequest,
-  });
-
-  const caps = resolveModelCapabilities({
-    providerType: providerCfg.providerType,
-    model: providerCfg.model,
-    baseUrl: providerCfg.baseUrl,
-    options: providerCfg.options,
-  });
-
-  const workspaceFiles = listWorkspaceFilesForContext({
-    sessionId: parsed.sessionId,
-    projectId: sessionRow.projectId,
-  });
-  const workspaceFilesManifest = buildWorkspaceManifestPrompt(workspaceFiles, parsed.locale);
-
-  const toolsBundle = await resolveToolsForSession({
-    providerCfg,
-    runtimeOpts,
-    parsed,
-    sessionRow,
-    turn,
-    parsedImage,
-    workspaceFiles,
-    activeAssistantId,
-    userRequest,
-    caps,
-    allRefs,
-    existingRows,
-    defaults,
-  });
+function assembleStandalonePrompt(params: {
+  parsed: StandaloneStreamRequestInput;
+  sessionRow: typeof schema.chatSessions.$inferSelect;
+  projectRow: typeof schema.chatProjects.$inferSelect | null | undefined;
+  providerCfg: ResolvedProviderConfig;
+  defaults: SyncedChatDefaults;
+  builtInAssistant: ChatAssistantItem | null;
+  customAssistant: typeof schema.chatAssistants.$inferSelect | null | undefined;
+  runtimeOpts: StandaloneRuntimeOptions;
+  effectiveCustomPrompt: string;
+  userRequest: string;
+  rollingSummary: string;
+  workspaceContextBlock: string;
+  workspaceFilesManifest: string;
+  toolsBundle: Awaited<ReturnType<typeof resolveToolsForSession>>;
+}): string {
+  const {
+    parsed, sessionRow, projectRow, providerCfg, defaults, builtInAssistant, customAssistant,
+    runtimeOpts, effectiveCustomPrompt, userRequest, rollingSummary, workspaceContextBlock,
+    workspaceFilesManifest, toolsBundle,
+  } = params;
 
   const learnerProfileBlock = defaults.chatUseLearnerProfile
     ? buildLearnerProfilePrompt(getLearnerProfile(), parsed.locale)
@@ -365,12 +317,8 @@ export async function resolveSessionSettings({
   const activeRules = defaults.chatCustomRules
     .filter((r) => r.enabled && r.content.trim())
     .map((r) => ({ title: r.title, content: r.content }));
-
   const webSearchGuidance =
-    runtimeOpts.webSearch || runtimeOpts.urlContext
-      ? buildWebSearchGuidanceBlock(parsed.locale)
-      : "";
-
+    runtimeOpts.webSearch || runtimeOpts.urlContext ? buildWebSearchGuidanceBlock(parsed.locale) : "";
   const activatedDomains = inferIntentDomains({
     userRequest,
     surface: "standalone",
@@ -392,19 +340,9 @@ export async function resolveSessionSettings({
     projectId: sessionRow.projectId,
     sessionId: parsed.sessionId,
   });
-  const staticHierarchicalRules = formatHierarchicalRulesBlock(
-    hierarchicalRules,
-    parsed.locale,
-    "static"
-  );
-  const sessionHierarchicalRules = formatHierarchicalRulesBlock(
-    hierarchicalRules,
-    parsed.locale,
-    "session"
-  );
-  const structuredMemories = resolveActiveMemories({
-    projectId: sessionRow.projectId,
-  });
+  const staticHierarchicalRules = formatHierarchicalRulesBlock(hierarchicalRules, parsed.locale, "static");
+  const sessionHierarchicalRules = formatHierarchicalRulesBlock(hierarchicalRules, parsed.locale, "session");
+  const structuredMemories = resolveActiveMemories({ projectId: sessionRow.projectId });
   const mergedMemoryItems = [
     ...defaults.chatMemoryItems.filter((item) => item.enabled).map((item) => item.content),
     ...structuredMemories.map((m) => m.content),
@@ -422,11 +360,7 @@ export async function resolveSessionSettings({
     memoryItems: mergedMemoryItems,
     learnerProfileBlock,
     rollingSummaryBlock,
-    workspaceContextBlock: [
-      workspaceContextBlock,
-      workspaceFilesManifest,
-      toolsBundle.skillsSummaryBlock,
-    ]
+    workspaceContextBlock: [workspaceContextBlock, workspaceFilesManifest, toolsBundle.skillsSummaryBlock]
       .filter(Boolean)
       .join("\n\n"),
     workspaceToolsEnabled: toolsBundle.allowWorkspaceTools,
@@ -442,19 +376,68 @@ export async function resolveSessionSettings({
     activeSkillSlugs: toolsBundle.activeSkillSlugs,
   });
 
-  // Assemble with deterministic Static Cache Prefix before Dynamic Suffix
-  const cacheEnvelope = buildPromptCacheEnvelope({
+  return buildPromptCacheEnvelope({
     staticBlocks: [baseSystemPrompt, staticHierarchicalRules],
     dynamicBlocks: [
-      sessionHierarchicalRules,
-      executionModeHint,
-      harnessHint,
-      slashDirectives.block,
-      webSearchGuidance,
+      sessionHierarchicalRules, executionModeHint, harnessHint, slashDirectives.block, webSearchGuidance,
     ],
     providerType: providerCfg.providerType,
+  }).combinedSystem;
+}
+
+export async function resolveSessionSettings({
+  existingRows, parsed, sessionRow, providerCfg, turnLock, db, projectRow, turn, parsedImage,
+  activeAssistantId, defaults, builtInAssistant, customAssistant,
+}: ResolveSessionSettingsArgs) {
+  const userRequest = existingRows[existingRows.length - 1]?.content ?? parsed.message;
+  const rollingSummary = await resolveRollingSummary({
+    existingRows, parsed, sessionRow, turnLock, db,
   });
-  const systemPrompt = cacheEnvelope.combinedSystem;
+
+  const sessionSettings = safeJsonParse<StandaloneRuntimeOptions>(sessionRow.settingsJson, {});
+  const preSlashCheck = buildSlashCommandDirectivesBlock({
+    userRequest, locale: parsed.locale, surface: "standalone",
+  });
+  const runtimeOpts: StandaloneRuntimeOptions = sanitizeChatRuntimeOptions({
+    ...sessionSettings,
+    ...(parsed.runtimeOptions || {}),
+    ...(preSlashCheck.runtimePatch.workspaceTools ? { workspaceTools: true } : {}),
+    ...(preSlashCheck.runtimePatch.webSearch ? { webSearch: true } : {}),
+    ...(preSlashCheck.runtimePatch.codeExecution ? { codeExecution: true } : {}),
+  });
+
+  const effectiveCustomPrompt =
+    parsed.customSystemPrompt !== undefined
+      ? parsed.customSystemPrompt
+      : sessionRow.customSystemPrompt || "";
+
+  const { allRefs, workspaceContextBlock } = await resolveWorkspaceContext({
+    sessionRow, projectRow, parsed, providerCfg, userRequest,
+  });
+
+  const caps = resolveModelCapabilities({
+    providerType: providerCfg.providerType,
+    model: providerCfg.model,
+    baseUrl: providerCfg.baseUrl,
+    options: providerCfg.options,
+  });
+
+  const workspaceFiles = listWorkspaceFilesForContext({
+    sessionId: parsed.sessionId,
+    projectId: sessionRow.projectId,
+  });
+  const workspaceFilesManifest = buildWorkspaceManifestPrompt(workspaceFiles, parsed.locale);
+
+  const toolsBundle = await resolveToolsForSession({
+    providerCfg, runtimeOpts, parsed, sessionRow, turn, parsedImage, workspaceFiles,
+    activeAssistantId, userRequest, caps, allRefs, existingRows, defaults,
+  });
+
+  const systemPrompt = assembleStandalonePrompt({
+    parsed, sessionRow, projectRow, providerCfg, defaults, builtInAssistant, customAssistant,
+    runtimeOpts, effectiveCustomPrompt, userRequest, rollingSummary, workspaceContextBlock,
+    workspaceFilesManifest, toolsBundle,
+  });
 
   return {
     combinedTools: toolsBundle.combinedTools,

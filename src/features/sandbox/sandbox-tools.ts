@@ -66,13 +66,8 @@ export function ensureSandboxPluginsRegistered(): void {
   }
 }
 
-export function buildSandboxTools(ctx: SandboxToolContext): ToolSet {
-  ensureSandboxPluginsRegistered();
-  const { sessionId, projectId, locale } = ctx;
-  const scope: SandboxScope = { sessionId, projectId };
-  const isVi = locale === "vi";
-
-  const fsTools: ToolSet = {
+function buildSandboxReadFsTools(scope: SandboxScope, isVi: boolean): ToolSet {
+  return {
     sandbox_list_files: tool({
       description: isVi
         ? "Liệt kê tất cả tệp trong Sandbox Workspace thống nhất của phiên/Project (bao gồm cả tệp người dùng tải lên và tệp bạn đã tạo)."
@@ -137,7 +132,11 @@ export function buildSandboxTools(ctx: SandboxToolContext): ToolSet {
         }
       },
     }),
+  };
+}
 
+function buildSandboxWriteFsTools(scope: SandboxScope, isVi: boolean): ToolSet {
+  return {
     sandbox_write_file: tool({
       description: isVi
         ? "Tạo mới hoặc ghi đè một tệp mã/dữ liệu trong Sandbox Workspace thống nhất (tự tạo snapshot sao lưu trước khi ghi đè). Người dùng thấy ngay tệp trong Sandbox Workbench."
@@ -265,9 +264,17 @@ export function buildSandboxTools(ctx: SandboxToolContext): ToolSet {
       },
     }),
   };
+}
+
+export function buildSandboxTools(ctx: SandboxToolContext): ToolSet {
+  ensureSandboxPluginsRegistered();
+  const { sessionId, projectId, locale } = ctx;
+  const scope: SandboxScope = { sessionId, projectId };
+  const isVi = locale === "vi";
 
   return {
-    ...fsTools,
+    ...buildSandboxReadFsTools(scope, isVi),
+    ...buildSandboxWriteFsTools(scope, isVi),
     ...buildSandboxExecutionTools(ctx),
   };
 }

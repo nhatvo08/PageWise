@@ -24,6 +24,101 @@ import {
   VaultWorkspaceOverlays,
 } from "./VaultWorkspaceParts";
 
+function useVaultWorkspaceCallbacks(params: {
+  router: ReturnType<typeof useRouter>;
+  vault: ReturnType<typeof useVaultState>;
+  inspectedNote: ReturnType<typeof useVaultState>["notes"][number] | null;
+  splitNote: ReturnType<typeof useVaultState>["notes"][number] | null;
+  focusedPane: "primary" | "split";
+  primaryEditorRef: React.RefObject<ObsidianEditorHandle | null>;
+  splitEditorRef: React.RefObject<ObsidianEditorHandle | null>;
+  setSelectedTag: React.Dispatch<React.SetStateAction<string>>;
+  setSidebarMode: React.Dispatch<React.SetStateAction<VaultSidebarMode>>;
+  setSidebarOpen: (open: boolean) => void;
+  setPendingHeading: React.Dispatch<
+    React.SetStateAction<{ noteId: string; heading?: string; line?: number } | null>
+  >;
+}) {
+  const {
+    router,
+    vault,
+    inspectedNote,
+    splitNote,
+    focusedPane,
+    primaryEditorRef,
+    splitEditorRef,
+    setSelectedTag,
+    setSidebarMode,
+    setSidebarOpen,
+    setPendingHeading,
+  } = params;
+
+  const handleOpenDocument = useCallback(
+    (docId: string) => router.push(`/reader/${docId}`),
+    [router]
+  );
+  const handleNavigateUnit = useCallback(
+    (docId: string, unitIndex: number) => router.push(`/reader/${docId}?unit=${unitIndex}`),
+    [router]
+  );
+  const handleClickTag = useCallback(
+    (tag: string) => {
+      setSelectedTag(tag);
+      setSidebarMode("tags");
+      setSidebarOpen(true);
+    },
+    [setSelectedTag, setSidebarMode, setSidebarOpen]
+  );
+
+  const handleInsertHighlight = useCallback(
+    async (hl: HighlightItem) => {
+      const targetNote = inspectedNote;
+      if (!targetNote) return;
+      const snippet = buildHighlightQuoteSnippet(hl);
+      const targetEditor =
+        focusedPane === "split" && splitNote ? splitEditorRef.current : primaryEditorRef.current;
+
+      if (targetEditor) {
+        targetEditor.insertAtCursor(snippet);
+      } else {
+        const nextContent = `${targetNote.content.trimEnd()}\n${snippet}`;
+        const { note: saved } = await updateNoteApi(targetNote.id, { content: nextContent });
+        vault.handleNoteUpdated(saved);
+      }
+    },
+    [inspectedNote, focusedPane, splitNote, primaryEditorRef, splitEditorRef, vault]
+  );
+
+  const handleLinkUnlinkedMention = useCallback(
+    async (sourceNoteId: string, matchedTerm: string, targetTitle: string) => {
+      const src = vault.noteById.get(sourceNoteId);
+      if (!src) return;
+      const nextContent = replaceFirstUnlinkedMention(src.content, matchedTerm, targetTitle);
+      if (!nextContent) return;
+      const { note: saved } = await updateNoteApi(sourceNoteId, { content: nextContent });
+      vault.handleNoteUpdated(saved);
+    },
+    [vault]
+  );
+
+  const openWikiLinkAndScroll = useCallback(
+    async (targetTitle: string, heading?: string) => {
+      const opened = await vault.handleOpenOrCreateWikiLink(targetTitle, heading);
+      if (heading && opened) setPendingHeading({ noteId: opened.id, heading });
+    },
+    [setPendingHeading, vault]
+  );
+
+  return {
+    handleOpenDocument,
+    handleNavigateUnit,
+    handleClickTag,
+    handleInsertHighlight,
+    handleLinkUnlinkedMention,
+    openWikiLinkAndScroll,
+  };
+}
+
 export function VaultWorkspace() {
   const { t, locale } = useApp();
   const router = useRouter();
@@ -172,63 +267,26 @@ export function VaultWorkspace() {
     }
   };
 
-  const handleOpenDocument = useCallback(
-    (docId: string) => router.push(`/reader/${docId}`),
-    [router]
-  );
-  const handleNavigateUnit = useCallback(
-    (docId: string, unitIndex: number) => router.push(`/reader/${docId}?unit=${unitIndex}`),
-    [router]
-  );
-  const handleClickTag = useCallback(
-    (tag: string) => {
-      setSelectedTag(tag);
-      setSidebarMode("tags");
-      setSidebarOpen(true);
-    },
-    [setSidebarMode, setSidebarOpen]
-  );
-
-  const handleInsertHighlight = useCallback(
-    async (hl: HighlightItem) => {
-      const targetNote = inspectedNote;
-      if (!targetNote) return;
-      const snippet = buildHighlightQuoteSnippet(hl);
-      const targetEditor =
-        focusedPane === "split" && splitNote
-          ? splitEditorRef.current
-          : primaryEditorRef.current;
-
-      if (targetEditor) {
-        targetEditor.insertAtCursor(snippet);
-      } else {
-        const nextContent = `${targetNote.content.trimEnd()}\n${snippet}`;
-        const { note: saved } = await updateNoteApi(targetNote.id, { content: nextContent });
-        vault.handleNoteUpdated(saved);
-      }
-    },
-    [inspectedNote, focusedPane, splitNote, vault]
-  );
-
-  const handleLinkUnlinkedMention = useCallback(
-    async (sourceNoteId: string, matchedTerm: string, targetTitle: string) => {
-      const src = vault.noteById.get(sourceNoteId);
-      if (!src) return;
-      const nextContent = replaceFirstUnlinkedMention(src.content, matchedTerm, targetTitle);
-      if (!nextContent) return;
-      const { note: saved } = await updateNoteApi(sourceNoteId, { content: nextContent });
-      vault.handleNoteUpdated(saved);
-    },
-    [vault]
-  );
-
-  const openWikiLinkAndScroll = useCallback(
-    async (targetTitle: string, heading?: string) => {
-      const opened = await vault.handleOpenOrCreateWikiLink(targetTitle, heading);
-      if (heading && opened) setPendingHeading({ noteId: opened.id, heading });
-    },
-    [vault]
-  );
+  const {
+    handleOpenDocument,
+    handleNavigateUnit,
+    handleClickTag,
+    handleInsertHighlight,
+    handleLinkUnlinkedMention,
+    openWikiLinkAndScroll,
+  } = useVaultWorkspaceCallbacks({
+    router,
+    vault,
+    inspectedNote,
+    splitNote,
+    focusedPane,
+    primaryEditorRef,
+    splitEditorRef,
+    setSelectedTag,
+    setSidebarMode,
+    setSidebarOpen,
+    setPendingHeading,
+  });
 
   const reportBlockMissing = useCallback(() => setVaultError(t("vaultBlockMissing")), [t]);
   const clearPendingHeading = useCallback(() => setPendingHeading(null), []);

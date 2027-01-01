@@ -234,6 +234,113 @@ export interface RewindSessionResult {
   revertedNotes: number;
 }
 
+type CheckpointRow = typeof schema.chatTurnCheckpoints.$inferSelect;
+
+function rollbackConversationTx(
+  db: ReturnType<typeof getDb>,
+  sessionId: string,
+  row: CheckpointRow
+): { restoredPrompt?: string; removedMessageCount: number } {
+  let restoredPrompt: string | undefined;
+  let removedMessageCount = 0;
+  const targetMsg = db
+    .select()
+    .from(schema.chatMessages)
+    .where(
+      and(
+        eq(schema.chatMessages.sessionId, sessionId),
+        eq(schema.chatMessages.id, row.userMessageId)
+      )
+    )
+    .get();
+  if (targetMsg) {
+    restoredPrompt = targetMsg.content;
+    const allMsgs = db
+      .select({ id: schema.chatMessages.id, createdAt: schema.chatMessages.createdAt })
+      .from(schema.chatMessages)
+      .where(eq(schema.chatMessages.sessionId, sessionId))
+      .orderBy(asc(schema.chatMessages.createdAt))
+      .all();
+    const startIdx = allMsgs.findIndex((m) => m.id === targetMsg.id);
+    if (startIdx >= 0) {
+      for (const msg of allMsgs.slice(startIdx)) {
+        db.delete(schema.chatMessages)
+          .where(eq(schema.chatMessages.id, msg.id))
+          .run();
+        removedMessageCount += 1;
+      }
+    }
+  }
+  db.delete(schema.chatTurnCheckpoints)
+    .where(
+      and(
+        eq(schema.chatTurnCheckpoints.sessionId, sessionId),
+        gt(schema.chatTurnCheckpoints.createdAt, row.createdAt)
+      )
+    )
+    .run();
+  db.update(schema.chatSessions)
+    .set({ updatedAt: Date.now() })
+    .where(eq(schema.chatSessions.id, sessionId))
+    .run();
+  return { restoredPrompt, removedMessageCount };
+}
+
+function rollbackArtifactsTx(
+  db: ReturnType<typeof getDb>,
+  sessionId: string,
+  row: CheckpointRow
+): number {
+  let reverted = 0;
+  const baselines = safeJsonParse<TurnCheckpointArtifactBaseline[]>(row.artifactBaselinesJson, []);
+  const baselineMap = new Map(baselines.map((b) => [b.artifactKey, b.previousMaxVersion]));
+  const revisions = db
+    .select({
+      id: schema.chatArtifactRevisions.id,
+      artifactKey: schema.chatArtifactRevisions.artifactKey,
+      version: schema.chatArtifactRevisions.version,
+      createdAt: schema.chatArtifactRevisions.createdAt,
+    })
+    .from(schema.chatArtifactRevisions)
+    .where(eq(schema.chatArtifactRevisions.sessionId, sessionId))
+    .all();
+
+  for (const rev of revisions) {
+    const baseMax = baselineMap.get(rev.artifactKey) ?? 0;
+    if (rev.version > baseMax && rev.createdAt >= row.createdAt) {
+      db.delete(schema.chatArtifactRevisions)
+        .where(eq(schema.chatArtifactRevisions.id, rev.id))
+        .run();
+      reverted += 1;
+    }
+  }
+  return reverted;
+}
+
+function rollbackNotesTx(db: ReturnType<typeof getDb>, row: CheckpointRow): number {
+  let reverted = 0;
+  const noteBaselines = safeJsonParse<TurnCheckpointNoteBaseline[]>(row.noteBaselinesJson, []);
+  for (const nb of noteBaselines) {
+    const exists = db
+      .select({ id: schema.notes.id })
+      .from(schema.notes)
+      .where(eq(schema.notes.id, nb.noteId))
+      .get();
+    if (!exists) continue;
+    if (nb.existed && typeof nb.previousContent === "string") {
+      db.update(schema.notes)
+        .set({ content: nb.previousContent, updatedAt: Date.now() })
+        .where(eq(schema.notes.id, nb.noteId))
+        .run();
+      reverted += 1;
+    } else if (!nb.existed) {
+      db.delete(schema.notes).where(eq(schema.notes.id, nb.noteId)).run();
+      reverted += 1;
+    }
+  }
+  return reverted;
+}
+
 /**
  * Atomically rewinds a session back to a captured Turn Checkpoint across selected layers:
  * - Conversation: deletes messages at/after the checkpoint's user message (returning `restoredPrompt` so the user can immediately re-edit or resend)
@@ -268,119 +375,19 @@ export function rewindSessionToCheckpoint(args: {
   let revertedNotes = 0;
 
   getSqlite().transaction(() => {
-    // 1. Conversation rollback
     if (args.restoreScope.conversation) {
-      const targetMsg = db
-        .select()
-        .from(schema.chatMessages)
-        .where(
-          and(
-            eq(schema.chatMessages.sessionId, args.sessionId),
-            eq(schema.chatMessages.id, row.userMessageId)
-          )
-        )
-        .get();
-      if (targetMsg) {
-        restoredPrompt = targetMsg.content;
-        const allMsgs = db
-          .select({ id: schema.chatMessages.id, createdAt: schema.chatMessages.createdAt })
-          .from(schema.chatMessages)
-          .where(eq(schema.chatMessages.sessionId, args.sessionId))
-          .orderBy(asc(schema.chatMessages.createdAt))
-          .all();
-        const startIdx = allMsgs.findIndex((m) => m.id === targetMsg.id);
-        if (startIdx >= 0) {
-          const toRemove = allMsgs.slice(startIdx);
-          for (const msg of toRemove) {
-            db.delete(schema.chatMessages)
-              .where(eq(schema.chatMessages.id, msg.id))
-              .run();
-            removedMessageCount += 1;
-          }
-        }
-      }
-      // Also clear turn checkpoints strictly newer than this checkpoint
-      db.delete(schema.chatTurnCheckpoints)
-        .where(
-          and(
-            eq(schema.chatTurnCheckpoints.sessionId, args.sessionId),
-            gt(schema.chatTurnCheckpoints.createdAt, row.createdAt)
-          )
-        )
-        .run();
-      db.update(schema.chatSessions)
-        .set({ updatedAt: Date.now() })
-        .where(eq(schema.chatSessions.id, args.sessionId))
-        .run();
+      const conv = rollbackConversationTx(db, args.sessionId, row);
+      restoredPrompt = conv.restoredPrompt;
+      removedMessageCount = conv.removedMessageCount;
     }
-
-    // 2. Artifact revision rollback
     if (args.restoreScope.artifacts) {
-      const baselines = safeJsonParse<TurnCheckpointArtifactBaseline[]>(
-        row.artifactBaselinesJson,
-        []
-      );
-      const baselineMap = new Map(
-        baselines.map((b) => [b.artifactKey, b.previousMaxVersion])
-      );
-      const revisions = db
-        .select({
-          id: schema.chatArtifactRevisions.id,
-          artifactKey: schema.chatArtifactRevisions.artifactKey,
-          version: schema.chatArtifactRevisions.version,
-          createdAt: schema.chatArtifactRevisions.createdAt,
-        })
-        .from(schema.chatArtifactRevisions)
-        .where(eq(schema.chatArtifactRevisions.sessionId, args.sessionId))
-        .all();
-
-      for (const rev of revisions) {
-        const baseMax = baselineMap.get(rev.artifactKey) ?? 0;
-        if (rev.version > baseMax && rev.createdAt >= row.createdAt) {
-          db.delete(schema.chatArtifactRevisions)
-            .where(eq(schema.chatArtifactRevisions.id, rev.id))
-            .run();
-          revertedArtifactRevisions += 1;
-        }
-      }
+      revertedArtifactRevisions = rollbackArtifactsTx(db, args.sessionId, row);
     }
-
-    // 3. Note baseline rollback
     if (args.restoreScope.notes) {
-      const noteBaselines = safeJsonParse<TurnCheckpointNoteBaseline[]>(
-        row.noteBaselinesJson,
-        []
-      );
-      for (const nb of noteBaselines) {
-        if (nb.existed && typeof nb.previousContent === "string") {
-          const exists = db
-            .select({ id: schema.notes.id })
-            .from(schema.notes)
-            .where(eq(schema.notes.id, nb.noteId))
-            .get();
-          if (exists) {
-            db.update(schema.notes)
-              .set({ content: nb.previousContent, updatedAt: Date.now() })
-              .where(eq(schema.notes.id, nb.noteId))
-              .run();
-            revertedNotes += 1;
-          }
-        } else if (!nb.existed) {
-          const exists = db
-            .select({ id: schema.notes.id })
-            .from(schema.notes)
-            .where(eq(schema.notes.id, nb.noteId))
-            .get();
-          if (exists) {
-            db.delete(schema.notes).where(eq(schema.notes.id, nb.noteId)).run();
-            revertedNotes += 1;
-          }
-        }
-      }
+      revertedNotes = rollbackNotesTx(db, row);
     }
   })();
 
-  // 4. Sandbox snapshot restore (file-system operation outside SQLite transaction)
   let restoredSandboxFiles = 0;
   if (args.restoreScope.sandbox && row.sandboxSnapshotId) {
     try {

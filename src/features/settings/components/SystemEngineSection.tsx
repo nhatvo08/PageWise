@@ -45,6 +45,149 @@ export interface SystemEngineSectionProps {
   onChange: (next: SystemMaintenanceSettings, immediate?: boolean) => void;
 }
 
+function SqliteTelemetryAndActions({
+  isVi,
+  snap,
+  onPrepareOperation,
+}: {
+  isVi: boolean;
+  snap: SystemMaintenanceSnapshotDTO;
+  onPrepareOperation: (
+    action: PendingOp["action"],
+    title: string,
+    options?: { paths?: string[]; danger?: boolean }
+  ) => void;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+        <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
+          <div className="text-[11px] text-text-muted">SQLite DB / WAL</div>
+          <div className="mt-1 font-mono font-semibold">{formatMb(snap.sqlite.dbBytes)}</div>
+          <div className="text-[10.5px] font-mono text-text-muted">
+            WAL {formatMb(snap.sqlite.walBytes)} · {snap.sqlite.journalMode.toUpperCase()}
+          </div>
+        </div>
+        <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
+          <div className="text-[11px] text-text-muted">
+            {isVi ? "Phân mảnh & Quick Check" : "Fragmentation & Check"}
+          </div>
+          <div className="mt-1 font-mono font-semibold">{snap.sqlite.fragmentationPct}%</div>
+          <div className="text-[10.5px] font-mono text-text-muted">
+            {snap.sqlite.freelistCount}/{snap.sqlite.pageCount} pgs · {snap.sqlite.quickCheck}
+          </div>
+        </div>
+        <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
+          <div className="text-[11px] text-text-muted">FTS5 & sqlite-vec</div>
+          <div className="mt-1 font-mono font-semibold">
+            {snap.indexes.ftsRows}/{snap.indexes.totalChunks}
+          </div>
+          <div className="text-[10.5px] font-mono text-text-muted">
+            vec: {snap.sqlite.vecLoaded ? "loaded" : "fallback"} ·{" "}
+            {snap.indexes.ftsSynced ? "synced" : "drift"}
+          </div>
+        </div>
+        <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
+          <div className="text-[11px] text-text-muted">
+            {isVi ? "Độ phủ Vector Embedding" : "Vector Embedding Coverage"}
+          </div>
+          <div className="mt-1 font-mono font-semibold">
+            {snap.indexes.embeddingCoveragePct}%
+          </div>
+          <div className="text-[10.5px] font-mono text-text-muted">
+            {snap.indexes.embeddedChunks}/{snap.indexes.totalChunks} chunks
+          </div>
+        </div>
+      </div>
+
+      {snap.indexes.hasEmbeddingModelMismatch && (
+        <div
+          className="flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
+          style={{
+            borderColor: "var(--danger)",
+            backgroundColor: "var(--danger-soft)",
+            color: "var(--danger)",
+          }}
+        >
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>
+            {isVi
+              ? `Phát hiện trộn lẫn nhiều model Embedding trong cùng Vector Index: ${snap.indexes.embeddingModels.map((m) => `${m.model} (${m.count})`).join(", ")}. Hãy chạy tái tạo embedding về một model thống nhất.`
+              : `Mixed embedding models detected in Vector Index: ${snap.indexes.embeddingModels.map((m) => `${m.model} (${m.count})`).join(", ")}. Re-embed under a single model.`}
+          </span>
+        </div>
+      )}
+
+      <div className="space-y-2 pt-2 border-t border-border-subtle">
+        <div className="text-xs font-semibold">
+          {isVi
+            ? "Bảng điều khiển Bảo trì (Luôn Quét thử Dry-Run trước khi chạy)"
+            : "Maintenance Console (Dry-Run Preview Required)"}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() =>
+              onPrepareOperation(
+                "wal_checkpoint",
+                isVi ? "Chạy WAL Checkpoint (TRUNCATE)" : "Run WAL Checkpoint (TRUNCATE)"
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
+          >
+            <Sparkles size={13} className="text-accent" />
+            <span>WAL Checkpoint</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onPrepareOperation(
+                "vacuum",
+                isVi ? "Chạy VACUUM + ANALYZE" : "Run VACUUM + ANALYZE"
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
+          >
+            <Database size={13} className="text-accent" />
+            <span>VACUUM + ANALYZE</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onPrepareOperation(
+                "rebuild_fts",
+                isVi ? "Tái tạo Chỉ mục FTS5" : "Rebuild FTS5 Search Index"
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
+          >
+            <Search size={13} className="text-accent" />
+            <span>{isVi ? "Tái tạo FTS5" : "Rebuild FTS5"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onPrepareOperation(
+                "purge_orphan_overrides",
+                isVi ? "Dọn ghi đè phạm vi mồ côi" : "Purge Orphaned Scope Overrides",
+                { danger: true }
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
+          >
+            <Trash2 size={13} className="text-danger" />
+            <span>
+              {isVi
+                ? `Dọn ghi đè mồ côi (${snap.storage.orphanOverridesCount})`
+                : `Purge Orphan Overrides (${snap.storage.orphanOverridesCount})`}
+            </span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function SystemEngineSection({
   locale,
   settings,
@@ -165,132 +308,13 @@ export function SystemEngineSection({
             <span>{isVi ? "Đang đọc thông số SQLite..." : "Inspecting SQLite engine..."}</span>
           </div>
         ) : snap ? (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-              <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
-                <div className="text-[11px] text-text-muted">SQLite DB / WAL</div>
-                <div className="mt-1 font-mono font-semibold">{formatMb(snap.sqlite.dbBytes)}</div>
-                <div className="text-[10.5px] font-mono text-text-muted">
-                  WAL {formatMb(snap.sqlite.walBytes)} · {snap.sqlite.journalMode.toUpperCase()}
-                </div>
-              </div>
-              <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
-                <div className="text-[11px] text-text-muted">
-                  {isVi ? "Phân mảnh & Quick Check" : "Fragmentation & Check"}
-                </div>
-                <div className="mt-1 font-mono font-semibold">{snap.sqlite.fragmentationPct}%</div>
-                <div className="text-[10.5px] font-mono text-text-muted">
-                  {snap.sqlite.freelistCount}/{snap.sqlite.pageCount} pgs · {snap.sqlite.quickCheck}
-                </div>
-              </div>
-              <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
-                <div className="text-[11px] text-text-muted">FTS5 & sqlite-vec</div>
-                <div className="mt-1 font-mono font-semibold">
-                  {snap.indexes.ftsRows}/{snap.indexes.totalChunks}
-                </div>
-                <div className="text-[10.5px] font-mono text-text-muted">
-                  vec: {snap.sqlite.vecLoaded ? "loaded" : "fallback"} ·{" "}
-                  {snap.indexes.ftsSynced ? "synced" : "drift"}
-                </div>
-              </div>
-              <div className="rounded-lg border border-border-subtle bg-bg-primary p-3">
-                <div className="text-[11px] text-text-muted">
-                  {isVi ? "Độ phủ Vector Embedding" : "Vector Embedding Coverage"}
-                </div>
-                <div className="mt-1 font-mono font-semibold">
-                  {snap.indexes.embeddingCoveragePct}%
-                </div>
-                <div className="text-[10.5px] font-mono text-text-muted">
-                  {snap.indexes.embeddedChunks}/{snap.indexes.totalChunks} chunks
-                </div>
-              </div>
-            </div>
-
-            {snap.indexes.hasEmbeddingModelMismatch && (
-              <div
-                className="flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
-                style={{
-                  borderColor: "var(--danger)",
-                  backgroundColor: "var(--danger-soft)",
-                  color: "var(--danger)",
-                }}
-              >
-                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                <span>
-                  {isVi
-                    ? `Phát hiện trộn lẫn nhiều model Embedding trong cùng Vector Index: ${snap.indexes.embeddingModels.map((m) => `${m.model} (${m.count})`).join(", ")}. Hãy chạy tái tạo embedding về một model thống nhất.`
-                    : `Mixed embedding models detected in Vector Index: ${snap.indexes.embeddingModels.map((m) => `${m.model} (${m.count})`).join(", ")}. Re-embed under a single model.`}
-                </span>
-              </div>
-            )}
-
-            <div className="space-y-2 pt-2 border-t border-border-subtle">
-              <div className="text-xs font-semibold">
-                {isVi
-                  ? "Bảng điều khiển Bảo trì (Luôn Quét thử Dry-Run trước khi chạy)"
-                  : "Maintenance Console (Dry-Run Preview Required)"}
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void prepareOperation(
-                      "wal_checkpoint",
-                      isVi ? "Chạy WAL Checkpoint (TRUNCATE)" : "Run WAL Checkpoint (TRUNCATE)"
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
-                >
-                  <Sparkles size={13} className="text-accent" />
-                  <span>WAL Checkpoint</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void prepareOperation(
-                      "vacuum",
-                      isVi ? "Chạy VACUUM + ANALYZE" : "Run VACUUM + ANALYZE"
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
-                >
-                  <Database size={13} className="text-accent" />
-                  <span>VACUUM + ANALYZE</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void prepareOperation(
-                      "rebuild_fts",
-                      isVi ? "Tái tạo Chỉ mục FTS5" : "Rebuild FTS5 Search Index"
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
-                >
-                  <Search size={13} className="text-accent" />
-                  <span>{isVi ? "Tái tạo FTS5" : "Rebuild FTS5"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void prepareOperation(
-                      "purge_orphan_overrides",
-                      isVi ? "Dọn ghi đè phạm vi mồ côi" : "Purge Orphaned Scope Overrides",
-                      { danger: true }
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-primary px-3 py-1.5 font-medium hover:border-accent"
-                >
-                  <Trash2 size={13} className="text-danger" />
-                  <span>
-                    {isVi
-                      ? `Dọn ghi đè mồ côi (${snap.storage.orphanOverridesCount})`
-                      : `Purge Orphan Overrides (${snap.storage.orphanOverridesCount})`}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </>
+          <SqliteTelemetryAndActions
+            isVi={isVi}
+            snap={snap}
+            onPrepareOperation={(action, title, opts) =>
+              void prepareOperation(action, title, opts)
+            }
+          />
         ) : null}
 
         {notice && <div className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{notice}</div>}

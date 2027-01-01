@@ -23,6 +23,128 @@ function parseDomainTextarea(raw: string): string[] {
     .filter(Boolean);
 }
 
+function WebSearchModeControls({
+  isVi,
+  settings,
+  saving,
+  onSavePatch,
+}: {
+  isVi: boolean;
+  settings: WebSearchClientSettings;
+  saving: boolean;
+  onSavePatch: (payload: Record<string, unknown>) => void;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="space-y-1">
+          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Ưu tiên Engine tìm kiếm" : "Search Engine Precedence"}
+          </span>
+          <select
+            value={settings.engineMode}
+            disabled={saving}
+            onChange={(e) => onSavePatch({ engineMode: e.target.value as WebSearchEngineMode })}
+            className="w-full rounded-xl border px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: "var(--bg-secondary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <option value="auto">
+              {isVi
+                ? "Tự động (ưu tiên PageWise khi có API/Allowlist)"
+                : "Auto (PageWise when API/domain rules set)"}
+            </option>
+            <option value="pagewise">
+              {isVi ? "Luôn dùng PageWise Search nâng cao" : "Always use PageWise Enhanced Search"}
+            </option>
+            <option value="native">
+              {isVi ? "Ưu tiên Native Search của hãng AI" : "Prefer Provider Native Search"}
+            </option>
+          </select>
+        </label>
+
+        <label className="space-y-1">
+          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+            {isVi ? "Độ sâu đọc nguồn mặc định" : "Default Search & Read Depth"}
+          </span>
+          <select
+            value={settings.defaultDepth}
+            disabled={saving}
+            onChange={(e) => onSavePatch({ defaultDepth: e.target.value as WebSearchDepth })}
+            className="w-full rounded-xl border px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: "var(--bg-secondary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <option value="fast">
+              {isVi ? "Nhanh (đọc sâu 2 trang uy tín nhất)" : "Fast (auto-read top 2 sources)"}
+            </option>
+            <option value="balanced">
+              {isVi
+                ? "Cân bằng (đọc sâu 4 trang — khuyên dùng)"
+                : "Balanced (auto-read top 4 — recommended)"}
+            </option>
+            <option value="deep">
+              {isVi
+                ? "Nghiên cứu sâu (đọc sâu 6 trang + đối chiếu)"
+                : "Deep Research (auto-read top 6 + cross-check)"}
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label
+          className="flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer"
+          style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-secondary)" }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.enableAcademicChannels}
+            disabled={saving}
+            onChange={(e) => onSavePatch({ enableAcademicChannels: e.target.checked })}
+            className="mt-0.5 accent-[var(--accent)]"
+          />
+          <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+            <strong className="block" style={{ color: "var(--text-primary)" }}>
+              {isVi ? "Kênh học thuật chuyên sâu" : "Academic & Scholarly Channels"}
+            </strong>
+            {isVi
+              ? "Tự gọi arXiv, OpenAlex, Semantic Scholar, PubMed cho câu hỏi khoa học/nghiên cứu."
+              : "Query arXiv, OpenAlex, Semantic Scholar, and PubMed for research topics."}
+          </span>
+        </label>
+
+        <label
+          className="flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer"
+          style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-secondary)" }}
+        >
+          <input
+            type="checkbox"
+            checked={settings.enablePlaywrightFallback}
+            disabled={saving}
+            onChange={(e) => onSavePatch({ enablePlaywrightFallback: e.target.checked })}
+            className="mt-0.5 accent-[var(--accent)]"
+          />
+          <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+            <strong className="block" style={{ color: "var(--text-primary)" }}>
+              {isVi ? "Playwright fallback cho trang SPA/JS" : "Playwright SPA Fallback"}
+            </strong>
+            {isVi
+              ? "Tự render headless an toàn khi trang uy tín trả về HTML rỗng do JavaScript."
+              : "Safely render JS-heavy pages headlessly when static HTML extraction is empty."}
+          </span>
+        </label>
+      </div>
+    </>
+  );
+}
+
 export function WebSearchSettingsCard({ locale }: { locale: "vi" | "en" }) {
   const isVi = locale === "vi";
   const [loading, setLoading] = useState(true);
@@ -198,115 +320,12 @@ export function WebSearchSettingsCard({ locale }: { locale: "vi" | "en" }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            {isVi ? "Ưu tiên Engine tìm kiếm" : "Search Engine Precedence"}
-          </span>
-          <select
-            value={settings.engineMode}
-            disabled={saving}
-            onChange={(e) =>
-              void savePatch({ engineMode: e.target.value as WebSearchEngineMode })
-            }
-            className="w-full rounded-xl border px-2.5 py-1.5 text-xs"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-primary)",
-            }}
-          >
-            <option value="auto">
-              {isVi
-                ? "Tự động (ưu tiên PageWise khi có API/Allowlist)"
-                : "Auto (PageWise when API/domain rules set)"}
-            </option>
-            <option value="pagewise">
-              {isVi ? "Luôn dùng PageWise Search nâng cao" : "Always use PageWise Enhanced Search"}
-            </option>
-            <option value="native">
-              {isVi ? "Ưu tiên Native Search của hãng AI" : "Prefer Provider Native Search"}
-            </option>
-          </select>
-        </label>
-
-        <label className="space-y-1">
-          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            {isVi ? "Độ sâu đọc nguồn mặc định" : "Default Search & Read Depth"}
-          </span>
-          <select
-            value={settings.defaultDepth}
-            disabled={saving}
-            onChange={(e) =>
-              void savePatch({ defaultDepth: e.target.value as WebSearchDepth })
-            }
-            className="w-full rounded-xl border px-2.5 py-1.5 text-xs"
-            style={{
-              backgroundColor: "var(--bg-secondary)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-primary)",
-            }}
-          >
-            <option value="fast">
-              {isVi ? "Nhanh (đọc sâu 2 trang uy tín nhất)" : "Fast (auto-read top 2 sources)"}
-            </option>
-            <option value="balanced">
-              {isVi ? "Cân bằng (đọc sâu 4 trang — khuyên dùng)" : "Balanced (auto-read top 4 — recommended)"}
-            </option>
-            <option value="deep">
-              {isVi ? "Nghiên cứu sâu (đọc sâu 6 trang + đối chiếu)" : "Deep Research (auto-read top 6 + cross-check)"}
-            </option>
-          </select>
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <label
-          className="flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer"
-          style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-secondary)" }}
-        >
-          <input
-            type="checkbox"
-            checked={settings.enableAcademicChannels}
-            disabled={saving}
-            onChange={(e) =>
-              void savePatch({ enableAcademicChannels: e.target.checked })
-            }
-            className="mt-0.5 accent-[var(--accent)]"
-          />
-          <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
-            <strong className="block" style={{ color: "var(--text-primary)" }}>
-              {isVi ? "Kênh học thuật chuyên sâu" : "Academic & Scholarly Channels"}
-            </strong>
-            {isVi
-              ? "Tự gọi arXiv, OpenAlex, Semantic Scholar, PubMed cho câu hỏi khoa học/nghiên cứu."
-              : "Query arXiv, OpenAlex, Semantic Scholar, and PubMed for research topics."}
-          </span>
-        </label>
-
-        <label
-          className="flex items-start gap-2.5 rounded-xl border p-2.5 cursor-pointer"
-          style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-secondary)" }}
-        >
-          <input
-            type="checkbox"
-            checked={settings.enablePlaywrightFallback}
-            disabled={saving}
-            onChange={(e) =>
-              void savePatch({ enablePlaywrightFallback: e.target.checked })
-            }
-            className="mt-0.5 accent-[var(--accent)]"
-          />
-          <span className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
-            <strong className="block" style={{ color: "var(--text-primary)" }}>
-              {isVi ? "Playwright fallback cho trang SPA/JS" : "Playwright SPA Fallback"}
-            </strong>
-            {isVi
-              ? "Tự render headless an toàn khi trang uy tín trả về HTML rỗng do JavaScript."
-              : "Safely render JS-heavy pages headlessly when static HTML extraction is empty."}
-          </span>
-        </label>
-      </div>
+      <WebSearchModeControls
+        isVi={isVi}
+        settings={settings}
+        saving={saving}
+        onSavePatch={(payload) => void savePatch(payload)}
+      />
 
       <WebSearchProvidersList
         locale={locale}

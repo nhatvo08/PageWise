@@ -1,24 +1,79 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, FastForward, HelpCircle, Loader2, Send, Sparkles, X } from "lucide-react";
+import { FastForward, HelpCircle, Loader2, Send, X } from "lucide-react";
 import type { AskQuestionAnswers } from "@/core";
 import type { ChatAskQuestionPart } from "../types";
 import { dispatchHarnessAutoResume, dispatchHarnessStatefulResume } from "../harness-events";
+import { AskQuestionAnsweredSummary, AskQuestionItem } from "./AskQuestionCardParts";
 
 export interface AskQuestionCardProps {
   part: ChatAskQuestionPart;
   locale?: "vi" | "en";
 }
 
-const RECOMMENDED_PREFIX_RE = /^\(\s*(?:recommended|khuyên dùng|đề xuất)\s*\)\s*/i;
+function AskQuestionCardActions({
+  isVi,
+  busy,
+  busyMode,
+  hasAnySelection,
+  onSubmit,
+}: {
+  isVi: boolean;
+  busy: boolean;
+  busyMode: "submit" | "proceed" | "skip" | null;
+  hasAnySelection: boolean;
+  onSubmit: (mode: "submit" | "proceed" | "skip") => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      <button
+        type="button"
+        disabled={busy || !hasAnySelection}
+        onClick={() => onSubmit("submit")}
+        className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
+        style={{ backgroundColor: "var(--accent)", color: "#fff" }}
+      >
+        {busyMode === "submit" ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Send className="h-3 w-3" />
+        )}
+        <span>{isVi ? "Gửi & Tiếp tục" : "Submit & Continue"}</span>
+      </button>
 
-function parseOptionDisplay(raw: string, isRecommendedByIndex: boolean) {
-  const hasPrefix = RECOMMENDED_PREFIX_RE.test(raw);
-  return {
-    label: hasPrefix ? raw.replace(RECOMMENDED_PREFIX_RE, "").trim() : raw,
-    isRecommended: isRecommendedByIndex || hasPrefix,
-  };
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onSubmit("proceed")}
+        className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-45"
+        style={{ borderColor: "var(--border-strong)", color: "var(--text-primary)" }}
+        title={
+          isVi
+            ? "Kết thúc phỏng vấn và để AI tóm tắt + thực thi luôn"
+            : "Finish interviewing and let AI summarize & execute now"
+        }
+      >
+        {busyMode === "proceed" ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <FastForward className="h-3 w-3" />
+        )}
+        <span>{isVi ? "Đủ rồi — Làm luôn" : "Done — Proceed now"}</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onSubmit("skip")}
+        className="ml-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11.5px] cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-45"
+        style={{ color: "var(--text-muted)" }}
+      >
+        <X className="h-3 w-3" />
+        <span>{isVi ? "Bỏ qua" : "Skip"}</span>
+      </button>
+    </div>
+  );
 }
 
 export const AskQuestionCard = React.memo(function AskQuestionCard({
@@ -201,50 +256,19 @@ export const AskQuestionCard = React.memo(function AskQuestionCard({
 
   if (status !== "pending") {
     return (
-      <div
-        className="my-2 rounded-2xl border px-3.5 py-2.5 text-xs not-prose space-y-2"
-        style={{ backgroundColor: "var(--bg-secondary)", borderColor: "var(--border-subtle)" }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-medium" style={{ color: "var(--text-secondary)" }}>
-            <CheckCircle2
-              className="h-3.5 w-3.5 shrink-0"
-              style={{ color: status === "answered" ? "#10b981" : "var(--text-muted)" }}
-            />
-            <span>{part.prompt.title || (isVi ? "Câu hỏi làm rõ" : "Clarification question")}</span>
-          </div>
-          <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-            style={{
-              backgroundColor: status === "answered" ? "rgba(16,185,129,0.14)" : "var(--bg-elevated)",
-              color: status === "answered" ? "#10b981" : "var(--text-muted)",
-            }}
-          >
-            {status === "answered" ? (isVi ? "Đã trả lời" : "Answered") : isVi ? "Đã bỏ qua" : "Skipped"}
-          </span>
-        </div>
-        {status === "answered" && (
-          <div className="space-y-1.5">
-            {part.prompt.questions.map((q) => {
-              const picked = answers[q.id] ?? [];
-              return (
-                <div key={q.id} className="text-[11.5px] leading-snug">
-                  <div style={{ color: "var(--text-muted)" }}>{q.question}</div>
-                  <div className="mt-0.5 font-medium" style={{ color: "var(--text-primary)" }}>
-                    {picked.length > 0
-                      ? picked.map((item) => parseOptionDisplay(item, false).label).join(" · ")
-                      : isVi
-                        ? "(Tiến hành với mặc định)"
-                        : "(Proceed with defaults)"}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <AskQuestionAnsweredSummary
+        part={part}
+        status={status}
+        answers={answers}
+        isVi={isVi}
+      />
     );
   }
+
+  const setRowRef = (qId: string, rowIdx: number, el: HTMLElement | null) => {
+    if (!rowRefs.current[qId]) rowRefs.current[qId] = [];
+    rowRefs.current[qId][rowIdx] = el;
+  };
 
   return (
     <div
@@ -265,116 +289,22 @@ export const AskQuestionCard = React.memo(function AskQuestionCard({
       </div>
 
       <div className="space-y-4">
-        {part.prompt.questions.map((q, qIdx) => {
-          const picked = answers[q.id] ?? [];
-          const otherVal = otherDrafts[q.id] ?? "";
-          const otherActive = Boolean(otherVal.trim());
-          if (!rowRefs.current[q.id]) rowRefs.current[q.id] = [];
-
-          return (
-            <div key={q.id} className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="font-semibold text-[13px] leading-snug" style={{ color: "var(--text-primary)" }}>
-                  {part.prompt.questions.length > 1 ? `${qIdx + 1}. ` : ""}
-                  {q.question}
-                </div>
-                {q.multiSelect && (
-                  <span className="text-[10.5px] shrink-0" style={{ color: "var(--text-muted)" }}>
-                    {isVi ? "Chọn nhiều" : "Multi-select"}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1.5" role={q.multiSelect ? "group" : "radiogroup"} aria-label={q.question}>
-                {q.options.map((opt, oIdx) => {
-                  const active = picked.includes(opt);
-                  const { label, isRecommended } = parseOptionDisplay(opt, oIdx === q.recommendedIndex);
-                  return (
-                    <button
-                      key={`${q.id}-${oIdx}`}
-                      ref={(el) => {
-                        rowRefs.current[q.id][oIdx] = el;
-                      }}
-                      type="button"
-                      role={q.multiSelect ? "checkbox" : "radio"}
-                      aria-checked={active}
-                      disabled={busy}
-                      onClick={() => toggleOption(q.id, opt, Boolean(q.multiSelect))}
-                      onKeyDown={(e) => handleOptionRowKeyDown(e, q, oIdx, false)}
-                      className="w-full flex items-start gap-2.5 rounded-xl border px-3 py-2 text-[12px] text-left transition-all cursor-pointer disabled:opacity-60 hover:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                      style={{
-                        backgroundColor: active ? "var(--accent-soft)" : "var(--bg-primary)",
-                        borderColor: active ? "var(--accent)" : "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }}
-                    >
-                      <span
-                        className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
-                        style={{
-                          backgroundColor: active ? "var(--accent)" : "transparent",
-                          borderColor: active ? "var(--accent)" : "var(--border-strong)",
-                          color: active ? "#fff" : "var(--text-muted)",
-                        }}
-                      >
-                        {active ? <Check className="h-2.5 w-2.5" /> : oIdx + 1}
-                      </span>
-                      <span className="flex-1 leading-snug">
-                        <span className="font-medium">{label}</span>
-                        {isRecommended && (
-                          <span
-                            className="ml-2 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold align-middle"
-                            style={{ backgroundColor: "rgba(16,185,129,0.14)", color: "#10b981" }}
-                          >
-                            <Sparkles className="h-2.5 w-2.5" />
-                            <span>{isVi ? "Khuyên dùng" : "Recommended"}</span>
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-
-                {q.allowOther !== false && (
-                  <div
-                    className="flex items-center gap-2.5 rounded-xl border px-3 py-1.5 transition-colors focus-within:border-[var(--accent)]"
-                    style={{
-                      backgroundColor: otherActive ? "var(--accent-soft)" : "var(--bg-primary)",
-                      borderColor: otherActive ? "var(--accent)" : "var(--border-subtle)",
-                    }}
-                  >
-                    <span
-                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
-                      style={{
-                        backgroundColor: otherActive ? "var(--accent)" : "transparent",
-                        borderColor: otherActive ? "var(--accent)" : "var(--border-strong)",
-                        color: otherActive ? "#fff" : "var(--text-muted)",
-                      }}
-                    >
-                      {otherActive ? <Check className="h-2.5 w-2.5" /> : q.options.length + 1}
-                    </span>
-                    <input
-                      ref={(el) => {
-                        rowRefs.current[q.id][q.options.length] = el;
-                      }}
-                      type="text"
-                      disabled={busy}
-                      value={otherVal}
-                      onChange={(e) => handleOtherChange(q.id, e.target.value, Boolean(q.multiSelect))}
-                      onKeyDown={(e) => handleOptionRowKeyDown(e, q, q.options.length, true)}
-                      placeholder={
-                        isVi
-                          ? "Ý kiến khác... (nhập trực tiếp rồi Enter)"
-                          : "Other... (type your own answer and press Enter)"
-                      }
-                      className="w-full bg-transparent py-0.5 text-[12px] outline-none"
-                      style={{ color: "var(--text-primary)" }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {part.prompt.questions.map((q, qIdx) => (
+          <AskQuestionItem
+            key={q.id}
+            q={q}
+            qIdx={qIdx}
+            totalQuestions={part.prompt.questions.length}
+            picked={answers[q.id] ?? []}
+            otherVal={otherDrafts[q.id] ?? ""}
+            busy={busy}
+            isVi={isVi}
+            setRowRef={setRowRef}
+            onToggleOption={toggleOption}
+            onOtherChange={handleOtherChange}
+            onOptionRowKeyDown={handleOptionRowKeyDown}
+          />
+        ))}
       </div>
 
       {error && (
@@ -383,45 +313,13 @@ export const AskQuestionCard = React.memo(function AskQuestionCard({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
-          type="button"
-          disabled={busy || !hasAnySelection}
-          onClick={() => void submit("submit")}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
-          style={{ backgroundColor: "var(--accent)", color: "#fff" }}
-        >
-          {busyMode === "submit" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3 w-3" />}
-          <span>{isVi ? "Gửi & Tiếp tục" : "Submit & Continue"}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void submit("proceed")}
-          className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-45"
-          style={{ borderColor: "var(--border-strong)", color: "var(--text-primary)" }}
-          title={
-            isVi
-              ? "Kết thúc phỏng vấn và để AI tóm tắt + thực thi luôn"
-              : "Finish interviewing and let AI summarize & execute now"
-          }
-        >
-          {busyMode === "proceed" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FastForward className="h-3 w-3" />}
-          <span>{isVi ? "Đủ rồi — Làm luôn" : "Done — Proceed now"}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void submit("skip")}
-          className="ml-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11.5px] cursor-pointer hover:bg-[var(--bg-secondary)] disabled:opacity-45"
-          style={{ color: "var(--text-muted)" }}
-        >
-          <X className="h-3 w-3" />
-          <span>{isVi ? "Bỏ qua" : "Skip"}</span>
-        </button>
-      </div>
+      <AskQuestionCardActions
+        isVi={isVi}
+        busy={busy}
+        busyMode={busyMode}
+        hasAnySelection={hasAnySelection}
+        onSubmit={(mode) => void submit(mode)}
+      />
     </div>
   );
 });

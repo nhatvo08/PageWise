@@ -51,6 +51,95 @@ interface ObsidianEditorToolbarProps {
   onUploadFiles: (files: File[], forceAttachment?: boolean) => void;
 }
 
+function ObsidianUploadButtons({
+  t,
+  locale,
+  viewMode,
+  uploadingImage,
+  fileInputRef,
+  attachmentInputRef,
+  onSelectMode,
+  onUploadFiles,
+}: {
+  t: (key: TranslationKey) => string;
+  locale: Locale;
+  viewMode: ObsidianViewMode;
+  uploadingImage: boolean;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  attachmentInputRef: React.RefObject<HTMLInputElement | null>;
+  onSelectMode: (mode: ObsidianViewMode) => void;
+  onUploadFiles: (files: File[], forceAttachment?: boolean) => void;
+}) {
+  const triggerInput = (ref: React.RefObject<HTMLInputElement | null>) => {
+    if (viewMode === "reading") {
+      onSelectMode("live");
+      requestAnimationFrame(() => ref.current?.click());
+    } else {
+      ref.current?.click();
+    }
+  };
+
+  return (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > 0) onUploadFiles(files);
+          e.target.value = "";
+        }}
+        className="hidden"
+      />
+      <button
+        type="button"
+        disabled={uploadingImage}
+        onClick={() => triggerInput(fileInputRef)}
+        className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
+        style={{ color: "var(--text-secondary)" }}
+        title={uploadingImage ? t("uploadingImage") : t("insertImage")}
+        aria-label={t("insertImage")}
+      >
+        {uploadingImage ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <ImagePlus className="h-3.5 w-3.5" />
+        )}
+      </button>
+
+      <input
+        ref={attachmentInputRef}
+        type="file"
+        accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.tsv,.md,.markdown,.txt,.html,.htm,.epub,.json,.yaml,.yml,.py,.ts,.tsx,.js,.jsx,.sql,.css,.java,.go,.rs,.c,.cpp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.png,.jpg,.jpeg,.webp,.gif,.svg"
+        multiple
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > 0) onUploadFiles(files, true);
+          e.target.value = "";
+        }}
+        className="hidden"
+      />
+      <button
+        type="button"
+        disabled={uploadingImage}
+        onClick={() => triggerInput(attachmentInputRef)}
+        className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
+        style={{ color: "var(--accent)" }}
+        title={
+          locale === "vi"
+            ? "Đính kèm tài liệu từ máy (PDF, Word, Excel, PPT, Code, Audio/Video...)"
+            : "Attach local document (PDF, DOCX, Excel, PPTX, Code, Audio/Video...)"
+        }
+        aria-label={locale === "vi" ? "Đính kèm tài liệu" : "Attach document"}
+      >
+        <Paperclip className="h-3.5 w-3.5" />
+      </button>
+    </>
+  );
+}
+
 export function ObsidianEditorToolbar({
   t,
   locale,
@@ -179,81 +268,16 @@ export function ObsidianEditorToolbar({
           })}
 
         {!readOnly && (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              multiple
-              onChange={(e) => {
-                const files = Array.from(e.target.files || []);
-                if (files.length > 0) {
-                  onUploadFiles(files);
-                }
-                e.target.value = "";
-              }}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={uploadingImage}
-              onClick={() => {
-                if (viewMode === "reading") {
-                  onSelectMode("live");
-                  requestAnimationFrame(() => fileInputRef.current?.click());
-                } else {
-                  fileInputRef.current?.click();
-                }
-              }}
-              className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
-              style={{ color: "var(--text-secondary)" }}
-              title={uploadingImage ? t("uploadingImage") : t("insertImage")}
-              aria-label={t("insertImage")}
-            >
-              {uploadingImage ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ImagePlus className="h-3.5 w-3.5" />
-              )}
-            </button>
-
-            <input
-              ref={attachmentInputRef}
-              type="file"
-              accept=".pdf,.docx,.pptx,.xlsx,.xls,.csv,.tsv,.md,.markdown,.txt,.html,.htm,.epub,.json,.yaml,.yml,.py,.ts,.tsx,.js,.jsx,.sql,.css,.java,.go,.rs,.c,.cpp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.png,.jpg,.jpeg,.webp,.gif,.svg"
-              multiple
-              onChange={(e) => {
-                const files = Array.from(e.target.files || []);
-                if (files.length > 0) {
-                  onUploadFiles(files, true);
-                }
-                e.target.value = "";
-              }}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={uploadingImage}
-              onClick={() => {
-                if (viewMode === "reading") {
-                  onSelectMode("live");
-                  requestAnimationFrame(() => attachmentInputRef.current?.click());
-                } else {
-                  attachmentInputRef.current?.click();
-                }
-              }}
-              className="rounded-md p-1.5 cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
-              style={{ color: "var(--accent)" }}
-              title={
-                locale === "vi"
-                  ? "Đính kèm tài liệu từ máy (PDF, Word, Excel, PPT, Code, Audio/Video...)"
-                  : "Attach local document (PDF, DOCX, Excel, PPTX, Code, Audio/Video...)"
-              }
-              aria-label={locale === "vi" ? "Đính kèm tài liệu" : "Attach document"}
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-            </button>
-          </>
+          <ObsidianUploadButtons
+            t={t}
+            locale={locale}
+            viewMode={viewMode}
+            uploadingImage={uploadingImage}
+            fileInputRef={fileInputRef}
+            attachmentInputRef={attachmentInputRef}
+            onSelectMode={onSelectMode}
+            onUploadFiles={onUploadFiles}
+          />
         )}
 
         {uploadError && (

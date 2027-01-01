@@ -125,10 +125,15 @@ export function runDoctorChecks({
 
   // 2. npm CLI
   const npm = resolveNpmInvocation(env, process.execPath, platform);
+  const npmEnv = { ...process.env, ...env };
+  delete npmEnv.NODE_OPTIONS;
   const npmRes = spawnSync(npm.command, [...npm.argsPrefix, "--version"], {
     cwd: rootDir,
+    env: npmEnv,
     encoding: "utf8",
     shell: npm.shell,
+    windowsHide: true,
+    timeout: 15_000,
   });
   if (!npmRes.error && npmRes.status === 0) {
     checks.push({

@@ -53,6 +53,100 @@ export interface NotesPanelProps {
   ) => void;
 }
 
+function useNotesPanelDeepenAndDelete(params: {
+  locale: "vi" | "en";
+  noteDeleteFailedMsg: string;
+  onLocalNotesChange: React.Dispatch<React.SetStateAction<NoteItem[]>>;
+  onLocalHighlightsChange: React.Dispatch<React.SetStateAction<HighlightItem[]>>;
+  setActionError: React.Dispatch<React.SetStateAction<string | null>>;
+  setEditingNote: React.Dispatch<React.SetStateAction<NoteItem | null>>;
+  setEditorSessionId: React.Dispatch<React.SetStateAction<number>>;
+  setEditorActive: React.Dispatch<React.SetStateAction<boolean>>;
+}) {
+  const {
+    locale,
+    noteDeleteFailedMsg,
+    onLocalNotesChange,
+    onLocalHighlightsChange,
+    setActionError,
+    setEditingNote,
+    setEditorSessionId,
+    setEditorActive,
+  } = params;
+  const [deepeningNoteId, setDeepeningNoteId] = useState<string | null>(null);
+
+  const restoreNote = useCallback(
+    (restored: NoteItem) =>
+      onLocalNotesChange((prev) => [restored, ...prev.filter((n) => n.id !== restored.id)]),
+    [onLocalNotesChange]
+  );
+
+  const restoreHighlight = useCallback(
+    (restored: HighlightItem) =>
+      onLocalHighlightsChange((prev) => [
+        restored,
+        ...prev.filter((h) => h.id !== restored.id),
+      ]),
+    [onLocalHighlightsChange]
+  );
+
+  const { pendingDelete, scheduleDelete, undoDelete } = useUndoDelete({
+    onRestoreNote: restoreNote,
+    onRestoreHighlight: restoreHighlight,
+    onDeleteFailed: () => setActionError(noteDeleteFailedMsg),
+  });
+
+  const handleScheduleDelete = (
+    kind: "note" | "highlight",
+    item: NoteItem | HighlightItem
+  ) => {
+    if (kind === "note") {
+      onLocalNotesChange((prev) => prev.filter((n) => n.id !== item.id));
+    } else {
+      onLocalHighlightsChange((prev) => prev.filter((h) => h.id !== item.id));
+    }
+    scheduleDelete(kind, item);
+  };
+
+  const handleDeepenCompiledNote = useCallback(
+    async (note: NoteItem) => {
+      if (deepeningNoteId) return;
+      setDeepeningNoteId(note.id);
+      setActionError(null);
+      try {
+        const res = await fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "deepen_compiled_note", noteId: note.id, locale }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to deepen note");
+        if (data.note) {
+          onLocalNotesChange((prev) =>
+            prev.map((n) => (n.id === data.note.id ? data.note : n))
+          );
+          setEditingNote(data.note);
+          setEditorSessionId((s) => s + 1);
+          setEditorActive(true);
+        }
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Deepen failed");
+      } finally {
+        setDeepeningNoteId(null);
+      }
+    },
+    [deepeningNoteId, locale, onLocalNotesChange, setActionError, setEditingNote, setEditorActive, setEditorSessionId]
+  );
+
+  return {
+    pendingDelete,
+    undoDelete,
+    handleScheduleDelete,
+    deepeningNoteId,
+    handleDeepenCompiledNote,
+  };
+}
+
 export function NotesPanel({
   documentId,
   documentTitle,
@@ -100,47 +194,27 @@ export function NotesPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
   const [synthesizing, setSynthesizing] = useState(false);
-  const [deepeningNoteId, setDeepeningNoteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const restoreNote = useCallback(
-    (restored: NoteItem) =>
-      onLocalNotesChange((prev) => [
-        restored,
-        ...prev.filter((n) => n.id !== restored.id),
-      ]),
-    [onLocalNotesChange]
-  );
-
-  const restoreHighlight = useCallback(
-    (restored: HighlightItem) =>
-      onLocalHighlightsChange((prev) => [
-        restored,
-        ...prev.filter((h) => h.id !== restored.id),
-      ]),
-    [onLocalHighlightsChange]
-  );
-
-  const { pendingDelete, scheduleDelete, undoDelete } = useUndoDelete({
-    onRestoreNote: restoreNote,
-    onRestoreHighlight: restoreHighlight,
-    onDeleteFailed: () => setActionError(t("noteDeleteFailed")),
+  const {
+    pendingDelete,
+    undoDelete,
+    handleScheduleDelete,
+    deepeningNoteId,
+    handleDeepenCompiledNote,
+  } = useNotesPanelDeepenAndDelete({
+    locale,
+    noteDeleteFailedMsg: t("noteDeleteFailed"),
+    onLocalNotesChange,
+    onLocalHighlightsChange,
+    setActionError,
+    setEditingNote,
+    setEditorSessionId,
+    setEditorActive,
   });
 
   const pendingDeletedNoteId =
     pendingDelete?.kind === "note" ? pendingDelete.item.id : null;
-
-  const handleScheduleDelete = (
-    kind: "note" | "highlight",
-    item: NoteItem | HighlightItem
-  ) => {
-    if (kind === "note") {
-      onLocalNotesChange((prev) => prev.filter((n) => n.id !== item.id));
-    } else {
-      onLocalHighlightsChange((prev) => prev.filter((h) => h.id !== item.id));
-    }
-    scheduleDelete(kind, item);
-  };
 
   useNotesPanelSyncEffects({
     editingHighlightId,
@@ -190,40 +264,6 @@ export function NotesPanel({
     tagFilter: filters.tagFilter, sortMode: filters.sortMode, locale, highlights,
     colorFilter: filters.colorFilter,
   });
-
-  const handleDeepenCompiledNote = useCallback(
-    async (note: NoteItem) => {
-      if (deepeningNoteId) return;
-      setDeepeningNoteId(note.id);
-      setActionError(null);
-      try {
-        const res = await fetch("/api/notes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "deepen_compiled_note",
-            noteId: note.id,
-            locale,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Failed to deepen note");
-        if (data.note) {
-          onLocalNotesChange((prev) =>
-            prev.map((n) => (n.id === data.note.id ? data.note : n))
-          );
-          setEditingNote(data.note);
-          setEditorSessionId((s) => s + 1);
-          setEditorActive(true);
-        }
-      } catch (err) {
-        setActionError(err instanceof Error ? err.message : "Deepen failed");
-      } finally {
-        setDeepeningNoteId(null);
-      }
-    },
-    [deepeningNoteId, locale, onLocalNotesChange]
-  );
 
   const openNewNote = useCallback(() => {
     setNoteNavStack([]);

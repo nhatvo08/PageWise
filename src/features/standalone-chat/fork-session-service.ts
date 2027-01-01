@@ -51,12 +51,86 @@ function resolveCourseLinearChain(rows: CourseMsgRow[]): CourseMsgRow[] {
   return chain;
 }
 
+function persistForkedStandaloneSession(params: {
+  newSessionId: string;
+  now: number;
+  providerId: string | null;
+  title: string;
+  mode: string;
+  customSystemPrompt: string;
+  nextSettings: Record<string, unknown>;
+  rollingSummary: string;
+  messages: Array<{
+    role: string;
+    content: string;
+    contextSnippet: string | null;
+    imageDataUrl: string | null;
+    citationsJson: string;
+    partsJson: string;
+    metaJson: string;
+    attachmentsJson: string;
+  }>;
+}): ForkToStandaloneResult {
+  const db = getDb();
+  const sqlite = getSqlite();
+  sqlite.transaction(() => {
+    db.insert(schema.chatSessions)
+      .values({
+        id: params.newSessionId,
+        documentId: null,
+        kind: "standalone",
+        projectId: null,
+        assistantId: "general",
+        providerId: params.providerId,
+        isPinned: 0,
+        title: params.title,
+        mode: params.mode || "standard",
+        customSystemPrompt: params.customSystemPrompt,
+        settingsJson: JSON.stringify(params.nextSettings),
+        rollingSummary: params.rollingSummary,
+        summaryThroughMessageId: null,
+        createdAt: params.now,
+        updatedAt: params.now,
+      })
+      .run();
+
+    let prevId: string | null = null;
+    params.messages.forEach((msg, idx) => {
+      const clonedId = createId("msg");
+      db.insert(schema.chatMessages)
+        .values({
+          id: clonedId,
+          sessionId: params.newSessionId,
+          role: msg.role,
+          content: msg.content,
+          contextSnippet: msg.contextSnippet,
+          imageDataUrl: msg.imageDataUrl,
+          citationsJson: msg.citationsJson,
+          partsJson: msg.partsJson,
+          metaJson: msg.metaJson,
+          attachmentsJson: msg.attachmentsJson,
+          parentMessageId: prevId,
+          branchIndex: 0,
+          isActiveBranch: 1,
+          createdAt: params.now + idx,
+        })
+        .run();
+      prevId = clonedId;
+    });
+  })();
+
+  return {
+    sessionId: params.newSessionId,
+    title: params.title,
+    copiedMessages: params.messages.length,
+  };
+}
+
 export function forkSessionToStandalone(
   rawInput: ForkToStandaloneInput
 ): ForkToStandaloneResult {
   const input = forkToStandaloneSchema.parse(rawInput);
   const db = getDb();
-  const sqlite = getSqlite();
   const now = Date.now();
   const newSessionId = createId("chat");
 
@@ -66,9 +140,8 @@ export function forkSessionToStandalone(
       .from(schema.chatSessions)
       .where(eq(schema.chatSessions.id, input.sourceSessionId))
       .get();
-    if (!srcSession) {
-      throw new ApiError(404, "Source chat session not found");
-    }
+    if (!srcSession) throw new ApiError(404, "Source chat session not found");
+
     const doc = srcSession.documentId
       ? db
           .select({ id: schema.documents.id, title: schema.documents.title })
@@ -77,185 +150,97 @@ export function forkSessionToStandalone(
           .get()
       : null;
 
-    const allMsgs = db
-      .select()
-      .from(schema.chatMessages)
-      .where(eq(schema.chatMessages.sessionId, srcSession.id))
-      .orderBy(asc(schema.chatMessages.createdAt))
-      .all();
-    const activeChain = resolveActiveMessageChain(allMsgs);
-
-    const srcSettings = safeJsonParse<Record<string, unknown>>(
-      srcSession.settingsJson,
-      {}
+    const activeChain = resolveActiveMessageChain(
+      db
+        .select()
+        .from(schema.chatMessages)
+        .where(eq(schema.chatMessages.sessionId, srcSession.id))
+        .orderBy(asc(schema.chatMessages.createdAt))
+        .all()
     );
-    const workspaceRefs = doc
-      ? [{ kind: "document", id: doc.id, title: doc.title }]
-      : [];
-    const nextSettings = {
-      ...srcSettings,
-      workspaceTools: true,
-      workspaceRefs,
-      forkedFrom: {
-        kind: "document",
-        sessionId: srcSession.id,
-        documentId: doc?.id ?? null,
-        title: doc?.title ?? srcSession.title,
-      },
-    };
+    const srcSettings = safeJsonParse<Record<string, unknown>>(srcSession.settingsJson, {});
     const title =
       srcSession.title && srcSession.title.trim()
         ? `${srcSession.title.slice(0, 100)}`
         : doc?.title || (input.locale === "vi" ? "Tiếp tục từ Tài liệu" : "Continued from Document");
 
-    sqlite.transaction(() => {
-      db.insert(schema.chatSessions)
-        .values({
-          id: newSessionId,
-          documentId: null,
-          kind: "standalone",
-          projectId: null,
-          assistantId: "general",
-          providerId: srcSession.providerId ?? null,
-          isPinned: 0,
-          title,
-          mode: srcSession.mode || "standard",
-          customSystemPrompt: srcSession.customSystemPrompt || "",
-          settingsJson: JSON.stringify(nextSettings),
-          rollingSummary: srcSession.rollingSummary || "",
-          summaryThroughMessageId: null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-
-      let prevId: string | null = null;
-      activeChain.forEach((msg, idx) => {
-        const clonedId = createId("msg");
-        db.insert(schema.chatMessages)
-          .values({
-            id: clonedId,
-            sessionId: newSessionId,
-            role: msg.role,
-            content: msg.content,
-            contextSnippet: msg.contextSnippet,
-            imageDataUrl: msg.imageDataUrl,
-            citationsJson: msg.citationsJson,
-            partsJson: msg.partsJson,
-            metaJson: msg.metaJson,
-            attachmentsJson: msg.attachmentsJson,
-            parentMessageId: prevId,
-            branchIndex: 0,
-            isActiveBranch: 1,
-            createdAt: now + idx,
-          })
-          .run();
-        prevId = clonedId;
-      });
-    })();
-
-    return {
-      sessionId: newSessionId,
+    return persistForkedStandaloneSession({
+      newSessionId,
+      now,
+      providerId: srcSession.providerId ?? null,
       title,
-      copiedMessages: activeChain.length,
-    };
+      mode: srcSession.mode || "standard",
+      customSystemPrompt: srcSession.customSystemPrompt || "",
+      nextSettings: {
+        ...srcSettings,
+        workspaceTools: true,
+        workspaceRefs: doc ? [{ kind: "document", id: doc.id, title: doc.title }] : [],
+        forkedFrom: {
+          kind: "document",
+          sessionId: srcSession.id,
+          documentId: doc?.id ?? null,
+          title: doc?.title ?? srcSession.title,
+        },
+      },
+      rollingSummary: srcSession.rollingSummary || "",
+      messages: activeChain,
+    });
   }
 
-  // Course chat session fork
   const srcCourseSession = db
     .select()
     .from(schema.courseChatSessions)
     .where(eq(schema.courseChatSessions.id, input.sourceSessionId))
     .get();
-  if (!srcCourseSession) {
-    throw new ApiError(404, "Source course chat session not found");
-  }
+  if (!srcCourseSession) throw new ApiError(404, "Source course chat session not found");
+
   const course = db
     .select({ id: schema.courses.id, title: schema.courses.title })
     .from(schema.courses)
     .where(eq(schema.courses.id, srcCourseSession.courseId))
     .get();
-
-  const allCourseMsgs = db
-    .select()
-    .from(schema.courseChatMessages)
-    .where(eq(schema.courseChatMessages.sessionId, srcCourseSession.id))
-    .orderBy(asc(schema.courseChatMessages.createdAt))
-    .all();
-  const activeChain = resolveCourseLinearChain(allCourseMsgs);
-
-  const srcSettings = safeJsonParse<Record<string, unknown>>(
-    srcCourseSession.settingsJson,
-    {}
+  const activeChain = resolveCourseLinearChain(
+    db
+      .select()
+      .from(schema.courseChatMessages)
+      .where(eq(schema.courseChatMessages.sessionId, srcCourseSession.id))
+      .orderBy(asc(schema.courseChatMessages.createdAt))
+      .all()
   );
-  const workspaceRefs = course
-    ? [{ kind: "course", id: course.id, title: course.title }]
-    : [];
-  const nextSettings = {
-    ...srcSettings,
-    workspaceTools: true,
-    workspaceRefs,
-    forkedFrom: {
-      kind: "course",
-      sessionId: srcCourseSession.id,
-      courseId: course?.id ?? null,
-      title: course?.title ?? srcCourseSession.title,
-    },
-  };
+  const srcSettings = safeJsonParse<Record<string, unknown>>(srcCourseSession.settingsJson, {});
   const title =
     srcCourseSession.title && srcCourseSession.title.trim()
       ? srcCourseSession.title.slice(0, 100)
       : course?.title || (input.locale === "vi" ? "Tiếp tục từ Khóa học" : "Continued from Course");
 
-  sqlite.transaction(() => {
-    db.insert(schema.chatSessions)
-      .values({
-        id: newSessionId,
-        documentId: null,
-        kind: "standalone",
-        projectId: null,
-        assistantId: "general",
-        providerId: srcCourseSession.providerId ?? null,
-        isPinned: 0,
-        title,
-        mode: srcCourseSession.mode || "standard",
-        customSystemPrompt: "",
-        settingsJson: JSON.stringify(nextSettings),
-        rollingSummary: srcCourseSession.rollingSummary || "",
-        summaryThroughMessageId: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-
-    let prevId: string | null = null;
-    activeChain.forEach((msg, idx) => {
-      const clonedId = createId("msg");
-      db.insert(schema.chatMessages)
-        .values({
-          id: clonedId,
-          sessionId: newSessionId,
-          role: msg.role,
-          content: msg.content,
-          contextSnippet: null,
-          imageDataUrl: msg.imageDataUrl,
-          citationsJson: msg.citationsJson,
-          partsJson: msg.partsJson,
-          metaJson: msg.metaJson,
-          attachmentsJson: "[]",
-          parentMessageId: prevId,
-          branchIndex: 0,
-          isActiveBranch: 1,
-          createdAt: now + idx,
-        })
-        .run();
-      prevId = clonedId;
-    });
-  })();
-
-  return {
-    sessionId: newSessionId,
+  return persistForkedStandaloneSession({
+    newSessionId,
+    now,
+    providerId: srcCourseSession.providerId ?? null,
     title,
-    copiedMessages: activeChain.length,
-  };
+    mode: srcCourseSession.mode || "standard",
+    customSystemPrompt: "",
+    nextSettings: {
+      ...srcSettings,
+      workspaceTools: true,
+      workspaceRefs: course ? [{ kind: "course", id: course.id, title: course.title }] : [],
+      forkedFrom: {
+        kind: "course",
+        sessionId: srcCourseSession.id,
+        courseId: course?.id ?? null,
+        title: course?.title ?? srcCourseSession.title,
+      },
+    },
+    rollingSummary: srcCourseSession.rollingSummary || "",
+    messages: activeChain.map((msg) => ({
+      role: msg.role,
+      content: msg.content,
+      contextSnippet: null,
+      imageDataUrl: msg.imageDataUrl,
+      citationsJson: msg.citationsJson,
+      partsJson: msg.partsJson,
+      metaJson: msg.metaJson,
+      attachmentsJson: "[]",
+    })),
+  });
 }

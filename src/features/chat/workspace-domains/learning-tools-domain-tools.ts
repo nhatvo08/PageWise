@@ -17,87 +17,9 @@ export interface LearningToolsDomainOptions {
   allowWrites?: boolean;
 }
 
-export function buildLearningToolsDomainTools(
-  opts: LearningToolsDomainOptions
-): ToolSet {
+function buildLearningWriteTools(opts: LearningToolsDomainOptions): ToolSet {
   const isVi = opts.locale === "vi";
-  const allowWrites = opts.allowWrites !== false;
-
-  const readTools: ToolSet = {
-    ...buildLearningMistakesTool({
-      locale: opts.locale,
-      documentId: opts.documentId,
-      courseId: opts.courseId,
-    }),
-    get_fsrs_policy_and_daily_progress: tool({
-      description: isVi
-        ? "Đọc cấu hình thuật toán FSRS hiện hành (mục tiêu ghi nhớ, giới hạn thẻ mới/ôn mỗi ngày, ngưỡng leech) và tiến độ ôn thẻ hôm nay."
-        : "Inspect current FSRS policy settings (desired retention, daily limits, leech threshold) and today's flashcard review progress.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const policy = getFsrsPolicyConfig();
-        const progress = getDailyReviewProgress();
-        return {
-          ok: true,
-          policy,
-          progress,
-          summary: isVi
-            ? `Hôm nay đã ôn ${progress.reviewsDoneToday} thẻ (thẻ mới: ${progress.newStudiedToday})`
-            : `Reviewed ${progress.reviewsDoneToday} cards today (${progress.newStudiedToday} new)`,
-        };
-      },
-    }),
-
-    list_feynman_checks: tool({
-      description: isVi
-        ? "Xem lịch sử các bài kiểm tra giải thích Feynman (Feynman Check): điểm số, nhận xét và các điểm còn mơ hồ của người học."
-        : "Inspect saved Feynman Check history: scores, verdicts, and knowledge gap feedback.",
-      inputSchema: z.object({
-        documentId: z.string().max(160).optional(),
-        limit: z.number().int().min(1).max(20).optional().default(10),
-      }),
-      execute: async ({ documentId, limit }) => {
-        const db = getDb();
-        const target = documentId ?? opts.documentId;
-        const rows = target
-          ? db
-              .select()
-              .from(schema.feynmanChecks)
-              .where(eq(schema.feynmanChecks.documentId, target))
-              .orderBy(desc(schema.feynmanChecks.createdAt))
-              .limit(limit ?? 10)
-              .all()
-          : db
-              .select()
-              .from(schema.feynmanChecks)
-              .orderBy(desc(schema.feynmanChecks.createdAt))
-              .limit(limit ?? 10)
-              .all();
-
-        return {
-          ok: true,
-          summary: isVi
-            ? `${rows.length} kết quả Feynman Check`
-            : `${rows.length} Feynman Check result(s)`,
-          checks: rows.map((r) => ({
-            id: r.id,
-            documentId: r.documentId,
-            unitIndex: r.unitIndex,
-            unitLabel: r.unitLabel,
-            score: r.score,
-            verdict: r.verdict,
-            feedbackPreview: r.feedbackMarkdown.slice(0, 320),
-            createdAt: r.createdAt,
-          })),
-        };
-      },
-    }),
-  };
-
-  if (!allowWrites) return readTools;
-
   return {
-    ...readTools,
     unbury_flashcards: tool({
       description: isVi
         ? "Gỡ trạng thái tạm chôn (unbury) cho các thẻ Flashcard để đưa chúng quay lại hàng đợi ôn tập hôm nay."
@@ -187,5 +109,90 @@ export function buildLearningToolsDomainTools(
         };
       },
     }),
+  };
+}
+
+export function buildLearningToolsDomainTools(
+  opts: LearningToolsDomainOptions
+): ToolSet {
+  const isVi = opts.locale === "vi";
+  const allowWrites = opts.allowWrites !== false;
+
+  const readTools: ToolSet = {
+    ...buildLearningMistakesTool({
+      locale: opts.locale,
+      documentId: opts.documentId,
+      courseId: opts.courseId,
+    }),
+    get_fsrs_policy_and_daily_progress: tool({
+      description: isVi
+        ? "Đọc cấu hình thuật toán FSRS hiện hành (mục tiêu ghi nhớ, giới hạn thẻ mới/ôn mỗi ngày, ngưỡng leech) và tiến độ ôn thẻ hôm nay."
+        : "Inspect current FSRS policy settings (desired retention, daily limits, leech threshold) and today's flashcard review progress.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const policy = getFsrsPolicyConfig();
+        const progress = getDailyReviewProgress();
+        return {
+          ok: true,
+          policy,
+          progress,
+          summary: isVi
+            ? `Hôm nay đã ôn ${progress.reviewsDoneToday} thẻ (thẻ mới: ${progress.newStudiedToday})`
+            : `Reviewed ${progress.reviewsDoneToday} cards today (${progress.newStudiedToday} new)`,
+        };
+      },
+    }),
+
+    list_feynman_checks: tool({
+      description: isVi
+        ? "Xem lịch sử các bài kiểm tra giải thích Feynman (Feynman Check): điểm số, nhận xét và các điểm còn mơ hồ của người học."
+        : "Inspect saved Feynman Check history: scores, verdicts, and knowledge gap feedback.",
+      inputSchema: z.object({
+        documentId: z.string().max(160).optional(),
+        limit: z.number().int().min(1).max(20).optional().default(10),
+      }),
+      execute: async ({ documentId, limit }) => {
+        const db = getDb();
+        const target = documentId ?? opts.documentId;
+        const rows = target
+          ? db
+              .select()
+              .from(schema.feynmanChecks)
+              .where(eq(schema.feynmanChecks.documentId, target))
+              .orderBy(desc(schema.feynmanChecks.createdAt))
+              .limit(limit ?? 10)
+              .all()
+          : db
+              .select()
+              .from(schema.feynmanChecks)
+              .orderBy(desc(schema.feynmanChecks.createdAt))
+              .limit(limit ?? 10)
+              .all();
+
+        return {
+          ok: true,
+          summary: isVi
+            ? `${rows.length} kết quả Feynman Check`
+            : `${rows.length} Feynman Check result(s)`,
+          checks: rows.map((r) => ({
+            id: r.id,
+            documentId: r.documentId,
+            unitIndex: r.unitIndex,
+            unitLabel: r.unitLabel,
+            score: r.score,
+            verdict: r.verdict,
+            feedbackPreview: r.feedbackMarkdown.slice(0, 320),
+            createdAt: r.createdAt,
+          })),
+        };
+      },
+    }),
+  };
+
+  if (!allowWrites) return readTools;
+
+  return {
+    ...readTools,
+    ...buildLearningWriteTools(opts),
   };
 }

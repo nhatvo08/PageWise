@@ -44,6 +44,147 @@ export interface MissionControlWorkbenchProps {
   sandboxFileCount: number;
 }
 
+function MissionChangesTab({
+  isVi,
+  checkpoints,
+  onRequestRewind,
+}: {
+  isVi: boolean;
+  checkpoints: TurnCheckpointSummary[];
+  onRequestRewind: (checkpointId: string) => void;
+}) {
+  return (
+    <div className="p-3.5 space-y-2.5 overflow-y-auto pw-chat-scroll h-full text-xs">
+      {checkpoints.length === 0 ? (
+        <p className="text-center py-8" style={{ color: "var(--text-muted)" }}>
+          {isVi
+            ? "Chưa có mốc trạng thái (Turn Checkpoint) nào được chụp trong phiên này."
+            : "No turn checkpoints captured in this session yet."}
+        </p>
+      ) : (
+        checkpoints.map((cp) => (
+          <div
+            key={cp.id}
+            className="rounded-xl border p-3 space-y-2"
+            style={{
+              backgroundColor: "var(--bg-secondary)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                {new Date(cp.createdAt).toLocaleTimeString()}
+              </span>
+              <button
+                type="button"
+                onClick={() => onRequestRewind(cp.id)}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "#fff" }}
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Rewind</span>
+              </button>
+            </div>
+            {cp.touchedTargets.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {cp.touchedTargets.map((target) => (
+                  <span
+                    key={target}
+                    className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                    style={{
+                      backgroundColor: "var(--bg-primary)",
+                      color: "var(--text-secondary)",
+                    }}
+                  >
+                    {target}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function MissionSubagentsTab({
+  title,
+  isVi,
+  locale,
+  sessionId,
+  projectId,
+  subagents,
+  selectedSubId,
+  onSelectSubId,
+  onReload,
+}: {
+  title: string;
+  isVi: boolean;
+  locale: "vi" | "en";
+  sessionId: string | null;
+  projectId: string | null;
+  subagents: SubagentRunRecord[];
+  selectedSubId: string | null;
+  onSelectSubId: (id: string) => void;
+  onReload: () => void;
+}) {
+  return (
+    <div className="p-3.5 space-y-3 overflow-y-auto pw-chat-scroll h-full text-xs">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold">
+          {title} ({subagents.length})
+        </span>
+        <button
+          type="button"
+          onClick={onReload}
+          className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {subagents.length === 0 ? (
+        <p className="text-center py-8" style={{ color: "var(--text-muted)" }}>
+          {isVi
+            ? "Chưa có Sub-agent nào chạy trong phiên này."
+            : "No sub-agents have run in this session yet."}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {subagents.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelectSubId(s.id)}
+                className="rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer"
+                style={{
+                  backgroundColor:
+                    selectedSubId === s.id ? "var(--accent-soft)" : "var(--bg-secondary)",
+                  borderColor:
+                    selectedSubId === s.id ? "var(--accent)" : "var(--border-subtle)",
+                  color: selectedSubId === s.id ? "var(--accent)" : "var(--text-primary)",
+                }}
+              >
+                {s.role} ({s.agentType})
+              </button>
+            ))}
+          </div>
+          {selectedSubId && (
+            <SubagentTranscriptView
+              subagentId={selectedSubId}
+              sessionId={sessionId}
+              projectId={projectId}
+              locale={locale}
+              onApplied={onReload}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function MissionControlWorkbench({
   activeTab,
   onSelectTab,
@@ -207,111 +348,23 @@ export function MissionControlWorkbench({
             )}
           </div>
         ) : activeTab === "changes" ? (
-          <div className="p-3.5 space-y-2.5 overflow-y-auto pw-chat-scroll h-full text-xs">
-            {checkpoints.length === 0 ? (
-              <p className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-                {isVi
-                  ? "Chưa có mốc trạng thái (Turn Checkpoint) nào được chụp trong phiên này."
-                  : "No turn checkpoints captured in this session yet."}
-              </p>
-            ) : (
-              checkpoints.map((cp) => (
-                <div
-                  key={cp.id}
-                  className="rounded-xl border p-3 space-y-2"
-                  style={{
-                    backgroundColor: "var(--bg-secondary)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                      {new Date(cp.createdAt).toLocaleTimeString()}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onRequestRewind(cp.id)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-                      style={{ backgroundColor: "var(--accent)", color: "#fff" }}
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>Rewind</span>
-                    </button>
-                  </div>
-                  {cp.touchedTargets.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {cp.touchedTargets.map((target) => (
-                        <span
-                          key={target}
-                          className="rounded px-1.5 py-0.5 font-mono text-[10px]"
-                          style={{
-                            backgroundColor: "var(--bg-primary)",
-                            color: "var(--text-secondary)",
-                          }}
-                        >
-                          {target}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
+          <MissionChangesTab
+            isVi={isVi}
+            checkpoints={checkpoints}
+            onRequestRewind={onRequestRewind}
+          />
         ) : (
-          <div className="p-3.5 space-y-3 overflow-y-auto pw-chat-scroll h-full text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold">
-                {t.chatMissionTabSubagents} ({subagents.length})
-              </span>
-              <button
-                type="button"
-                onClick={() => void loadSubagents()}
-                className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {subagents.length === 0 ? (
-              <p className="text-center py-8" style={{ color: "var(--text-muted)" }}>
-                {isVi
-                  ? "Chưa có Sub-agent nào chạy trong phiên này."
-                  : "No sub-agents have run in this session yet."}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap gap-1.5">
-                  {subagents.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setSelectedSubId(s.id)}
-                      className="rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer"
-                      style={{
-                        backgroundColor:
-                          selectedSubId === s.id ? "var(--accent-soft)" : "var(--bg-secondary)",
-                        borderColor:
-                          selectedSubId === s.id ? "var(--accent)" : "var(--border-subtle)",
-                        color:
-                          selectedSubId === s.id ? "var(--accent)" : "var(--text-primary)",
-                      }}
-                    >
-                      {s.role} ({s.agentType})
-                    </button>
-                  ))}
-                </div>
-                {selectedSubId && (
-                  <SubagentTranscriptView
-                    subagentId={selectedSubId}
-                    sessionId={sessionId}
-                    projectId={projectId}
-                    locale={locale}
-                    onApplied={() => void loadSubagents()}
-                  />
-                )}
-              </>
-            )}
-          </div>
+          <MissionSubagentsTab
+            title={t.chatMissionTabSubagents}
+            isVi={isVi}
+            locale={locale}
+            sessionId={sessionId}
+            projectId={projectId}
+            subagents={subagents}
+            selectedSubId={selectedSubId}
+            onSelectSubId={setSelectedSubId}
+            onReload={() => void loadSubagents()}
+          />
         )}
       </div>
     </div>

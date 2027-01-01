@@ -35,6 +35,138 @@ interface QuizGeneratorHeaderProps {
   onSelectQuiz: (id: string) => void;
 }
 
+function QuizRangeAndSelectorRows({
+  locale,
+  t,
+  quizScope,
+  totalUnits,
+  rangeStart,
+  rangeEnd,
+  quizzes,
+  activeQuizId,
+  canUpgradeActive,
+  upgrading,
+  generating,
+  onRangeStartChange,
+  onRangeEndChange,
+  onSelectQuiz,
+  onUpgradeQuiz,
+}: {
+  locale: "vi" | "en";
+  t: ReturnType<typeof useApp>["t"];
+  quizScope: QuizGeneratorHeaderProps["quizScope"];
+  totalUnits: number;
+  rangeStart: number;
+  rangeEnd: number;
+  quizzes: QuizItem[];
+  activeQuizId: string;
+  canUpgradeActive: boolean;
+  upgrading?: boolean;
+  generating: boolean;
+  onRangeStartChange: (v: number) => void;
+  onRangeEndChange: (v: number) => void;
+  onSelectQuiz: (id: string) => void;
+  onUpgradeQuiz?: () => void;
+}) {
+  return (
+    <>
+      {quizScope === "range" && totalUnits > 1 && (
+        <div className="flex items-center gap-2 text-xs">
+          <span style={{ color: "var(--text-muted)" }}>
+            {locale === "vi" ? "Từ mục:" : "From:"}
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={totalUnits}
+            value={rangeStart}
+            onChange={(e) => {
+              const nextStart = Math.max(1, Math.min(totalUnits, Number(e.target.value) || 1));
+              onRangeStartChange(nextStart);
+              if (rangeEnd < nextStart) onRangeEndChange(nextStart);
+            }}
+            className="w-16 rounded-md border px-2 py-0.5 text-xs outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          />
+          <span style={{ color: "var(--text-muted)" }}>→</span>
+          <input
+            type="number"
+            min={rangeStart}
+            max={totalUnits}
+            value={rangeEnd}
+            onChange={(e) =>
+              onRangeEndChange(
+                Math.max(rangeStart, Math.min(totalUnits, Number(e.target.value) || rangeStart))
+              )
+            }
+            className="w-16 rounded-md border px-2 py-0.5 text-xs outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          />
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            / {totalUnits}
+          </span>
+        </div>
+      )}
+
+      {quizzes.length > 0 && (
+        <div className="flex items-center gap-1.5">
+          <select
+            value={activeQuizId}
+            onChange={(e) => onSelectQuiz(e.target.value)}
+            className="flex-1 min-w-0 rounded-lg border px-2.5 py-1 text-xs outline-none"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            {quizzes.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.sourceType === "deterministic"
+                  ? "[0-AI] "
+                  : q.sourceType === "manual"
+                    ? `[${t("sourceManual")}] `
+                    : q.sourceType === "ai_upgraded"
+                      ? `[${t("sourceAiUpgraded")}] `
+                      : ""}
+                {q.title} ({q.scopeLabel})
+                {q.latestAttempt ? ` — ${quizScoreLabel(q.latestAttempt, t)}` : ""}
+              </option>
+            ))}
+          </select>
+
+          {canUpgradeActive && onUpgradeQuiz && (
+            <button
+              type="button"
+              disabled={upgrading || generating}
+              onClick={onUpgradeQuiz}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold shrink-0 cursor-pointer disabled:opacity-50 hover:opacity-90"
+              style={{
+                backgroundColor: "var(--accent-soft)",
+                borderColor: "var(--accent)",
+                color: "var(--accent)",
+              }}
+              title={t("quizAiUpgradeHint")}
+            >
+              {upgrading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <ArrowUpCircle className="h-3 w-3" />
+              )}
+              <span>{t("quizAiUpgradeBtn")}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function QuizGeneratorHeader({
   currentUnit,
   currentUnitLabel,
@@ -223,107 +355,23 @@ export function QuizGeneratorHeader({
         </div>
       </div>
 
-      {quizScope === "range" && totalUnits > 1 && (
-        <div className="flex items-center gap-2 text-xs">
-          <span style={{ color: "var(--text-muted)" }}>
-            {locale === "vi" ? "Từ mục:" : "From:"}
-          </span>
-          <input
-            type="number"
-            min={1}
-            max={totalUnits}
-            value={rangeStart}
-            onChange={(e) => {
-              const nextStart = Math.max(
-                1,
-                Math.min(totalUnits, Number(e.target.value) || 1)
-              );
-              onRangeStartChange(nextStart);
-              if (rangeEnd < nextStart) onRangeEndChange(nextStart);
-            }}
-            className="w-16 rounded-md border px-2 py-0.5 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          <span style={{ color: "var(--text-muted)" }}>→</span>
-          <input
-            type="number"
-            min={rangeStart}
-            max={totalUnits}
-            value={rangeEnd}
-            onChange={(e) =>
-              onRangeEndChange(
-                Math.max(
-                  rangeStart,
-                  Math.min(totalUnits, Number(e.target.value) || rangeStart)
-                )
-              )
-            }
-            className="w-16 rounded-md border px-2 py-0.5 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          />
-          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            / {totalUnits}
-          </span>
-        </div>
-      )}
-
-      {quizzes.length > 0 && (
-        <div className="flex items-center gap-1.5">
-          <select
-            value={activeQuizId}
-            onChange={(e) => onSelectQuiz(e.target.value)}
-            className="flex-1 min-w-0 rounded-lg border px-2.5 py-1 text-xs outline-none"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            {quizzes.map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.sourceType === "deterministic"
-                  ? "[0-AI] "
-                  : q.sourceType === "manual"
-                    ? `[${t("sourceManual")}] `
-                    : q.sourceType === "ai_upgraded"
-                      ? `[${t("sourceAiUpgraded")}] `
-                      : ""}
-                {q.title} ({q.scopeLabel})
-                {q.latestAttempt
-                  ? ` — ${quizScoreLabel(q.latestAttempt, t)}`
-                  : ""}
-              </option>
-            ))}
-          </select>
-
-          {canUpgradeActive && onUpgradeQuiz && (
-            <button
-              type="button"
-              disabled={upgrading || generating}
-              onClick={onUpgradeQuiz}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold shrink-0 cursor-pointer disabled:opacity-50 hover:opacity-90"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                borderColor: "var(--accent)",
-                color: "var(--accent)",
-              }}
-              title={t("quizAiUpgradeHint")}
-            >
-              {upgrading ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <ArrowUpCircle className="h-3 w-3" />
-              )}
-              <span>{t("quizAiUpgradeBtn")}</span>
-            </button>
-          )}
-        </div>
-      )}
+      <QuizRangeAndSelectorRows
+        locale={locale}
+        t={t}
+        quizScope={quizScope}
+        totalUnits={totalUnits}
+        rangeStart={rangeStart}
+        rangeEnd={rangeEnd}
+        quizzes={quizzes}
+        activeQuizId={activeQuizId}
+        canUpgradeActive={canUpgradeActive}
+        upgrading={upgrading}
+        generating={generating}
+        onRangeStartChange={onRangeStartChange}
+        onRangeEndChange={onRangeEndChange}
+        onSelectQuiz={onSelectQuiz}
+        onUpgradeQuiz={onUpgradeQuiz}
+      />
     </div>
   );
 }
