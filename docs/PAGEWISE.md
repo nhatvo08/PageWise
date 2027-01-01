@@ -87,16 +87,16 @@ Bắt đầu từ câu ở cột giữa. Đọc phần giải thích đầu chư
 
 [learn.md](./learn.md) cung cấp lộ trình, bài tập theo ngày, tình huống và cách tự chấm. [spec.md](./spec.md) cung cấp câu hỏi về hành vi của từng phân hệ, giao diện và hợp đồng. Các chương dưới đây nối hai phần qua cùng một tình huống. Mỗi tuần có thêm một nhiệm vụ áp dụng vào sản phẩm và một điểm đối chiếu trong kho mã.
 
-**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại mốc `HEAD 5aa245b` cộng toàn bộ nâng cấp hiện hành (Agent Harness v2, Notes/Vault v2, Web Smart Media, Settings Hub Phase 5 / Control Center, AI & Agent Governance, Network Policy, UI Theme Studio, Skill Pills & Slash Palette, Stateful Continuation và migration `0045`). [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
+**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại mốc `HEAD 4e9fba7` (bao gồm Agent Harness v2, Notes/Vault v2, Web Smart Media, Settings Hub Phase 5 / Control Center, AI & Agent Governance, Network Policy, UI Theme Studio, Skill Pills & Slash Palette, Stateful Continuation, migration `0045`, tách miền schema [`chat-extensions.ts`](../src/db/schema/chat-extensions.ts), các bộ bảo vệ [`src/lib/security/`](../src/lib/security/network-policy.ts) mới, trợ giúp route mỏng [`rule-filter.ts`](../src/app/api/chat/rule-filter.ts) / [`session-query.ts`](../src/app/api/sandbox/session-query.ts) và đợt tách nhỏ mô-đun dưới 450 dòng trên 93 tệp UI/hook/service). [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
 
 | Phạm vi | Cách đếm ở mốc khảo sát | Mở bảng |
 | --- | --- | --- |
 | Sản phẩm | 13 tệp page.tsx và 25 thư mục tính năng | [Tính năng](#tinh-nang) |
 | Lõi | 14 nhóm và 25 khai báo registry | [Registry](#registry) |
-| Dữ liệu | 73 khai báo sqliteTable trong 11 tệp miền, 46 tệp migration SQL (`0000`–`0045`) | [Schema](#du-lieu) |
+| Dữ liệu | 73 khai báo sqliteTable trong 12 tệp miền, 46 tệp migration SQL (`0000`–`0045`) | [Schema](#du-lieu) |
 | API | 203 tệp route.ts và 360 cặp đường dẫn–phương thức khai báo | [API](#api) |
 | AI | 33 descriptor trong 7 nhóm | [Tác vụ](#ai-tasks) |
-| Đánh giá | 193 tệp .test.ts/.test.tsx và 31 suite trong manifest | [Kiểm định](#bo-kiem-dinh) |
+| Đánh giá | 195 tệp .test.ts/.test.tsx và 31 suite trong manifest | [Kiểm định](#bo-kiem-dinh) |
 
 - **Đọc mã** cho biết điều kiện, ý định và nhánh xử lý tại mốc khảo sát. Liên kết tới dịch vụ nội bộ dùng để tra cứu, không cho phép nhập xuyên ranh giới tính năng.
 - **Bài mô phỏng** có tên, số liệu và thời gian giả định. Kết quả mẫu là giá trị để tự đối chiếu. Một tệp kiểm thử cho biết điều người viết muốn bảo vệ. Chỉ kết quả chạy kèm môi trường mới cho biết lần chạy đó đạt hay trượt.
@@ -1809,78 +1809,78 @@ Một trang có bài chính, hai phản hồi trái ngược và liên kết san
 | Tên thư mục tối đa 120 ký tự. Bạn có thể thêm tối đa 20 thẻ, mỗi thẻ tối đa 60 ký tự. | Use up to 120 characters for the folder and up to 20 tags of 60 characters each. | [`importUrlFields`](../src/lib/i18n/locales/vi/common.ts#L226) |
 | Không tìm thấy nội dung đọc được. Hãy thử chọn “Chạy JavaScript” hoặc dán nội dung kèm liên kết gốc. | No readable content found. Try “Run JavaScript” or paste content with the source URL. | [`importUrlEmpty`](../src/lib/i18n/locales/vi/common.ts#L227) |
 | Trang yêu cầu đăng nhập hoặc hạn chế truy cập. Bạn có thể dán phần nội dung mình được phép sử dụng. | This site requires sign-in or limits access. You can paste content you have permission to use. | [`importUrlDenied`](../src/lib/i18n/locales/vi/common.ts#L228) |
-| Tài liệu vượt quá 10 MB. Hãy tải tệp về rồi dùng chức năng tải lên. | The document exceeds 10 MB. Download the file and upload it instead. | [`importUrlLarge`](../src/lib/i18n/locales/vi/common.ts#L229) |
-| Trang phản hồi quá lâu. Hãy thử lại hoặc dán nội dung. | The page took too long to respond. Retry or paste the content. | [`importUrlTimeout`](../src/lib/i18n/locales/vi/common.ts#L230) |
-| Không tải được trang. Hãy kiểm tra liên kết, thử lại hoặc dán nội dung. | Could not fetch the page. Check the link, retry or paste the content. | [`importUrlFetchError`](../src/lib/i18n/locales/vi/common.ts#L231) |
-| Không đọc được định dạng hoặc tệp bị lỗi. Hãy thử liên kết trực tiếp đến tài liệu hoặc dán văn bản. | Unsupported format or damaged file. Try a direct document link or paste the text. | [`importUrlUnsupported`](../src/lib/i18n/locales/vi/common.ts#L232) |
-| Không lấy được phụ đề YouTube. Thử chế độ chép lời từ âm thanh, chọn tệp SRT/VTT hoặc dán bản chép lời. | Could not fetch YouTube captions. Try audio transcription, choose an SRT/VTT file or paste the transcript. | [`importUrlCaptions`](../src/lib/i18n/locales/vi/common.ts#L233) |
-| Kéo thả tệp vào đây hoặc nhấn để chọn | Drag & drop files here or click to browse | [`dropzoneTitle`](../src/lib/i18n/locales/vi/common.ts#L234) |
-| Hỗ trợ PDF, Markdown (.md), Text (.txt), Word (.docx), EPUB, HTML/MHTML (.mhtml), PowerPoint (.pptx) và phụ đề Video (.srt, .vtt) | Supports PDF, Markdown (.md), Text (.txt), Word (.docx), EPUB, HTML/MHTML (.mhtml), PowerPoint (.pptx), and Video Subtitles (.srt, .vtt) | [`dropzoneSubtitle`](../src/lib/i18n/locales/vi/common.ts#L235) |
-| Mọi loại web | All web types | [`webKindAll`](../src/lib/i18n/locales/vi/common.ts#L237) |
-| Bài viết | Article | [`webKindArticle`](../src/lib/i18n/locales/vi/common.ts#L238) |
-| Diễn đàn | Forum | [`webKindForum`](../src/lib/i18n/locales/vi/common.ts#L239) |
-| Hỏi đáp (Q&A) | Q&A | [`webKindQa`](../src/lib/i18n/locales/vi/common.ts#L240) |
-| Mạng xã hội | Social | [`webKindSocial`](../src/lib/i18n/locales/vi/common.ts#L241) |
-| Tài liệu / Wiki | Docs / Wiki | [`webKindDocs`](../src/lib/i18n/locales/vi/common.ts#L242) |
-| Mọi trạng thái | All statuses | [`webReadStatusAll`](../src/lib/i18n/locales/vi/common.ts#L243) |
-| Chưa đọc | Unread | [`webReadUnread`](../src/lib/i18n/locales/vi/common.ts#L244) |
-| Đang đọc | In progress | [`webReadInProgress`](../src/lib/i18n/locales/vi/common.ts#L245) |
-| Đã đọc xong | Completed | [`webReadCompleted`](../src/lib/i18n/locales/vi/common.ts#L246) |
-| Tất cả thẻ | All tags | [`webAllTags`](../src/lib/i18n/locales/vi/common.ts#L247) |
-| Dạng lưới | Grid view | [`webViewGrid`](../src/lib/i18n/locales/vi/common.ts#L248) |
-| Dạng danh sách | List view | [`webViewList`](../src/lib/i18n/locales/vi/common.ts#L249) |
-| Nhập nhiều URL | Batch URLs | [`webBatchToggle`](../src/lib/i18n/locales/vi/common.ts#L250) |
-| Nhập 1 URL | Single URL | [`webSingleToggle`](../src/lib/i18n/locales/vi/common.ts#L251) |
-| Dán mỗi dòng một liên kết (tối đa 20 URL)… | Paste one URL per line (up to 20 URLs)… | [`webBatchPlaceholder`](../src/lib/i18n/locales/vi/common.ts#L252) |
-| Nhập hàng loạt | Import batch | [`webBatchImportBtn`](../src/lib/i18n/locales/vi/common.ts#L253) |
-| Hoàn tất nhập hàng loạt | Batch import completed | [`webBatchDone`](../src/lib/i18n/locales/vi/common.ts#L254) |
-| Dán nội dung (giữ định dạng HTML, ảnh, bài Facebook hoặc Markdown) tại đây. | Paste rich content (keeps HTML formatting, images, Facebook posts, or Markdown) here. | [`webRichPasteHint`](../src/lib/i18n/locales/vi/common.ts#L255) |
-| Tùy chọn nâng cao | Advanced options | [`webAdvancedOptions`](../src/lib/i18n/locales/vi/common.ts#L256) |
-| Số trang diễn đàn | Forum pages | [`webForumPagesLabel`](../src/lib/i18n/locales/vi/common.ts#L257) |
-| Tối đa bình luận | Max comments | [`webMaxCommentsLabel`](../src/lib/i18n/locales/vi/common.ts#L258) |
-| Lưu ảnh offline | Archive images offline | [`webArchiveImagesLabel`](../src/lib/i18n/locales/vi/common.ts#L259) |
-| AI tự gắn thẻ & thư mục | AI auto-tag & folder | [`webAiAutoTagLabel`](../src/lib/i18n/locales/vi/common.ts#L260) |
-| Liên kết này đã có trong thư viện | This URL is already in your library | [`webDuplicateTitle`](../src/lib/i18n/locales/vi/common.ts#L261) |
-| Mở bài cũ | Open existing | [`webDuplicateOpen`](../src/lib/i18n/locales/vi/common.ts#L262) |
-| Cập nhật nội dung mới | Update content | [`webDuplicateUpdate`](../src/lib/i18n/locales/vi/common.ts#L263) |
-| Lưu bản sao mới | Save as new copy | [`webDuplicateCreateCopy`](../src/lib/i18n/locales/vi/common.ts#L264) |
-| Cập nhật lại trang | Refresh page | [`webRefreshBtn`](../src/lib/i18n/locales/vi/common.ts#L265) |
-| Đang cập nhật… | Refreshing… | [`webRefreshing`](../src/lib/i18n/locales/vi/common.ts#L266) |
-| Đã cập nhật nội dung mới (giữ nguyên Highlight & Ghi chú) | Updated with fresh content (Highlights & Notes preserved) | [`webRefreshSuccess`](../src/lib/i18n/locales/vi/common.ts#L267) |
-| Chỉnh sửa thông tin | Edit details | [`webEditMetadata`](../src/lib/i18n/locales/vi/common.ts#L268) |
-| đã chọn | selected | [`webBulkSelected`](../src/lib/i18n/locales/vi/common.ts#L269) |
-| Chọn tất cả | Select all | [`webBulkSelectAll`](../src/lib/i18n/locales/vi/common.ts#L270) |
-| Bỏ chọn | Clear | [`webBulkClear`](../src/lib/i18n/locales/vi/common.ts#L271) |
-| Chuyển thư mục | Move folder | [`webBulkMoveFolder`](../src/lib/i18n/locales/vi/common.ts#L272) |
-| Thêm thẻ | Add tags | [`webBulkAddTags`](../src/lib/i18n/locales/vi/common.ts#L273) |
-| Xóa đã chọn | Delete selected | [`webBulkDelete`](../src/lib/i18n/locales/vi/common.ts#L274) |
-| Xóa các tài liệu đã chọn cùng toàn bộ highlight, trò chuyện và thẻ nhớ liên quan? | Delete the selected documents along with all their highlights, chats, and flashcards? | [`webBulkConfirmDelete`](../src/lib/i18n/locales/vi/common.ts#L275) |
-| Hiển thị thông minh | Smart view | [`webSmartMode`](../src/lib/i18n/locales/vi/common.ts#L276) |
-| Đọc tối giản | Clean reader | [`webCleanMode`](../src/lib/i18n/locales/vi/common.ts#L277) |
-| AI Tóm tắt thảo luận | AI Discussion Summary | [`webSummarizeDiscussion`](../src/lib/i18n/locales/vi/common.ts#L278) |
-| Đang tổng hợp thảo luận… | Synthesizing discussion… | [`webSummarizingDiscussion`](../src/lib/i18n/locales/vi/common.ts#L279) |
-| Tạo lại tóm tắt | Regenerate | [`webRegenerateSummary`](../src/lib/i18n/locales/vi/common.ts#L280) |
-| Lưu thành Ghi chú | Save as Note | [`webSaveSummaryNote`](../src/lib/i18n/locales/vi/common.ts#L281) |
-| Tóm tắt thảo luận AI | AI Discussion Summary | [`webDiscussionSummaryTitle`](../src/lib/i18n/locales/vi/common.ts#L282) |
-| Tất cả | All | [`webFilterAll`](../src/lib/i18n/locales/vi/common.ts#L283) |
-| Bài chính & nổi bật | OP & Top replies | [`webFilterTop`](../src/lib/i18n/locales/vi/common.ts#L284) |
-| Chỉ tác giả (OP) | OP only | [`webFilterOpOnly`](../src/lib/i18n/locales/vi/common.ts#L285) |
-| Thứ tự gốc | Original order | [`webSortDefault`](../src/lib/i18n/locales/vi/common.ts#L286) |
-| Nhiều vote nhất | Top voted | [`webSortTopVotes`](../src/lib/i18n/locales/vi/common.ts#L287) |
-| bình luận | comments | [`webCommentsCount`](../src/lib/i18n/locales/vi/common.ts#L288) |
-| phút đọc | min read | [`webReadingMin`](../src/lib/i18n/locales/vi/common.ts#L289) |
-| Bài gốc | Original Post | [`webOriginalPost`](../src/lib/i18n/locales/vi/common.ts#L290) |
-| Câu trả lời được chọn | Accepted Answer | [`webAcceptedAnswer`](../src/lib/i18n/locales/vi/common.ts#L291) |
-| Hiện bình luận | Show replies | [`webShowReplies`](../src/lib/i18n/locales/vi/common.ts#L292) |
-| Thu gọn | Collapse | [`webHideReplies`](../src/lib/i18n/locales/vi/common.ts#L293) |
-| Mở trang gốc | Open original | [`webOpenOriginal`](../src/lib/i18n/locales/vi/common.ts#L294) |
-| Đóng xem ảnh | Close preview | [`webCloseLightbox`](../src/lib/i18n/locales/vi/common.ts#L295) |
-| Mẹo: Với Facebook / group kín, dùng tiện ích PageWise Clipper hoặc dán trực tiếp nội dung / kéo thả tệp .mhtml. | Tip: For Facebook / private groups, use the PageWise Clipper extension, paste rich content, or drop a .mhtml file. | [`webClipperTip`](../src/lib/i18n/locales/vi/common.ts#L296) |
-| Tìm tài liệu, video, tác giả, thẻ… | Search documents, videos, authors, tags… | [`searchLibrary`](../src/lib/i18n/locales/vi/common.ts#L297) |
-| Tất cả định dạng | All formats | [`allTypes`](../src/lib/i18n/locales/vi/common.ts#L298) |
-| Tất cả thư mục | All folders | [`allFolders`](../src/lib/i18n/locales/vi/common.ts#L299) |
-| Thư viện của bạn đang trống | Your library is empty | [`noDocumentsTitle`](../src/lib/i18n/locales/vi/common.ts#L300) |
-| Tải lên sách PDF, Markdown, Word, EPUB, PowerPoint hoặc dán URL bài viết để bắt đầu học cùng AI. | Upload PDF, Markdown, Word, EPUB, PowerPoint files or import an article URL to start studying with AI. | [`noDocumentsDesc`](../src/lib/i18n/locales/vi/common.ts#L301) |
+| Tài liệu vượt quá 10 MB. Hãy tải tệp về rồi dùng chức năng tải lên. | The document exceeds 10 MB. Download the file and upload it instead. | [`importUrlLarge`](../src/lib/i18n/locales/vi/common.ts#L230) |
+| Trang phản hồi quá lâu. Hãy thử lại hoặc dán nội dung. | The page took too long to respond. Retry or paste the content. | [`importUrlTimeout`](../src/lib/i18n/locales/vi/common.ts#L231) |
+| Không tải được trang. Hãy kiểm tra liên kết, thử lại hoặc dán nội dung. | Could not fetch the page. Check the link, retry or paste the content. | [`importUrlFetchError`](../src/lib/i18n/locales/vi/common.ts#L232) |
+| Không đọc được định dạng hoặc tệp bị lỗi. Hãy thử liên kết trực tiếp đến tài liệu hoặc dán văn bản. | Unsupported format or damaged file. Try a direct document link or paste the text. | [`importUrlUnsupported`](../src/lib/i18n/locales/vi/common.ts#L233) |
+| Không lấy được phụ đề YouTube. Thử chế độ chép lời từ âm thanh, chọn tệp SRT/VTT hoặc dán bản chép lời. | Could not fetch YouTube captions. Try audio transcription, choose an SRT/VTT file or paste the transcript. | [`importUrlCaptions`](../src/lib/i18n/locales/vi/common.ts#L234) |
+| Kéo thả tệp vào đây hoặc nhấn để chọn | Drag & drop files here or click to browse | [`dropzoneTitle`](../src/lib/i18n/locales/vi/common.ts#L235) |
+| Hỗ trợ PDF, Markdown (.md), Text (.txt), Word (.docx), EPUB, HTML/MHTML (.mhtml), PowerPoint (.pptx) và phụ đề Video (.srt, .vtt) | Supports PDF, Markdown (.md), Text (.txt), Word (.docx), EPUB, HTML/MHTML (.mhtml), PowerPoint (.pptx), and Video Subtitles (.srt, .vtt) | [`dropzoneSubtitle`](../src/lib/i18n/locales/vi/common.ts#L236) |
+| Mọi loại web | All web types | [`webKindAll`](../src/lib/i18n/locales/vi/common.ts#L238) |
+| Bài viết | Article | [`webKindArticle`](../src/lib/i18n/locales/vi/common.ts#L239) |
+| Diễn đàn | Forum | [`webKindForum`](../src/lib/i18n/locales/vi/common.ts#L240) |
+| Hỏi đáp (Q&A) | Q&A | [`webKindQa`](../src/lib/i18n/locales/vi/common.ts#L241) |
+| Mạng xã hội | Social | [`webKindSocial`](../src/lib/i18n/locales/vi/common.ts#L242) |
+| Tài liệu / Wiki | Docs / Wiki | [`webKindDocs`](../src/lib/i18n/locales/vi/common.ts#L243) |
+| Mọi trạng thái | All statuses | [`webReadStatusAll`](../src/lib/i18n/locales/vi/common.ts#L265) |
+| Chưa đọc | Unread | [`webReadUnread`](../src/lib/i18n/locales/vi/common.ts#L266) |
+| Đang đọc | In progress | [`webReadInProgress`](../src/lib/i18n/locales/vi/common.ts#L267) |
+| Đã đọc xong | Completed | [`webReadCompleted`](../src/lib/i18n/locales/vi/common.ts#L268) |
+| Tất cả thẻ | All tags | [`webAllTags`](../src/lib/i18n/locales/vi/common.ts#L269) |
+| Dạng lưới | Grid view | [`webViewGrid`](../src/lib/i18n/locales/vi/common.ts#L270) |
+| Dạng danh sách | List view | [`webViewList`](../src/lib/i18n/locales/vi/common.ts#L271) |
+| Nhập nhiều URL | Batch URLs | [`webBatchToggle`](../src/lib/i18n/locales/vi/common.ts#L272) |
+| Nhập 1 URL | Single URL | [`webSingleToggle`](../src/lib/i18n/locales/vi/common.ts#L273) |
+| Dán mỗi dòng một liên kết (tối đa 20 URL)… | Paste one URL per line (up to 20 URLs)… | [`webBatchPlaceholder`](../src/lib/i18n/locales/vi/common.ts#L274) |
+| Nhập hàng loạt | Import batch | [`webBatchImportBtn`](../src/lib/i18n/locales/vi/common.ts#L275) |
+| Hoàn tất nhập hàng loạt | Batch import completed | [`webBatchDone`](../src/lib/i18n/locales/vi/common.ts#L276) |
+| Dán nội dung (giữ định dạng HTML, ảnh, bài Facebook hoặc Markdown) tại đây. | Paste rich content (keeps HTML formatting, images, Facebook posts, or Markdown) here. | [`webRichPasteHint`](../src/lib/i18n/locales/vi/common.ts#L277) |
+| Tùy chọn nâng cao | Advanced options | [`webAdvancedOptions`](../src/lib/i18n/locales/vi/common.ts#L278) |
+| Số trang diễn đàn | Forum pages | [`webForumPagesLabel`](../src/lib/i18n/locales/vi/common.ts#L279) |
+| Tối đa bình luận | Max comments | [`webMaxCommentsLabel`](../src/lib/i18n/locales/vi/common.ts#L280) |
+| Lưu ảnh offline | Archive images offline | [`webArchiveImagesLabel`](../src/lib/i18n/locales/vi/common.ts#L281) |
+| AI tự gắn thẻ & thư mục | AI auto-tag & folder | [`webAiAutoTagLabel`](../src/lib/i18n/locales/vi/common.ts#L282) |
+| Liên kết này đã có trong thư viện | This URL is already in your library | [`webDuplicateTitle`](../src/lib/i18n/locales/vi/common.ts#L283) |
+| Mở bài cũ | Open existing | [`webDuplicateOpen`](../src/lib/i18n/locales/vi/common.ts#L284) |
+| Cập nhật nội dung mới | Update content | [`webDuplicateUpdate`](../src/lib/i18n/locales/vi/common.ts#L285) |
+| Lưu bản sao mới | Save as new copy | [`webDuplicateCreateCopy`](../src/lib/i18n/locales/vi/common.ts#L286) |
+| Cập nhật lại trang | Refresh page | [`webRefreshBtn`](../src/lib/i18n/locales/vi/common.ts#L287) |
+| Đang cập nhật… | Refreshing… | [`webRefreshing`](../src/lib/i18n/locales/vi/common.ts#L288) |
+| Đã cập nhật nội dung mới (giữ nguyên Highlight & Ghi chú) | Updated with fresh content (Highlights & Notes preserved) | [`webRefreshSuccess`](../src/lib/i18n/locales/vi/common.ts#L289) |
+| Chỉnh sửa thông tin | Edit details | [`webEditMetadata`](../src/lib/i18n/locales/vi/common.ts#L290) |
+| đã chọn | selected | [`webBulkSelected`](../src/lib/i18n/locales/vi/common.ts#L291) |
+| Chọn tất cả | Select all | [`webBulkSelectAll`](../src/lib/i18n/locales/vi/common.ts#L292) |
+| Bỏ chọn | Clear | [`webBulkClear`](../src/lib/i18n/locales/vi/common.ts#L293) |
+| Chuyển thư mục | Move folder | [`webBulkMoveFolder`](../src/lib/i18n/locales/vi/common.ts#L294) |
+| Thêm thẻ | Add tags | [`webBulkAddTags`](../src/lib/i18n/locales/vi/common.ts#L295) |
+| Xóa đã chọn | Delete selected | [`webBulkDelete`](../src/lib/i18n/locales/vi/common.ts#L296) |
+| Xóa các tài liệu đã chọn cùng toàn bộ highlight, trò chuyện và thẻ nhớ liên quan? | Delete the selected documents along with all their highlights, chats, and flashcards? | [`webBulkConfirmDelete`](../src/lib/i18n/locales/vi/common.ts#L297) |
+| Hiển thị thông minh | Smart view | [`webSmartMode`](../src/lib/i18n/locales/vi/common.ts#L298) |
+| Đọc tối giản | Clean reader | [`webCleanMode`](../src/lib/i18n/locales/vi/common.ts#L299) |
+| AI Tóm tắt thảo luận | AI Discussion Summary | [`webSummarizeDiscussion`](../src/lib/i18n/locales/vi/common.ts#L300) |
+| Đang tổng hợp thảo luận… | Synthesizing discussion… | [`webSummarizingDiscussion`](../src/lib/i18n/locales/vi/common.ts#L301) |
+| Tạo lại tóm tắt | Regenerate | [`webRegenerateSummary`](../src/lib/i18n/locales/vi/common.ts#L302) |
+| Lưu thành Ghi chú | Save as Note | [`webSaveSummaryNote`](../src/lib/i18n/locales/vi/common.ts#L303) |
+| Tóm tắt thảo luận AI | AI Discussion Summary | [`webDiscussionSummaryTitle`](../src/lib/i18n/locales/vi/common.ts#L304) |
+| Tất cả | All | [`webFilterAll`](../src/lib/i18n/locales/vi/common.ts#L305) |
+| Bài chính & nổi bật | OP & Top replies | [`webFilterTop`](../src/lib/i18n/locales/vi/common.ts#L306) |
+| Chỉ tác giả (OP) | OP only | [`webFilterOpOnly`](../src/lib/i18n/locales/vi/common.ts#L307) |
+| Thứ tự gốc | Original order | [`webSortDefault`](../src/lib/i18n/locales/vi/common.ts#L308) |
+| Nhiều vote nhất | Top voted | [`webSortTopVotes`](../src/lib/i18n/locales/vi/common.ts#L309) |
+| bình luận | comments | [`webCommentsCount`](../src/lib/i18n/locales/vi/common.ts#L310) |
+| phút đọc | min read | [`webReadingMin`](../src/lib/i18n/locales/vi/common.ts#L311) |
+| Bài gốc | Original Post | [`webOriginalPost`](../src/lib/i18n/locales/vi/common.ts#L312) |
+| Câu trả lời được chọn | Accepted Answer | [`webAcceptedAnswer`](../src/lib/i18n/locales/vi/common.ts#L313) |
+| Hiện bình luận | Show replies | [`webShowReplies`](../src/lib/i18n/locales/vi/common.ts#L314) |
+| Thu gọn | Collapse | [`webHideReplies`](../src/lib/i18n/locales/vi/common.ts#L315) |
+| Mở trang gốc | Open original | [`webOpenOriginal`](../src/lib/i18n/locales/vi/common.ts#L316) |
+| Đóng xem ảnh | Close preview | [`webCloseLightbox`](../src/lib/i18n/locales/vi/common.ts#L317) |
+| Mẹo: Với Facebook / group kín, dùng tiện ích PageWise Clipper hoặc dán trực tiếp nội dung / kéo thả tệp .mhtml. | Tip: For Facebook / private groups, use the PageWise Clipper extension, paste rich content, or drop a .mhtml file. | [`webClipperTip`](../src/lib/i18n/locales/vi/common.ts#L318) |
+| Tìm tài liệu, video, tác giả, thẻ… | Search documents, videos, authors, tags… | [`searchLibrary`](../src/lib/i18n/locales/vi/common.ts#L319) |
+| Tất cả định dạng | All formats | [`allTypes`](../src/lib/i18n/locales/vi/common.ts#L320) |
+| Tất cả thư mục | All folders | [`allFolders`](../src/lib/i18n/locales/vi/common.ts#L321) |
+| Thư viện của bạn đang trống | Your library is empty | [`noDocumentsTitle`](../src/lib/i18n/locales/vi/common.ts#L322) |
+| Tải lên sách PDF, Markdown, Word, EPUB, PowerPoint hoặc dán URL bài viết để bắt đầu học cùng AI. | Upload PDF, Markdown, Word, EPUB, PowerPoint files or import an article URL to start studying with AI. | [`noDocumentsDesc`](../src/lib/i18n/locales/vi/common.ts#L323) |
 
 **Sản phẩm nộp** · Bản kiểm phải nói rõ phạm vi được thu và điều còn thiếu. Khi phản hồi vắng, giới hạn câu hỏi ở văn bản đã thu. Ghi lại địa chỉ nguồn công khai nếu được phép.
 
@@ -4112,7 +4112,7 @@ Highlight, scroll, split pane, Vault sync, Daily Note, Graph, Studio Audio & Exa
 
 Viết ra thông tin phải mang theo nếu chuyển máy. Ưu tiên kiểm khả năng đọc lại cấu hình trước khi dùng trong một tác vụ thật.
 
-##### [Màu nhấn, mật độ, chữ và chuyển động](../src/features/settings/registry-phase4.ts#L33)
+##### [Màu nhấn, mật độ, chữ và chuyển động](../src/features/settings/registry-phase4.ts#L45)
 
 Chọn màu, phông chữ, giảm chuyển động hoặc theo chủ đề hệ thống.
 
@@ -4123,7 +4123,18 @@ Chọn màu, phông chữ, giảm chuyển động hoặc theo chủ đề hệ 
 | Phạm vi | `["global"]` |
 | Mức hiển thị | `basic` |
 
-##### [Bản đồ phím tắt tùy chỉnh](../src/features/settings/registry-phase4.ts#L47)
+##### [Studio Giao diện tùy chỉnh](../src/features/settings/registry-phase4.ts#L59)
+
+Chọn chủ đề nghệ thuật, tạo/sửa theme riêng, chất liệu bề mặt, không gian nền và ghép cặp Sáng/Tối theo hệ thống.
+
+| Thuộc tính | Khai báo |
+| --- | --- |
+| Tên cần tra | `uiThemeStudio` |
+| Kiểu và mặc định | `json` → `DEFAULT_UI_THEME_STUDIO_SETTINGS` |
+| Phạm vi | `["global"]` |
+| Mức hiển thị | `basic` |
+
+##### [Bản đồ phím tắt tùy chỉnh](../src/features/settings/registry-phase4.ts#L73)
 
 Ghi đè tổ hợp phím cho các thao tác chính trên toàn PageWise.
 
@@ -5518,13 +5529,14 @@ Người nhập lại một nguồn muốn giữ ghi chú. Ai quyết định da
 
 | Dòng | Từ mô-đun | Tên ở lối ra |
 | --- | --- | --- |
-| [L1](../src/features/library/server.ts#L1) | `./import-url` | `importLibraryUrl`, `refreshWebDocument`, `batchImportUrls` |
-| [L6](../src/features/library/server.ts#L6) | `./web-service` | `findDocumentBySourceUrl`, `runBulkDocumentAction`, `summarizeWebDiscussion` |
-| [L11](../src/features/library/server.ts#L11) | `./speech-schemas` | `speechRequestSchema` |
-| [L12](../src/features/library/server.ts#L12) | `./import-video` | `importMedia`, `runSpeechStep` |
-| [L13](../src/features/library/server.ts#L13) | `./schemas` | `importMediaSchema`, `importUrlSchema`, `batchImportUrlSchema`, `bulkDocumentActionSchema` |
-| [L19](../src/features/library/server.ts#L19) | `./clipper-service` | `clipperRequestSchema`, `processClipperRequest` |
-| [L20](../src/features/library/server.ts#L20) | `./documents-service` | `patchDocumentSchema`, `listLibraryDocumentsWithStats`, `uploadLibraryDocumentFromRequest`, `getDocumentDetailById`, `patchDocumentById`, `deleteDocumentById` |
+| [L1](../src/features/library/server.ts#L1) | `./import-url` | `importLibraryUrl` |
+| [L2](../src/features/library/server.ts#L2) | `./import-url-batch` | `refreshWebDocument`, `batchImportUrls` |
+| [L3](../src/features/library/server.ts#L3) | `./web-service` | `findDocumentBySourceUrl`, `runBulkDocumentAction`, `summarizeWebDiscussion` |
+| [L8](../src/features/library/server.ts#L8) | `./speech-schemas` | `speechRequestSchema` |
+| [L9](../src/features/library/server.ts#L9) | `./import-video` | `importMedia`, `runSpeechStep` |
+| [L10](../src/features/library/server.ts#L10) | `./schemas` | `importMediaSchema`, `importUrlSchema`, `batchImportUrlSchema`, `bulkDocumentActionSchema` |
+| [L16](../src/features/library/server.ts#L16) | `./clipper-service` | `clipperRequestSchema`, `processClipperRequest` |
+| [L17](../src/features/library/server.ts#L17) | `./documents-service` | `patchDocumentSchema`, `listLibraryDocumentsWithStats`, `uploadLibraryDocumentFromRequest`, `getDocumentDetailById`, `patchDocumentById`, `deleteDocumentById` |
 
 **Hướng lần theo mã** · Ứng dụng khách có thể cho xem trước tên. Tìm nơi đối chiếu URL hoặc tệp và nơi thật sự lưu. Đặt ca hai địa chỉ cùng bài cạnh hai lần tải hai phiên bản khác nhau.
 
@@ -5619,36 +5631,41 @@ Bản nháp, bản đã lưu và tệp xuất có đồng nhất vào mọi th�
 | [L47](../src/features/notes/index.ts#L47) | `./api` | `createNoteFolderApi`, `updateNoteFolderApi`, `deleteNoteFolderApi`, `openDailyNoteApi`, `fetchVaultGraphApi`, `fetchCanvasesApi` |
 | [L47](../src/features/notes/index.ts#L47) | `./api` | `createCanvasApi`, `updateCanvasApi`, `deleteCanvasApi`, `importVaultZipApi`, `runNoteAiApi`, `runCrossDocAiApi` |
 | [L47](../src/features/notes/index.ts#L47) | `./api` | `runCanvasAiApi`, `deleteHighlightApi`, `uploadNoteImageApi` |
-| [L70](../src/features/notes/index.ts#L70) | `@/lib/notes/wikilink-parser` | `extractWikiLinks`, `extractInlineTags`, `extractHeadings`, `extractSectionByHeading`, `listNoteBlocks`, `resolveNoteBlock` |
-| [L70](../src/features/notes/index.ts#L70) | `@/lib/notes/wikilink-parser` | `removeInlineTagFromMarkdown`, `normalizeNoteKey`, `slugifyHeading`, `T ParsedWikiLink` |
-| [L82](../src/features/notes/index.ts#L82) | `./lib/selection` | `replaceNoteSelection` |
-| [L83](../src/features/notes/index.ts#L83) | `./hooks/useUndoDelete` | `useUndoDelete`, `T PendingDelete` |
-| [L84](../src/features/notes/index.ts#L84) | `./components/NoteEditor` | `NoteEditor`, `T NoteEditorProps` |
-| [L85](../src/features/notes/index.ts#L85) | `./components/NotesPanel` | `NotesPanel`, `T NotesPanelProps` |
-| [L86](../src/features/notes/index.ts#L86) | `./components/CrossDocSynthesisPanel` | `CrossDocSynthesisPanel` |
-| [L87](../src/features/notes/index.ts#L87) | `./components/NoteCard` | `NoteCard` |
-| [L88](../src/features/notes/index.ts#L88) | `./note-download` | `createNoteFile`, `noteFilename` |
-| [L89](../src/features/notes/index.ts#L89) | `./note-markdown` | `noteToMarkdown` |
-| [L90](../src/features/notes/index.ts#L90) | `./components/HighlightCard` | `HighlightCard`, `HIGHLIGHT_COLOR_SWATCH` |
-| [L94](../src/features/notes/index.ts#L94) | `./components/UndoDeleteToast` | `UndoDeleteToast` |
-| [L95](../src/features/notes/index.ts#L95) | `./components/editor/LazyObsidianEditor` | `ObsidianEditor`, `T ObsidianEditorHandle`, `T ObsidianEditorProps`, `T ObsidianViewMode` |
-| [L101](../src/features/notes/index.ts#L101) | `./components/editor/cm-autocomplete` | T · `ObsidianAutocompleteSources` |
-| [L102](../src/features/notes/index.ts#L102) | `./components/vault/VaultWorkspace` | `VaultWorkspace` |
-| [L103](../src/features/notes/index.ts#L103) | `./components/canvas/canvas-geometry` | `screenToWorld`, `worldToScreen`, `hitTestMarquee`, `computeDragSnap`, `computeResizeRect`, `buildEdgePath` |
-| [L103](../src/features/notes/index.ts#L103) | `./components/canvas/canvas-geometry` | `getContainedNodeIds`, `computeNodesBounds` |
-| [L113](../src/features/notes/index.ts#L113) | `./components/canvas/canvas-layout` | `alignNodes`, `distributeNodes`, `matchNodeWidth`, `fitGroupToInnerNodes`, `layoutCleanGrid`, `layoutHierarchicalTree` |
-| [L113](../src/features/notes/index.ts#L113) | `./components/canvas/canvas-layout` | `buildCanvasTemplate` |
-| [L122](../src/features/notes/index.ts#L122) | `./components/canvas/canvas-export` | `canvasToMarkdownOutline`, `canvasToSvgString` |
-| [L126](../src/features/notes/index.ts#L126) | `./vault-events` | `notifyVaultChange`, `onVaultChange` |
-| [L127](../src/features/notes/index.ts#L127) | `./vault-query` | `searchVault`, `findNoteTasks`, `usesVaultFilters` |
-| [L128](../src/features/notes/index.ts#L128) | `./vault-map` | `buildVaultMap` |
-| [L129](../src/features/notes/index.ts#L129) | `./components/canvas/engine/container` | `getCollapsedHiddenNodeIds`, `getContainerDescendantIds`, `isContainerNode` |
-| [L130](../src/features/notes/index.ts#L130) | `./components/canvas/canvas-viewport` | `getPanViewport`, `getWorldViewport`, `cullNodesToViewport`, `cullEdgesToViewport` |
-| [L131](../src/features/notes/index.ts#L131) | `./components/canvas/canvas-drawio-interop` | `exportCanvasToDrawioXml` |
-| [L132](../src/features/notes/index.ts#L132) | `./components/canvas/engine/codec-drawio` | `importDrawioXmlAutoAsync` |
-| [L133](../src/features/notes/index.ts#L133) | `./components/canvas/engine/merge-drawio` | `mergeDrawio` |
-| [L134](../src/features/notes/index.ts#L134) | `./hooks/useVaultAutosave` | `enqueueVaultWrite` |
-| [L136](../src/features/notes/index.ts#L136) | `./components/canvas/CanvasPreferencesPanel` | `CanvasPreferencesPanel` |
+| [L70](../src/features/notes/index.ts#L70) | `./vault-extras-api` | `uploadNoteAttachmentApi`, `fetchNoteAttachmentsApi`, `fetchNoteAttachmentApi`, `deleteNoteAttachmentApi`, `cleanupOrphanAttachmentsApi`, `importAttachmentToLibraryApi` |
+| [L70](../src/features/notes/index.ts#L70) | `./vault-extras-api` | `runAttachmentAiApi`, `fetchFolderDeleteImpactApi`, `deleteNoteFolderWithModeApi`, `deleteNotePermanentApi`, `deleteCanvasPermanentApi`, `runVaultBulkActionApi` |
+| [L70](../src/features/notes/index.ts#L70) | `./vault-extras-api` | `fetchVaultTrashApi`, `restoreTrashItemApi`, `restoreAllTrashApi`, `permanentDeleteTrashItemApi`, `emptyVaultTrashApi`, `browseLocalDirectoriesApi` |
+| [L70](../src/features/notes/index.ts#L70) | `./vault-extras-api` | `createLocalSyncSubfolderApi`, `fetchVaultSyncConflictsApi`, `resolveVaultSyncConflictApi`, `syncVaultFolderAdvancedApi`, `fetchCustomNoteTemplatesApi`, `createCustomNoteTemplateApi` |
+| [L70](../src/features/notes/index.ts#L70) | `./vault-extras-api` | `deleteCustomNoteTemplateApi`, `fetchNoteRevisionsApi`, `createNoteSnapshotApi`, `restoreNoteRevisionApi` |
+| [L100](../src/features/notes/index.ts#L100) | `@/lib/notes/wikilink-parser` | `extractWikiLinks`, `extractInlineTags`, `extractHeadings`, `extractSectionByHeading`, `listNoteBlocks`, `resolveNoteBlock` |
+| [L100](../src/features/notes/index.ts#L100) | `@/lib/notes/wikilink-parser` | `removeInlineTagFromMarkdown`, `normalizeNoteKey`, `slugifyHeading`, `T ParsedWikiLink` |
+| [L112](../src/features/notes/index.ts#L112) | `./lib/selection` | `replaceNoteSelection` |
+| [L113](../src/features/notes/index.ts#L113) | `./hooks/useUndoDelete` | `useUndoDelete`, `T PendingDelete` |
+| [L114](../src/features/notes/index.ts#L114) | `./components/NoteEditor` | `NoteEditor`, `T NoteEditorProps` |
+| [L115](../src/features/notes/index.ts#L115) | `./components/NotesPanel` | `NotesPanel`, `T NotesPanelProps` |
+| [L116](../src/features/notes/index.ts#L116) | `./components/CrossDocSynthesisPanel` | `CrossDocSynthesisPanel` |
+| [L117](../src/features/notes/index.ts#L117) | `./components/NoteCard` | `NoteCard` |
+| [L118](../src/features/notes/index.ts#L118) | `./note-download` | `createNoteFile`, `noteFilename` |
+| [L119](../src/features/notes/index.ts#L119) | `./note-markdown` | `noteToMarkdown` |
+| [L120](../src/features/notes/index.ts#L120) | `./components/HighlightCard` | `HighlightCard`, `HIGHLIGHT_COLOR_SWATCH` |
+| [L124](../src/features/notes/index.ts#L124) | `./components/UndoDeleteToast` | `UndoDeleteToast` |
+| [L125](../src/features/notes/index.ts#L125) | `./components/editor/LazyObsidianEditor` | `ObsidianEditor`, `T ObsidianEditorHandle`, `T ObsidianEditorProps`, `T ObsidianViewMode` |
+| [L131](../src/features/notes/index.ts#L131) | `./components/editor/cm-autocomplete` | T · `ObsidianAutocompleteSources` |
+| [L132](../src/features/notes/index.ts#L132) | `./components/vault/VaultWorkspace` | `VaultWorkspace` |
+| [L133](../src/features/notes/index.ts#L133) | `./components/canvas/canvas-geometry` | `screenToWorld`, `worldToScreen`, `hitTestMarquee`, `computeDragSnap`, `computeResizeRect`, `buildEdgePath` |
+| [L133](../src/features/notes/index.ts#L133) | `./components/canvas/canvas-geometry` | `getContainedNodeIds`, `computeNodesBounds` |
+| [L143](../src/features/notes/index.ts#L143) | `./components/canvas/canvas-layout` | `alignNodes`, `distributeNodes`, `matchNodeWidth`, `fitGroupToInnerNodes`, `layoutCleanGrid`, `layoutHierarchicalTree` |
+| [L143](../src/features/notes/index.ts#L143) | `./components/canvas/canvas-layout` | `buildCanvasTemplate` |
+| [L152](../src/features/notes/index.ts#L152) | `./components/canvas/canvas-export` | `canvasToMarkdownOutline`, `canvasToSvgString` |
+| [L156](../src/features/notes/index.ts#L156) | `./vault-events` | `notifyVaultChange`, `onVaultChange` |
+| [L157](../src/features/notes/index.ts#L157) | `./vault-query` | `searchVault`, `findNoteTasks`, `usesVaultFilters` |
+| [L158](../src/features/notes/index.ts#L158) | `./vault-map` | `buildVaultMap` |
+| [L159](../src/features/notes/index.ts#L159) | `./components/canvas/engine/container` | `getCollapsedHiddenNodeIds`, `getContainerDescendantIds`, `isContainerNode` |
+| [L160](../src/features/notes/index.ts#L160) | `./components/canvas/canvas-viewport` | `getPanViewport`, `getWorldViewport`, `cullNodesToViewport`, `cullEdgesToViewport` |
+| [L161](../src/features/notes/index.ts#L161) | `./components/canvas/canvas-drawio-interop` | `exportCanvasToDrawioXml` |
+| [L162](../src/features/notes/index.ts#L162) | `./components/canvas/engine/codec-drawio` | `importDrawioXmlAutoAsync` |
+| [L163](../src/features/notes/index.ts#L163) | `./components/canvas/engine/merge-drawio` | `mergeDrawio` |
+| [L164](../src/features/notes/index.ts#L164) | `./hooks/useVaultAutosave` | `enqueueVaultWrite` |
+| [L166](../src/features/notes/index.ts#L166) | `./components/canvas/CanvasPreferencesPanel` | `CanvasPreferencesPanel` |
 
 **[Lối máy chủ](../src/features/notes/server.ts)**
 
@@ -5675,13 +5692,21 @@ Bản nháp, bản đã lưu và tệp xuất có đồng nhất vào mọi th�
 | [L71](../src/features/notes/server.ts#L71) | `./shape-pack-service` | `deleteCustomShapePack` |
 | [L80](../src/features/notes/server.ts#L80) | `./vault-io-service` | `exportVaultToZip`, `importVaultFromZip`, `parseObsidianFrontmatter`, `T VaultImportSummary` |
 | [L86](../src/features/notes/server.ts#L86) | `./vault-sync-service` | `assertSafeSyncDirectory`, `getVaultSyncConfig`, `syncVaultWithLocalFolder`, `T VaultFolderSyncResult` |
-| [L92](../src/features/notes/server.ts#L92) | `./asset-service` | `saveNoteImageAsset`, `resolveNoteImageAsset`, `T SavedNoteImageAsset` |
-| [L97](../src/features/notes/server.ts#L97) | `@/lib/notes/wikilink-parser` | `extractWikiLinks`, `extractInlineTags`, `extractHeadings`, `extractSectionByHeading`, `renameWikilinksInContent`, `removeInlineTagFromMarkdown` |
-| [L97](../src/features/notes/server.ts#L97) | `@/lib/notes/wikilink-parser` | `slugifyHeading`, `T ParsedWikiLink` |
-| [L107](../src/features/notes/server.ts#L107) | `./note-properties` | `sanitizeNoteProperties`, `decodeNoteHtmlEntities` |
-| [L108](../src/features/notes/server.ts#L108) | `./export-service` | `buildExportDownload` |
-| [L109](../src/features/notes/server.ts#L109) | `./compile-highlights` | `compileHighlightsSchema`, `compileHighlightsToNote`, `T CompileHighlightsInput` |
-| [L114](../src/features/notes/server.ts#L114) | `./upgrade-service` | `deepenCompiledHighlightNoteSchema`, `deepenCompiledHighlightNoteWithAi`, `T DeepenCompiledHighlightNoteInput` |
+| [L92](../src/features/notes/server.ts#L92) | `./vault-folder-browser` | `browseLocalDirectories`, `createLocalSyncSubfolder`, `T LocalDirBrowseResult`, `T LocalDirEntry` |
+| [L98](../src/features/notes/server.ts#L98) | `./vault-sync-conflicts` | `listVaultSyncConflicts`, `resolveVaultSyncConflict`, `T VaultSyncConflictItem` |
+| [L103](../src/features/notes/server.ts#L103) | `./attachment-service` | `MAX_NOTE_ATTACHMENT_BYTES`, `uploadNoteAttachment`, `listNoteAttachments`, `getNoteAttachmentById`, `resolveNoteAttachmentFile`, `softDeleteNoteAttachment` |
+| [L103](../src/features/notes/server.ts#L103) | `./attachment-service` | `permanentlyDeleteNoteAttachment`, `cleanupOrphanAttachmentsToTrash`, `promoteAttachmentToLibrary` |
+| [L114](../src/features/notes/server.ts#L114) | `./attachment-ai-service` | `attachmentAiActionSchema`, `runAttachmentAiAction`, `T AttachmentAiAction` |
+| [L119](../src/features/notes/server.ts#L119) | `./trash-service` | `listTrashItems`, `restoreTrashItem`, `restoreAllTrash`, `permanentlyDeleteTrashItem`, `emptyTrash`, `getFolderDeleteImpact` |
+| [L119](../src/features/notes/server.ts#L119) | `./trash-service` | `runVaultBulkAction` |
+| [L128](../src/features/notes/server.ts#L128) | `./template-service` | `createCustomTemplateSchema`, `listCustomNoteTemplates`, `createCustomNoteTemplate`, `deleteCustomNoteTemplate` |
+| [L134](../src/features/notes/server.ts#L134) | `./asset-service` | `saveNoteImageAsset`, `resolveNoteImageAsset`, `T SavedNoteImageAsset` |
+| [L139](../src/features/notes/server.ts#L139) | `@/lib/notes/wikilink-parser` | `extractWikiLinks`, `extractInlineTags`, `extractHeadings`, `extractSectionByHeading`, `renameWikilinksInContent`, `removeInlineTagFromMarkdown` |
+| [L139](../src/features/notes/server.ts#L139) | `@/lib/notes/wikilink-parser` | `slugifyHeading`, `T ParsedWikiLink` |
+| [L149](../src/features/notes/server.ts#L149) | `./note-properties` | `sanitizeNoteProperties`, `decodeNoteHtmlEntities` |
+| [L150](../src/features/notes/server.ts#L150) | `./export-service` | `buildExportDownload` |
+| [L151](../src/features/notes/server.ts#L151) | `./compile-highlights` | `compileHighlightsSchema`, `compileHighlightsToNote`, `T CompileHighlightsInput` |
+| [L156](../src/features/notes/server.ts#L156) | `./upgrade-service` | `deepenCompiledHighlightNoteSchema`, `deepenCompiledHighlightNoteWithAi`, `T DeepenCompiledHighlightNoteInput` |
 
 **Hướng lần theo mã** · Tìm ba thời điểm khác nhau gồm thay đổi trong trình soạn thảo, xác nhận lưu và kết thúc xuất. Với bản sửa đến muộn, ghi id cùng phiên bản trước khi nhận kết quả.
 
@@ -5779,16 +5804,16 @@ Làm sao biết một câu tự luận chưa chấm do lỗi hay do người h�
 | Dòng | Từ mô-đun | Tên ở lối ra |
 | --- | --- | --- |
 | [L1](../src/features/quiz/server.ts#L1) | `./grounding` | `verifyQuizSource`, `quizContext` |
-| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `generateQuizSchema`, `quizResponseSchema`, `gradeQuizSchema`, `quizQuestionSchema`, `offlineQuizSchema`, `manualQuizSchema` |
-| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `updateManualQuizSchema`, `upgradeQuizSchema`, `selfGradeSchema`, `T QuizQuestion`, `T GenerateQuizInput`, `T GradeQuizInput` |
-| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `T OfflineQuizInput`, `T ManualQuizInput`, `T UpdateManualQuizInput`, `T UpgradeQuizInput`, `T SelfGradeInput` |
-| [L21](../src/features/quiz/server.ts#L21) | `./service` | `listQuizzes`, `generateQuiz` |
-| [L25](../src/features/quiz/server.ts#L25) | `./grading` | `gradeQuizAttempt` |
-| [L26](../src/features/quiz/server.ts#L26) | `./normalize` | `normalizeQuizQuestion` |
-| [L27](../src/features/quiz/server.ts#L27) | `./offline-generator` | `generateOfflineQuiz` |
-| [L28](../src/features/quiz/server.ts#L28) | `./manual-service` | `createManualQuiz`, `updateQuizQuestions`, `deleteQuiz` |
-| [L33](../src/features/quiz/server.ts#L33) | `./rubric-grading` | `evaluateRubricCoverage`, `buildSelfGradePendingResult`, `submitSelfGradeAttempt`, `stripVietnameseDiacritics`, `T RubricEvaluation` |
-| [L40](../src/features/quiz/server.ts#L40) | `./upgrade-service` | `upgradeOfflineQuizWithAi` |
+| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `generateQuizSchema`, `quizResponseSchema`, `gradeQuizSchema`, `offlineQuizSchema`, `manualQuizSchema`, `updateManualQuizSchema` |
+| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `upgradeQuizSchema`, `selfGradeSchema`, `T QuizQuestion`, `T GenerateQuizInput`, `T GradeQuizInput`, `T OfflineQuizInput` |
+| [L2](../src/features/quiz/server.ts#L2) | `./schemas` | `T ManualQuizInput`, `T UpdateManualQuizInput`, `T UpgradeQuizInput`, `T SelfGradeInput` |
+| [L20](../src/features/quiz/server.ts#L20) | `./service` | `listQuizzes`, `generateQuiz` |
+| [L24](../src/features/quiz/server.ts#L24) | `./grading` | `gradeQuizAttempt` |
+| [L25](../src/features/quiz/server.ts#L25) | `./normalize` | `normalizeQuizQuestion` |
+| [L26](../src/features/quiz/server.ts#L26) | `./offline-generator` | `generateOfflineQuiz` |
+| [L27](../src/features/quiz/server.ts#L27) | `./manual-service` | `createManualQuiz`, `updateQuizQuestions`, `deleteQuiz` |
+| [L32](../src/features/quiz/server.ts#L32) | `./rubric-grading` | `evaluateRubricCoverage`, `submitSelfGradeAttempt`, `T RubricEvaluation` |
+| [L37](../src/features/quiz/server.ts#L37) | `./upgrade-service` | `upgradeOfflineQuizWithAi` |
 
 **Hướng lần theo mã** · Xem kiểu kết quả rồi tìm nơi khởi tạo nó. Mẫu số chỉ có nghĩa sau khi xác định câu nào đủ điều kiện. Một giá trị điểm bằng 0 chưa nói được nguyên nhân.
 
@@ -6009,28 +6034,49 @@ Nhãn model, lựa chọn mặc định và thông tin xác thực có thể đi
 | [L163](../src/features/settings/index.ts#L163) | `./components/FsrsSettingsSection` | `FsrsSettingsSection` |
 | [L164](../src/features/settings/index.ts#L164) | `./domain-settings-types` | `DEFAULT_FSRS_ADVANCED_SETTINGS`, `DEFAULT_KNOWLEDGE_WORKSPACE_SETTINGS`, `DEFAULT_RAG_SETTINGS`, `parseFsrsAdvancedSettings`, `parseKnowledgeWorkspaceSettings`, `parseRagSettings` |
 | [L164](../src/features/settings/index.ts#L164) | `./domain-settings-types` | `T AudioLengthDefault`, `T FsrsAdvancedSettings`, `T FsrsLeechAction`, `T HighlightColorDefault`, `T KnowledgeWorkspaceSettings`, `T OcrLanguageMode` |
-| [L164](../src/features/settings/index.ts#L164) | `./domain-settings-types` | `T QuizDifficultyDefault`, `T RagSettings` |
-| [L180](../src/features/settings/index.ts#L180) | `./components/AppearanceSection` | `AppearanceSection` |
-| [L181](../src/features/settings/index.ts#L181) | `./appearance-keybindings-types` | `BUILTIN_PROFILE_PRESETS`, `DEFAULT_APP_APPEARANCE_SETTINGS`, `GLOBAL_ACCENT_PRESETS`, `KEYBINDING_CATALOG`, `applyGlobalAppearanceTokens`, `buildGlobalAccentVars` |
-| [L181](../src/features/settings/index.ts#L181) | `./appearance-keybindings-types` | `findKeybindingConflicts`, `getEffectiveKeybindings`, `matchesShortcut`, `isValidHexColor`, `normalizeShortcutLabel`, `parseAppAppearanceSettings` |
-| [L181](../src/features/settings/index.ts#L181) | `./appearance-keybindings-types` | `parseKeybindingsMap`, `T AppAppearanceSettings`, `T AppFontFamilyMode`, `T BuiltinProfilePreset`, `T GlobalAccentMode`, `T KeybindingActionId` |
-| [L181](../src/features/settings/index.ts#L181) | `./appearance-keybindings-types` | `T KeybindingDescriptor`, `T KeybindingsMap`, `T UiDensityMode` |
-| [L204](../src/features/settings/index.ts#L204) | `./components/RagIngestionSettingsSection` | `RagIngestionSettingsSection` |
-| [L205](../src/features/settings/index.ts#L205) | `./components/FsrsAdvancedSettingsSection` | `FsrsAdvancedSettingsSection` |
-| [L206](../src/features/settings/index.ts#L206) | `./components/KnowledgeWorkspaceSettingsSection` | `KnowledgeWorkspaceSettingsSection` |
-| [L207](../src/features/settings/index.ts#L207) | `./components/GlobalAppearanceControls` | `GlobalAppearanceControls` |
-| [L208](../src/features/settings/index.ts#L208) | `./components/KeybindingsSection` | `KeybindingsSection` |
-| [L209](../src/features/settings/index.ts#L209) | `./ai-tasks` | `★` |
-| [L210](../src/features/settings/index.ts#L210) | `./components/ScopeOverridesSection` | `ScopeOverridesSection` |
-| [L211](../src/features/settings/index.ts#L211) | `./components/AiTaskRoutingSection` | `AiTaskRoutingSection` |
-| [L212](../src/features/settings/index.ts#L212) | `./components/PromptTemplatesSection` | `PromptTemplatesSection` |
-| [L213](../src/features/settings/index.ts#L213) | `./components/DiagnosticsSection` | `DiagnosticsSection` |
-| [L214](../src/features/settings/index.ts#L214) | `./components/chat/ChatMemorySettingsSection` | `ChatMemorySettingsSection` |
-| [L215](../src/features/settings/index.ts#L215) | `./components/chat/ChatGeneralSettingsSection` | `ChatGeneralSettingsSection` |
-| [L216](../src/features/settings/index.ts#L216) | `./components/chat/ChatToolsSettingsSection` | `ChatToolsSettingsSection` |
-| [L217](../src/features/settings/index.ts#L217) | `./components/chat/ChatRulesSettingsSection` | `ChatRulesSettingsSection` |
-| [L218](../src/features/settings/index.ts#L218) | `./components/chat/ChatWorkflowsSettingsSection` | `ChatWorkflowsSettingsSection` |
-| [L219](../src/features/settings/index.ts#L219) | `./components/chat/ChatAppearanceSettingsSection` | `ChatAppearanceSettingsSection` |
+| [L164](../src/features/settings/index.ts#L164) | `./domain-settings-types` | `T QuizDifficultyDefault`, `T RagSettings`, `T VaultAttachmentDefaultView`, `T VaultSyncMode` |
+| [L182](../src/features/settings/index.ts#L182) | `./components/AppearanceSection` | `AppearanceSection` |
+| [L183](../src/features/settings/index.ts#L183) | `./components/theme-studio/ThemeStudioSection` | `ThemeStudioSection` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `CLASSIC_THEME_ID`, `CLASSIC_THEME_PALETTES`, `CURATED_UI_THEMES`, `DEFAULT_THEME_UI_STYLE`, `DEFAULT_UI_THEME_STUDIO_SETTINGS`, `MAX_CUSTOM_THEMES` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `THEME_STUDIO_CACHE_KEY`, `applyUiThemeStudioToDom`, `autoFixPaletteContrast`, `buildStudioCssVars`, `buildStudioDataAttrs`, `cacheStudioThemeSnapshot` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `classifyContrast`, `clearStudioDomTokens`, `contrastRatio`, `createCustomThemeFromSource`, `deriveAccentHover`, `deriveAccentSoft` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `deriveDefaultHighlights`, `evaluatePaletteContrast`, `findCuratedThemeById`, `findStudioThemeById`, `getAllStudioThemes`, `harmonizeSurfacesFromBase` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `isSafeHex6`, `isSafeHighlightColor`, `parseImportedThemePayload`, `parseUiThemeStudioSettings`, `pickAccessibleForeground`, `resolveActiveStudioTheme` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `sanitizeCustomTheme`, `serializeThemeExport`, `T ContrastCheckItem`, `T ContrastLevel`, `T ThemeAtmosphere`, `T ThemeAtmosphereIntensity` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `T ThemeBaseMode`, `T ThemeBorderContrast`, `T ThemeCategory`, `T ThemeExportBundle`, `T ThemeFontChoice`, `T ThemePaletteTokens` |
+| [L184](../src/features/settings/index.ts#L184) | `./theme-studio` | `T ThemeRadiusScale`, `T ThemeScrollbarStyle`, `T ThemeSurfaceStyle`, `T ThemeUiStyleTokens`, `T UiThemeDefinition`, `T UiThemeStudioSettings` |
+| [L234](../src/features/settings/index.ts#L234) | `./appearance-keybindings-types` | `BUILTIN_PROFILE_PRESETS`, `DEFAULT_APP_APPEARANCE_SETTINGS`, `GLOBAL_ACCENT_PRESETS`, `KEYBINDING_CATALOG`, `applyGlobalAppearanceTokens`, `buildGlobalAccentVars` |
+| [L234](../src/features/settings/index.ts#L234) | `./appearance-keybindings-types` | `findKeybindingConflicts`, `getEffectiveKeybindings`, `matchesShortcut`, `isValidHexColor`, `normalizeShortcutLabel`, `parseAppAppearanceSettings` |
+| [L234](../src/features/settings/index.ts#L234) | `./appearance-keybindings-types` | `parseKeybindingsMap`, `T AppAppearanceSettings`, `T AppFontFamilyMode`, `T BuiltinProfilePreset`, `T GlobalAccentMode`, `T KeybindingActionId` |
+| [L234](../src/features/settings/index.ts#L234) | `./appearance-keybindings-types` | `T KeybindingDescriptor`, `T KeybindingsMap`, `T UiDensityMode` |
+| [L257](../src/features/settings/index.ts#L257) | `./components/RagIngestionSettingsSection` | `RagIngestionSettingsSection` |
+| [L258](../src/features/settings/index.ts#L258) | `./components/FsrsAdvancedSettingsSection` | `FsrsAdvancedSettingsSection` |
+| [L259](../src/features/settings/index.ts#L259) | `./components/KnowledgeWorkspaceSettingsSection` | `KnowledgeWorkspaceSettingsSection` |
+| [L260](../src/features/settings/index.ts#L260) | `./components/GlobalAppearanceControls` | `GlobalAppearanceControls` |
+| [L261](../src/features/settings/index.ts#L261) | `./components/KeybindingsSection` | `KeybindingsSection` |
+| [L262](../src/features/settings/index.ts#L262) | `./ai-tasks` | `★` |
+| [L263](../src/features/settings/index.ts#L263) | `./components/ScopeOverridesSection` | `ScopeOverridesSection` |
+| [L264](../src/features/settings/index.ts#L264) | `./components/AiTaskRoutingSection` | `AiTaskRoutingSection` |
+| [L265](../src/features/settings/index.ts#L265) | `./components/PromptTemplatesSection` | `PromptTemplatesSection` |
+| [L266](../src/features/settings/index.ts#L266) | `./components/DiagnosticsSection` | `DiagnosticsSection` |
+| [L267](../src/features/settings/index.ts#L267) | `./components/chat/ChatMemorySettingsSection` | `ChatMemorySettingsSection` |
+| [L268](../src/features/settings/index.ts#L268) | `./components/chat/ChatGeneralSettingsSection` | `ChatGeneralSettingsSection` |
+| [L269](../src/features/settings/index.ts#L269) | `./components/chat/ChatToolsSettingsSection` | `ChatToolsSettingsSection` |
+| [L270](../src/features/settings/index.ts#L270) | `./components/chat/ChatRulesSettingsSection` | `ChatRulesSettingsSection` |
+| [L271](../src/features/settings/index.ts#L271) | `./components/chat/ChatWorkflowsSettingsSection` | `ChatWorkflowsSettingsSection` |
+| [L272](../src/features/settings/index.ts#L272) | `./components/chat/ChatAppearanceSettingsSection` | `ChatAppearanceSettingsSection` |
+| [L273](../src/features/settings/index.ts#L273) | `./governance-types` | `DEFAULT_AI_GOVERNANCE_SETTINGS`, `DEFAULT_SECURITY_POLICY_SETTINGS`, `DEFAULT_SYSTEM_MAINTENANCE_SETTINGS`, `applyCustomRedactionPatterns`, `domainMatchesPattern`, `evaluateDomainAgainstNetworkPolicy` |
+| [L273](../src/features/settings/index.ts#L273) | `./governance-types` | `parseAiGovernanceSettings`, `parseSecurityPolicySettings`, `parseSystemMaintenanceSettings`, `T AiBudgetEnforcementMode`, `T AiBudgetSnapshotDTO`, `T AiGovernanceSettings` |
+| [L273](../src/features/settings/index.ts#L273) | `./governance-types` | `T ConfigHealthCheckItem`, `T ControlCenterSnapshotDTO`, `T EncryptionKeyHealthDTO`, `T HealthCheckSeverity`, `T ModelPricingOverride`, `T OrphanFileItemDTO` |
+| [L273](../src/features/settings/index.ts#L273) | `./governance-types` | `T OutboundNetworkPolicyMode`, `T ProviderCircuitStatusDTO`, `T SecurityPolicySettings`, `T SettingsAuditLogItemDTO`, `T SystemMaintenanceSettings`, `T SystemMaintenanceSnapshotDTO` |
+| [L299](../src/features/settings/index.ts#L299) | `./control-center-api` | `fetchControlCenterSnapshotApi`, `runControlCenterRepairApi`, `fetchMaintenanceSnapshotApi`, `runMaintenanceActionApi`, `fetchSettingsAuditLogsApi`, `rollbackSettingsAuditApi` |
+| [L299](../src/features/settings/index.ts#L299) | `./control-center-api` | `pruneSettingsAuditApi` |
+| [L308](../src/features/settings/index.ts#L308) | `./components/AiGovernanceSection` | `AiGovernanceSection` |
+| [L309](../src/features/settings/index.ts#L309) | `./components/SecurityPoliciesSection` | `SecurityPoliciesSection` |
+| [L310](../src/features/settings/index.ts#L310) | `./components/SystemEngineSection` | `SystemEngineSection` |
+| [L311](../src/features/settings/index.ts#L311) | `./components/AuditHealthSection` | `AuditHealthSection` |
+| [L312](../src/features/settings/index.ts#L312) | `./components/AgentGovernanceSection` | `AgentGovernanceSection` |
+| [L313](../src/features/settings/index.ts#L313) | `./components/ControlCenterOverviewBand` | `ControlCenterOverviewBand` |
 
 **[Lối máy chủ](../src/features/settings/server.ts)**
 
@@ -6044,24 +6090,30 @@ Nhãn model, lựa chọn mặc định và thông tin xác thực có thể đi
 | [L6](../src/features/settings/server.ts#L6) | `./domain-settings-types` | `parseFsrsAdvancedSettings`, `parseRagSettings`, `parseKnowledgeWorkspaceSettings` |
 | [L7](../src/features/settings/server.ts#L7) | `./hub-schemas` | `★` |
 | [L8](../src/features/settings/server.ts#L8) | `./service` | `cloneProvider`, `createProvider`, `deleteProvider`, `listProviders`, `updateProvider`, `T SerializedProviderRow` |
-| [L16](../src/features/settings/server.ts#L16) | `./hub-service` | `applySettingsJson`, `applySettingsProfile`, `createSettingsProfile`, `deleteScopeOverride`, `deleteSettingsProfile`, `getRawGlobalSettingsMap` |
-| [L16](../src/features/settings/server.ts#L16) | `./hub-service` | `getScopeOverridesMap`, `isSecretSettingKey`, `listSettingsProfiles`, `resetGlobalSettingsKeys`, `resolveAllSettings`, `resolveSetting` |
-| [L16](../src/features/settings/server.ts#L16) | `./hub-service` | `stripSecretsFromSettings`, `updateSettingsProfile`, `upsertScopeOverride`, `T SettingsProfileDTO` |
-| [L34](../src/features/settings/server.ts#L34) | `./test-connection` | `testProviderConnection` |
-| [L35](../src/features/settings/server.ts#L35) | `./discover-models` | `discoverProviderModels`, `T DiscoveredModel` |
-| [L39](../src/features/settings/server.ts#L39) | `./quick-ai-settings` | `parseQuickAiSettings`, `resolveQuickAiMaxTokens`, `T QuickAiActionMaxTokens`, `T QuickAiDetailLevel`, `T QuickAiPopoverAction`, `T QuickAiSettings` |
-| [L39](../src/features/settings/server.ts#L39) | `./quick-ai-settings` | `T QuickAiTranslateLang` |
-| [L48](../src/features/settings/server.ts#L48) | `./routing-service` | `getFallbackProviderChain`, `resolvePromptTemplateForTask`, `resolveTaskProviderConfig`, `T TaskProviderResolution` |
-| [L54](../src/features/settings/server.ts#L54) | `./ai-task-runtime` | `resolveAiTaskRuntime`, `runAiTaskWithFallback`, `T AiTaskAttempt`, `T AiTaskContext`, `T AiTaskRuntimeContext`, `T ResolvedAiTaskPrompt` |
-| [L54](../src/features/settings/server.ts#L54) | `./ai-task-runtime` | `T ResolvedAiTaskRuntime` |
-| [L63](../src/features/settings/server.ts#L63) | `./ai-task-inspector` | `inspectAiTask`, `taskRequestSchema`, `taskTestSchema`, `testAiTaskConfig` |
-| [L69](../src/features/settings/server.ts#L69) | `./diagnostics-service` | `clearAllAiRequestLogs`, `getDiagnosticsSummary`, `listAiRequestLogs`, `pruneAiRequestLogs`, `recordAiRequestLog`, `T AiRequestLogDTO` |
-| [L69](../src/features/settings/server.ts#L69) | `./diagnostics-service` | `T AiRequestLogStatus`, `T DiagnosticsSummaryDTO`, `T RecordAiRequestLogInput` |
-| [L80](../src/features/settings/server.ts#L80) | `./ai-routing-types` | `estimateRequestCostUsd` |
-| [L81](../src/features/settings/server.ts#L81) | `./ai-task-runtime` | `★` |
-| [L82](../src/features/settings/server.ts#L82) | `./ai-task-execution` | `★` |
-| [L83](../src/features/settings/server.ts#L83) | `./ai-task-inspector` | `★` |
-| [L84](../src/features/settings/server.ts#L84) | `./web-search-service` | `readWebSearchSettings`, `testWebSearchProvider`, `updateWebSearchSettings`, `webSearchTestSchema` |
+| [L16](../src/features/settings/server.ts#L16) | `./hub-service` | `applySettingsJson`, `deleteScopeOverride`, `getRawGlobalSettingsMap`, `getScopeOverridesMap`, `isSecretSettingKey`, `resetGlobalSettingsKeys` |
+| [L16](../src/features/settings/server.ts#L16) | `./hub-service` | `resolveAllSettings`, `resolveSetting`, `stripSecretsFromSettings`, `upsertScopeOverride` |
+| [L28](../src/features/settings/server.ts#L28) | `./hub-profiles-service` | `applySettingsProfile`, `createSettingsProfile`, `deleteSettingsProfile`, `listSettingsProfiles`, `updateSettingsProfile`, `T SettingsProfileDTO` |
+| [L36](../src/features/settings/server.ts#L36) | `./test-connection` | `testProviderConnection` |
+| [L37](../src/features/settings/server.ts#L37) | `./discover-models` | `discoverProviderModels`, `T DiscoveredModel` |
+| [L41](../src/features/settings/server.ts#L41) | `./quick-ai-settings` | `parseQuickAiSettings`, `resolveQuickAiMaxTokens`, `T QuickAiActionMaxTokens`, `T QuickAiDetailLevel`, `T QuickAiPopoverAction`, `T QuickAiSettings` |
+| [L41](../src/features/settings/server.ts#L41) | `./quick-ai-settings` | `T QuickAiTranslateLang` |
+| [L50](../src/features/settings/server.ts#L50) | `./routing-service` | `getFallbackProviderChain`, `resolvePromptTemplateForTask`, `resolveTaskProviderConfig`, `T TaskProviderResolution` |
+| [L56](../src/features/settings/server.ts#L56) | `./ai-task-runtime` | `resolveAiTaskRuntime`, `runAiTaskWithFallback`, `T AiTaskAttempt`, `T AiTaskContext`, `T AiTaskRuntimeContext`, `T ResolvedAiTaskPrompt` |
+| [L56](../src/features/settings/server.ts#L56) | `./ai-task-runtime` | `T ResolvedAiTaskRuntime` |
+| [L65](../src/features/settings/server.ts#L65) | `./ai-task-inspector` | `inspectAiTask`, `taskRequestSchema`, `taskTestSchema`, `testAiTaskConfig` |
+| [L71](../src/features/settings/server.ts#L71) | `./diagnostics-service` | `clearAllAiRequestLogs`, `getDiagnosticsSummary`, `listAiRequestLogs`, `pruneAiRequestLogs`, `recordAiRequestLog`, `T AiRequestLogDTO` |
+| [L71](../src/features/settings/server.ts#L71) | `./diagnostics-service` | `T AiRequestLogStatus`, `T DiagnosticsSummaryDTO`, `T RecordAiRequestLogInput` |
+| [L82](../src/features/settings/server.ts#L82) | `./ai-routing-types` | `estimateRequestCostUsd` |
+| [L83](../src/features/settings/server.ts#L83) | `./ai-task-runtime` | `★` |
+| [L84](../src/features/settings/server.ts#L84) | `./ai-task-execution` | `★` |
+| [L85](../src/features/settings/server.ts#L85) | `./ai-task-inspector` | `★` |
+| [L86](../src/features/settings/server.ts#L86) | `./web-search-service` | `readWebSearchSettings`, `testWebSearchProvider`, `updateWebSearchSettings` |
+| [L91](../src/features/settings/server.ts#L91) | `./governance-service` | `assertCapabilityUnlocked`, `getAiBudgetStatus`, `getAiGovernanceSettings`, `getEncryptionKeyHealth`, `getSecurityPolicySettings`, `getSystemMaintenanceSettings` |
+| [L91](../src/features/settings/server.ts#L91) | `./governance-service` | `T LockedCapability` |
+| [L100](../src/features/settings/server.ts#L100) | `./control-center-service` | `getControlCenterSnapshot`, `runControlCenterRepairAction` |
+| [L104](../src/features/settings/server.ts#L104) | `./maintenance-service` | `getSystemMaintenanceSnapshot`, `runSystemMaintenanceAction`, `T MaintenanceActionType` |
+| [L109](../src/features/settings/server.ts#L109) | `./audit-service` | `listSettingsAuditLogs`, `pruneSettingsAuditLogs`, `rollbackSettingsAuditLog`, `T RecordSettingsAuditInput`, `T SettingsAuditAction` |
+| [L116](../src/features/settings/server.ts#L116) | `./ai-governance-enforcer` | `T GovernanceEnforceInput`, `T GovernanceEnforceResult` |
 
 **Hướng lần theo mã** · Đánh dấu trường được phép hiển thị. Đề bài chỉ cần kiểm tra có cấu hình và model nào được chọn. Tách thao tác dùng bí mật khỏi thao tác đọc biểu mẫu.
 
@@ -6085,52 +6137,70 @@ Một mảnh chữ đang chạy về có thể coi là một tin nhắn đã lư
 | [L17](../src/features/chat/index.ts#L17) | `./hooks/useNumericParamDrafts` | `useNumericParamDrafts` |
 | [L18](../src/features/chat/index.ts#L18) | `./schemas` | `chatRequestSchema`, `chatRuntimeOptionsSchema`, `DEFAULT_CHAT_RUNTIME_OPTIONS`, `sanitizeChatRuntimeOptions`, `T ChatRequestInput`, `T ChatRuntimeOptions` |
 | [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatCitation`, `T ChatMessageItem`, `T ChatMessagePart`, `T ChatMessageMeta`, `T ChatSessionItem`, `T ChatProviderOption` |
-| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatAttachmentItem`, `T PinnedContextItem`, `T ChatActionCardData`, `T ChatActionCardPart`, `T ChatWebSource`, `T ChatCodeExecutionPart` |
-| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatToolInvocationPart`, `T ChatReasoningPart`, `T ChatSteeringPart`, `T ChatSubAgentPart`, `T ChatTextPart`, `T ChatSourcesPart` |
-| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatStreamEvent`, `T ChatStudioContext`, `T PendingChatTrigger`, `T WorkspaceProposalAction`, `T WorkspaceUiAction` |
-| [L49](../src/features/chat/index.ts#L49) | `./components/AIChatPanel` | `AIChatPanel`, `T AIChatPanelProps` |
-| [L53](../src/features/chat/index.ts#L53) | `./components/ChatMessageBubble` | `ChatMessageBubble`, `T ChatMessageBubbleProps` |
-| [L57](../src/features/chat/index.ts#L57) | `./components/ChatSessionBar` | `ChatSessionBar` |
-| [L58](../src/features/chat/index.ts#L58) | `./components/ChatComposer` | `ChatComposer` |
-| [L59](../src/features/chat/index.ts#L59) | `./components/ReasoningBlock` | `ReasoningBlock` |
-| [L60](../src/features/chat/index.ts#L60) | `./components/ToolTraceBlock` | `ToolTraceBlock` |
-| [L61](../src/features/chat/index.ts#L61) | `./components/AgenticTimeline` | `AgenticTimeline`, `T AgenticTimelineProps` |
-| [L65](../src/features/chat/index.ts#L65) | `./components/MarkdownDiffView` | `MarkdownDiffView`, `computeLineDiff`, `T DiffLine` |
-| [L70](../src/features/chat/index.ts#L70) | `./components/ContextMeterPopover` | `ContextMeterPopover` |
-| [L71](../src/features/chat/index.ts#L71) | `./components/HarnessControlPopover` | `HarnessControlPopover`, `T HarnessControlPopoverProps` |
-| [L75](../src/features/chat/index.ts#L75) | `./hooks/useHarnessClientBridge` | `useHarnessClientBridge` |
-| [L76](../src/features/chat/index.ts#L76) | `./harness-events` | `dispatchHarnessAutoResume`, `subscribeHarnessAutoResume`, `dispatchWorkspaceNavigate`, `subscribeWorkspaceNavigate`, `T HarnessAutoResumeDetail`, `T WorkspaceNavigateDetail` |
-| [L84](../src/features/chat/index.ts#L84) | `./components/ArtifactDrawer` | `ArtifactDrawer`, `buildVersionedArtifacts`, `T ArtifactDrawerProps`, `T VersionedArtifact` |
-| [L90](../src/features/chat/index.ts#L90) | `./components/CodeExecutionBlock` | `CodeExecutionBlock` |
-| [L91](../src/features/chat/index.ts#L91) | `./components/GeneratedFileCard` | `GeneratedFileCard` |
-| [L92](../src/features/chat/index.ts#L92) | `./components/TaskPlanCard` | `TaskPlanCard` |
-| [L93](../src/features/chat/index.ts#L93) | `./stream-reply` | `consumeChatReply`, `T ChatReplySnapshot` |
-| [L94](../src/features/chat/index.ts#L94) | `./conversation` | `indexConversation` |
-| [L95](../src/features/chat/index.ts#L95) | `./components/ChatHistory` | `ChatHistory` |
-| [L96](../src/features/chat/index.ts#L96) | `./components/PromptActions` | `PromptActions` |
-| [L97](../src/features/chat/index.ts#L97) | `./message-parts` | `hasTimelineParts` |
-| [L98](../src/features/chat/index.ts#L98) | `./components/WebSourcesBar` | `WebSourcesBar` |
-| [L99](../src/features/chat/index.ts#L99) | `./components/ChatActionCard` | `ChatActionCard` |
-| [L100](../src/features/chat/index.ts#L100) | `./components/ModelControlsPopover` | `ModelControlsPopover`, `T ProviderDefaultHints` |
-| [L104](../src/features/chat/index.ts#L104) | `./components/ArtifactPreviewCard` | `ArtifactPreviewCard`, `buildSandboxedHtmlDoc`, `detectArtifactsInMarkdown`, `detectCanvasArtifactsInMarkdown`, `parseCsvRows`, `T CanvasArtifact` |
-| [L104](../src/features/chat/index.ts#L104) | `./components/ArtifactPreviewCard` | `T DetectedArtifact` |
-| [L113](../src/features/chat/index.ts#L113) | `./stream-client` | `applyStreamEvent`, `buildAccumulatorParts`, `consumeChatEventStream`, `createStreamAccumulator`, `T StreamAccumulator` |
-| [L120](../src/features/chat/index.ts#L120) | `./session-edits` | `createSessionEdits`, `useSessionEdits` |
-| [L121](../src/features/chat/index.ts#L121) | `./components/SaveReplyButton` | `SaveReplyButton` |
-| [L122](../src/features/chat/index.ts#L122) | `./slash-commands` | `SLASH_COMMANDS`, `matchSlashCommand`, `T SlashCommandDef` |
-| [L127](../src/features/chat/index.ts#L127) | `./types` | T · `ChatWorkspaceFileItem`, `ChatGeneratedFilePart`, `ChatTaskPlanPart`, `ChatTaskPlanStep`, `WorkspaceFileKind`, `WorkspaceFileMetadata` |
-| [L135](../src/features/chat/index.ts#L135) | `./hooks/useWorkspaceFiles` | `useWorkspaceFiles`, `extractDroppedWorkspaceEntries`, `fileListToWorkspaceEntries`, `T UploadableWorkspaceEntry` |
-| [L141](../src/features/chat/index.ts#L141) | `./components/WorkspaceFilesBar` | `WorkspaceFilesBar`, `WorkspaceFilesDrawer` |
-| [L145](../src/features/chat/index.ts#L145) | `./skills-presets` | T · `ChatSkillItem`, `ChatSkillReference`, `ChatSkillToolPresets` |
-| [L150](../src/features/chat/index.ts#L150) | `./mcp-service` | T · `ChatMcpServerDTO`, `McpTransportType` |
-| [L151](../src/features/chat/index.ts#L151) | `./components/ChatPluginsPanel` | `ChatPluginsPanel` |
-| [L152](../src/features/chat/index.ts#L152) | `./hooks/usePluginCommands` | `usePluginCommands` |
-| [L153](../src/features/chat/index.ts#L153) | `./plugins/commands` | `buildPluginCommands`, `T PluginSlashCommand` |
-| [L154](../src/features/chat/index.ts#L154) | `./plugins/manifest` | `chatPluginManifest`, `T ChatPluginManifest` |
-| [L155](../src/features/chat/index.ts#L155) | `./draft-store` | `CHAT_DRAFTS_STORAGE_KEY`, `sessionDraftKey`, `standaloneNewDraftKey`, `readChatDraft`, `saveChatDraft`, `clearChatDraft` |
-| [L155](../src/features/chat/index.ts#L155) | `./draft-store` | `clearChatDraftsForSessions`, `clearAllSessionDrafts`, `migrateChatDraft`, `readTransientDraftImage`, `saveTransientDraftImage`, `clearTransientDraftImage` |
-| [L155](../src/features/chat/index.ts#L155) | `./draft-store` | `formatDraftPreview`, `useChatDraftMap`, `resetChatDraftStoreForTests`, `T ChatDraftEntry`, `T ChatDraftPayload`, `T ChatDraftWorkspaceRef` |
-| [L175](../src/features/chat/index.ts#L175) | `./hooks/useChatDraftSync` | `useChatDraftSync`, `readRestoredChatDraft`, `T RestoredChatDraft`, `T UseChatDraftSyncOptions` |
+| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatAttachmentItem`, `T PinnedContextItem`, `T ChatActionCardData`, `T ChatActionCardPart`, `T ChatAskQuestionPart`, `T ChatInteractivePlanPart` |
+| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatWebSource`, `T ChatCodeExecutionPart`, `T ChatToolInvocationPart`, `T ChatReasoningPart`, `T ChatSteeringPart`, `T ChatSubAgentPart` |
+| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T ChatTextPart`, `T ChatSourcesPart`, `T ChatStreamEvent`, `T ChatStudioContext`, `T PendingChatTrigger`, `T WorkspaceProposalAction` |
+| [L18](../src/features/chat/index.ts#L18) | `./schemas` | `T WorkspaceUiAction` |
+| [L51](../src/features/chat/index.ts#L51) | `./components/AIChatPanel` | `AIChatPanel`, `T AIChatPanelProps` |
+| [L55](../src/features/chat/index.ts#L55) | `./components/ChatMessageBubble` | `ChatMessageBubble`, `T ChatMessageBubbleProps` |
+| [L59](../src/features/chat/index.ts#L59) | `./components/ChatSessionBar` | `ChatSessionBar` |
+| [L60](../src/features/chat/index.ts#L60) | `./components/ChatComposer` | `ChatComposer` |
+| [L61](../src/features/chat/index.ts#L61) | `./components/ReasoningBlock` | `ReasoningBlock` |
+| [L62](../src/features/chat/index.ts#L62) | `./components/ToolTraceBlock` | `ToolTraceBlock` |
+| [L63](../src/features/chat/index.ts#L63) | `./components/AgenticTimeline` | `AgenticTimeline`, `T AgenticTimelineProps` |
+| [L67](../src/features/chat/index.ts#L67) | `./components/MarkdownDiffView` | `MarkdownDiffView`, `computeLineDiff`, `T DiffLine` |
+| [L72](../src/features/chat/index.ts#L72) | `./components/ContextMeterPopover` | `ContextMeterPopover` |
+| [L73](../src/features/chat/index.ts#L73) | `./components/ContextInspectorSection` | `ContextInspectorSection`, `T ContextInspectorSectionProps` |
+| [L77](../src/features/chat/index.ts#L77) | `./components/HarnessControlPopover` | `HarnessControlPopover`, `T HarnessControlPopoverProps` |
+| [L81](../src/features/chat/index.ts#L81) | `./hooks/useHarnessClientBridge` | `useHarnessClientBridge` |
+| [L82](../src/features/chat/index.ts#L82) | `./hooks/useStatefulContinuation` | `consumeStatefulContinuationStream`, `T StatefulContinuableMessage` |
+| [L86](../src/features/chat/index.ts#L86) | `./harness-events` | `dispatchHarnessAutoResume`, `subscribeHarnessAutoResume`, `dispatchHarnessStatefulResume`, `subscribeHarnessStatefulResume`, `dispatchTurnRewound`, `subscribeTurnRewound` |
+| [L86](../src/features/chat/index.ts#L86) | `./harness-events` | `dispatchWorkspaceNavigate`, `subscribeWorkspaceNavigate`, `T HarnessAutoResumeDetail`, `T HarnessStatefulResumeDetail`, `T HarnessTurnRewoundDetail`, `T WorkspaceNavigateDetail` |
+| [L100](../src/features/chat/index.ts#L100) | `./components/ApprovalPromptCard` | `ApprovalPromptCard` |
+| [L103](../src/features/chat/index.ts#L103) | `./components/AskQuestionCard` | `AskQuestionCard`, `T AskQuestionCardProps` |
+| [L107](../src/features/chat/index.ts#L107) | `./components/InteractivePlanCard` | `InteractivePlanCard`, `T InteractivePlanCardProps` |
+| [L111](../src/features/chat/index.ts#L111) | `./components/SubagentTranscriptView` | `SubagentTranscriptView`, `T SubagentTranscriptViewProps` |
+| [L115](../src/features/chat/index.ts#L115) | `./components/ArtifactDrawer` | `ArtifactDrawer`, `buildVersionedArtifacts`, `T ArtifactDrawerProps`, `T VersionedArtifact` |
+| [L121](../src/features/chat/index.ts#L121) | `./components/CodeExecutionBlock` | `CodeExecutionBlock` |
+| [L122](../src/features/chat/index.ts#L122) | `./components/GeneratedFileCard` | `GeneratedFileCard` |
+| [L123](../src/features/chat/index.ts#L123) | `./components/TaskPlanCard` | `TaskPlanCard` |
+| [L124](../src/features/chat/index.ts#L124) | `./stream-reply` | `consumeChatReply`, `T ChatReplySnapshot` |
+| [L125](../src/features/chat/index.ts#L125) | `./conversation` | `indexConversation` |
+| [L126](../src/features/chat/index.ts#L126) | `./components/ChatHistory` | `ChatHistory` |
+| [L127](../src/features/chat/index.ts#L127) | `./components/PromptActions` | `PromptActions` |
+| [L128](../src/features/chat/index.ts#L128) | `./message-parts` | `hasTimelineParts` |
+| [L129](../src/features/chat/index.ts#L129) | `./components/WebSourcesBar` | `WebSourcesBar` |
+| [L130](../src/features/chat/index.ts#L130) | `./components/ChatActionCard` | `ChatActionCard` |
+| [L131](../src/features/chat/index.ts#L131) | `./components/ModelControlsPopover` | `ModelControlsPopover`, `T ProviderDefaultHints` |
+| [L135](../src/features/chat/index.ts#L135) | `./components/ArtifactPreviewCard` | `ArtifactPreviewCard`, `buildSandboxedHtmlDoc`, `detectArtifactsInMarkdown`, `detectCanvasArtifactsInMarkdown`, `parseCsvRows`, `T CanvasArtifact` |
+| [L135](../src/features/chat/index.ts#L135) | `./components/ArtifactPreviewCard` | `T DetectedArtifact` |
+| [L144](../src/features/chat/index.ts#L144) | `./stream-client` | `applyStreamEvent`, `buildAccumulatorParts`, `consumeChatEventStream`, `createStreamAccumulator`, `T StreamAccumulator` |
+| [L151](../src/features/chat/index.ts#L151) | `./session-edits` | `createSessionEdits`, `useSessionEdits` |
+| [L152](../src/features/chat/index.ts#L152) | `./components/SaveReplyButton` | `SaveReplyButton` |
+| [L153](../src/features/chat/index.ts#L153) | `./slash-commands` | `SLASH_COMMANDS`, `matchSlashCommand`, `T SlashCommandDef` |
+| [L158](../src/features/chat/index.ts#L158) | `./skill-tokens` | `extractLeadingSkillTokens`, `formatWithSkillTokens`, `hasGrillMeToken`, `hasInteractiveQuestionSkillToken`, `mergeUniqueSkillCommands`, `normalizeSkillCommand` |
+| [L158](../src/features/chat/index.ts#L158) | `./skill-tokens` | `stripActiveSlashToken`, `T ParsedSkillMessage` |
+| [L168](../src/features/chat/index.ts#L168) | `./hooks/useSkillPillInput` | `useSkillPillInput`, `parseComposerSkillPills`, `composeComposerSkillInput`, `T SkillPillCommandOption` |
+| [L174](../src/features/chat/index.ts#L174) | `./hooks/usePopoverKeyboardNav` | `usePopoverKeyboardNav`, `clampPopoverIndex`, `computeNextPopoverIndex`, `T PopoverInteractionSource`, `T PopoverKeyboardNavController`, `T UsePopoverKeyboardNavOptions` |
+| [L182](../src/features/chat/index.ts#L182) | `./slash-palette-utils` | `SLASH_PALETTE_GROUP_ORDER`, `SLASH_PALETTE_GROUP_LABELS`, `classifySlashPaletteGroup`, `filterAndRankSlashCommands`, `groupSlashPaletteItems`, `flattenGroupedPalette` |
+| [L182](../src/features/chat/index.ts#L182) | `./slash-palette-utils` | `T SlashPaletteGroupId`, `T SlashPaletteGroup`, `T SlashPaletteItemLike` |
+| [L193](../src/features/chat/index.ts#L193) | `./components/CategorizedSlashMenu` | `CategorizedSlashMenu`, `T CategorizedSlashMenuProps` |
+| [L197](../src/features/chat/index.ts#L197) | `./hooks/useEnabledSkills` | `useEnabledSkills` |
+| [L198](../src/features/chat/index.ts#L198) | `./components/SkillPillBar` | `ActiveSkillPillsBar`, `UserSkillMessageBody`, `T ActiveSkillPillsBarProps`, `T AttachedSkillPillItem`, `T UserSkillMessageBodyProps` |
+| [L205](../src/features/chat/index.ts#L205) | `./types` | T · `ChatApprovalPromptPart`, `ChatWorkspaceFileItem`, `ChatGeneratedFilePart`, `ChatTaskPlanPart`, `ChatTaskPlanStep`, `WorkspaceFileKind` |
+| [L205](../src/features/chat/index.ts#L205) | `./types` | T · `WorkspaceFileMetadata` |
+| [L214](../src/features/chat/index.ts#L214) | `./hooks/useWorkspaceFiles` | `useWorkspaceFiles`, `extractDroppedWorkspaceEntries`, `fileListToWorkspaceEntries`, `T UploadableWorkspaceEntry` |
+| [L220](../src/features/chat/index.ts#L220) | `./components/WorkspaceFilesBar` | `WorkspaceFilesBar`, `WorkspaceFilesDrawer` |
+| [L224](../src/features/chat/index.ts#L224) | `./skills-presets` | T · `ChatSkillItem`, `ChatSkillReference`, `ChatSkillToolPresets` |
+| [L229](../src/features/chat/index.ts#L229) | `./mcp-service` | T · `ChatMcpServerDTO`, `McpTransportType` |
+| [L230](../src/features/chat/index.ts#L230) | `./components/ChatPluginsPanel` | `ChatPluginsPanel` |
+| [L231](../src/features/chat/index.ts#L231) | `./hooks/usePluginCommands` | `usePluginCommands` |
+| [L232](../src/features/chat/index.ts#L232) | `./plugins/commands` | `buildPluginCommands`, `T PluginSlashCommand` |
+| [L233](../src/features/chat/index.ts#L233) | `./plugins/manifest` | `chatPluginManifest`, `T ChatPluginManifest` |
+| [L234](../src/features/chat/index.ts#L234) | `./draft-store` | `CHAT_DRAFTS_STORAGE_KEY`, `sessionDraftKey`, `standaloneNewDraftKey`, `readChatDraft`, `saveChatDraft`, `clearChatDraft` |
+| [L234](../src/features/chat/index.ts#L234) | `./draft-store` | `clearChatDraftsForSessions`, `clearAllSessionDrafts`, `migrateChatDraft`, `readTransientDraftImage`, `saveTransientDraftImage`, `clearTransientDraftImage` |
+| [L234](../src/features/chat/index.ts#L234) | `./draft-store` | `formatDraftPreview`, `useChatDraftMap`, `resetChatDraftStoreForTests`, `T ChatDraftEntry`, `T ChatDraftPayload`, `T ChatDraftWorkspaceRef` |
+| [L254](../src/features/chat/index.ts#L254) | `./hooks/useChatDraftSync` | `useChatDraftSync`, `readRestoredChatDraft`, `T RestoredChatDraft`, `T UseChatDraftSyncOptions` |
 
 **[Lối máy chủ](../src/features/chat/server.ts)**
 
@@ -6186,15 +6256,27 @@ Một mảnh chữ đang chạy về có thể coi là một tin nhắn đã lư
 | [L153](../src/features/chat/server.ts#L153) | `./sessions-service` | `createChatSessionSchema`, `updateChatSessionSchema`, `listChatSessionsOrMessages`, `createDocumentChatSession`, `updateDocumentChatSession`, `deleteDocumentChatSession` |
 | [L161](../src/features/chat/server.ts#L161) | `./auto-routing` | `resolveChatAutoRouting`, `T ResolvedChatAutoRoute` |
 | [L165](../src/features/chat/server.ts#L165) | `./usage-service` | `getChatUsageSummary`, `T ChatUsageDayPoint`, `T ChatUsageModelBreakdown`, `T ChatUsageSurfaceBreakdown`, `T ChatUsageSummaryDTO` |
-| [L172](../src/features/chat/server.ts#L172) | `./stream-event-helpers` | `tryExtractCodeExecution` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `DoomLoopGuard`, `fingerprintToolCall`, `wrapToolsWithHarness`, `createHarnessLoopController`, `resolveDynamicStepBudget`, `computeContextBudget` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `ToolOutputOffloadStore`, `buildReadToolOutputTool`, `compactConversationHistory`, `extractXmlAndFencedToolCalls`, `repairToolArgsObject`, `repairStudioCall` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `shapeToolsForModel`, `saveRunCheckpoint`, `getRunCheckpoint`, `listPendingApprovalsForSession`, `resolveRunApprovalDecision`, `buildSubAgentTool` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `filterSafeSubAgentTools`, `DIRECT_MUTATION_REVIEW_TOOLS`, `classifyToolDomain`, `inferIntentDomains`, `buildFullWorkspaceDomainTools`, `filterToolsByDisabledDomains` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `resolveInitialActiveToolNames`, `buildDiscoverWorkspaceToolsTool`, `buildWorkspaceHarnessPromptHint`, `executeApprovedCheckpointTool`, `T ApprovedToolExecutionResult`, `T FullWorkspaceDomainToolsContext` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `T DoomLoopGuardOptions`, `T DoomLoopCheckResult`, `T WrapToolsWithHarnessOptions`, `T HarnessLoopControllerOptions`, `T HarnessLoopController`, `T OffloadedToolEntry` |
-| [L173](../src/features/chat/server.ts#L173) | `./harness` | `T CompactHistoryResult`, `T RunCheckpointStatus`, `T RunCheckpointRecord` |
-| [L214](../src/features/chat/server.ts#L214) | `./workspace-domains/navigation-ui-domain-tools` | `isAllowedWorkspaceRoute` |
+| [L172](../src/features/chat/server.ts#L172) | `./auto-memory-service` | `listMemoryEntries`, `resolveActiveMemories`, `upsertMemoryEntry`, `deleteMemoryEntry`, `extractAutoMemoriesFromTurn` |
+| [L179](../src/features/chat/server.ts#L179) | `./harness/stateful-resume-service` | `canRunStatefulResume`, `resumeStatefulChatRun`, `T StatefulResumeArgs` |
+| [L184](../src/features/chat/server.ts#L184) | `./stream-event-helpers` | `tryExtractCodeExecution` |
+| [L185](../src/features/chat/server.ts#L185) | `./slash-directives` | `buildSlashCommandDirectivesBlock`, `T SlashDirectiveResolution` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `DoomLoopGuard`, `fingerprintToolCall`, `wrapToolsWithHarness`, `createHarnessLoopController`, `resolveDynamicStepBudget`, `computeContextBudget` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `ToolOutputOffloadStore`, `buildReadToolOutputTool`, `compactConversationHistory`, `extractXmlAndFencedToolCalls`, `repairToolArgsObject`, `repairStudioCall` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `shapeToolsForModel`, `saveRunCheckpoint`, `getRunCheckpoint`, `listPendingApprovalsForSession`, `resolveRunApprovalDecision`, `resolveRunQuestionAnswer` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `resolveRunPlanDecision`, `listPermissionRules`, `resolveActivePermissionRules`, `upsertPermissionRule`, `deletePermissionRule`, `applyExecutionModeToolFilter` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `buildSubmitExecutionPlanTool`, `buildExecutionModePromptHint`, `buildAskUserQuestionTool`, `buildApprovalDiffPreview`, `captureTurnCheckpoint`, `listTurnCheckpoints` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `rewindSessionToCheckpoint`, `buildPromptCacheEnvelope`, `microCompactToolMessages`, `buildStructuredMidRunCompaction`, `validateToolCallResultPairing`, `listInstructionRules` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `resolveHierarchicalRules`, `upsertInstructionRule`, `deleteInstructionRule`, `formatHierarchicalRulesBlock`, `inspectSessionContext`, `createSubagentRun` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `updateSubagentRun`, `getSubagentRun`, `listSubagentRunsForSession`, `listCustomSubagents`, `getCustomSubagentBySlug`, `upsertCustomSubagent` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `deleteCustomSubagent`, `abortBackgroundSubagent`, `cloneSessionSandboxForSubagent`, `buildIsolatedSandboxCoderTools`, `computeSubagentSandboxDiffs`, `applySubagentDiffsToSession` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `discardSubagentDiffs`, `buildStatefulSubagentTools`, `startRunTrace`, `recordRunTraceStep`, `finishRunTrace`, `getRunTraceById` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `listRunTracesForSession`, `normalizeGoalLoopConfig`, `parseGoalSlashCommand`, `GoalLoopBudgetGuard`, `runGoalVerificationLoop`, `partitionLazyMcpTools` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `buildSubAgentTool`, `filterSafeSubAgentTools`, `DIRECT_MUTATION_REVIEW_TOOLS`, `classifyToolDomain`, `inferIntentDomains`, `buildFullWorkspaceDomainTools` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `filterToolsByDisabledDomains`, `resolveInitialActiveToolNames`, `buildDiscoverWorkspaceToolsTool`, `buildWorkspaceHarnessPromptHint`, `executeApprovedCheckpointTool`, `T ApprovedToolExecutionResult` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `T FullWorkspaceDomainToolsContext`, `T DoomLoopGuardOptions`, `T DoomLoopCheckResult`, `T WrapToolsWithHarnessOptions`, `T HarnessLoopControllerOptions`, `T HarnessLoopController` |
+| [L189](../src/features/chat/server.ts#L189) | `./harness` | `T OffloadedToolEntry`, `T CompactHistoryResult`, `T RunCheckpointStatus`, `T RunCheckpointRecord` |
+| [L279](../src/features/chat/server.ts#L279) | `./workspace-domains/navigation-ui-domain-tools` | `isAllowedWorkspaceRoute` |
+| [L280](../src/features/chat/server.ts#L280) | `./workspace-domains/learning-mistakes-tool` | `buildLearningMistakesTool`, `collectLearningMistakesSummary`, `T LearningMistakesQuery`, `T LearningMistakesSummaryResult` |
 
 **Hướng lần theo mã** · Phân biệt sự kiện luồng, mô hình tin nhắn trong UI và bản ghi bền. Tìm đường xử lý kết thúc, ngắt và một lượt có công cụ xen giữa.
 
@@ -6215,9 +6297,12 @@ Một mảnh chữ đang chạy về có thể coi là một tin nhắn đã lư
 | [L4](../src/features/standalone-chat/index.ts#L4) | `./types` | T · `StandaloneActiveRunSummary` |
 | [L14](../src/features/standalone-chat/index.ts#L14) | `./components/settings/ChatSettingsSkillsTab` | `ChatSettingsSkillsTab` |
 | [L15](../src/features/standalone-chat/index.ts#L15) | `./components/settings/ChatSettingsDataTab` | `ChatSettingsDataTab` |
-| [L16](../src/features/standalone-chat/index.ts#L16) | `./export-chats` | `exportAllChats` |
-| [L17](../src/features/standalone-chat/index.ts#L17) | `./api` | `bulkDeleteStandaloneSessionsApi` |
-| [L18](../src/features/standalone-chat/index.ts#L18) | `./components/settings/McpServersSection` | `McpServersSection` |
+| [L16](../src/features/standalone-chat/index.ts#L16) | `./components/settings/ChatSettingsHarnessTab` | `ChatSettingsHarnessTab` |
+| [L17](../src/features/standalone-chat/index.ts#L17) | `./components/settings/ChatSettingsSchedulesTab` | `ChatSettingsSchedulesTab` |
+| [L18](../src/features/standalone-chat/index.ts#L18) | `./components/settings/ChatSettingsUsageTab` | `ChatSettingsUsageTab` |
+| [L19](../src/features/standalone-chat/index.ts#L19) | `./export-chats` | `exportAllChats` |
+| [L20](../src/features/standalone-chat/index.ts#L20) | `./api` | `bulkDeleteStandaloneSessionsApi` |
+| [L21](../src/features/standalone-chat/index.ts#L21) | `./components/settings/McpServersSection` | `McpServersSection` |
 
 **[Lối máy chủ](../src/features/standalone-chat/server.ts)**
 
@@ -6254,10 +6339,10 @@ Một mô tả công cụ hợp lệ có đủ để thực thi thao tác ghi?
 | [L2](../src/features/chat-extensions/index.ts#L2) | `./schemas` | `★` |
 | [L3](../src/features/chat-extensions/index.ts#L3) | `./actions` | `★` |
 | [L4](../src/features/chat-extensions/index.ts#L4) | `./scheduler-types` | `★` |
-| [L5](../src/features/chat-extensions/index.ts#L5) | `./presets/playbooks` | `playbooks`, `listStarterPlaybookCards`, `T StarterPlaybookCard` |
-| [L6](../src/features/chat-extensions/index.ts#L6) | `./components/LazyStudio` | `ExtensionStudio` |
-| [L7](../src/features/chat-extensions/index.ts#L7) | `./components/QuickFill` | `QuickFill` |
-| [L8](../src/features/chat-extensions/index.ts#L8) | `./components/ExtensionProposalCard` | `ExtensionProposalCard` |
+| [L5](../src/features/chat-extensions/index.ts#L5) | `./presets/playbooks` | `playbooks`, `listStarterPlaybookCards`, `T StarterPlaybookCard`, `T StarterPlaybookCategory` |
+| [L11](../src/features/chat-extensions/index.ts#L11) | `./components/LazyStudio` | `ExtensionStudio` |
+| [L12](../src/features/chat-extensions/index.ts#L12) | `./components/QuickFill` | `QuickFill` |
+| [L13](../src/features/chat-extensions/index.ts#L13) | `./components/ExtensionProposalCard` | `ExtensionProposalCard` |
 
 **[Lối máy chủ](../src/features/chat-extensions/server.ts)**
 
@@ -6447,10 +6532,8 @@ Một ý kiến phản đối có giá trị như bằng chứng thực nghiệm
 | --- | --- | --- |
 | [L1](../src/features/epistemic/index.ts#L1) | `./api` | `fetchEpistemicOverviewApi`, `recordIndependenceEventApi`, `runEpistemicAnalysisApi` |
 | [L7](../src/features/epistemic/index.ts#L7) | `./components/EpistemicPartnerView` | `EpistemicPartnerView` |
-| [L8](../src/features/epistemic/index.ts#L8) | `./components/EpistemicSeparationCard` | `EpistemicSeparationCard` |
-| [L9](../src/features/epistemic/index.ts#L9) | `./slash-commands` | `ensureEpistemicSlashCommandsRegistered` |
-| [L11](../src/features/epistemic/index.ts#L11) | `./schemas` | T · `CognitiveIndependenceSummary`, `ContradictionMatch`, `EpistemicAnalysisItem`, `EpistemicFinding`, `EpistemicMode`, `EpistemicOverview` |
-| [L11](../src/features/epistemic/index.ts#L11) | `./schemas` | T · `IndependenceEventKind`, `IndependenceSurface`, `RecordIndependenceEventInput`, `RunEpistemicAnalysisInput` |
+| [L9](../src/features/epistemic/index.ts#L9) | `./schemas` | T · `CognitiveIndependenceSummary`, `ContradictionMatch`, `EpistemicAnalysisItem`, `EpistemicFinding`, `EpistemicMode`, `EpistemicOverview` |
+| [L9](../src/features/epistemic/index.ts#L9) | `./schemas` | T · `IndependenceEventKind`, `IndependenceSurface`, `RecordIndependenceEventInput`, `RunEpistemicAnalysisInput` |
 
 **[Lối máy chủ](../src/features/epistemic/server.ts)**
 
@@ -6461,9 +6544,9 @@ Một ý kiến phản đối có giá trị như bằng chứng thực nghiệm
 | [L1](../src/features/epistemic/server.ts#L1) | `./schemas` | `T IndependenceEventKind`, `T IndependenceSurface`, `T RecordIndependenceEventInput`, `T RunEpistemicAnalysisInput` |
 | [L20](../src/features/epistemic/server.ts#L20) | `./contradiction-detector` | `analyzeArgumentDeterministically`, `detectMemoryContradictions` |
 | [L25](../src/features/epistemic/server.ts#L25) | `./independence-service` | `getCognitiveIndependenceSummary`, `recordCognitiveIndependenceEvent` |
-| [L30](../src/features/epistemic/server.ts#L30) | `./analysis-service` | `getEpistemicOverview`, `listEpistemicAnalyses`, `runEpistemicAnalysis` |
-| [L36](../src/features/epistemic/server.ts#L36) | `./exporter-plugin` | `ensureEpistemicExporterRegistered` |
-| [L37](../src/features/epistemic/server.ts#L37) | `./slash-commands` | `ensureEpistemicSlashCommandsRegistered` |
+| [L30](../src/features/epistemic/server.ts#L30) | `./analysis-service` | `getEpistemicOverview`, `runEpistemicAnalysis` |
+| [L35](../src/features/epistemic/server.ts#L35) | `./exporter-plugin` | `ensureEpistemicExporterRegistered` |
+| [L36](../src/features/epistemic/server.ts#L36) | `./slash-commands` | `ensureEpistemicSlashCommandsRegistered` |
 
 **Hướng lần theo mã** · Giữ riêng mệnh đề, lý do, nguồn và đánh giá. Tìm chỗ cấp id cho mỗi đối tượng để biết phần nào còn kiểm tra được sau khi đổi lập trường.
 
@@ -6479,10 +6562,9 @@ Có thể so trực tiếp hai nhóm có số ngày theo dõi khác nhau?
 | --- | --- | --- |
 | [L1](../src/features/efficacy/index.ts#L1) | `./api` | `createExperimentApi`, `fetchEfficacyLabOverviewApi`, `generateHigherOrderTaskApi`, `submitHigherOrderWorkApi`, `updateExperimentStatusApi` |
 | [L9](../src/features/efficacy/index.ts#L9) | `./components/EfficacyLabView` | `EfficacyLabView` |
-| [L10](../src/features/efficacy/index.ts#L10) | `./components/HigherOrderBloomPanel` | `HigherOrderBloomPanel` |
-| [L12](../src/features/efficacy/index.ts#L12) | `./schemas` | T · `BloomLadderStageStat`, `CreateExperimentInput`, `EfficacyLabOverview`, `ExperimentArmMetrics`, `ExperimentEvaluationItem`, `ExperimentMetricTarget` |
-| [L12](../src/features/efficacy/index.ts#L12) | `./schemas` | T · `ExperimentStatus`, `GenerateBloomTaskInput`, `GeneratedHigherOrderTask`, `HigherOrderStage`, `HigherOrderSubmissionItem`, `LearningMethodTag` |
-| [L12](../src/features/efficacy/index.ts#L12) | `./schemas` | T · `MethodAttributionRow`, `SubmitBloomWorkInput` |
+| [L11](../src/features/efficacy/index.ts#L11) | `./schemas` | T · `BloomLadderStageStat`, `CreateExperimentInput`, `EfficacyLabOverview`, `ExperimentArmMetrics`, `ExperimentEvaluationItem`, `ExperimentMetricTarget` |
+| [L11](../src/features/efficacy/index.ts#L11) | `./schemas` | T · `ExperimentStatus`, `GenerateBloomTaskInput`, `GeneratedHigherOrderTask`, `HigherOrderStage`, `HigherOrderSubmissionItem`, `LearningMethodTag` |
+| [L11](../src/features/efficacy/index.ts#L11) | `./schemas` | T · `MethodAttributionRow`, `SubmitBloomWorkInput` |
 
 **[Lối máy chủ](../src/features/efficacy/server.ts)**
 
@@ -6492,10 +6574,9 @@ Có thể so trực tiếp hai nhóm có số ngày theo dõi khác nhau?
 | [L1](../src/features/efficacy/server.ts#L1) | `./schemas` | `generateBloomTaskSchema`, `patchExperimentSchema`, `submitBloomWorkSchema`, `T BloomLadderStageStat`, `T CreateExperimentInput`, `T EfficacyLabOverview` |
 | [L1](../src/features/efficacy/server.ts#L1) | `./schemas` | `T ExperimentArmMetrics`, `T ExperimentEvaluationItem`, `T ExperimentMetricTarget`, `T ExperimentStatus`, `T GenerateBloomTaskInput`, `T GeneratedHigherOrderTask` |
 | [L1](../src/features/efficacy/server.ts#L1) | `./schemas` | `T HigherOrderStage`, `T HigherOrderSubmissionItem`, `T LearningMethodTag`, `T MethodAttributionRow`, `T SubmitBloomWorkInput` |
-| [L27](../src/features/efficacy/server.ts#L27) | `./bloom-service` | `generateHigherOrderTask`, `serializeHigherOrderRow`, `submitHigherOrderWork` |
-| [L33](../src/features/efficacy/server.ts#L33) | `./efficacy-analytics` | `assignConceptToExperimentArm`, `computeMethodEfficacyAnalytics`, `createLearningExperiment`, `evaluateExperimentById`, `getEfficacyLabOverview`, `inferBloomStageFromEvent` |
-| [L33](../src/features/efficacy/server.ts#L33) | `./efficacy-analytics` | `inferMethodTagFromEvent`, `updateExperimentStatus` |
-| [L44](../src/features/efficacy/server.ts#L44) | `./exporter-plugin` | `ensureEfficacyExporterRegistered` |
+| [L27](../src/features/efficacy/server.ts#L27) | `./bloom-service` | `generateHigherOrderTask`, `submitHigherOrderWork` |
+| [L32](../src/features/efficacy/server.ts#L32) | `./efficacy-analytics` | `assignConceptToExperimentArm`, `computeMethodEfficacyAnalytics`, `createLearningExperiment`, `evaluateExperimentById`, `getEfficacyLabOverview`, `updateExperimentStatus` |
+| [L41](../src/features/efficacy/server.ts#L41) | `./exporter-plugin` | `ensureEfficacyExporterRegistered` |
 
 **Hướng lần theo mã** · Xem kiểu thiết kế, phép đo và báo cáo. Cần cửa sổ theo dõi và quy tắc nhận mẫu trước khi đọc hiệu số.
 
@@ -6511,27 +6592,26 @@ Một danh sách tải xuống có chứng minh bản sao có thể phục hồi
 | --- | --- | --- |
 | [L1](../src/features/sovereignty/index.ts#L1) | `./api` | `fetchSovereigntyOverview`, `patchEntityPrivacyOrProvenance`, `runBundleExport`, `runBundleImport`, `runBundleVerify`, `runCascadePurge` |
 | [L10](../src/features/sovereignty/index.ts#L10) | `./provenance` | `buildVerifiedProvenanceJson`, `inferConceptProvenanceOrigin`, `inferNoteProvenanceOrigin`, `parseProvenanceJson` |
-| [L17](../src/features/sovereignty/index.ts#L17) | `./components/ProvenanceBadge` | `ProvenanceBadge`, `T ProvenanceBadgeProps` |
-| [L22](../src/features/sovereignty/index.ts#L22) | `./components/SovereigntyWorkspaceCard` | `SovereigntyWorkspaceCard` |
-| [L24](../src/features/sovereignty/index.ts#L24) | `./schemas` | T · `BundleExportResult`, `BundleImportCounts`, `BundleImportResult`, `BundleVerifyResult`, `CascadePurgeResult`, `LocalOnlyItemSummary` |
-| [L24](../src/features/sovereignty/index.ts#L24) | `./schemas` | T · `ProvenanceCounts`, `PurgeLogItem`, `PwkbManifest`, `SovereigntyExportLogItem`, `SovereigntyOverview` |
+| [L17](../src/features/sovereignty/index.ts#L17) | `./components/ProvenanceBadge` | `T ProvenanceBadgeProps` |
+| [L21](../src/features/sovereignty/index.ts#L21) | `./components/SovereigntyWorkspaceCard` | `SovereigntyWorkspaceCard` |
+| [L23](../src/features/sovereignty/index.ts#L23) | `./schemas` | T · `BundleExportResult`, `BundleImportCounts`, `BundleImportResult`, `BundleVerifyResult`, `CascadePurgeResult`, `LocalOnlyItemSummary` |
+| [L23](../src/features/sovereignty/index.ts#L23) | `./schemas` | T · `ProvenanceCounts`, `PurgeLogItem`, `PwkbManifest`, `SovereigntyExportLogItem`, `SovereigntyOverview` |
 
 **[Lối máy chủ](../src/features/sovereignty/server.ts)**
 
 | Dòng | Từ mô-đun | Tên ở lối ra |
 | --- | --- | --- |
-| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `bundleActionSchema`, `cascadePurgeSchema`, `privacyPatchSchema`, `pwkbManifestSchema`, `T BundleExportResult`, `T BundleImportCounts` |
-| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `T BundleImportResult`, `T BundleVerifyResult`, `T CascadePurgeResult`, `T LocalOnlyItemSummary`, `T ProvenanceCounts`, `T PurgeLogItem` |
-| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `T PwkbManifest`, `T SovereigntyExportLogItem`, `T SovereigntyOverview` |
-| [L19](../src/features/sovereignty/server.ts#L19) | `./provenance` | `buildVerifiedProvenanceJson`, `inferConceptProvenanceOrigin`, `inferNoteProvenanceOrigin`, `parseProvenanceJson` |
-| [L26](../src/features/sovereignty/server.ts#L26) | `./bundle-path` | `assertSafeBundleDirectory`, `isInsideDirectory`, `resolveSafeBundleRelPath`, `sanitizeBundleSegment`, `sha256Buffer`, `sha256Text` |
-| [L35](../src/features/sovereignty/server.ts#L35) | `./bundle-schema-doc` | `buildPwkbSchemaMarkdown` |
-| [L37](../src/features/sovereignty/server.ts#L37) | `./privacy-guard` | `enforcePrivacyBoundaryForAiTask`, `isLocalLoopbackProvider`, `resolveContextPrivacyScope`, `T PrivacyContextCheckInput`, `T PrivacyContextCheckResult` |
-| [L45](../src/features/sovereignty/server.ts#L45) | `./overview-service` | `getSovereigntyOverview`, `updateEntityPrivacyOrProvenance` |
-| [L50](../src/features/sovereignty/server.ts#L50) | `./bundle-exporter` | `computeBundleAggregateChecksum`, `exportOpenKnowledgeBundle` |
-| [L55](../src/features/sovereignty/server.ts#L55) | `./bundle-verifier` | `verifyOpenKnowledgeBundle` |
-| [L57](../src/features/sovereignty/server.ts#L57) | `./bundle-importer` | `importOpenKnowledgeBundle` |
-| [L59](../src/features/sovereignty/server.ts#L59) | `./purge-service` | `cascadePurgeEntity` |
+| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `bundleActionSchema`, `cascadePurgeSchema`, `privacyPatchSchema`, `T BundleExportResult`, `T BundleImportCounts`, `T BundleImportResult` |
+| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `T BundleVerifyResult`, `T CascadePurgeResult`, `T LocalOnlyItemSummary`, `T ProvenanceCounts`, `T PurgeLogItem`, `T PwkbManifest` |
+| [L1](../src/features/sovereignty/server.ts#L1) | `./schemas` | `T SovereigntyExportLogItem`, `T SovereigntyOverview` |
+| [L18](../src/features/sovereignty/server.ts#L18) | `./provenance` | `buildVerifiedProvenanceJson`, `inferConceptProvenanceOrigin`, `inferNoteProvenanceOrigin`, `parseProvenanceJson` |
+| [L25](../src/features/sovereignty/server.ts#L25) | `./bundle-path` | `assertSafeBundleDirectory`, `isInsideDirectory`, `resolveSafeBundleRelPath`, `sanitizeBundleSegment` |
+| [L32](../src/features/sovereignty/server.ts#L32) | `./privacy-guard` | `enforcePrivacyBoundaryForAiTask`, `isLocalLoopbackProvider`, `T PrivacyContextCheckInput`, `T PrivacyContextCheckResult` |
+| [L39](../src/features/sovereignty/server.ts#L39) | `./overview-service` | `getSovereigntyOverview`, `updateEntityPrivacyOrProvenance` |
+| [L44](../src/features/sovereignty/server.ts#L44) | `./bundle-exporter` | `exportOpenKnowledgeBundle` |
+| [L48](../src/features/sovereignty/server.ts#L48) | `./bundle-verifier` | `verifyOpenKnowledgeBundle` |
+| [L50](../src/features/sovereignty/server.ts#L50) | `./bundle-importer` | `importOpenKnowledgeBundle` |
+| [L52](../src/features/sovereignty/server.ts#L52) | `./purge-service` | `cascadePurgeEntity` |
 
 **Hướng lần theo mã** · Đọc nơi kê khai nội dung và nơi kiểm tra tính toàn vẹn. Chọn một liên kết phụ thuộc tệp để phát hiện ca đủ hàng nhưng thiếu tài sản.
 
@@ -6547,7 +6627,8 @@ Thông tin giới thiệu tính năng có phải hợp đồng vận hành?
 | --- | --- | --- |
 | [L1](../src/features/landing/index.ts#L1) | `./components/LandingPage` | `LandingPage` |
 | [L2](../src/features/landing/index.ts#L2) | `./data/landing-content` | `LANDING_COPY` |
-| [L3](../src/features/landing/index.ts#L3) | `./data/landing-content` | T · `LandingCopy`, `PreviewTabId`, `QuickStartOsId` |
+| [L3](../src/features/landing/index.ts#L3) | `./data/landing-content` | T · `CommandCategoryId`, `CommandRefItem`, `HandbookChapter`, `LandingCopy`, `NavChapterItem`, `PillarItem` |
+| [L3](../src/features/landing/index.ts#L3) | `./data/landing-content` | T · `PreviewTabId`, `QuickStartOsId`, `RouteAtlasItem`, `RouteCategoryId` |
 
 **Hướng lần theo mã** · Dùng bản giới thiệu để đặt câu hỏi, dùng trang đích, API và kiểm thử để xác nhận. Tìm một ví dụ có điều kiện như cần model hoặc cấu hình thêm.
 
@@ -6564,11 +6645,11 @@ Thông tin giới thiệu tính năng có phải hợp đồng vận hành?
 
 1. Tạo nhánh thử: `git checkout -b lab/ch05-boundary-check`.
 2. Cố tình thử import một hàm từ `@/features/bookmarks/service` bên trong một tệp khác, rồi chạy `npm run lint` — bạn sẽ thấy ngay ESLint bắt lỗi ranh giới!
-3. Chạy kiểm thử hợp đồng kiến trúc: `npx vitest run tests/architecture-contracts.test.ts` và `npm run eval:codebase`.
+3. Chạy kiểm thử hợp đồng kiến trúc và ranh giới không gian làm việc: `npx vitest run tests/architecture-contracts.test.ts tests/workspace-boundaries.test.ts` và `npm run eval:codebase`.
 4. Khôi phục lại bằng `git checkout -- .` để nhớ cách dự án tự bảo vệ mình.
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
-> Khi dự án còn nhỏ, "nhảy rào" gọi thẳng vào tệp bên trong có vẻ nhanh hơn 2 phút. Nhưng ở quy mô **25 tính năng + 203 API**, chỉ cần cho phép vài chục đường gọi tắt là cả dự án biến thành một mớ dây điện không ai dám rút phích. Kỷ luật hai cổng `index.ts` / `server.ts` chính là thứ giúp bạn sửa một tính năng mà không làm sập 24 tính năng còn lại. Đáng chú ý là các phân hệ mới cũng tuân thủ tuyệt đối kỷ luật này: hợp đồng thực thi, ngữ cảnh, subagent và dấu vết (`execution-contracts.ts`, `context-contracts.ts`, `subagent-contracts.ts`, `trace-contracts.ts`) nằm thuần client-safe trong [`src/core/agent-harness/`](../src/core/agent-harness/index.ts), `skill-tokens.ts` và `theme-studio/` nằm phía client barrel, còn toàn bộ truy vấn SQLite, `audit-service.ts`, `ai-governance-enforcer.ts` và `turn-rewind-service.ts` chỉ đi qua cổng `server.ts`.
+> Khi dự án còn nhỏ, "nhảy rào" gọi thẳng vào tệp bên trong có vẻ nhanh hơn 2 phút. Nhưng ở quy mô **25 tính năng + 203 API**, chỉ cần cho phép vài chục đường gọi tắt là cả dự án biến thành một mớ dây điện không ai dám rút phích. Kỷ luật hai cổng `index.ts` / `server.ts` chính là thứ giúp bạn sửa một tính năng mà không làm sập 24 tính năng còn lại. Đáng chú ý là các phân hệ mới cũng tuân thủ tuyệt đối kỷ luật này: hợp đồng thực thi, ngữ cảnh, subagent và dấu vết (`execution-contracts.ts`, `context-contracts.ts`, `subagent-contracts.ts`, `trace-contracts.ts`) nằm thuần client-safe trong [`src/core/agent-harness/`](../src/core/agent-harness/index.ts), `skill-tokens.ts` và `theme-studio/` nằm phía client barrel, còn toàn bộ truy vấn SQLite, `audit-service.ts`, `ai-governance-enforcer.ts` và `turn-rewind-service.ts` chỉ đi qua cổng `server.ts`. Tương tự, đợt tách nhỏ mô-đun giữ tệp dưới ngưỡng **450 dòng** (`4e9fba7`) đã chia gọn các component/hook/service lớn thành các mảnh chuyên biệt (`*Parts.tsx` như `AIChatPanelParts.tsx`, `AskQuestionCardParts.tsx`, `SmartWebViewerParts.tsx`, `CommandPaletteUnifiedParts.tsx`; hook tách riêng `use*.ts` như `useChatComposerPopovers.ts`, `useCourseChatSessions.ts`, `useMindmapActions.ts`, `useSandboxWorkspaceActions.ts`, `useVaultFileTreeActions.ts`; bộ tab cài đặt `ChatSettings*Tab.tsx`; và cặp đọc/ghi [`course-query.ts`](../src/lib/learning/course-query.ts) / [`course-store.ts`](../src/lib/learning/course-store.ts)) mà không hề làm phá vỡ hai cổng xuất công khai.
 
 <a id="phieu-c-05"></a>
 
@@ -6780,9 +6861,9 @@ Hai bảng ảo tìm văn bản `document_chunks_fts`, `notes_fts` và bảng ve
 | [Tham chiếu tới từ `knowledge_claims`](../src/db/schema/memory.ts#L41) | `knowledgeClaims.originDocumentId` → `documents.id` · set null |
 | [Tham chiếu tới từ `highlights`](../src/db/schema/notes.ts#L14) | `highlights.documentId` → `documents.id` · cascade |
 | [Tham chiếu tới từ `bookmarks`](../src/db/schema/notes.ts#L37) | `bookmarks.documentId` → `documents.id` · cascade |
-| [Tham chiếu tới từ `notes`](../src/db/schema/notes.ts#L73) | `notes.documentId` → `documents.id` · set null |
-| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L116) | `noteLinks.targetDocId` → `documents.id` · set null |
-| [Tham chiếu tới từ `feynman_checks`](../src/db/schema/notes.ts#L153) | `feynmanChecks.documentId` → `documents.id` · cascade |
+| [Tham chiếu tới từ `notes`](../src/db/schema/notes.ts#L79) | `notes.documentId` → `documents.id` · set null |
+| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L126) | `noteLinks.targetDocId` → `documents.id` · set null |
+| [Tham chiếu tới từ `feynman_checks`](../src/db/schema/notes.ts#L214) | `feynmanChecks.documentId` → `documents.id` · cascade |
 | [Tham chiếu tới từ `flashcards`](../src/db/schema/study.ts#L14) | `flashcards.documentId` → `documents.id` · cascade |
 | [Tham chiếu tới từ `flashcard_reviews`](../src/db/schema/study.ts#L58) | `flashcardReviews.documentId` → `documents.id` · cascade |
 | [Tham chiếu tới từ `quizzes`](../src/db/schema/study.ts#L85) | `quizzes.documentId` → `documents.id` · cascade |
@@ -6847,9 +6928,9 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `name`, `createdAt`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `parentId` |
-| [Tham chiếu tới từ `notes`](../src/db/schema/notes.ts#L76) | `notes.folderId` → `noteFolders.id` · set null |
-| [Tham chiếu tới từ `note_canvases`](../src/db/schema/notes.ts#L139) | `noteCanvases.folderId` → `noteFolders.id` · set null |
-| [Chỉ mục](../src/db/schema/notes.ts#L66) | `index("idx_note_folders_parent") → (parentId)` |
+| [Tham chiếu tới từ `notes`](../src/db/schema/notes.ts#L82) | `notes.folderId` → `noteFolders.id` · set null |
+| [Tham chiếu tới từ `note_canvases`](../src/db/schema/notes.ts#L149) | `noteCanvases.folderId` → `noteFolders.id` · set null |
+| [Chỉ mục](../src/db/schema/notes.ts#L70) | `index("idx_note_folders_parent") → (parentId)` |
 | [Khóa ngoại `parentId`](../src/db/schema/notes.ts#L58) | `noteFolders.id` · set null |
 | [Tham chiếu tới từ `note_folders`](../src/db/schema/notes.ts#L58) | `noteFolders.parentId` → `noteFolders.id` · set null |
 
@@ -6860,19 +6941,19 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `createdAt`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `documentId`, `folderId`, `dailyDate`, `unitIndex` |
-| [Khóa ngoại `documentId`](../src/db/schema/notes.ts#L73) | `documents.id` · set null |
-| [Khóa ngoại `folderId`](../src/db/schema/notes.ts#L76) | `noteFolders.id` · set null |
+| [Khóa ngoại `documentId`](../src/db/schema/notes.ts#L79) | `documents.id` · set null |
+| [Khóa ngoại `folderId`](../src/db/schema/notes.ts#L82) | `noteFolders.id` · set null |
 | [Tham chiếu tới từ `epistemic_analyses`](../src/db/schema/epistemic.ts#L20) | `epistemicAnalyses.noteId` → `notes.id` · set null |
 | [Tham chiếu tới từ `knowledge_claims`](../src/db/schema/memory.ts#L44) | `knowledgeClaims.originNoteId` → `notes.id` · set null |
 | [Tham chiếu tới từ `note_revisions`](../src/db/schema/memory.ts#L106) | `noteRevisions.noteId` → `notes.id` · cascade |
-| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L110) | `noteLinks.sourceNoteId` → `notes.id` · cascade |
-| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L113) | `noteLinks.targetNoteId` → `notes.id` · set null |
-| [Chỉ mục](../src/db/schema/notes.ts#L97) | `index("idx_notes_doc") → (documentId)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L98) | `index("idx_notes_doc_unit") → (documentId, unitIndex)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L99) | `index("idx_notes_folder") → (folderId)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L100) | `index("idx_notes_daily_date") → (dailyDate)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L101) | `index("idx_notes_pinned_updated") → (isPinned, updatedAt)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L102) | `index("idx_notes_updated") → (updatedAt)` |
+| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L120) | `noteLinks.sourceNoteId` → `notes.id` · cascade |
+| [Tham chiếu tới từ `note_links`](../src/db/schema/notes.ts#L123) | `noteLinks.targetNoteId` → `notes.id` · set null |
+| [Chỉ mục](../src/db/schema/notes.ts#L106) | `index("idx_notes_doc") → (documentId)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L107) | `index("idx_notes_doc_unit") → (documentId, unitIndex)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L108) | `index("idx_notes_folder") → (folderId)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L109) | `index("idx_notes_daily_date") → (dailyDate)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L110) | `index("idx_notes_pinned_updated") → (isPinned, updatedAt)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L111) | `index("idx_notes_updated") → (updatedAt)` |
 
 ##### [`note_links`](../src/db/schema/notes.ts#L116) · `noteLinks` · [Từ điển cột](#table-note-links)
 
@@ -6881,13 +6962,13 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sourceNoteId`, `createdAt` |
 | Có thể thiếu theo khai báo cột | `targetNoteId`, `targetDocId` |
-| [Khóa ngoại `sourceNoteId`](../src/db/schema/notes.ts#L110) | `notes.id` · cascade |
-| [Khóa ngoại `targetNoteId`](../src/db/schema/notes.ts#L113) | `notes.id` · set null |
-| [Khóa ngoại `targetDocId`](../src/db/schema/notes.ts#L116) | `documents.id` · set null |
-| [Chỉ mục](../src/db/schema/notes.ts#L127) | `index("idx_note_links_source") → (sourceNoteId)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L128) | `index("idx_note_links_target_note") → (targetNoteId)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L129) | `index("idx_note_links_target_doc") → (targetDocId)` |
-| [Chỉ mục](../src/db/schema/notes.ts#L130) | `index("idx_note_links_target_title") → (targetTitle)` |
+| [Khóa ngoại `sourceNoteId`](../src/db/schema/notes.ts#L120) | `notes.id` · cascade |
+| [Khóa ngoại `targetNoteId`](../src/db/schema/notes.ts#L123) | `notes.id` · set null |
+| [Khóa ngoại `targetDocId`](../src/db/schema/notes.ts#L126) | `documents.id` · set null |
+| [Chỉ mục](../src/db/schema/notes.ts#L137) | `index("idx_note_links_source") → (sourceNoteId)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L138) | `index("idx_note_links_target_note") → (targetNoteId)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L139) | `index("idx_note_links_target_doc") → (targetDocId)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L140) | `index("idx_note_links_target_title") → (targetTitle)` |
 
 ##### [`note_canvases`](../src/db/schema/notes.ts#L144) · `noteCanvases` · [Từ điển cột](#table-note-canvases)
 
@@ -6896,8 +6977,8 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `title`, `createdAt`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `folderId` |
-| [Khóa ngoại `folderId`](../src/db/schema/notes.ts#L139) | `noteFolders.id` · set null |
-| [Chỉ mục](../src/db/schema/notes.ts#L146) | `index("idx_note_canvases_folder") → (folderId)` |
+| [Khóa ngoại `folderId`](../src/db/schema/notes.ts#L149) | `noteFolders.id` · set null |
+| [Chỉ mục](../src/db/schema/notes.ts#L160) | `index("idx_note_canvases_folder") → (folderId)` |
 
 ##### [`feynman_checks`](../src/db/schema/notes.ts#L210) · `feynmanChecks` · [Từ điển cột](#table-feynman-checks)
 
@@ -6906,8 +6987,8 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `documentId`, `score`, `createdAt` |
 | Có thể thiếu theo khai báo cột | `noteId`, `conceptId`, `unitIndex`, `confidenceLevel` |
-| [Khóa ngoại `documentId`](../src/db/schema/notes.ts#L153) | `documents.id` · cascade |
-| [Chỉ mục](../src/db/schema/notes.ts#L167) | `index("idx_feynman_doc") → (documentId)` |
+| [Khóa ngoại `documentId`](../src/db/schema/notes.ts#L214) | `documents.id` · cascade |
+| [Chỉ mục](../src/db/schema/notes.ts#L228) | `index("idx_feynman_doc") → (documentId)` |
 
 ##### [`custom_shape_packs`](../src/db/schema/notes.ts#L231) · `customShapePacks` · [Từ điển cột](#table-custom-shape-packs)
 
@@ -6915,7 +6996,7 @@ Một màu bị đổi, một tiêu đề bị đổi và một đích bị gỡ
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `name`, `packJson`, `createdAt`, `updatedAt` |
-| [Chỉ mục](../src/db/schema/notes.ts#L181) | `index("idx_custom_shape_packs_updated") → (updatedAt)` |
+| [Chỉ mục](../src/db/schema/notes.ts#L242) | `index("idx_custom_shape_packs_updated") → (updatedAt)` |
 
 ##### [`note_attachments`](../src/db/schema/notes.ts#L165) · `noteAttachments` · [Từ điển cột](#table-note-attachments)
 
@@ -7187,12 +7268,12 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Tham chiếu tới từ `chat_sessions`](../src/db/schema/chat.ts#L47) | `chatSessions.projectId` → `chatProjects.id` · set null |
 | [Tham chiếu tới từ `chat_workspace_files`](../src/db/schema/chat.ts#L107) | `chatWorkspaceFiles.projectId` → `chatProjects.id` · cascade |
 | [Tham chiếu tới từ `chat_skills`](../src/db/schema/chat.ts#L157) | `chatSkills.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_plugins`](../src/db/schema/chat.ts#L216) | `chatPlugins.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat.ts#L231) | `chatCustomTools.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat.ts#L231) | `chatCustomCommands.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat.ts#L231) | `chatHooks.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_extension_secrets`](../src/db/schema/chat.ts#L231) | `chatExtensionSecrets.projectId` → `chatProjects.id` · cascade |
-| [Tham chiếu tới từ `chat_scheduled_workflows`](../src/db/schema/chat.ts#L325) | `chatScheduledWorkflows.targetProjectId` → `chatProjects.id` · set null |
+| [Tham chiếu tới từ `chat_plugins`](../src/db/schema/chat-extensions.ts#L7) | `chatPlugins.projectId` → `chatProjects.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat-extensions.ts#L22) | `chatCustomTools.projectId` → `chatProjects.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat-extensions.ts#L22) | `chatCustomCommands.projectId` → `chatProjects.id` · cascade |
+| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat-extensions.ts#L22) | `chatHooks.projectId` → `chatProjects.id` · cascade |
+| [Tham chiếu tới từ `chat_extension_secrets`](../src/db/schema/chat-extensions.ts#L22) | `chatExtensionSecrets.projectId` → `chatProjects.id` · cascade |
+| [Tham chiếu tới từ `chat_scheduled_workflows`](../src/db/schema/chat-extensions.ts#L116) | `chatScheduledWorkflows.targetProjectId` → `chatProjects.id` · set null |
 | [Chỉ mục](../src/db/schema/chat.ts#L19) | `index("idx_chat_projects_updated") → (updatedAt)` |
 
 ##### [`chat_assistants`](../src/db/schema/chat.ts#L22) · `chatAssistants` · [Từ điển cột](#table-chat-assistants)
@@ -7203,11 +7284,11 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | Bắt buộc tường minh, chưa có mặc định cột | `name`, `createdAt`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `defaultProviderId` |
 | [Tham chiếu tới từ `chat_skills`](../src/db/schema/chat.ts#L151) | `chatSkills.assistantId` → `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_plugins`](../src/db/schema/chat.ts#L217) | `chatPlugins.assistantId` → `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat.ts#L232) | `chatCustomTools.assistantId` → `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat.ts#L232) | `chatCustomCommands.assistantId` → `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat.ts#L232) | `chatHooks.assistantId` → `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_extension_secrets`](../src/db/schema/chat.ts#L232) | `chatExtensionSecrets.assistantId` → `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_plugins`](../src/db/schema/chat-extensions.ts#L8) | `chatPlugins.assistantId` → `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat-extensions.ts#L23) | `chatCustomTools.assistantId` → `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat-extensions.ts#L23) | `chatCustomCommands.assistantId` → `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat-extensions.ts#L23) | `chatHooks.assistantId` → `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_extension_secrets`](../src/db/schema/chat-extensions.ts#L23) | `chatExtensionSecrets.assistantId` → `chatAssistants.id` · cascade |
 | [Chỉ mục](../src/db/schema/chat.ts#L36) | `index("idx_chat_assistants_updated") → (updatedAt)` |
 
 ##### [`chat_sessions`](../src/db/schema/chat.ts#L39) · `chatSessions` · [Từ điển cột](#table-chat-sessions)
@@ -7221,7 +7302,7 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L47) | `chatProjects.id` · set null |
 | [Tham chiếu tới từ `chat_messages`](../src/db/schema/chat.ts#L73) | `chatMessages.sessionId` → `chatSessions.id` · cascade |
 | [Tham chiếu tới từ `chat_workspace_files`](../src/db/schema/chat.ts#L100) | `chatWorkspaceFiles.sessionId` → `chatSessions.id` · cascade |
-| [Tham chiếu tới từ `chat_artifact_revisions`](../src/db/schema/chat.ts#L288) | `chatArtifactRevisions.sessionId` → `chatSessions.id` · cascade |
+| [Tham chiếu tới từ `chat_artifact_revisions`](../src/db/schema/chat-extensions.ts#L79) | `chatArtifactRevisions.sessionId` → `chatSessions.id` · cascade |
 | [Chỉ mục](../src/db/schema/chat.ts#L63) | `index("idx_chat_sessions_doc") → (documentId)` |
 | [Chỉ mục](../src/db/schema/chat.ts#L64) | `index("idx_chat_sessions_kind_updated") → (kind, updatedAt)` |
 | [Chỉ mục](../src/db/schema/chat.ts#L65) | `index("idx_chat_sessions_project") → (projectId)` |
@@ -7282,109 +7363,109 @@ Một phiên có nhiều lượt, một sản phẩm có nhiều bản. Thử d�
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `assistantMessageId`, `createdAt`, `updatedAt` |
-| [Chỉ mục](../src/db/schema/chat.ts#L208) | `index("idx_chat_run_checkpoints_session") → (sessionId, updatedAt)` |
-| [Chỉ mục](../src/db/schema/chat.ts#L209) | `index("idx_chat_run_checkpoints_status") → (status)` |
+| [Chỉ mục](../src/db/schema/chat.ts#L210) | `index("idx_chat_run_checkpoints_session") → (sessionId, updatedAt)` |
+| [Chỉ mục](../src/db/schema/chat.ts#L211) | `index("idx_chat_run_checkpoints_status") → (status)` |
 
-##### [`chat_plugins`](../src/db/schema/chat.ts#L392) · `chatPlugins` · [Từ điển cột](#table-chat-plugins)
+##### [`chat_plugins`](../src/db/schema/chat-extensions.ts#L4) · `chatPlugins` · [Từ điển cột](#table-chat-plugins)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `manifestJson`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `projectId`, `assistantId`, `sourcePath` |
-| [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L216) | `chatProjects.id` · cascade |
-| [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L217) | `chatAssistants.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat.ts#L243) | `chatCustomTools.pluginId` → `chatPlugins.id` · cascade |
-| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat.ts#L243) | `chatCustomCommands.pluginId` → `chatPlugins.id` · cascade |
-| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat.ts#L243) | `chatHooks.pluginId` → `chatPlugins.id` · cascade |
+| [Khóa ngoại `projectId`](../src/db/schema/chat-extensions.ts#L7) | `chatProjects.id` · cascade |
+| [Khóa ngoại `assistantId`](../src/db/schema/chat-extensions.ts#L8) | `chatAssistants.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_tools`](../src/db/schema/chat-extensions.ts#L34) | `chatCustomTools.pluginId` → `chatPlugins.id` · cascade |
+| [Tham chiếu tới từ `chat_custom_commands`](../src/db/schema/chat-extensions.ts#L34) | `chatCustomCommands.pluginId` → `chatPlugins.id` · cascade |
+| [Tham chiếu tới từ `chat_hooks`](../src/db/schema/chat-extensions.ts#L34) | `chatHooks.pluginId` → `chatPlugins.id` · cascade |
 
-##### [`chat_custom_tools`](../src/db/schema/chat.ts#L427) · `chatCustomTools` · [Từ điển cột](#table-chat-custom-tools)
+##### [`chat_custom_tools`](../src/db/schema/chat-extensions.ts#L39) · `chatCustomTools` · [Từ điển cột](#table-chat-custom-tools)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `createdAt`, `updatedAt`, `slug`, `name`, `kind`, `inputSchemaJson`, `configJson`, `securityTier` |
 | Có thể thiếu theo khai báo cột | `projectId`, `assistantId`, `pluginId` |
-| [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L231) | `chatProjects.id` · cascade |
-| [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
-| [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
+| [Khóa ngoại `projectId`](../src/db/schema/chat-extensions.ts#L22) | `chatProjects.id` · cascade |
+| [Khóa ngoại `assistantId`](../src/db/schema/chat-extensions.ts#L23) | `chatAssistants.id` · cascade |
+| [Khóa ngoại `pluginId`](../src/db/schema/chat-extensions.ts#L34) | `chatPlugins.id` · cascade |
 
-##### [`chat_custom_commands`](../src/db/schema/chat.ts#L436) · `chatCustomCommands` · [Từ điển cột](#table-chat-custom-commands)
+##### [`chat_custom_commands`](../src/db/schema/chat-extensions.ts#L48) · `chatCustomCommands` · [Từ điển cột](#table-chat-custom-commands)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `createdAt`, `updatedAt`, `slug`, `name`, `argsSchemaJson`, `mode`, `promptTemplate`, `stepsJson`, `runtimeOverridesJson`, `surfacesJson` |
 | Có thể thiếu theo khai báo cột | `projectId`, `assistantId`, `pluginId`, `skillSlug` |
-| [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L231) | `chatProjects.id` · cascade |
-| [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
-| [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
+| [Khóa ngoại `projectId`](../src/db/schema/chat-extensions.ts#L22) | `chatProjects.id` · cascade |
+| [Khóa ngoại `assistantId`](../src/db/schema/chat-extensions.ts#L23) | `chatAssistants.id` · cascade |
+| [Khóa ngoại `pluginId`](../src/db/schema/chat-extensions.ts#L34) | `chatPlugins.id` · cascade |
 
-##### [`chat_hooks`](../src/db/schema/chat.ts#L447) · `chatHooks` · [Từ điển cột](#table-chat-hooks)
+##### [`chat_hooks`](../src/db/schema/chat-extensions.ts#L59) · `chatHooks` · [Từ điển cột](#table-chat-hooks)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `createdAt`, `updatedAt`, `slug`, `name`, `event`, `matcherJson`, `actionKind`, `configJson` |
 | Có thể thiếu theo khai báo cột | `projectId`, `assistantId`, `pluginId` |
-| [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L231) | `chatProjects.id` · cascade |
-| [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
-| [Khóa ngoại `pluginId`](../src/db/schema/chat.ts#L243) | `chatPlugins.id` · cascade |
+| [Khóa ngoại `projectId`](../src/db/schema/chat-extensions.ts#L22) | `chatProjects.id` · cascade |
+| [Khóa ngoại `assistantId`](../src/db/schema/chat-extensions.ts#L23) | `chatAssistants.id` · cascade |
+| [Khóa ngoại `pluginId`](../src/db/schema/chat-extensions.ts#L34) | `chatPlugins.id` · cascade |
 
-##### [`chat_extension_secrets`](../src/db/schema/chat.ts#L456) · `chatExtensionSecrets` · [Từ điển cột](#table-chat-extension-secrets)
+##### [`chat_extension_secrets`](../src/db/schema/chat-extensions.ts#L68) · `chatExtensionSecrets` · [Từ điển cột](#table-chat-extension-secrets)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `createdAt`, `updatedAt`, `key`, `valueEncrypted`, `allowedDomainsJson` |
 | Có thể thiếu theo khai báo cột | `projectId`, `assistantId` |
-| [Khóa ngoại `projectId`](../src/db/schema/chat.ts#L231) | `chatProjects.id` · cascade |
-| [Khóa ngoại `assistantId`](../src/db/schema/chat.ts#L232) | `chatAssistants.id` · cascade |
+| [Khóa ngoại `projectId`](../src/db/schema/chat-extensions.ts#L22) | `chatProjects.id` · cascade |
+| [Khóa ngoại `assistantId`](../src/db/schema/chat-extensions.ts#L23) | `chatAssistants.id` · cascade |
 
-##### [`chat_artifact_revisions`](../src/db/schema/chat.ts#L463) · `chatArtifactRevisions` · [Từ điển cột](#table-chat-artifact-revisions)
+##### [`chat_artifact_revisions`](../src/db/schema/chat-extensions.ts#L75) · `chatArtifactRevisions` · [Từ điển cột](#table-chat-artifact-revisions)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `artifactKey`, `kind`, `title`, `content`, `createdAt` |
-| [Khóa ngoại `sessionId`](../src/db/schema/chat.ts#L288) | `chatSessions.id` · cascade |
-| [Chỉ mục](../src/db/schema/chat.ts#L302) | `index("idx_chat_artifact_revisions_session") → ( sessionId, createdAt )` |
-| [Chỉ mục](../src/db/schema/chat.ts#L306) | `index("idx_chat_artifact_revisions_key") → ( sessionId, artifactKey, version )` |
+| [Khóa ngoại `sessionId`](../src/db/schema/chat-extensions.ts#L79) | `chatSessions.id` · cascade |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L93) | `index("idx_chat_artifact_revisions_session") → ( sessionId, createdAt )` |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L97) | `index("idx_chat_artifact_revisions_key") → ( sessionId, artifactKey, version )` |
 
-##### [`chat_scheduled_workflows`](../src/db/schema/chat.ts#L493) · `chatScheduledWorkflows` · [Từ điển cột](#table-chat-scheduled-workflows)
+##### [`chat_scheduled_workflows`](../src/db/schema/chat-extensions.ts#L105) · `chatScheduledWorkflows` · [Từ điển cột](#table-chat-scheduled-workflows)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `name`, `nextRunAt`, `createdAt`, `updatedAt` |
 | Có thể thiếu theo khai báo cột | `targetProjectId`, `providerId`, `lastRunAt`, `lastSessionId` |
-| [Khóa ngoại `targetProjectId`](../src/db/schema/chat.ts#L325) | `chatProjects.id` · set null |
-| [Chỉ mục](../src/db/schema/chat.ts#L339) | `index("idx_chat_scheduled_workflows_due") → (enabled, nextRunAt)` |
+| [Khóa ngoại `targetProjectId`](../src/db/schema/chat-extensions.ts#L116) | `chatProjects.id` · set null |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L130) | `index("idx_chat_scheduled_workflows_due") → (enabled, nextRunAt)` |
 
-##### [`chat_sandbox_snapshots`](../src/db/schema/chat.ts#L522) · `chatSandboxSnapshots` · [Từ điển cột](#table-chat-sandbox-snapshots)
+##### [`chat_sandbox_snapshots`](../src/db/schema/chat-extensions.ts#L134) · `chatSandboxSnapshots` · [Từ điển cột](#table-chat-sandbox-snapshots)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `createdAt` |
 | Có thể thiếu theo khai báo cột | `projectId` |
-| [Chỉ mục](../src/db/schema/chat.ts#L355) | `index("idx_chat_sandbox_snapshots_session") → (sessionId, createdAt)` |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L146) | `index("idx_chat_sandbox_snapshots_session") → (sessionId, createdAt)` |
 
-##### [`chat_sandbox_runs`](../src/db/schema/chat.ts#L538) · `chatSandboxRuns` · [Từ điển cột](#table-chat-sandbox-runs)
+##### [`chat_sandbox_runs`](../src/db/schema/chat-extensions.ts#L150) · `chatSandboxRuns` · [Từ điển cột](#table-chat-sandbox-runs)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `runtime`, `createdAt` |
-| [Chỉ mục](../src/db/schema/chat.ts#L376) | `index("idx_chat_sandbox_runs_session") → (sessionId, createdAt)` |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L167) | `index("idx_chat_sandbox_runs_session") → (sessionId, createdAt)` |
 
-##### [`chat_sandbox_notebooks`](../src/db/schema/chat.ts#L559) · `chatSandboxNotebooks` · [Từ điển cột](#table-chat-sandbox-notebooks)
+##### [`chat_sandbox_notebooks`](../src/db/schema/chat-extensions.ts#L171) · `chatSandboxNotebooks` · [Từ điển cột](#table-chat-sandbox-notebooks)
 
 | Cách đọc | Trường TypeScript hoặc biểu thức khai báo |
 | --- | --- |
 | Danh tính | `id` |
 | Bắt buộc tường minh, chưa có mặc định cột | `sessionId`, `updatedAt` |
-| [Chỉ mục](../src/db/schema/chat.ts#L389) | `index("idx_chat_sandbox_notebooks_session") → (sessionId)` |
+| [Chỉ mục](../src/db/schema/chat-extensions.ts#L180) | `index("idx_chat_sandbox_notebooks_session") → (sessionId)` |
 
 ##### [`chat_turn_checkpoints`](../src/db/schema/chat.ts#L215) · `chatTurnCheckpoints` · [Từ điển cột](#table-chat-turn-checkpoints)
 
@@ -7797,9 +7878,9 @@ Giả sử tài liệu B có một dấu trang, một đoạn văn, một thẻ 
 | Đoạn | Đi theo B, kiểm riêng chỉ mục dẫn xuất | [Khóa của đoạn](../src/db/schema/documents.ts#L48) |
 | Thẻ | Không còn thuộc tập thẻ hiện tại | [Khóa của thẻ](../src/db/schema/study.ts#L16) |
 | Hai lượt ôn | Khóa đến cả thẻ và tài liệu đều khai báo cascade | [Lịch sử](../src/db/schema/study.ts#L51) |
-| Ghi chú n | Hàng còn, documentId trở thành NULL | [Quan hệ ghi chú](../src/db/schema/notes.ts#L73) |
+| Ghi chú n | Hàng còn, documentId trở thành NULL | [Quan hệ ghi chú](../src/db/schema/notes.ts#L79) |
 | Vị trí của n | unitIndex thành NULL, unitLabel thành chuỗi rỗng | [Cập nhật trước khi xóa](../src/features/library/documents-service.ts#L343) |
-| Đích của liên kết tới B | targetDocId có thể thành NULL | [Quan hệ liên kết](../src/db/schema/notes.ts#L116) |
+| Đích của liên kết tới B | targetDocId có thể thành NULL | [Quan hệ liên kết](../src/db/schema/notes.ts#L126) |
 | Tệp nguồn và tài sản | Có bước dọn sau giao dịch. Cần kiểm kê riêng | [Đường dọn tệp](../src/features/library/documents-service.ts#L351) |
 
 **Câu hỏi kiểm tra** · Nếu tệp vẫn còn trên ổ đĩa, có thể khẳng định giao dịch xóa chưa hoàn thành không?
@@ -7837,7 +7918,7 @@ Nối sang [bài đọc kế hoạch](#plan-sqlite) để thay đổi độ ch�
 > - [`0045`](../drizzle/0045_long_mulholland_black.sql): Thêm `settings_audit_logs` (lịch sử kiểm toán và hoàn tác cài đặt).
 
 > [!CAUTION] Ranh giới đỏ của chủ dự án ở tầng cơ sở dữ liệu
-> - **Cấm tuyệt đối viết tay câu `CREATE TABLE` trong [`src/db/index.ts`](../src/db/index.ts)**: Mọi thay đổi bảng/cột phải sửa trong 11 tệp miền tại `src/db/schema/*.ts`, rồi chạy `npm run db:generate` để sinh tệp SQL có dấu thời gian trong `drizzle/`.
+> - **Cấm tuyệt đối viết tay câu `CREATE TABLE` trong [`src/db/index.ts`](../src/db/index.ts)**: Mọi thay đổi bảng/cột phải sửa trong **12 tệp miền** tại `src/db/schema/*.ts` (riêng khối chat đã tách gọn thành [`chat.ts`](../src/db/schema/chat.ts) gồm 16 bảng cốt lõi và [`chat-extensions.ts`](../src/db/schema/chat-extensions.ts) gồm 10 bảng tiện ích/sandbox), rồi chạy `npm run db:generate` để sinh tệp SQL có dấu thời gian trong `drizzle/`.
 > - **Mọi bản nâng cấp phải an toàn cho kho dữ liệu cũ**: Tuyệt đối không xóa mất bảng/cột đang chứa dữ liệu người dùng cũ ở `data/pagewise.db`.
 > - **Luôn đảm bảo thư mục `drizzle/` đi kèm bản chạy phát hành** (`npm start`).
 
@@ -8468,9 +8549,9 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 
 ##### <a id="http-chat-mcp-servers-test"></a> [`/api/chat/mcp-servers/test`](../src/app/api/chat/mcp-servers/test/route.ts)
 
-- **[`POST`](../src/app/api/chat/mcp-servers/test/route.ts#L10)** · Đọc [`testSchema.parse`](../src/app/api/chat/mcp-servers/test/route.ts#L11) · [`req.json()`](../src/app/api/chat/mcp-servers/test/route.ts#L11)
-  - Gọi [`testMcpServerConnection`](../src/app/api/chat/mcp-servers/test/route.ts#L12)
-  - Kết quả [`NextResponse.json(result)`](../src/app/api/chat/mcp-servers/test/route.ts#L13)
+- **[`POST`](../src/app/api/chat/mcp-servers/test/route.ts#L11)** · Đọc [`testSchema.parse`](../src/app/api/chat/mcp-servers/test/route.ts#L13) · [`req.json()`](../src/app/api/chat/mcp-servers/test/route.ts#L13)
+  - Gọi [`assertCapabilityUnlocked`](../src/app/api/chat/mcp-servers/test/route.ts#L12) · [`testMcpServerConnection`](../src/app/api/chat/mcp-servers/test/route.ts#L14)
+  - Kết quả [`NextResponse.json(result)`](../src/app/api/chat/mcp-servers/test/route.ts#L15)
 
 ##### <a id="http-chat-note-actions"></a> [`/api/chat/note-actions`](../src/app/api/chat/note-actions/route.ts)
 
@@ -8516,12 +8597,12 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 
 ##### <a id="http-chat-runs-runId-resume"></a> [`/api/chat/runs/[runId]/resume`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts)
 
-- **[`GET`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L17)** · Đọc [`params`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L22)
-  - Gọi [`getRunCheckpoint`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L24)
-  - Kết quả [`ApiError 400`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L23) · [`ApiError 404`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L26) · [`NextResponse.json({ checkpoint })`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L28)
-- **[`POST`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L32)** · Đọc [`params`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L37) · [`req.json()`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L39) · [`resumeDecisionSchema.parse`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L40)
-  - Gọi [`resolveRunApprovalDecision`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L42) · [`executeApprovedCheckpointTool`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L57)
-  - Kết quả [`ApiError 400`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L38) · [`ApiError 409`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L49) · [`NextResponse.json({ ok: true, checkpoint: resolved.checkpoint, policy: res…sult.autoResumePrompt, } : {}), })`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L60)
+- **[`GET`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L27)** · Đọc [`params`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L32)
+  - Gọi [`getRunCheckpoint`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L34)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L33) · [`ApiError 404`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L36) · [`NextResponse.json({ checkpoint })`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L38)
+- **[`POST`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L42)** · Đọc [`params`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L47) · [`req.json()`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L49) · [`resumeDecisionSchema.parse`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L50)
+  - Gọi [`resolveRunApprovalDecision`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L52) · [`executeApprovedCheckpointTool`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L68) · [`canRunStatefulResume`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L75) · [`resumeStatefulChatRun`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L77)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L48) · [`ApiError 409`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L60) · [`NextResponse.json({ ok: true, checkpoint: resolved.checkpoint, policy: res…sult.autoResumePrompt, } : {}), })`](../src/app/api/chat/runs/%5BrunId%5D/resume/route.ts#L85)
 
 ##### <a id="http-chat-runs-runId-steer"></a> [`/api/chat/runs/[runId]/steer`](../src/app/api/chat/runs/%5BrunId%5D/steer/route.ts)
 
@@ -8558,9 +8639,9 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 
 ##### <a id="http-chat-sessions-compact"></a> [`/api/chat/sessions/compact`](../src/app/api/chat/sessions/compact/route.ts)
 
-- **[`POST`](../src/app/api/chat/sessions/compact/route.ts#L21)** · Đọc [`req.json()`](../src/app/api/chat/sessions/compact/route.ts#L22) · [`compactSessionSchema.parse`](../src/app/api/chat/sessions/compact/route.ts#L23)
-  - Gọi [`getDb`](../src/app/api/chat/sessions/compact/route.ts#L25) · [`eq`](../src/app/api/chat/sessions/compact/route.ts#L77) · [`asc`](../src/app/api/chat/sessions/compact/route.ts#L39) · [`resolveActiveMessageChain`](../src/app/api/chat/sessions/compact/route.ts#L42) · [`resolveAiTaskRuntime`](../src/app/api/chat/sessions/compact/route.ts#L51) · [`createLanguageModelFromConfig`](../src/app/api/chat/sessions/compact/route.ts#L53) · [`compactConversationHistory`](../src/app/api/chat/sessions/compact/route.ts#L60)
-  - Kết quả [`ApiError 404`](../src/app/api/chat/sessions/compact/route.ts#L32) · [`NextResponse.json({ ok: true, didCompact: false, summary: sessionRow.rollingSummary || "", })`](../src/app/api/chat/sessions/compact/route.ts#L44) · [`NextResponse.json({ ok: true, didCompact: res.didCompact, summary: res.com…dMessages: res.messages.length, })`](../src/app/api/chat/sessions/compact/route.ts#L81)
+- **[`POST`](../src/app/api/chat/sessions/compact/route.ts#L22)** · Đọc [`req.json()`](../src/app/api/chat/sessions/compact/route.ts#L23) · [`compactSessionSchema.parse`](../src/app/api/chat/sessions/compact/route.ts#L24)
+  - Gọi [`getDb`](../src/app/api/chat/sessions/compact/route.ts#L26) · [`eq`](../src/app/api/chat/sessions/compact/route.ts#L79) · [`asc`](../src/app/api/chat/sessions/compact/route.ts#L40) · [`resolveActiveMessageChain`](../src/app/api/chat/sessions/compact/route.ts#L43) · [`resolveAiTaskRuntime`](../src/app/api/chat/sessions/compact/route.ts#L52) · [`createLanguageModelFromConfig`](../src/app/api/chat/sessions/compact/route.ts#L54) · [`compactConversationHistory`](../src/app/api/chat/sessions/compact/route.ts#L61)
+  - Kết quả [`ApiError 404`](../src/app/api/chat/sessions/compact/route.ts#L33) · [`NextResponse.json({ ok: true, didCompact: false, summary: sessionRow.rollingSummary || "", })`](../src/app/api/chat/sessions/compact/route.ts#L45) · [`NextResponse.json({ ok: true, didCompact: res.didCompact, summary: res.com…dMessages: res.messages.length, })`](../src/app/api/chat/sessions/compact/route.ts#L83)
 
 ##### <a id="http-chat-sessions-fork-standalone"></a> [`/api/chat/sessions/fork-standalone`](../src/app/api/chat/sessions/fork-standalone/route.ts)
 
@@ -8681,27 +8762,27 @@ So nhận diện vị trí khi tạo với nhận diện hàng khi sửa. Giữ 
 
 ##### <a id="http-chat-permission-rules"></a> [`/api/chat/permission-rules`](../src/app/api/chat/permission-rules/route.ts)
 
-- **[`GET`](../src/app/api/chat/permission-rules/route.ts#L23)** · Đọc [`searchParams.get("scope")`](../src/app/api/chat/permission-rules/route.ts#L25) · [`searchParams.get("projectId")`](../src/app/api/chat/permission-rules/route.ts#L26) · [`searchParams.get("sessionId")`](../src/app/api/chat/permission-rules/route.ts#L27)
-  - Gọi [`listPermissionRules`](../src/app/api/chat/permission-rules/route.ts#L28)
-  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/permission-rules/route.ts#L33)
-- **[`POST`](../src/app/api/chat/permission-rules/route.ts#L36)** · Đọc [`req.json()`](../src/app/api/chat/permission-rules/route.ts#L37) · [`upsertRuleSchema.parse`](../src/app/api/chat/permission-rules/route.ts#L37)
-  - Gọi [`parsePermissionRuleExpression`](../src/app/api/chat/permission-rules/route.ts#L39) · [`upsertPermissionRule`](../src/app/api/chat/permission-rules/route.ts#L46)
-  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L44) · [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/permission-rules/route.ts#L56)
-- **[`DELETE`](../src/app/api/chat/permission-rules/route.ts#L59)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/permission-rules/route.ts#L61)
-  - Gọi [`deletePermissionRule`](../src/app/api/chat/permission-rules/route.ts#L63)
-  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L62) · [`ApiError 404`](../src/app/api/chat/permission-rules/route.ts#L64) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/permission-rules/route.ts#L65)
+- **[`GET`](../src/app/api/chat/permission-rules/route.ts#L24)** · Đọc [`ruleFilter(url.searchParams)`](../src/app/api/chat/permission-rules/route.ts#L26) (trích `scope` / `projectId` / `sessionId` qua [`rule-filter.ts`](../src/app/api/chat/rule-filter.ts#L5))
+  - Gọi [`listPermissionRules`](../src/app/api/chat/permission-rules/route.ts#L26)
+  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/permission-rules/route.ts#L27)
+- **[`POST`](../src/app/api/chat/permission-rules/route.ts#L30)** · Đọc [`req.json()`](../src/app/api/chat/permission-rules/route.ts#L31) · [`upsertRuleSchema.parse`](../src/app/api/chat/permission-rules/route.ts#L31)
+  - Gọi [`parsePermissionRuleExpression`](../src/app/api/chat/permission-rules/route.ts#L33) · [`upsertPermissionRule`](../src/app/api/chat/permission-rules/route.ts#L40)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L38) · [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/permission-rules/route.ts#L50)
+- **[`DELETE`](../src/app/api/chat/permission-rules/route.ts#L53)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/permission-rules/route.ts#L55)
+  - Gọi [`deletePermissionRule`](../src/app/api/chat/permission-rules/route.ts#L57)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/permission-rules/route.ts#L56) · [`ApiError 404`](../src/app/api/chat/permission-rules/route.ts#L58) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/permission-rules/route.ts#L59)
 
 ##### <a id="http-chat-rules"></a> [`/api/chat/rules`](../src/app/api/chat/rules/route.ts)
 
-- **[`GET`](../src/app/api/chat/rules/route.ts#L22)** · Đọc [`searchParams.get("mode")`](../src/app/api/chat/rules/route.ts#L24) · [`searchParams.get("projectId")`](../src/app/api/chat/rules/route.ts#L25) · [`searchParams.get("sessionId")`](../src/app/api/chat/rules/route.ts#L26) · [`searchParams.get("scope")`](../src/app/api/chat/rules/route.ts#L27)
+- **[`GET`](../src/app/api/chat/rules/route.ts#L23)** · Đọc [`searchParams.get("mode")`](../src/app/api/chat/rules/route.ts#L25) · [`searchParams.get("projectId")`](../src/app/api/chat/rules/route.ts#L26) · [`searchParams.get("sessionId")`](../src/app/api/chat/rules/route.ts#L27) · [`ruleFilter(url.searchParams)`](../src/app/api/chat/rules/route.ts#L33)
   - Gọi [`resolveHierarchicalRules`](../src/app/api/chat/rules/route.ts#L30) · [`listInstructionRules`](../src/app/api/chat/rules/route.ts#L33)
-  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/rules/route.ts#L31)
-- **[`POST`](../src/app/api/chat/rules/route.ts#L41)** · Đọc [`req.json()`](../src/app/api/chat/rules/route.ts#L42) · [`upsertRuleSchema.parse`](../src/app/api/chat/rules/route.ts#L42)
-  - Gọi [`upsertInstructionRule`](../src/app/api/chat/rules/route.ts#L43)
-  - Kết quả [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/rules/route.ts#L44)
-- **[`DELETE`](../src/app/api/chat/rules/route.ts#L47)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/rules/route.ts#L49)
-  - Gọi [`deleteInstructionRule`](../src/app/api/chat/rules/route.ts#L51)
-  - Kết quả [`ApiError 400`](../src/app/api/chat/rules/route.ts#L50) · [`ApiError 404`](../src/app/api/chat/rules/route.ts#L52) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/rules/route.ts#L53)
+  - Kết quả [`NextResponse.json({ rules })`](../src/app/api/chat/rules/route.ts#L31) · [`NextResponse.json({ rules })`](../src/app/api/chat/rules/route.ts#L34)
+- **[`POST`](../src/app/api/chat/rules/route.ts#L37)** · Đọc [`req.json()`](../src/app/api/chat/rules/route.ts#L38) · [`upsertRuleSchema.parse`](../src/app/api/chat/rules/route.ts#L38)
+  - Gọi [`upsertInstructionRule`](../src/app/api/chat/rules/route.ts#L39)
+  - Kết quả [`NextResponse.json({ ok: true, rule })`](../src/app/api/chat/rules/route.ts#L40)
+- **[`DELETE`](../src/app/api/chat/rules/route.ts#L43)** · Đọc [`searchParams.get("id")`](../src/app/api/chat/rules/route.ts#L45)
+  - Gọi [`deleteInstructionRule`](../src/app/api/chat/rules/route.ts#L47)
+  - Kết quả [`ApiError 400`](../src/app/api/chat/rules/route.ts#L46) · [`ApiError 404`](../src/app/api/chat/rules/route.ts#L48) · [`NextResponse.json({ ok: true, id })`](../src/app/api/chat/rules/route.ts#L49)
 
 ##### <a id="http-chat-runs-runId-answer"></a> [`/api/chat/runs/[runId]/answer`](../src/app/api/chat/runs/%5BrunId%5D/answer/route.ts)
 
@@ -9114,9 +9195,9 @@ Phân biệt bản gốc, nội dung của một mục và sản phẩm dẫn xu
 
 ##### <a id="http-documents-import-url"></a> [`/api/documents/import-url`](../src/app/api/documents/import-url/route.ts)
 
-- **[`POST`](../src/app/api/documents/import-url/route.ts#L5)** · Đọc [`importUrlSchema.parse`](../src/app/api/documents/import-url/route.ts#L6) · [`req.json()`](../src/app/api/documents/import-url/route.ts#L6) · [`req.headers.get("accept-language")`](../src/app/api/documents/import-url/route.ts#L7)
-  - Gọi [`importLibraryUrl`](../src/app/api/documents/import-url/route.ts#L8)
-  - Kết quả [`NextResponse.json(result, { status })`](../src/app/api/documents/import-url/route.ts#L14)
+- **[`POST`](../src/app/api/documents/import-url/route.ts#L6)** · Đọc [`req.headers.get("accept-language")`](../src/app/api/documents/import-url/route.ts#L7) · [`importUrlSchema.parse`](../src/app/api/documents/import-url/route.ts#L9) · [`req.json()`](../src/app/api/documents/import-url/route.ts#L9)
+  - Gọi [`assertCapabilityUnlocked`](../src/app/api/documents/import-url/route.ts#L8) · [`importLibraryUrl`](../src/app/api/documents/import-url/route.ts#L10)
+  - Kết quả [`NextResponse.json(result, { status })`](../src/app/api/documents/import-url/route.ts#L16)
 
 ##### <a id="http-documents"></a> [`/api/documents`](../src/app/api/documents/route.ts)
 
@@ -9495,9 +9576,9 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 - **[`PATCH`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L18)** · Đọc [`req.json()`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L21) · [`updateCanvasSchema.parse`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L22)
   - Gọi [`updateNoteCanvas`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L23)
   - Kết quả [`NextResponse.json({ canvas })`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L24)
-- **[`DELETE`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L28)**
-  - Gọi [`deleteNoteCanvas`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L31)
-  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L32)
+- **[`DELETE`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L28)** · Đọc [`searchParams.get("permanent")`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L31)
+  - Gọi [`deleteNoteCanvas`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L32)
+  - Kết quả [`NextResponse.json({ ok: true, trashed: !permanent })`](../src/app/api/notes/canvases/%5Bid%5D/route.ts#L33)
 
 ##### <a id="http-notes-cross-doc"></a> [`/api/notes/cross-doc`](../src/app/api/notes/cross-doc/route.ts)
 
@@ -9600,12 +9681,12 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 
 ##### <a id="http-notes-vault-sync"></a> [`/api/notes/vault/sync`](../src/app/api/notes/vault/sync/route.ts)
 
-- **[`GET`](../src/app/api/notes/vault/sync/route.ts#L14)**
-  - Gọi [`getVaultSyncConfig`](../src/app/api/notes/vault/sync/route.ts#L15)
-  - Kết quả [`NextResponse.json(getVaultSyncConfig())`](../src/app/api/notes/vault/sync/route.ts#L15)
-- **[`POST`](../src/app/api/notes/vault/sync/route.ts#L18)** · Đọc [`req.json()`](../src/app/api/notes/vault/sync/route.ts#L19) · [`syncRequestSchema.parse`](../src/app/api/notes/vault/sync/route.ts#L20)
-  - Gọi [`syncVaultWithLocalFolder`](../src/app/api/notes/vault/sync/route.ts#L21)
-  - Kết quả [`NextResponse.json({ result })`](../src/app/api/notes/vault/sync/route.ts#L24)
+- **[`GET`](../src/app/api/notes/vault/sync/route.ts#L18)**
+  - Gọi [`getVaultSyncConfig`](../src/app/api/notes/vault/sync/route.ts#L19) · [`listVaultSyncConflicts`](../src/app/api/notes/vault/sync/route.ts#L23)
+  - Kết quả [`NextResponse.json({ ...config, conflictCount })`](../src/app/api/notes/vault/sync/route.ts#L28)
+- **[`POST`](../src/app/api/notes/vault/sync/route.ts#L31)** · Đọc [`req.json()`](../src/app/api/notes/vault/sync/route.ts#L32) · [`syncRequestSchema.parse`](../src/app/api/notes/vault/sync/route.ts#L33)
+  - Gọi [`syncVaultWithLocalFolder`](../src/app/api/notes/vault/sync/route.ts#L34)
+  - Kết quả [`NextResponse.json({ result })`](../src/app/api/notes/vault/sync/route.ts#L40)
 
 ##### <a id="http-notes-id-backlinks"></a> [`/api/notes/[id]/backlinks`](../src/app/api/notes/%5Bid%5D/backlinks/route.ts)
 
@@ -9621,9 +9702,9 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 - **[`PATCH`](../src/app/api/notes/%5Bid%5D/route.ts#L18)** · Đọc [`req.json()`](../src/app/api/notes/%5Bid%5D/route.ts#L21) · [`updateNoteSchema.parse`](../src/app/api/notes/%5Bid%5D/route.ts#L22)
   - Gọi [`updateNoteWithDetails`](../src/app/api/notes/%5Bid%5D/route.ts#L23)
   - Kết quả [`NextResponse.json({ note, updatedLinkedNotes })`](../src/app/api/notes/%5Bid%5D/route.ts#L24)
-- **[`DELETE`](../src/app/api/notes/%5Bid%5D/route.ts#L28)**
-  - Gọi [`deleteNote`](../src/app/api/notes/%5Bid%5D/route.ts#L31)
-  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/notes/%5Bid%5D/route.ts#L32)
+- **[`DELETE`](../src/app/api/notes/%5Bid%5D/route.ts#L28)** · Đọc [`searchParams.get("permanent")`](../src/app/api/notes/%5Bid%5D/route.ts#L31)
+  - Gọi [`deleteNote`](../src/app/api/notes/%5Bid%5D/route.ts#L32)
+  - Kết quả [`NextResponse.json({ ok: true, trashed: !permanent })`](../src/app/api/notes/%5Bid%5D/route.ts#L33)
 
 ##### <a id="http-notes-attachments"></a> [`/api/notes/attachments`](../src/app/api/notes/attachments/route.ts)
 
@@ -9653,7 +9734,7 @@ Chọn một lượt đọc ghi chú và một lượt đồng bộ. Theo vết 
 
 - **[`GET`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L14)** · Đọc [`context.params`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L19) · [`searchParams.get("download")`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L26)
   - Gọi [`resolveNoteAttachmentFile`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L20)
-  - Kết quả [`ApiError 404`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L22) · [`new Response(bytes, ...)`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L50)
+  - Kết quả [`ApiError 404`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L22) · [`new Response(Readable.toWeb(stream), { status: 206, headers })`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L52) · [`new Response(Readable.toWeb(stream), { status: 200, headers })`](../src/app/api/notes/attachments/%5Bid%5D/file/route.ts#L62)
 
 ##### <a id="http-notes-attachments-id-import-library"></a> [`/api/notes/attachments/[id]/import-library`](../src/app/api/notes/attachments/%5Bid%5D/import-library/route.ts)
 
@@ -9798,24 +9879,24 @@ Tìm nơi nhận yêu cầu và nơi quyết định quyền. Đọc tĩnh tới
 
 ##### <a id="http-sandbox-notebook"></a> [`/api/sandbox/notebook`](../src/app/api/sandbox/notebook/route.ts)
 
-- **[`GET`](../src/app/api/sandbox/notebook/route.ts#L14)** · Đọc [`sessionSchema.parse`](../src/app/api/sandbox/notebook/route.ts#L16) · [`url.searchParams.get("sessionId")`](../src/app/api/sandbox/notebook/route.ts#L17)
-  - Gọi [`getSandboxNotebook`](../src/app/api/sandbox/notebook/route.ts#L19)
-  - Kết quả [`NextResponse.json({ cells: getSandboxNotebook(sessionId) })`](../src/app/api/sandbox/notebook/route.ts#L19)
-- **[`PUT`](../src/app/api/sandbox/notebook/route.ts#L22)** · Đọc [`sandboxNotebookSaveSchema.parse`](../src/app/api/sandbox/notebook/route.ts#L23) · [`req.json()`](../src/app/api/sandbox/notebook/route.ts#L23)
-  - Gọi [`saveSandboxNotebook`](../src/app/api/sandbox/notebook/route.ts#L24)
-  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/sandbox/notebook/route.ts#L25)
+- **[`GET`](../src/app/api/sandbox/notebook/route.ts#L10)** · Đọc [`parseSandboxSession(req)`](../src/app/api/sandbox/notebook/route.ts#L11) (qua [`session-query.ts`](../src/app/api/sandbox/session-query.ts#L5))
+  - Gọi [`getSandboxNotebook`](../src/app/api/sandbox/notebook/route.ts#L12)
+  - Kết quả [`NextResponse.json({ cells: getSandboxNotebook(sessionId) })`](../src/app/api/sandbox/notebook/route.ts#L12)
+- **[`PUT`](../src/app/api/sandbox/notebook/route.ts#L15)** · Đọc [`sandboxNotebookSaveSchema.parse`](../src/app/api/sandbox/notebook/route.ts#L16) · [`req.json()`](../src/app/api/sandbox/notebook/route.ts#L16)
+  - Gọi [`saveSandboxNotebook`](../src/app/api/sandbox/notebook/route.ts#L17)
+  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/sandbox/notebook/route.ts#L18)
 
 ##### <a id="http-sandbox-runs"></a> [`/api/sandbox/runs`](../src/app/api/sandbox/runs/route.ts)
 
-- **[`GET`](../src/app/api/sandbox/runs/route.ts#L15)** · Đọc [`sessionSchema.parse`](../src/app/api/sandbox/runs/route.ts#L17) · [`url.searchParams.get("sessionId")`](../src/app/api/sandbox/runs/route.ts#L18)
-  - Gọi [`listSandboxRuns`](../src/app/api/sandbox/runs/route.ts#L20)
-  - Kết quả [`NextResponse.json({ runs: listSandboxRuns(sessionId) })`](../src/app/api/sandbox/runs/route.ts#L20)
-- **[`POST`](../src/app/api/sandbox/runs/route.ts#L23)** · Đọc [`sandboxRecordRunSchema.parse`](../src/app/api/sandbox/runs/route.ts#L24) · [`req.json()`](../src/app/api/sandbox/runs/route.ts#L24)
-  - Gọi [`recordSandboxRun`](../src/app/api/sandbox/runs/route.ts#L25)
-  - Kết quả [`NextResponse.json({ run })`](../src/app/api/sandbox/runs/route.ts#L26)
-- **[`DELETE`](../src/app/api/sandbox/runs/route.ts#L29)** · Đọc [`sessionSchema.parse`](../src/app/api/sandbox/runs/route.ts#L31) · [`url.searchParams.get("sessionId")`](../src/app/api/sandbox/runs/route.ts#L32)
-  - Gọi [`clearSandboxRuns`](../src/app/api/sandbox/runs/route.ts#L34)
-  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/sandbox/runs/route.ts#L35)
+- **[`GET`](../src/app/api/sandbox/runs/route.ts#L11)** · Đọc [`parseSandboxSession(req)`](../src/app/api/sandbox/runs/route.ts#L12) (qua [`session-query.ts`](../src/app/api/sandbox/session-query.ts#L5))
+  - Gọi [`listSandboxRuns`](../src/app/api/sandbox/runs/route.ts#L13)
+  - Kết quả [`NextResponse.json({ runs: listSandboxRuns(sessionId) })`](../src/app/api/sandbox/runs/route.ts#L13)
+- **[`POST`](../src/app/api/sandbox/runs/route.ts#L16)** · Đọc [`sandboxRecordRunSchema.parse`](../src/app/api/sandbox/runs/route.ts#L17) · [`req.json()`](../src/app/api/sandbox/runs/route.ts#L17)
+  - Gọi [`recordSandboxRun`](../src/app/api/sandbox/runs/route.ts#L18)
+  - Kết quả [`NextResponse.json({ run })`](../src/app/api/sandbox/runs/route.ts#L19)
+- **[`DELETE`](../src/app/api/sandbox/runs/route.ts#L22)** · Đọc [`parseSandboxSession(req)`](../src/app/api/sandbox/runs/route.ts#L23)
+  - Gọi [`clearSandboxRuns`](../src/app/api/sandbox/runs/route.ts#L24)
+  - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/sandbox/runs/route.ts#L25)
 
 ##### <a id="http-sandbox-snapshots"></a> [`/api/sandbox/snapshots`](../src/app/api/sandbox/snapshots/route.ts)
 
@@ -9870,7 +9951,7 @@ Giữ giá trị cấu hình tách biệt với thông tin xác thực. Đặc b
 
 - **[`GET`](../src/app/api/settings/app/route.ts#L5)**
   - Gọi [`getRawGlobalSettingsMap`](../src/app/api/settings/app/route.ts#L6)
-  - Kết quả [`NextResponse.json({ settings: getRawGlobalSettingsMap() })`](../src/app/api/settings/app/route.ts#L5)
+  - Kết quả [`NextResponse.json({ settings: getRawGlobalSettingsMap() })`](../src/app/api/settings/app/route.ts#L6)
 - **[`PUT`](../src/app/api/settings/app/route.ts#L9)** · Đọc [`req.json()`](../src/app/api/settings/app/route.ts#L10)
   - Gọi [`saveAppSettings`](../src/app/api/settings/app/route.ts#L10)
   - Kết quả [`NextResponse.json({ ok: true })`](../src/app/api/settings/app/route.ts#L11)
@@ -9999,7 +10080,7 @@ Giữ giá trị cấu hình tách biệt với thông tin xác thực. Đặc b
 
 - **[`GET`](../src/app/api/settings/web-search/route.ts#L8)**
   - Gọi [`readWebSearchSettings`](../src/app/api/settings/web-search/route.ts#L9)
-  - Kết quả [`NextResponse.json({ settings: readWebSearchSettings() })`](../src/app/api/settings/web-search/route.ts#L8)
+  - Kết quả [`NextResponse.json({ settings: readWebSearchSettings() })`](../src/app/api/settings/web-search/route.ts#L9)
 - **[`PUT`](../src/app/api/settings/web-search/route.ts#L12)** · Đọc [`req.json()`](../src/app/api/settings/web-search/route.ts#L13)
   - Gọi [`updateWebSearchSettings`](../src/app/api/settings/web-search/route.ts#L13)
   - Kết quả [`NextResponse.json({ ok: true, settings })`](../src/app/api/settings/web-search/route.ts#L14)
@@ -10128,7 +10209,7 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 ### 7.7 Góc chủ dự án · Làm chủ 203 cửa API & quy tắc Route mỏng
 
 > [!CAUTION] Ranh giới đỏ của chủ dự án ở tầng API
-> - **Giữ mọi tệp `src/app/api/**/route.ts` mỏng (~30–60 dòng)**: Cửa tiếp nhận chỉ làm 3 việc: kiểm tra đầu vào bằng **Zod** → gọi hàm công khai từ `@/features/<tên>/server` → bọc toàn bộ bằng [`withApiHandler`](../src/shared/api/route-handler.ts).
+> - **Giữ mọi tệp `src/app/api/**/route.ts` mỏng (~30–60 dòng)**: Cửa tiếp nhận chỉ làm 3 việc: kiểm tra đầu vào bằng **Zod** → gọi hàm công khai từ `@/features/<tên>/server` → bọc toàn bộ bằng [`withApiHandler`](../src/shared/api/route-handler.ts). Khi nhiều route dùng chung một cách trích query (như bộ lọc phạm vi luật chat hay tham số phiên sandbox), gom sang tệp trợ giúp nhỏ ngay trong nhóm route như [`rule-filter.ts`](../src/app/api/chat/rule-filter.ts) và [`session-query.ts`](../src/app/api/sandbox/session-query.ts) thay vì lặp lại mã.
 > - **Cấm lộ ruột máy chủ**: Lỗi nghiệp vụ biết trước ném `ApiError(status, message, code?)`; tuyệt đối không để lộ stack trace, bí mật hay đường dẫn ổ đĩa thật ra JSON phản hồi.
 > - **Cấm bỏ qua kiểm tra dữ liệu đầu vào hoặc giới hạn kích thước thân yêu cầu** (`readRequestBodyWithLimit`).
 
@@ -10136,7 +10217,7 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 
 1. Tạo nhánh thử: `git checkout -b lab/ch07-api-contract`.
 2. Thêm hoặc cập nhật lược đồ kiểm tra đầu vào trong `src/features/<tên>/schemas.ts`, viết logic ở `service.ts`, xuất qua `server.ts`, rồi gọi từ `route.ts` bọc `withApiHandler`.
-3. Viết ít nhất 3 ca test: (1) đầu vào hợp lệ, (2) đầu vào sai kiểu/rỗng bị chặn `400`, (3) mã đối tượng không tồn tại trả `404`.
+3. Viết ít nhất 3 ca test: (1) đầu vào hợp lệ, (2) đầu vào sai kiểu/rỗng bị chặn `400`, (3) mã đối tượng không tồn tại trả `404` — và đối chiếu hợp đồng giữa hàm gọi phía client với schema phía server như mẫu trong [`tests/learning-api-contracts.test.ts`](../tests/learning-api-contracts.test.ts).
 4. Chạy `npx vitest run tests/<file>.test.ts` và `npm run eval:quick`.
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
@@ -12558,7 +12639,7 @@ Giả sử người học đặt thời hạn toàn cục 60 giây. Sau 75 giây
 
 #### Trước khi bấm đồng hồ, xác định ai được nhận dữ liệu
 
-[Xem thứ tự phân giải](../src/features/settings/ai-task-runtime.ts#L380). Danh sách dự phòng theo nhiệm vụ đứng trước danh sách toàn cục khi ghép ID. Nếu mô tả nhiệm vụ tắt hỗ trợ dự phòng, danh sách kết quả rỗng. Cấu hình sửa đầu ra có bước phân giải riêng. Chính sách riêng tư can thiệp trước khi thời hạn được tính.
+[Xem thứ tự phân giải](../src/features/settings/ai-task-runtime.ts#L381). Danh sách dự phòng theo nhiệm vụ đứng trước danh sách toàn cục khi ghép ID. Nếu mô tả nhiệm vụ tắt hỗ trợ dự phòng, danh sách kết quả rỗng. Cấu hình sửa đầu ra có bước phân giải riêng. Chính sách riêng tư can thiệp trước khi thời hạn được tính.
 
 Đặt C là cấu hình từ xa, L1 và L2 là hai cấu hình đạt [phép kiểm cục bộ](../src/features/sovereignty/privacy-guard.ts#L14). Phép kiểm yêu cầu loại `openai-compatible`, địa chỉ phân tích được, giao thức HTTP hoặc HTTPS và tên máy thuộc danh sách loopback. Tên hiển thị “Local” do người dùng đặt không quyết định kết quả.
 
@@ -12571,11 +12652,11 @@ Giả sử người học đặt thời hạn toàn cục 60 giây. Sau 75 giây
 
 **Vì sao hai hàng giữa khác nhau?** [Nhánh thay cấu hình chính](../src/features/sovereignty/privacy-guard.ts#L175) dùng cấu hình thay thế làm phương án sửa khi cấu hình sửa cũ bị loại. Nhánh giữ nguyên cấu hình chính chỉ trả về cấu hình sửa còn hợp lệ. Đây là kết quả ngay tại đầu ra của bộ lọc. Muốn biết lời gọi sửa có thật sự diễn ra phải đọc tiếp điểm sử dụng.
 
-Khi rà một tính năng mới, đối chiếu dữ liệu được đưa vào lời nhắc với những định danh đi vào bộ lọc. [Hàm kiểm phạm vi](../src/features/sovereignty/privacy-guard.ts#L54) nhận cả danh sách ghi chú. [Điểm gọi trong runtime này](../src/features/settings/ai-task-runtime.ts#L397) chuyển ID tài liệu và môn học. Sự hiện diện của tham số tùy chọn ở hàm đích chưa chứng minh mọi đường gọi đã truyền nó.
+Khi rà một tính năng mới, đối chiếu dữ liệu được đưa vào lời nhắc với những định danh đi vào bộ lọc. [Hàm kiểm phạm vi](../src/features/sovereignty/privacy-guard.ts#L54) nhận cả danh sách ghi chú. [Điểm gọi trong runtime này](../src/features/settings/ai-task-runtime.ts#L398) chuyển ID tài liệu và môn học. Sự hiện diện của tham số tùy chọn ở hàm đích chưa chứng minh mọi đường gọi đã truyền nó.
 
 #### Đổi hết về mili giây trước khi so
 
-[Hàm chọn thời hạn](../src/features/settings/ai-task-runtime.ts#L256) xét từng tầng có số cụ thể, kể cả số 0. Bảng dùng dấu gạch ngang cho giá trị không đặt. Tầng toàn cục ở cột đầu dùng giây, các cột số còn lại dùng mili giây.
+[Hàm chọn thời hạn](../src/features/settings/ai-task-runtime.ts#L257) xét từng tầng có số cụ thể, kể cả số 0. Bảng dùng dấu gạch ngang cho giá trị không đặt. Tầng toàn cục ở cột đầu dùng giây, các cột số còn lại dùng mili giây.
 
 | Toàn cục (s) | Khuyến nghị | Provider | Ghi đè tác vụ đã gộp | Kết quả (ms) | Giải thích |
 | ---: | ---: | ---: | ---: | ---: | --- |
@@ -12586,7 +12667,7 @@ Khi rà một tính năng mới, đối chiếu dữ liệu được đưa vào 
 | 60 | 90.000 | 45.000 | 0 | 0 | Ghi đè bằng 0 vẫn là một lựa chọn. |
 | 60 | 90.000 | 45.000 | 12.000 | 12.000 | Không lấy giá trị lớn nhất trên cả bốn cột. |
 
-[Phép truyền thời hạn mở rộng](../src/features/settings/ai-task-runtime.ts#L288) còn có một biên dễ bỏ sót. Với 300.000 ms, hàm trả ngay. Với 300.001 ms hoặc 0, hàm cập nhật cấu hình chính nếu cần và chỉ điền vào cấu hình dự phòng chưa có thời hạn. Tách trường cấu hình này khỏi bộ hẹn giờ mà vòng thực thi dựng cho từng lần thử.
+[Phép truyền thời hạn mở rộng](../src/features/settings/ai-task-runtime.ts#L289) còn có một biên dễ bỏ sót. Với 300.000 ms, hàm trả ngay. Với 300.001 ms hoặc 0, hàm cập nhật cấu hình chính nếu cần và chỉ điền vào cấu hình dự phòng chưa có thời hạn. Tách trường cấu hình này khỏi bộ hẹn giờ mà vòng thực thi dựng cho từng lần thử.
 
 #### Vẽ trục thời gian trước khi kết luận yêu cầu treo
 
@@ -12594,14 +12675,14 @@ Cho hai provider đều còn hợp lệ và `maxRetries = 1`. Giả sử thứ t
 
 | Thời điểm giả định | Sự kiện | Cách tính |
 | --- | --- | --- |
-| 0 tới 10 giây | L1 trả lỗi tạm thời và yêu cầu chờ 5 giây | [Giới hạn Retry-After](../src/features/settings/ai-task-execution.ts#L68) rút thời gian chờ xuống 3 giây. |
+| 0 tới 10 giây | L1 trả lỗi tạm thời và yêu cầu chờ 5 giây | [Giới hạn Retry-After](../src/features/settings/ai-task-execution.ts#L71) rút thời gian chờ xuống 3 giây. |
 | 13 tới 24 giây | L1 thử lại, vẫn lỗi sau 11 giây | Đã dùng một lần thử lại của L1. |
 | 24 tới 33 giây | L2 bắt đầu, lỗi tạm thời kèm yêu cầu chờ 1 giây | Chỉ số thử lại bắt đầu lại ở 0 khi đổi provider. |
 | 34 tới 36 giây | L2 thành công sau 2 giây | Tổng 36 giây, mỗi lần đều ngắn hơn 12 giây. |
 
 Nếu thiếu chỉ dẫn chờ hợp lệ, hàm dùng độ trễ cơ sở tăng theo lũy thừa hai, chặn phần cơ sở ở 2.000 ms rồi nhân với hệ số ngẫu nhiên từ 0,75 đến dưới 1,25. Đừng viết kiểm thử đòi chính xác 250 ms ở lần chờ đầu khi chưa cố định nguồn ngẫu nhiên.
 
-**Ba câu tự kiểm khi đọc [vòng thực thi](../src/features/settings/ai-task-execution.ts#L127)**
+**Ba câu tự kiểm khi đọc [vòng thực thi](../src/features/settings/ai-task-execution.ts#L128)**
 
 - Nếu L1 trả lỗi được phân loại vĩnh viễn ngay lần đầu, còn ba lần không? Không. Vòng lặp ném lỗi ngay. Bốn là số lần gọi tối đa trong giả định này.
 - Nếu người dùng hủy trong khoảng chờ từ giây 10 tới 13, có cần đợi L2 trả lời? Không. Lệnh chờ cũng nhận tín hiệu hủy. Đặt điểm quan sát ở cả lúc chờ lẫn khi đang sinh.
@@ -13676,7 +13757,7 @@ Trước khi xem [bản mẫu mười bước](../docs/learn.md#L8478), hãy gi�
 1. Giả sử gọi hàm trong [useDashboard](../src/features/dashboard/hooks/useDashboard.ts#L40) với số 24,7. Hàm làm tròn gần nhất, giới hạn vào đoạn 5 đến 480, rồi kiểm tra tính hữu hạn. Kết quả là 25. Đây là đầu vào giả định ở mức hàm, chưa nói ô nhập cho gõ những ký tự nào.
 2. Hook giữ bản dữ liệu cũ, đặt cờ đang lưu, đổi chỉ tiêu trên màn hình và so từng ngày với `25 × 60 = 1.500` giây. Người học có thể thấy ô đổi màu ngay khi máy chủ còn chưa trả lời.
 3. [Hàm gọi API](../src/features/dashboard/api.ts#L20) gửi `PUT /api/settings/app` với một trường. [Route](../src/app/api/settings/app/route.ts#L9) chuyển thân yêu cầu cho dịch vụ rồi trả `{ "ok": true }` khi thành công. Đọc thêm [hợp đồng trong đặc tả](../docs/spec.md#L764).
-4. [Schema phía nhận](../src/features/settings/app-service.ts#L14) ép về số và yêu cầu số nguyên trong phạm vi. [Hàm lưu](../src/features/settings/app-service.ts#L96) chuyển giá trị đã kiểm sang chuỗi và ghi theo khóa trong giao dịch. Bản ghi cũ của cùng khóa được cập nhật. Không có bản ghi riêng cho mục tiêu của ngày hôm qua trong thao tác này.
+4. [Schema phía nhận](../src/features/settings/app-service.ts#L18) ép về số và yêu cầu số nguyên trong phạm vi. [Hàm lưu](../src/features/settings/app-service.ts#L104) chuyển giá trị đã kiểm sang chuỗi và ghi theo khóa trong giao dịch. Bản ghi cũ của cùng khóa được cập nhật. Không có bản ghi riêng cho mục tiêu của ngày hôm qua trong thao tác này.
 5. [Khi dựng lại Dashboard](../src/features/dashboard/service.ts#L102), giá trị chuỗi đi qua [dailyMinutes](../src/lib/learning/study-plan.ts#L3). Giá trị hữu hạn dương được cắt phần lẻ rồi giới hạn, các trường hợp khác về 30. Máy chủ đổi sang giây trước khi so với [tổng thời gian từng ngày](../src/features/dashboard/service.ts#L131).
 
 **Phép thử phân lớp.** Gọi hook với 24,7 cho 25. Gửi thẳng số 24,7 đến schema ghi bị từ chối vì có phần lẻ. Đưa chuỗi giả định `"24.7"` vào hàm đọc cho 24. Ba quan sát ấy tương thích. Dùng kết quả của hàm đọc để dự đoán cách API ghi sẽ cho đáp án sai.
@@ -13979,97 +14060,110 @@ Hai plugin cùng nhận một trang. Cần thông tin gì để quyết định 
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L45](../src/core/web-extractors/index.ts#L45) | trực tiếp | `unitIndex: number;` |
-| [L46](../src/core/web-extractors/index.ts#L46) | trực tiếp | `role: WebSectionRole;` |
-| [L47](../src/core/web-extractors/index.ts#L47) | tùy chọn | `itemId?: string;` |
-| [L48](../src/core/web-extractors/index.ts#L48) | tùy chọn | `parentId?: string;` |
-| [L49](../src/core/web-extractors/index.ts#L49) | tùy chọn | `depth?: number;` |
-| [L50](../src/core/web-extractors/index.ts#L50) | tùy chọn | `author?: string;` |
-| [L51](../src/core/web-extractors/index.ts#L51) | tùy chọn | `authorHandle?: string;` |
-| [L52](../src/core/web-extractors/index.ts#L52) | tùy chọn | `authorBadge?: string;` |
-| [L53](../src/core/web-extractors/index.ts#L53) | tùy chọn | `isOp?: boolean;` |
-| [L54](../src/core/web-extractors/index.ts#L54) | tùy chọn | `timestamp?: string;` |
-| [L55](../src/core/web-extractors/index.ts#L55) | tùy chọn | `score?: number;` |
-| [L56](../src/core/web-extractors/index.ts#L56) | tùy chọn | `replyCount?: number;` |
-| [L57](../src/core/web-extractors/index.ts#L57) | tùy chọn | `permalink?: string;` |
-| [L58](../src/core/web-extractors/index.ts#L58) | tùy chọn | `mediaUrls?: string[];` |
-| [L59](../src/core/web-extractors/index.ts#L59) | tùy chọn | `collapsedByDefault?: boolean;` |
+| [L96](../src/core/web-extractors/index.ts#L96) | trực tiếp | `unitIndex: number;` |
+| [L97](../src/core/web-extractors/index.ts#L97) | trực tiếp | `role: WebSectionRole;` |
+| [L98](../src/core/web-extractors/index.ts#L98) | tùy chọn | `itemId?: string;` |
+| [L99](../src/core/web-extractors/index.ts#L99) | tùy chọn | `parentId?: string;` |
+| [L100](../src/core/web-extractors/index.ts#L100) | tùy chọn | `depth?: number;` |
+| [L101](../src/core/web-extractors/index.ts#L101) | tùy chọn | `author?: string;` |
+| [L102](../src/core/web-extractors/index.ts#L102) | tùy chọn | `authorHandle?: string;` |
+| [L103](../src/core/web-extractors/index.ts#L103) | tùy chọn | `authorBadge?: string;` |
+| [L104](../src/core/web-extractors/index.ts#L104) | tùy chọn | `isOp?: boolean;` |
+| [L105](../src/core/web-extractors/index.ts#L105) | tùy chọn | `timestamp?: string;` |
+| [L106](../src/core/web-extractors/index.ts#L106) | tùy chọn | `score?: number;` |
+| [L107](../src/core/web-extractors/index.ts#L107) | tùy chọn | `replyCount?: number;` |
+| [L108](../src/core/web-extractors/index.ts#L108) | tùy chọn | `permalink?: string;` |
+| [L109](../src/core/web-extractors/index.ts#L109) | tùy chọn | `mediaUrls?: string[];` |
+| [L110](../src/core/web-extractors/index.ts#L110) | tùy chọn | `mediaItems?: WebMediaItem[];` |
+| [L111](../src/core/web-extractors/index.ts#L111) | tùy chọn | `videos?: WebVideoItem[];` |
+| [L112](../src/core/web-extractors/index.ts#L112) | tùy chọn | `audios?: WebAudioItem[];` |
+| [L113](../src/core/web-extractors/index.ts#L113) | tùy chọn | `sharedLink?: WebSharedLinkCard;` |
+| [L114](../src/core/web-extractors/index.ts#L114) | tùy chọn | `quotedPost?: WebQuotedPost;` |
+| [L115](../src/core/web-extractors/index.ts#L115) | tùy chọn | `hashtags?: string[];` |
+| [L116](../src/core/web-extractors/index.ts#L116) | tùy chọn | `collapsedByDefault?: boolean;` |
 
 ##### `WebDiscussionSummaryMeta`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L63](../src/core/web-extractors/index.ts#L63) | trực tiếp | `generatedAt: number;` |
-| [L64](../src/core/web-extractors/index.ts#L64) | trực tiếp | `locale: "vi" \| "en";` |
-| [L65](../src/core/web-extractors/index.ts#L65) | trực tiếp | `markdown: string;` |
+| [L120](../src/core/web-extractors/index.ts#L120) | trực tiếp | `generatedAt: number;` |
+| [L121](../src/core/web-extractors/index.ts#L121) | trực tiếp | `locale: "vi" \| "en";` |
+| [L122](../src/core/web-extractors/index.ts#L122) | trực tiếp | `markdown: string;` |
 
 ##### `WebDocumentStats`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L69](../src/core/web-extractors/index.ts#L69) | tùy chọn | `likes?: number;` |
-| [L70](../src/core/web-extractors/index.ts#L70) | tùy chọn | `comments?: number;` |
-| [L71](../src/core/web-extractors/index.ts#L71) | tùy chọn | `shares?: number;` |
-| [L72](../src/core/web-extractors/index.ts#L72) | tùy chọn | `views?: number;` |
-| [L73](../src/core/web-extractors/index.ts#L73) | tùy chọn | `pagesFetched?: number;` |
+| [L126](../src/core/web-extractors/index.ts#L126) | tùy chọn | `likes?: number;` |
+| [L127](../src/core/web-extractors/index.ts#L127) | tùy chọn | `comments?: number;` |
+| [L128](../src/core/web-extractors/index.ts#L128) | tùy chọn | `shares?: number;` |
+| [L129](../src/core/web-extractors/index.ts#L129) | tùy chọn | `views?: number;` |
+| [L130](../src/core/web-extractors/index.ts#L130) | tùy chọn | `pagesFetched?: number;` |
 
 ##### `WebDocumentMeta`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L77](../src/core/web-extractors/index.ts#L77) | trực tiếp | `version: 1;` |
-| [L78](../src/core/web-extractors/index.ts#L78) | trực tiếp | `kind: WebArchetype;` |
-| [L79](../src/core/web-extractors/index.ts#L79) | trực tiếp | `platform: WebPlatformId;` |
-| [L80](../src/core/web-extractors/index.ts#L80) | trực tiếp | `siteName: string;` |
-| [L81](../src/core/web-extractors/index.ts#L81) | trực tiếp | `domain: string;` |
-| [L82](../src/core/web-extractors/index.ts#L82) | tùy chọn | `canonicalUrl?: string;` |
-| [L83](../src/core/web-extractors/index.ts#L83) | tùy chọn | `faviconUrl?: string;` |
-| [L84](../src/core/web-extractors/index.ts#L84) | tùy chọn | `coverImage?: string;` |
-| [L85](../src/core/web-extractors/index.ts#L85) | tùy chọn | `excerpt?: string;` |
-| [L86](../src/core/web-extractors/index.ts#L86) | tùy chọn | `publishedAt?: string;` |
-| [L87](../src/core/web-extractors/index.ts#L87) | trực tiếp | `fetchedAt: number;` |
-| [L88](../src/core/web-extractors/index.ts#L88) | tùy chọn | `readingTimeMinutes?: number;` |
-| [L89](../src/core/web-extractors/index.ts#L89) | tùy chọn | `wordCount?: number;` |
-| [L90](../src/core/web-extractors/index.ts#L90) | tùy chọn | `groupName?: string;` |
-| [L91](../src/core/web-extractors/index.ts#L91) | trực tiếp | `captureSource: WebCaptureSource;` |
-| [L92](../src/core/web-extractors/index.ts#L92) | tùy chọn | `stats?: WebDocumentStats;` |
-| [L93](../src/core/web-extractors/index.ts#L93) | tùy chọn | `sectionMeta?: WebSectionMeta[];` |
-| [L94](../src/core/web-extractors/index.ts#L94) | tùy chọn | `aiDiscussionSummary?: WebDiscussionSummaryMeta;` |
+| [L134](../src/core/web-extractors/index.ts#L134) | trực tiếp | `version: 1;` |
+| [L135](../src/core/web-extractors/index.ts#L135) | trực tiếp | `kind: WebArchetype;` |
+| [L136](../src/core/web-extractors/index.ts#L136) | trực tiếp | `platform: WebPlatformId;` |
+| [L137](../src/core/web-extractors/index.ts#L137) | trực tiếp | `siteName: string;` |
+| [L138](../src/core/web-extractors/index.ts#L138) | trực tiếp | `domain: string;` |
+| [L139](../src/core/web-extractors/index.ts#L139) | tùy chọn | `canonicalUrl?: string;` |
+| [L140](../src/core/web-extractors/index.ts#L140) | tùy chọn | `faviconUrl?: string;` |
+| [L141](../src/core/web-extractors/index.ts#L141) | tùy chọn | `coverImage?: string;` |
+| [L142](../src/core/web-extractors/index.ts#L142) | tùy chọn | `excerpt?: string;` |
+| [L143](../src/core/web-extractors/index.ts#L143) | tùy chọn | `publishedAt?: string;` |
+| [L144](../src/core/web-extractors/index.ts#L144) | trực tiếp | `fetchedAt: number;` |
+| [L145](../src/core/web-extractors/index.ts#L145) | tùy chọn | `readingTimeMinutes?: number;` |
+| [L146](../src/core/web-extractors/index.ts#L146) | tùy chọn | `wordCount?: number;` |
+| [L147](../src/core/web-extractors/index.ts#L147) | tùy chọn | `groupName?: string;` |
+| [L148](../src/core/web-extractors/index.ts#L148) | trực tiếp | `captureSource: WebCaptureSource;` |
+| [L149](../src/core/web-extractors/index.ts#L149) | tùy chọn | `stats?: WebDocumentStats;` |
+| [L150](../src/core/web-extractors/index.ts#L150) | tùy chọn | `sectionMeta?: WebSectionMeta[];` |
+| [L151](../src/core/web-extractors/index.ts#L151) | tùy chọn | `videos?: WebVideoItem[];` |
+| [L152](../src/core/web-extractors/index.ts#L152) | tùy chọn | `audios?: WebAudioItem[];` |
+| [L153](../src/core/web-extractors/index.ts#L153) | tùy chọn | `gallery?: WebMediaItem[];` |
+| [L154](../src/core/web-extractors/index.ts#L154) | tùy chọn | `hasVideo?: boolean;` |
+| [L155](../src/core/web-extractors/index.ts#L155) | tùy chọn | `imageCount?: number;` |
+| [L156](../src/core/web-extractors/index.ts#L156) | tùy chọn | `aiDiscussionSummary?: WebDiscussionSummaryMeta;` |
 
 ##### `WebDocumentSummary`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L98](../src/core/web-extractors/index.ts#L98) | trực tiếp | `kind: WebArchetype;` |
-| [L99](../src/core/web-extractors/index.ts#L99) | trực tiếp | `platform: WebPlatformId;` |
-| [L100](../src/core/web-extractors/index.ts#L100) | trực tiếp | `siteName: string;` |
-| [L101](../src/core/web-extractors/index.ts#L101) | trực tiếp | `domain: string;` |
-| [L102](../src/core/web-extractors/index.ts#L102) | tùy chọn | `coverImage?: string;` |
-| [L103](../src/core/web-extractors/index.ts#L103) | tùy chọn | `excerpt?: string;` |
-| [L104](../src/core/web-extractors/index.ts#L104) | tùy chọn | `publishedAt?: string;` |
-| [L105](../src/core/web-extractors/index.ts#L105) | trực tiếp | `fetchedAt: number;` |
-| [L106](../src/core/web-extractors/index.ts#L106) | tùy chọn | `readingTimeMinutes?: number;` |
-| [L107](../src/core/web-extractors/index.ts#L107) | tùy chọn | `groupName?: string;` |
-| [L108](../src/core/web-extractors/index.ts#L108) | trực tiếp | `captureSource: WebCaptureSource;` |
-| [L109](../src/core/web-extractors/index.ts#L109) | tùy chọn | `stats?: WebDocumentStats;` |
+| [L160](../src/core/web-extractors/index.ts#L160) | trực tiếp | `kind: WebArchetype;` |
+| [L161](../src/core/web-extractors/index.ts#L161) | trực tiếp | `platform: WebPlatformId;` |
+| [L162](../src/core/web-extractors/index.ts#L162) | trực tiếp | `siteName: string;` |
+| [L163](../src/core/web-extractors/index.ts#L163) | trực tiếp | `domain: string;` |
+| [L164](../src/core/web-extractors/index.ts#L164) | tùy chọn | `coverImage?: string;` |
+| [L165](../src/core/web-extractors/index.ts#L165) | tùy chọn | `excerpt?: string;` |
+| [L166](../src/core/web-extractors/index.ts#L166) | tùy chọn | `publishedAt?: string;` |
+| [L167](../src/core/web-extractors/index.ts#L167) | trực tiếp | `fetchedAt: number;` |
+| [L168](../src/core/web-extractors/index.ts#L168) | tùy chọn | `readingTimeMinutes?: number;` |
+| [L169](../src/core/web-extractors/index.ts#L169) | tùy chọn | `groupName?: string;` |
+| [L170](../src/core/web-extractors/index.ts#L170) | trực tiếp | `captureSource: WebCaptureSource;` |
+| [L171](../src/core/web-extractors/index.ts#L171) | tùy chọn | `stats?: WebDocumentStats;` |
+| [L172](../src/core/web-extractors/index.ts#L172) | tùy chọn | `hasVideo?: boolean;` |
+| [L173](../src/core/web-extractors/index.ts#L173) | tùy chọn | `imageCount?: number;` |
 
 ##### `WebExtractorPlugin< TContext = unknown, TResult = unknown, >`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L116](../src/core/web-extractors/index.ts#L116) | trực tiếp | `readonly id: string;` |
-| [L117](../src/core/web-extractors/index.ts#L117) | trực tiếp | `readonly platforms: readonly WebPlatformId[];` |
-| [L118](../src/core/web-extractors/index.ts#L118) | tùy chọn | `readonly order?: number;` |
-| [L120](../src/core/web-extractors/index.ts#L120) | trực tiếp | `matches: (url: string, htmlHint?: string) => boolean;` |
-| [L122](../src/core/web-extractors/index.ts#L122) | tùy chọn | `fetchStructured?: (url: URL, ctx: TContext) => Promise<TResult \| null>;` |
-| [L124](../src/core/web-extractors/index.ts#L124) | tùy chọn | `extractFromHtml?: (html: string, url: string, ctx: TContext) => Promise<TResult \| null>;` |
+| [L180](../src/core/web-extractors/index.ts#L180) | trực tiếp | `readonly id: string;` |
+| [L181](../src/core/web-extractors/index.ts#L181) | trực tiếp | `readonly platforms: readonly WebPlatformId[];` |
+| [L182](../src/core/web-extractors/index.ts#L182) | tùy chọn | `readonly order?: number;` |
+| [L184](../src/core/web-extractors/index.ts#L184) | trực tiếp | `matches: (url: string, htmlHint?: string) => boolean;` |
+| [L186](../src/core/web-extractors/index.ts#L186) | tùy chọn | `fetchStructured?: (url: URL, ctx: TContext) => Promise<TResult \| null>;` |
+| [L188](../src/core/web-extractors/index.ts#L188) | tùy chọn | `extractFromHtml?: (html: string, url: string, ctx: TContext) => Promise<TResult \| null>;` |
 
 | Bí danh tại web-extractors | Kiểu khai báo |
 | --- | --- |
-| [`WebArchetype`](../src/core/web-extractors/index.ts#L8) | `"article" \| "forum" \| "qa" \| "social" \| "docs"` |
-| [`WebPlatformId`](../src/core/web-extractors/index.ts#L10) | `\| "facebook" \| "x" \| "linkedin" \| "threads" \| "reddit" \| "hackernews" \| "stackoverflow" \| "discourse" \| "xenforo" \| "…kipedia" \| "substack" \| "medium" \| "devto" \| "generic"` |
-| [`WebSectionRole`](../src/core/web-extractors/index.ts#L28) | `\| "article" \| "op" \| "accepted_answer" \| "answer" \| "comment" \| "reply"` |
-| [`WebCaptureSource`](../src/core/web-extractors/index.ts#L36) | `\| "url-api" \| "url-static" \| "url-browser" \| "clipper" \| "mhtml" \| "paste"` |
+| [`WebArchetype`](../src/core/web-extractors/index.ts#L8) | `"article" \| "forum" \| "qa" \| "social" \| "docs" \| "media"` |
+| [`WebPlatformId`](../src/core/web-extractors/index.ts#L10) | `\| "facebook" \| "x" \| "instagram" \| "tiktok" \| "linkedin" \| "threads" \| "youtube" \| "vimeo" \| "bilibili" \| "reddit" \| … \| "wikipedia" \| "notion" \| "substack" \| "medium" \| "devto" \| "generic"` |
+| [`WebSectionRole`](../src/core/web-extractors/index.ts#L35) | `\| "article" \| "op" \| "accepted_answer" \| "answer" \| "comment" \| "reply"` |
+| [`WebCaptureSource`](../src/core/web-extractors/index.ts#L43) | `\| "url-api" \| "url-static" \| "url-browser" \| "clipper" \| "mhtml" \| "paste"` |
 
 **Bài phản biện** · Tách điều kiện nhận diện, nội dung chính và kết quả chấm chất lượng. Ghi rõ phương án khi trang thiếu dấu hiệu tin cậy.
 
@@ -14083,74 +14177,74 @@ Khi bổ sung một lựa chọn enum, mặc định và mô tả cần đi cùn
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L26](../src/core/settings/index.ts#L26) | trực tiếp | `readonly value: string;` |
-| [L27](../src/core/settings/index.ts#L27) | trực tiếp | `readonly labelVi: string;` |
-| [L28](../src/core/settings/index.ts#L28) | trực tiếp | `readonly labelEn: string;` |
+| [L28](../src/core/settings/index.ts#L28) | trực tiếp | `readonly value: string;` |
+| [L29](../src/core/settings/index.ts#L29) | trực tiếp | `readonly labelVi: string;` |
+| [L30](../src/core/settings/index.ts#L30) | trực tiếp | `readonly labelEn: string;` |
 
 ##### `SettingDefinition`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L33](../src/core/settings/index.ts#L33) | trực tiếp | `readonly id: string;` |
-| [L34](../src/core/settings/index.ts#L34) | trực tiếp | `readonly category: SettingsCategoryId;` |
-| [L35](../src/core/settings/index.ts#L35) | trực tiếp | `readonly section: string;` |
-| [L36](../src/core/settings/index.ts#L36) | trực tiếp | `readonly labelVi: string;` |
-| [L37](../src/core/settings/index.ts#L37) | trực tiếp | `readonly labelEn: string;` |
-| [L38](../src/core/settings/index.ts#L38) | trực tiếp | `readonly descVi: string;` |
-| [L39](../src/core/settings/index.ts#L39) | trực tiếp | `readonly descEn: string;` |
-| [L40](../src/core/settings/index.ts#L40) | trực tiếp | `readonly tier: SettingTier;` |
-| [L41](../src/core/settings/index.ts#L41) | trực tiếp | `readonly valueType: SettingValueType;` |
-| [L42](../src/core/settings/index.ts#L42) | trực tiếp | `readonly defaultValue: unknown;` |
-| [L44](../src/core/settings/index.ts#L44) | trực tiếp | `readonly scopes: readonly SettingScope[];` |
-| [L45](../src/core/settings/index.ts#L45) | tùy chọn | `readonly keywords?: string;` |
-| [L46](../src/core/settings/index.ts#L46) | tùy chọn | `readonly enumOptions?: readonly SettingEnumOption[];` |
-| [L47](../src/core/settings/index.ts#L47) | tùy chọn | `readonly min?: number;` |
-| [L48](../src/core/settings/index.ts#L48) | tùy chọn | `readonly max?: number;` |
-| [L49](../src/core/settings/index.ts#L49) | tùy chọn | `readonly step?: number;` |
-| [L50](../src/core/settings/index.ts#L50) | tùy chọn | `readonly unit?: string;` |
-| [L51](../src/core/settings/index.ts#L51) | tùy chọn | `readonly requiresReindex?: boolean;` |
-| [L52](../src/core/settings/index.ts#L52) | tùy chọn | `readonly secret?: boolean;` |
+| [L35](../src/core/settings/index.ts#L35) | trực tiếp | `readonly id: string;` |
+| [L36](../src/core/settings/index.ts#L36) | trực tiếp | `readonly category: SettingsCategoryId;` |
+| [L37](../src/core/settings/index.ts#L37) | trực tiếp | `readonly section: string;` |
+| [L38](../src/core/settings/index.ts#L38) | trực tiếp | `readonly labelVi: string;` |
+| [L39](../src/core/settings/index.ts#L39) | trực tiếp | `readonly labelEn: string;` |
+| [L40](../src/core/settings/index.ts#L40) | trực tiếp | `readonly descVi: string;` |
+| [L41](../src/core/settings/index.ts#L41) | trực tiếp | `readonly descEn: string;` |
+| [L42](../src/core/settings/index.ts#L42) | trực tiếp | `readonly tier: SettingTier;` |
+| [L43](../src/core/settings/index.ts#L43) | trực tiếp | `readonly valueType: SettingValueType;` |
+| [L44](../src/core/settings/index.ts#L44) | trực tiếp | `readonly defaultValue: unknown;` |
+| [L46](../src/core/settings/index.ts#L46) | trực tiếp | `readonly scopes: readonly SettingScope[];` |
+| [L47](../src/core/settings/index.ts#L47) | tùy chọn | `readonly keywords?: string;` |
+| [L48](../src/core/settings/index.ts#L48) | tùy chọn | `readonly enumOptions?: readonly SettingEnumOption[];` |
+| [L49](../src/core/settings/index.ts#L49) | tùy chọn | `readonly min?: number;` |
+| [L50](../src/core/settings/index.ts#L50) | tùy chọn | `readonly max?: number;` |
+| [L51](../src/core/settings/index.ts#L51) | tùy chọn | `readonly step?: number;` |
+| [L52](../src/core/settings/index.ts#L52) | tùy chọn | `readonly unit?: string;` |
+| [L53](../src/core/settings/index.ts#L53) | tùy chọn | `readonly requiresReindex?: boolean;` |
+| [L54](../src/core/settings/index.ts#L54) | tùy chọn | `readonly secret?: boolean;` |
 
 ##### `SettingsSectionDescriptor`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L56](../src/core/settings/index.ts#L56) | trực tiếp | `readonly id: string;` |
-| [L57](../src/core/settings/index.ts#L57) | trực tiếp | `readonly category: SettingsCategoryId;` |
-| [L58](../src/core/settings/index.ts#L58) | trực tiếp | `readonly labelVi: string;` |
-| [L59](../src/core/settings/index.ts#L59) | trực tiếp | `readonly labelEn: string;` |
-| [L60](../src/core/settings/index.ts#L60) | trực tiếp | `readonly descVi: string;` |
-| [L61](../src/core/settings/index.ts#L61) | trực tiếp | `readonly descEn: string;` |
-| [L62](../src/core/settings/index.ts#L62) | trực tiếp | `readonly order: number;` |
-| [L63](../src/core/settings/index.ts#L63) | tùy chọn | `readonly keywords?: string;` |
-| [L64](../src/core/settings/index.ts#L64) | tùy chọn | `readonly minTier?: SettingTier;` |
+| [L58](../src/core/settings/index.ts#L58) | trực tiếp | `readonly id: string;` |
+| [L59](../src/core/settings/index.ts#L59) | trực tiếp | `readonly category: SettingsCategoryId;` |
+| [L60](../src/core/settings/index.ts#L60) | trực tiếp | `readonly labelVi: string;` |
+| [L61](../src/core/settings/index.ts#L61) | trực tiếp | `readonly labelEn: string;` |
+| [L62](../src/core/settings/index.ts#L62) | trực tiếp | `readonly descVi: string;` |
+| [L63](../src/core/settings/index.ts#L63) | trực tiếp | `readonly descEn: string;` |
+| [L64](../src/core/settings/index.ts#L64) | trực tiếp | `readonly order: number;` |
+| [L65](../src/core/settings/index.ts#L65) | tùy chọn | `readonly keywords?: string;` |
+| [L66](../src/core/settings/index.ts#L66) | tùy chọn | `readonly minTier?: SettingTier;` |
 
 ##### `SettingsCategoryDescriptor`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L68](../src/core/settings/index.ts#L68) | trực tiếp | `readonly id: SettingsCategoryId;` |
-| [L69](../src/core/settings/index.ts#L69) | trực tiếp | `readonly labelVi: string;` |
-| [L70](../src/core/settings/index.ts#L70) | trực tiếp | `readonly labelEn: string;` |
-| [L71](../src/core/settings/index.ts#L71) | trực tiếp | `readonly descVi: string;` |
-| [L72](../src/core/settings/index.ts#L72) | trực tiếp | `readonly descEn: string;` |
-| [L73](../src/core/settings/index.ts#L73) | trực tiếp | `readonly order: number;` |
+| [L70](../src/core/settings/index.ts#L70) | trực tiếp | `readonly id: SettingsCategoryId;` |
+| [L71](../src/core/settings/index.ts#L71) | trực tiếp | `readonly labelVi: string;` |
+| [L72](../src/core/settings/index.ts#L72) | trực tiếp | `readonly labelEn: string;` |
+| [L73](../src/core/settings/index.ts#L73) | trực tiếp | `readonly descVi: string;` |
+| [L74](../src/core/settings/index.ts#L74) | trực tiếp | `readonly descEn: string;` |
+| [L75](../src/core/settings/index.ts#L75) | trực tiếp | `readonly order: number;` |
 
 ##### `ResolvedSetting<T = unknown>`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L270](../src/core/settings/index.ts#L270) | trực tiếp | `readonly key: string;` |
-| [L271](../src/core/settings/index.ts#L271) | trực tiếp | `readonly value: T;` |
-| [L272](../src/core/settings/index.ts#L272) | trực tiếp | `readonly source: ResolvedSettingSource;` |
+| [L288](../src/core/settings/index.ts#L288) | trực tiếp | `readonly key: string;` |
+| [L289](../src/core/settings/index.ts#L289) | trực tiếp | `readonly value: T;` |
+| [L290](../src/core/settings/index.ts#L290) | trực tiếp | `readonly source: ResolvedSettingSource;` |
 
 | Bí danh tại settings | Kiểu khai báo |
 | --- | --- |
 | [`SettingTier`](../src/core/settings/index.ts#L9) | `"basic" \| "advanced" \| "expert"` |
 | [`SettingScope`](../src/core/settings/index.ts#L11) | `"global" \| "course" \| "document"` |
 | [`SettingValueType`](../src/core/settings/index.ts#L13) | `"boolean" \| "number" \| "string" \| "enum" \| "json"` |
-| [`SettingsCategoryId`](../src/core/settings/index.ts#L15) | `\| "ai" \| "chat" \| "quick-ai" \| "learning" \| "knowledge" \| "appearance" \| "data" \| "developer"` |
-| [`ResolvedSettingSource`](../src/core/settings/index.ts#L267) | `"default" \| "global" \| "course" \| "document"` |
+| [`SettingsCategoryId`](../src/core/settings/index.ts#L15) | `\| "ai" \| "chat" \| "quick-ai" \| "learning" \| "knowledge" \| "appearance" \| "governance" \| "data" \| "system" \| "developer"` |
+| [`ResolvedSettingSource`](../src/core/settings/index.ts#L285) | `"default" \| "global" \| "course" \| "document"` |
 
 **Bài phản biện** · Tách mô tả cho người dùng khỏi khóa bền. Đổi nhãn ở hai locale không nên làm hỏng lựa chọn cũ.
 
@@ -14391,126 +14485,132 @@ Vẽ các điểm quan sát trước và sau khi gọi model hoặc công cụ. 
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L28](../src/core/agent-harness/index.ts#L28) | trực tiếp | `readonly id: WorkspaceDomainId;` |
-| [L29](../src/core/agent-harness/index.ts#L29) | trực tiếp | `readonly labelVi: string;` |
-| [L30](../src/core/agent-harness/index.ts#L30) | trực tiếp | `readonly labelEn: string;` |
-| [L31](../src/core/agent-harness/index.ts#L31) | trực tiếp | `readonly descVi: string;` |
-| [L32](../src/core/agent-harness/index.ts#L32) | trực tiếp | `readonly descEn: string;` |
-| [L33](../src/core/agent-harness/index.ts#L33) | trực tiếp | `readonly keywords: readonly string[];` |
+| [L39](../src/core/agent-harness/index.ts#L39) | trực tiếp | `readonly id: WorkspaceDomainId;` |
+| [L40](../src/core/agent-harness/index.ts#L40) | trực tiếp | `readonly labelVi: string;` |
+| [L41](../src/core/agent-harness/index.ts#L41) | trực tiếp | `readonly labelEn: string;` |
+| [L42](../src/core/agent-harness/index.ts#L42) | trực tiếp | `readonly descVi: string;` |
+| [L43](../src/core/agent-harness/index.ts#L43) | trực tiếp | `readonly descEn: string;` |
+| [L44](../src/core/agent-harness/index.ts#L44) | trực tiếp | `readonly keywords: readonly string[];` |
 
 ##### `ToolRiskDescriptor`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L128](../src/core/agent-harness/index.ts#L128) | trực tiếp | `readonly id: string;` |
-| [L129](../src/core/agent-harness/index.ts#L129) | trực tiếp | `readonly toolName: string;` |
-| [L130](../src/core/agent-harness/index.ts#L130) | trực tiếp | `readonly riskLevel: ToolRiskLevel;` |
-| [L131](../src/core/agent-harness/index.ts#L131) | tùy chọn | `readonly description?: string;` |
+| [L178](../src/core/agent-harness/index.ts#L178) | trực tiếp | `readonly id: string;` |
+| [L179](../src/core/agent-harness/index.ts#L179) | trực tiếp | `readonly toolName: string;` |
+| [L180](../src/core/agent-harness/index.ts#L180) | trực tiếp | `readonly riskLevel: ToolRiskLevel;` |
+| [L181](../src/core/agent-harness/index.ts#L181) | tùy chọn | `readonly description?: string;` |
 
 ##### `ToolPermissionPolicy`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L136](../src/core/agent-harness/index.ts#L136) | tùy chọn | `autonomyMode?: AutonomyMode;` |
-| [L138](../src/core/agent-harness/index.ts#L138) | tùy chọn | `autoApproveSafeWrites?: boolean;` |
-| [L140](../src/core/agent-harness/index.ts#L140) | tùy chọn | `alwaysAllowTools?: string[];` |
-| [L142](../src/core/agent-harness/index.ts#L142) | tùy chọn | `deniedTools?: string[];` |
-| [L144](../src/core/agent-harness/index.ts#L144) | tùy chọn | `disabledDomains?: WorkspaceDomainId[];` |
+| [L186](../src/core/agent-harness/index.ts#L186) | tùy chọn | `executionMode?: ExecutionMode;` |
+| [L188](../src/core/agent-harness/index.ts#L188) | tùy chọn | `autonomyMode?: AutonomyMode;` |
+| [L190](../src/core/agent-harness/index.ts#L190) | tùy chọn | `autoApproveSafeWrites?: boolean;` |
+| [L192](../src/core/agent-harness/index.ts#L192) | tùy chọn | `alwaysAllowTools?: string[];` |
+| [L194](../src/core/agent-harness/index.ts#L194) | tùy chọn | `deniedTools?: string[];` |
+| [L196](../src/core/agent-harness/index.ts#L196) | tùy chọn | `permissionRules?: PermissionRule[];` |
+| [L198](../src/core/agent-harness/index.ts#L198) | tùy chọn | `disabledDomains?: WorkspaceDomainId[];` |
 
 ##### `ContextBudgetSnapshot`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L148](../src/core/agent-harness/index.ts#L148) | trực tiếp | `contextWindow: number;` |
-| [L149](../src/core/agent-harness/index.ts#L149) | trực tiếp | `systemTokens: number;` |
-| [L150](../src/core/agent-harness/index.ts#L150) | trực tiếp | `memoryTokens: number;` |
-| [L151](../src/core/agent-harness/index.ts#L151) | trực tiếp | `ragTokens: number;` |
-| [L152](../src/core/agent-harness/index.ts#L152) | trực tiếp | `historyTokens: number;` |
-| [L153](../src/core/agent-harness/index.ts#L153) | trực tiếp | `toolOutputTokens: number;` |
-| [L154](../src/core/agent-harness/index.ts#L154) | trực tiếp | `totalEstimatedTokens: number;` |
-| [L155](../src/core/agent-harness/index.ts#L155) | trực tiếp | `utilizationRatio: number;` |
-| [L156](../src/core/agent-harness/index.ts#L156) | tùy chọn | `compacted?: boolean;` |
-| [L157](../src/core/agent-harness/index.ts#L157) | tùy chọn | `offloadedOutputs?: number;` |
+| [L202](../src/core/agent-harness/index.ts#L202) | trực tiếp | `contextWindow: number;` |
+| [L203](../src/core/agent-harness/index.ts#L203) | trực tiếp | `systemTokens: number;` |
+| [L204](../src/core/agent-harness/index.ts#L204) | trực tiếp | `memoryTokens: number;` |
+| [L205](../src/core/agent-harness/index.ts#L205) | trực tiếp | `ragTokens: number;` |
+| [L206](../src/core/agent-harness/index.ts#L206) | trực tiếp | `historyTokens: number;` |
+| [L207](../src/core/agent-harness/index.ts#L207) | trực tiếp | `toolOutputTokens: number;` |
+| [L208](../src/core/agent-harness/index.ts#L208) | trực tiếp | `totalEstimatedTokens: number;` |
+| [L209](../src/core/agent-harness/index.ts#L209) | trực tiếp | `utilizationRatio: number;` |
+| [L210](../src/core/agent-harness/index.ts#L210) | tùy chọn | `compacted?: boolean;` |
+| [L211](../src/core/agent-harness/index.ts#L211) | tùy chọn | `offloadedOutputs?: number;` |
+| [L212](../src/core/agent-harness/index.ts#L212) | tùy chọn | `staticPrefixHash?: string;` |
+| [L213](../src/core/agent-harness/index.ts#L213) | tùy chọn | `cacheReadTokens?: number;` |
+| [L214](../src/core/agent-harness/index.ts#L214) | tùy chọn | `microCompactedCalls?: number;` |
 
 ##### `PendingApprovalItem`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L161](../src/core/agent-harness/index.ts#L161) | trực tiếp | `id: string;` |
-| [L162](../src/core/agent-harness/index.ts#L162) | trực tiếp | `toolCallId: string;` |
-| [L163](../src/core/agent-harness/index.ts#L163) | trực tiếp | `toolName: string;` |
-| [L164](../src/core/agent-harness/index.ts#L164) | trực tiếp | `label: string;` |
-| [L165](../src/core/agent-harness/index.ts#L165) | trực tiếp | `riskLevel: ToolRiskLevel;` |
-| [L166](../src/core/agent-harness/index.ts#L166) | tùy chọn | `args?: Record<string, unknown>;` |
-| [L167](../src/core/agent-harness/index.ts#L167) | tùy chọn | `summary?: string;` |
-| [L168](../src/core/agent-harness/index.ts#L168) | trực tiếp | `stepIndex: number;` |
+| [L218](../src/core/agent-harness/index.ts#L218) | trực tiếp | `id: string;` |
+| [L219](../src/core/agent-harness/index.ts#L219) | trực tiếp | `toolCallId: string;` |
+| [L220](../src/core/agent-harness/index.ts#L220) | trực tiếp | `toolName: string;` |
+| [L221](../src/core/agent-harness/index.ts#L221) | trực tiếp | `label: string;` |
+| [L222](../src/core/agent-harness/index.ts#L222) | trực tiếp | `riskLevel: ToolRiskLevel;` |
+| [L223](../src/core/agent-harness/index.ts#L223) | tùy chọn | `args?: Record<string, unknown>;` |
+| [L224](../src/core/agent-harness/index.ts#L224) | tùy chọn | `summary?: string;` |
+| [L225](../src/core/agent-harness/index.ts#L225) | tùy chọn | `diffPreview?: ApprovalDiffPreview;` |
+| [L226](../src/core/agent-harness/index.ts#L226) | trực tiếp | `stepIndex: number;` |
 
 ##### `SubAgentToolTrace`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L172](../src/core/agent-harness/index.ts#L172) | trực tiếp | `toolName: string;` |
-| [L173](../src/core/agent-harness/index.ts#L173) | tùy chọn | `label?: string;` |
-| [L174](../src/core/agent-harness/index.ts#L174) | trực tiếp | `status: "running" \| "done" \| "error";` |
+| [L230](../src/core/agent-harness/index.ts#L230) | trực tiếp | `toolName: string;` |
+| [L231](../src/core/agent-harness/index.ts#L231) | tùy chọn | `label?: string;` |
+| [L232](../src/core/agent-harness/index.ts#L232) | trực tiếp | `status: "running" \| "done" \| "error";` |
 
 ##### `SubAgentProgressEvent`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L178](../src/core/agent-harness/index.ts#L178) | trực tiếp | `subagentId: string;` |
-| [L179](../src/core/agent-harness/index.ts#L179) | tùy chọn | `batchId?: string;` |
-| [L180](../src/core/agent-harness/index.ts#L180) | trực tiếp | `role: string;` |
-| [L181](../src/core/agent-harness/index.ts#L181) | trực tiếp | `status: "running" \| "done" \| "error";` |
-| [L182](../src/core/agent-harness/index.ts#L182) | tùy chọn | `summary?: string;` |
-| [L183](../src/core/agent-harness/index.ts#L183) | tùy chọn | `activeTool?: string;` |
-| [L184](../src/core/agent-harness/index.ts#L184) | tùy chọn | `toolCalls?: SubAgentToolTrace[];` |
-| [L185](../src/core/agent-harness/index.ts#L185) | tùy chọn | `durationMs?: number;` |
-| [L186](../src/core/agent-harness/index.ts#L186) | tùy chọn | `stepIndex?: number;` |
+| [L236](../src/core/agent-harness/index.ts#L236) | trực tiếp | `subagentId: string;` |
+| [L237](../src/core/agent-harness/index.ts#L237) | tùy chọn | `batchId?: string;` |
+| [L238](../src/core/agent-harness/index.ts#L238) | trực tiếp | `role: string;` |
+| [L239](../src/core/agent-harness/index.ts#L239) | trực tiếp | `status: "running" \| "done" \| "error";` |
+| [L240](../src/core/agent-harness/index.ts#L240) | tùy chọn | `summary?: string;` |
+| [L241](../src/core/agent-harness/index.ts#L241) | tùy chọn | `activeTool?: string;` |
+| [L242](../src/core/agent-harness/index.ts#L242) | tùy chọn | `toolCalls?: SubAgentToolTrace[];` |
+| [L243](../src/core/agent-harness/index.ts#L243) | tùy chọn | `durationMs?: number;` |
+| [L244](../src/core/agent-harness/index.ts#L244) | tùy chọn | `stepIndex?: number;` |
 
 ##### `HarnessToolCallRecord`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L190](../src/core/agent-harness/index.ts#L190) | trực tiếp | `toolCallId: string;` |
-| [L191](../src/core/agent-harness/index.ts#L191) | trực tiếp | `toolName: string;` |
-| [L192](../src/core/agent-harness/index.ts#L192) | trực tiếp | `argsFingerprint: string;` |
-| [L193](../src/core/agent-harness/index.ts#L193) | trực tiếp | `stepIndex: number;` |
-| [L194](../src/core/agent-harness/index.ts#L194) | trực tiếp | `ok: boolean;` |
-| [L195](../src/core/agent-harness/index.ts#L195) | trực tiếp | `durationMs: number;` |
+| [L248](../src/core/agent-harness/index.ts#L248) | trực tiếp | `toolCallId: string;` |
+| [L249](../src/core/agent-harness/index.ts#L249) | trực tiếp | `toolName: string;` |
+| [L250](../src/core/agent-harness/index.ts#L250) | trực tiếp | `argsFingerprint: string;` |
+| [L251](../src/core/agent-harness/index.ts#L251) | trực tiếp | `stepIndex: number;` |
+| [L252](../src/core/agent-harness/index.ts#L252) | trực tiếp | `ok: boolean;` |
+| [L253](../src/core/agent-harness/index.ts#L253) | trực tiếp | `durationMs: number;` |
 
 ##### `HarnessLoopState`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L199](../src/core/agent-harness/index.ts#L199) | trực tiếp | `stepIndex: number;` |
-| [L200](../src/core/agent-harness/index.ts#L200) | trực tiếp | `maxSteps: number;` |
-| [L201](../src/core/agent-harness/index.ts#L201) | trực tiếp | `consecutiveErrors: number;` |
-| [L202](../src/core/agent-harness/index.ts#L202) | trực tiếp | `doomLoopTripped: boolean;` |
-| [L203](../src/core/agent-harness/index.ts#L203) | trực tiếp | `pausedForApproval: boolean;` |
-| [L204](../src/core/agent-harness/index.ts#L204) | trực tiếp | `pendingApprovals: PendingApprovalItem[];` |
-| [L205](../src/core/agent-harness/index.ts#L205) | trực tiếp | `toolHistory: HarnessToolCallRecord[];` |
-| [L206](../src/core/agent-harness/index.ts#L206) | tùy chọn | `budgetSnapshot?: ContextBudgetSnapshot;` |
-| [L207](../src/core/agent-harness/index.ts#L207) | tùy chọn | `activatedDomains?: WorkspaceDomainId[];` |
-| [L208](../src/core/agent-harness/index.ts#L208) | tùy chọn | `dynamicActiveTools?: string[];` |
-| [L209](../src/core/agent-harness/index.ts#L209) | tùy chọn | `compactedMidRun?: boolean;` |
+| [L257](../src/core/agent-harness/index.ts#L257) | trực tiếp | `stepIndex: number;` |
+| [L258](../src/core/agent-harness/index.ts#L258) | trực tiếp | `maxSteps: number;` |
+| [L259](../src/core/agent-harness/index.ts#L259) | trực tiếp | `consecutiveErrors: number;` |
+| [L260](../src/core/agent-harness/index.ts#L260) | trực tiếp | `doomLoopTripped: boolean;` |
+| [L261](../src/core/agent-harness/index.ts#L261) | trực tiếp | `pausedForApproval: boolean;` |
+| [L262](../src/core/agent-harness/index.ts#L262) | trực tiếp | `pendingApprovals: PendingApprovalItem[];` |
+| [L263](../src/core/agent-harness/index.ts#L263) | trực tiếp | `toolHistory: HarnessToolCallRecord[];` |
+| [L264](../src/core/agent-harness/index.ts#L264) | tùy chọn | `budgetSnapshot?: ContextBudgetSnapshot;` |
+| [L265](../src/core/agent-harness/index.ts#L265) | tùy chọn | `activatedDomains?: WorkspaceDomainId[];` |
+| [L266](../src/core/agent-harness/index.ts#L266) | tùy chọn | `dynamicActiveTools?: string[];` |
+| [L267](../src/core/agent-harness/index.ts#L267) | tùy chọn | `compactedMidRun?: boolean;` |
 
 ##### `HarnessMiddleware`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L213](../src/core/agent-harness/index.ts#L213) | trực tiếp | `readonly id: string;` |
-| [L214](../src/core/agent-harness/index.ts#L214) | tùy chọn | `readonly order?: number;` |
-| [L215](../src/core/agent-harness/index.ts#L215) | tùy chọn | `beforeStep?: (ctx: { stepIndex: number; maxSteps: number; state: HarnessLoopState; }) => void \| Promise<void>;` |
-| [L220](../src/core/agent-harness/index.ts#L220) | tùy chọn | `beforeTool?: (ctx: { toolName: string; toolCallId: string; args: unknown; stepIndex: number; state: HarnessLoopState; }) => { block?: boolean; reason?: string } \| void \| Promise<{ block?: boolean; reason?: stri…` |
-| [L227](../src/core/agent-harness/index.ts#L227) | tùy chọn | `afterTool?: (ctx: { toolName: string; toolCallId: string; args: unknown; output: unknown; durationMs: number; stepIndex: number; state: HarnessLoopState; }) => unknown \| Promise<unknown>;` |
-| [L236](../src/core/agent-harness/index.ts#L236) | tùy chọn | `onStepFinish?: (ctx: { stepIndex: number; finishReason?: string; state: HarnessLoopState; }) => void \| Promise<void>;` |
+| [L271](../src/core/agent-harness/index.ts#L271) | trực tiếp | `readonly id: string;` |
+| [L272](../src/core/agent-harness/index.ts#L272) | tùy chọn | `readonly order?: number;` |
+| [L273](../src/core/agent-harness/index.ts#L273) | tùy chọn | `beforeStep?: (ctx: { stepIndex: number; maxSteps: number; state: HarnessLoopState; }) => void \| Promise<void>;` |
+| [L278](../src/core/agent-harness/index.ts#L278) | tùy chọn | `beforeTool?: (ctx: { toolName: string; toolCallId: string; args: unknown; stepIndex: number; state: HarnessLoopState; }) => { block?: boolean; reason?: string } \| void \| Promise<{ block?: boolean; reason?: stri…` |
+| [L285](../src/core/agent-harness/index.ts#L285) | tùy chọn | `afterTool?: (ctx: { toolName: string; toolCallId: string; args: unknown; output: unknown; durationMs: number; stepIndex: number; state: HarnessLoopState; }) => unknown \| Promise<unknown>;` |
+| [L294](../src/core/agent-harness/index.ts#L294) | tùy chọn | `onStepFinish?: (ctx: { stepIndex: number; finishReason?: string; state: HarnessLoopState; }) => void \| Promise<void>;` |
 
 | Bí danh tại agent-harness | Kiểu khai báo |
 | --- | --- |
-| [`ToolRiskLevel`](../src/core/agent-harness/index.ts#L10) | `"safe" \| "review" \| "dangerous"` |
-| [`PermissionDecision`](../src/core/agent-harness/index.ts#L11) | `"allow" \| "ask" \| "deny"` |
-| [`AutonomyMode`](../src/core/agent-harness/index.ts#L12) | `"guided" \| "autonomous"` |
-| [`WorkspaceDomainId`](../src/core/agent-harness/index.ts#L14) | `\| "documents" \| "notes" \| "study_fsrs" \| "concepts_mastery" \| "courses" \| "library_ingestion" \| "dashboard_sessions" … "artifacts" \| "settings_automation" \| "navigation_ui"` |
+| [`ToolRiskLevel`](../src/core/agent-harness/index.ts#L21) | `"safe" \| "review" \| "dangerous"` |
+| [`PermissionDecision`](../src/core/agent-harness/index.ts#L22) | `"allow" \| "ask" \| "deny"` |
+| [`AutonomyMode`](../src/core/agent-harness/index.ts#L23) | `"guided" \| "autonomous"` |
+| [`WorkspaceDomainId`](../src/core/agent-harness/index.ts#L25) | `\| "documents" \| "notes" \| "study_fsrs" \| "concepts_mastery" \| "courses" \| "library_ingestion" \| "dashboard_sessions" … "artifacts" \| "settings_automation" \| "navigation_ui"` |
 
 **Bài phản biện** · Tách nhật ký, điều kiện dừng, tác dụng phụ và dữ liệu có thể tiếp tục. Một checkpoint cần được diễn giải theo đúng giai đoạn.
 
@@ -14640,22 +14740,23 @@ Ghi ra dữ liệu cần để quan sát một lượt và dữ liệu cần đ�
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L5](../src/core/chat-hooks/index.ts#L5) | trực tiếp | `value: unknown;` |
-| [L6](../src/core/chat-hooks/index.ts#L6) | tùy chọn | `blocked?: string;` |
-| [L7](../src/core/chat-hooks/index.ts#L7) | tùy chọn | `confirm?: string;` |
+| [L19](../src/core/chat-hooks/index.ts#L19) | trực tiếp | `value: unknown;` |
+| [L20](../src/core/chat-hooks/index.ts#L20) | tùy chọn | `blocked?: string;` |
+| [L21](../src/core/chat-hooks/index.ts#L21) | tùy chọn | `confirm?: string;` |
+| [L23](../src/core/chat-hooks/index.ts#L23) | tùy chọn | `continueWithFeedback?: string;` |
 
 ##### `ChatHookPlugin`
 
 | Dòng | Dạng thành viên | Chữ ký |
 | --- | --- | --- |
-| [L10](../src/core/chat-hooks/index.ts#L10) | trực tiếp | `id: string;` |
-| [L11](../src/core/chat-hooks/index.ts#L11) | trực tiếp | `event: ChatHookEvent;` |
-| [L12](../src/core/chat-hooks/index.ts#L12) | trực tiếp | `priority: number;` |
-| [L13](../src/core/chat-hooks/index.ts#L13) | phương thức | `run(value: unknown): Promise<ChatHookResult>;` |
+| [L27](../src/core/chat-hooks/index.ts#L27) | trực tiếp | `id: string;` |
+| [L28](../src/core/chat-hooks/index.ts#L28) | trực tiếp | `event: ChatHookEvent;` |
+| [L29](../src/core/chat-hooks/index.ts#L29) | trực tiếp | `priority: number;` |
+| [L30](../src/core/chat-hooks/index.ts#L30) | phương thức | `run(value: unknown): Promise<ChatHookResult>;` |
 
 | Bí danh tại chat-hooks | Kiểu khai báo |
 | --- | --- |
-| [`ChatHookEvent`](../src/core/chat-hooks/index.ts#L3) | `"before_send" \| "before_tool_call" \| "after_tool_call" \| "after_response"` |
+| [`ChatHookEvent`](../src/core/chat-hooks/index.ts#L16) | `(typeof CHAT_HOOK_EVENTS)[number]` (`"session_start" \| "before_send" \| "before_step" \| "before_tool_call" \| "after_tool_call" \| "pre_compact" \| "subagent_start" \| "subagent_stop" \| "on_stop" \| "after_response"`) |
 
 **Bài phản biện** · Bảo vệ quyền tối thiểu. Nếu hook lỗi, xác định điều kiện phải dừng và điều kiện có thể bỏ qua theo cơ chế thực thi.
 
@@ -16219,60 +16320,66 @@ Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai ng
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
-| [**L200**](../tests/sovereignty.test.ts#L200) | **infers provenance accurately and upgrades ai_inferred to ai_verified_by_human** | — |
-| [L213](../tests/sovereignty.test.ts#L213) | `overview` | ← `getSovereigntyOverview()` |
-| [L202](../tests/sovereignty.test.ts#L202) | `inferNoteProvenanceOrigin("human", "ai_chat")` | đồng nhất `"ai_inferred"` |
-| [L203](../tests/sovereignty.test.ts#L203) | `inferConceptProvenanceOrigin("ai_inferred", "manual")` | đồng nhất `"human"` |
-| [L211](../tests/sovereignty.test.ts#L211) | `updated.provenanceOrigin` | đồng nhất `"ai_verified_by_human"` |
-| [L214](../tests/sovereignty.test.ts#L214) | `overview.provenanceBreakdown.source` | ít nhất `1` |
-| [L215](../tests/sovereignty.test.ts#L215) | `overview.provenanceBreakdown.human` | ít nhất `1` |
-| [L216](../tests/sovereignty.test.ts#L216) | `overview.provenanceBreakdown.ai_verified_by_human` | đồng nhất `1` |
-| [**L219**](../tests/sovereignty.test.ts#L219) | **enforces local_only privacy guard at resolveAiTaskRuntime and permits loopback providers only** | — |
-| [L260](../tests/sovereignty.test.ts#L260) | `() => resolveAiTaskRuntime("readerChat", { documentId: "doc_sov_1", locale: "en" })` | ném lỗi `/PRIVACY_LOCAL_ONLY_BLOCKED\|Local-Only Privacy Guard/` |
-| [L283](../tests/sovereignty.test.ts#L283) | `runtime.config?.id` | đồng nhất `"prov_ollama_1"` |
-| [L305](../tests/sovereignty.test.ts#L305) | `enforced.isLocalOnly` | đồng nhất `true` |
-| [L306](../tests/sovereignty.test.ts#L306) | `enforced.fallbackProviders` | độ dài `0` |
-| [L307](../tests/sovereignty.test.ts#L307) | `enforced.repairConfig` | là null |
-| [**L310**](../tests/sovereignty.test.ts#L310) | **rejects unsafe bundle directories including PAGEWISE_DATA_DIR and relative paths** | — |
-| [L311](../tests/sovereignty.test.ts#L311) | `() => assertSafeBundleDirectory("relative/path")` | ném lỗi |
-| [L312](../tests/sovereignty.test.ts#L312) | `() => assertSafeBundleDirectory(tempDataDir)` | ném lỗi |
-| [L313](../tests/sovereignty.test.ts#L313) | `() => assertSafeBundleDirectory(path.join(tempDataDir, "nested"))` | ném lỗi |
-| [**L316**](../tests/sovereignty.test.ts#L316) | **exports, verifies SHA-256, detects tampering, and non-destructively imports pwkb-v1 bundles** | — |
-| [L326](../tests/sovereignty.test.ts#L326) | `exported` | ← `exportOpenKnowledgeBundle({ targetDir: bundleDir, includeRawFiles: true })` |
-| [L337](../tests/sovereignty.test.ts#L337) | `okVerify` | ← `verifyOpenKnowledgeBundle(bundleDir)` |
-| [L327](../tests/sovereignty.test.ts#L327) | `exported.manifest.formatVersion` | đồng nhất `"pwkb-v1"` |
-| [L328](../tests/sovereignty.test.ts#L328) | `fs.existsSync(path.join(bundleDir, "SCHEMA.md"))` | đồng nhất `true` |
-| [L329](../tests/sovereignty.test.ts#L329) | `fs.existsSync(path.join(bundleDir, "extensions", "test-claims", "claims.json"))` | đồng nhất `true` |
-| [L332](../tests/sovereignty.test.ts#L332) | `exported.manifest.itemCounts.documents` | đồng nhất `1` |
-| [L333](../tests/sovereignty.test.ts#L333) | `exported.manifest.itemCounts.notes` | đồng nhất `2` |
-| [L334](../tests/sovereignty.test.ts#L334) | `exported.manifest.itemCounts.concepts` | đồng nhất `1` |
-| [L335](../tests/sovereignty.test.ts#L335) | `exported.manifest.itemCounts.extensionFiles` | đồng nhất `1` |
-| [L338](../tests/sovereignty.test.ts#L338) | `okVerify.valid` | đồng nhất `true` |
-| [L339](../tests/sovereignty.test.ts#L339) | `okVerify.corruptedFiles` | độ dài `0` |
-| [L348](../tests/sovereignty.test.ts#L348) | `preview.wouldImport.documents` | đồng nhất `1` |
-| [L349](../tests/sovereignty.test.ts#L349) | `preview.wouldImport.notes` | đồng nhất `2` |
-| [L350](../tests/sovereignty.test.ts#L350) | `preview.wouldImport.concepts` | đồng nhất `1` |
-| [L351](../tests/sovereignty.test.ts#L351) | `preview.wouldImport.flashcards` | đồng nhất `1` |
-| [L352](../tests/sovereignty.test.ts#L352) | `preview.wouldImport.learningEvents` | đồng nhất `1` |
-| [L355](../tests/sovereignty.test.ts#L355) | `applied.wouldImport.documents` | đồng nhất `1` |
-| [L357](../tests/sovereignty.test.ts#L357) | `importedDocs` | độ dài `1` |
-| [L358](../tests/sovereignty.test.ts#L358) | `importedDocs[0].title` | đồng nhất `"Epistemic Sovereignty"` |
-| [L362](../tests/sovereignty.test.ts#L362) | `secondPass.wouldImport.documents` | đồng nhất `0` |
-| [L363](../tests/sovereignty.test.ts#L363) | `secondPass.skippedExisting.documents` | đồng nhất `1` |
-| [L374](../tests/sovereignty.test.ts#L374) | `tampered.valid` | đồng nhất `false` |
-| [L375](../tests/sovereignty.test.ts#L375) | `tampered.corruptedFiles` | chứa `"notes/index.json"` |
-| [**L381**](../tests/sovereignty.test.ts#L381) | **cascade-purges documents across SQLite, FTS5, AI logs, and disk files with anonymous audit hash** | — |
-| [L384](../tests/sovereignty.test.ts#L384) | `fs.existsSync(rawFileAbs)` | đồng nhất `true` |
-| [L393](../tests/sovereignty.test.ts#L393) | `res.removedFilesCount` | đồng nhất `1` |
-| [L394](../tests/sovereignty.test.ts#L394) | `res.purgedAiLogsCount` | đồng nhất `1` |
-| [L395](../tests/sovereignty.test.ts#L395) | `res.vacuumed` | đồng nhất `true` |
-| [L396](../tests/sovereignty.test.ts#L396) | `fs.existsSync(rawFileAbs)` | đồng nhất `false` |
-| [L399](../tests/sovereignty.test.ts#L399) | `db.select().from(schema.documents).where(eq(schema.documents.id, "doc_sov_1")).all()` | độ dài `0` |
-| [L402](../tests/sovereignty.test.ts#L402) | `db .select() .from(schema.aiRequestLogs) .where(eq(schema.aiRequestLogs.scopeId, "doc_sov_1")) .all()` | độ dài `0` |
-| [L413](../tests/sovereignty.test.ts#L413) | `ftsHits` | độ dài `0` |
-| [L416](../tests/sovereignty.test.ts#L416) | `auditRows` | độ dài `1` |
-| [L417](../tests/sovereignty.test.ts#L417) | `auditRows[0].entityIdHash` | đồng nhất `res.entityIdHash` |
-| [L418](../tests/sovereignty.test.ts#L418) | `auditRows[0].entityIdHash` | phủ định · chứa `"doc_sov_1"` |
+| [**L212**](../tests/sovereignty.test.ts#L212) | **round-trips verification metadata on both sides without leaking unknown fields** | — |
+| [L215](../tests/sovereignty.test.ts#L215) | `parseOnClient(buildVerifiedProvenanceJson(legacy, " reviewed ", 42))` | bằng theo cấu trúc `expected` |
+| [L216](../tests/sovereignty.test.ts#L216) | `parseProvenanceJson(verifyOnClient(legacy, " reviewed ", 42))` | bằng theo cấu trúc `expected` |
+| [**L221**](../tests/sovereignty.test.ts#L221) | **rejects traversal, reserved names and sibling directories with the same prefix** | — |
+| [L222](../tests/sovereignty.test.ts#L222) | `isInsideDirectory(tempBundleRoot + "-copy", tempBundleRoot)` | đồng nhất `false` |
+| [L226](../tests/sovereignty.test.ts#L226) | `() => resolveSafeBundleRelPath(tempBundleRoot, rel)` | ném lỗi |
+| [**L230**](../tests/sovereignty.test.ts#L230) | **infers provenance accurately and upgrades ai_inferred to ai_verified_by_human** | — |
+| [L243](../tests/sovereignty.test.ts#L243) | `overview` | ← `getSovereigntyOverview()` |
+| [L232](../tests/sovereignty.test.ts#L232) | `inferNoteProvenanceOrigin("human", "ai_chat")` | đồng nhất `"ai_inferred"` |
+| [L233](../tests/sovereignty.test.ts#L233) | `inferConceptProvenanceOrigin("ai_inferred", "manual")` | đồng nhất `"human"` |
+| [L241](../tests/sovereignty.test.ts#L241) | `updated.provenanceOrigin` | đồng nhất `"ai_verified_by_human"` |
+| [L244](../tests/sovereignty.test.ts#L244) | `overview.provenanceBreakdown.source` | ít nhất `1` |
+| [L245](../tests/sovereignty.test.ts#L245) | `overview.provenanceBreakdown.human` | ít nhất `1` |
+| [L246](../tests/sovereignty.test.ts#L246) | `overview.provenanceBreakdown.ai_verified_by_human` | đồng nhất `1` |
+| [**L249**](../tests/sovereignty.test.ts#L249) | **enforces local_only privacy guard at resolveAiTaskRuntime and permits loopback providers only** | — |
+| [L290](../tests/sovereignty.test.ts#L290) | `() => resolveAiTaskRuntime("readerChat", { documentId: "doc_sov_1", locale: "en" })` | ném lỗi `/PRIVACY_LOCAL_ONLY_BLOCKED\|Local-Only Privacy Guard/` |
+| [L313](../tests/sovereignty.test.ts#L313) | `runtime.config?.id` | đồng nhất `"prov_ollama_1"` |
+| [L335](../tests/sovereignty.test.ts#L335) | `enforced.isLocalOnly` | đồng nhất `true` |
+| [L336](../tests/sovereignty.test.ts#L336) | `enforced.fallbackProviders` | độ dài `0` |
+| [L337](../tests/sovereignty.test.ts#L337) | `enforced.repairConfig` | là null |
+| [**L340**](../tests/sovereignty.test.ts#L340) | **rejects unsafe bundle directories including PAGEWISE_DATA_DIR and relative paths** | — |
+| [L341](../tests/sovereignty.test.ts#L341) | `() => assertSafeBundleDirectory("relative/path")` | ném lỗi |
+| [L342](../tests/sovereignty.test.ts#L342) | `() => assertSafeBundleDirectory(tempDataDir)` | ném lỗi |
+| [L343](../tests/sovereignty.test.ts#L343) | `() => assertSafeBundleDirectory(path.join(tempDataDir, "nested"))` | ném lỗi |
+| [**L346**](../tests/sovereignty.test.ts#L346) | **exports, verifies SHA-256, detects tampering, and non-destructively imports pwkb-v1 bundles** | — |
+| [L356](../tests/sovereignty.test.ts#L356) | `exported` | ← `exportOpenKnowledgeBundle({ targetDir: bundleDir, includeRawFiles: true })` |
+| [L367](../tests/sovereignty.test.ts#L367) | `okVerify` | ← `verifyOpenKnowledgeBundle(bundleDir)` |
+| [L357](../tests/sovereignty.test.ts#L357) | `exported.manifest.formatVersion` | đồng nhất `"pwkb-v1"` |
+| [L358](../tests/sovereignty.test.ts#L358) | `fs.existsSync(path.join(bundleDir, "SCHEMA.md"))` | đồng nhất `true` |
+| [L359](../tests/sovereignty.test.ts#L359) | `fs.existsSync(path.join(bundleDir, "extensions", "test-claims", "claims.json"))` | đồng nhất `true` |
+| [L362](../tests/sovereignty.test.ts#L362) | `exported.manifest.itemCounts.documents` | đồng nhất `1` |
+| [L363](../tests/sovereignty.test.ts#L363) | `exported.manifest.itemCounts.notes` | đồng nhất `2` |
+| [L364](../tests/sovereignty.test.ts#L364) | `exported.manifest.itemCounts.concepts` | đồng nhất `1` |
+| [L365](../tests/sovereignty.test.ts#L365) | `exported.manifest.itemCounts.extensionFiles` | đồng nhất `1` |
+| [L368](../tests/sovereignty.test.ts#L368) | `okVerify.valid` | đồng nhất `true` |
+| [L369](../tests/sovereignty.test.ts#L369) | `okVerify.corruptedFiles` | độ dài `0` |
+| [L378](../tests/sovereignty.test.ts#L378) | `preview.wouldImport.documents` | đồng nhất `1` |
+| [L379](../tests/sovereignty.test.ts#L379) | `preview.wouldImport.notes` | đồng nhất `2` |
+| [L380](../tests/sovereignty.test.ts#L380) | `preview.wouldImport.concepts` | đồng nhất `1` |
+| [L381](../tests/sovereignty.test.ts#L381) | `preview.wouldImport.flashcards` | đồng nhất `1` |
+| [L382](../tests/sovereignty.test.ts#L382) | `preview.wouldImport.learningEvents` | đồng nhất `1` |
+| [L385](../tests/sovereignty.test.ts#L385) | `applied.wouldImport.documents` | đồng nhất `1` |
+| [L387](../tests/sovereignty.test.ts#L387) | `importedDocs` | độ dài `1` |
+| [L388](../tests/sovereignty.test.ts#L388) | `importedDocs[0].title` | đồng nhất `"Epistemic Sovereignty"` |
+| [L392](../tests/sovereignty.test.ts#L392) | `secondPass.wouldImport.documents` | đồng nhất `0` |
+| [L393](../tests/sovereignty.test.ts#L393) | `secondPass.skippedExisting.documents` | đồng nhất `1` |
+| [L404](../tests/sovereignty.test.ts#L404) | `tampered.valid` | đồng nhất `false` |
+| [L405](../tests/sovereignty.test.ts#L405) | `tampered.corruptedFiles` | chứa `"notes/index.json"` |
+| [**L411**](../tests/sovereignty.test.ts#L411) | **cascade-purges documents across SQLite, FTS5, AI logs, and disk files with anonymous audit hash** | — |
+| [L414](../tests/sovereignty.test.ts#L414) | `fs.existsSync(rawFileAbs)` | đồng nhất `true` |
+| [L423](../tests/sovereignty.test.ts#L423) | `res.removedFilesCount` | đồng nhất `1` |
+| [L424](../tests/sovereignty.test.ts#L424) | `res.purgedAiLogsCount` | đồng nhất `1` |
+| [L425](../tests/sovereignty.test.ts#L425) | `res.vacuumed` | đồng nhất `true` |
+| [L426](../tests/sovereignty.test.ts#L426) | `fs.existsSync(rawFileAbs)` | đồng nhất `false` |
+| [L429](../tests/sovereignty.test.ts#L429) | `db.select().from(schema.documents).where(eq(schema.documents.id, "doc_sov_1")).all()` | độ dài `0` |
+| [L432](../tests/sovereignty.test.ts#L432) | `db .select() .from(schema.aiRequestLogs) .where(eq(schema.aiRequestLogs.scopeId, "doc_sov_1")) .all()` | độ dài `0` |
+| [L443](../tests/sovereignty.test.ts#L443) | `ftsHits` | độ dài `0` |
+| [L446](../tests/sovereignty.test.ts#L446) | `auditRows` | độ dài `1` |
+| [L447](../tests/sovereignty.test.ts#L447) | `auditRows[0].entityIdHash` | đồng nhất `res.entityIdHash` |
+| [L448](../tests/sovereignty.test.ts#L448) | `auditRows[0].entityIdHash` | phủ định · chứa `"doc_sov_1"` |
 
 **Cách đọc kết quả** · Đọc chính xác các đường đã có kiểm thử. Không suy một guard ở cấp tác vụ đã bao phủ mọi bước truy hồi, tệp đính kèm và tiện ích.
 
@@ -16534,17 +16641,17 @@ Lấy một bộ dữ liệu giả gồm ghi chú N dẫn tới ảnh P và tài
 ### 12.8 Góc chủ dự án · Làm chủ bảo mật, riêng tư & chủ quyền dữ liệu (`pwkb-v1`)
 
 > [!CAUTION] Năm ranh giới đỏ bất di bất dịch về bảo mật của chủ dự án
-> 1. **Cấm gọi `fetch()` trần** cho URL bên ngoài — bắt buộc qua `safe-fetch.ts` + `url-guard.ts`.
-> 2. **Cấm chèn HTML thô chưa lọc** — luôn qua `client-sanitize.ts` và `RichMarkdown`.
+> 1. **Cấm gọi `fetch()` trần** cho URL bên ngoài — bắt buộc qua [`safe-fetch.ts`](../src/lib/security/safe-fetch.ts), [`url-guard.ts`](../src/lib/security/url-guard.ts) và chính sách mạng runtime [`network-policy.ts`](../src/lib/security/network-policy.ts) (so khớp tên miền ở ranh giới host qua [`domain-pattern.ts`](../src/lib/security/domain-pattern.ts)).
+> 2. **Cấm chèn HTML thô chưa lọc hoặc mở iframe không rào CSP** — luôn qua [`client-sanitize.ts`](../src/lib/security/client-sanitize.ts), `RichMarkdown`, và cầu iframe kèm CSP chặt trong [`preview-frame.ts`](../src/lib/security/preview-frame.ts) (chống thoát thẻ `<script>` bằng `\u003c`).
 > 3. **Cấm lưu khóa API ra chỗ khác** ngoài trường đã mã hóa qua `provider-key.ts` (`crypto.ts`).
-> 4. **Cấm lộ đường dẫn máy thật hay stack trace** trong bất kỳ JSON lỗi nào.
+> 4. **Cấm lộ đường dẫn máy thật, stack trace hay để symlink vượt ranh giới thư mục** — mọi thao tác ghi gói `pwkb-v1` hoặc đồng bộ Vault phải chuẩn hóa đường dẫn xuyên qua thư mục tổ tiên hiện hữu bằng [`real-directory.ts`](../src/lib/security/real-directory.ts) (`resolveThroughExistingAncestor` + `isInsideDirectory`, chống vòng lặp symlink quá 32 tầng).
 > 5. **Luôn mặc định chạy thử (`dryRun: true`)** trước khi nhập gói `pwkb-v1` hoặc xóa hàng loạt.
 
 **Quy trình tự diễn tập an toàn trên kho tạm**
 
 1. Dựng kho tạm qua `$env:PAGEWISE_DATA_DIR` (như chương 3), nạp 2 sổ giả A và B kèm 1 hình ảnh ghi chú.
 2. Thử xuất gói tri thức và xác minh toàn vẹn bằng lệnh có sẵn: `npm run pwkb:verify`.
-3. Chạy bộ kiểm định an toàn & độ bền: `npm run eval:quick` (chạy `sovereignty`, `privacy-matrix`, `sandbox`) và `npm run eval:standard` (chạy `durability`).
+3. Chạy bộ kiểm định an toàn, ranh giới & độ bền: `npx vitest run tests/workspace-boundaries.test.ts`, `npm run eval:quick` (chạy `sovereignty`, `privacy-matrix`, `sandbox`) và `npm run eval:standard` (chạy `durability`).
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Người dùng chọn app cục bộ như PageWise vì họ muốn **toàn quyền sở hữu tri thức của mình suốt 10–20 năm mà không bị khóa chặt vào bất kỳ hãng đám mây nào**. Bảo vệ tốt gói xuất mở `pwkb-v1`, rào `local_only` và quy trình phục hồi ZIP chính là lời hứa danh dự của chủ dự án.
@@ -16837,16 +16944,16 @@ Bảng dưới đây trích những đối tượng khai báo trực tiếp có 
 
 | Dòng | Mã | Vai trò | Biểu thức kiểm hoặc đo |
 | --- | --- | --- | --- |
-| [L73](../evals/suites/functional.ts#L73) | `"func.build.duration_ms"` | Chỉ số | direction → `"lower"` · value → `buildRes.durationMs` · unit → `"ms"` |
-| [L82](../evals/suites/functional.ts#L82) | `"func.build"` | Điều kiện | severity → `"hard"` · passed → `false` |
-| [L117](../evals/suites/functional.ts#L117) | `"func.build"` | Điều kiện | severity → `"hard"` · passed → `buildRes.exitCode === 0` · skipped → `skipBuild` |
-| [L127](../evals/suites/functional.ts#L127) | `"func.smoke.local"` | Điều kiện | severity → `"hard"` · passed → `smokeLocalRes.exitCode === 0` |
-| [L137](../evals/suites/functional.ts#L137) | `"func.e2e.ui_smoke"` | Điều kiện | severity → `"hard"` · passed → `e2eRes.exitCode === 0` |
-| [L149](../evals/suites/functional.ts#L149) | `"func.smoke.office"` | Điều kiện | severity → `"hard" as const` · passed → `officeSmokeRes.exitCode === 0` |
-| [L160](../evals/suites/functional.ts#L160) | `"func.smoke.office"` | Điều kiện | severity → `"hard" as const` · passed → `false` · skipped → `true` |
-| [L167](../evals/suites/functional.ts#L167) | `"func.suites.pass_rate"` | Chỉ số | direction → `"higher"` · value → `roundNum(passRate * 100, 1)` · unit → `"%"` · failDelta → `0.1` |
-| [L178](../evals/suites/functional.ts#L178) | `"func.build.duration_ms"` | Chỉ số | direction → `"lower" as const` · value → `buildRes.durationMs` · unit → `"ms"` · deltaMode → `"percent" as const` · warnDelta → `30` |
-| [L189](../evals/suites/functional.ts#L189) | `"func.e2e.duration_ms"` | Chỉ số | direction → `"lower"` · value → `e2eRes.durationMs` · unit → `"ms"` · deltaMode → `"percent"` · warnDelta → `35` |
+| [L101](../evals/suites/functional.ts#L101) | `"func.build.duration_ms"` | Chỉ số | direction → `"lower"` · value → `buildRes.durationMs` · unit → `"ms"` |
+| [L110](../evals/suites/functional.ts#L110) | `"func.build"` | Điều kiện | severity → `"hard"` · passed → `false` |
+| [L148](../evals/suites/functional.ts#L148) | `"func.build"` | Điều kiện | severity → `"hard"` · passed → `buildRes.exitCode === 0` · skipped → `skipBuild` |
+| [L158](../evals/suites/functional.ts#L158) | `"func.smoke.local"` | Điều kiện | severity → `"hard"` · passed → `smokeLocalRes.exitCode === 0` |
+| [L168](../evals/suites/functional.ts#L168) | `"func.e2e.ui_smoke"` | Điều kiện | severity → `"hard"` · passed → `e2eRes.exitCode === 0` |
+| [L180](../evals/suites/functional.ts#L180) | `"func.smoke.office"` | Điều kiện | severity → `"hard" as const` · passed → `officeSmokeRes.exitCode === 0` |
+| [L190](../evals/suites/functional.ts#L190) | `"func.smoke.office"` | Điều kiện | severity → `"hard" as const` · passed → `false` · skipped → `true` |
+| [L198](../evals/suites/functional.ts#L198) | `"func.suites.pass_rate"` | Chỉ số | direction → `"higher"` · value → `roundNum(passRate * 100, 1)` · unit → `"%"` · failDelta → `0.1` |
+| [L209](../evals/suites/functional.ts#L209) | `"func.build.duration_ms"` | Chỉ số | direction → `"lower" as const` · value → `buildRes.durationMs` · unit → `"ms"` · deltaMode → `"percent" as const` · warnDelta → `30` |
+| [L220](../evals/suites/functional.ts#L220) | `"func.e2e.duration_ms"` | Chỉ số | direction → `"lower"` · value → `e2eRes.durationMs` · unit → `"ms"` · deltaMode → `"percent"` · warnDelta → `35` |
 
 <a id="muc-13-05-07"></a>
 
@@ -16854,12 +16961,18 @@ Bảng dưới đây trích những đối tượng khai báo trực tiếp có 
 
 | Dòng | Mã | Vai trò | Biểu thức kiểm hoặc đo |
 | --- | --- | --- | --- |
-| [L69](../evals/suites/harness.eval.ts#L69) | `"harness.workspace_coverage"` | Điều kiện | severity → `"hard"` · passed → `domainCountOk` |
-| [L76](../evals/suites/harness.eval.ts#L76) | `"harness.intent_routing"` | Điều kiện | severity → `"hard"` · passed → `intentOk` |
-| [L83](../evals/suites/harness.eval.ts#L83) | `"harness.autonomy_permissions"` | Điều kiện | severity → `"hard"` · passed → `permOk` |
-| [L90](../evals/suites/harness.eval.ts#L90) | `"harness.subagent_isolation"` | Điều kiện | severity → `"hard"` · passed → `subIsolationOk` |
-| [L97](../evals/suites/harness.eval.ts#L97) | `"harness.navigation_guard"` | Điều kiện | severity → `"hard"` · passed → `navOk` |
-| [L110](../evals/suites/harness.eval.ts#L110) | `"harness.workspace_gate_pass_rate"` | Chỉ số | direction → `"higher"` · value → `Number(passRate.toFixed(4))` · unit → `"ratio"` |
+| [L195](../evals/suites/harness.eval.ts#L195) | `"harness.workspace_coverage"` | Điều kiện | severity → `"hard"` · passed → `domainCountOk` |
+| [L202](../evals/suites/harness.eval.ts#L202) | `"harness.intent_routing"` | Điều kiện | severity → `"hard"` · passed → `intentOk` |
+| [L209](../evals/suites/harness.eval.ts#L209) | `"harness.autonomy_permissions"` | Điều kiện | severity → `"hard"` · passed → `permOk` |
+| [L216](../evals/suites/harness.eval.ts#L216) | `"harness.subagent_isolation"` | Điều kiện | severity → `"hard"` · passed → `subIsolationOk` |
+| [L223](../evals/suites/harness.eval.ts#L223) | `"harness.navigation_guard"` | Điều kiện | severity → `"hard"` · passed → `navOk` |
+| [L230](../evals/suites/harness.eval.ts#L230) | `"harness.plan_mode_readonly_lock"` | Điều kiện | severity → `"hard"` · passed → `planReadOnlyOk` |
+| [L239](../evals/suites/harness.eval.ts#L239) | `"harness.pattern_permission_matching"` | Điều kiện | severity → `"hard"` · passed → `patternPermOk` |
+| [L248](../evals/suites/harness.eval.ts#L248) | `"harness.tool_pair_safe_compaction"` | Điều kiện | severity → `"hard"` · passed → `compactionSafeOk` |
+| [L257](../evals/suites/harness.eval.ts#L257) | `"harness.coder_subagent_sandbox_isolation"` | Điều kiện | severity → `"hard"` · passed → `coderMergeGatedOk` |
+| [L266](../evals/suites/harness.eval.ts#L266) | `"harness.goal_loop_budget_enforcement"` | Điều kiện | severity → `"hard"` · passed → `goalBudgetOk` |
+| [L275](../evals/suites/harness.eval.ts#L275) | `"harness.lifecycle_hooks_and_mcp_lazy"` | Điều kiện | severity → `"hard"` · passed → `hooksAndMcpOk` |
+| [L290](../evals/suites/harness.eval.ts#L290) | `"harness.workspace_gate_pass_rate"` | Chỉ số | direction → `"higher"` · value → `Number(passRate.toFixed(4))` · unit → `"ratio"` |
 
 <a id="muc-13-05-08"></a>
 
@@ -17750,7 +17863,7 @@ flowchart LR
 3. Trước khi ghép nhánh lớn hoặc phát hành: chạy `npm run eval:standard` (và so sánh tiến bộ qua `npm run eval:compare`).
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
-> Một dự án phần mềm + AI mà không có thước đo cố định thì mỗi lần sửa một tính năng mới sẽ âm thầm làm hỏng hai tính năng cũ. Bộ **31 eval suite cùng 193 tệp kiểm thử tự động** của PageWise (bao gồm cả các bộ kiểm thử mới cho Agent Harness v2: [`harness-context-engine.test.ts`](../tests/harness-context-engine.test.ts), [`harness-execution-modes.test.ts`](../tests/harness-execution-modes.test.ts), [`harness-subagents.test.ts`](../tests/harness-subagents.test.ts), [`harness-turn-rewind.test.ts`](../tests/harness-turn-rewind.test.ts), [`harness-durable-hooks-mcp.test.ts`](../tests/harness-durable-hooks-mcp.test.ts); Vault & Web: [`notes-attachments-trash-sync.test.ts`](../tests/notes-attachments-trash-sync.test.ts), [`web-smart-media.test.ts`](../tests/web-smart-media.test.ts); và Settings/Chat mới: [`settings-hub-phase5.test.ts`](../tests/settings-hub-phase5.test.ts), [`ui-theme-studio.test.ts`](../tests/ui-theme-studio.test.ts), [`standalone-chat-settings-redesign.test.ts`](../tests/standalone-chat-settings-redesign.test.ts), [`chat-grill-me-and-skill-pills.test.ts`](../tests/chat-grill-me-and-skill-pills.test.ts), [`chat-comprehensive-skills-and-palette.test.ts`](../tests/chat-comprehensive-skills-and-palette.test.ts)) chính là **"hệ miễn dịch tự động"** giúp một mình bạn vẫn kiểm soát chất lượng vững vàng như cả một đội ngũ lớn.
+> Một dự án phần mềm + AI mà không có thước đo cố định thì mỗi lần sửa một tính năng mới sẽ âm thầm làm hỏng hai tính năng cũ. Bộ **31 eval suite cùng 195 tệp kiểm thử tự động** của PageWise (bao gồm cả các bộ kiểm thử mới cho Agent Harness v2: [`harness-context-engine.test.ts`](../tests/harness-context-engine.test.ts), [`harness-execution-modes.test.ts`](../tests/harness-execution-modes.test.ts), [`harness-subagents.test.ts`](../tests/harness-subagents.test.ts), [`harness-turn-rewind.test.ts`](../tests/harness-turn-rewind.test.ts), [`harness-durable-hooks-mcp.test.ts`](../tests/harness-durable-hooks-mcp.test.ts); Vault & Web: [`notes-attachments-trash-sync.test.ts`](../tests/notes-attachments-trash-sync.test.ts), [`web-smart-media.test.ts`](../tests/web-smart-media.test.ts); Settings/Chat mới: [`settings-hub-phase5.test.ts`](../tests/settings-hub-phase5.test.ts), [`ui-theme-studio.test.ts`](../tests/ui-theme-studio.test.ts), [`standalone-chat-settings-redesign.test.ts`](../tests/standalone-chat-settings-redesign.test.ts), [`chat-grill-me-and-skill-pills.test.ts`](../tests/chat-grill-me-and-skill-pills.test.ts), [`chat-comprehensive-skills-and-palette.test.ts`](../tests/chat-comprehensive-skills-and-palette.test.ts); và bộ kiểm thử hợp đồng/ranh giới: [`learning-api-contracts.test.ts`](../tests/learning-api-contracts.test.ts), [`workspace-boundaries.test.ts`](../tests/workspace-boundaries.test.ts)) chính là **"hệ miễn dịch tự động"** giúp một mình bạn vẫn kiểm soát chất lượng vững vàng như cả một đội ngũ lớn.
 
 <a id="phieu-c-13"></a>
 
@@ -18160,23 +18273,24 @@ Nếu bước cuối không nhận thay đổi, tìm dấu vết ở hàng chờ
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
-| [**L17**](../tests/chat-steering-queue.test.ts#L17) | **accepts steering while steerable and drains into prepareStep messages** | — |
-| [L25](../tests/chat-steering-queue.test.ts#L25) | `res.accepted` | đồng nhất `true` |
-| [L26](../tests/chat-steering-queue.test.ts#L26) | `res.mode` | đồng nhất `"steered"` |
-| [L42](../tests/chat-steering-queue.test.ts#L42) | `applied` | số lần gọi `1` |
-| [L43](../tests/chat-steering-queue.test.ts#L43) | `stepResult?.messages` | độ dài `2` |
-| [L44](../tests/chat-steering-queue.test.ts#L44) | `String(stepResult?.messages?.[1]?.content)` | chứa `"Focus only on section 3"` |
-| [L46](../tests/chat-steering-queue.test.ts#L46) | `drainRunSteering("run_1")` | độ dài `0` |
-| [**L49**](../tests/chat-steering-queue.test.ts#L49) | **falls back to queued mode when run enters final synthesis phase or is absent** | — |
-| [L53](../tests/chat-steering-queue.test.ts#L53) | `res` | ← `submitRunSteering({ runId: "run_2", text: "Add a diagram" })` |
-| [L57](../tests/chat-steering-queue.test.ts#L57) | `resAfter` | ← `submitRunSteering({ runId: "run_2", text: "Another question" })` |
-| [L54](../tests/chat-steering-queue.test.ts#L54) | `res` | bằng theo cấu trúc `{ accepted: false, mode: "queued", reason: "final_phase" }` |
-| [L58](../tests/chat-steering-queue.test.ts#L58) | `resAfter` | bằng theo cấu trúc `{ accepted: false, mode: "queued", reason: "no_active_run" }` |
-| [**L61**](../tests/chat-steering-queue.test.ts#L61) | **enforces final phase automatically on the last reserved step** | — |
-| [L76](../tests/chat-steering-queue.test.ts#L76) | `lateSteer` | ← `submitRunSteering({ runId: "run_3", text: "Đổi hướng" })` |
-| [L74](../tests/chat-steering-queue.test.ts#L74) | `finalStep?.activeTools` | bằng theo cấu trúc `[]` |
-| [L77](../tests/chat-steering-queue.test.ts#L77) | `lateSteer.accepted` | đồng nhất `false` |
-| [L78](../tests/chat-steering-queue.test.ts#L78) | `lateSteer.mode` | đồng nhất `"queued"` |
+| [**L18**](../tests/chat-steering-queue.test.ts#L18) | **accepts steering while steerable and drains into prepareStep messages** | — |
+| [L26](../tests/chat-steering-queue.test.ts#L26) | `res.accepted` | đồng nhất `true` |
+| [L27](../tests/chat-steering-queue.test.ts#L27) | `res.mode` | đồng nhất `"steered"` |
+| [L43](../tests/chat-steering-queue.test.ts#L43) | `applied` | số lần gọi `1` |
+| [L44](../tests/chat-steering-queue.test.ts#L44) | `stepResult?.messages` | độ dài `2` |
+| [L45](../tests/chat-steering-queue.test.ts#L45) | `String(stepResult?.messages?.[1]?.content)` | chứa `"Focus only on section 3"` |
+| [L47](../tests/chat-steering-queue.test.ts#L47) | `drainRunSteering("run_1")` | độ dài `0` |
+| [L48](../tests/chat-steering-queue.test.ts#L48) | `getAppliedRunSteering("run_1")` | khớp `[{ text: "Focus only on section 3" }]` |
+| [**L51**](../tests/chat-steering-queue.test.ts#L51) | **falls back to queued mode when run enters final synthesis phase or is absent** | — |
+| [L55](../tests/chat-steering-queue.test.ts#L55) | `res` | ← `submitRunSteering({ runId: "run_2", text: "Add a diagram" })` |
+| [L59](../tests/chat-steering-queue.test.ts#L59) | `resAfter` | ← `submitRunSteering({ runId: "run_2", text: "Another question" })` |
+| [L56](../tests/chat-steering-queue.test.ts#L56) | `res` | bằng theo cấu trúc `{ accepted: false, mode: "queued", reason: "final_phase" }` |
+| [L60](../tests/chat-steering-queue.test.ts#L60) | `resAfter` | bằng theo cấu trúc `{ accepted: false, mode: "queued", reason: "no_active_run" }` |
+| [**L63**](../tests/chat-steering-queue.test.ts#L63) | **enforces final phase automatically on the last reserved step** | — |
+| [L78](../tests/chat-steering-queue.test.ts#L78) | `lateSteer` | ← `submitRunSteering({ runId: "run_3", text: "Đổi hướng" })` |
+| [L76](../tests/chat-steering-queue.test.ts#L76) | `finalStep?.activeTools` | bằng theo cấu trúc `[]` |
+| [L79](../tests/chat-steering-queue.test.ts#L79) | `lateSteer.accepted` | đồng nhất `false` |
+| [L80](../tests/chat-steering-queue.test.ts#L80) | `lateSteer.mode` | đồng nhất `"queued"` |
 
 **Quyết định tiếp theo** · Khi cả lượt hiện tại và kế tiếp đều có nội dung, ưu tiên kiểm nhận trùng.
 
@@ -18747,7 +18861,7 @@ Trước khi tìm nguyên nhân ở model, hãy chia câu chuyện thành bốn 
 | Tách sự kiện | Dòng JSON | Có dòng hoàn chỉnh nào chưa được chuyển đi? |
 | Cập nhật | Thành phần của câu trả lời | Sự kiện đã tới có nhắm đúng lượt và loại nội dung không? |
 
-Đọc [đường nhận của PageWise](../src/features/chat/stream-client.ts#L429). Đầu vào của hàm này là phản hồi gửi tới trình duyệt. Giao thức ở kết nối từ máy chủ đến nhà cung cấp có thể khác.
+Đọc [đường nhận của PageWise](../src/features/chat/stream-client-reader.ts#L3) (được tái xuất qua [`stream-client.ts`](../src/features/chat/stream-client.ts#L390)). Đầu vào của hàm này là phản hồi gửi tới trình duyệt. Giao thức ở kết nối từ máy chủ đến nhà cung cấp có thể khác.
 
 #### Mẫu 1 · Hai gói, ba dòng
 
@@ -18773,7 +18887,7 @@ Hãy che bảng đáp án và ghi sau mỗi bước hai thứ. Số dòng hoàn 
 
 Gói thứ hai phải được nối với phần dư trước khi tách. Một lần đọc chưa chắc tương ứng với một tin nhắn hay một sự kiện.
 
-Dòng thứ ba không có ký tự xuống dòng ở cuối. [Bước cuối](../src/features/chat/stream-client.ts#L457) gọi bộ chuyển với nội dung còn lại và phần giải mã cuối. Nếu bỏ bước này, người học mất đúng sự kiện thứ ba.
+Dòng thứ ba không có ký tự xuống dòng ở cuối. [Bước cuối](../src/features/chat/stream-client-reader.ts#L35) gọi bộ chuyển với nội dung còn lại và phần giải mã cuối. Nếu bỏ bước này, người học mất đúng sự kiện thứ ba.
 
 </details>
 
@@ -18800,17 +18914,17 @@ Trong chuỗi UTF-8, một chữ có thể cần nhiều byte. Chia giữa các 
 | `{"type":"demo"` | Chuỗi JSON chưa khép | Phân biệt dòng chưa đầy với phần dư đã kết thúc |
 | `null` | JSON hợp lệ nhưng không có đối tượng dùng được | Không chuyển cho callback |
 
-Xem [điều kiện kiểm loại](../src/features/chat/stream-client.ts#L441). Ép kiểu TypeScript ở đây giúp trình biên dịch hiểu ý định. Nó không xác thực trọn cấu trúc của mọi biến thể sự kiện tại runtime.
+Xem [điều kiện kiểm loại](../src/features/chat/stream-client-reader.ts#L21). Ép kiểu TypeScript ở đây giúp trình biên dịch hiểu ý định. Nó không xác thực trọn cấu trúc của mọi biến thể sự kiện tại runtime.
 
 #### Mẫu 4 · Hủy giữa hai dòng
 
 Tại mốc t0, callback đã nhận dòng 1. Ở t1 người dùng hủy. Ở t2 có dữ liệu cho dòng 2.
 
-[Trình đọc](../src/features/chat/stream-client.ts#L434) kiểm signal, gắn hành vi hủy reader và kiểm lại khi dispatch. Khi xử lý lỗi, xem đường gọi cancel và khối finally dọn listener, nhả khóa reader.
+[Trình đọc](../src/features/chat/stream-client-reader.ts#L8) kiểm signal, gắn hành vi hủy reader và kiểm lại khi dispatch. Khi xử lý lỗi, xem đường gọi cancel và khối finally dọn listener, nhả khóa reader.
 
 Phần này trả lời câu hỏi trình duyệt có tiếp tục nhận dòng hay không. Nó không xác định bản ghi nào đã được commit tại máy chủ.
 
-Muốn biết nội dung còn sau khi mở lại, đối chiếu [đường hoàn tất](../src/features/chat/finishChatStream.ts), [mã tích lũy](../src/features/chat/stream-client.ts#L262) và [kiểm thử các biến thể luồng](../tests/chat-stream-variants.test.ts).
+Muốn biết nội dung còn sau khi mở lại, đối chiếu [đường hoàn tất](../src/features/chat/finishChatStream.ts), [mã tích lũy](../src/features/chat/stream-client.ts#L263) và [kiểm thử các biến thể luồng](../tests/chat-stream-variants.test.ts).
 
 #### Thực hành giao ca
 
@@ -19962,7 +20076,7 @@ Trong hai hàng cuối, thông tin bên trong `Binh.md` giống nhau. Chỉ sự
 
 Gọi D là dấu nhận dạng nội dung tệp, B là dấu nhận dạng nội dung tuần tự hóa từ DB. Mỗi bên có mốc cũ riêng. Nếu dấu cũ của tệp trống, phép so xem phía đĩa có thay đổi. Nếu dấu cũ của DB trống, riêng phép kiểm đổi nội dung DB lại trả về sai. Đổi tiêu đề hoặc thư mục trong DB vẫn có thể làm cờ thay đổi tổng hợp bật.
 
-[Thứ tự phân nhánh](../src/features/notes/vault-sync-serviceHelpers.ts#L296) giải thích vì sao một bản ghi có thể được đếm là không đổi dù hai phía vẫn khác nhau.
+[Thứ tự phân nhánh](../src/features/notes/vault-sync-serviceHelpers.ts#L301) giải thích vì sao một bản ghi có thể được đếm là không đổi dù hai phía vẫn khác nhau.
 
 | Vòng | Mốc của lần trước (D, B) | Hiện tại (D, B) | Kết quả khi tiêu đề và thư mục giữ nguyên |
 | --- | --- | --- | --- |
@@ -19970,7 +20084,7 @@ Gọi D là dấu nhận dạng nội dung tệp, B là dấu nhận dạng nộ
 | 2 | b, c | b, c | Hai nội dung chưa bằng nhau, nhưng mỗi bên vẫn giống mốc của mình. Tăng `unchanged` và giữ cờ. |
 | 3 | b, c | d, d | Hai bản nay bằng nhau. Nhánh hòa giải nội dung bằng nhau chạy trước nhánh hai bên cùng đổi. |
 
-Bảng chỉ theo dấu cặp tệp và ghi chú ban đầu. Nếu một bên được di chuyển ở vòng 3, [hòa giải siêu dữ liệu](../src/features/notes/vault-sync-serviceHelpers.ts#L105) còn phải xét tên và thư mục. Việc hai văn bản đã giống nhau chưa kết thúc toàn bộ công việc.
+Bảng chỉ theo dấu cặp tệp và ghi chú ban đầu. Nếu một bên được di chuyển ở vòng 3, [hòa giải siêu dữ liệu](../src/features/notes/vault-sync-serviceHelpers.ts#L91) còn phải xét tên và thư mục. Việc hai văn bản đã giống nhau chưa kết thúc toàn bộ công việc.
 
 #### Bước 3 · Phân biệt hai hướng mất bản
 
@@ -19978,13 +20092,13 @@ Bảng chỉ theo dấu cặp tệp và ghi chú ban đầu. Nếu một bên đ
 
 Khi quét đủ, [nhánh xét xóa](../src/features/notes/vault-sync-unmatched.ts#L39) yêu cầu có mốc trước, có dấu nội dung DB cũ, nội dung hiện tại còn khớp, tiêu đề khớp và thư mục khớp theo phép so chữ thường. Nếu điều kiện không thỏa, nhánh kế tiếp tìm tên khả dụng và lên kế hoạch tạo tệp từ ghi chú DB.
 
-**Ghi chú DB biến mất, tệp còn.** [Nhánh ngược](../src/features/notes/vault-sync-serviceHelpers.ts#L268) so nội dung tệp với dấu trên đĩa đã lưu. Tệp vẫn như cũ được đưa vào kế hoạch chuyển tới nơi chứa tệp bỏ đi. Tệp đã sửa được xét tiếp như một ghi chú mới. Muốn dự đoán hướng đi, người hỗ trợ phải biết bên nào vắng và bên còn lại có đổi hay không.
+**Ghi chú DB biến mất, tệp còn.** [Nhánh ngược](../src/features/notes/vault-sync-serviceHelpers.ts#L269) so nội dung tệp với dấu trên đĩa đã lưu. Tệp vẫn như cũ được đưa vào kế hoạch chuyển tới nơi chứa tệp bỏ đi. Tệp đã sửa được xét tiếp như một ghi chú mới. Muốn dự đoán hướng đi, người hỗ trợ phải biết bên nào vắng và bên còn lại có đổi hay không.
 
 **Bài đối chứng.** Ghi chú N chưa đổi, có đầy đủ mốc, không tìm thấy tệp. Với kết quả quét đầy đủ và `dryRun = true`, bộ đếm `deletedInDb` có thể tăng dù không xóa hàng thật. Đổi duy nhất kết quả quét thành chưa đầy đủ, nhánh trên giữ mốc. Đổi tiếp lần quét về đầy đủ nhưng cho người học sửa tiêu đề trong DB, kết luận chuyển sang tạo lại tệp. Chỉ nhìn bộ đếm mà bỏ qua hai cờ của lần chạy sẽ dễ mô tả sai điều đã xảy ra.
 
 #### Bước 4 · Chỉ ra giới hạn giao dịch
 
-Theo [dịch vụ điều phối](../src/features/notes/vault-sync-service.ts#L39), việc xét từng tệp, xử lý phần chưa ghép và xây lại liên kết khi cần nằm trong giao dịch SQLite. Sau khi giao dịch trả về, [bộ thực thi thao tác tệp](../src/features/notes/executeSyncWrites.ts#L18) mới xử lý các việc đã xếp. Cuối cùng nó ghi [manifest tạm rồi đổi tên](../src/features/notes/executeSyncWrites.ts#L51).
+Theo [dịch vụ điều phối](../src/features/notes/vault-sync-service.ts#L50), việc xét từng tệp, xử lý phần chưa ghép và xây lại liên kết khi cần nằm trong giao dịch SQLite. Sau khi giao dịch trả về, [bộ thực thi thao tác tệp](../src/features/notes/executeSyncWrites.ts#L18) mới xử lý các việc đã xếp. Cuối cùng nó ghi [manifest tạm rồi đổi tên](../src/features/notes/executeSyncWrites.ts#L51).
 
 Giả sử DB đã ghi xong nhưng một lần ghi tệp sau đó thất bại. Người điều tra cần giữ riêng ba bằng chứng là tình trạng DB, các tệp đã ghi được và manifest cuối cùng đọc được. Một giao dịch DB thành công chỉ xác nhận phần việc thuộc DB. Khi trình bày [bài hai thiết bị](#tuan-41), hãy nêu rõ cơ chế bổ sung nào xử lý được khoảng hở này trong thiết kế của bạn.
 
@@ -20993,52 +21107,52 @@ Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt
 | [L122](../tests/harness-workspace.test.ts#L122) | `filtered.create_course` | chưa định nghĩa |
 | [L123](../tests/harness-workspace.test.ts#L123) | `filtered.list_scheduled_workflows` | chưa định nghĩa |
 | [L124](../tests/harness-workspace.test.ts#L124) | `filtered.get_mastery_overview` | khác undefined |
-| [**L127**](../tests/harness-workspace.test.ts#L127) | **compacts bulky messages mid-run when context utilization crosses 72%** | — |
-| [L143](../tests/harness-workspace.test.ts#L143) | `controller.state.compactedMidRun` | đồng nhất `true` |
-| [L144](../tests/harness-workspace.test.ts#L144) | `stepRes?.messages?.length` | nhỏ hơn `bulkyMessages.length` |
-| [**L147**](../tests/harness-workspace.test.ts#L147) | **repairs stringified tool arguments universally and exposes all safe read tools to sub-agents** | — |
-| [L172](../tests/harness-workspace.test.ts#L172) | `repaired` | phủ định · là null |
-| [L174](../tests/harness-workspace.test.ts#L174) | `parsed.ids` | bằng theo cấu trúc `["doc_1", "doc_2"]` |
-| [L175](../tests/harness-workspace.test.ts#L175) | `parsed.tags` | bằng theo cấu trúc `["math"]` |
-| [L183](../tests/harness-workspace.test.ts#L183) | `subSafe.get_mastery_overview` | khác undefined |
-| [L184](../tests/harness-workspace.test.ts#L184) | `subSafe.get_dashboard_summary` | khác undefined |
-| [L185](../tests/harness-workspace.test.ts#L185) | `subSafe.list_library_documents_overview` | khác undefined |
-| [L186](../tests/harness-workspace.test.ts#L186) | `subSafe.sandbox_list_files` | khác undefined |
-| [L187](../tests/harness-workspace.test.ts#L187) | `subSafe.sandbox_run_sql` | khác undefined |
-| [L189](../tests/harness-workspace.test.ts#L189) | `subSafe.create_course` | chưa định nghĩa |
-| [L190](../tests/harness-workspace.test.ts#L190) | `subSafe.delete_course` | chưa định nghĩa |
-| [L191](../tests/harness-workspace.test.ts#L191) | `subSafe.sandbox_run_local_command` | chưa định nghĩa |
-| [**L194**](../tests/harness-workspace.test.ts#L194) | **executes across Concepts, Dashboard/Study Sessions, Courses, Bookmarks, Settings, and Navigation** | — |
-| [L202](../tests/harness-workspace.test.ts#L202) | `seeded` | ← `await (tools.seed_concepts_from_toc as unknown as ExecTool).execute({})` |
-| [L233](../tests/harness-workspace.test.ts#L233) | `dash` | ← `await (tools.get_dashboard_summary as unknown as ExecTool).execute({})` |
-| [L203](../tests/harness-workspace.test.ts#L203) | `seeded.ok` | đồng nhất `true` |
-| [L209](../tests/harness-workspace.test.ts#L209) | `createdConcept.ok` | đồng nhất `true` |
-| [L215](../tests/harness-workspace.test.ts#L215) | `misc.ok` | đồng nhất `true` |
-| [L220](../tests/harness-workspace.test.ts#L220) | `resolvedMisc.ok` | đồng nhất `true` |
-| [L229](../tests/harness-workspace.test.ts#L229) | `courseRes.ok` | đồng nhất `true` |
-| [L230](../tests/harness-workspace.test.ts#L230) | `courseRes.documentCount` | đồng nhất `1` |
-| [L234](../tests/harness-workspace.test.ts#L234) | `dash.ok` | đồng nhất `true` |
-| [L240](../tests/harness-workspace.test.ts#L240) | `studySess.ok` | đồng nhất `true` |
-| [L247](../tests/harness-workspace.test.ts#L247) | `bm.ok` | đồng nhất `true` |
-| [L251](../tests/harness-workspace.test.ts#L251) | `lib.totalMatched` | đồng nhất `1` |
-| [L259](../tests/harness-workspace.test.ts#L259) | `sched.ok` | đồng nhất `true` |
-| [L261](../tests/harness-workspace.test.ts#L261) | `settingsRes.ok` | đồng nhất `true` |
-| [L267](../tests/harness-workspace.test.ts#L267) | `navOk.ok` | đồng nhất `true` |
-| [L271](../tests/harness-workspace.test.ts#L271) | `navBlocked.ok` | đồng nhất `false` |
-| [**L274**](../tests/harness-workspace.test.ts#L274) | **supports Guided vs Autonomous permission policy and True Pause -&gt; Execute -&gt; Auto-Resume** | — |
-| [L315](../tests/harness-workspace.test.ts#L315) | `execRes` | ← `await executeApprovedCheckpointTool(resolved!.checkpoint)` |
-| [L275](../tests/harness-workspace.test.ts#L275) | `resolveToolRiskLevel("create_course")` | đồng nhất `"review"` |
-| [L276](../tests/harness-workspace.test.ts#L276) | `resolveToolRiskLevel("delete_course")` | đồng nhất `"dangerous"` |
-| [L277](../tests/harness-workspace.test.ts#L277) | `resolveToolRiskLevel("apply_settings_profile")` | đồng nhất `"dangerous"` |
-| [L279](../tests/harness-workspace.test.ts#L279) | `evaluateToolPermission("create_course", { autonomyMode: "guided" }).decision` | đồng nhất `"ask"` |
-| [L280](../tests/harness-workspace.test.ts#L280) | `evaluateToolPermission("create_course", { autonomyMode: "autonomous" }).decision` | đồng nhất `"allow"` |
-| [L281](../tests/harness-workspace.test.ts#L281) | `evaluateToolPermission("delete_course", { autonomyMode: "autonomous" }).decision` | đồng nhất `"ask"` |
-| [L312](../tests/harness-workspace.test.ts#L312) | `resolved` | phủ định · là null |
-| [L313](../tests/harness-workspace.test.ts#L313) | `resolved!.policy?.alwaysAllowTools` | chứa `"create_course"` |
-| [L316](../tests/harness-workspace.test.ts#L316) | `execRes?.executed` | đồng nhất `true` |
-| [L317](../tests/harness-workspace.test.ts#L317) | `execRes?.ok` | đồng nhất `true` |
-| [L318](../tests/harness-workspace.test.ts#L318) | `execRes?.autoResumePrompt` | chứa `"create_course"` |
-| [L319](../tests/harness-workspace.test.ts#L319) | `(execRes?.output as { title?: string })?.title` | đồng nhất `"Auto-Resumed Course"` |
+| [**L154**](../tests/harness-workspace.test.ts#L154) | **compacts bulky messages mid-run when context utilization crosses 72%** | — |
+| [L170](../tests/harness-workspace.test.ts#L170) | `controller.state.compactedMidRun` | đồng nhất `true` |
+| [L171](../tests/harness-workspace.test.ts#L171) | `stepRes?.messages?.length` | nhỏ hơn `bulkyMessages.length` |
+| [**L174**](../tests/harness-workspace.test.ts#L174) | **repairs stringified tool arguments universally and exposes all safe read tools to sub-agents** | — |
+| [L199](../tests/harness-workspace.test.ts#L199) | `repaired` | phủ định · là null |
+| [L201](../tests/harness-workspace.test.ts#L201) | `parsed.ids` | bằng theo cấu trúc `["doc_1", "doc_2"]` |
+| [L202](../tests/harness-workspace.test.ts#L202) | `parsed.tags` | bằng theo cấu trúc `["math"]` |
+| [L210](../tests/harness-workspace.test.ts#L210) | `subSafe.get_mastery_overview` | khác undefined |
+| [L211](../tests/harness-workspace.test.ts#L211) | `subSafe.get_dashboard_summary` | khác undefined |
+| [L212](../tests/harness-workspace.test.ts#L212) | `subSafe.list_library_documents_overview` | khác undefined |
+| [L213](../tests/harness-workspace.test.ts#L213) | `subSafe.sandbox_list_files` | khác undefined |
+| [L214](../tests/harness-workspace.test.ts#L214) | `subSafe.sandbox_run_sql` | khác undefined |
+| [L216](../tests/harness-workspace.test.ts#L216) | `subSafe.create_course` | chưa định nghĩa |
+| [L217](../tests/harness-workspace.test.ts#L217) | `subSafe.delete_course` | chưa định nghĩa |
+| [L218](../tests/harness-workspace.test.ts#L218) | `subSafe.sandbox_run_local_command` | chưa định nghĩa |
+| [**L221**](../tests/harness-workspace.test.ts#L221) | **executes across Concepts, Dashboard/Study Sessions, Courses, Bookmarks, Settings, and Navigation** | — |
+| [L229](../tests/harness-workspace.test.ts#L229) | `seeded` | ← `await (tools.seed_concepts_from_toc as unknown as ExecTool).execute({})` |
+| [L260](../tests/harness-workspace.test.ts#L260) | `dash` | ← `await (tools.get_dashboard_summary as unknown as ExecTool).execute({})` |
+| [L230](../tests/harness-workspace.test.ts#L230) | `seeded.ok` | đồng nhất `true` |
+| [L236](../tests/harness-workspace.test.ts#L236) | `createdConcept.ok` | đồng nhất `true` |
+| [L242](../tests/harness-workspace.test.ts#L242) | `misc.ok` | đồng nhất `true` |
+| [L247](../tests/harness-workspace.test.ts#L247) | `resolvedMisc.ok` | đồng nhất `true` |
+| [L256](../tests/harness-workspace.test.ts#L256) | `courseRes.ok` | đồng nhất `true` |
+| [L257](../tests/harness-workspace.test.ts#L257) | `courseRes.documentCount` | đồng nhất `1` |
+| [L261](../tests/harness-workspace.test.ts#L261) | `dash.ok` | đồng nhất `true` |
+| [L267](../tests/harness-workspace.test.ts#L267) | `studySess.ok` | đồng nhất `true` |
+| [L274](../tests/harness-workspace.test.ts#L274) | `bm.ok` | đồng nhất `true` |
+| [L278](../tests/harness-workspace.test.ts#L278) | `lib.totalMatched` | đồng nhất `1` |
+| [L286](../tests/harness-workspace.test.ts#L286) | `sched.ok` | đồng nhất `true` |
+| [L288](../tests/harness-workspace.test.ts#L288) | `settingsRes.ok` | đồng nhất `true` |
+| [L294](../tests/harness-workspace.test.ts#L294) | `navOk.ok` | đồng nhất `true` |
+| [L298](../tests/harness-workspace.test.ts#L298) | `navBlocked.ok` | đồng nhất `false` |
+| [**L301**](../tests/harness-workspace.test.ts#L301) | **supports Guided vs Autonomous permission policy and True Pause -&gt; Execute -&gt; Auto-Resume** | — |
+| [L342](../tests/harness-workspace.test.ts#L342) | `execRes` | ← `await executeApprovedCheckpointTool(resolved!.checkpoint)` |
+| [L302](../tests/harness-workspace.test.ts#L302) | `resolveToolRiskLevel("create_course")` | đồng nhất `"review"` |
+| [L303](../tests/harness-workspace.test.ts#L303) | `resolveToolRiskLevel("delete_course")` | đồng nhất `"dangerous"` |
+| [L304](../tests/harness-workspace.test.ts#L304) | `resolveToolRiskLevel("apply_settings_profile")` | đồng nhất `"dangerous"` |
+| [L306](../tests/harness-workspace.test.ts#L306) | `evaluateToolPermission("create_course", { autonomyMode: "guided" }).decision` | đồng nhất `"ask"` |
+| [L307](../tests/harness-workspace.test.ts#L307) | `evaluateToolPermission("create_course", { autonomyMode: "autonomous" }).decision` | đồng nhất `"allow"` |
+| [L308](../tests/harness-workspace.test.ts#L308) | `evaluateToolPermission("delete_course", { autonomyMode: "autonomous" }).decision` | đồng nhất `"ask"` |
+| [L339](../tests/harness-workspace.test.ts#L339) | `resolved` | phủ định · là null |
+| [L340](../tests/harness-workspace.test.ts#L340) | `resolved!.policy?.alwaysAllowTools` | chứa `"create_course"` |
+| [L343](../tests/harness-workspace.test.ts#L343) | `execRes?.executed` | đồng nhất `true` |
+| [L344](../tests/harness-workspace.test.ts#L344) | `execRes?.ok` | đồng nhất `true` |
+| [L345](../tests/harness-workspace.test.ts#L345) | `execRes?.autoResumePrompt` | chứa `"create_course"` |
+| [L346](../tests/harness-workspace.test.ts#L346) | `(execRes?.output as { title?: string })?.title` | đồng nhất `"Auto-Resumed Course"` |
 
 **Cách đọc kết quả** · So cả dung lượng tiết kiệm lẫn khả năng thực hiện một chỉ dẫn nằm sớm trong phiên. Nhớ sai ràng buộc có thể làm phát sinh vòng sửa tốn kém hơn.
 
@@ -22299,7 +22413,7 @@ Quay lại [bài tính mức tự tin trong giáo trình gốc](../docs/learn.md
 
 #### Dự báo trước, mở đáp án sau
 
-[Động cơ đồ thị](../src/features/concepts/engines/graph-bayesian-engine.ts#L13) dùng các tham số của Bayesian Knowledge Tracing (BKT), một mô hình theo dõi xác suất đã nắm kiến thức. Trong [bước dự báo](../src/features/concepts/engines/graph-bayesian-engine.ts#L433), một người đã biết vẫn có thể sai với xác suất 0,12. Một người chưa biết vẫn có thể đoán đúng với xác suất 0,20.
+[Động cơ đồ thị](../src/features/concepts/engines/graph-bayesian-engine.ts#L14) dùng các tham số của Bayesian Knowledge Tracing (BKT), một mô hình theo dõi xác suất đã nắm kiến thức. Trong [bước dự báo](../src/features/concepts/engines/graph-bayesian-engine.ts#L461), một người đã biết vẫn có thể sai với xác suất 0,12. Một người chưa biết vẫn có thể đoán đúng với xác suất 0,20.
 
 - Với xác suất đã nắm `pKnow = 0,75`, hai đường dẫn tới đáp án đúng đóng góp `0,75 × 0,88 = 0,66` và `0,25 × 0,20 = 0,05`. Dự báo cuối là 0,71.
 - Nếu không tìm thấy ước lượng cho khái niệm đích, hàm trả 0,5. Đừng lấy giá trị khởi tạo 0,28 của BKT điền cho trường hợp thiếu đích.
@@ -27845,7 +27959,7 @@ Bảng đếm khai báo `export const …Registry` trong từng thư mục dư�
 
 Mỗi bảng bên dưới có liên kết tới schema Drizzle. Đọc tên cột theo cách lưu trong SQLite. `PK` là khóa chính, dấu `?` đánh dấu cột không bắt buộc theo khai báo, mũi tên biểu diễn tham chiếu có khai báo. Trường mang tên id nhưng thiếu tham chiếu cần kiểm vòng đời trong service. Bảng ảo và bảng ghi lịch sử của migrator được giải thích ở [chương 6](#ch-06).
 
-[documents](#schema-documents) · [notes](#schema-notes) · [study](#schema-study) · [concepts](#schema-concepts) · [courses](#schema-courses) · [chat](#schema-chat) · [settings](#schema-settings) · [memory](#schema-memory) · [epistemic](#schema-epistemic) · [experiments](#schema-experiments) · [sovereignty](#schema-sovereignty)
+[documents](#schema-documents) · [notes](#schema-notes) · [study](#schema-study) · [concepts](#schema-concepts) · [courses](#schema-courses) · [chat](#schema-chat) · [chat-extensions](#schema-chat-extensions) · [settings](#schema-settings) · [memory](#schema-memory) · [epistemic](#schema-epistemic) · [experiments](#schema-experiments) · [sovereignty](#schema-sovereignty)
 
 Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQL, kiểu, giá trị mặc định, khóa và quan hệ. [Chương 6](#muc-06-06) tra chỉ mục theo từng miền. Dấu gạch ở cột mặc định nghĩa là không thấy lời gọi `.default(...)` trên cột đó. Giá trị do service gán cần tra riêng. Quy tắc sau tham chiếu là hành vi `onDelete` đã khai báo.
 
@@ -28667,7 +28781,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 
 <a id="schema-chat"></a>
 
-#### [`chat.ts`](../src/db/schema/chat.ts) · 26 bảng
+#### [`chat.ts`](../src/db/schema/chat.ts) · 16 bảng
 
 | Tên bảng | Mục đích | Số cột |
 | --- | --- | --- |
@@ -28687,16 +28801,6 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 | [`chat_custom_subagents`](#table-chat-custom-subagents) | Định nghĩa tác nhân phụ tùy chỉnh (slug, prompt, quyền ghi sandbox) | 9 |
 | [`chat_run_traces`](#table-chat-run-traces) | Dấu vết tổng hợp từng lượt chạy Agent (bước, token, cache, chi phí micro-USD) | 17 |
 | [`chat_run_trace_steps`](#table-chat-run-trace-steps) | Chi tiết từng bước gọi model/công cụ bên trong một lượt chạy Agent | 12 |
-| [`chat_plugins`](#table-chat-plugins) | Gói tiện ích đã đăng ký | 10 |
-| [`chat_custom_tools`](#table-chat-custom-tools) | Công cụ do người dùng định nghĩa | 16 |
-| [`chat_custom_commands`](#table-chat-custom-commands) | Lệnh và workflow tùy biến | 18 |
-| [`chat_hooks`](#table-chat-hooks) | Quy tắc can thiệp vòng đời chat | 16 |
-| [`chat_extension_secrets`](#table-chat-extension-secrets) | Bí mật dùng cho tiện ích theo phạm vi cho phép | 10 |
-| [`chat_artifact_revisions`](#table-chat-artifact-revisions) | Phiên bản đã lưu của sản phẩm trong chat | 11 |
-| [`chat_scheduled_workflows`](#table-chat-scheduled-workflows) | Cấu hình và tiến độ chạy theo lịch | 18 |
-| [`chat_sandbox_snapshots`](#table-chat-sandbox-snapshots) | Ảnh chụp môi trường thực hành | 7 |
-| [`chat_sandbox_runs`](#table-chat-sandbox-runs) | Lịch sử thực thi và kết quả của từng lần chạy | 12 |
-| [`chat_sandbox_notebooks`](#table-chat-sandbox-notebooks) | Nội dung notebook thuộc môi trường thực hành | 4 |
 
 <a id="table-chat-projects"></a>
 
@@ -29094,12 +29198,31 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 
 </details>
 
+[↑ Từ điển](#du-lieu) · [Các luồng lưu trữ](#ch-06) · [API](#api)
+
+<a id="schema-chat-extensions"></a>
+
+#### [`chat-extensions.ts`](../src/db/schema/chat-extensions.ts) · 10 bảng
+
+| Tên bảng | Mục đích | Số cột |
+| --- | --- | --- |
+| [`chat_plugins`](#table-chat-plugins) | Gói tiện ích đã đăng ký | 10 |
+| [`chat_custom_tools`](#table-chat-custom-tools) | Công cụ do người dùng định nghĩa | 16 |
+| [`chat_custom_commands`](#table-chat-custom-commands) | Lệnh và workflow tùy biến | 18 |
+| [`chat_hooks`](#table-chat-hooks) | Quy tắc can thiệp vòng đời chat | 16 |
+| [`chat_extension_secrets`](#table-chat-extension-secrets) | Bí mật dùng cho tiện ích theo phạm vi cho phép | 10 |
+| [`chat_artifact_revisions`](#table-chat-artifact-revisions) | Phiên bản đã lưu của sản phẩm trong chat | 11 |
+| [`chat_scheduled_workflows`](#table-chat-scheduled-workflows) | Cấu hình và tiến độ chạy theo lịch | 18 |
+| [`chat_sandbox_snapshots`](#table-chat-sandbox-snapshots) | Ảnh chụp môi trường thực hành | 7 |
+| [`chat_sandbox_runs`](#table-chat-sandbox-runs) | Lịch sử thực thi và kết quả của từng lần chạy | 12 |
+| [`chat_sandbox_notebooks`](#table-chat-sandbox-notebooks) | Nội dung notebook thuộc môi trường thực hành | 4 |
+
 <a id="table-chat-plugins"></a>
 
 <details>
 <summary>chat_plugins · Gói tiện ích đã đăng ký</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L392)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L4)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29121,7 +29244,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_custom_tools · Công cụ do người dùng định nghĩa</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L427)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L39)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29149,7 +29272,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_custom_commands · Lệnh và workflow tùy biến</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L436)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L48)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29179,7 +29302,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_hooks · Quy tắc can thiệp vòng đời chat</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L447)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L59)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29207,7 +29330,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_extension_secrets · Bí mật dùng cho tiện ích theo phạm vi cho phép</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L456)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L68)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29229,7 +29352,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_artifact_revisions · Phiên bản đã lưu của sản phẩm trong chat</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L463)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L75)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29252,7 +29375,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_scheduled_workflows · Cấu hình và tiến độ chạy theo lịch</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L493)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L105)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29282,7 +29405,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_snapshots · Ảnh chụp môi trường thực hành</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L522)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L134)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29301,7 +29424,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_runs · Lịch sử thực thi và kết quả của từng lần chạy</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L538)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L150)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
@@ -29325,7 +29448,7 @@ Mở từng tên bảng ở dưới để xem thuộc tính TypeScript, cột SQ
 <details>
 <summary>chat_sandbox_notebooks · Nội dung notebook thuộc môi trường thực hành</summary>
 
-[Mở khai báo Drizzle](../src/db/schema/chat.ts#L559)
+[Mở khai báo Drizzle](../src/db/schema/chat-extensions.ts#L171)
 
 | Thuộc tính TypeScript | Cột SQLite | Kiểu | Mặc định | Khóa và tham chiếu |
 | --- | --- | --- | --- | --- |
