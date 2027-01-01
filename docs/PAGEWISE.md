@@ -2,7 +2,7 @@
 
 **Giáo trình đời thường & sổ tay làm chủ dự án: từ lần mở app đầu tiên đến tự tay thiết kế, sửa mã, kiểm chứng và chịu trách nhiệm toàn bộ hệ thống**
 
-[Học thử trong 20 phút](#bai-mo-dau) · [Phiếu C](#phieu-c) · [Mục lục](#tham-khao) · [18 câu hỏi dẫn đường](#doc-theo-cau-hoi) · [365 ngày](#lich-hoc) · [Tìm theo tính năng](#tinh-nang) · [12 mẫu JSON](#hop-dong) · [API](#api) · [Dữ liệu](#du-lieu) · [AI](#ai-tasks) · [Tự thi](#pl-g)
+[Học thử trong 20 phút](#bai-mo-dau) · [Phiếu C](#phieu-c) · [Mục lục](#tham-khao) · [18 câu hỏi dẫn đường](#doc-theo-cau-hoi) · [18 Giải phẫu mã & Git Lab](#ban-do-ma-nguon) · [365 ngày](#lich-hoc) · [Tìm theo tính năng](#tinh-nang) · [12 mẫu JSON](#hop-dong) · [API](#api) · [Dữ liệu](#du-lieu) · [AI](#ai-tasks) · [Tự thi](#pl-g)
 
 > [!NOTE] Cách dùng cuốn giáo trình này và quy ước an toàn
 > Cuốn sách này gói trọn toàn bộ dự án PageWise trong **một tệp duy nhất** để bạn có thể nạp thẳng vào chính PageWise và học trực tiếp trên trình đọc của nó. Mọi bài thực hành dùng **dữ liệu giả hoặc bản sao học tập riêng**; khi sang phần **Góc chủ dự án** để tự tay sửa mã thật, hãy luôn làm trên một nhánh Git riêng và chạy bộ kiểm tra trước khi ghép về nhánh chính.
@@ -32,6 +32,29 @@ flowchart LR
     P3 --> P4["Phần IV (Ch 15-18): Làm chủ & bảo vệ quyết định"]
     P4 --> P5["Phần V · Luyện tay 365 ngày"]
     P4 --> P6["Phần VI · Sổ tra cứu toàn dự án"]
+```
+
+> [!IMPORTANT] Cấu trúc học 2 tầng xuyên suốt 18 chương (dễ đọc cho người mới, chuyên sâu cho kỹ sư)
+> Mỗi chương đều được thiết kế đi từ **trực giác đời thường → giải phẫu mã nguồn thật của PageWise → tự tay kiểm chứng trên nhánh Git**:
+> 1. **Tầng trực giác & sơ đồ trực quan**: Bắt đầu bằng chuyện tủ thuốc của An, ví von gần gũi, bảng đối chiếu và sơ đồ Mermaid giúp nắm bản chất trước khi đụng vào dòng mã nào.
+> 2. **Tầng giải phẫu mã nguồn thật (Code Walkthrough)**: Trích nguyên văn các đoạn mã ngắn cốt lõi từ `src/`, `drizzle/`, `evals/` kèm số dòng chính xác — giải thích *từng nhánh quyết định*, *công thức toán KaTeX* và *chuyện gì sẽ vỡ nếu sửa sai*.
+> 3. **Tầng kiểm chứng thực chiến**: Toàn bộ bảng đối chiếu từng dòng kiểm thử được gập gọn trong hộp `<details>` để mạch đọc mượt mà, kết thúc bằng **Phòng thí nghiệm đọc & sửa mã trên nhánh Git** chạy bằng lệnh `vitest` / `eval` thật.
+
+```mermaid
+flowchart TB
+    subgraph DoiThuong["Câu chuyện của An (1 buổi học thật)"]
+        A1["1. Đọc 100% Nguồn A & B"]
+        A2["2. Mở gợi ý rồi đáp đúng 5 ml siro"]
+        A3["3. Sau 7 ngày tự giải bài mới (Caffeine)"]
+    end
+    subgraph MaNguon["Mã nguồn thật trong PageWise (src/)"]
+        C1["documents-service.ts + retention.ts: computeMonotonicReadingProgress"]
+        C2["evidence-service.ts + learner-model.ts: assisted = true chặn Verified"]
+        C3["learner-model.ts: delay >= 168h & transfer >= 1 mới lên Verified"]
+    end
+    A1 --> C1
+    A2 --> C2
+    A3 --> C3
 ```
 
 <a id="tham-khao"></a>
@@ -87,7 +110,7 @@ Bắt đầu từ câu ở cột giữa. Đọc phần giải thích đầu chư
 
 [learn.md](./learn.md) cung cấp lộ trình, bài tập theo ngày, tình huống và cách tự chấm. [spec.md](./spec.md) cung cấp câu hỏi về hành vi của từng phân hệ, giao diện và hợp đồng. Các chương dưới đây nối hai phần qua cùng một tình huống. Mỗi tuần có thêm một nhiệm vụ áp dụng vào sản phẩm và một điểm đối chiếu trong kho mã.
 
-**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại mốc `HEAD 4e9fba7` (bao gồm Agent Harness v2, Notes/Vault v2, Web Smart Media, Settings Hub Phase 5 / Control Center, AI & Agent Governance, Network Policy, UI Theme Studio, Skill Pills & Slash Palette, Stateful Continuation, migration `0045`, tách miền schema [`chat-extensions.ts`](../src/db/schema/chat-extensions.ts), các bộ bảo vệ [`src/lib/security/`](../src/lib/security/network-policy.ts) mới, trợ giúp route mỏng [`rule-filter.ts`](../src/app/api/chat/rule-filter.ts) / [`session-query.ts`](../src/app/api/sandbox/session-query.ts) và đợt tách nhỏ mô-đun dưới 450 dòng trên 93 tệp UI/hook/service). [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
+**Mốc khảo sát** · PageWise `0.1.0` theo [package.json](../package.json), đối chiếu mã nguồn tại mốc `HEAD 0c7c7ad` (bao gồm Agent Harness v2, Notes/Vault v2, Web Smart Media, Settings Hub Phase 5 / Control Center, AI & Agent Governance, Network Policy, UI Theme Studio, Skill Pills & Slash Palette, Stateful Continuation, migration `0045`, tách miền schema [`chat-extensions.ts`](../src/db/schema/chat-extensions.ts), các bộ bảo vệ [`src/lib/security/`](../src/lib/security/network-policy.ts) mới, trợ giúp route mỏng [`rule-filter.ts`](../src/app/api/chat/rule-filter.ts) / [`session-query.ts`](../src/app/api/sandbox/session-query.ts) và đợt tách nhỏ mô-đun dưới 450 dòng trên 93 tệp UI/hook/service). [Giáo trình gốc](./learn.md#L4504) nêu 149 API, còn [đặc tả](./spec.md#L111) nêu 133 trình xử lý. Hai số liệu thuộc những thời điểm khác nhau. Ở mốc này, [phụ lục D](#api) liệt kê từng tệp `route.ts` và các phương thức HTTP khai báo trong đó. Chẳng hạn, một tệp có cả GET và POST được tính là một tệp và hai cặp đường dẫn–phương thức.
 
 | Phạm vi | Cách đếm ở mốc khảo sát | Mở bảng |
 | --- | --- | --- |
@@ -239,7 +262,9 @@ Bạn có thể giải liền mạch 18 chặng theo bảng dưới đây hoặc
 - [1.3 Thí nghiệm nhỏ về mẫu số](#muc-01-03)
 - [1.4 Phòng học của An · 24 tình huống rèn tư duy đối chiếu](#muc-01-04)
 - [1.5 Đọc số liệu theo câu hỏi của người học](#muc-01-05)
+- [1.5b Giải phẫu mã nguồn · Vì sao PageWise không đánh đồng "đọc hết" với "đã hiểu"?](#muc-01-code)
 - [1.6 Góc chủ dự án · Làm chủ mục tiêu cốt lõi của PageWise](#chu-du-an-01)
+- [1.7 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-01)
 - [Phiếu C · Đọc lại một kết luận cũ](#phieu-c-01)
 
 > [!NOTE] Nói bằng tiếng Việt đời thường: PageWise là gì?
@@ -1384,6 +1409,259 @@ Phân biệt tên khái niệm, định nghĩa, mức hiện tại và điều �
 
 **Tự đối chiếu** · Tên “cộng gộp hoạt chất trùng” giúp nhận diện. Định nghĩa là cộng mọi nguồn chứa cùng hoạt chất trong cùng khung thời gian trước khi so với trần an toàn. Bài B kiểm tra dùng định nghĩa này trên gói cảm và siro. Điểm yếu về nhận diện hoạt chất ẩn có thể làm sai cả liều một lần lẫn trần 24 giờ.
 
+<a id="muc-01-code"></a>
+
+### 1.5b Giải phẫu mã nguồn · Vì sao PageWise không đánh đồng "đọc hết" với "đã hiểu"?
+
+Ở phần đầu chương, chúng ta đã thấy câu chuyện của An bằng giấy và bút: đọc hết 100% hai tờ hướng dẫn, bấm mở gợi ý rồi mới đáp đúng `5 ml`, và phải chờ đến 7 ngày sau tự giải được bài Caffeine mới thật sự có bằng chứng nắm vững. Bây giờ hãy mở thẳng **4 đoạn mã thật** trong kho mã PageWise để thấy tư duy sư phạm ấy được viết thành luật máy tính chặt chẽ như thế nào.
+
+#### 1. Trạng thái "chưa kiểm tra" là `null`, tuyệt đối không bịa thành `0`
+
+Nếu một tài liệu mới mở chưa làm bài kiểm tra nào mà hệ thống ghi điểm tổng là `0%`, người học sẽ tưởng mình làm sai sạch dù chưa hề làm bài! Trong [`computeDocumentMastery`](../src/lib/learning/mastery.ts#L50-L73), PageWise tách bạch rạch ròi hai con số: **độ phủ đã kiểm tra (`coveragePercent`)** và **điểm thành thạo trung bình trên các mục đã kiểm (`overallScore`)**:
+
+**Trích mã nguồn thật · Tách riêng coveragePercent và overallScore (trả null khi chưa có bằng chứng)** — [`src/lib/learning/mastery.ts` (dòng 50–73)](../src/lib/learning/mastery.ts#L50-L73)
+
+```ts
+  const weakSpots = units
+    .filter((u) => u.status === "weak")
+    .sort((a, b) => (a.masteryScore ?? 100) - (b.masteryScore ?? 100));
+
+  const testedUnitsCount = scoredValues.length;
+  const coveragePercent = Math.min(100, Math.round((testedUnitsCount / ctx.totalUnits) * 100));
+  const overallScore =
+    scoredValues.length > 0
+      ? Math.round(scoredValues.reduce((s, x) => s + x, 0) / scoredValues.length)
+      : null;
+
+  const { studyPlan, optionalSteps } = buildStudyPlan(
+    units,
+    weakSpots[0],
+    ctx.currentUnit,
+    ctx.totalUnits,
+    flashcardData.dueFlashcardsCount,
+    ctx.remainingMinutes,
+    {
+      maxSteps: ctx.tuning.studyPlanMaxSteps,
+      minutesPerCard: ctx.tuning.studyPlanMinutesPerCard,
+    }
+  );
+
+```
+
+- **Đọc từng nhánh quyết định**:
+  - Dòng 54–55: `coveragePercent` lấy `testedUnitsCount / ctx.totalUnits` — cho biết An mới kiểm tra được mấy phần trăm cuốn sách.
+  - Dòng 56–59: `overallScore` chỉ tính trung bình cộng khi `scoredValues.length > 0`; nếu chưa kiểm mục nào thì trả **`null`** (giao diện sẽ hiện dấu `—` thay vì `0%`).
+  - Dòng 61–72: Dựa vào danh sách `weakSpots` (đã sắp từ điểm thấp nhất lên trước ở dòng 50–52), bộ lập kế hoạch `buildStudyPlan` mới quyết định ưu tiên bước học kế tiếp cho An.
+- **Nếu sửa sai thì vỡ ở đâu?** Nếu ai đó thay `: null` ở dòng 59 thành `: 0`, toàn bộ tài liệu An vừa nạp sẽ nhảy vào báo động đỏ "0% mastery" và làm tụt điểm trung bình cả khóa học dù An chưa làm sai câu nào.
+
+#### 2. Công thức suy giảm điểm quiz theo thời gian (`computeQuizDecay`)
+
+Một bài kiểm tra An làm đúng `100%` cách đây 3 tháng không thể có giá trị bằng chứng ngang một bài An vừa tự giải hôm qua. PageWise dùng mô hình suy giảm tuyến tính có vùng ân hạn và sàn bảo vệ trong [`computeQuizDecay`](../src/lib/learning/masteryHelpers.ts#L31-L51):
+
+$$
+w(\Delta t) = \begin{cases} 1 & \text{nếu } \Delta t \le g \\[6pt] \max\!\big(f,\; 1 - (\Delta t - g) \cdot r\big) & \text{nếu } \Delta t > g \end{cases}
+$$
+
+Với giá trị mặc định trong mã nguồn: vùng ân hạn $g = 14$ ngày, tốc độ suy giảm $r = 0{,}008$/ngày, sàn bảo vệ $f = 0{,}72$. Ví dụ sau $\Delta t = 34$ ngày, hệ số trọng số là $w(34) = \max(0{,}72,\; 1 - 20 \times 0{,}008) = 0{,}84$.
+
+**Trích mã nguồn thật · Hàm suy giảm trọng số bài kiểm tra theo độ tuổi (graceDays = 14, floor = 0.72)** — [`src/lib/learning/masteryHelpers.ts` (dòng 31–51)](../src/lib/learning/masteryHelpers.ts#L31-L51)
+
+```ts
+export function computeQuizDecay(
+  attemptCreatedAt: number,
+  now: number,
+  config?: QuizDecayConfig
+): number {
+  const graceDays =
+    typeof config?.graceDays === "number" && Number.isFinite(config.graceDays)
+      ? Math.max(0, config.graceDays)
+      : 14;
+  const ratePerDay =
+    typeof config?.ratePerDay === "number" && Number.isFinite(config.ratePerDay)
+      ? Math.max(0, config.ratePerDay)
+      : 0.008;
+  const floor =
+    typeof config?.floor === "number" && Number.isFinite(config.floor)
+      ? Math.min(1, Math.max(0.1, config.floor))
+      : 0.72;
+  const ageDays = Math.max(0, (now - attemptCreatedAt) / MASTERY_DAY_MS);
+  if (ageDays <= graceDays) return 1;
+  return Math.max(floor, 1 - (ageDays - graceDays) * ratePerDay);
+}
+```
+
+```mermaid
+flowchart LR
+    D0["Ngày 0..14 (Ân hạn): Trọng số = 1.00"] --> D1["Ngày 15..49: Giảm đều -0.008 mỗi ngày"]
+    D1 --> D2["Từ ngày 49 trở đi: Chạm sàn floor = 0.72"]
+    D2 --> D3["Không tụt về 0: nhắc người học ôn lại mà không xóa sạch thành tích cũ"]
+```
+
+#### 3. Bộ lọc "trí nhớ thật sau độ trễ" (`computeDelayedRetention`)
+
+Vì sao lần An mở gợi ý để trả lời `5 ml` **không hề được cộng** vào tỷ lệ ghi nhớ sau độ trễ? Hãy đọc trực tiếp vòng lặp trong [`computeDelayedRetention`](../src/lib/learning/retention.ts#L73-L116):
+
+**Trích mã nguồn thật · Chỉ tính lượt ôn độc lập (hintUsed === 0) sau khoảng trễ tối thiểu 6 ngày** — [`src/lib/learning/retention.ts` (dòng 73–116)](../src/lib/learning/retention.ts#L73-L116)
+
+```ts
+export function computeDelayedRetention(
+  reviews: ReviewRetentionInput[],
+  nowMs = Date.now(),
+  minDelayDays = 6
+): DelayedRetentionMetric {
+  const minDelayMs = Math.max(1, minDelayDays) * DAY_MS;
+  const windowStart = nowMs - 90 * DAY_MS;
+
+  const byCard = new Map<string, ReviewRetentionInput[]>();
+  for (const r of reviews) {
+    if (r.reviewedAt > nowMs) continue;
+    const list = byCard.get(r.flashcardId);
+    if (list) list.push(r);
+    else byCard.set(r.flashcardId, [r]);
+  }
+
+  let eligible = 0;
+  let passed = 0;
+
+  for (const list of byCard.values()) {
+    list.sort((a, b) => a.reviewedAt - b.reviewedAt);
+    for (let i = 1; i < list.length; i += 1) {
+      const prev = list[i - 1];
+      const curr = list[i];
+      if (curr.reviewedAt < windowStart) continue;
+      if (curr.hintUsed) continue;
+      const gapMs = curr.reviewedAt - prev.reviewedAt;
+      if (gapMs >= minDelayMs) {
+        eligible += 1;
+        if (curr.rating !== "again") {
+          passed += 1;
+        }
+        break; // Count at most once per card for the delayed checkpoint
+      }
+    }
+  }
+
+  return {
+    rate: eligible > 0 ? Math.round((passed / eligible) * 100) : null,
+    passed,
+    eligible,
+    minDelayDays,
+  };
+}
+```
+
+- **Ba chốt chặn chống "ảo giác trí nhớ" trong đoạn mã trên**:
+  1. **Dòng 94 (`for (let i = 1; ...)`)**: Bỏ qua lượt ôn đầu tiên (`i = 0`) vì lần đầu vừa đọc xong còn nóng trí nhớ ngắn hạn.
+  2. **Dòng 98 (`if (curr.hintUsed) continue;`)**: Lượt nào có bấm xem gợi ý bị loại thẳng khỏi mẫu số — không cho gợi ý thổi phồng tỷ lệ nhớ.
+  3. **Dòng 99–105 (`gapMs >= minDelayMs` và `break`)**: Phải cách lượt trước ít nhất `minDelayDays` (mặc định `6 ngày`) mới đủ tư cách tính vào `eligible`, và mỗi thẻ chỉ đóng góp **tối đa 1 điểm kiểm chứng** (`break`) để một thẻ dễ bị ôn đi ôn lại 20 lần không lấn át cả bộ thẻ.
+
+$$
+R_{\text{delayed}} = \begin{cases} \text{round}\!\left(\dfrac{N_{\text{passed}}}{N_{\text{eligible}}} \times 100\right) & \text{nếu } N_{\text{eligible}} > 0 \\[8pt] \text{null} & \text{nếu } N_{\text{eligible}} = 0 \end{cases}
+$$
+
+```mermaid
+flowchart TD
+    R["Lịch sử lượt ôn của 1 thẻ (sắp theo thời gian)"] --> S1{"Lượt i >= 1 và trong 90 ngày gần nhất?"}
+    S1 -- "Không" --> SKIP1["Bỏ qua (lượt đầu tiên hoặc quá cũ)"]
+    S1 -- "Có" --> S2{"curr.hintUsed === 0 (Không mở gợi ý)?"}
+    S2 -- "Có dùng gợi ý" --> SKIP2["Bỏ qua (không tính vào trí nhớ tự lực)"]
+    S2 -- "Tự lực 100%" --> S3{"Khoảng cách với lượt trước >= 6 ngày?"}
+    S3 -- "Chưa đủ 6 ngày" --> SKIP3["Bỏ qua (mới là trí nhớ ngắn hạn)"]
+    S3 -- "Đủ >= 6 ngày" --> CNT["eligible += 1; nếu rating != 'again' thì passed += 1; rồi break"]
+```
+
+#### 4. Cỗ máy trạng thái chứng thực khái niệm (`computeNextConceptState`)
+
+Cuối cùng, chính hàm thuần túy [`computeNextConceptState`](../src/features/concepts/learner-model.ts#L179-L236) trả lời trọn vẹn câu hỏi mở đầu của cuốn sách: *tại sao An đọc 100% + đáp đúng nhờ gợi ý vẫn chưa đạt `verified`?*
+
+**Trích mã nguồn thật · Bốn điều kiện cần (N1–N4) để lên cấp verified và nhánh chặn mọi lượt có gợi ý** — [`src/features/concepts/learner-model.ts` (dòng 179–236)](../src/features/concepts/learner-model.ts#L179-L236)
+
+```ts
+function resolveMasteryTier(
+  current: ConceptStateSnapshot,
+  next: ConceptStateSnapshot,
+  event: EvidenceTransitionInput,
+  passed: boolean,
+  delayHours: number,
+  activeMisconceptionsCount: number,
+  nowMs: number
+): MasteryTier {
+  const hasIllusionOfFluency =
+    next.calibrationSamples >= 5 && next.overconfidenceBias > 0.25;
+  if (activeMisconceptionsCount > 0 || !passed || hasIllusionOfFluency) {
+    return "fragile";
+  }
+
+  const meetsDeepVerification =
+    delayHours >= VERIFIED_MIN_DELAY_HOURS && next.transferPassedCount >= 1;
+  if (meetsDeepVerification) {
+    next.verifiedAt = current.verifiedAt ?? nowMs;
+    return "verified";
+  }
+  if (current.masteryTier === "verified") {
+    return "verified";
+  }
+  const meetsCramReady =
+    event.learningMode === "exam_cram" &&
+    delayHours >= CRAM_READY_MIN_DELAY_HOURS &&
+    next.transferPassedCount >= 1;
+  return meetsCramReady ? "cram_ready" : "practicing";
+}
+
+/**
+ * Pure deterministic Learner Model state transition.
+ * Enforces the 4 Necessary Conditions (N1-N4):
+ * - Assisted events / escape hatches NEVER advance masteryTier to `verified` or `cram_ready`,
+ *   NEVER increment unassistedStreak or transferPassedCount, and restore scaffolding support.
+ * - `verified` requires: 0 active misconceptions + unassisted + delay >= 7d + transferPassed >= 1.
+ * - `cram_ready` is isolated to `exam_cram` mode (delay >= 24h) and never conflated with `verified`.
+ */
+export function computeNextConceptState(
+  current: ConceptStateSnapshot,
+  event: EvidenceTransitionInput,
+  activeMisconceptionsCount: number,
+  nowMs = Date.now()
+): ConceptStateSnapshot {
+  const next: ConceptStateSnapshot = { ...current };
+  const delayHours = resolveDelayHours(current, event, nowMs);
+
+  // 1. Escape hatch or assisted event: log cognitive support, NEVER grant unassisted mastery
+  if (event.assisted || event.eventType === "escape_hatch") {
+    return applyAssistedOrEscapeEvent(
+      current,
+      next,
+      event.eventType,
+      activeMisconceptionsCount,
+      nowMs
+    );
+  }
+```
+
+- **Giải mã 4 chốt bảo vệ (N1–N4) ngay trong mã nguồn**:
+  - **Dòng 228**: Nếu `event.assisted` là `true` (An bấm mở gợi ý) hoặc `event.eventType === "escape_hatch"` (bấm xin đáp án), hàm **rẽ ngay sang `applyAssistedOrEscapeEvent` và thoát** — tuyệt đối không tăng `unassistedStreak`, không tăng `transferPassedCount` và không bao giờ thăng hạng lên `verified`.
+  - **Dòng 188–192**: Dù làm đúng không gợi ý, chỉ cần còn **1 ngộ nhận đang mở** (`activeMisconceptionsCount > 0`) hoặc dính **ảo giác thông thạo** (`calibrationSamples >= 5` và `overconfidenceBias > 0.25` — tức thường xuyên tự tin cao nhưng làm sai), trạng thái lập tức hạ về `"fragile"`.
+  - **Dòng 194–199**: Muốn đạt `"verified"`, người học phải đồng thời đạt `delayHours >= 168` (ít nhất 7 ngày sau lần tự lực trước) **VÀ** vượt qua tối thiểu 1 bài vận dụng sang tình huống mới (`transferPassedCount >= 1`, giống bài tính ngưỡng Caffeine của An!).
+  - **Dòng 203–207**: Chế độ ôn gấp `"exam_cram"` chỉ cấp nhãn riêng `"cram_ready"` (sau 24 giờ), không bao giờ đánh tráo nhãn này thành `"verified"`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> unseen: Khái niệm mới trích từ TOC/AI
+    unseen --> practicing: Tự lực đạt score >= 0.7
+    unseen --> fragile: Làm sai / bấm escape_hatch / còn ngộ nhận
+    practicing --> cram_ready: Mode exam_cram + trễ >= 24h + qua transfer >= 1
+    practicing --> verified: Tự lực + 0 ngộ nhận + trễ >= 168h (7 ngày) + transfer >= 1
+    cram_ready --> verified: Qua mốc trễ >= 168h + transfer >= 1
+    practicing --> fragile: Làm sai / quá tự tin (bias > 0.25) / có ngộ nhận mới
+    verified --> fragile: Làm sai hoặc xuất hiện ngộ nhận mới
+    verified --> practicing: Bấm escape_hatch xin đáp án
+    fragile --> practicing: Gỡ hết ngộ nhận + tự lực làm đúng lại
+```
+
+> [!TIP] Liên hệ trực tiếp với chỉ số hiệu chuẩn tự tin ($\kappa$)
+> Trong [`computeCalibrationKappa`](../src/features/concepts/learner-model.ts#L52-L56), PageWise biến sai số Brier trung bình trượt ($\text{Brier}_{\text{EMA}} = (p_{\text{tự tin}} - y_{\text{kết quả}})^2$) thành thang hiệu chuẩn $[0, 1]$:
+> $$\kappa = \text{clamp}_{[0,1]}\!\left(1 - \frac{\text{Brier}_{\text{EMA}}}{0{,}25}\right)$$
+> Khi An tự tin mức 3 ($p = 0{,}92$) mà trả lời sai ($y = 0$), sai số Brier là $0{,}92^2 \approx 0{,}846$ khiến $\kappa$ rớt mạnh về $0$ và cảnh báo **Ảo giác thông thạo** bật sáng!
+
 <a id="chu-du-an-01"></a>
 
 ### 1.6 Góc chủ dự án · Làm chủ mục tiêu cốt lõi của PageWise
@@ -1397,11 +1675,40 @@ Phân biệt tên khái niệm, định nghĩa, mức hiện tại và điều �
 
 1. Tạo nhánh riêng: `git checkout -b lab/ch01-mastery-copy`.
 2. Đọc bộ tính điểm trong [`src/lib/learning/mastery.ts`](../src/lib/learning/mastery.ts) và cặp file dịch [`vi/concepts.ts`](../src/lib/i18n/locales/vi/concepts.ts) / [`en/concepts.ts`](../src/lib/i18n/locales/en/concepts.ts).
-3. Chạy kiểm thử đúng mục tiêu trước: `npx vitest run tests/learning-efficacy.test.ts` (hoặc `npm run eval:quick` để quét toàn bộ lỗi chữ/kiểu/biên giới).
+3. Chạy kiểm thử đúng mục tiêu trước: `npx vitest run tests/efficacy.test.ts tests/learner-model.test.ts` (hoặc `npm run eval:quick` để quét toàn bộ lỗi chữ/kiểu/biên giới).
 4. Nếu thấy số đo tổng quan bị lệch hoặc không đúng ý, lùi sạch sẽ bằng `git checkout -- <tệp>` hoặc xóa nhánh thực hành.
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Rất nhiều app học tập thất bại vì chạy theo **chỉ số đẹp mắt** (chuỗi ngày liên tiếp, phần trăm kéo chuột xong trang) để giữ người dùng vui mắt. Chủ dự án PageWise phải giữ lập trường khó tính hơn: **tiến độ đọc chỉ là cánh cửa vào; chỉ khi người dùng tự làm đúng không gợi ý và qua khoảng trễ thời gian mới được công nhận nắm vững**. Khi có ai đề xuất *"cứ đọc hết 100% là cho sáng xanh nắm vững luôn cho đỡ chán"*, bạn có đủ lý lẽ và bằng chứng để nói **Không**.
+
+<a id="lab-01"></a>
+
+### 1.7 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Tự tay kiểm chứng bằng kiểm thử thật rằng hệ thống chặn thăng hạng `verified` khi có gợi ý và tách biệt đúng `cram_ready` với `verified`.
+
+1. **Tạo nhánh thí nghiệm cô lập**:
+   ```bash
+   git checkout -b lab/ch01-learner-evidence
+   ```
+2. **Chạy bộ kiểm thử gốc để lấy mốc xanh**:
+   ```bash
+   npx vitest run tests/learner-model.test.ts tests/efficacy.test.ts
+   ```
+3. **Thí nghiệm phản chứng (Mutation Lab)**: Mở [`src/features/concepts/learner-model.ts`](../src/features/concepts/learner-model.ts#L228) và thử *tạm thời* comment bỏ điều kiện `if (event.assisted || ...)` (để cho lượt có gợi ý chạy thẳng xuống nhánh chấm điểm). Chạy lại lệnh `vitest` ở bước 2 và quan sát xem những ca kiểm thử nào lập tức báo đỏ!
+4. **Hoàn nguyên sạch sẽ sau khi quan sát**:
+   ```bash
+   git checkout -- src/features/concepts/learner-model.ts
+   npx vitest run tests/learner-model.test.ts
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 01</summary>
+
+- Khi vô hiệu hóa nhánh `if (event.assisted || event.eventType === "escape_hatch")` ở dòng 228 của `learner-model.ts`, các ca kiểm thử bảo vệ **điều kiện cần N1–N4** trong `tests/learner-model.test.ts` lập tức thất bại vì một lượt bấm gợi ý hoặc `escape_hatch` lại bị cộng `unassistedStreak` và đẩy trạng thái lên `practicing`/`verified`.
+- Bài học rút ra: Một dòng `if` ngắn ở đầu hàm thuần túy chính là tường lửa ngăn toàn bộ dữ liệu học tập bị "làm đẹp giả tạo". Khi kiểm thử đỏ đúng chỗ ta cố tình phá, ta biết bộ kiểm thử đó thật sự có răng (không phải test rỗng).
+
+</details>
 
 <a id="phieu-c-01"></a>
 
@@ -1473,7 +1780,9 @@ Câu *"Mỗi liều Paracetamol chuẩn là bao nhiêu mg?"* thiếu đối tư�
 - [2.4 Học theo môn, đối chiếu nhiều sổ và thi thử](#muc-02-04)
 - [2.5 Chat riêng, dự án và Xưởng tạo sản phẩm (Artifact Studio)](#muc-02-05)
 - [2.6 Mười hai buổi thực hành có hướng dẫn](#muc-02-06)
+- [2.6b Giải phẫu mã nguồn · Từ thanh điều hướng đến đồ thị ghi chú & trình hiển thị Markdown](#muc-02-code)
 - [2.7 Góc chủ dự án · Làm chủ 13 màn hình & phím tắt](#chu-du-an-02)
+- [2.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-02)
 - [Phiếu C · Tạo một đường quay về bản đính chính](#phieu-c-02)
 
 ```mermaid
@@ -2714,6 +3023,283 @@ Bạn có bản nháp và yêu cầu sửa một đoạn. Phần còn lại đã
 
 **Khi kết quả gây hiểu nhầm** · Thông báo lưu chỉ giải quyết một bước. Mở đúng bản rồi đối chiếu nội dung và tài sản liên quan.
 
+<a id="muc-02-code"></a>
+
+### 2.6b Giải phẫu mã nguồn · Từ thanh điều hướng đến đồ thị ghi chú & trình hiển thị Markdown
+
+Ở trên bạn đã đi qua 13 màn hình trên giao diện. Bây giờ ta mở 4 tệp mã nguồn cốt lõi để thấy vì sao PageWise có nhiều màn hình và công cụ nhưng vẫn mở nhanh, đồng bộ menu ở mọi nơi và giữ liên kết hai chiều không bị đứt.
+
+#### 1. Một nguồn chân lý duy nhất cho toàn bộ điều hướng (`nav-config.ts`)
+
+Thay vì viết lặp danh sách trang ở 4 nơi (thanh trên, thanh bên, ngăn kéo điện thoại và bảng lệnh `Ctrl+K`), PageWise gom toàn bộ vào [`src/components/layout/nav-config.ts`](../src/components/layout/nav-config.ts#L41-L88):
+
+**Trích mã nguồn thật · Cấu hình điều hướng tập trung — thêm 1 mục là đồng bộ cả TopNav, Mobile và Ctrl+K** — [`src/components/layout/nav-config.ts` (dòng 41–88)](../src/components/layout/nav-config.ts#L41-L88)
+
+```ts
+/**
+ * Single source of truth for global navigation.
+ * To add a future module, append an entry to MORE_NAV_ITEMS (or PRIMARY_NAV_ITEMS).
+ * It will automatically appear in TopNav, the "More" menu, MobileNavDrawer, and Ctrl+K.
+ */
+export const STUDY_PRIMARY_NAV_ITEMS: NavItemConfig[] = [
+  {
+    id: "today",
+    href: "/",
+    labelKey: "navToday",
+    icon: Target,
+    section: "primary",
+    exact: true,
+    keywords: ["today", "dashboard", "hom nay"],
+  },
+  {
+    id: "study",
+    href: "/study",
+    labelKey: "navStudySession",
+    icon: PlayCircle,
+    section: "primary",
+    keywords: ["study", "session", "review", "phien hoc", "on tap"],
+  },
+  {
+    id: "mastery",
+    href: "/mastery",
+    labelKey: "navMastery",
+    icon: Brain,
+    section: "primary",
+    keywords: ["mastery", "concepts", "diagnostics", "nang luc", "khai niem", "lo hong"],
+  },
+  {
+    id: "courses",
+    href: "/courses",
+    labelKey: "navCourses",
+    icon: FolderKanban,
+    section: "primary",
+    keywords: ["collections", "rag", "exam", "mon hoc", "khoa hoc"],
+  },
+  {
+    id: "library",
+    href: "/library",
+    labelKey: "navLibrary",
+    icon: BookOpen,
+    section: "primary",
+    keywords: ["books", "documents", "pdf", "thu vien", "sach", "tai lieu"],
+  },
+];
+```
+
+- **Điểm tinh tế trong thiết kế**:
+  - Mỗi mục không gõ cứng chữ tiếng Việt/Anh mà trỏ qua `labelKey: TranslationKey` (dòng 50) — nhờ vậy TypeScript tự kiểm tra 100% tính khớp giữa bản dịch `vi` và `en`.
+  - Mảng `keywords` (dòng 54, 62, 70) chứa cả tiếng Việt không dấu lẫn tiếng Anh để người học gõ `phien hoc` hay `study` trong `Ctrl+K` đều tìm thấy ngay.
+  - PageWise tách riêng `STUDY_PRIMARY_NAV_ITEMS` (chế độ Học tập tập trung: Hôm nay → Phiên học → Năng lực → Môn học → Thư viện) và `PRIMARY_NAV_ITEMS` (chế độ Không gian làm việc đầy đủ).
+
+```mermaid
+flowchart LR
+    NC["nav-config.ts (Single Source of Truth)"] --> TN["TopNav / SideNav"]
+    NC --> MD["MobileNavDrawer (màn nhỏ)"]
+    NC --> CP["CommandPalette (Ctrl+K)"]
+    NC --> WM{"WorkspaceModeSwitch"}
+    WM -- "Study Mode" --> S5["5 trang học cốt lõi (Today, Study, Mastery, Courses, Library)"]
+    WM -- "Workspace Mode" --> WAll["Toàn bộ 13 trang (+ Notes Vault, Chat, Flashcards, Settings...)"]
+```
+
+#### 2. Tải lười 5 tab nặng trong Trình đọc (`tab-registry.tsx`)
+
+Khi An mở một tệp PDF 300 trang trên `/reader/[id]`, bên phải có 6 tab Studio (Chat, Notes, Flashcards, Quiz, Mindmap, Coach). Nếu trình duyệt phải tải cùng lúc bộ soạn thảo TipTap, CodeMirror, sơ đồ tư duy và bộ chấm bài ngay lúc vừa mở sách, màn hình sẽ khựng rõ rệt. Hãy xem cách [`src/features/workspace/tab-registry.tsx`](../src/features/workspace/tab-registry.tsx#L26-L83) giải bài toán này:
+
+**Trích mã nguồn thật · Lazy-load 5 panel Studio bằng next/dynamic + làm ấm trước bằng warmStudioTab** — [`src/features/workspace/tab-registry.tsx` (dòng 26–83)](../src/features/workspace/tab-registry.tsx#L26-L83)
+
+```ts
+const loaders = {
+  notes: () => import("@/features/notes").then(m => m.NotesPanel),
+  flashcards: () => import("@/features/flashcards").then(m => m.FlashcardsPanel),
+  quiz: () => import("@/features/quiz").then(m => m.QuizPanel),
+  mindmap: () => import("@/features/mindmap").then(m => m.MindmapPanel),
+  coach: () => import("@/features/coach").then(m => m.StudyCoachPanel),
+};
+
+export function warmStudioTab(tab: StudioTab) {
+  if (tab !== "chat") void loaders[tab]().catch(() => { /* Retry on mount. */ });
+}
+
+export const LazyNotesPanel = dynamic(
+  loaders.notes,
+  { ssr: false, loading: TabLoader }
+);
+
+export const LazyFlashcardsPanel = dynamic(
+  loaders.flashcards,
+  { ssr: false, loading: TabLoader }
+);
+
+export const LazyQuizPanel = dynamic(
+  loaders.quiz,
+  { ssr: false, loading: TabLoader }
+);
+
+export const LazyMindmapPanel = dynamic(
+  loaders.mindmap,
+  { ssr: false, loading: TabLoader }
+);
+
+export const LazyStudyCoachPanel = dynamic(
+  loaders.coach,
+  { ssr: false, loading: TabLoader }
+);
+
+export interface StudioTabConfig {
+  key: StudioTab;
+  labelKey: TranslationKey;
+  icon: LucideIcon;
+}
+
+export const STUDIO_TABS: readonly StudioTabConfig[] = [
+  { key: "chat", labelKey: "tabChat", icon: MessageSquare },
+  { key: "notes", labelKey: "tabNotes", icon: Highlighter },
+  { key: "flashcards", labelKey: "tabFlashcards", icon: Layers },
+  { key: "quiz", labelKey: "tabQuiz", icon: ClipboardCheck },
+  { key: "mindmap", labelKey: "tabMindmap", icon: Network },
+  { key: "coach", labelKey: "tabCoach", icon: Target },
+] as const;
+
+export const STUDY_CORE_TAB_KEYS: ReadonlySet<StudioTab> = new Set<StudioTab>([
+  "chat",
+  "quiz",
+  "flashcards",
+  "coach",
+]);
+```
+
+- **Cơ chế tối ưu trải nghiệm 2 bước**:
+  - Dòng 26–32 & 38–61: Bọc 5 panel bằng `next/dynamic(..., { ssr: false })` và chỉ nhập qua **client barrel** `@/features/<name>` (tuân thủ nghiêm quy tắc ranh giới tính năng!).
+  - Dòng 34–36: Hàm `warmStudioTab(tab)` cho phép tải ngầm trước gói JavaScript ngay khi người dùng rê chuột lên nút tab — vừa giữ gói tải ban đầu nhẹ, vừa tạo cảm giác bấm là mở tức thì!
+
+```mermaid
+sequenceDiagram
+    participant U as Người học (Reader)
+    participant W as WorkspaceHeader / Tabs
+    participant R as tab-registry.tsx
+    participant N as Next.js Chunk Loader
+    U->>W: Mở /reader/doc_A (chỉ tải Viewer + Chat)
+    U->>W: Rê chuột qua tab "Notes"
+    W->>R: warmStudioTab("notes")
+    R->>N: import("@/features/notes") ngầm ở nền
+    U->>W: Bấm vào tab "Notes"
+    N-->>U: Hiển thị NotesPanel gần như tức thì (0ms chờ)
+```
+
+#### 3. Bộ đồng bộ liên kết hai chiều `[[wikilink]]` trong Kho ghi chú (`link-index-service.ts`)
+
+Khi An viết `[[Quy tắc cộng gộp hoạt chất]]` trong một ghi chú ở Vault, làm sao PageWise biết ghi chú nào đang trỏ tới ghi chú nào (Backlinks) và tự bỏ qua các ghi chú đã ném vào Thùng rác? Xem [`src/features/notes/link-index-service.ts`](../src/features/notes/link-index-service.ts#L59-L100):
+
+**Trích mã nguồn thật · Đồng bộ bảng note_links trong một giao dịch SQLite, lọc sạch ghi chú đã xóa mềm** — [`src/features/notes/link-index-service.ts` (dòng 59–100)](../src/features/notes/link-index-service.ts#L59-L100)
+
+```ts
+export function syncNoteLinksForNote(noteId: string): void {
+  const db = getDb();
+  const source = db
+    .select({
+      id: schema.notes.id,
+      documentId: schema.notes.documentId,
+      title: schema.notes.title,
+      content: schema.notes.content,
+      aliasesJson: schema.notes.aliasesJson,
+    })
+    .from(schema.notes)
+    .where(and(eq(schema.notes.id, noteId), isNull(schema.notes.deletedAt)))
+    .get();
+
+  if (!source) return;
+
+  const entries = loadAllNoteLookupEntries();
+  const titleMap = buildTitleLookupMap(entries);
+  const validDocIds = new Set(
+    db
+      .select({ id: schema.documents.id })
+      .from(schema.documents)
+      .all()
+      .map((d) => d.id)
+  );
+
+  const sqlite = getSqlite();
+  const syncTx = sqlite.transaction(() => {
+    // 1. Replace outgoing links for this note
+    db.delete(schema.noteLinks)
+      .where(eq(schema.noteLinks.sourceNoteId, noteId))
+      .run();
+
+    const now = Date.now();
+    for (const { link, targetNoteId, targetDocId, targetHeading } of resolveLinkTargets(source, titleMap, validDocIds)) {
+      db.insert(schema.noteLinks)
+        .values({
+          id: createId("nlnk"),
+          sourceNoteId: noteId,
+          targetNoteId,
+          targetDocId,
+          targetTitle: link.targetTitle,
+```
+
+- **Ba chi tiết sống còn cần để mắt**:
+  1. **Dòng 70 (`isNull(schema.notes.deletedAt)`)**: Bỏ qua mọi ghi chú đang nằm trong Thùng rác (soft delete) để biểu đồ tri thức không hiện "liên kết ma" tới bài đã xóa.
+  2. **Dòng 75–76 (`buildTitleLookupMap`)**: Cho phép tra cứu cả theo tiêu đề chính (`title`) lẫn bí danh (`aliases`), nên đổi cách gọi ngắn vẫn nối đúng đích.
+  3. **Dòng 86–91 (`sqlite.transaction`)**: Xóa toàn bộ cạnh đi ra cũ của `noteId` rồi chèn lại bộ cạnh mới trong **cùng một giao dịch nguyên tử** — nếu mất điện giữa chừng cũng không bao giờ có trạng thái nửa cũ nửa mới.
+
+```mermaid
+flowchart LR
+    ED["An lưu ghi chú có [[Quy tắc cộng gộp]]"] --> PARSE["wikilink-parser.ts tách danh sách đích"]
+    PARSE --> MAP["buildTitleLookupMap (title + aliases, trừ deletedAt != null)"]
+    MAP --> TX["sqlite.transaction: DELETE cũ -> INSERT mới vào note_links"]
+    TX --> UI1["Backlinks Panel (liên kết ngược)"]
+    TX --> UI2["Knowledge Graph (đồ thị nút & cạnh)"]
+    TX --> UI3["Ghost Links (đích chưa tạo ghi chú)"]
+```
+
+#### 4. Một bộ hiển thị Markdown thống nhất toàn ứng dụng (`RichMarkdown.tsx`)
+
+Mọi màn hình từ Trình đọc Markdown, Ghi chú Vault, Chat AI cho đến Gợi ý thẻ đều dùng chung [`RichMarkdown`](../src/components/shared/RichMarkdown.tsx#L139-L175). Nhờ đó chỉ cần nâng cấp một nơi là toàn app cùng hiểu KaTeX, Mermaid, SVG và hộp Callout màu:
+
+**Trích mã nguồn thật · Tự động phân luồng khối mã sang MermaidBlock, SVG hoặc CodeBlock có tô màu cú pháp** — [`src/components/shared/RichMarkdown.tsx` (dòng 139–175)](../src/components/shared/RichMarkdown.tsx#L139-L175)
+
+```ts
+function createRichPreRenderer(args: BuildComponentsArgs): Components["pre"] {
+  const PreRenderer: Components["pre"] = ({ children }) => {
+    const arr = React.Children.toArray(children);
+    const codeEl = arr[0];
+    if (!React.isValidElement<{ className?: string; children?: React.ReactNode }>(codeEl)) {
+      return <pre>{children}</pre>;
+    }
+    const langMatch = /language-([^\s]+)/i.exec(codeEl.props.className || "");
+    const language = (langMatch?.[1] || "").toLowerCase();
+    const raw = extractReactNodeText(codeEl.props.children).replace(/\n$/, "");
+    if (isMermaidLanguage(language) || (!language && looksLikeMermaidCode(raw))) {
+      return (
+        <MermaidBlock
+          code={raw}
+          documentId={args.mermaidDocumentId}
+          noteTitle={args.mermaidNoteTitle}
+          noteContent={args.contentRef.current}
+          onChangeCode={
+            args.onUpdateMermaidCode
+              ? (next) => args.onUpdateMermaidCode?.(raw, next)
+              : undefined
+          }
+          onNavigateUnit={args.onNavigateUnit}
+          onOpenWikiLink={
+            args.onOpenWikiLink ? (title) => args.onOpenWikiLink?.(title) : undefined
+          }
+          onAskTutor={args.onAskTutor}
+          onCreateFlashcard={args.onCreateFlashcardFromText}
+          onOpenCanvas={args.onOpenCanvas}
+        />
+      );
+    }
+    const resolvedLang = !language && isSvgMarkup(raw) ? "svg" : language;
+    return <CodeBlock language={resolvedLang} code={raw} />;
+  };
+  return PreRenderer;
+}
+```
+
+- **Nếu vi phạm quy tắc này thì sao?** Nếu một màn hình tự dựng riêng một `<ReactMarkdown>` khác, nó sẽ mất hỗ trợ `MermaidBlock`, mất `KaTeX`, mất hộp `[!WARNING]` và tệ nhất là có nguy cơ bỏ sót bộ lọc chống XSS!
+
 <a id="chu-du-an-02"></a>
 
 ### 2.7 Góc chủ dự án · Làm chủ 13 màn hình & trải nghiệm người dùng
@@ -2732,6 +3318,34 @@ Bạn có bản nháp và yêu cầu sửa một đoạn. Phần còn lại đã
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Một ứng dụng nhiều tính năng rất dễ biến thành "mê cung 50 nút bấm". Khi bạn là chủ dự án, hãy hỏi trước mỗi lần định thêm 1 trang mới hay 1 tab mới: **Việc này có thật sự khác luồng công việc hiện có không, hay chỉ nên là một công cụ gọn trong Studio hiện tại?** Giữ số màn hình cốt lõi gọn gàng (hiện 13 trang) giúp người học mới mở lên là biết mình đang đứng ở đâu.
+
+<a id="lab-02"></a>
+
+### 2.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng cách liên kết hai chiều `[[wikilink]]`, thùng rác (soft-delete) và tệp đính kèm vận hành thực tế qua bộ kiểm thử Vault của PageWise.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch02-vault-links
+   ```
+2. **Chạy bộ kiểm thử quy trình Vault & Notes**:
+   ```bash
+   npx vitest run tests/notes-vault-workflows.test.ts tests/notes-attachments-trash-sync.test.ts
+   ```
+3. **Thí nghiệm đọc mã**: Mở [`src/features/notes/link-index-service.ts`](../src/features/notes/link-index-service.ts#L17-L34) và đối chiếu thứ tự ưu tiên trong `buildTitleLookupMap`: nếu Ghi chú 1 có `title = "Paracetamol"` và Ghi chú 2 có `alias = "Paracetamol"`, hàm chọn ghi chú nào?
+4. **Kiểm chứng trên thực tế**: Viết nháp một ghi chú kiểm chứng hoặc kiểm lại trạng thái Git sạch:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 02</summary>
+
+- Trong `buildTitleLookupMap` (dòng 19–32): vòng lặp đầu tiên duyệt toàn bộ **`title`** trước (`if (key && !map.has(key)) map.set(key, n.id)`), sau đó vòng lặp thứ hai mới duyệt **`aliases`**.
+- Do đó, **tiêu đề chính (`title`) luôn thắng bí danh (`alias`)** khi trùng khóa chuẩn hóa — giúp tránh tình huống một bí danh phụ vô tình "cướp" toàn bộ liên kết trỏ tới ghi chú chính!
+
+</details>
 
 <a id="phieu-c-02"></a>
 
@@ -2806,7 +3420,9 @@ flowchart LR
 - [3.4 Cài đặt nào đi theo người dùng?](#muc-03-04)
 - [3.5 Kiểm tra môi trường trước khi nghi dữ liệu](#muc-03-05)
 - [3.6 Đọc một hồ sơ cấu hình từ đầu đến cuối](#muc-03-06)
+- [3.6b Giải phẫu mã nguồn · Trình khởi chạy, build cô lập và 2 tầng lưu cấu hình](#muc-03-code)
 - [3.7 Góc chủ dự án · Làm chủ môi trường, kho dữ liệu & build](#chu-du-an-03)
+- [3.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-03)
 - [Phiếu C · Phân biệt nội dung và cấu hình](#phieu-c-03)
 
 <a id="muc-03-01"></a>
@@ -2934,6 +3550,9 @@ Trong mỗi bảng, dòng in đậm mở một ca kiểm thử. Tên ca giữ ng
 
 Có máy vượt mức Node tối thiểu nhưng vẫn cảnh báo. Hãy dự đoán trường nào trả về trạng thái dùng được và trường nào chỉ mô tả nguy cơ tương thích.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 46 dòng trong <code>tests/install-experience.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L14**](../tests/install-experience.test.ts#L14) | **validates Node.js LTS compatibility accurately** | — |
@@ -2983,6 +3602,8 @@ Có máy vượt mức Node tối thiểu nhưng vẫn cảnh báo. Hãy dự đ
 | [L149](../tests/install-experience.test.ts#L149) | `deps?.status` | đồng nhất `"fail"` |
 | [L150](../tests/install-experience.test.ts#L150) | `sqlite?.status` | đồng nhất `"fail"` |
 
+</details>
+
 **Cách đọc kết quả** · Tách ba phiếu. Phiếu thứ nhất ghi phiên bản chạy. Phiếu thứ hai ghi cách tìm npm và tài nguyên cho build. Phiếu thứ ba xác nhận thư viện native nạp được. Qua phiếu đầu chưa trả lời được hai phiếu sau.
 
 <a id="muc-03-05-02"></a>
@@ -2990,6 +3611,9 @@ Có máy vượt mức Node tối thiểu nhưng vẫn cảnh báo. Hãy dự đ
 #### Tiến trình nào đang giữ thư mục làm việc?
 
 Mô tả cách phân biệt một tiến trình còn sống với một dấu vết còn sót sau khi tắt. Tìm điều kiện nào phụ thuộc hệ điều hành.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 18 dòng trong <code>tests/local-runtime.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -3012,6 +3636,8 @@ Mô tả cách phân biệt một tiến trình còn sống với một dấu v�
 | [L64](../tests/local-runtime.test.ts#L64) | `resolveDataDir(root)` | đồng nhất `data` |
 | [L65](../tests/local-runtime.test.ts#L65) | `warn` | được gọi với `expect.stringContaining(old)` |
 
+</details>
+
 **Cách đọc kết quả** · Tách nơi chứa mã, nơi ghi dữ liệu và tiến trình phục vụ. Khi có dấu hiệu một phiên khác đang hoạt động, xác minh trước khi thay đổi trạng thái. Không xóa khóa theo phỏng đoán.
 
 <a id="muc-03-05-03"></a>
@@ -3019,6 +3645,9 @@ Mô tả cách phân biệt một tiến trình còn sống với một dấu v�
 #### Tìm cài đặt bằng từ của người dùng
 
 Bạn nhớ “lịch ôn” nhưng gõ không dấu. Nếu tìm không ra, kiểm xem nguyên nhân nằm ở khóa, cấp hiển thị hay thuật toán so khớp.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 63 dòng trong <code>tests/settings-hub-phase1.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -3085,6 +3714,8 @@ Bạn nhớ “lịch ôn” nhưng gõ không dấu. Nếu tìm không ra, ki�
 | [**L239**](../tests/settings-hub-phase1.test.ts#L239) | **creates ai_request_logs table via Drizzle migration 0017** | — |
 | [L262](../tests/settings-hub-phase1.test.ts#L262) | `rows` | độ dài `1` |
 | [L263](../tests/settings-hub-phase1.test.ts#L263) | `rows[0].task` | đồng nhất `"chat"` |
+
+</details>
 
 **Cách đọc kết quả** · Từ khóa giúp tìm đến định nghĩa, bộ lọc có thể giấu nó. Chỉ sau khi chọn đúng định nghĩa mới xét giá trị có hợp lệ và được kế thừa hay không.
 
@@ -4145,6 +4776,260 @@ Ghi đè tổ hợp phím cho các thao tác chính trên toàn PageWise.
 | Phạm vi | `["global"]` |
 | Mức hiển thị | `advanced` |
 
+<a id="muc-03-code"></a>
+
+### 3.6b Giải phẫu mã nguồn · Trình khởi chạy, build cô lập và 2 tầng lưu cấu hình
+
+Một trong những nhầm lẫn phổ biến nhất của người mới là tưởng "trình duyệt đang giữ sách của mình" hoặc "chạy `npm run dev` sẽ phá bản `npm start`". Hãy mở 4 tệp mã nền tảng của PageWise để nhìn rõ ranh giới giữa **Tiến trình chạy**, **Thư mục Build**, **Kho dữ liệu đĩa cứng** và **Bộ nhớ trình duyệt**.
+
+```mermaid
+flowchart TB
+    subgraph Browser["1. Trình duyệt (Client)"]
+        LS["localStorage: pw_theme, pw_locale, pw_typography, pw_split_layout_v1"]
+        UI["React AppProvider + UI Components"]
+        LS <--> UI
+    end
+    subgraph Server["2. Tiến trình Node / Next.js (127.0.0.1:3000)"]
+        RN["scripts/run-next.mjs -> .next-dev (dev) hoặc .next (prod)"]
+        API["API Routes + Drizzle ORM + better-sqlite3"]
+        RN --> API
+    end
+    subgraph Disk["3. Kho dữ liệu PAGEWISE_DATA_DIR (mặc định ./data)"]
+        DB["pagewise.db (+ -wal, -shm)"]
+        SEC[".secret (khóa mã hóa cục bộ)"]
+        UP["uploads/ · note-assets/ · note-attachments/"]
+    end
+    UI <-->|"HTTP JSON (/api/*)"| API
+    API <--> DB
+    API <--> SEC
+    API <--> UP
+```
+
+#### 1. Trình khởi chạy `scripts/run-next.mjs` làm những gì trước khi mở cổng 3000?
+
+Khi bạn gõ `npm run dev` hoặc `npm run build`, npm không gọi trần `next dev` mà đi qua [`scripts/run-next.mjs`](../scripts/run-next.mjs#L20-L58):
+
+**Trích mã nguồn thật · Chuẩn bị PDF worker, chốt thư mục dữ liệu, tính tài nguyên CPU rồi mới spawn Next.js** — [`scripts/run-next.mjs` (dòng 20–58)](../scripts/run-next.mjs#L20-L58)
+
+```js
+syncPdfWorker(rootDir);
+
+const hostname = process.env.PAGEWISE_HOST || "127.0.0.1";
+const port = process.env.PORT || "3000";
+
+const env = {
+  ...process.env,
+};
+if (mode !== "build") {
+  env.PAGEWISE_DATA_DIR = resolveDataDir(rootDir, env.PAGEWISE_DATA_DIR);
+} else {
+  const resources = computeBuildResources({ env });
+  env.PAGEWISE_BUILD_CPUS = String(resources.cpus);
+  env.NODE_OPTIONS = resources.nodeOptions;
+}
+
+let nextArgs;
+switch (mode) {
+  case "dev":
+  case "dev-turbo":
+    env.RAYON_NUM_THREADS = process.env.RAYON_NUM_THREADS || "4";
+    nextArgs = ["dev", "--turbopack", "-H", hostname, "-p", port, ...extraArgs];
+    break;
+  case "dev-webpack":
+    nextArgs = ["dev", "-H", hostname, "-p", port, ...extraArgs];
+    break;
+  case "build":
+    nextArgs = ["build", ...extraArgs];
+    break;
+  default:
+    console.error(`[pagewise] Unknown mode: ${mode}`);
+    process.exit(1);
+}
+
+const child = spawn(process.execPath, [nextBin, ...nextArgs], {
+  cwd: rootDir,
+  env,
+  stdio: "inherit",
+});
+```
+
+- **4 việc âm thầm mà script này bảo vệ bạn**:
+  1. **Dòng 20 (`syncPdfWorker`)**: Đảm bảo tệp worker của `pdfjs-dist` khớp phiên bản trước khi mở trình đọc PDF.
+  2. **Dòng 22–23**: Mặc định chỉ gắn vào `127.0.0.1:3000` (chỉ máy bạn truy cập được, không mở toang ra mạng Wi-Fi công cộng!).
+  3. **Dòng 28–34**: Khi chạy `dev`, tự phân giải `PAGEWISE_DATA_DIR`; khi chạy `build`, tự tính giới hạn CPU và `NODE_OPTIONS` tránh tràn RAM trên máy cá nhân.
+  4. **Dòng 38–41**: Tự đặt `RAYON_NUM_THREADS=4` và chạy `--turbopack` cho vòng lặp sửa mã siêu nhanh.
+
+#### 2. Tách biệt `.next-dev` với `.next` và chặn rò rỉ `./data/.secret` (`next.config.ts`)
+
+Đây là lý do bạn có thể vừa có bản production dựng sẵn trong `.next`, vừa mở `npm run dev` nghịch thử mà không bao giờ làm hỏng bản đang chạy:
+
+**Trích mã nguồn thật · Cô lập thư mục build .next-dev/.next, loại trừ ./data/.secret và giữ gói native bên ngoài Webpack** — [`next.config.ts` (dòng 5–47)](../next.config.ts#L5-L47)
+
+```ts
+export default function nextConfig(phase: string): NextConfig {
+  const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const parsedBuildCpus = Number.parseInt(process.env.PAGEWISE_BUILD_CPUS ?? "", 10);
+  const buildCpus =
+    Number.isInteger(parsedBuildCpus) && parsedBuildCpus >= 1
+      ? Math.min(parsedBuildCpus, 8)
+      : 4;
+  return {
+    poweredByHeader: false,
+    // Isolate dev artifacts so running `dev` never wipes the production `.next` build
+    distDir: isDev ? ".next-dev" : ".next",
+    webpack(config, { dev, isServer }) {
+      const groups = config.optimization?.splitChunks?.cacheGroups;
+      if (!dev && !isServer && groups) {
+        // Share small modules that recur across routes. Let Webpack group them by
+        // consumer so lazy viewers stay off unrelated pages.
+        groups.sharedAppModules = {
+          layer: "app-pages-browser",
+          type: /^javascript\//,
+          test: /[\\/](?:src|node_modules)[\\/]/,
+          minChunks: 3,
+          minSize: 1500,
+          enforce: true,
+          priority: 10,
+          reuseExistingChunk: true,
+        };
+      }
+      return config;
+    },
+    outputFileTracingExcludes: {
+      "/**": ["./data/**/*", "./data/.secret"],
+    },
+    serverExternalPackages: [
+      // Let Node load ExcelJS so Webpack does not require unzipper's optional S3 client.
+      "exceljs",
+      "playwright-core",
+      "better-sqlite3",
+      "sqlite-vec",
+      "pdfjs-dist",
+      "unpdf",
+      "linkedom",
+      "sanitize-html",
+    ],
+```
+
+- **Ba quyết định kỹ thuật sống còn trong 42 dòng này**:
+  - **Dòng 15 (`distDir: isDev ? ".next-dev" : ".next"`)**: Tách hẳn 2 kho build.
+  - **Dòng 34–36 (`outputFileTracingExcludes`)**: Cấm tuyệt đối Next.js đóng gói thư mục `./data/**/*` và khóa bí mật `./data/.secret` vào gói phát hành!
+  - **Dòng 37–47 (`serverExternalPackages`)**: Giữ các thư viện native C++ / server-only (`better-sqlite3`, `sqlite-vec`, `playwright-core`, `pdfjs-dist`, `exceljs`...) cho Node nạp trực tiếp thay vì để Webpack đóng gói gây lỗi nhị phân.
+
+#### 3. Kho dữ liệu di động xuyên hệ điều hành (`data-dir.ts` & `resolveUploadFilePath`)
+
+Trên Windows đường dẫn có dấu `\`, còn Linux/macOS dùng `/`. Nếu lưu cứng `C:\Users\An\pagewise\data\uploads\doc_1.pdf` vào SQLite rồi chép thư mục `data` sang máy Mac, sách sẽ lỗi "Không tìm thấy tệp". Hãy xem cách [`src/db/data-dir.ts`](../src/db/data-dir.ts#L1-L5) và [`resolveUploadFilePath`](../src/db/index.ts#L45-L77) hóa giải triệt để vấn đề này:
+
+**Trích mã nguồn thật · Đọc thư mục dữ liệu từ biến môi trường PAGEWISE_DATA_DIR (mặc định ./data)** — [`src/db/data-dir.ts` (dòng 1–5)](../src/db/data-dir.ts#L1-L5)
+
+```ts
+import path from "node:path";
+
+export function getDataDir() {
+  return path.resolve(process.env.PAGEWISE_DATA_DIR?.trim() || "data");
+}
+```
+
+**Trích mã nguồn thật · Chuyển đường dẫn lịch sử Windows/Linux về tên tệp tương đối trong uploads/** — [`src/db/index.ts` (dòng 45–77)](../src/db/index.ts#L45-L77)
+
+```ts
+export function resolveUploadFilePath(
+  storedPath: string | null | undefined
+): string | null {
+  if (!storedPath) return null;
+
+  const trimmed = storedPath.trim();
+  if (!trimmed) return null;
+
+  const uploadsDir = getUploadsDir();
+  const normalized = trimmed.replace(/\\/g, "/");
+  const baseName = path.posix.basename(normalized);
+
+  if (baseName && baseName !== "." && baseName !== "..") {
+    const inUploads = path.join(uploadsDir, baseName);
+    try {
+      if (fs.statSync(inUploads).isFile()) {
+        return inUploads;
+      }
+    } catch {
+      // not found
+    }
+  }
+
+  try {
+    if (fs.statSync(trimmed).isFile()) {
+      return trimmed;
+    }
+  } catch {
+    // not found
+  }
+
+  return null;
+}
+```
+
+- **Vì sao thông minh?** Dòng 54–58 chuẩn hóa mọi dấu `\` sang `/`, bóc lấy tên tệp cơ bản (`baseName`) và tìm trong thư mục `uploads/` hiện hành **trước** khi thử đường dẫn tuyệt đối cũ (dòng 69). Nhờ vậy bạn có thể chép nguyên thư mục `data/` từ Windows sang Linux hay Docker mà mọi tệp PDF/ảnh vẫn mở ngon lành!
+
+#### 4. Hai tầng lưu tùy chọn giao diện trong `AppProvider.tsx`
+
+Vì sao khi bấm <kbd>F5</kbd>, giao diện sáng/tối và cỡ chữ hiện lên ngay không bị nháy trắng, nhưng đổi sang trình duyệt khác lại vẫn đồng bộ từ SQLite? Đọc [`src/components/providers/AppProvider.tsx`](../src/components/providers/AppProvider.tsx#L79-L113):
+
+**Trích mã nguồn thật · Đọc ngay 4 khóa ổn định trong localStorage trước khi đồng bộ bất đồng bộ với /api/settings/app** — [`src/components/providers/AppProvider.tsx` (dòng 79–113)](../src/components/providers/AppProvider.tsx#L79-L113)
+
+```ts
+function readLocalPreferences(): LocalPrefsResult {
+  const result: LocalPrefsResult = {
+    hasSavedTheme: false,
+    hasSavedLocale: false,
+    hasSavedWorkspaceMode: false,
+    hasSavedLearningMode: false,
+  };
+  try {
+    const savedTheme = localStorage.getItem("pw_theme") as ThemeMode | null;
+    const savedLocale = localStorage.getItem("pw_locale") as Locale | null;
+    const savedWorkspaceMode = localStorage.getItem("pw_workspace_mode") as WorkspaceMode | null;
+    const savedLearningMode = localStorage.getItem("pw_learning_mode") as LearningMode | null;
+    const savedLearningChosen = localStorage.getItem("pw_learning_mode_chosen");
+    const savedTypo = localStorage.getItem("pw_typography");
+
+    if (savedTheme && ["light", "dark", "sepia"].includes(savedTheme)) {
+      result.hasSavedTheme = true;
+      result.theme = savedTheme;
+      document.documentElement.setAttribute("data-theme", savedTheme);
+    } else {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+    if (savedLocale && ["vi", "en"].includes(savedLocale)) {
+      result.hasSavedLocale = true;
+      result.locale = savedLocale;
+    }
+    if (savedWorkspaceMode === "study" || savedWorkspaceMode === "workspace") {
+      result.hasSavedWorkspaceMode = true;
+      result.workspaceMode = savedWorkspaceMode;
+    }
+    if (savedLearningMode === "deep_mastery" || savedLearningMode === "exam_cram") {
+      result.hasSavedLearningMode = true;
+      result.learningMode = savedLearningMode;
+    }
+    result.learningModeChosen = savedLearningChosen === "1";
+```
+
+```mermaid
+sequenceDiagram
+    participant B as Trình duyệt mở trang
+    participant LS as localStorage (pw_theme, pw_locale...)
+    participant AP as AppProvider.tsx
+    participant SV as GET/PUT /api/settings/app (SQLite)
+    B->>AP: Khởi tạo ứng dụng
+    AP->>LS: readLocalPreferences() đồng bộ (< 1ms)
+    LS-->>B: Gắn data-theme ngay lập tức (không chớp màn hình)
+    AP->>SV: Đọc cấu hình từ SQLite ở nền
+    SV-->>AP: Bổ sung nếu trình duyệt mới chưa có localStorage
+    B->>AP: Người dùng đổi giao diện sang "sepia"
+    AP->>LS: saveLocalStorage("pw_theme", "sepia")
+    AP->>SV: PUT /api/settings/app (lưu bền vào DB)
+```
+
 <a id="chu-du-an-03"></a>
 
 ### 3.7 Góc chủ dự án · Làm chủ môi trường, kho dữ liệu & build
@@ -4174,6 +5059,34 @@ flowchart TD
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Một trong những tài sản quý nhất của PageWise là chạy **cục bộ, an toàn trên cả Windows, macOS và Linux**. Chủ dự án luôn lưu đường dẫn tệp ở dạng tương đối (không lưu cứng `C:\Users\...` vào SQLite) và dùng `resolveUploadFilePath()` để khi người dùng chép thư mục dữ liệu sang máy khác vẫn mở ngon lành.
+
+<a id="lab-03"></a>
+
+### 3.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm tra sức khỏe môi trường cục bộ và chứng minh cơ chế cô lập kho dữ liệu bằng `PAGEWISE_DATA_DIR` mà không chạm một byte nào vào `./data/pagewise.db`.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch03-env-isolation
+   ```
+2. **Chạy chẩn đoán môi trường tích hợp của PageWise**:
+   ```bash
+   npm run doctor
+   ```
+3. **Chạy kiểm thử trải nghiệm cài đặt & cô lập môi trường**:
+   ```bash
+   npx vitest run tests/install-experience.test.ts
+   ```
+4. **Đọc đối chiếu cơ chế cô lập test**: Mở `tests/install-experience.test.ts` và tìm nơi thiết lập thư mục tạm thay vì `./data`, sau đó mở [`src/db/index.ts`](../src/db/index.ts#L45-L77) kiểm tra xem nếu truyền `storedPath = "C:\\old\\uploads\\..\..\secret.txt"` thì dòng 55–57 (`path.posix.basename`) xử lý ra sao.
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 03</summary>
+
+- `path.posix.basename("C:/old/uploads/../../secret.txt")` chỉ giữ lại đúng tên tệp cuối cùng `"secret.txt"` và chỉ tìm **bên trong `uploads/`** (không bao giờ leo ngược ra ngoài bằng `..`), đồng thời chặn cả `"."` và `".."` ở dòng 57!
+- `npm run doctor` xác nhận phiên bản Node (`>= 24`), thư mục `drizzle/`, gói native `better-sqlite3` và khả năng nạp `sqlite-vec` trước khi bạn tốn thời gian đoán lỗi ứng dụng.
+
+</details>
 
 <a id="phieu-c-03"></a>
 
@@ -4249,7 +5162,9 @@ flowchart LR
 - [4.2 Cách nghiệm thu khi chưa biết sửa mã](#muc-04-02)
 - [4.3 Phòng nghiệm thu · Mười sáu yêu cầu từ thực tế](#muc-04-03)
 - [4.4 Phòng viết đặc tả · Ba giá trị trên cùng một thanh tiến độ](#dao-sau-04)
+- [4.4b Giải phẫu mã nguồn · Hợp đồng 3 giá trị tiến độ, cạm bẫy mặc định và lớp bọc lỗi API](#muc-04-code)
 - [4.5 Góc chủ dự án · Làm chủ tiêu chuẩn nghiệm thu & giao việc cho AI](#chu-du-an-04)
+- [4.6 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-04)
 - [Phiếu C · Viết hợp đồng nghiệm thu cho thông tin thay đổi](#phieu-c-04)
 
 <a id="muc-04-01"></a>
@@ -5255,6 +6170,277 @@ Nộp một kỳ vọng thuộc giao diện, một kỳ vọng về dữ liệu 
 
 So đề này với [khung giao việc trong learn.md](./learn.md#L4975). Chi tiết có giá trị nhất là điều kiện người khác có thể kiểm lại mà không phải đoán ý của bạn.
 
+<a id="muc-04-code"></a>
+
+### 4.4b Giải phẫu mã nguồn · Hợp đồng 3 giá trị tiến độ, cạm bẫy mặc định và lớp bọc lỗi API
+
+Ở mục 4.4 ta đã bàn trên giấy câu chuyện *"ba giá trị trên cùng một thanh tiến độ"* và *"lệnh xem trước highlight có thể vô tình ghi thật vào DB"*. Giờ hãy mở đúng 4 đoạn mã thật để thấy cách một bản đặc tả chặt chẽ được chuyển hóa thành **hợp đồng kiểm chứng được** trong PageWise.
+
+#### 1. Công thức tiến độ đơn điệu (`computeMonotonicReadingProgress`)
+
+Một lỗi UX rất hay gặp ở app đọc sách: An đã đọc xong 100% tài liệu B (mục 4/4), sau đó bấm vào một trích dẫn quay lại mục 1 để đối chiếu — bỗng nhiên thanh tiến độ tụt thê thảm từ `100%` về `25%`! PageWise giải bài toán này bằng hai chế độ tách bạch trong [`src/lib/learning/retention.ts`](../src/lib/learning/retention.ts#L26-L64):
+
+$$
+P_{\text{read}} = \begin{cases} \min\!\left(100,\; \text{round}\!\left(\dfrac{|U_{\text{done}}|}{N_{\text{units}}} \times 100\right)\right) & \text{nếu } |U_{\text{done}}| > 0 \\[8pt] \max\!\left(P_{\text{old}},\; \text{round}\!\left(\dfrac{u_{\text{cur}}}{N_{\text{units}}} \times 100\right)\right) & \text{nếu } |U_{\text{done}}| = 0 \end{cases}
+$$
+
+**Trích mã nguồn thật · Chuẩn hóa danh sách mục đã hoàn thành và tính tiến độ không tụt lùi khi lật lại trang cũ** — [`src/lib/learning/retention.ts` (dòng 26–64)](../src/lib/learning/retention.ts#L26-L64)
+
+```ts
+export function normalizeCompletedUnits(
+  raw: unknown,
+  totalUnits: number
+): number[] {
+  const maxUnit = Math.max(1, Math.trunc(totalUnits) || 1);
+  if (!Array.isArray(raw)) return [];
+  const set = new Set<number>();
+  for (const item of raw) {
+    const n = Math.trunc(Number(item));
+    if (Number.isFinite(n) && n >= 1 && n <= maxUnit) {
+      set.add(n);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+/**
+ * Separates current reading position from overall document progress.
+ * - When explicit completedUnits exist, progress reflects completedUnits / totalUnits.
+ * - Otherwise, keeps a monotonic high-water mark so jumping back to an earlier
+ *   citation never drops progress from 100% down to 25%.
+ */
+export function computeMonotonicReadingProgress(opts: {
+  currentUnit: number;
+  totalUnits: number;
+  existingProgress: number;
+  completedUnits: number[];
+}): number {
+  const safeTotal = Math.max(1, opts.totalUnits || 1);
+  if (opts.completedUnits.length > 0) {
+    return Math.min(100, Math.round((opts.completedUnits.length / safeTotal) * 100));
+  }
+  const safeCurrent = Math.min(safeTotal, Math.max(1, opts.currentUnit || 1));
+  const positionPct = Math.round((safeCurrent / safeTotal) * 100);
+  const existing = Number.isFinite(opts.existingProgress)
+    ? Math.max(0, Math.min(100, opts.existingProgress))
+    : 0;
+  return Math.max(existing, positionPct);
+}
+```
+
+- **Vì sao viết như vậy?**
+  - `normalizeCompletedUnits` (dòng 26–40) loại bỏ trùng lặp bằng `Set`, ép số nguyên và kẹp cứng vào đoạn $[1, N_{\text{units}}]$ — không tin dữ liệu bẩn từ client (như `[-1, 999, 2, 2]`).
+  - Khi người học chưa đánh dấu mục nào hoàn thành thủ công (`completedUnits.length === 0`), dòng 63 dùng `Math.max(existing, positionPct)` (mốc nước dâng — *high-water mark*) để việc nhảy về mục 1 kiểm tra trích dẫn không làm tụt tiến độ.
+  - Ngược lại, khi người học đã chủ động tích chọn mục hoàn thành (`completedUnits.length > 0`), tỷ lệ phản ánh chính xác số mục đã xác nhận — nên nếu An chủ động bỏ tích một mục thì tiến độ **được phép giảm** trung thực!
+
+#### 2. Thứ tự ưu tiên 3 nhánh trong `patchDocumentById`
+
+Khi trình duyệt gửi `PATCH /api/documents/[id]`, hàm [`patchDocumentById`](../src/features/library/documents-service.ts#L270-L320) áp dụng đúng thứ tự ưu tiên **tường minh > danh sách xác nhận > vị trí đang đọc**:
+
+**Trích mã nguồn thật · Ba nhánh cập nhật readingProgress theo thứ tự ưu tiên nghiêm ngặt** — [`src/features/library/documents-service.ts` (dòng 270–320)](../src/features/library/documents-service.ts#L270-L320)
+
+```ts
+  if (parsed.completedUnits !== undefined) {
+    nextCompleted = normalizeCompletedUnits(parsed.completedUnits, doc.totalUnits);
+    completedChanged = true;
+  } else if (parsed.toggleUnitCompleted !== undefined) {
+    const targetUnit = Math.min(Math.max(1, parsed.toggleUnitCompleted), Math.max(1, doc.totalUnits));
+    const set = new Set(existingCompleted);
+    if (set.has(targetUnit)) set.delete(targetUnit);
+    else set.add(targetUnit);
+    nextCompleted = Array.from(set).sort((a, b) => a - b);
+    completedChanged = true;
+  }
+
+  const updateValues: Partial<typeof schema.documents.$inferInsert> = { lastOpenedAt: Date.now() };
+  if (parsed.duration && ["audio", "video"].includes(doc.fileType)) {
+    updateValues.mediaMetaJson = JSON.stringify({
+      ...safeJsonParse(doc.mediaMetaJson, {}),
+      duration: parsed.duration,
+    });
+  }
+  if (parsed.title !== undefined) updateValues.title = parsed.title.trim();
+  if (parsed.author !== undefined) updateValues.author = parsed.author.trim();
+  if (parsed.learningMode !== undefined) updateValues.learningMode = parsed.learningMode;
+  if (completedChanged) updateValues.completedUnitsJson = JSON.stringify(nextCompleted);
+
+  const nextCurrentUnit =
+    parsed.currentUnit !== undefined
+      ? Math.min(Math.max(1, parsed.currentUnit), Math.max(1, doc.totalUnits))
+      : doc.currentUnit;
+  if (parsed.currentUnit !== undefined) updateValues.currentUnit = nextCurrentUnit;
+
+  if (parsed.readingProgress !== undefined) {
+    updateValues.readingProgress = parsed.readingProgress;
+  } else if (completedChanged) {
+    updateValues.readingProgress = Math.min(
+      100,
+      Math.round((nextCompleted.length / Math.max(1, doc.totalUnits)) * 100)
+    );
+  } else if (parsed.currentUnit !== undefined) {
+    updateValues.readingProgress = computeMonotonicReadingProgress({
+      currentUnit: nextCurrentUnit,
+      totalUnits: doc.totalUnits,
+      existingProgress: doc.readingProgress,
+      completedUnits: nextCompleted,
+    });
+  }
+
+  if (parsed.folder !== undefined) updateValues.folder = parsed.folder.trim();
+  if (parsed.tags !== undefined) updateValues.tagsJson = JSON.stringify(parsed.tags);
+
+  db.update(schema.documents).set(updateValues).where(eq(schema.documents.id, id)).run();
+
+```
+
+```mermaid
+flowchart TD
+    REQ["PATCH /api/documents/:id"] --> B1{"1. Body gửi thẳng readingProgress?"}
+    B1 -- "Có" --> R1["Dùng đúng giá trị readingProgress đó"]
+    B1 -- "Không" --> B2{"2. Body đổi completedUnits / toggleUnitCompleted?"}
+    B2 -- "Có" --> R2["Tính round(nextCompleted.length / totalUnits * 100) — cho phép giảm khi rút tích"]
+    B2 -- "Không" --> B3{"3. Body chỉ đổi currentUnit?"}
+    B3 -- "Có" --> R3["Gọi computeMonotonicReadingProgress (không tụt tiến độ khi lùi trang)"]
+    B3 -- "Không" --> R4["Giữ nguyên readingProgress cũ trong DB"]
+```
+
+#### 3. Cạm bẫy giá trị mặc định `saveNote: true` trong `compileHighlightsSchema`
+
+Một ví dụ kinh điển của việc đọc hợp đồng kỹ trước khi gửi yêu cầu: xem dòng 27 của [`src/features/notes/compile-highlights.ts`](../src/features/notes/compile-highlights.ts#L20-L30) và nhánh lọc rỗng ở dòng 110–124:
+
+**Trích mã nguồn thật · Schema compileHighlightsSchema — chú ý saveNote mặc định là true!** — [`src/features/notes/compile-highlights.ts` (dòng 20–30)](../src/features/notes/compile-highlights.ts#L20-L30)
+
+```ts
+export const compileHighlightsSchema = z.object({
+  action: z.literal("compile_highlights").optional(),
+  documentId: z.string().min(1),
+  groupBy: z.enum(["unit", "semantic_role"]).optional().default("semantic_role"),
+  colors: z.array(z.enum(COLOR_VALUES)).optional(),
+  unitIndex: z.number().int().min(1).nullable().optional(),
+  locale: z.enum(["vi", "en"]).optional().default("vi"),
+  saveNote: z.boolean().optional().default(true),
+});
+
+export type CompileHighlightsInput = z.infer<typeof compileHighlightsSchema>;
+```
+
+**Trích mã nguồn thật · Lọc highlight theo unitIndex/colors và ném ApiError(400) khi tập kết quả rỗng** — [`src/features/notes/compile-highlights.ts` (dòng 103–125)](../src/features/notes/compile-highlights.ts#L103-L125)
+
+```ts
+  const allHighlights = db
+    .select()
+    .from(schema.highlights)
+    .where(eq(schema.highlights.documentId, input.documentId))
+    .orderBy(asc(schema.highlights.unitIndex), asc(schema.highlights.createdAt))
+    .all();
+
+  const colorSet = input.colors?.length ? new Set(input.colors) : null;
+  const filtered = allHighlights.filter((h) => {
+    if (input.unitIndex != null && h.unitIndex !== input.unitIndex) return false;
+    if (colorSet && !colorSet.has(h.color as HighlightColor)) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    throw new ApiError(
+      400,
+      input.locale === "vi"
+        ? "Không có highlight nào khớp bộ lọc để biên soạn."
+        : "No matching highlights found to compile."
+    );
+  }
+
+```
+
+- **Điểm cần khắc cốt ghi tâm khi viết đặc tả**:
+  - Nếu client chỉ muốn **xem trước** bản tổng hợp highlight mà quên gửi `"saveNote": false`, Zod sẽ tự điền `saveNote = true` và tạo luôn một ghi chú thật trong SQLite!
+  - Nếu `colors: []` (mảng rỗng), dòng 110 dùng `input.colors?.length ? new Set(input.colors) : null` nên mảng rỗng được hiểu là **không lọc màu** (lấy mọi màu), không phải "lấy 0 màu"! Nếu không đọc dòng mã này mà chỉ đoán bằng cảm tính, bạn rất dễ viết sai ca kiểm thử.
+
+```mermaid
+flowchart LR
+    P["POST /api/notes (compile_highlights)"] --> Z["compileHighlightsSchema.parse()"]
+    Z --> F{"Có highlight khớp unitIndex & colors?"}
+    F -- "0 kết quả" --> E400["Ném ApiError(400) — không tạo ghi chú rỗng"]
+    F -- ">= 1 kết quả" --> S{"saveNote === true? (MẶC ĐỊNH!)"}
+    S -- "true (hoặc bỏ trống)" --> DB["Gọi createNote() -> GHI THẬT vào SQLite"]
+    S -- "false (phải truyền rõ)" --> PRE["Trả { note: null, markdown } — chỉ xem trước"]
+```
+
+#### 4. Hợp đồng lỗi chuẩn hóa & che giấu chi tiết nội bộ (`withApiHandler`)
+
+Mọi yêu cầu API trong PageWise đều đi qua lớp bọc [`withApiHandler`](../src/shared/api/route-handler.ts#L17-L70). Đây chính là "bộ chuyển đổi hợp đồng lỗi" bảo vệ cả người dùng lẫn bảo mật hệ thống:
+
+**Trích mã nguồn thật · Phân loại ApiError, ZodError, SyntaxError, lỗi AI và che sạch lỗi 500 nội bộ** — [`src/shared/api/route-handler.ts` (dòng 17–70)](../src/shared/api/route-handler.ts#L17-L70)
+
+```ts
+export function formatErrorResponse(err: unknown, locale: "vi" | "en" = "en"): NextResponse {
+  if (err instanceof ApiError) {
+    return NextResponse.json(
+      err.code ? { error: err.message, code: err.code } : { error: err.message },
+      { status: err.status }
+    );
+  }
+
+  if (err instanceof ZodError) {
+    const firstIssue = err.issues[0];
+    const message = firstIssue
+      ? `${firstIssue.path.join(".") || "input"}: ${firstIssue.message}`
+      : "Invalid request payload";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+
+  if (err instanceof SyntaxError) {
+    console.warn("[PageWise API] SyntaxError:", err.message);
+    return NextResponse.json(
+      { error: "Invalid JSON request body" },
+      { status: 400 }
+    );
+  }
+
+  const ai = getAiFailure(err, locale);
+  if (ai) {
+    return NextResponse.json({ error: ai.message }, { status: ai.status });
+  }
+
+  // Never leak filesystem paths, SQLite errors, or upstream provider details to
+  // clients. Log the real error server-side and return a generic message.
+  console.error("[PageWise API] Unhandled error:", err);
+  return NextResponse.json(
+    { error: "Internal server error" },
+    { status: 500 }
+  );
+}
+
+export function withApiHandler<TArgs extends unknown[]>(
+  handler: (...args: TArgs) => Promise<Response> | Response
+) {
+  return async (...args: TArgs): Promise<Response> => {
+    try {
+      const response = await handler(...args);
+      response.headers.set("Cache-Control", "private, no-store, no-transform");
+      return response;
+    } catch (err) {
+      const language = args[0] instanceof Request ? args[0].headers.get("accept-language") : null;
+      const response = formatErrorResponse(err, /^vi\b/i.test(language ?? "") ? "vi" : "en");
+      response.headers.set("Cache-Control", "private, no-store, no-transform");
+      return response;
+    }
+  };
+}
+```
+
+```mermaid
+flowchart LR
+    ERR["Ngoại lệ ném ra trong Route / Service"] --> C1{"ApiError?"}
+    C1 -- "Có" --> O1["Trả đúng status + error (+ code nếu có)"]
+    C1 -- "Không" --> C2{"ZodError / SyntaxError?"}
+    C2 -- "Có" --> O2["Trả 400 + vị trí trường sai (path: message)"]
+    C2 -- "Không" --> C3{"Lỗi AI (getAiFailure)?"}
+    C3 -- "Có" --> O3["Trả mã & thông báo song ngữ vi/en theo Accept-Language"]
+    C3 -- "Không" --> O4["Ghi log ở server, trả 500 chung chung (KHÔNG lộ stack / đường dẫn đĩa)"]
+    O1 & O2 & O3 & O4 --> HDR["Gắn Cache-Control: private, no-store, no-transform"]
+```
+
 <a id="chu-du-an-04"></a>
 
 ### 4.5 Góc chủ dự án · Làm chủ tiêu chuẩn nghiệm thu & giao việc cho AI
@@ -5281,6 +6467,38 @@ flowchart TD
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Trong thời đại viết code có AI hỗ trợ, **năng lực đắt giá nhất của người sở hữu dự án là viết ra phép kiểm không thể ăn gian**. Ai viết được tiêu chí nghiệm thu chặt chẽ và biết đặt phản ví dụ, người đó nắm toàn quyền định hướng sản phẩm — dù tự gõ code hay điều phối AI.
+
+<a id="lab-04"></a>
+
+### 4.6 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng hợp đồng 3 giá trị tiến độ đọc và bộ lọc `compile_highlights` bằng các ca kiểm thử biên thật.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch04-acceptance-contracts
+   ```
+2. **Chạy kiểm thử dịch vụ ghi chú, thẻ & tiến độ**:
+   ```bash
+   npx vitest run tests/services-notes-flashcards-quiz.test.ts tests/efficacy.test.ts
+   ```
+3. **Thí nghiệm đọc mã đối chiếu 3 ca biên**:
+   - Ca 1: Mở [`src/lib/learning/retention.ts`](../src/lib/learning/retention.ts#L48-L64) và tính tay đầu ra của `computeMonotonicReadingProgress({ currentUnit: 1, totalUnits: 4, existingProgress: 100, completedUnits: [] })`.
+   - Ca 2: Đổi `completedUnits: [1, 2]` ở ca trên — đầu ra đổi thành bao nhiêu?
+   - Ca 3: Mở [`src/shared/api/route-handler.ts`](../src/shared/api/route-handler.ts#L60-L68) và kiểm tra header `Cache-Control` có được gắn ở **cả nhánh thành công lẫn nhánh lỗi** không?
+4. **Đảm bảo trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 04</summary>
+
+- **Ca 1**: Trả về `100` (vì `completedUnits` rỗng, `positionPct = 25`, lấy `Math.max(100, 25) = 100` — không bị tụt khi lùi về mục 1).
+- **Ca 2**: Trả về `50` (vì `completedUnits.length = 2 > 0`, tính `round(2 / 4 * 100) = 50`, tôn trọng danh sách người học xác nhận).
+- **Ca 3**: Có! Cả dòng 61 (nhánh `try`) và dòng 66 (nhánh `catch`) đều gắn `Cache-Control: private, no-store, no-transform` để trình duyệt/proxy không bao giờ lưu đệm dữ liệu cá nhân hoặc phản hồi lỗi.
+
+</details>
 
 <a id="phieu-c-04"></a>
 
@@ -5353,7 +6571,9 @@ Cần nêu rõ: trang PDF mẫu nào, chuỗi chữ nào bắt buộc phải đ�
 - [5.3 Tại sao một tính năng có hai lối vào?](#muc-05-03)
 - [5.4 Đọc UI khi component dường như tự chạy lại](#muc-05-04)
 - [5.5 Đọc 25 miền tính năng bằng hai lối vào](#muc-05-05)
+- [5.5b Giải phẫu mã nguồn · Hàng rào ESLint bảo vệ 25 miền tính năng và lõi thuần túy](#muc-05-code)
 - [5.6 Góc chủ dự án · Làm chủ ranh giới kiến trúc 25 tính năng](#chu-du-an-05)
+- [5.7 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-05)
 - [Phiếu C · Vẽ đường phụ thuộc](#phieu-c-05)
 
 <a id="muc-05-01"></a>
@@ -6632,6 +7852,204 @@ Thông tin giới thiệu tính năng có phải hợp đồng vận hành?
 
 **Hướng lần theo mã** · Dùng bản giới thiệu để đặt câu hỏi, dùng trang đích, API và kiểm thử để xác nhận. Tìm một ví dụ có điều kiện như cần model hoặc cấu hình thêm.
 
+<a id="muc-05-code"></a>
+
+### 5.5b Giải phẫu mã nguồn · Hàng rào ESLint bảo vệ 25 miền tính năng và lõi thuần túy
+
+Nếu một dự án có 25 tính năng mà chỉ dựa vào "lời nhắc nhở nhau khi review code" để không nhập nhầm mã máy chủ (`better-sqlite3`, `node:fs`) sang giao diện trình duyệt, chỉ sau vài tuần kiến trúc sẽ rối tung. PageWise biến toàn bộ luật kiến trúc thành **tường lửa tự động chạy ngay lúc gõ mã** trong [`eslint.config.mjs`](../eslint.config.mjs) và xây hệ thống ổ cắm siêu gọn không cần framework DI cồng kềnh.
+
+#### 1. Ba lớp luật `no-restricted-imports` trong `eslint.config.mjs`
+
+Hãy đọc trực tiếp 3 quy tắc sống còn mà mọi lần chạy `npm run eval:quick` đều kiểm tra gắt gao:
+
+**Trích mã nguồn thật · Hai danh sách cấm: đường dẫn nội bộ xuyên tính năng và mô-đun chỉ thuộc máy chủ** — [`eslint.config.mjs` (dòng 12–32)](../eslint.config.mjs#L12-L32)
+
+```js
+const DEEP_IMPORT_PATTERNS = [
+  "@/features/*/components/*",
+  "@/features/*/hooks/*",
+  "@/features/*/service",
+  "@/features/*/prompts",
+  "@/features/*/schemas",
+  "@/features/*/api",
+  "@/features/*/types",
+];
+
+const SERVER_ONLY_IMPORTS = [
+  "@/db",
+  "@/db/*",
+  "fs",
+  "node:fs",
+  "path",
+  "node:path",
+  "better-sqlite3",
+  "@/features/*/server",
+];
+
+```
+
+**Trích mã nguồn thật · Ba ranh giới đỏ thực thi bằng ESLint error (không chỉ warning!)** — [`eslint.config.mjs` (dòng 63–110)](../eslint.config.mjs#L63-L110)
+
+```js
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: DEEP_IMPORT_PATTERNS,
+              message:
+                "Import from the feature's public barrel (@/features/<name> for client/shared or @/features/<name>/server for server-only) instead of deep internal paths.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/core/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [...SERVER_ONLY_IMPORTS, "@/features/*", "@/lib/*"],
+              message:
+                "src/core/ must stay pure and client-safe (no DB, fs, feature, or lib imports). Register implementations from src/lib/ or src/features/*/server.ts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/features/*/index.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: SERVER_ONLY_IMPORTS,
+              message:
+                "Feature client barrels (index.ts) must NOT import server-only modules (@/db, fs, better-sqlite3, or */server). Export them from server.ts instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+```
+
+- **Giải mã 3 vòng tường lửa**:
+  1. **Vòng 1 (dòng 63–74, toàn bộ `src/**/*.{ts,tsx}`)**: Cấm mọi tệp bên ngoài chọc sâu vào `@/features/*/service`, `@/features/*/components/*`, `@/features/*/hooks/*`... Muốn dùng tính năng khác, **chỉ được đi qua 1 trong 2 cổng công khai**: `@/features/<name>` (client) hoặc `@/features/<name>/server` (server).
+  2. **Vòng 2 (dòng 78–93, `src/core/**`)**: Lõi `src/core/` phải **thuần túy 100%** — cấm nhập cả `@/db`, `node:fs`, `better-sqlite3`, lẫn `@/features/*` và `@/lib/*`. Nhờ vậy cả client lẫn server đều có thể dùng chung hợp đồng từ `src/core/` mà không bao giờ kéo theo phụ thuộc vòng (*circular dependency*).
+  3. **Vòng 3 (dòng 95–110, `src/features/*/index.ts`)**: Mọi barrel phía trình duyệt (`index.ts`) bị cấm tuyệt đối nhập mã server. Nếu ai lỡ xuất `createBookmark` từ `index.ts`, ESLint báo lỗi đỏ ngay trước khi Next.js kịp báo lỗi bundle bí ẩn!
+
+```mermaid
+flowchart TB
+    subgraph Allowed["Đường nhập ĐƯỢC PHÉP"]
+        UI["Trang & Component React"] -->|"Chỉ nhập client-safe"| IDX["@/features/bookmarks (index.ts)"]
+        API["API Route / Server Component"] -->|"Được phép nhập server"| SRV["@/features/bookmarks/server (server.ts)"]
+        IDX --> CORE["src/core/* (Thuần túy, 0 phụ thuộc ngoài)"]
+        SRV --> CORE
+        SRV --> DB["@/db (SQLite + Drizzle)"]
+    end
+    subgraph Blocked["Đường nhập BỊ ESLINT CHẶN ĐỎ"]
+        UI -. "CẤM: rò mã DB ra trình duyệt!" .-> SRV
+        CORE -. "CẤM: lõi không được biết features/db!" .-> DB
+        UI -. "CẤM: deep-import xuyên ranh giới!" .-> DEEP["@/features/bookmarks/service"]
+    end
+```
+
+#### 2. So sánh tận mắt cặp Dual Barrel mẫu mực của `bookmarks`
+
+Để hình dung rõ sự tách bạch sạch sẽ, hãy đặt `index.ts` và `server.ts` của tính năng `bookmarks` cạnh nhau:
+
+**Trích mã nguồn thật · Cổng trình duyệt (index.ts) — chỉ xuất hàm gọi HTTP và kiểu TypeScript** — [`src/features/bookmarks/index.ts` (dòng 1–7)](../src/features/bookmarks/index.ts#L1-L7)
+
+```ts
+export {
+  fetchBookmarksApi,
+  createBookmarkApi,
+  updateBookmarkApi,
+  deleteBookmarkApi,
+} from "./api";
+export { type CreateBookmarkInput, type UpdateBookmarkInput } from "./schemas";
+```
+
+**Trích mã nguồn thật · Cổng máy chủ (server.ts) — xuất dịch vụ chạm SQLite và Zod schema đầy đủ** — [`src/features/bookmarks/server.ts` (dòng 1–12)](../src/features/bookmarks/server.ts#L1-L12)
+
+```ts
+export {
+  listBookmarksByDocument,
+  createBookmark,
+  updateBookmark,
+  deleteBookmark,
+} from "./service";
+export {
+  createBookmarkSchema,
+  updateBookmarkSchema,
+  type CreateBookmarkInput,
+  type UpdateBookmarkInput,
+} from "./schemas";
+```
+
+- **Vì sao cùng một `schemas.ts` nhưng cách xuất lại khác?**
+  - `index.ts` chỉ xuất `type CreateBookmarkInput` (bị TypeScript xóa sạch sau khi biên dịch, **0 byte** gửi xuống trình duyệt!).
+  - `server.ts` xuất cả đối tượng chạy thật `createBookmarkSchema` để route API dùng `.parse(body)` và xuất các hàm dịch vụ (`createBookmark`, `listBookmarksByDocument`...) chạm trực tiếp SQLite.
+
+#### 3. Bộ đăng ký ổ cắm nhẹ 94 dòng không ma thuật (`src/core/registry.ts`)
+
+Thay vì kéo vào các thư viện Dependency Injection phức tạp có decorator ẩn, toàn bộ 25 registry của PageWise đều dựng trên đúng một hàm thuần túy [`createRegistry`](../src/core/registry.ts#L29-L51):
+
+**Trích mã nguồn thật · Hàm createRegistry — chống trùng ID và trả về hàm gỡ đăng ký (disposer) an toàn** — [`src/core/registry.ts` (dòng 29–51)](../src/core/registry.ts#L29-L51)
+
+```ts
+export function createRegistry<T extends RegistryEntry>(
+  name: string,
+  options: CreateRegistryOptions = {}
+): PluginRegistry<T> {
+  const entries = new Map<string, T>();
+  const allowOverride = options.allowOverride ?? false;
+
+  const register = (entry: T): (() => void) => {
+    const id = entry.id?.trim();
+    if (!id) {
+      throw new Error(`[Registry:${name}] Entry id must be a non-empty string.`);
+    }
+    if (!allowOverride && entries.has(id)) {
+      throw new Error(`[Registry:${name}] Duplicate plugin id: "${id}".`);
+    }
+    entries.set(id, entry);
+    return () => {
+      if (entries.get(id) === entry) {
+        entries.delete(id);
+      }
+    };
+  };
+
+```
+
+- **Chi tiết thiết kế tinh tế ở dòng 45–49**: Hàm `register(entry)` trả về một hàm dọn dẹp `() => void`, và trước khi xóa nó kiểm tra `if (entries.get(id) === entry)`! Nhờ kiểm tra tham chiếu đó, nếu một plugin mới (khi bật `allowOverride: true`) đã ghi đè cùng `id`, hàm dọn dẹp cũ từ lần hot-reload trước sẽ **không bao giờ xóa nhầm plugin mới**!
+
+```mermaid
+flowchart LR
+    C["src/core/* định nghĩa PluginRegistry<T>"] -->|"Đảo ngược phụ thuộc (DIP)"| I["src/lib/* & src/features/*/server.ts gọi registry.register(...)"]
+    I --> G{"Trùng id & allowOverride=false?"}
+    G -- "Trùng" --> ERR["Ném Error ngay lúc khởi động (Fail-fast)"]
+    G -- "Hợp lệ" --> MAP["Lưu vào Map + trả disposer an toàn cho HMR/Test"]
+```
+
+```mermaid
+flowchart TD
+    F["Tệp mới trong src/"] --> Q1{"Có chạm SQLite, fs, bí mật, hoặc SDK server?"}
+    Q1 -- "Có" --> S["Đặt trong service.ts và CHỈ xuất qua server.ts"]
+    Q1 -- "Không" --> Q2{"Là hợp đồng / ổ cắm dùng chung nhiều tính năng?"}
+    Q2 -- "Có" --> CORE2["Đặt trong src/core/ hoặc src/contracts/"]
+    Q2 -- "Không" --> CL["Đặt trong api.ts / components / hooks và xuất qua index.ts"]
+```
+
 <a id="chu-du-an-05"></a>
 
 ### 5.6 Góc chủ dự án · Làm chủ ranh giới kiến trúc 25 tính năng
@@ -6650,6 +8068,39 @@ Thông tin giới thiệu tính năng có phải hợp đồng vận hành?
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Khi dự án còn nhỏ, "nhảy rào" gọi thẳng vào tệp bên trong có vẻ nhanh hơn 2 phút. Nhưng ở quy mô **25 tính năng + 203 API**, chỉ cần cho phép vài chục đường gọi tắt là cả dự án biến thành một mớ dây điện không ai dám rút phích. Kỷ luật hai cổng `index.ts` / `server.ts` chính là thứ giúp bạn sửa một tính năng mà không làm sập 24 tính năng còn lại. Đáng chú ý là các phân hệ mới cũng tuân thủ tuyệt đối kỷ luật này: hợp đồng thực thi, ngữ cảnh, subagent và dấu vết (`execution-contracts.ts`, `context-contracts.ts`, `subagent-contracts.ts`, `trace-contracts.ts`) nằm thuần client-safe trong [`src/core/agent-harness/`](../src/core/agent-harness/index.ts), `skill-tokens.ts` và `theme-studio/` nằm phía client barrel, còn toàn bộ truy vấn SQLite, `audit-service.ts`, `ai-governance-enforcer.ts` và `turn-rewind-service.ts` chỉ đi qua cổng `server.ts`. Tương tự, đợt tách nhỏ mô-đun giữ tệp dưới ngưỡng **450 dòng** (`4e9fba7`) đã chia gọn các component/hook/service lớn thành các mảnh chuyên biệt (`*Parts.tsx` như `AIChatPanelParts.tsx`, `AskQuestionCardParts.tsx`, `SmartWebViewerParts.tsx`, `CommandPaletteUnifiedParts.tsx`; hook tách riêng `use*.ts` như `useChatComposerPopovers.ts`, `useCourseChatSessions.ts`, `useMindmapActions.ts`, `useSandboxWorkspaceActions.ts`, `useVaultFileTreeActions.ts`; bộ tab cài đặt `ChatSettings*Tab.tsx`; và cặp đọc/ghi [`course-query.ts`](../src/lib/learning/course-query.ts) / [`course-store.ts`](../src/lib/learning/course-store.ts)) mà không hề làm phá vỡ hai cổng xuất công khai.
+
+<a id="lab-05"></a>
+
+### 5.7 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng bộ hợp đồng kiến trúc tự động và tận mắt xem hàng rào ESLint bắt lỗi rò rỉ ranh giới tính năng như thế nào.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch05-boundary-check
+   ```
+2. **Chạy bộ kiểm thử hợp đồng kiến trúc của PageWise**:
+   ```bash
+   npx vitest run tests/architecture-contracts.test.ts
+   ```
+3. **Thí nghiệm chạm ranh giới đỏ**: Mở tạm [`src/features/bookmarks/index.ts`](../src/features/bookmarks/index.ts), thử thêm một dòng `export { createBookmark } from "./service";` rồi chạy:
+   ```bash
+   npx eslint src/features/bookmarks/index.ts
+   ```
+   Quan sát thông báo lỗi chính xác từ `eslint.config.mjs`.
+4. **Hoàn nguyên ngay về trạng thái sạch**:
+   ```bash
+   git checkout -- src/features/bookmarks/index.ts
+   npx eslint src/features/bookmarks/index.ts
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 05</summary>
+
+- Khi thêm `export { createBookmark } from "./service"` vào `index.ts` (hoặc nhập `@/features/bookmarks/service` từ một tính năng khác), ESLint và/hoặc kiểm thử ranh giới `tests/architecture-contracts.test.ts` phát hiện vi phạm ngay lập tức — chặn đứng việc kéo `better-sqlite3` vào gói JavaScript của trình duyệt trước khi kịp build!
+- Nhớ quy tắc vàng: **ngoài thư mục tính năng**, chỉ được dùng `@/features/<name>` (client) hoặc `@/features/<name>/server` (server).
+
+</details>
 
 <a id="phieu-c-05"></a>
 
@@ -6732,7 +8183,9 @@ flowchart LR
 - [6.5 Từ khóa, vector và nguồn gốc](#muc-06-05)
 - [6.6 Phòng đọc quan hệ · Từ một hàng đến cả lịch sử](#muc-06-06)
 - [6.7 Theo dấu một lần sửa dữ liệu và tìm sai lệch trong lịch sử](#dao-sau-06)
+- [6.7b Giải phẫu mã nguồn · Khởi tạo SQLite WAL, Migrate an toàn và Thiết kế khóa ngoại](#muc-06-code)
 - [6.8 Góc chủ dự án · Làm chủ 73 bảng SQLite & 46 bản nâng cấp (migration)](#chu-du-an-06)
+- [6.9 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-06)
 - [Phiếu C · Truy vấn theo thời điểm](#phieu-c-06)
 
 <a id="muc-06-01"></a>
@@ -7904,6 +9357,243 @@ Các chỉ mục trên là ứng viên. Bộ tối ưu còn xét thống kê và
 
 Nối sang [bài đọc kế hoạch](#plan-sqlite) để thay đổi độ chọn lọc trên cơ sở dữ liệu giả. Giữ nguyên tập kết quả mong đợi trong mọi lần so.
 
+<a id="muc-06-code"></a>
+
+### 6.7b Giải phẫu mã nguồn · Khởi tạo SQLite WAL, Migrate an toàn và Thiết kế khóa ngoại
+
+Ở trên chúng ta đã thấy 73 bảng và cạm bẫy nhân 6 dòng khi JOIN. Bây giờ hãy mổ xẻ đúng 4 đoạn mã cốt lõi điều khiển tầng lưu trữ bền vững của PageWise: cách mở kết nối SQLite chuẩn hiệu năng cao, cách chạy 46 bản migration không làm vỡ dữ liệu cũ, cách thiết kế `CASCADE` vs `SET NULL` + xóa mềm, và cách nạp tiện ích `sqlite-vec` có đường lùi an toàn.
+
+#### 1. Cấu hình 7 PRAGMA sống còn và quy trình khởi động `initDb()`
+
+Khi một tiến trình Next.js gọi `getDb()` lần đầu, toàn bộ luồng mở DB nằm trong [`src/db/index.ts`](../src/db/index.ts#L213-L264):
+
+**Trích mã nguồn thật · Cấu hình WAL/busy_timeout/foreign_keys và trình tự migrate an toàn trên DB sẵn có** — [`src/db/index.ts` (dòng 213–264)](../src/db/index.ts#L213-L264)
+
+```ts
+function configurePragmas(sqlite: Database.Database): void {
+  sqlite.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA cache_size = -32000;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA mmap_size = 268435456;
+    PRAGMA foreign_keys = ON;
+  `);
+}
+
+function initDb(): DbContainer {
+  const dataDir = getDataDir();
+  if (globalForDb.__pagewiseDb?.dataDir === dataDir) {
+    return globalForDb.__pagewiseDb;
+  }
+
+  if (globalForDb.__pagewiseDb) {
+    try {
+      globalForDb.__pagewiseDb.sqlite.close();
+    } catch {
+      // ignore
+    }
+    globalForDb.__pagewiseDb = undefined;
+  }
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(path.join(dataDir, "uploads"), { recursive: true });
+  const dbPath = path.join(dataDir, "pagewise.db");
+  const sqlite = new Database(dbPath);
+  try {
+    configurePragmas(sqlite);
+    const vecState = tryLoadSqliteVec(sqlite);
+
+    const migrationsFolder = resolveMigrationsFolder();
+    sqlite.transaction(adoptLegacyDatabaseIfNeeded)(sqlite, migrationsFolder);
+
+    const db = drizzle(sqlite, { schema });
+    // SQLite ignores PRAGMA foreign_keys = OFF inside a transaction, so toggle around Drizzle's transactional migrator
+    sqlite.pragma("foreign_keys = OFF");
+    migrate(db, { migrationsFolder });
+    sqlite.pragma("foreign_keys = ON");
+
+    const container: DbContainer = { sqlite, db, dataDir, vecState };
+    globalForDb.__pagewiseDb = container;
+    return container;
+  } catch (err) {
+    sqlite.close();
+    throw err;
+  }
+}
+```
+
+- **Giải thích 5 chi tiết cực kỳ đắt giá**:
+  1. **Dòng 215 (`journal_mode = WAL`)**: Cho phép nhiều yêu cầu đọc chạy song song với một lượt ghi mà không khóa cứng toàn bộ tệp `pagewise.db`.
+  2. **Dòng 216 (`busy_timeout = 5000`)**: Nếu hai lượt ghi va nhau, lượt sau kiên nhẫn đợi tối đa 5 giây thay vì lập tức ném lỗi `SQLITE_BUSY`.
+  3. **Dòng 218–220 (`cache_size = -32000`, `temp_store = MEMORY`, `mmap_size = 268435456`)**: Cấp 32 MB bộ đệm trang, để bảng tạm trên RAM và ánh xạ tới 256 MB tệp DB để truy vấn FTS/JOIN nhanh rõ rệt.
+  4. **Dòng 227–238**: Lưu kết nối trên `globalThis.__pagewiseDb` gắn kèm `dataDir` — vừa tránh mở hàng chục kết nối khi Next.js hot-reload, vừa tự động đóng kết nối cũ nếu `PAGEWISE_DATA_DIR` đổi sang thư mục test khác!
+  5. **Dòng 252–255**: SQLite bỏ qua `PRAGMA foreign_keys = OFF` nếu gọi *bên trong* một giao dịch. Vì Drizzle chạy migration bên trong transaction và một số migration cần dựng lại bảng (`DROP + RENAME`), PageWise tắt `foreign_keys` ngay trước `migrate()` và bật lại ngay sau đó!
+
+```mermaid
+sequenceDiagram
+    participant App as API Route gọi getDb()
+    participant Init as initDb() (src/db/index.ts)
+    participant SQL as SQLite (pagewise.db)
+    participant Mig as Drizzle Migrator (drizzle/)
+    App->>Init: Yêu cầu kết nối cho dataDir
+    alt Đã có globalForDb cùng dataDir
+        Init-->>App: Trả ngay handle đang dùng lại
+    else Chưa có hoặc đổi dataDir
+        Init->>SQL: Mở file + configurePragmas (WAL, FK=ON, busy_timeout=5000)
+        Init->>SQL: tryLoadSqliteVec() (không ném lỗi nếu thiếu native)
+        Init->>SQL: adoptLegacyDatabaseIfNeeded() (cho DB trước thời Drizzle)
+        Init->>SQL: PRAGMA foreign_keys = OFF
+        Init->>Mig: migrate(db, drizzle/) — chạy các file 0000..0045 còn thiếu
+        Init->>SQL: PRAGMA foreign_keys = ON
+        Init-->>App: Lưu vào globalForDb và trả handle
+    end
+```
+
+#### 2. Đóng kết nối sạch (`wal_checkpoint(TRUNCATE)`) trước khi sao lưu hoặc reset test
+
+Vì SQLite chế độ WAL ghi thay đổi mới vào tệp phụ `pagewise.db-wal`, nếu bạn chỉ copy tệp `pagewise.db` khi chưa gộp WAL, bản sao lưu sẽ bị thiếu dữ liệu mới nhất! Xem [`closeDbConnection`](../src/db/index.ts#L278-L295):
+
+**Trích mã nguồn thật · Ép gộp WAL về tệp chính bằng TRUNCATE trước khi đóng, và resetDbForTests cho bộ test** — [`src/db/index.ts` (dòng 278–295)](../src/db/index.ts#L278-L295)
+
+```ts
+export function closeDbConnection() {
+  const sqlite = globalForDb.__pagewiseDb?.sqlite;
+  if (!sqlite) return;
+  const [checkpoint] = sqlite.pragma("wal_checkpoint(TRUNCATE)") as { busy: number }[];
+  if (checkpoint.busy) throw new Error("Database is busy");
+  sqlite.close();
+  globalForDb.__pagewiseDb = undefined;
+}
+
+export function resetDbForTests() {
+  if (globalForDb.__pagewiseDb) {
+    try {
+      globalForDb.__pagewiseDb.sqlite.close();
+    } catch {
+      // ignore
+    }
+    globalForDb.__pagewiseDb = undefined;
+  }
+```
+
+- **Vì sao dòng 282 kiểm `if (checkpoint.busy) throw new Error(...)`?** Nếu vẫn còn một luồng đọc đang bám vào ảnh chụp cũ khiến WAL không thể cắt gọn hoàn toàn, hàm thà báo bận ngay còn hơn lặng lẽ đóng rồi cho ra một bản sao lưu không nhất quán!
+
+#### 3. So sánh `onDelete: "cascade"` vs `onDelete: "set null"` và xóa mềm (Soft Delete)
+
+Hãy nhìn trực tiếp định nghĩa bảng `bookmarks` và `note_folders` trong [`src/db/schema/notes.ts`](../src/db/schema/notes.ts#L33-L73):
+
+**Trích mã nguồn thật · Khác biệt giữa xóa kéo theo (cascade), giữ lại mồ côi an toàn (set null) và xóa mềm (deletedAt)** — [`src/db/schema/notes.ts` (dòng 33–73)](../src/db/schema/notes.ts#L33-L73)
+
+```ts
+export const bookmarks = sqliteTable(
+  "bookmarks",
+  {
+    id: text("id").primaryKey(),
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    unitIndex: integer("unit_index").notNull(),
+    unitLabel: text("unit_label").default("").notNull(),
+    title: text("title").default("").notNull(),
+    note: text("note").default("").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_bookmarks_doc").on(table.documentId),
+    index("idx_bookmarks_doc_unit").on(table.documentId, table.unitIndex),
+  ]
+);
+
+export const noteFolders = sqliteTable(
+  "note_folders",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    parentId: text("parent_id").references((): AnySQLiteColumn => noteFolders.id, {
+      onDelete: "set null",
+    }),
+    icon: text("icon").default("").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    deletedAt: integer("deleted_at"),
+    deletedOriginalParentId: text("deleted_original_parent_id"),
+    deletedBatchId: text("deleted_batch_id"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_note_folders_parent").on(table.parentId),
+    index("idx_note_folders_deleted").on(table.deletedAt),
+  ]
+);
+```
+
+- **Ba bài học thiết kế dữ liệu ngay trong 40 dòng Drizzle này**:
+  - **Dòng 39 (`bookmarks.documentId` → `onDelete: "cascade"`)**: Dấu trang không có nghĩa nếu cuốn sách đã bị xóa — xóa tài liệu thì tự động dọn sạch dấu trang liên quan.
+  - **Dòng 59 (`noteFolders.parentId` → `onDelete: "set null"`)**: Thư mục con (và ghi chú thuộc tài liệu ở dòng 80) dùng `set null` để khi xóa thư mục cha hoặc xóa sách gốc, **tri thức tự viết của người học không bao giờ bị bay màu theo!**
+  - **Dòng 49 (`index("idx_bookmarks_doc_unit")`)**: Đây là chỉ mục thường (`index`), KHÔNG phải `uniqueIndex` — nghĩa là tính duy nhất "mỗi cặp `(documentId, unitIndex)` có 1 dấu trang" đang được đảm bảo ở tầng dịch vụ (`createBookmark`), không phải ràng buộc cứng ở tầng DB!
+  - **Dòng 63–65 (`deletedAt`, `deletedOriginalParentId`, `deletedBatchId`)**: Kiến trúc Thùng rác (Vault v2) lưu lại vị trí cha gốc và mã lô xóa để khi bấm "Khôi phục", cả cây thư mục quay về đúng chỗ cũ!
+
+```mermaid
+flowchart LR
+    DEL_DOC["Xóa Tài liệu A"] -->|"onDelete: cascade"| DEL_BM["Bookmarks & Highlights của A bị xóa theo"]
+    DEL_DOC -->|"onDelete: set null"| KEEP_N["Notes tự viết của An ĐƯỢC GIỮ LẠI (document_id = NULL)"]
+    DEL_F["Xóa mềm Thư mục Ghi chú"] --> TRASH["Ghi deletedAt + deletedOriginalParentId + deletedBatchId"]
+    TRASH -->|"Khôi phục"| RESTORE["Trả thư mục & ghi chú về đúng cha cũ"]
+```
+
+#### 4. Nạp tiện ích vector `sqlite-vec` với đường lùi không bao giờ sập (`src/db/vec.ts`)
+
+Không phải máy người dùng nào cũng chạy được binary native `sqlite-vec` (hoặc bài test muốn kiểm thử đường dự phòng). Xem [`tryLoadSqliteVec`](../src/db/vec.ts#L67-L98):
+
+**Trích mã nguồn thật · Nạp động sqlite-vec không ném ngoại lệ và công tắc PAGEWISE_DISABLE_SQLITE_VEC=1** — [`src/db/vec.ts` (dòng 67–98)](../src/db/vec.ts#L67-L98)
+
+```ts
+export function tryLoadSqliteVec(sqlite: Database.Database): VecExtensionState {
+  if (process.env.PAGEWISE_DISABLE_SQLITE_VEC === "1") {
+    return {
+      available: false,
+      version: null,
+      error: "Disabled via PAGEWISE_DISABLE_SQLITE_VEC=1",
+    };
+  }
+
+  try {
+    const nodeRequire = createRequire(import.meta.url);
+    const sqliteVec = nodeRequire("sqlite-vec") as {
+      load: (db: Database.Database) => void;
+    };
+    sqliteVec.load(sqlite);
+    const row = sqlite.prepare("SELECT vec_version() AS version").get() as
+      | { version?: string }
+      | undefined;
+    return {
+      available: true,
+      version: row?.version || "unknown",
+      error: null,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      available: false,
+      version: null,
+      error: message,
+    };
+  }
+}
+```
+
+```mermaid
+flowchart LR
+    BOOT["initDb() gọi tryLoadSqliteVec()"] --> ENV{"PAGEWISE_DISABLE_SQLITE_VEC === '1'?"}
+    ENV -- "Có" --> FB["available: false -> Dùng quét Cosine bằng JS trên BLOB"]
+    ENV -- "Không" --> TRY["Thử sqliteVec.load(sqlite) + SELECT vec_version()"]
+    TRY -- "Thành công" --> OK["available: true -> Truy vấn KNN tốc độ C/SIMD"]
+    TRY -- "Thiếu binary / lỗi OS" --> FB
+```
+
 <a id="chu-du-an-06"></a>
 
 ### 6.8 Góc chủ dự án · Làm chủ 73 bảng SQLite & 46 bản nâng cấp (migration)
@@ -7932,6 +9622,34 @@ Nối sang [bài đọc kế hoạch](#plan-sqlite) để thay đổi độ ch�
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Dữ liệu học tập của người dùng (ghi chú, thẻ nhớ, lịch sử ôn nhiều năm) là thứ **quý hơn cả mã nguồn**. Nếu code có lỗi, bạn vá lại trong 10 phút; nếu migration làm mất hoặc hỏng `pagewise.db`, niềm tin của người dùng biến mất vĩnh viễn. Luôn kiểm tra kỹ: cột mới có giá trị mặc định cho dữ liệu cũ chưa, khóa ngoại `onDelete` có vô tình quét bay dữ liệu con không, và bản sao lưu có lấy lại được đầy đủ tệp WAL chưa.
+
+<a id="lab-06"></a>
+
+### 6.9 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng toàn bộ chuỗi 46 bản migration SQLite (`0000`–`0045`), khả năng nâng cấp từ DB lịch sử và tính nguyên vẹn truy vấn dữ liệu trên kho tạm cô lập.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch06-db-migrations
+   ```
+2. **Chạy kiểm thử migration và DB/retrieval thật**:
+   ```bash
+   npx vitest run tests/db-migrations.test.ts tests/retrieval-and-db.test.ts
+   ```
+3. **Thí nghiệm kiểm chứng đường lùi không cần `sqlite-vec`** (trên PowerShell):
+   ```powershell
+   $env:PAGEWISE_DISABLE_SQLITE_VEC = "1"; npx vitest run tests/sqlite-vec-retrieval.test.ts; Remove-Item Env:PAGEWISE_DISABLE_SQLITE_VEC
+   ```
+4. **Đối chiếu mã nguồn**: Mở [`src/db/schema/notes.ts`](../src/db/schema/notes.ts#L75-L90) và xác nhận xem khi xóa một tài liệu trong `documents`, các ghi chú trong bảng `notes` bị xóa theo (`cascade`) hay được giữ nguyên (`set null`).
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 06</summary>
+
+- Khi bật `PAGEWISE_DISABLE_SQLITE_VEC=1`, toàn bộ truy vấn vector trong `tests/sqlite-vec-retrieval.test.ts` vẫn hoạt động mượt bằng nhánh quét `Float32Array` cosine trên BLOB — chứng minh tính chống chịu lỗi môi trường của PageWise.
+- Trong `src/db/schema/notes.ts#L79-L81`, cột `notes.documentId` khai báo `{ onDelete: "set null" }`: xóa sách gốc **không xóa mất ghi chú cá nhân** của người học, khác hẳn `bookmarks` và `highlights` (`onDelete: "cascade"`).
+
+</details>
 
 <a id="phieu-c-06"></a>
 
@@ -8011,7 +9729,9 @@ sequenceDiagram
 - [7.4 Bảng đọc lỗi](#muc-07-04)
 - [7.5 Xưởng đọc hợp đồng · Một buổi học qua 12 yêu cầu](#muc-07-05)
 - [7.6 Đọc hợp đồng từ thân của 360 hàm xử lý](#muc-07-06)
+- [7.6b Giải phẫu mã nguồn · Trọn vẹn 4 trạm kiểm soát từ `apiFetch` đến SQLite](#muc-07-code)
 - [7.7 Góc chủ dự án · Làm chủ 203 cửa API & quy tắc Route mỏng](#chu-du-an-07)
+- [7.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-07)
 - [Phiếu C · Đảo thứ tự phản hồi](#phieu-c-07)
 
 <a id="muc-07-01"></a>
@@ -10204,6 +11924,309 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 
 </details>
 
+<a id="muc-07-code"></a>
+
+### 7.6b Giải phẫu mã nguồn · Trọn vẹn 4 trạm kiểm soát từ `apiFetch` đến SQLite
+
+Chương 7 là chương quan trọng nhất để hiểu mạch máu HTTP của toàn ứng dụng. Thay vì chỉ đọc mô tả bằng lời, hãy mở đúng **4 trạm mã nguồn thật** mà một cú bấm "Lưu dấu trang" phải đi qua theo đúng thứ tự thời gian:
+
+```mermaid
+flowchart LR
+    T1["Trạm 1: apiFetch (http-client.ts)"] --> T2["Trạm 2: middleware.ts (Host + Auth + 413 + CSRF)"]
+    T2 --> T3["Trạm 3: /api/bookmarks/route.ts (25 dòng mỏng + Zod)"]
+    T3 --> T4["Trạm 4: bookmarks/service.ts (Upsert + trim + SQLite)"]
+    T4 -->|"201 + Cache-Control: private, no-store"| T1
+```
+
+#### Trạm 1: Khách gọi thống nhất `apiFetch` (`src/shared/api/http-client.ts`)
+
+Mọi tính năng phía React đều gọi máy chủ qua [`apiFetch`](../src/shared/api/http-client.ts#L17-L73) thay vì viết `fetch()` trần lặp đi lặp lại:
+
+**Trích mã nguồn thật · Tự gắn Accept-Language/Content-Type, đọc văn bản an toàn và biến lỗi HTTP thành ApiClientError** — [`src/shared/api/http-client.ts` (dòng 17–73)](../src/shared/api/http-client.ts#L17-L73)
+
+```ts
+export async function apiFetch<T>(
+  url: string,
+  options: ApiFetchOptions = {}
+): Promise<T> {
+  const { body, headers, ...rest } = options;
+  const initHeaders = new Headers(headers);
+  let serializedBody: BodyInit | undefined;
+
+  if (body instanceof FormData || typeof body === "string") {
+    serializedBody = body;
+  } else if (body !== undefined) {
+    if (body && typeof body === "object" && "locale" in body &&
+        (body.locale === "vi" || body.locale === "en") && !initHeaders.has("Accept-Language")) {
+      initHeaders.set("Accept-Language", body.locale);
+    }
+    if (!initHeaders.has("Content-Type")) {
+      initHeaders.set("Content-Type", "application/json");
+    }
+    serializedBody = JSON.stringify(body);
+  } else if (
+    rest.method &&
+    ["POST", "PUT", "PATCH"].includes(rest.method.toUpperCase()) &&
+    !initHeaders.has("Content-Type")
+  ) {
+    initHeaders.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(url, {
+    ...rest,
+    headers: initHeaders,
+    body: serializedBody,
+  });
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!res.ok) {
+    const errObj =
+      data && typeof data === "object"
+        ? (data as { error?: string; code?: string })
+        : {};
+    throw new ApiClientError(
+      res.status,
+      errObj.error || `Request failed (${res.status})`,
+      errObj.code
+    );
+  }
+
+  return data as T;
+}
+```
+
+- **Vì sao viết tinh gọn như vậy?**
+  - **Dòng 28–31**: Nếu payload có `locale: "vi" | "en"`, tự động gắn header `Accept-Language` để lớp `withApiHandler` bên server trả thông báo lỗi AI đúng ngôn ngữ người dùng đang bật!
+  - **Dòng 50–58**: Đọc `res.text()` rồi mới `try { JSON.parse(text) }` — tránh tai nạn văng lỗi JSON bí ẩn nếu proxy hoặc middleware trả chuỗi văn bản thuần (như `401 Authentication required`).
+  - **Dòng 60–70**: Gom mọi mã lỗi `4xx/5xx` thành đúng một kiểu `ApiClientError(status, message, code)` để giao diện React xử lý thống nhất.
+
+#### Trạm 2: Bốn lớp cổng bảo vệ ở biên (`src/middleware.ts`)
+
+Trước khi bất kỳ yêu cầu nào chạm tới `route.ts`, Next.js chạy nó qua [`src/middleware.ts`](../src/middleware.ts#L23-L87):
+
+**Trích mã nguồn thật · 4 chốt chặn biên: Localhost-only -> Basic Auth / Clipper Token -> Giới hạn kích thước 413 -> CSRF Origin** — [`src/middleware.ts` (dòng 23–87)](../src/middleware.ts#L23-L87)
+
+```ts
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  const isClipper = pathname === "/api/clipper" || pathname.startsWith("/api/clipper/");
+  const auth = getBasicAuthConfig();
+  const host = req.headers.get("host") || req.nextUrl.host;
+  const bindHost = process.env.PAGEWISE_HOST || "127.0.0.1";
+  if (auth.mode === "disabled" &&
+      (!LOCAL_HOST.test(host) || (bindHost !== "::1" && !LOCAL_HOST.test(bindHost)))) {
+    return new NextResponse("PageWise requires HTTP Basic Auth for network access.", { status: 403 });
+  }
+
+  // Preflight requests never carry credentials.
+  if (req.method !== "OPTIONS") {
+    if (auth.mode === "misconfigured") {
+      return new NextResponse("Authentication is misconfigured", {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    if (auth.mode === "enabled") {
+      // Only this POST route can validate the encrypted token in Node.
+      const checkInRoute = pathname === "/api/clipper" && req.method === "POST" &&
+        !!req.headers.get("x-pagewise-clipper-token");
+      if (
+        !checkInRoute &&
+        !verifyBasicAuth(req.headers.get("authorization"), auth.user, auth.pass)
+      ) {
+        return unauthorizedResponse();
+      }
+    }
+  }
+
+  if (pathname.startsWith("/api/")) {
+    const clipperCorsHeaders = isClipper
+      ? buildClipperCorsHeaders(req.headers.get("origin"))
+      : {};
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_API_BODY_BYTES &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase())
+    ) {
+      return NextResponse.json(
+        { error: "Request body exceeds maximum allowed size" },
+        { status: 413, headers: clipperCorsHeaders }
+      );
+    }
+
+    const guard = evaluateApiMutation({
+      method: req.method,
+      headers: req.headers,
+      pathname,
+      requestHost: host,
+    });
+    if (!guard.ok) {
+      return NextResponse.json(
+        { error: guard.message },
+        { status: guard.status, headers: clipperCorsHeaders }
+      );
+    }
+
+  }
+
+  return NextResponse.next();
+}
+```
+
+- **Đọc 4 chốt chặn theo đúng thứ tự từ trên xuống**:
+  1. **Chốt 1 — Chống lộ mạng LAN vô ý (dòng 29–32)**: Nếu người dùng *chưa* bật Basic Auth (`auth.mode === "disabled"`) nhưng lại mở máy chủ ra mạng ngoài `localhost/127.0.0.1/[::1]`, middleware chặn thẳng `403` để không bao giờ phơi kho sách cá nhân lên Wi-Fi công cộng!
+  2. **Chốt 2 — Xác thực & ngoại lệ Web Clipper (dòng 35–53)**: Cho qua `OPTIONS` (CORS preflight), kiểm Basic Auth khi bật, và nhường riêng `POST /api/clipper` mang header `x-pagewise-clipper-token` xuống route Node kiểm tra token đã mã hóa (vì Edge middleware không truy cập SQLite được!).
+  3. **Chốt 3 — Cắt sớm gói tin quá khổ (dòng 59–69)**: Kiểm `Content-Length` trên các phương thức ghi (`POST/PUT/PATCH/DELETE`), quá ngưỡng trả ngay `413` trước khi tốn RAM đọc body.
+  4. **Chốt 4 — Chống CSRF giả mạo trang web khác (dòng 71–82)**: Gọi `evaluateApiMutation` đối chiếu `Origin` / `Referer` / `Sec-Fetch-Site` với `host` thật.
+
+```mermaid
+flowchart TD
+    IN["HTTP Request tới /api/*"] --> G1{"Basic Auth tắt & Host không phải localhost?"}
+    G1 -- "Đúng" --> R403["403 Chặn truy cập mạng không xác thực"]
+    G1 -- "Không" --> G2{"Basic Auth bật & không hợp lệ (trừ Clipper token)?"}
+    G2 -- "Sai/Thiếu" --> R401["401 Yêu cầu đăng nhập Basic Auth"]
+    G2 -- "Qua" --> G3{"POST/PUT/PATCH/DELETE vượt MAX_API_BODY_BYTES?"}
+    G3 -- "Quá lớn" --> R413["413 Payload Too Large"]
+    G3 -- "Ổn" --> G4{"evaluateApiMutation (CSRF/Origin) đạt?"}
+    G4 -- "Không" --> R403B["403 Chặn yêu cầu chéo nguồn"]
+    G4 -- "Đạt" --> NEXT["NextResponse.next() -> vào Route Handler"]
+```
+
+#### Trạm 3: Hình mẫu một Route Handler mỏng 25 dòng (`src/app/api/bookmarks/route.ts`)
+
+Đây là khuôn mẫu chuẩn mà `AGENTS.md` bắt buộc mọi API mới phải tuân theo — **tuyệt đối không viết SQL hay logic nghiệp vụ trong `route.ts`**:
+
+**Trích mã nguồn thật · Route handler chuẩn mực: chỉ 25 dòng gồm withApiHandler + Zod parse + gọi feature server** — [`src/app/api/bookmarks/route.ts` (dòng 1–25)](../src/app/api/bookmarks/route.ts#L1-L25)
+
+```ts
+import { NextResponse } from "next/server";
+import { ApiError, withApiHandler } from "@/shared/api/route-handler";
+import {
+  createBookmark,
+  createBookmarkSchema,
+  listBookmarksByDocument,
+} from "@/features/bookmarks/server";
+
+export const GET = withApiHandler(async (req: Request) => {
+  const { searchParams } = new URL(req.url);
+  const documentId = searchParams.get("documentId")?.trim();
+  if (!documentId) {
+    throw new ApiError(400, "documentId is required");
+  }
+
+  const bookmarks = listBookmarksByDocument(documentId);
+  return NextResponse.json({ bookmarks });
+});
+
+export const POST = withApiHandler(async (req: Request) => {
+  const body = await req.json();
+  const parsed = createBookmarkSchema.parse(body);
+  const bookmark = createBookmark(parsed);
+  return NextResponse.json({ bookmark }, { status: 201 });
+});
+```
+
+- Nhìn dòng 20–25: chỉ 5 dòng code nhưng đủ trọn bộ: (1) bọc `withApiHandler`, (2) đọc JSON, (3) xác thực bằng `createBookmarkSchema.parse(body)`, (4) giao việc cho `createBookmark(parsed)` từ `@/features/bookmarks/server`, (5) trả HTTP `201`.
+
+#### Trạm 4: Lõi nghiệp vụ Upsert trong `bookmarks/service.ts`
+
+Và đây là toàn bộ đoạn mã thật giải thích bảng thử nghiệm từng ký tự ở mục 7.3:
+
+**Trích mã nguồn thật · Hàm createBookmark — kiểm tài liệu 404, tìm bản cũ theo cặp (documentId, unitIndex) và nhánh update/insert** — [`src/features/bookmarks/service.ts` (dòng 18–82)](../src/features/bookmarks/service.ts#L18-L82)
+
+```ts
+export function createBookmark(input: CreateBookmarkInput): BookmarkItem {
+  const db = getDb();
+  const doc = db
+    .select({ id: schema.documents.id })
+    .from(schema.documents)
+    .where(eq(schema.documents.id, input.documentId))
+    .get();
+
+  if (!doc) {
+    throw new ApiError(404, "Document not found");
+  }
+
+  // Keep one bookmark per (documentId, unitIndex): return updated existing if present
+  const existing = db
+    .select()
+    .from(schema.bookmarks)
+    .where(
+      and(
+        eq(schema.bookmarks.documentId, input.documentId),
+        eq(schema.bookmarks.unitIndex, input.unitIndex)
+      )
+    )
+    .get();
+
+  const now = Date.now();
+  const cleanTitle = input.title.trim();
+  const cleanNote = input.note.trim();
+  const cleanLabel = input.unitLabel.trim() || `Mục ${input.unitIndex}`;
+
+  if (existing) {
+    const nextTitle = cleanTitle || existing.title || cleanLabel;
+    const nextNote = input.note !== "" ? cleanNote : existing.note;
+    db.update(schema.bookmarks)
+      .set({
+        unitLabel: cleanLabel,
+        title: nextTitle,
+        note: nextNote,
+        updatedAt: now,
+      })
+      .where(eq(schema.bookmarks.id, existing.id))
+      .run();
+
+    return {
+      ...existing,
+      unitLabel: cleanLabel,
+      title: nextTitle,
+      note: nextNote,
+      updatedAt: now,
+    };
+  }
+
+  const record: BookmarkItem = {
+    id: createId("bm"),
+    documentId: input.documentId,
+    unitIndex: input.unitIndex,
+    unitLabel: cleanLabel,
+    title: cleanTitle || cleanLabel,
+    note: cleanNote,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  db.insert(schema.bookmarks).values(record).run();
+  return record;
+}
+```
+
+- **Soi kỹ dòng 47–67**:
+  - Dòng 48: `cleanTitle || existing.title || cleanLabel` — nếu gửi `title: "   "` (rỗng sau trim), giữ lại tiêu đề cũ.
+  - Dòng 49: `input.note !== "" ? cleanNote : existing.note` — so sánh **trước** khi `trim()`, nên gửi `note: ""` giữ ghi chú cũ, còn gửi `note: "   "` lại xóa sạch ghi chú cũ thành `""`!
+  - Cả hai nhánh `if (existing)` (dòng 50 `db.update`) và nhánh tạo mới (dòng 80 `db.insert`) đều trả về đối tượng `BookmarkItem` và route trả HTTP `201` — đó là lý do vì sao hai lần `POST` liên tiếp đều báo `201` nhưng chỉ có **1 dòng duy nhất** trong SQLite!
+
+```mermaid
+flowchart LR
+    CB["createBookmark(parsed)"] --> D{"Tìm documents.id?"}
+    D -- "Không thấy" --> E404["ApiError(404) Document not found"]
+    D -- "Thấy" --> EX{"Tìm bookmarks theo (documentId, unitIndex)?"}
+    EX -- "Đã có (existing)" --> UP["UPDATE cùng existing.id (note !== '' ? cleanNote : existing.note)"]
+    EX -- "Chưa có" --> INS["INSERT bản ghi mới với createId('bm')"]
+    UP & INS --> RET["Trả BookmarkItem -> Route trả HTTP 201"]
+```
+
 <a id="chu-du-an-07"></a>
 
 ### 7.7 Góc chủ dự án · Làm chủ 203 cửa API & quy tắc Route mỏng
@@ -10222,6 +12245,37 @@ Dựng chuỗi bắt đầu, tiến bước và kết thúc. Thêm tình huống
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Khi giữ route mỏng và dồn toàn bộ luật nghiệp vụ vào `features/<tên>/server`, bạn có thể gọi lại chính luật đó từ Server Component, từ công cụ của trợ lý AI, hoặc từ bài test đơn vị mà **không bao giờ bị hai nơi xử lý lệch nhau**.
+
+<a id="lab-07"></a>
+
+### 7.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng trực tiếp vòng đời HTTP của `bookmarks`, quy tắc route mỏng và bộ bảo vệ middleware (`evaluateApiMutation`).
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch07-http-bookmark-trace
+   ```
+2. **Chạy kiểm thử dịch vụ & bảo mật request**:
+   ```bash
+   npx vitest run tests/services-notes-flashcards-quiz.test.ts tests/phase2-security.test.ts
+   ```
+3. **Thí nghiệm dự đoán trước khi mở code**: So sánh dòng 49 của [`createBookmark`](../src/features/bookmarks/service.ts#L49) với dòng 104 của [`updateBookmark`](../src/features/bookmarks/service.ts#L104):
+   - Khi gửi `POST /api/bookmarks` với `note: ""`, ghi chú cũ có bị xóa không?
+   - Khi gửi `PATCH /api/bookmarks/[id]` với `note: ""`, ghi chú cũ có bị xóa không?
+4. **Kiểm tra trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 07</summary>
+
+- **Với `POST /api/bookmarks` (`note: ""`)**: `createBookmark` kiểm `input.note !== "" ? cleanNote : existing.note` → vì `""` bị xem là "không gửi ghi chú mới", **ghi chú cũ được giữ nguyên**!
+- **Với `PATCH /api/bookmarks/[id]` (`note: ""`)**: `updateBookmark` kiểm `input.note !== undefined ? input.note.trim() : existing.note` → vì `"" !== undefined`, **ghi chú cũ bị xóa sạch thành `""`**!
+- Sự khác nhau đúng 1 toán tử (`!== ""` vs `!== undefined`) phản ánh đúng ngữ nghĩa REST: `POST` từ nút bấm nhanh không nên vô tình xóa ghi chú cũ, còn `PATCH` từ ô chỉnh sửa phải cho phép người dùng xóa trắng ghi chú.
+
+</details>
 
 <a id="phieu-c-07"></a>
 
@@ -10302,7 +12356,9 @@ flowchart LR
 - [8.6 Mười ba điểm quan sát trên đường từ tệp tới câu trả lời](#muc-08-06)
 - [8.7 Phòng tính RRF · Vì sao đoạn đứng nhì có thể vượt đoạn đứng đầu?](#muc-08-07)
 - [8.8 Mổ xẻ một câu trả lời sai qua ba biểu diễn](#dao-sau-08)
+- [8.8b Giải phẫu mã nguồn · Cắt đoạn không gãy UTF-16, FTS5 tiếng Việt `d/đ`, Cosine BLOB và RRF](#muc-08-code)
 - [8.9 Góc chủ dự án · Làm chủ đường ống nạp tài liệu & tìm kiếm lai (Hybrid RAG)](#chu-du-an-08)
+- [8.10 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-08)
 - [Phiếu C · Chẩn đoán sai ở khâu nào](#phieu-c-08)
 
 <a id="muc-08-01"></a>
@@ -10443,6 +12499,9 @@ Vẽ một bảng gồm tệp, đơn vị, đoạn, kết quả tìm, đoạn tr
 
 Cùng một tiêu đề xuất hiện trong phần mô tả và thân bài. Khi nào nó được coi là một mục? So Markdown với HTML trước khi đọc các định dạng tiếp theo.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 64 dòng trong <code>tests/adapters.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L6**](../tests/adapters.test.ts#L6) | **parses Markdown with YAML frontmatter, headings, TOC, Mermaid, and math** | — |
@@ -10510,6 +12569,8 @@ Cùng một tiêu đề xuất hiện trong phần mô tả và thân bài. Khi 
 | [L459](../tests/adapters.test.ts#L459) | `subA?.anchor` | đồng nhất `"Sub A.1"` |
 | [L475](../tests/adapters.test.ts#L475) | `parsedLegal.toc.map((t) => ({ title: t.title, level: t.level }))` | bằng theo cấu trúc `[ { title: "Chương I: QUY ĐỊNH CHUNG", level: 1 }, { title: "Mục 1: Ngu…Đối tượng áp dụng", level: 3 }, ]` |
 
+</details>
+
 **Cách đọc kết quả** · Giữ ba đầu ra riêng là văn bản có thể tìm, cấu trúc mục để nhảy và dữ liệu để vẽ. Lỗi nhận tiêu đề chưa chứng minh mất nội dung gốc.
 
 <a id="muc-08-06-02"></a>
@@ -10517,6 +12578,9 @@ Cùng một tiêu đề xuất hiện trong phần mô tả và thân bài. Khi 
 #### Ô, hàng và khối mã
 
 Một ô chứa xuống dòng nằm trong dấu nháy. Thử đếm số bản ghi theo dòng rồi theo quy tắc ô. Tìm bằng chứng nào phát hiện kết quả khác nhau.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 44 dòng trong <code>tests/universal-adapters.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10565,6 +12629,8 @@ Một ô chứa xuống dòng nằm trong dấu nháy. Thử đếm số bản g
 | [L129](../tests/universal-adapters.test.ts#L129) | `request` | lần cuối nhận `origin + "/v1beta/files/123", expect.objectContaining({ method: "DELETE" })` |
 | [L133](../tests/universal-adapters.test.ts#L133) | `request` | số lần gọi `3` |
 
+</details>
+
 **Cách đọc kết quả** · Địa chỉ ô phụ thuộc biên hàng đúng. Tại bảng tính, tách công thức, giá trị lưu và nhãn sheet trước khi suy luận kết quả tìm.
 
 <a id="muc-08-06-03"></a>
@@ -10572,6 +12638,9 @@ Một ô chứa xuống dòng nằm trong dấu nháy. Thử đếm số bản g
 #### Lấy bài viết đúng phạm vi
 
 Đánh dấu bài chính, phản hồi, điều hướng và nút tải thêm. Xếp chúng vào phần muốn giữ hoặc phần nhiễu trước khi nhìn kết quả.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 48 dòng trong <code>tests/web-extractors.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10624,6 +12693,8 @@ Một ô chứa xuống dòng nằm trong dấu nháy. Thử đếm số bản g
 | [L254](../tests/web-extractors.test.ts#L254) | `extractWebMeta(clipDoc.mediaMeta)?.captureSource` | đồng nhất `"clipper"` |
 | [L255](../tests/web-extractors.test.ts#L255) | `clipDoc.sections` | độ dài `2` |
 
+</details>
+
 **Cách đọc kết quả** · Cần kiểm cả mất nội dung lẫn thu quá nhiều. Việc chọn đúng extractor không bảo đảm mọi dữ liệu tải muộn đã có trong đầu vào.
 
 <a id="muc-08-06-04"></a>
@@ -10631,6 +12702,9 @@ Một ô chứa xuống dòng nằm trong dấu nháy. Thử đếm số bản g
 #### Tài sản đi kèm trang
 
 Nếu văn bản còn nguyên nhưng hình vắng sau khi mở lại, có nên chạy lại toàn bộ trích xuất?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 22 dòng trong <code>tests/web-mhtml-and-media.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10657,6 +12731,8 @@ Nếu văn bản còn nguyên nhưng hình vắng sau khi mở lại, có nên c
 | [L134](../tests/web-mhtml-and-media.test.ts#L134) | `meta?.coverImage` | đồng nhất `ˋ/api/documents/${saved.id}/media/web_01.pngˋ` |
 | [L135](../tests/web-mhtml-and-media.test.ts#L135) | `row!.renderedJson` | chứa `ˋ/api/documents/${saved.id}/media/web_01.pngˋ` |
 
+</details>
+
 **Cách đọc kết quả** · Kiểm ánh xạ tài sản, kiểu nội dung được phép và tham chiếu ở HTML đã xử lý. Có trường hợp hình bị loại là kết quả mong muốn.
 
 <a id="muc-08-06-05"></a>
@@ -10664,6 +12740,9 @@ Nếu văn bản còn nguyên nhưng hình vắng sau khi mở lại, có nên c
 #### Thời điểm tua lại
 
 Viết dòng thời gian gồm yêu cầu tua, xác nhận đã tới và lỗi phát. Nếu lỗi ở giữa thì điểm nào cần giữ?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 35 dòng trong <code>tests/video-playback.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10703,6 +12782,8 @@ Viết dòng thời gian gồm yêu cầu tua, xác nhận đã tới và lỗi 
 | [L60](../tests/video-playback.test.ts#L60) | `playbackBoundary(timeline, "continuous", 1, true, 136.9, 137)` | đồng nhất `"pause"` |
 | [L61](../tests/video-playback.test.ts#L61) | `playbackBoundary(timeline, "continuous", 1, false, 136.9, 137)` | là null |
 
+</details>
+
 **Cách đọc kết quả** · Giữ riêng yêu cầu đang chờ xác nhận với vị trí thực sự đã nghe. Khởi tạo lại phiên phát phải xét lý do lỗi và giới hạn số lần.
 
 <a id="muc-08-06-06"></a>
@@ -10710,6 +12791,9 @@ Viết dòng thời gian gồm yêu cầu tua, xác nhận đã tới và lỗi 
 #### Độ tin cậy của bản chép
 
 Nguồn trả danh sách phụ đề nhưng phần nội dung trống. Có thể dùng danh sách chương để trích nguyên văn câu nói không?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 37 dòng trong <code>tests/video-transcription.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10751,6 +12835,8 @@ Nguồn trả danh sách phụ đề nhưng phần nội dung trống. Có thể
 | [L138](../tests/video-transcription.test.ts#L138) | `run({ action: "clip", clip, url }, AbortSignal.abort())` | khi bị từ chối, khớp các trường `{ status: 408 }` |
 | [L139](../tests/video-transcription.test.ts#L139) | `request` | phủ định · được gọi |
 
+</details>
+
 **Cách đọc kết quả** · Một tiêu đề chương có ích cho điều hướng. Khi trích lời phải có đoạn lời thực sự. Đọc điều kiện lựa chọn phương án dự phòng và số lần gọi.
 
 <a id="muc-08-06-07"></a>
@@ -10758,6 +12844,9 @@ Nguồn trả danh sách phụ đề nhưng phần nội dung trống. Có thể
 #### Tiêu đề giả
 
 Đặt số trang, ngày tháng và số mục cạnh nhau. Nêu hai đặc trưng ngoài chữ số giúp tránh chia vụn nội dung.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 50 dòng trong <code>tests/section-detector.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10812,6 +12901,8 @@ Nguồn trả danh sách phụ đề nhưng phần nội dung trống. Có thể
 | [L222](../tests/section-detector.test.ts#L222) | `toc.find((i) => i.title === "1.1 Raft Basics")?.level` | đồng nhất `2` |
 | [L223](../tests/section-detector.test.ts#L223) | `toc[0].source` | đồng nhất `"structure"` |
 
+</details>
+
 **Cách đọc kết quả** · So phân cấp, hàng xung quanh và hình thức tiêu đề. Một quy tắc tăng khả năng tìm tiêu đề có thể làm tăng cả số mục sai.
 
 <a id="muc-08-06-08"></a>
@@ -10819,6 +12910,9 @@ Nguồn trả danh sách phụ đề nhưng phần nội dung trống. Có thể
 #### Sửa cây mà vẫn giữ địa chỉ
 
 Khi mục lục được tạo lại, người học còn phải nhảy về cùng đơn vị. Phép kiểm nào phát hiện thao tác dời đích?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 20 dòng trong <code>tests/toc-service.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10843,6 +12937,8 @@ Khi mục lục được tạo lại, người học còn phải nhảy về cù
 | [L160](../tests/toc-service.test.ts#L160) | `storedToc` | độ dài `3` |
 | [L161](../tests/toc-service.test.ts#L161) | `storedToc[0].source` | đồng nhất `"ai"` |
 
+</details>
+
 **Cách đọc kết quả** · Kiểm giá trị thấp nhất và cao nhất, nguồn tạo cây và số đơn vị. Đừng sử dụng thứ tự nút trong cây như số trang.
 
 <a id="muc-08-06-09"></a>
@@ -10850,6 +12946,9 @@ Khi mục lục được tạo lại, người học còn phải nhảy về cù
 #### Từ câu trích sang vùng nhìn
 
 Một câu kéo dài hai dòng. Hai hình chữ nhật liền nhau và hai hình ở hai dòng có nên được gộp như nhau?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 28 dòng trong <code>tests/highlight-locator.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10882,6 +12981,8 @@ Một câu kéo dài hai dòng. Hai hình chữ nhật liền nhau và hai hình
 | [L90](../tests/highlight-locator.test.ts#L90) | `win.topSpacerPx` | lớn hơn `0` |
 | [L91](../tests/highlight-locator.test.ts#L91) | `win.bottomSpacerPx` | lớn hơn `0` |
 
+</details>
+
 **Cách đọc kết quả** · Kiểm dòng, khoảng cách và hệ tọa độ. Với dữ liệu đời trước không đọc được, cần đường dự phòng an toàn thay cho vẽ một vùng phỏng đoán.
 
 <a id="muc-08-06-10"></a>
@@ -10889,6 +12990,9 @@ Một câu kéo dài hai dòng. Hai hình chữ nhật liền nhau và hai hình
 #### Tìm lại cụm tiếng Việt
 
 Tạo một từ có dấu trong bản gốc và một câu hỏi chứa đúng từ đó. So định danh kết quả với định danh nguồn sau bước nhập.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 16 dòng trong <code>tests/retrieval-and-db.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10909,6 +13013,8 @@ Tạo một từ có dấu trong bản gốc và một câu hỏi chứa đúng 
 | [L97](../tests/retrieval-and-db.test.ts#L97) | `afterDocDelete` | đúng khi ép kiểu |
 | [L98](../tests/retrieval-and-db.test.ts#L98) | `afterDocDelete?.documentId` | là null |
 
+</details>
+
 **Cách đọc kết quả** · Kiểm cả chữ trả về và tài liệu sở hữu. Phép thử theo từ chỉ xác nhận nhánh có bằng chứng tương ứng, chưa cho biết nhánh vector đóng góp bao nhiêu.
 
 <a id="muc-08-06-11"></a>
@@ -10916,6 +13022,9 @@ Tạo một từ có dấu trong bản gốc và một câu hỏi chứa đúng 
 #### Đọc chỉ mục vector
 
 Tách ba lỗi có hình thức giống nhau là sai chiều, sai model và bản ghi đã cũ. Xem ca trong mã có thật sự kiểm đủ ba điều không.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 5 dòng trong <code>tests/sqlite-vec-retrieval.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10925,6 +13034,8 @@ Tách ba lỗi có hình thức giống nhau là sai chiều, sai model và bả
 | [L222](../tests/sqlite-vec-retrieval.test.ts#L222) | `hits` | độ dài `1` |
 | [L223](../tests/sqlite-vec-retrieval.test.ts#L223) | `hits[0].id` | đồng nhất `chunks[0].id` |
 
+</details>
+
 **Cách đọc kết quả** · Ghi rõ điều kiện khởi tạo extension khi đọc kết quả. Các chiều bằng nhau vẫn có thể biểu diễn hai không gian khác nhau.
 
 <a id="muc-08-06-12"></a>
@@ -10932,6 +13043,9 @@ Tách ba lỗi có hình thức giống nhau là sai chiều, sai model và bả
 #### Chọn câu trong đoạn
 
 Hai đoạn cùng có từ khóa. Câu nào thực sự phát biểu mệnh đề cần dẫn? Dự đoán khi bỏ bước gọi model xếp lại.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 22 dòng trong <code>tests/rag-rerank-and-citation.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10958,6 +13072,8 @@ Hai đoạn cùng có từ khóa. Câu nào thực sự phát biểu mệnh đ�
 | [L271](../tests/rag-rerank-and-citation.test.ts#L271) | `summary.mrr` | ít nhất `0.8` |
 | [L272](../tests/rag-rerank-and-citation.test.ts#L272) | `summary.citationAnchorHitRate` | đồng nhất `1` |
 
+</details>
+
 **Cách đọc kết quả** · Đọc cả đoạn được chọn và câu được làm nổi. Kiểm riêng tính đúng của câu trả lời sau khi đã xác nhận định vị.
 
 <a id="muc-08-06-13"></a>
@@ -10965,6 +13081,9 @@ Hai đoạn cùng có từ khóa. Câu nào thực sự phát biểu mệnh đ�
 #### Từ một ví dụ sang một tập đo
 
 Nếu mỗi câu có một nhãn đúng, chỉ số nào đổi khi đáp án từ hạng 1 rơi xuống hạng 4?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 8 dòng trong <code>tests/rag-eval.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -10976,6 +13095,8 @@ Nếu mỗi câu có một nhãn đúng, chỉ số nào đổi khi đáp án t�
 | [L58](../tests/rag-eval.test.ts#L58) | `summary.perCase[12]` | khớp các trường `{ anchorExists: true, groundedAnchorHit: false }` |
 | [L59](../tests/rag-eval.test.ts#L59) | `summary.perCase[13]` | khớp các trường `{ topUnits: [], anchorExists: false, groundedAnchorHit: false }` |
 | [L60](../tests/rag-eval.test.ts#L60) | `summary.anchorExistsRate` | lớn hơn `summary.groundedAnchorHitRate` |
+
+</details>
 
 **Cách đọc kết quả** · Recall tại 5 có thể giữ nguyên. Nghịch đảo thứ hạng ở câu đó giảm từ 1 còn 0,25. Xem tiếp chương 13 để phân biệt phép đo và điều kiện phát hành.
 
@@ -11350,6 +13471,304 @@ Nộp một bản ghi điều tra cho câu hỏi *"Bé 20 kg vừa uống 1 gói
 
 Kết quả mong muốn của bài là tìm được **bước đầu tiên** không thỏa điều kiện. Khi bước đó chưa xác định, giữ lại hai giả thuyết và một phép thử tách chúng.
 
+<a id="muc-08-code"></a>
+
+### 8.8b Giải phẫu mã nguồn · Cắt đoạn không gãy UTF-16, FTS5 tiếng Việt `d/đ`, Cosine BLOB và RRF
+
+Để không bao giờ đoán mò khi câu trả lời AI trích thiếu bằng chứng, hãy mổ xẻ đúng **4 mắt xích mã nguồn thật** tạo nên đường ống nạp tài liệu và tìm kiếm lai (Hybrid RAG) của PageWise.
+
+#### 1. Cắt đoạn chồng lấn có bảo vệ cặp ký tự UTF-16 và chống lặp vô hạn (`chunkSections`)
+
+Khi một mục tài liệu dài hơn `1.800` ký tự, [`chunkSections`](../src/lib/adapters/types.ts#L88-L155) ưu tiên cắt theo ranh giới đoạn văn (`\n\n`), và chỉ khi một đoạn văn đơn lẻ dài quá `maxChars` mới cắt theo cửa sổ ký tự có phần chồng `220`:
+
+**Trích mã nguồn thật · Cắt đoạn theo đoạn văn & cửa sổ trượt, bảo vệ surrogate pair UTF-16 và chặn vòng lặp vô hạn** — [`src/lib/adapters/types.ts` (dòng 88–154)](../src/lib/adapters/types.ts#L88-L154)
+
+```ts
+export function chunkSections(
+  sections: RenderedSection[],
+  maxChars = 1800,
+  overlap = 220
+): DocumentChunkInput[] {
+  if (!Number.isSafeInteger(maxChars) || maxChars <= 0) {
+    throw new RangeError("Invalid chunk size");
+  }
+  if (!Number.isSafeInteger(overlap) || overlap < 0 || overlap >= maxChars) overlap = 0;
+  const chunks: DocumentChunkInput[] = [];
+  let chunkIndex = 0;
+
+  for (const section of sections) {
+    const text = normalizeWhitespace(
+      section.notes
+        ? `${section.plainText}\n\n[Speaker Notes]\n${section.notes}`
+        : section.plainText
+    );
+    if (!text) continue;
+
+    if (text.length <= maxChars) {
+      chunks.push({
+        chunkIndex: chunkIndex++,
+        unitIndex: section.unitIndex,
+        unitLabel: section.unitLabel,
+        heading: section.heading,
+        content: text,
+      });
+      continue;
+    }
+
+    // Split by paragraphs first, then fallback to character window
+    const paragraphs = text.split(/\n{2,}/);
+    let current = "";
+
+    const flush = (str: string) => {
+      const cleaned = str.trim();
+      if (!cleaned) return;
+      chunks.push({
+        chunkIndex: chunkIndex++,
+        unitIndex: section.unitIndex,
+        unitLabel: section.unitLabel,
+        heading: section.heading,
+        content: cleaned,
+      });
+    };
+
+    for (const para of paragraphs) {
+      if (para.length > maxChars) {
+        if (current) {
+          flush(current);
+          current = "";
+        }
+        let start = 0;
+        while (start < para.length) {
+          let end = Math.min(start + maxChars, para.length);
+          // Never cut a UTF-16 surrogate pair, even for a one-character window.
+          if (/[\uDC00-\uDFFF]/.test(para.charAt(end))) {
+            end += end - start === 1 ? 1 : -1;
+          }
+          flush(para.slice(start, end));
+          if (end >= para.length) break;
+          start = Math.max(start + 1, end - overlap);
+          if (/[\uDC00-\uDFFF]/.test(para.charAt(start))) start++;
+        }
+        continue;
+      }
+```
+
+- **Ba chi tiết phòng thủ tinh vi trong đoạn mã này**:
+  1. **Dòng 96 (`overlap < 0 || overlap >= maxChars`)**: Nếu cấu hình sai khiến phần chồng lớn hơn hoặc bằng kích thước chunk, lập tức ép `overlap = 0` thay vì treo máy!
+  2. **Dòng 145–151 (`/[\uDC00-\uDFFF]/`)**: Emoji và một số ký tự toán học chiếm 2 đơn vị UTF-16 (*surrogate pair*). Cắt đúng giữa 2 byte sẽ tạo ra ký tự vỡ `` và làm hỏng JSON/SQLite — đoạn kiểm tra lùi/tiến 1 đơn vị giúp không bao giờ chẻ đôi emoji!
+  3. **Dòng 150 (`start = Math.max(start + 1, end - overlap)`)**: Chốt cứng tiến độ vòng lặp luôn tiến ít nhất `+1` ký tự.
+
+```mermaid
+flowchart LR
+    SEC["Section (Unit #u, plainText + Speaker Notes)"] --> CHK{"Độ dài <= 1800 ký tự?"}
+    CHK -- "Đúng" --> ONE["1 Chunk duy nhất (chunkIndex++)"]
+    CHK -- "Dài hơn" --> PARA["Tách theo đoạn văn (\\n\\n)"]
+    PARA --> P1{"Đoạn văn đơn lẻ > 1800?"}
+    P1 -- "Có" --> WIN["Cửa sổ trượt + lùi overlap=220 + bảo vệ UTF-16 surrogate"]
+    P1 -- "Không" --> ACC["Gom đoạn vào buffer, khi tràn giữ đuôi tail <= 220 ký tự"]
+```
+
+#### 2. Mẹo xử lý chữ `d` và `đ` tiếng Việt trong SQLite FTS5 (`fts.ts`)
+
+Một cạm bẫy kinh điển của SQLite khi làm ứng dụng tiếng Việt: bộ tách từ `unicode61 remove_diacritics 2` bỏ được dấu nguyên âm (`á`, `ệ`, `ư` → `a`, `e`, `u`), **nhưng chữ `đ` KHÔNG tự tách thành `d`**! Nếu người dùng gõ không dấu *"do tuoi dung thuoc"*, SQLite mặc định sẽ trượt hoàn toàn cụm *"độ tuổi dùng thuốc"*! Hãy xem cách [`src/lib/ai/retrieval/fts.ts`](../src/lib/ai/retrieval/fts.ts#L25-L58) và truy vấn BM25 ở dòng 72–92 giải quyết triệt để:
+
+**Trích mã nguồn thật · Mở rộng token bắt đầu bằng 'd' sang ('d...'* OR 'đ...'*) và lọc từ dừng song ngữ Việt–Anh** — [`src/lib/ai/retrieval/fts.ts` (dòng 25–58)](../src/lib/ai/retrieval/fts.ts#L25-L58)
+
+```ts
+function expandVietnameseDToken(token: string): string {
+  const safe = token.replace(/"/g, "");
+  // SQLite unicode61 remove_diacritics 2 strips vowel accents, but 'đ' does not decompose to 'd'.
+  // Expand leading ASCII 'd' tokens so unaccented Vietnamese queries match 'đ' words too.
+  if (safe.startsWith("d") && !safe.startsWith("đ")) {
+    return `("${safe}"* OR "đ${safe.slice(1)}"*)`;
+  }
+  return `"${safe}"*`;
+}
+
+function buildFtsQuery(rawQuery: string): string {
+  const allTokens = rawQuery
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+
+  if (allTokens.length === 0) return "";
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const t of allTokens) {
+    if (!seen.has(t)) {
+      seen.add(t);
+      unique.push(t);
+    }
+  }
+
+  const meaningful = unique.filter((t) => !STOPWORDS.has(t));
+  const selected = (meaningful.length > 0 ? meaningful : unique).slice(0, 14);
+
+  return selected.map(expandVietnameseDToken).join(" OR ");
+}
+```
+
+**Trích mã nguồn thật · Truy vấn FTS5 với trọng số BM25 ưu tiên tiêu đề (2.0) gấp đôi thân bài (1.0)** — [`src/lib/ai/retrieval/fts.ts` (dòng 72–92)](../src/lib/ai/retrieval/fts.ts#L72-L92)
+
+```ts
+    const rows = sqlite
+      .prepare(
+        `
+        SELECT
+          c.id,
+          c.document_id AS documentId,
+          c.chunk_index AS chunkIndex,
+          c.unit_index AS unitIndex,
+          c.unit_label AS unitLabel,
+          c.heading,
+          c.content,
+          bm25(document_chunks_fts, 2.0, 1.0) AS rank
+        FROM document_chunks_fts f
+        JOIN document_chunks c ON c.id = f.rowid
+        WHERE document_chunks_fts MATCH ?
+          AND c.document_id IN (${placeholders})
+        ORDER BY rank ASC
+        LIMIT ?
+      `
+      )
+      .all(ftsQuery, ...documentIds, limit) as Array<{
+```
+
+- **Hai điều bắt buộc nhớ khi đọc truy vấn FTS5 ở dòng 83–88**:
+  - `bm25(document_chunks_fts, 2.0, 1.0)`: Cột tiêu đề (`heading`) được nhân trọng số **2,0**, còn nội dung (`content`) nhân **1,0** — khớp tiêu đề chương luôn được ưu ái!
+  - `ORDER BY rank ASC`: Trong SQLite FTS5, điểm `bm25()` là **số âm** (càng âm càng khớp mạnh), nên phải sắp xếp tăng dần (`ASC`) chứ không phải `DESC`!
+
+#### 3. Giải mã vector BLOB an toàn bộ nhớ 4-byte & Cosine Similarity (`vector-search.ts`)
+
+Khi `sqlite-vec` khả dụng, PageWise truy vấn KNN trực tiếp bằng C/SIMD và lọc ngưỡng `similarity > 0.12`. Khi `sqlite-vec` không có, hệ thống tự động lùi về quét cosine trên mảng `Float32Array`. Hãy chú ý kỹ lỗi căn chỉnh bộ nhớ tinh vi mà [`bufferToFloat32Array`](../src/lib/ai/retrieval/vector-search.ts#L15-L38) xử lý:
+
+$$
+\cos(\vec{a}, \vec{b}) = \frac{\vec{a} \cdot \vec{b}}{\|\vec{a}\| \, \|\vec{b}\|} = \frac{\sum_{i=1}^{d} a_i b_i}{\sqrt{\sum_{i=1}^{d} a_i^2}\,\sqrt{\sum_{i=1}^{d} b_i^2}}
+$$
+
+**Trích mã nguồn thật · Căn chỉnh byteOffset chia hết cho 4 trước khi tạo Float32Array và hàm tính Cosine Similarity** — [`src/lib/ai/retrieval/vector-search.ts` (dòng 15–38)](../src/lib/ai/retrieval/vector-search.ts#L15-L38)
+
+```ts
+export function bufferToFloat32Array(buf: Buffer | Uint8Array): Float32Array {
+  const count = Math.floor(buf.byteLength / 4);
+  if (count <= 0) return new Float32Array(0);
+  if (buf.byteOffset % 4 === 0) {
+    return new Float32Array(buf.buffer, buf.byteOffset, count);
+  }
+  const aligned = new Uint8Array(count * 4);
+  aligned.set(buf.subarray(0, count * 4));
+  return new Float32Array(aligned.buffer);
+}
+
+export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
+  if (a.length !== b.length || a.length === 0) return 0;
+  let dot = 0;
+  let magA = 0;
+  let magB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    magA += a[i] * a[i];
+    magB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(magA) * Math.sqrt(magB);
+  return denom === 0 ? 0 : dot / denom;
+}
+```
+
+- **Vì sao dòng 18–23 cứu bạn khỏi lỗi crash ngẫu nhiên?** Node.js cấp phát các `Buffer` nhỏ từ chung một vùng nhớ (*slab pool*), nên `buf.byteOffset` có thể là số lẻ không chia hết cho 4 — truyền thẳng vào `new Float32Array(buf.buffer, buf.byteOffset, count)` sẽ ném `RangeError: start offset of Float32Array should be a multiple of 4`! Copy sang một `Uint8Array` mới căn chỉnh ở dòng 21–23 dập tắt hoàn toàn lỗi này.
+
+#### 4. Công thức trộn thứ hạng RRF thực tế (`fuseWithRrf` trong `hybrid.ts`)
+
+Với thứ hạng bắt đầu từ 1 ($r_{\text{fts}}, r_{\text{vec}} \ge 1$), hằng số làm mượt mặc định $k = 60$, trọng số từ khóa $w_{\text{fts}} = 1{,}0$ và trọng số ngữ nghĩa $w_{\text{vec}} = 1{,}15$:
+
+$$
+\text{RRF}(d) = \frac{w_{\text{fts}}}{k + r_{\text{fts}}(d)} + \frac{w_{\text{vec}}}{k + r_{\text{vec}}(d)}, \qquad \text{Score}_{\text{norm}}(d) = \frac{\text{RRF}(d)}{\dfrac{w_{\text{fts}} + w_{\text{vec}}}{k + 1}}
+$$
+
+**Trích mã nguồn thật · Trộn thứ hạng FTS5 và Vector bằng RRF (k=60, w_fts=1, w_vec=1.15) và chuẩn hóa về thang [0, 1]** — [`src/lib/ai/retrieval/hybrid.ts` (dòng 94–150)](../src/lib/ai/retrieval/hybrid.ts#L94-L150)
+
+```ts
+export function fuseWithRrf(
+  ftsResults: RetrievedChunk[],
+  vectorResults: RetrievedChunk[],
+  limit: number,
+  tuning?: RrfTuningOptions
+): RetrievedChunk[] {
+  const k =
+    typeof tuning?.rrfK === "number" && Number.isFinite(tuning.rrfK) && tuning.rrfK > 0
+      ? tuning.rrfK
+      : RRF_K;
+  const ftsW =
+    typeof tuning?.ftsWeight === "number" && Number.isFinite(tuning.ftsWeight) && tuning.ftsWeight > 0
+      ? tuning.ftsWeight
+      : 1;
+  const vecW =
+    typeof tuning?.vectorWeight === "number" && Number.isFinite(tuning.vectorWeight) && tuning.vectorWeight > 0
+      ? tuning.vectorWeight
+      : 1.15;
+
+  const merged = new Map<
+    number,
+    { chunk: RetrievedChunk; rrfScore: number; hasFts: boolean; hasVec: boolean }
+  >();
+
+  ftsResults.forEach((item, rank) => {
+    const contribution = ftsW / (k + rank + 1);
+    merged.set(item.id, {
+      chunk: { ...item },
+      rrfScore: contribution,
+      hasFts: true,
+      hasVec: false,
+    });
+  });
+
+  vectorResults.forEach((item, rank) => {
+    const contribution = vecW / (k + rank + 1);
+    const existing = merged.get(item.id);
+    if (existing) {
+      existing.rrfScore += contribution;
+      existing.hasVec = true;
+    } else {
+      merged.set(item.id, {
+        chunk: { ...item },
+        rrfScore: contribution,
+        hasFts: false,
+        hasVec: true,
+      });
+    }
+  });
+
+  // Normalize RRF scores into a readable 0..1 scale relative to top possible dual-rank-0 score
+  const maxPossible = ftsW / (k + 1) + vecW / (k + 1);
+
+  return Array.from(merged.values())
+    .sort((a, b) => b.rrfScore - a.rrfScore)
+    .slice(0, limit)
+    .map(({ chunk, rrfScore, hasFts, hasVec }) => ({
+```
+
+```mermaid
+flowchart LR
+    Q["Câu hỏi của An"] --> RW["rewriteQueryWithHistory (nếu là câu hỏi nối tiếp < 130 ký tự)"]
+    RW --> FTS["FTS5 (d/đ expansion + BM25 2.0/1.0)"]
+    RW --> VEC["Vector (sqlite-vec KNN > 0.12 hoặc JS Float32 Cosine)"]
+    FTS --> RRF["fuseWithRrf (k=60, ftsW=1, vecW=1.15)"]
+    VEC --> RRF
+    RRF --> RR["rerankChunks + expandWithNeighborChunks"]
+    RR --> CTX["Cắt vừa ngân sách ngữ cảnh -> Prompt có nguồn [Unit #]"]
+```
+
+```mermaid
+flowchart TD
+    B["SQLite BLOB Buffer"] --> AL{"buf.byteOffset % 4 === 0?"}
+    AL -- "Có (Zero-copy)" --> V1["new Float32Array(buf.buffer, buf.byteOffset, count)"]
+    AL -- "Không (Lệch 4-byte)" --> V2["Copy sang Uint8Array mới căn chỉnh -> Float32Array"]
+    V1 & V2 --> COS["cosineSimilarity(queryVec, chunkVec)"]
+```
+
 <a id="chu-du-an-08"></a>
 
 ### 8.9 Góc chủ dự án · Làm chủ đường ống nạp tài liệu & tìm kiếm lai (Hybrid RAG)
@@ -11368,6 +13787,36 @@ Kết quả mong muốn của bài là tìm được **bước đầu tiên** kh
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Khi người dùng phàn nàn *"AI trả lời ngu quá"*, phản xạ bản năng là đổi model đắt tiền hơn. Phản xạ của **chủ dự án giỏi** là kiểm tra bộ tách chữ và thứ hạng tìm kiếm trước — 80% câu trả lời sai trong app đọc sách đến từ việc **đưa nhầm hoặc thiếu đúng 2 câu bằng chứng vào ngữ cảnh**.
+
+<a id="lab-08"></a>
+
+### 8.10 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Chạy trực tiếp bộ kiểm thử cắt đoạn, tìm kiếm lai Hybrid RAG, xếp hạng lại (rerank) và neo trích dẫn trên dữ liệu cô lập.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch08-hybrid-rag-audit
+   ```
+2. **Chạy toàn bộ cụm kiểm thử Ingestion + RAG + Citation**:
+   ```bash
+   npx vitest run tests/adapters.test.ts tests/rag-eval.test.ts tests/rag-rerank-and-citation.test.ts tests/sqlite-vec-retrieval.test.ts
+   ```
+3. **Thí nghiệm đọc mã & tính tay**:
+   - Mở [`src/lib/ai/retrieval/fts.ts`](../src/lib/ai/retrieval/fts.ts#L25-L33): nếu An gõ truy vấn `"duoc uong them bao nhieu"`, hàm `buildFtsQuery` sẽ mở rộng từ `"duoc"` thành chuỗi FTS nào? (Chú ý kiểm tra xem `"duoc"` có nằm trong danh sách `STOPWORDS` ở dòng 15 không!)
+   - Mở [`src/lib/ai/retrieval/hybrid.ts`](../src/lib/ai/retrieval/hybrid.ts#L100-L146): nếu một đoạn đứng hạng 1 ở FTS và hạng 1 ở Vector, điểm `rrfScore / maxPossible` bằng bao nhiêu?
+4. **Kiểm tra trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 08</summary>
+
+- **Bẫy cực hay ở `buildFtsQuery`**: Từ `"duoc"` nằm trong `STOPWORDS` (dòng 15: `"được", "duoc"`), nên nó bị loại khỏi `meaningful` trước khi tới bước `expandVietnameseDToken`! Trong khi từ có nghĩa bắt đầu bằng `d` như `"dung"` (dùng) hoặc `"don"` (đơn) mới được mở rộng thành `("don"* OR "đon"*)`.
+- **Điểm RRF chuẩn hóa hạng 1 kép**: `rrfScore = 1/61 + 1.15/61 = 2.15/61 = maxPossible`, nên điểm chuẩn hóa đạt đúng **`1.0`**!
+
+</details>
 
 <a id="phieu-c-08"></a>
 
@@ -11453,7 +13902,9 @@ flowchart LR
 - [9.9 Đọc 33 bản mô tả nhiệm vụ như một người thiết kế hệ thống](#muc-09-09)
 - [9.10 Chạy thử bằng suy luận từ hợp đồng](#muc-09-10)
 - [9.11 Một yêu cầu có thể chờ bao lâu và đi qua những máy nào?](#muc-09-11)
+- [9.11b Giải phẫu mã nguồn · 4 bộ máy quyết định: Timeout, Retry/Abort, Cổng quyền Harness và FSRS-6](#muc-09-code)
 - [9.12 Góc chủ dự án · Làm chủ AI Task Runtime, Agent Harness & Bộ xếp lịch học](#chu-du-an-09)
+- [9.13 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-09)
 - [Phiếu C · Phân chia nhiệm vụ cho trợ lý](#phieu-c-09)
 
 <a id="muc-09-01"></a>
@@ -12239,6 +14690,9 @@ Chế độ gia sư gợi mở từng bước, luyện giải thích Feynman và
 
 Gạch chân giá trị được chọn cuối cùng và truy lại tầng đã cung cấp nó. Thử bỏ lớp cụ thể nhất.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 46 dòng trong <code>tests/settings-hub-phase2.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L48**](../tests/settings-hub-phase2.test.ts#L48) | **parses routing maps, fallback chains, prompt overrides, and feature flags safely** | — |
@@ -12288,6 +14742,8 @@ Gạch chân giá trị được chọn cuối cùng và truy lại tầng đã 
 | [L265](../tests/settings-hub-phase2.test.ts#L265) | `clearAllAiRequestLogs()` | đồng nhất `2` |
 | [L266](../tests/settings-hub-phase2.test.ts#L266) | `listAiRequestLogs()` | độ dài `0` |
 
+</details>
+
 **Cách đọc kết quả** · Các giá trị đặt tay và các lớp mặc định phải được xét riêng. Không tự điền lựa chọn thủ công cho một lượt chưa được người dùng chọn.
 
 <a id="muc-09-10-02"></a>
@@ -12295,6 +14751,9 @@ Gạch chân giá trị được chọn cuối cùng và truy lại tầng đã 
 #### Đổi cấu hình giữa hai tác vụ
 
 Một lựa chọn cũ có thể rơi sang tác vụ mới. Tìm cặp giá trị cần giữ và cần bỏ khi đổi mẫu.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 66 dòng trong <code>tests/ai-task-studio.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12365,6 +14824,8 @@ Một lựa chọn cũ có thể rơi sang tác vụ mới. Tìm cặp giá tr�
 | [L278](../tests/ai-task-studio.test.ts#L278) | `resolveAiTaskRuntime("quiz").repairConfig` | khớp các trường `{ id: primary.id, model: "quiz-repair" }` |
 | [L279](../tests/ai-task-studio.test.ts#L279) | `resolveAiTaskRuntime("mindmap").repairConfig` | khớp các trường `{ id: backup.id, model: "repair" }` |
 
+</details>
+
 **Cách đọc kết quả** · Đọc cả giá trị trước và sau khi đi qua biểu mẫu. Giá trị hiển thị đúng có thể bị đổi đơn vị trên đường lưu.
 
 <a id="muc-09-10-03"></a>
@@ -12372,6 +14833,9 @@ Một lựa chọn cũ có thể rơi sang tác vụ mới. Tìm cặp giá tr�
 #### Khi 0 mang nghĩa đặc biệt
 
 Dự đoán kết quả nếu dùng phép kiểm tra đúng sai thông thường lên giá trị 0. So với trường hợp không có giá trị.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 56 dòng trong <code>tests/ai-timeout-unlimited.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12432,6 +14896,8 @@ Dự đoán kết quả nếu dùng phép kiểm tra đúng sai thông thường
 | [L233](../tests/ai-timeout-unlimited.test.ts#L233) | `json.ok` | đồng nhất `true` |
 | [L234](../tests/ai-timeout-unlimited.test.ts#L234) | `json.echoed` | chứa `"world"` |
 
+</details>
+
 **Cách đọc kết quả** · Một trường có thể quy định 0 là không giới hạn. Điều này khác thiếu cấu hình. Vẫn cần đường hủy và xét giới hạn của các tầng còn lại.
 
 <a id="muc-09-10-04"></a>
@@ -12439,6 +14905,9 @@ Dự đoán kết quả nếu dùng phép kiểm tra đúng sai thông thường
 #### Đầu ra có cấu trúc
 
 Viết hai ví dụ JSON có hình thức hợp lệ, nhưng một ví dụ sai kiểu của giá trị lồng. Tìm bước nào có thể tách chúng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 31 dòng trong <code>tests/ai-json-schema-compat.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12474,6 +14943,8 @@ Viết hai ví dụ JSON có hình thức hợp lệ, nhưng một ví dụ sai 
 | [L183](../tests/ai-json-schema-compat.test.ts#L183) | `quizResponseSchema.safeParse({ questions: [ { type: "mcq", question: "W…rectAnswer: "4", }, ], }).success` | đồng nhất `true` |
 | [L196](../tests/ai-json-schema-compat.test.ts#L196) | `quizResponseSchema.safeParse({ questions: [ { type: "mcq", question: "W…rectAnswer: "4", }, ], }).success` | đồng nhất `false` |
 
+</details>
+
 **Cách đọc kết quả** · Tính tương thích của schema gửi đi và độ chặt của bộ kiểm tra tại chỗ là hai mục tiêu. Cần giữ cả hai.
 
 <a id="muc-09-10-05"></a>
@@ -12481,6 +14952,9 @@ Viết hai ví dụ JSON có hình thức hợp lệ, nhưng một ví dụ sai 
 #### Một vòng có công cụ
 
 Vẽ vòng gọi công cụ rồi nhận kết quả. Thay dữ liệu đầu vào một lần và giữ nguyên nó ở ba lần khác. Tìm điểm dừng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 50 dòng trong <code>tests/agent-harness-phase1.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12535,6 +15009,8 @@ Vẽ vòng gọi công cụ rồi nhận kết quả. Thay dữ liệu đầu v�
 | [L250](../tests/agent-harness-phase1.test.ts#L250) | `part?.language` | đồng nhất `"javascript"` |
 | [L251](../tests/agent-harness-phase1.test.ts#L251) | `part?.stdout` | đồng nhất `"2"` |
 
+</details>
+
 **Cách đọc kết quả** · Ghi mức rủi ro và quyết định phê duyệt trước khi tính số lần lặp. Quyền của một lượt không tự trở thành quyền của mọi phiên.
 
 <a id="muc-09-10-06"></a>
@@ -12542,6 +15018,9 @@ Vẽ vòng gọi công cụ rồi nhận kết quả. Thay dữ liệu đầu v�
 #### Khi công cụ trả quá nhiều
 
 Tách phần cần đưa vào ngữ cảnh ngay khỏi kết quả có thể đọc theo đoạn. Thử dự đoán khi chỉ còn ít dung lượng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 45 dòng trong <code>tests/agent-harness-phase2.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12591,6 +15070,8 @@ Tách phần cần đưa vào ngữ cảnh ngay khỏi kết quả có thể đ�
 | [L140](../tests/agent-harness-phase2.test.ts#L140) | `disabled.tools` | chưa định nghĩa |
 | [L141](../tests/agent-harness-phase2.test.ts#L141) | `disabled.trimmedCount` | đồng nhất `6` |
 
+</details>
+
 **Cách đọc kết quả** · Đếm chi phí của chỉ dẫn, lịch sử và kết quả công cụ. Trích phần nhỏ cần giữ được địa chỉ để kiểm lại phần bị lược.
 
 <a id="muc-09-10-07"></a>
@@ -12598,6 +15079,9 @@ Tách phần cần đưa vào ngữ cảnh ngay khỏi kết quả có thể đ�
 #### Đối chiếu luồng với lịch sử
 
 Một lượt sinh chữ ở nhiều bước rồi ngắt. Dự đoán phần nào còn khi mở lại và khi nào cần dọn một câu trả lời rỗng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 27 dòng trong <code>tests/chat-stream-variants.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -12628,6 +15112,8 @@ Một lượt sinh chữ ở nhiều bước rồi ngắt. Dự đoán phần n�
 | [L326](../tests/chat-stream-variants.test.ts#L326) | `rows.some((row) => row.id === "msg_failed_empty")` | đồng nhất `false` |
 | [L328](../tests/chat-stream-variants.test.ts#L328) | `newUser?.parentMessageId` | đồng nhất `"msg_old_user"` |
 | [L329](../tests/chat-stream-variants.test.ts#L329) | `rows.some((row) => row.content === "Recovered answer")` | đồng nhất `true` |
+
+</details>
 
 **Cách đọc kết quả** · Liệt kê nội dung đã phát, nội dung được lưu và danh sách dẫn chứng. Dẫn chứng đã truy hồi chỉ là tập ứng viên cho phần thực sự được trích.
 
@@ -12690,6 +15176,338 @@ Nếu thiếu chỉ dẫn chờ hợp lệ, hàm dùng độ trễ cơ sở tăn
 
 Khi lập hồ sơ sự cố, bốn thông tin hữu ích là phạm vi được áp dụng, thứ tự provider sau khi lọc và xét sức khỏe, mốc bắt đầu từng lần thử, cùng lý do dừng. Chỉ dùng bí danh và thời gian tương đối trong bài thực hành. Nội dung tài liệu và khóa kết nối không giúp giải phép tính này.
 
+<a id="muc-09-code"></a>
+
+### 9.11b Giải phẫu mã nguồn · 4 bộ máy quyết định: Timeout, Retry/Abort, Cổng quyền Harness và FSRS-6
+
+Chương 9 hội tụ 3 "bộ não" phức tạp nhất của PageWise: bộ phân giải & thực thi tác vụ AI, bộ gác cổng công cụ Agent Harness v2, và thuật toán hẹn ôn ngắt quãng FSRS-6. Hãy mổ xẻ trực tiếp **4 đoạn mã thật** đứng sau mọi quyết định của chúng.
+
+#### 1. Thứ tự phân giải thời hạn chờ 4 tầng (`resolveEffectiveTimeoutMs`)
+
+Ở mục 9.11 ta đã xem bảng đổi mili giây; dưới đây chính là đoạn mã thật quyết định thời hạn chờ trong [`src/features/settings/ai-task-runtime.ts`](../src/features/settings/ai-task-runtime.ts#L257-L287):
+
+**Trích mã nguồn thật · 4 tầng phân giải timeoutMs — chú ý nhánh globalTimeoutMs === 0 (tắt giới hạn) đi trước Math.max** — [`src/features/settings/ai-task-runtime.ts` (dòng 257–287)](../src/features/settings/ai-task-runtime.ts#L257-L287)
+
+```ts
+function resolveEffectiveTimeoutMs(
+  descriptor: AiTaskDescriptor,
+  merged: AiTaskConfigOverride,
+  effectiveConfig: ResolvedProviderConfig | null,
+  globalSettings: ReturnType<typeof parseAppSettingsRecord>,
+  fieldSources: Record<string, AiTaskFieldSource>
+): number {
+  const recTimeoutMs =
+    descriptor.recommendedDefaults?.timeoutMs ??
+    (descriptor.recommendedDefaults?.timeoutSec
+      ? descriptor.recommendedDefaults.timeoutSec * 1000
+      : undefined);
+  const globalTimeoutMs = globalSettings.aiRequestTimeoutSec * 1000;
+  const timeoutMs =
+    typeof merged.timeoutMs === "number"
+      ? merged.timeoutMs
+      : typeof effectiveConfig?.options.timeoutMs === "number"
+        ? effectiveConfig.options.timeoutMs
+        : globalTimeoutMs === 0
+          ? 0
+          : recTimeoutMs
+            ? Math.max(globalTimeoutMs, recTimeoutMs)
+            : globalTimeoutMs;
+  if (!fieldSources.timeoutMs || fieldSources.timeoutMs === "default") {
+    fieldSources.timeoutMs =
+      typeof effectiveConfig?.options.timeoutMs === "number"
+        ? "provider"
+        : "global";
+  }
+  return timeoutMs;
+}
+```
+
+- **Vì sao viết chuỗi điều kiện 3 ngôi này rất dễ đọc nhầm?**
+  - Dòng 271–274: Ghi đè cụ thể ở tầng tác vụ (`merged.timeoutMs`) luôn thắng, kế đến là tầng provider (`effectiveConfig.options.timeoutMs`).
+  - Dòng 275–279: Nếu cả hai tầng trên chưa đặt, kiểm `globalTimeoutMs === 0` (người dùng chủ ý chọn "không timeout" cho model local chạy chậm trên laptop) **trước** khi lấy `Math.max(globalTimeoutMs, recTimeoutMs)`!
+
+#### 2. Công thức Backoff có Jitter, tôn trọng `Retry-After` và vòng lặp `executeTask`
+
+Tại sao `AGENTS.md` cấm tuyệt đối để Vercel AI SDK tự thử lại (`maxRetries: 0`)? Vì [`executeTask`](../src/features/settings/ai-task-execution.ts#L69-L100) và vòng lặp ở dòng 128–175 tự quản lý toàn bộ chuỗi sức khỏe provider, chờ có thể hủy ngay lập tức (`sleepWithAbort`), và hợp nhất tín hiệu hủy của người dùng với bộ đếm timeout:
+
+$$
+d_k = \begin{cases} \min\!\big(3000,\; \text{RetryAfter}_{\text{ms}}\big) & \text{nếu máy chủ gửi header Retry-After hợp lệ} \\[6pt] \max\!\Big(50,\; \text{round}\!\big(\min(2000,\; 250 \cdot 2^{k-1}) \cdot u\big)\Big),\; u \sim \mathcal{U}(0{,}75,\; 1{,}25) & \text{ngược lại} \end{cases}
+$$
+
+**Trích mã nguồn thật · Tính thời gian chờ thử lại — ưu tiên header Retry-After (trần 3s) hoặc lũy thừa 2 có jitter [0.75, 1.25]** — [`src/features/settings/ai-task-execution.ts` (dòng 69–100)](../src/features/settings/ai-task-execution.ts#L69-L100)
+
+```ts
+const RETRY_BASE_DELAY_MS = 250;
+const RETRY_MAX_DELAY_MS = 2_000;
+const RETRY_AFTER_CAP_MS = 3_000;
+
+function computeRetryDelayMs(retryIndex: number, lastError: unknown): number {
+  const rec =
+    lastError && typeof lastError === "object"
+      ? (lastError as { responseHeaders?: Record<string, string> })
+      : undefined;
+  const headers = rec?.responseHeaders;
+  if (headers && typeof headers === "object") {
+    const rawRetryAfter =
+      headers["retry-after"] ?? headers["Retry-After"] ?? "";
+    const seconds = Number(rawRetryAfter);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(RETRY_AFTER_CAP_MS, Math.round(seconds * 1000));
+    }
+    const retryDateMs = Date.parse(rawRetryAfter);
+    if (Number.isFinite(retryDateMs)) {
+      const deltaMs = retryDateMs - Date.now();
+      if (deltaMs > 0) {
+        return Math.min(RETRY_AFTER_CAP_MS, Math.round(deltaMs));
+      }
+    }
+  }
+  const base = Math.min(
+    RETRY_MAX_DELAY_MS,
+    RETRY_BASE_DELAY_MS * 2 ** (retryIndex - 1)
+  );
+  const jitter = 0.75 + Math.random() * 0.5;
+  return Math.max(50, Math.round(base * jitter));
+}
+```
+
+**Trích mã nguồn thật · Vòng thực thi executeTask — sắp provider theo sức khỏe, ghép AbortSignal.any và đua Promise.race** — [`src/features/settings/ai-task-execution.ts` (dòng 128–175)](../src/features/settings/ai-task-execution.ts#L128-L175)
+
+```ts
+export async function executeTask<T>(
+  runtime: ResolvedAiTaskRuntime,
+  executor: (attempt: AiTaskAttempt) => PromiseLike<T>,
+  signal?: AbortSignal,
+  stream = false,
+): Promise<T> {
+  if (!runtime.config) throw new Error("No AI provider configured");
+  const primaryId = runtime.config.id;
+  const providers = orderProvidersByHealth([
+    runtime.config,
+    ...runtime.fallbackProviders,
+  ]);
+  let last: unknown;
+  for (const [index, provider] of providers.entries()) {
+    const config = { ...provider, taskBinding: undefined };
+    for (let retry = 0; retry <= runtime.maxRetries; retry++) {
+      if (retry > 0) {
+        await sleepWithAbort(computeRetryDelayMs(retry, last), signal);
+      }
+      const controller = new AbortController();
+      const timer =
+        runtime.timeoutMs > 0
+          ? setTimeout(
+              () => controller.abort(new DOMException("AI timeout", "TimeoutError")),
+              runtime.timeoutMs,
+            )
+          : null;
+      const telemetry = createAiTaskStreamTelemetry(runtime, {
+        config,
+        fallback: index > 0 || config.id !== primaryId,
+        signal,
+        cleanup: () => {
+          if (timer) clearTimeout(timer);
+        },
+      });
+      const combined = AbortSignal.any([controller.signal, ...(signal ? [signal] : [])]);
+      let usage: Usage | undefined;
+      let rejectAbort: () => void = () => {};
+      let opened = false;
+      try {
+        combined.throwIfAborted();
+        const aborted = new Promise<never>((_, reject) => {
+          rejectAbort = () => reject(combined.reason);
+          combined.addEventListener("abort", rejectAbort, { once: true });
+        });
+        const result = await Promise.race([
+          aborted,
+          executor({
+```
+
+- **Ba chi tiết kỹ thuật đẳng cấp production**:
+  1. **Dòng 136 (`orderProvidersByHealth`)**: Nếu provider chính đang lỗi liên tiếp, lượt gọi mới tự động đẩy provider dự phòng khỏe mạnh lên trước thay vì cố đâm đầu chờ hết timeout rồi mới chuyển!
+  2. **Dòng 163 (`AbortSignal.any`)**: Hợp nhất tín hiệu "người dùng bấm Dừng" (`signal`) với tín hiệu "hết giờ" (`controller.signal`) thành một tín hiệu duy nhất truyền thẳng xuống SDK.
+  3. **Dòng 127 (comment đỏ) & 173 (`Promise.race`)**: Tuyệt đối không phát lại luồng (replay stream) một khi header phản hồi đã gửi xuống trình duyệt kẻo văn bản bị lặp đôi!
+
+```mermaid
+stateDiagram-v2
+    [*] --> HealthSort: orderProvidersByHealth([primary, ...fallbacks])
+    HealthSort --> Attempt: Chọn provider hiện tại, retry = 0
+    Attempt --> Racing: Promise.race([aborted, executor(attempt)])
+    Racing --> Done: Thành công (hoặc mở stream xong)
+    Racing --> Aborted: Người dùng hủy (signal.aborted)
+    Racing --> ErrCheck: Lỗi / TimeoutError
+    ErrCheck --> Backoff: Lỗi tạm thời & retry < maxRetries
+    Backoff --> Attempt: sleepWithAbort(computeRetryDelayMs) -> retry++
+    ErrCheck --> NextProvider: Hết retry & còn provider dự phòng
+    NextProvider --> Attempt: Reset retry = 0 cho provider kế
+    ErrCheck --> Failed: Lỗi vĩnh viễn hoặc hết mọi provider
+    Aborted --> [*]
+    Done --> [*]
+    Failed --> [*]
+```
+
+#### 3. Cổng phân loại rủi ro & quyết định quyền công cụ (`src/core/agent-harness/index.ts`)
+
+Làm sao trợ lý AI được phép tự đọc trang sách (`safe`), nhưng hễ định sửa ghi chú hay chạy code (`review`) hoặc xóa dữ liệu (`dangerous`) thì phải đi qua cổng luật quyền 3 tầng? Xem [`resolveToolRiskLevel`](../src/core/agent-harness/index.ts#L349-L383):
+
+**Trích mã nguồn thật · Ưu tiên khai báo tường minh trong toolRiskRegistry trước khi rơi về bộ lọc theo tiền tố tên công cụ** — [`src/core/agent-harness/index.ts` (dòng 349–383)](../src/core/agent-harness/index.ts#L349-L383)
+
+```ts
+export function resolveToolRiskLevel(
+  toolName: string,
+  registry = toolRiskRegistry
+): ToolRiskLevel {
+  const registered = registry.list().find((d) => d.toolName === toolName);
+  if (registered) return registered.riskLevel;
+
+  if (DANGEROUS_TOOL_PATTERNS.some((re) => re.test(toolName))) {
+    return "dangerous";
+  }
+  if (REVIEW_TOOL_PATTERNS.some((re) => re.test(toolName))) {
+    return "review";
+  }
+  return "safe";
+}
+
+/**
+ * Evaluates whether a tool invocation is allowed, requires approval, or is denied
+ * under the active session permission policy (and optional pattern rules / tool args).
+ */
+export function evaluateToolPermission(
+  toolName: string,
+  policy?: ToolPermissionPolicy,
+  registry = toolRiskRegistry,
+  toolArgs?: unknown
+): { decision: PermissionDecision; riskLevel: ToolRiskLevel; matchedRuleId?: string; reason?: string } {
+  const riskLevel = resolveToolRiskLevel(toolName, registry);
+  return evaluatePatternPermission({
+    toolName,
+    toolArgs,
+    riskLevel,
+    policy,
+    registry,
+  });
+}
+```
+
+```mermaid
+flowchart LR
+    CALL["Agent muốn gọi toolName(toolArgs)"] --> R1{"Có trong toolRiskRegistry?"}
+    R1 -- "Có" --> LVL["Lấy riskLevel đã đăng ký tường minh"]
+    R1 -- "Không" --> R2{"Khớp DANGEROUS_TOOL_PATTERNS? (delete_*, sandbox_run_local_command...)"}
+    R2 -- "Có" --> D["riskLevel = dangerous"]
+    R2 -- "Không" --> R3{"Khớp REVIEW_TOOL_PATTERNS? (propose_*, run_workspace_*, create_course...)"}
+    R3 -- "Có" --> RV["riskLevel = review"]
+    R3 -- "Không" --> SF["riskLevel = safe"]
+    LVL & D & RV & SF --> EVAL["evaluatePatternPermission (Luật 3 tầng: global / project / session)"]
+    EVAL --> OUT["Kết luận: allow | ask (checkpoint) | deny"]
+```
+
+#### 4. Bộ lập lịch FSRS-6 & tính xác suất nhớ lại (`src/lib/learning/fsrs.ts`)
+
+Điểm hay nhất ở tầng lịch học của PageWise là tách biệt rõ **bộ lập lịch thật** (`enable_fuzz: true` để tránh hàng trăm thẻ dồn cùng 1 ngày) với **bộ xem trước nhãn nút bấm** (`forceDisableFuzz = true` để các con số `10m / 1d / 4d / 7d` không nhảy loạn mỗi lần vẽ lại UI!), đồng thời dùng đúng mô hình FSRS-6 (có công thức dự phòng $R(t, S) = \dfrac{1}{1 + \frac{t}{9S}}$):
+
+$$
+R_{\text{fallback}}(t, S) = \frac{1}{1 + \dfrac{t}{9S}}, \qquad t = \frac{\text{now} - t_{\text{last}}}{86{,}400{,}000\text{ ms}}
+$$
+
+**Trích mã nguồn thật · Khởi tạo FSRS-6 có kẹp biên an toàn (retention [0.7, 0.99], maxInterval [30, 36500]) và tính retrievability** — [`src/lib/learning/fsrs.ts` (dòng 91–170)](../src/lib/learning/fsrs.ts#L91-L170)
+
+```ts
+function createConfiguredFsrsScheduler(
+  options?: FsrsRuntimeOptions,
+  forceDisableFuzz = false
+) {
+  const weights = parseFsrsWeights(options?.customWeights);
+  return fsrs({
+    enable_fuzz: forceDisableFuzz ? false : (options?.enableFuzz ?? true),
+    enable_short_term: options?.enableShortTerm ?? true,
+    ...(typeof options?.requestRetention === "number" &&
+    Number.isFinite(options.requestRetention)
+      ? {
+          request_retention: Math.min(
+            0.99,
+            Math.max(0.7, options.requestRetention)
+          ),
+        }
+      : {}),
+    ...(typeof options?.maximumInterval === "number" &&
+    Number.isFinite(options.maximumInterval)
+      ? {
+          maximum_interval: Math.min(
+            36500,
+            Math.max(30, Math.trunc(options.maximumInterval))
+          ),
+        }
+      : {}),
+    ...(weights ? { w: weights } : {}),
+  });
+}
+
+export function scheduleFlashcardReview(
+  current: StoredFlashcardFsrs,
+  ratingKey: FsrsRatingKey,
+  now = new Date(),
+  options?: FsrsRuntimeOptions
+): StoredFlashcardFsrs {
+  const card = toFsrsCard(current);
+  const grade = RATING_MAP[ratingKey];
+  const activeScheduler = options
+    ? createConfiguredFsrsScheduler(options, false)
+    : scheduler;
+  const record = activeScheduler.repeat(card, now);
+  const next = record[grade].card;
+
+  return {
+    stability: next.stability,
+    difficulty: next.difficulty,
+    scheduledDays: next.scheduled_days,
+    reps: next.reps,
+    lapses: next.lapses,
+    learningSteps: next.learning_steps ?? 0,
+    state: next.state,
+    dueAt: next.due.getTime(),
+    lastReviewAt: next.last_review ? next.last_review.getTime() : now.getTime(),
+  };
+}
+
+/**
+ * Computes estimated FSRS retrievability R(t, S) in [0, 1] for a reviewed card,
+ * or `null` for brand-new cards (`reps === 0`) that have never been tested yet.
+ */
+export function computeCardRetrievability(
+  card: StoredFlashcardFsrs,
+  nowMs = Date.now()
+): number | null {
+  if (card.reps <= 0) return null;
+  try {
+    // Use the same FSRS-6 model/parameters as scheduling instead of the old
+    // hard-coded R = 1/(1+t/(9S)) approximation.
+    const r = scheduler.retrievability(toFsrsCard(card), new Date(nowMs));
+    if (Number.isFinite(r)) return Math.max(0, Math.min(1, r));
+  } catch {
+    // Fall through to the conservative approximation below.
+  }
+  const stabilityDays = Math.max(0.1, card.stability || 0.5);
+  const lastMs = card.lastReviewAt ?? nowMs;
+  const elapsedDays = Math.max(0, (nowMs - lastMs) / 86_400_000);
+  const fallback = 1 / (1 + elapsedDays / (9 * stabilityDays));
+  return Math.max(0, Math.min(1, fallback));
+}
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> New: createInitialFsrsState (reps=0, R=null)
+    New --> Learning: Chấm Again / Hard / Good
+    New --> Review: Chấm Easy (nhảy thẳng sang ôn dài hạn)
+    Learning --> Review: Hoàn tất learningSteps
+    Review --> Review: Chấm Hard / Good / Easy (tăng Stability S, áp dụng fuzz)
+    Review --> Relearning: Chấm Again (lapses++, giảm S, kiểm ngưỡng isLeech)
+    Relearning --> Review: Tự nhớ lại thành công
+```
+
 <a id="chu-du-an-09"></a>
 
 ### 9.12 Góc chủ dự án · Làm chủ AI Task Runtime, Agent Harness & Bộ xếp lịch học
@@ -12708,6 +15526,36 @@ Khi lập hồ sơ sự cố, bốn thông tin hữu ích là phạm vi được
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Một hệ thống AI dễ bị "đốt tiền ngầm" và "tạo dữ liệu rác" nếu để mỗi tính năng tự gọi thẳng API của OpenAI/Google/Anthropic. Gom toàn bộ 33 tác vụ AI về một bộ điều phối duy nhất giúp chủ dự án **nhìn được bảng chi phí, cắt đường ra mạng khi bật chế độ riêng tư, và thay đổi model chỉ bằng một chỗ cấu hình**.
+
+<a id="lab-09"></a>
+
+### 9.13 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng đồng thời cả 3 "bộ não" độc lập của Chương 9 — AI Task Runtime, Agent Harness Permission Policy và FSRS Policy — bằng các bộ kiểm thử thật.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch09-runtime-harness-fsrs
+   ```
+2. **Chạy 3 bộ kiểm thử đại diện cho 3 hệ thống độc lập**:
+   ```bash
+   npx vitest run tests/ai-task-studio.test.ts tests/agent-harness-phase1.test.ts tests/phase2-fsrs-policies.test.ts
+   ```
+3. **Chạy smoke kiểm tra 33 tác vụ AI**:
+   ```bash
+   node scripts/smoke-ai-tasks.mjs
+   ```
+4. **Câu hỏi đọc mã tự kiểm**:
+   - Mở [`src/lib/learning/fsrs.ts`](../src/lib/learning/fsrs.ts#L152-L156): với một thẻ hoàn toàn mới (`reps === 0`), `computeCardRetrievability` trả về `0`, `1`, hay `null`? Vì sao?
+   - Mở [`src/features/settings/ai-task-execution.ts`](../src/features/settings/ai-task-execution.ts#L121): mục đích của lệnh `timer.unref?.()` trong `sleepWithAbort` là gì?
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 09</summary>
+
+- **`computeCardRetrievability` với `reps === 0`**: Trả về **`null`** (dòng 156) — thống nhất hoàn toàn với triết lý Chương 01 rằng "chưa từng ôn" khác với "đã quên sạch 0%" hay "chắc chắn nhớ 100%".
+- **`timer.unref?.()` trong `sleepWithAbort`**: Báo cho Node.js biết bộ hẹn giờ backoff này không được phép níu giữ tiến trình sống dai khi chương trình hoặc bộ kiểm thử cần thoát, tránh tình trạng tiến trình treo ngầm!
+
+</details>
 
 <a id="phieu-c-09"></a>
 
@@ -12792,7 +15640,9 @@ flowchart TD
 - [10.7 Đánh giá tác động lên những luồng bên cạnh](#muc-10-07)
 - [10.8 Từ mô hình giấy đến một tính năng có thể bảo trì](#dao-sau-10)
 - [10.9 Bài thiết kế mục tiêu đọc · Khi nào một tùy chọn là đủ?](#muc-10-09)
+- [10.9b Giải phẫu mã nguồn · Thêm tính năng không cần tạo bảng DB mới, và khóa song ngữ i18n bằng TypeScript](#muc-10-code)
 - [10.10 Góc chủ dự án · Quy trình tự tay xây 1 tính năng mới từ A đến Z](#chu-du-an-10)
+- [10.11 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-10)
 - [Phiếu C · Phân rã tính năng thành lát cắt](#phieu-c-10)
 
 <a id="muc-10-01"></a>
@@ -13236,6 +16086,9 @@ Hiện tại 1121 · suất mới 20 · suất ôn 150. Bỏ đình chỉ J như
 
 So một lệnh tạo bị lặp với một lệnh chỉ xem lý do. Xác định đối tượng nào không được có thêm hàng.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 40 dòng trong <code>tests/active-reading-enhancements.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L68**](../tests/active-reading-enhancements.test.ts#L68) | **creates, updates, lists in unit order, deduplicates per unit, and cascades on doc delete** | — |
@@ -13279,6 +16132,8 @@ So một lệnh tạo bị lặp với một lệnh chỉ xem lý do. Xác đị
 | [L226](../tests/active-reading-enhancements.test.ts#L226) | `offsets` | độ dài `2` |
 | [L234](../tests/active-reading-enhancements.test.ts#L234) | `chosen` | bằng theo cấu trúc `offsets[1]` |
 
+</details>
+
 **Cách đọc kết quả** · Tách việc tạo đối tượng học khỏi việc tra trạng thái. Khi chỉ xem, ghi lại danh sách bảng phải bất biến.
 
 <a id="muc-10-07-02"></a>
@@ -13286,6 +16141,9 @@ So một lệnh tạo bị lặp với một lệnh chỉ xem lý do. Xác đị
 #### Bảo vệ dữ liệu cũ
 
 Tìm từng nơi một thẻ được tạo ngoài màn hình ôn. Đầu vào nào của đề xuất có thể thiếu ở các đường này?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 26 dòng trong <code>tests/services-notes-flashcards-quiz.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13316,6 +16174,8 @@ Tìm từng nơi một thẻ được tạo ngoài màn hình ôn. Đầu vào n
 | [L193](../tests/services-notes-flashcards-quiz.test.ts#L193) | `quizzes[0].attemptCount` | đồng nhất `1` |
 | [L194](../tests/services-notes-flashcards-quiz.test.ts#L194) | `quizzes[0].latestAttempt?.score` | đồng nhất `2` |
 
+</details>
+
 **Cách đọc kết quả** · Giữ thay đổi hiển thị tương thích cả thẻ thủ công và thẻ tạo hàng loạt. Đừng lấy trường chỉ có ở một loại thẻ làm điều kiện chung.
 
 <a id="muc-10-07-03"></a>
@@ -13323,6 +16183,9 @@ Tìm từng nơi một thẻ được tạo ngoài màn hình ôn. Đầu vào n
 #### Một hình sinh nhiều thẻ
 
 Thử dùng khóa ảnh thay khóa thẻ khi tìm lý do. Tìm ca nào sẽ làm sai thiết kế ấy.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 33 dòng trong <code>tests/phase3-occlusion-and-apkg.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13360,6 +16223,8 @@ Thử dùng khóa ảnh thay khóa thẻ khi tìm lý do. Tìm ca nào sẽ làm
 | [L193](../tests/phase3-occlusion-and-apkg.test.ts#L193) | `allFields` | chứa `"{{c1::left ventricle}}"` |
 | [L194](../tests/phase3-occlusion-and-apkg.test.ts#L194) | `allFields` | chứa `ˋ<img src="${mediaManifest["0"]}" />ˋ` |
 
+</details>
+
 **Cách đọc kết quả** · Dữ liệu hình có thể dùng chung nhưng lịch ôn cần phân biệt từng vùng. Tách bài thử xuất tệp khỏi bài thử đủ điều kiện.
 
 <a id="muc-10-07-04"></a>
@@ -13367,6 +16232,9 @@ Thử dùng khóa ảnh thay khóa thẻ khi tìm lý do. Tìm ca nào sẽ làm
 #### Không đổi nghĩa kết quả học
 
 Tại sao tự chọn đáp án đầu tiên khi dữ liệu không hiểu được lại nguy hiểm tương tự việc tự gắn nhãn hết hạn mức?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 58 dòng trong <code>tests/phase3-learning-correctness.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13429,6 +16297,8 @@ Tại sao tự chọn đáp án đầu tiên khi dữ liệu không hiểu đư�
 | [L502](../tests/phase3-learning-correctness.test.ts#L502) | `formatClozeBack(hinted)` | đồng nhất `"Use **answer::part** here."` |
 | [L503](../tests/phase3-learning-correctness.test.ts#L503) | `formatClozeFront(hinted)` | đồng nhất `"Use **[... (a hint with {braces})]** here."` |
 
+</details>
+
 **Cách đọc kết quả** · Hai quyết định cùng tạo một khẳng định chắc chắn từ dữ liệu thiếu. Đưa trạng thái chưa biết vào kế hoạch kiểm thử.
 
 <a id="muc-10-07-05"></a>
@@ -13436,6 +16306,9 @@ Tại sao tự chọn đáp án đầu tiên khi dữ liệu không hiểu đư�
 #### Không biến thao tác đọc thành một lần nộp
 
 Đặt cạnh nhau bấm xem, gửi lại một phần bị lỗi và cố ý làm lại từ đầu. Trường nào phải được giữ, trường nào có thể có id mới?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 91 dòng trong <code>tests/phase1-study-flow.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13531,6 +16404,8 @@ Tại sao tự chọn đáp án đầu tiên khi dữ liệu không hiểu đư�
 | [L310](../tests/phase1-study-flow.test.ts#L310) | `(await uploadFiles(result.failed, retry, "Failed")).errors` | bằng theo cấu trúc `[]` |
 | [L311](../tests/phase1-study-flow.test.ts#L311) | `retry` | toHaveBeenCalledExactlyOnceWith `files[1]` |
 
+</details>
+
 **Cách đọc kết quả** · Xác định danh tính nghiệp vụ trước bước thử lại. Khi bổ sung giải thích lịch, kiểm lịch sử, điểm, ngày hẹn và số lượt đều giữ nguyên.
 
 <a id="muc-10-07-06"></a>
@@ -13538,6 +16413,9 @@ Tại sao tự chọn đáp án đầu tiên khi dữ liệu không hiểu đư�
 #### Phiên học không có nhà cung cấp
 
 Chọn ba thao tác tạo dữ liệu học tại máy. Giải thích vì sao một nhãn về hàng thẻ nên hoạt động được khi không thể gọi AI.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 81 dòng trong <code>tests/study-core-offline.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13623,6 +16501,8 @@ Chọn ba thao tác tạo dữ liệu học tại máy. Giải thích vì sao m�
 | [L577](../tests/study-core-offline.test.ts#L577) | `confOnly.hits.length` | đồng nhất `1` |
 | [L578](../tests/study-core-offline.test.ts#L578) | `confOnly.hits[0].meta?.highlightRole` | đồng nhất `"confusion"` |
 
+</details>
+
 **Cách đọc kết quả** · Những điều kiện thời gian và cờ chặn có thể giải thích bằng quy tắc xác định. Bổ sung model ở đây tăng phụ thuộc mà chưa giải quyết vấn đề thiếu dữ kiện chính sách.
 
 <a id="muc-10-07-07"></a>
@@ -13630,6 +16510,9 @@ Chọn ba thao tác tạo dữ liệu học tại máy. Giải thích vì sao m�
 #### Bản dịch cho sáu trạng thái
 
 Tạo cặp câu cho trạng thái chưa biết và trạng thái sẵn sàng. Đổi chỗ hai giá trị nhưng giữ khóa rồi dự đoán kết quả kiểm tra.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 6 dòng trong <code>tests/i18n-parity.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -13639,6 +16522,8 @@ Tạo cặp câu cho trạng thái chưa biết và trạng thái sẵn sàng. �
 | [L10](../tests/i18n-parity.test.ts#L10) | `viKeys.length` | lớn hơn `150` |
 | [L14](../tests/i18n-parity.test.ts#L14) | `translations.vi[k].trim().length` | lớn hơn `0` |
 | [L15](../tests/i18n-parity.test.ts#L15) | `translations.en[k].trim().length` | lớn hơn `0` |
+
+</details>
 
 **Cách đọc kết quả** · Kiểm đủ khóa là bước đầu. Đọc lại cả hai ngôn ngữ với cùng thẻ và cùng đồng hồ để phát hiện lỗi ngữ nghĩa.
 
@@ -13794,6 +16679,185 @@ Bây giờ đổi câu hỏi nghiệp vụ thành “Thứ ba tôi có hoàn th�
 
 **Kết luận cho người ra đề.** Nếu nhu cầu chỉ là điều chỉnh mục tiêu dùng để lập kế hoạch hôm nay, đường ghi trên đã giải quyết việc đó. Nếu cần lưu cam kết theo ngày, hãy bảo vệ quyết định bổ sung dữ liệu bằng phản ví dụ hai lịch sử. Dùng bảng này làm đáp án đối chiếu sau khi hoàn thành bản thiết kế ở [tuần 16](#tuan-16).
 
+<a id="muc-10-code"></a>
+
+### 10.9b Giải phẫu mã nguồn · Thêm tính năng không cần tạo bảng DB mới, và khóa song ngữ i18n bằng TypeScript
+
+Rất nhiều lập trình viên mới hễ nhận một yêu cầu nhỏ (như thêm "Chế độ tự học thuần 0-AI" hay "Mục tiêu đọc hằng ngày") là lập tức định tạo bảng SQLite mới, viết migration mới và mở thêm 2 endpoint API mới! PageWise được thiết kế để **90% các tùy chọn không bí mật không cần thêm một dòng SQL hay API nào**. Hãy đọc 3 tệp mã nguồn thật chứng minh kiến trúc đó.
+
+#### 1. Đăng ký nguyên một cụm tùy chọn tự học chỉ trong 63 dòng (`modules/study-core.ts`)
+
+Thay vì đụng vào `src/db/schema/` và tạo route mới, hãy xem cách PageWise đăng ký 4 tùy chọn hoàn chỉnh (có kiểu dữ liệu, biên `min/max`, từ khóa tìm kiếm, nhãn song ngữ `vi/en`, phân cấp `basic/advanced`) trong [`src/features/settings/modules/study-core.ts`](../src/features/settings/modules/study-core.ts#L1-L63):
+
+**Trích mã nguồn thật · Khai báo mô-đun cài đặt song ngữ bằng DSL section() — tự hiện trên UI Settings, tự lưu vào app_settings** — [`src/features/settings/modules/study-core.ts` (dòng 1–63)](../src/features/settings/modules/study-core.ts#L1-L63)
+
+```ts
+import { section, labels } from "../feature-fields";
+
+export const studyCore = section(
+  "study-core",
+  "learning",
+  42,
+  labels(
+    "Lõi tự học thuần (0-AI)",
+    "Self-Study Core (0-AI)",
+    "Chế độ tập trung không AI, ngữ nghĩa màu highlight, tín hiệu gửi AI và quiz cục bộ.",
+    "AI-off focus mode, semantic highlight roles, AI study-signal bridging, and offline quiz defaults."
+  ),
+  {
+    selfStudyFocusMode: {
+      ...labels(
+        "Chế độ Tự học thuần (Tắt AI)",
+        "Self-Study Focus Mode (AI-Off)",
+        "Ẩn các nút gọi AI để tập trung đọc, ghi chú, tạo thẻ và làm quiz hoàn toàn cục bộ.",
+        "Hide AI action buttons to stay in a distraction-free, 0-AI active recall workflow."
+      ),
+      valueType: "boolean",
+      defaultValue: false,
+      keywords: "focus offline self study ai off zero token deterministic",
+    },
+    injectStudySignalsToAi: {
+      ...labels(
+        "Tự động gửi tín hiệu tự học cho AI",
+        "Inject Study Signals into AI Chat",
+        "Đính kèm tóm tắt ngắn về highlight Chưa hiểu/Trọng tâm, thẻ hay quên và khái niệm yếu vào Chat AI.",
+        "Attach a compact summary of confusion/exam highlights, leech cards, and weak concepts to AI Chat."
+      ),
+      valueType: "boolean",
+      defaultValue: true,
+      keywords: "study signals flywheel bridge confusion exam focus leech context",
+    },
+    offlineQuizDefaultCount: {
+      ...labels(
+        "Số câu hỏi Quiz cục bộ mặc định",
+        "Default offline quiz length",
+        "Số câu hỏi được tạo tức thì từ Flashcards, Highlights và Concepts không cần AI.",
+        "Number of questions generated locally from Flashcards, Highlights, and Concepts without AI."
+      ),
+      valueType: "number",
+      min: 5,
+      max: 30,
+      defaultValue: 10,
+      keywords: "offline quiz count deterministic practice",
+    },
+    highlightSemanticsJson: {
+      ...labels(
+        "Cấu hình vai trò 5 màu Highlight (JSON)",
+        "Semantic Highlight Roles (JSON)",
+        "Tùy biến vai trò & nhãn song ngữ cho 5 màu: yellow, blue, green, pink, purple.",
+        "Customize semantic roles and bilingual labels for yellow, blue, green, pink, and purple highlights."
+      ),
+      valueType: "string",
+      defaultValue: "",
+      max: 4000,
+      tier: "advanced",
+      keywords: "highlight color semantic role definition confusion exam focus json",
+    },
+  }
+);
+```
+
+**Trích mã nguồn thật · Chỉ cần 1 dòng re-export trong modules/index.ts là toàn bộ Control Center nhận diện ngay** — [`src/features/settings/modules/index.ts` (dòng 1–5)](../src/features/settings/modules/index.ts#L1-L5)
+
+```ts
+// Added by scaffold:feature. Re-export one section per module.
+export { video } from "./video";
+export { webCapture } from "./web-capture";
+export { sandbox } from "./sandbox";
+export { studyCore } from "./study-core";
+```
+
+- **Vì sao cách làm này giảm 80% mã thừa?**
+  - **Không cần migration SQLite**: Toàn bộ giá trị được lưu nhất quán qua bảng `app_settings` (và phạm vi `course`/`document` nếu khai báo) thông qua `resolveSetting(...)` trên server và `usePreferences()` trên client!
+  - **Tự có kiểm tra biên**: Dòng 44–46 khai báo `min: 5, max: 30, defaultValue: 10` cho `offlineQuizDefaultCount` — mọi đầu vào sai kiểu hoặc ngoài khoảng đều bị chặn ngay tại lớp registry.
+  - **Tiêu chí chọn đúng thiết kế (Option vs New Table)**: Khi nào dùng **Settings Module** (`study-core.ts`)? Khi dữ liệu là **1 giá trị cấu hình / cờ bật-tắt / giới hạn** theo phạm vi Global/Course/Document. Khi nào *bắt buộc* tạo bảng SQLite mới? Khi dữ liệu là **một chuỗi bản ghi lịch sử nhiều hàng** cần truy vấn lọc/sắp xếp/liên kết khóa ngoại (như `bookmarks`, `reading_logs`, `learning_evidence_events`).
+
+```mermaid
+flowchart TD
+    NEED["Nhu cầu tính năng mới"] --> Q1{"Cần lưu nhiều bản ghi lịch sử / tìm kiếm / nối khóa ngoại?"}
+    Q1 -- "Không (chỉ là cấu hình / ngưỡng / cờ bật tắt)" --> OPT["Đăng ký trong src/features/settings/modules/*.ts -> 0 bảng mới, 0 API mới"]
+    Q1 -- "Có (thực thể miền độc lập)" --> SCAFF["Chạy npm run scaffold:feature -- <tên>"]
+    SCAFF --> PIPE["Schema Drizzle -> npm run db:generate -> Dual Barrel (index.ts + server.ts) -> Route mỏng -> Eval suite"]
+```
+
+#### 2. Đảm bảo song ngữ Việt–Anh 100% ở thời điểm biên dịch (`src/lib/i18n/translations.ts`)
+
+Một yêu cầu bắt buộc trong `AGENTS.md`: **mọi chuỗi giao diện mới phải có đủ cả `vi` và `en`**. Làm sao PageWise ngăn lập trình viên quên dịch sang tiếng Anh mà không cần phải mở mắt soi từng trang web? Xem [`src/lib/i18n/translations.ts`](../src/lib/i18n/translations.ts#L43-L88):
+
+**Trích mã nguồn thật · Gom 19 miền ngôn ngữ vi/en và xuất kiểu TranslationKey để TypeScript bắt thiếu khóa ngay lúc typecheck** — [`src/lib/i18n/translations.ts` (dòng 43–88)](../src/lib/i18n/translations.ts#L43-L88)
+
+```ts
+export type Locale = "vi" | "en";
+
+export const translations = {
+  vi: {
+    ...viCommon,
+    ...viReader,
+    ...viChat,
+    ...viNotes,
+    ...viFlashcards,
+    ...viQuiz,
+    ...viMindmap,
+    ...viSettings,
+    ...viCoach,
+    ...viCourses,
+    ...viDashboard,
+    ...viConcepts,
+    ...viSandbox,
+    ...viHarness,
+    ...viSovereignty,
+    ...viMemory,
+    ...viEpistemic,
+    ...viEfficacy,
+  },
+  en: {
+    ...enCommon,
+    ...enReader,
+    ...enChat,
+    ...enNotes,
+    ...enFlashcards,
+    ...enQuiz,
+    ...enMindmap,
+    ...enSettings,
+    ...enCoach,
+    ...enCourses,
+    ...enDashboard,
+    ...enConcepts,
+    ...enSandbox,
+    ...enHarness,
+    ...enSovereignty,
+    ...enMemory,
+    ...enEpistemic,
+    ...enEfficacy,
+  },
+} as const;
+
+export type TranslationKey = keyof typeof translations.vi;
+```
+
+- **Cơ chế khóa chéo 2 chiều**:
+  - Mỗi tệp `src/lib/i18n/locales/en/<ns>.ts` được gắn kiểu `Record<keyof typeof vi<Ns>, string>` đối chiếu thẳng với tệp `vi/<ns>.ts` tương ứng!
+  - Nếu bạn thêm 1 khóa vào `vi/concepts.ts` mà quên thêm vào `en/concepts.ts`, lệnh `npm run typecheck` (và `npm run eval:quick`) lập tức **báo lỗi biên dịch đỏ** — không bao giờ để lọt chữ bị rơi mất hay hiện khóa thô ra màn hình người dùng!
+
+```mermaid
+flowchart LR
+    VI["locales/vi/<ns>.ts (Nguồn chuẩn)"] --> KEY["TranslationKey = keyof typeof translations.vi"]
+    EN["locales/en/<ns>.ts (Kiểm kiểu đối chiếu với vi)"] --> TSC{"npm run typecheck + eval:quick"}
+    VI --> TSC
+    KEY --> UI["Component dùng t('key') — gõ sai tên khóa báo đỏ ngay"]
+    TSC -- "Thiếu dù chỉ 1 khóa ở en" --> FAIL["Chặn build & fail Hard Gate i18n"]
+    TSC -- "Đủ 100%" --> PASS["Đạt chuẩn song ngữ vi/en"]
+```
+
+```mermaid
+flowchart LR
+    S1["1. Hợp đồng (src/contracts/ + schemas.ts)"] --> S2["2. Dữ liệu (src/db/schema/ + db:generate)"]
+    S2 --> S3["3. Dịch vụ (service.ts + server.ts)"]
+    S3 --> S4["4. Cửa API mỏng (route.ts + withApiHandler)"]
+    S4 --> S5["5. UI Client (api.ts + components + index.ts + i18n)"]
+    S5 --> S6["6. Kiểm định (tests/*.test.ts + evals/suites/*.eval.ts)"]
+```
+
 <a id="chu-du-an-10"></a>
 
 ### 10.10 Góc chủ dự án · Quy trình tự tay xây 1 tính năng mới từ A đến Z
@@ -13823,6 +16887,32 @@ flowchart LR
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Chủ dự án giỏi được đo không phải bằng số tính năng họ **thêm vào**, mà bằng số tính năng phức tạp họ **cắt gọn được thành một hàm thuần dễ kiểm thử** mà vẫn giải quyết triệt để nỗi đau của người dùng.
+
+<a id="lab-10"></a>
+
+### 10.11 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng hệ thống đăng ký Settings Module không cần tạo bảng DB mới và kiểm tra bộ đối chiếu song ngữ `vi`/`en` của PageWise.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch10-settings-module
+   ```
+2. **Chạy kiểm thử trung tâm cài đặt và smoke settings**:
+   ```bash
+   npx vitest run tests/settings-center.test.ts tests/settings-hub-phase5.test.ts
+   node scripts/smoke-settings.mjs
+   ```
+3. **Thí nghiệm đọc mã**: Mở [`src/features/settings/modules/study-core.ts`](../src/features/settings/modules/study-core.ts#L36-L48) và kiểm tra: nếu người dùng cố truyền `offlineQuizDefaultCount = 999` qua `PUT /api/settings`, lớp đăng ký sẽ chặn hay chấp nhận?
+4. **Kiểm tra đối chiếu lệnh scaffold có sẵn** (chỉ đọc, không chạy tạo tệp rác): Mở `package.json` và tìm 3 lệnh `scaffold:feature`, `scaffold:ai-task`, `scaffold:tool`.
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 10</summary>
+
+- `offlineQuizDefaultCount` khai báo `valueType: "number"`, `min: 5`, `max: 30` — mọi giá trị ngoài đoạn `[5, 30]` như `999` đều bị bộ kiểm tra hợp đồng cài đặt chặn hoặc kẹp biên an toàn theo quy tắc registry, không cần viết tay câu lệnh `if` rải rác ở nhiều màn hình.
+- Ba lệnh scaffold chuẩn trong `package.json` tự động sinh đúng bộ khung Dual Barrel (`index.ts` + `server.ts`), descriptor AI task và tệp eval stub — giúp tính năng mới vừa ra đời đã đạt chuẩn kiến trúc của PageWise.
+
+</details>
 
 <a id="phieu-c-10"></a>
 
@@ -13894,7 +16984,9 @@ flowchart LR
 - [11.4 Sandbox có nhiều mức quyền](#muc-11-04)
 - [11.5 Phòng thiết kế giao diện lập trình](#muc-11-05)
 - [11.6 Kiểm tra cài đặt và quyền của một tiện ích](#muc-11-06)
+- [11.6b Giải phẫu mã nguồn · Ổ cắm Chat Extensions, Biên giới Web Clipper và Quyền Sandbox](#muc-11-code)
 - [11.7 Góc chủ dự án · Làm chủ 14 ổ cắm mở rộng & thang quyền Sandbox](#chu-du-an-11)
+- [11.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-11)
 - [Phiếu C · Chọn nơi mở rộng](#phieu-c-11)
 
 <a id="muc-11-01"></a>
@@ -15121,6 +18213,9 @@ Nếu một loại dữ liệu mới không đi theo đường xuất cũ, ai c�
 
 Gói hợp lệ về cú pháp có thể chứa tham chiếu không tồn tại. Đánh dấu chỗ phải từ chối trước khi lưu.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 43 dòng trong <code>tests/chat-plugins.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L54**](../tests/chat-plugins.test.ts#L54) | **rejects ambiguous manifests, executable fields, broken references and oversize payloads** | — |
@@ -15167,6 +18262,8 @@ Gói hợp lệ về cú pháp có thể chứa tham chiếu không tồn tại.
 | [L191](../tests/chat-plugins.test.ts#L191) | `() => updateChatPlugin("study", { enabled: true })` | ném lỗi `/already uses/` |
 | [L192](../tests/chat-plugins.test.ts#L192) | `listChatPlugins()[0].enabled` | đồng nhất `false` |
 
+</details>
+
 **Cách đọc kết quả** · Thử trên giấy hành trình nhập, ở trạng thái tắt, kích hoạt, dùng theo phạm vi và tháo. Giữ một gói cùng tên để kiểm khả năng ghi đè.
 
 <a id="muc-11-06-02"></a>
@@ -15174,6 +18271,9 @@ Gói hợp lệ về cú pháp có thể chứa tham chiếu không tồn tại.
 #### Luồng nhiều bước
 
 Bước hai dùng kết quả bước một. Hủy giữa hai bước rồi xác định dữ liệu nào còn dùng được.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 16 dòng trong <code>tests/chat-extensions-workflows-hooks.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -15194,6 +18294,8 @@ Bước hai dùng kết quả bước một. Hủy giữa hai bước rồi xác
 | [L51](../tests/chat-extensions-workflows-hooks.test.ts#L51) | `(await runChatHooks(hooks, "before_tool_call", {}, { tool: "git" })).blocked` | đồng nhất `"Stop"` |
 | [L55](../tests/chat-extensions-workflows-hooks.test.ts#L55) | `(await prepareTurn({ surface: "reader" }, "hello")).message` | đồng nhất `"hello!"` |
 
+</details>
+
 **Cách đọc kết quả** · Lưu vết từng bước và điểm cần xác nhận. Nếu thay đầu vào, quyết định có còn dùng được kết quả cũ hay phải tính lại.
 
 <a id="muc-11-06-03"></a>
@@ -15201,6 +18303,9 @@ Bước hai dùng kết quả bước một. Hủy giữa hai bước rồi xác
 #### Gói trên đĩa
 
 Có một gói hợp lệ và một gói hỏng. Mô tả trạng thái sau khi đồng bộ thất bại.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 13 dòng trong <code>tests/chat-extensions-local-sync.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -15218,6 +18323,8 @@ Có một gói hợp lệ và một gói hỏng. Mô tả trạng thái sau khi 
 | [L32](../tests/chat-extensions-local-sync.test.ts#L32) | `exportPlugins().count` | đồng nhất `2` |
 | [L33](../tests/chat-extensions-local-sync.test.ts#L33) | `importPlugins().count` | đồng nhất `0` |
 
+</details>
+
 **Cách đọc kết quả** · Đối chiếu cả bản đã cài lẫn tệp cũ. Báo lỗi chưa đủ nếu một phần dữ liệu đã bị thay.
 
 <a id="muc-11-06-04"></a>
@@ -15225,6 +18332,9 @@ Có một gói hợp lệ và một gói hỏng. Mô tả trạng thái sau khi 
 #### Đề xuất do AI tạo
 
 Quyền đề xuất có nên kéo theo quyền tự kích hoạt không? Tìm điều kiện cụ thể trong kiểm thử.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 10 dòng trong <code>tests/chat-extensions-self-authoring.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -15239,7 +18349,252 @@ Quyền đề xuất có nên kéo theo quyền tự kích hoạt không? Tìm �
 | [L25](../tests/chat-extensions-self-authoring.test.ts#L25) | `listItems("tools")[0].spec.kind` | đồng nhất `"js_sandbox"` |
 | [L27](../tests/chat-extensions-self-authoring.test.ts#L27) | `buildMetaTools(ctx)` | bằng theo cấu trúc `{}` |
 
+</details>
+
 **Cách đọc kết quả** · Giữ bước khám phá tách khỏi cấp quyền và khởi chạy. Đề xuất vẫn phải qua cùng chính sách với dữ liệu đến từ nơi khác.
+
+<a id="muc-11-code"></a>
+
+### 11.6b Giải phẫu mã nguồn · Ổ cắm Chat Extensions, Biên giới Web Clipper và Quyền Sandbox
+
+Một hệ thống dễ mở rộng không có nghĩa là "cắm gì vào cũng được quyền làm mọi thứ". Ngược lại, trong PageWise, **mỗi điểm mở rộng đều có hợp đồng phạm vi (surface) và giới hạn quyền tối thiểu (least privilege)** rõ ràng ngay trong mã nguồn.
+
+#### 1. Bộ 3 ổ cắm mở rộng Chat (`src/core/chat-extensions/index.ts`)
+
+Thay vì nhồi hàng chục nhánh `if (input.startsWith("/..."))` vào khung nhập tin nhắn, PageWise tách sạch 3 loại tiện ích chat: **Slash Commands** (`/summarize`, `/grill-me`...), **@Mentions** (`@doc`, `@note`...) và **Context Providers** (tự chèn ngữ cảnh theo bề mặt). Đọc [`src/core/chat-extensions/index.ts`](../src/core/chat-extensions/index.ts#L11-L79):
+
+**Trích mã nguồn thật · 3 ổ cắm SlashCommand, MentionProvider, ContextProvider và hàm matchRegisteredSlashCommand lọc theo bề mặt** — [`src/core/chat-extensions/index.ts` (dòng 11–79)](../src/core/chat-extensions/index.ts#L11-L79)
+
+```ts
+export interface SlashCommandPlugin<TRuntimePatch = Record<string, unknown>> {
+  readonly id: string;
+  readonly command: string; // e.g. "/summarize"
+  readonly surfaces?: readonly ChatExtensionSurface[];
+  readonly labelVi: string;
+  readonly labelEn: string;
+  readonly descVi: string;
+  readonly descEn: string;
+  readonly runtimePatch?: Partial<TRuntimePatch>;
+  readonly overrideScope?: "unit" | "book";
+  readonly capturePageIfPossible?: boolean;
+  buildPrompt: (arg: string, locale: ChatLocale, currentUnit: number) => string;
+}
+
+export interface MentionItem {
+  id: string;
+  kind: string;
+  label: string;
+  subtitle?: string;
+  token: string;
+}
+
+export interface MentionProviderPlugin<TQueryContext = Record<string, unknown>> {
+  readonly id: string;
+  readonly kind: string;
+  readonly prefix?: string;
+  readonly labelVi: string;
+  readonly labelEn: string;
+  readonly order?: number;
+  search: (query: string, ctx: TQueryContext) => Promise<MentionItem[]> | MentionItem[];
+}
+
+export interface ContextProviderPlugin<
+  TContextInput = Record<string, unknown>,
+  TContextResult = string,
+> {
+  readonly id: string;
+  readonly surfaces: readonly ChatExtensionSurface[];
+  readonly order?: number;
+  isEnabled?: (input: TContextInput) => boolean;
+  resolve: (input: TContextInput) => Promise<TContextResult | null> | TContextResult | null;
+}
+
+export const slashCommandRegistry =
+  createRegistry<SlashCommandPlugin>("slash-commands");
+export const mentionProviderRegistry =
+  createRegistry<MentionProviderPlugin>("mention-providers");
+export const contextProviderRegistry =
+  createRegistry<ContextProviderPlugin>("context-providers");
+export function matchRegisteredSlashCommand(
+  rawInput: string,
+  surface: Exclude<ChatExtensionSurface, "all"> = "reader",
+  registry = slashCommandRegistry
+): { cmd: SlashCommandPlugin; arg: string } | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed.startsWith("/")) return null;
+  const firstSpace = trimmed.indexOf(" ");
+  const token = (firstSpace >= 0 ? trimmed.slice(0, firstSpace) : trimmed).toLowerCase();
+  const arg = firstSpace >= 0 ? trimmed.slice(firstSpace + 1).trim() : "";
+
+  const cmd = registry.list().find((entry) => {
+    const allowed = entry.surfaces ?? ["all"];
+    return (
+      entry.command.toLowerCase() === token &&
+      (allowed.includes("all") || allowed.includes(surface))
+    );
+  });
+  return cmd ? { cmd, arg } : null;
+}
+```
+
+- **Vì sao kiểm tra `allowed.includes(surface)` ở dòng 72–76 cực kỳ quan trọng?**
+  - Một lệnh như `/page-summary` chỉ có nghĩa ở bề mặt `"reader"` (nơi có trang sách hiện tại `currentUnit`), không có nghĩa ở `"standalone"` chat!
+  - Nếu tiện ích khai báo `surfaces: ["reader"]`, hàm `matchRegisteredSlashCommand` tự động từ chối khớp ở màn hình chat độc lập — ngăn lỗi runtime mà không cần viết nhánh `if` thủ công trong từng component UI.
+
+```mermaid
+flowchart LR
+    IN["Người dùng gõ /cmd hoặc @ref trong khung Chat"] --> SURF{"Bề mặt hiện tại?"}
+    SURF --> R["reader"]
+    SURF --> S["standalone"]
+    SURF --> C["course"]
+    R & S & C --> MATCH["matchRegisteredSlashCommand / mentionProviderRegistry"]
+    MATCH --> CHK{"Plugin cho phép surface này?"}
+    CHK -- "Không" --> IGN["Bỏ qua (không kích hoạt nhầm bối cảnh)"]
+    CHK -- "Có" --> RUN["buildPrompt() + runtimePatch + ContextProvider.resolve()"]
+```
+
+#### 2. Rào chắn đầu vào cực chặt của Web Clipper (`src/features/library/clipper-service.ts`)
+
+Tiện ích trình duyệt `extensions/pagewise-clipper` chạy trong thế giới trình duyệt đầy trang web không đáng tin. Do đó, mọi gói tin tiện ích gửi về `POST /api/clipper` đều phải đi qua hàng rào Zod giới hạn kích thước và giao thức trong [`src/features/library/clipper-service.ts`](../src/features/library/clipper-service.ts#L83-L120):
+
+**Trích mã nguồn thật · Hợp đồng clipperRequestSchema — chặn URL phi HTTP(S) và giới hạn cứng 8 MB HTML, 300 mục, 60 ảnh** — [`src/features/library/clipper-service.ts` (dòng 83–120)](../src/features/library/clipper-service.ts#L83-L120)
+
+```ts
+const structuredClipSchema = z.object({
+  kind: z.enum(["article", "forum", "qa", "social", "docs", "media"]).optional(),
+  platform: z
+    .enum([
+      "facebook", "x", "instagram", "tiktok", "linkedin", "threads",
+      "youtube", "vimeo", "bilibili", "reddit", "hackernews",
+      "stackoverflow", "discourse", "xenforo", "vbulletin", "github",
+      "arxiv", "wikipedia", "notion", "substack", "medium", "devto", "generic",
+    ])
+    .optional(),
+  title: z.string().max(300).optional(),
+  author: z.string().max(160).optional(),
+  siteName: z.string().max(160).optional(),
+  groupName: z.string().max(160).optional(),
+  publishedAt: z.string().max(120).optional(),
+  coverImage: z.string().max(2048).optional(),
+  stats: z
+    .object({
+      likes: z.number().int().min(0).optional(),
+      comments: z.number().int().min(0).optional(),
+      shares: z.number().int().min(0).optional(),
+    })
+    .optional(),
+  items: z.array(structuredItemSchema).min(1).max(300),
+});
+
+export const clipperRequestSchema = z.object({
+  mode: z.enum(["article", "note"]).optional().default("article"),
+  url: z
+    .string()
+    .url()
+    .max(2048)
+    .refine(isHttpUrl, { message: "Only HTTP(S) URLs are supported" })
+    .optional(),
+  title: z.string().trim().max(300).optional().default(""),
+  html: z.string().max(8_000_000).optional(),
+  structured: structuredClipSchema.optional(),
+  assets: z.array(assetSchema).max(60).optional().default([]),
+```
+
+- **4 lớp chốt chặn ngay tại cửa nhận Web Clipper**:
+  1. **Dòng 115 (`refine(isHttpUrl)`)**: Từ chối thẳng mọi URL dạng `javascript:...`, `file:///...`, `data:...`!
+  2. **Dòng 106 (`items: max(300)`)** và **dòng 120 (`assets: max(60)`)**: Chặn trang diễn đàn khổng lồ hoặc gói tin độc hại làm tràn bộ nhớ server.
+  3. **Dòng 118 (`html: max(8_000_000)`)**: Đóng trần thân HTML ở 8 MB trước khi đưa sang Readability/DOM parser.
+  4. **Kết hợp với `middleware.ts` (Chương 7)**: Phải vượt qua kiểm tra `x-pagewise-clipper-token` đã mã hóa trong SQLite và `buildClipperCorsHeaders` chỉ cấp CORS cho đúng origin tiện ích được phép!
+
+```mermaid
+sequenceDiagram
+    participant EXT as PageWise Clipper (Chrome Extension)
+    participant MW as middleware.ts
+    participant RT as POST /api/clipper
+    participant SV as clipper-service.ts
+    EXT->>MW: POST + x-pagewise-clipper-token + Origin extension
+    MW->>MW: Gắn CORS riêng cho Clipper, kiểm Body Limit 413
+    MW->>RT: Cho phép route Node kiểm token mã hóa
+    RT->>RT: So khớp token bằng constant-time check
+    RT->>SV: clipperRequestSchema.parse(body)
+    SV->>SV: Kiểm isHttpUrl + max 8MB + max 60 assets
+    SV-->>EXT: 201 { document } (hoặc 400/401 nếu sai hợp đồng)
+```
+
+#### 3. Thang quyền mặc định "đóng an toàn" của Sandbox thực thi mã (`modules/sandbox.ts`)
+
+Khi trợ lý AI cần chạy Python hoặc JavaScript để tính toán bảng liều thuốc hay vẽ biểu đồ, quyền thực thi mặc định được đặt theo nguyên tắc **an toàn trước, nâng quyền có chủ ý** trong [`src/features/settings/modules/sandbox.ts`](../src/features/settings/modules/sandbox.ts#L14-L72):
+
+**Trích mã nguồn thật · Mặc định chạy Browser Sandbox cô lập; Local Runtime và Mạng ngoài đều tắt (false) + timeout 30s** — [`src/features/settings/modules/sandbox.ts` (dòng 14–72)](../src/features/settings/modules/sandbox.ts#L14-L72)
+
+```ts
+    sandboxDefaultRuntime: {
+      ...labels(
+        "Môi trường chạy mặc định",
+        "Default execution runtime",
+        "Sandbox trình duyệt an toàn (Pyodide/Worker/Iframe) hoặc ưu tiên Local Runtime khi đã bật trên máy cá nhân.",
+        "Safe browser sandbox (Pyodide/Worker/Iframe) by default, or prefer Local Runtime when enabled on a local machine."
+      ),
+      valueType: "enum",
+      defaultValue: "browser",
+      enumOptions: choices(
+        ["browser", "Trình duyệt cô lập (Mặc định)", "Isolated Browser (Default)"],
+        ["local", "Local Runtime (Nếu đã bật)", "Local Runtime (When enabled)"]
+      ),
+    },
+    sandboxStrictOffline: {
+      ...labels(
+        "Chế độ Strict Offline / Chặn mạng trình duyệt",
+        "Strict Offline / No-Network Browser Mode",
+        "Chặn toàn bộ tải CDN và truy cập mạng trong Web Preview & Browser Sandbox (chỉ chạy mã thuần ngoại tuyến).",
+        "Block external CDN loads and network calls in Web Preview & Browser Sandbox (strict offline CSP)."
+      ),
+      valueType: "boolean",
+      defaultValue: false,
+    },
+    sandboxEnableLocalRuntime: {
+      ...labels(
+        "Cho phép Local Runtime (Node / Python / Shell cục bộ)",
+        "Enable Local Runtime (Node / Python / Shell)",
+        "Chỉ hoạt động trên máy chạy local (tự tắt ở chế độ public/cloud). Chạy lệnh trong thư mục cô lập theo phiên và mặc định hỏi duyệt từng lệnh AI.",
+        "Local installations only (auto-disabled in public/cloud mode). Runs commands in an isolated per-session folder and requires approval for AI commands."
+      ),
+      valueType: "boolean",
+      defaultValue: false,
+      tier: "advanced",
+    },
+    sandboxLocalTimeoutSec: {
+      ...labels(
+        "Giới hạn thời gian lệnh Local (giây)",
+        "Local command timeout (seconds)",
+        "Tự động hủy tiến trình nếu chạy vượt quá thời gian cho phép.",
+        "Automatically terminate local sandbox processes that exceed this duration."
+      ),
+      valueType: "number",
+      defaultValue: 30,
+      min: 5,
+      max: 120,
+      tier: "advanced",
+    },
+    sandboxLocalAllowNetwork: {
+      ...labels(
+        "Cho phép mạng ngoài trong Local Runtime",
+        "Allow outbound network in Local Runtime",
+        "Mặc định tắt để chặn lệnh cài gói/gọi mạng ngoài ý muốn. Chỉ bật khi bạn cần pip/npm hoặc gọi API công khai trong sandbox local.",
+        "Disabled by default to prevent unintended network calls or installs. Enable only when you need pip/npm or public network access locally."
+      ),
+      valueType: "boolean",
+      defaultValue: false,
+      tier: "advanced",
+    },
+```
+
+```mermaid
+flowchart LR
+    M0["Mức 0: Strict Offline Browser Sandbox (Chặn cả CDN)"] --> M1["Mức 1: Browser Sandbox (Mặc định — Pyodide/Worker/Iframe)"]
+    M1 -->|"Người dùng chủ động bật"| M2["Mức 2: Local Runtime không mạng (Thư mục phiên cô lập + hỏi duyệt từng lệnh + timeout 30s)"]
+    M2 -->|"Chỉ bật khi thật sự cần pip/npm"| M3["Mức 3: Local Runtime có mạng ngoài"]
+```
 
 <a id="chu-du-an-11"></a>
 
@@ -15259,6 +18614,35 @@ Quyền đề xuất có nên kéo theo quyền tự kích hoạt không? Tìm �
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Một dự án dễ chết già vì "bệnh phình file trung tâm" — mỗi lần thêm 1 loại file hay 1 công cụ lại phải sửa 10 tệp cũ. Hệ thống 14 nhóm registry trong `src/core/` là cách PageWise giữ thân lõi luôn nhỏ gọn để bạn mở rộng suốt nhiều năm mà không sợ làm vỡ phần cũ.
+
+<a id="lab-11"></a>
+
+### 11.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng toàn bộ hệ sinh thái mở rộng của PageWise gồm Chat Plugins, Web Clipper Extension và Code Sandbox bằng bộ kiểm thử tự động thật.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch11-plugins-clipper-sandbox
+   ```
+2. **Chạy kiểm thử Chat Plugins, Web Clipper và Sandbox**:
+   ```bash
+   npx vitest run tests/chat-plugins.test.ts tests/clipper-settings.test.ts tests/sandbox.test.ts
+   ```
+3. **Chạy bộ kiểm thử riêng của tiện ích trình duyệt Web Clipper & smoke plugin**:
+   ```bash
+   npm run test:clipper
+   node scripts/smoke-chat-plugins.mjs
+   ```
+4. **Câu hỏi đối chiếu mã nguồn**: Mở [`src/core/chat-extensions/index.ts`](../src/core/chat-extensions/index.ts#L60-L79): nếu người dùng gõ `"/SUMMARIZE chương 2"` (viết hoa toàn bộ tên lệnh) trong Reader, `matchRegisteredSlashCommand` có nhận diện được lệnh `/summarize` không? Và biến `arg` nhận giá trị gì?
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 11</summary>
+
+- Có! Dòng 68 chuyển `token` về chữ thường (`.toLowerCase()`) và dòng 74 so sánh `entry.command.toLowerCase() === token`, nên `"/SUMMARIZE"` khớp hoàn hảo với `"/summarize"`.
+- Trong khi đó, dòng 69 trích `arg = trimmed.slice(firstSpace + 1).trim()` **giữ nguyên chữ hoa/thường** (`"chương 2"`) để không làm biến dạng tên riêng hay mã ký hiệu người dùng nhập phía sau lệnh!
+
+</details>
 
 <a id="phieu-c-11"></a>
 
@@ -15334,7 +18718,9 @@ flowchart LR
 - [12.5 Đọc lịch sử thay đổi dữ liệu mà không chạy SQL](#muc-12-05)
 - [12.6 Kiểm tra từng ranh giới của kho dữ liệu](#muc-12-06)
 - [12.7 Giải một ca phục hồi từ lúc nhận ZIP đến lúc đọc lại dữ liệu](#muc-12-07)
+- [12.7b Giải phẫu mã nguồn · 4 lớp giáp bảo mật: SSRF IPv4/IPv6, Pinned DNS, Anti-Zip-Bomb & Privacy Guard](#muc-12-code)
 - [12.8 Góc chủ dự án · Làm chủ bảo mật, riêng tư & chủ quyền dữ liệu (`pwkb-v1`)](#chu-du-an-12)
+- [12.9 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-12)
 - [Phiếu C · Phục hồi bản ở giữa hai lần sửa](#phieu-c-12)
 
 <a id="muc-12-01"></a>
@@ -16129,6 +19515,9 @@ Khi gặp chuỗi tạo bảng thay thế, sao chép, bỏ bảng và đổi tê
 
 So hai đầu vào là DB hoàn toàn mới và DB đã tồn tại trước khi dùng Drizzle. Thử dự đoán kết quả chỉ từ việc đếm bảng.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 35 dòng trong <code>tests/db-migrations.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L30**](../tests/db-migrations.test.ts#L30) | **bootstraps a brand-new SQLite database with all tables, FTS5, and Drizzle migration records** | — |
@@ -16167,6 +19556,8 @@ So hai đầu vào là DB hoàn toàn mới và DB đã tồn tại trước khi
 | [L260](../tests/db-migrations.test.ts#L260) | `resolveUploadFilePath( "C:\\projects\\pagewise\\data\\uploads\\doc_portable.md" )` | đồng nhất `targetFile` |
 | [L265](../tests/db-migrations.test.ts#L265) | `resolveUploadFilePath("missing_file.md")` | là null |
 
+</details>
+
 **Cách đọc kết quả** · Có thể có hai DB bằng số bảng nhưng khác lịch sử. Kiểm một nội dung có trước nâng cấp, một quan hệ, cách mở tệp và tình trạng tìm kiếm.
 
 <a id="muc-12-06-02"></a>
@@ -16174,6 +19565,9 @@ So hai đầu vào là DB hoàn toàn mới và DB đã tồn tại trước khi
 #### Kích thước của dữ liệu tiếng Việt
 
 Thử xếp các chuỗi cùng số chữ nhưng khác dấu, emoji và dạng Unicode theo kích thước UTF-8.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 33 dòng trong <code>tests/notes-size-limits.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16211,6 +19605,8 @@ Thử xếp các chuỗi cùng số chữ nhưng khác dấu, emoji và dạng U
 | [L107](../tests/notes-size-limits.test.ts#L107) | `summary.notesImported` | đồng nhất `1` |
 | [L112](../tests/notes-size-limits.test.ts#L112) | `exportedText.length` | lớn hơn `2_000_000` |
 
+</details>
+
 **Cách đọc kết quả** · Số đơn vị chuỗi không tương đương số byte. Phép cắt phải xét biên ký tự và bộ đếm của cả hai lớp.
 
 <a id="muc-12-06-03"></a>
@@ -16218,6 +19614,9 @@ Thử xếp các chuỗi cùng số chữ nhưng khác dấu, emoji và dạng U
 #### Khi đĩa và Vault không đồng ý
 
 Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai nguyên nhân có thể khiến một ghi chú không xuất hiện trong danh sách.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 88 dòng trong <code>tests/phase1-vault-safety.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16310,6 +19709,8 @@ Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai ng
 | [L320](../tests/phase1-vault-safety.test.ts#L320) | `graph.edges.length` | lớn hơn `0` |
 | [L322](../tests/phase1-vault-safety.test.ts#L322) | `backlinks.linkedMentions.some((m) => m.sourceNoteId === source.id)` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Vắng vì chưa quét và vắng vì đã xóa đòi hành động khác nhau. Chỉ lên quyết định thay đổi sau khi biết chất lượng ảnh chụp nguồn.
 
 <a id="muc-12-06-04"></a>
@@ -16317,6 +19718,9 @@ Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai ng
 #### Phạm vi cho phép sử dụng dữ liệu
 
 Đặt tài liệu cục bộ cạnh tài liệu thông thường trong cùng môn. Cần kiểm những đường nào trước khi đưa nội dung sang mô hình?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 60 dòng trong <code>tests/sovereignty.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16381,6 +19785,8 @@ Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai ng
 | [L447](../tests/sovereignty.test.ts#L447) | `auditRows[0].entityIdHash` | đồng nhất `res.entityIdHash` |
 | [L448](../tests/sovereignty.test.ts#L448) | `auditRows[0].entityIdHash` | phủ định · chứa `"doc_sov_1"` |
 
+</details>
+
 **Cách đọc kết quả** · Đọc chính xác các đường đã có kiểm thử. Không suy một guard ở cấp tác vụ đã bao phủ mọi bước truy hồi, tệp đính kèm và tiện ích.
 
 <a id="muc-12-06-05"></a>
@@ -16388,6 +19794,9 @@ Một lần quét chỉ đọc được nửa thư mục. Hãy liệt kê hai ng
 #### Công việc có vùng ghi
 
 Trước khi nghĩ đến chạy một lệnh, lập bản kê đầu vào, vùng được thay đổi, tài sản phải giữ và dấu vết cần phục hồi.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 85 dòng trong <code>tests/sandbox.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16477,6 +19886,8 @@ Trước khi nghĩ đến chạy một lệnh, lập bản kê đầu vào, vùn
 | [L401](../tests/sandbox.test.ts#L401) | `blockedPy.ok` | đồng nhất `false` |
 | [L413](../tests/sandbox.test.ts#L413) | `rewritten` | đồng nhất `"C:\\Python314\\python.exe script.py && echo python3_ok"` |
 
+</details>
+
 **Cách đọc kết quả** · Đọc kiểm thử theo mục tiêu bảo toàn trạng thái và giới hạn quyền. Một bản chụp trong vùng làm việc không phục hồi được tác động bên ngoài vùng đó.
 
 <a id="muc-12-06-06"></a>
@@ -16484,6 +19895,9 @@ Trước khi nghĩ đến chạy một lệnh, lập bản kê đầu vào, vùn
 #### Cấu hình bí mật của tiện ích
 
 Dùng nhãn giả thay cho mọi giá trị nhạy cảm. Vẽ đường đi của quyền từ cấu hình tới lần gọi thực tế.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 33 dòng trong <code>tests/chat-extensions-engines.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16521,6 +19935,8 @@ Dùng nhãn giả thay cho mọi giá trị nhạy cảm. Vẽ đường đi c�
 | [L108](../tests/chat-extensions-engines.test.ts#L108) | `executeTool(cli(false), { n: 1 })` | khi bị từ chối, ném lỗi `/timed out/` |
 | [L110](../tests/chat-extensions-engines.test.ts#L110) | `executeTool(cli(false), { n: 1 })` | khi bị từ chối, ném lỗi `/disabled/` |
 
+</details>
+
 **Cách đọc kết quả** · Bước con có thể làm thay đổi tác động của cả luồng. Kiểm quyền tại ranh giới thực thi và tránh đưa dữ liệu riêng vào mô tả công cụ.
 
 <a id="muc-12-06-07"></a>
@@ -16528,6 +19944,9 @@ Dùng nhãn giả thay cho mọi giá trị nhạy cảm. Vẽ đường đi c�
 #### Kết nối với máy chủ MCP
 
 Đánh dấu phần chỉ là khám phá công cụ và phần thật sự yêu cầu quyền thực thi. So cấu hình chạy máy cá nhân với cấu hình bị giới hạn.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 16 dòng trong <code>tests/chat-phase4-mcp-client.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16548,6 +19967,8 @@ Dùng nhãn giả thay cho mọi giá trị nhạy cảm. Vẽ đường đi c�
 | [L187](../tests/chat-phase4-mcp-client.test.ts#L187) | `Object.keys(await buildExternalMcpTools())` | độ dài `0` |
 | [L188](../tests/chat-phase4-mcp-client.test.ts#L188) | `deleteMcpServer(created.id)` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Khám phá được công cụ không đồng nghĩa đã được phép gọi. Bản báo cáo chỉ ghi trạng thái và phạm vi đã che thông tin kết nối.
 
 <a id="muc-12-06-08"></a>
@@ -16555,6 +19976,9 @@ Dùng nhãn giả thay cho mọi giá trị nhạy cảm. Vẽ đường đi c�
 #### Sau khi phục hồi
 
 Chọn một xuất phẩm có phụ thuộc tài liệu. Thử dự đoán kết quả khi tài liệu không còn hiện diện.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 15 dòng trong <code>tests/phase5-final-hardening.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -16573,6 +19997,8 @@ Chọn một xuất phẩm có phụ thuộc tài liệu. Thử dự đoán kế
 | [**L97**](../tests/phase5-final-hardening.test.ts#L97) | **combines request abort signals with provider timeouts** | — |
 | [L100](../tests/phase5-final-hardening.test.ts#L100) | `combined` | ← `combineAbortSignals(controller.signal, 60_000)` |
 | [L101](../tests/phase5-final-hardening.test.ts#L101) | `combined?.aborted` | đồng nhất `true` |
+
+</details>
 
 **Cách đọc kết quả** · Khôi phục đường dẫn trang chưa đủ. Kiểm mở tài liệu, truy vấn liên kết và tạo lại một sản phẩm trên bản sao giả. Với đích thiếu, cần phản hồi rõ ràng.
 
@@ -16636,6 +20062,258 @@ Lấy một bộ dữ liệu giả gồm ghi chú N dẫn tới ảnh P và tài
 
 **Biên bản mẫu** · “Đã đọc được DB và mở lại ghi chú N. Ảnh P có trong danh mục, tham chiếu còn nguyên, trình xem chưa tải được ảnh sau khi nạp lại. Chưa đủ bằng chứng để quy lỗi cho gói ZIP.” Câu này cho người tiếp theo một phép thử cụ thể, đồng thời tránh đưa nội dung riêng tư vào hồ sơ hỗ trợ.
 
+<a id="muc-12-code"></a>
+
+### 12.7b Giải phẫu mã nguồn · 4 lớp giáp bảo mật: SSRF IPv4/IPv6, Pinned DNS, Anti-Zip-Bomb & Privacy Guard
+
+Ở chương 12 ta nói về an toàn nội dung, bảo mật và phục hồi. Đừng tin vào những câu khẩu hiệu chung chung như "ứng dụng có chống SSRF" — hãy mở trực tiếp **4 tệp giáp bảo mật** trong `src/lib/security/` và `src/features/sovereignty/` để kiểm từng lỗ hổng kinh điển đã bị chặn đứng ra sao!
+
+```mermaid
+flowchart LR
+    URL["URL ngoài người dùng nhập"] --> NP["Lớp 1: network-policy.ts (open / denylist / allowlist)"]
+    NP --> UG["Lớp 2: url-guard.ts (Chặn IPv4 nội bộ, 169.254 metadata, IPv6 ::ffff/NAT64)"]
+    UG --> PIN["Lớp 3: safe-fetch.ts createPinnedLookup (Chống DNS Rebinding)"]
+    PIN --> ZIP["Lớp 4: safe-fetch.ts decodeHttpBody (Chống Zip-Bomb, <= 3 lớp nén, trần byte)"]
+```
+
+#### 1. Chặn SSRF cả IPv4 lẫn IPv6 nhúng IPv4 (`src/lib/security/url-guard.ts`)
+
+Một kỹ thuật vượt tường lửa SSRF kinh điển của kẻ tấn công là không gõ thẳng `http://127.0.0.1` hay `http://169.254.169.254` (cloud metadata), mà bọc chúng dưới dạng IPv6 nhúng như `http://[::ffff:127.0.0.1]` hoặc tiền tố NAT64 `64:ff9b::127.0.0.1`. Xem cách [`src/lib/security/url-guard.ts`](../src/lib/security/url-guard.ts#L4-L21) và dòng 80–120 xử lý triệt để theo nguyên tắc **fail-closed** (không phân tích được thì chặn luôn!):
+
+**Trích mã nguồn thật · Chặn mọi dải IPv4 riêng tư, loopback, cloud metadata (169.254.x.x), CGNAT (100.64/10) và multicast** — [`src/lib/security/url-guard.ts` (dòng 4–21)](../src/lib/security/url-guard.ts#L4-L21)
+
+```ts
+function isPrivateOrReservedIpv4(ip: string): boolean {
+  const parts = ip.split(".").map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 192 && b === 0 && [0, 2, 88].includes(parts[2])) return true;
+  if (a === 198 && b >= 18 && b <= 19) return true; // benchmark
+  if (a === 198 && b === 51 && parts[2] === 100) return true; // documentation
+  if (a === 203 && b === 0 && parts[2] === 113) return true; // documentation
+  if (a >= 224) return true; // multicast / reserved
+  return false;
+}
+```
+
+**Trích mã nguồn thật · Giải mã các tiền tố IPv6 nhúng IPv4 (::ffff:, NAT64) và fail-closed khi gặp IPv6 không hợp lệ** — [`src/lib/security/url-guard.ts` (dòng 80–120)](../src/lib/security/url-guard.ts#L80-L120)
+
+```ts
+const EMBEDDED_IPV4_PREFIXES: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0, 0, 0, 0, 0, 0xffff], // IPv4-mapped IPv6 (::ffff:0:0/96)
+  [0, 0, 0, 0, 0xffff, 0], // IPv4-translated IPv6 (::ffff:0:0:0/96, RFC 2765)
+  [0, 0, 0, 0, 0, 0], // IPv4-compatible legacy IPv6 (::a.b.c.d)
+  [0x0064, 0xff9b, 0, 0, 0, 0], // NAT64 well-known prefix (64:ff9b::/96)
+];
+
+const IPV6_G0_MASKED_PREFIXES: readonly (readonly [number, number])[] = [
+  [0xfe00, 0xfc00], // Unique Local Addresses (fc00::/7)
+  [0xffc0, 0xfe80], // Link-local (fe80::/10)
+  [0xffc0, 0xfec0], // Deprecated site-local (fec0::/10)
+  [0xff00, 0xff00], // Multicast (ff00::/8)
+];
+
+function isEmbeddedIpv4Reserved(groups: number[]): boolean | null {
+  for (const prefix of EMBEDDED_IPV4_PREFIXES) {
+    if (prefix.every((val, idx) => groups[idx] === val)) {
+      return isPrivateOrReservedIpv4(groupsToIpv4(groups[6], groups[7]));
+    }
+  }
+  return null;
+}
+
+function isReservedIpv6Prefix(groups: number[]): boolean {
+  const [g0, g1, g2, g3] = groups;
+  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // Discard-only (100::/64)
+  for (const [mask, prefix] of IPV6_G0_MASKED_PREFIXES) {
+    if ((g0 & mask) === prefix) return true;
+  }
+  if (g0 === 0x2001 && (g1 === 0x0db8 || g1 === 0)) return true; // Documentation (2001:db8::/32) & Teredo (2001::/32)
+  if (g0 === 0x2002) return true; // 6to4 (2002::/16)
+  return g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001; // Local-use NAT64 (64:ff9b:1::/48)
+}
+
+function isPrivateOrReservedIpv6(ip: string): boolean {
+  const groups = expandIpv6ToGroups(ip);
+  if (!groups) return true; // Fail closed on unparseable IPv6
+
+  // Unspecified (::) and loopback (::1)
+  if (hasZeroPrefix(groups, 7) && (groups[7] === 0 || groups[7] === 1)) {
+    return true;
+```
+
+#### 2. Chống DNS Rebinding và Bom giải nén (`src/lib/security/safe-fetch.ts`)
+
+Ngay cả khi kiểm DNS lần đầu thấy tên miền `evil.example` trỏ về IP công khai hợp lệ, kẻ tấn công có thể cài TTL = 0 giây để 5 mili giây sau (khi `fetch()` thực sự kết nối) DNS đổi sang `127.0.0.1`! Đó là lý do `AGENTS.md` cấm tuyệt đối dùng `fetch()` trần cho URL người dùng nhập, mà bắt buộc dùng `safe-fetch.ts`:
+
+**Trích mã nguồn thật · decodeHttpBody — giới hạn tối đa 3 tầng giải nén và áp trần maxOutputLength chống Zip-Bomb** — [`src/lib/security/safe-fetch.ts` (dòng 46–57)](../src/lib/security/safe-fetch.ts#L46-L57)
+
+```ts
+// Bound every decoded layer as well as the bytes read from the socket.
+export async function decodeHttpBody(body: Buffer, encoding: string, limit: number) {
+  const layers = encoding.toLowerCase().split(",").map((value) => value.trim()).reverse();
+  if (layers.length > 3) throw new Error("Unsupported content encoding");
+  for (const layer of layers) {
+    if (!layer || layer === "identity") continue;
+    const decode = decoders.get(layer);
+    if (!decode) throw new Error("Unsupported content encoding");
+    body = await decode(body, { maxOutputLength: limit });
+  }
+  return body;
+}
+```
+
+**Trích mã nguồn thật · createPinnedLookup — ghim cứng đúng danh sách IP đã kiểm duyệt vào socket HTTP/HTTPS, diệt DNS Rebinding** — [`src/lib/security/safe-fetch.ts` (dòng 84–113)](../src/lib/security/safe-fetch.ts#L84-L113)
+
+```ts
+function createPinnedLookup(addresses: string[]) {
+  const ordered = prioritizeAddresses(addresses);
+  return (
+    _hostname: string,
+    options: unknown,
+    callback: (err: Error | null, address?: unknown, family?: number) => void
+  ) => {
+    const opts =
+      typeof options === "number"
+        ? { family: options }
+        : ((options || {}) as { all?: boolean; family?: number });
+    const filtered =
+      opts.family === 4 || opts.family === 6
+        ? ordered.filter((address) => net.isIP(address) === opts.family)
+        : ordered;
+    const list = filtered.length > 0 ? filtered : ordered;
+    if (opts.all) {
+      callback(
+        null,
+        list.map((address) => ({
+          address,
+          family: net.isIP(address),
+        }))
+      );
+      return;
+    }
+    const address = list[0];
+    callback(null, address, net.isIP(address));
+  };
+}
+```
+
+#### 3. Tường lửa tên miền đầu ra theo chính sách người dùng (`src/lib/security/network-policy.ts`)
+
+Ngoài SSRF mặc định, chủ dự án còn có thể khóa PageWise chỉ được tải web từ danh sách cho phép (`allowlist`) hoặc chặn các miền chỉ định (`denylist`) qua [`assertOutboundHostAllowed`](../src/lib/security/network-policy.ts#L56-L68):
+
+**Trích mã nguồn thật · Kiểm soát tên miền đầu ra theo 3 chế độ open / denylist / allowlist trong Settings** — [`src/lib/security/network-policy.ts` (dòng 56–68)](../src/lib/security/network-policy.ts#L56-L68)
+
+```ts
+export function assertOutboundHostAllowed(hostname: string): RuntimeNetworkPolicy {
+  const policy = readRuntimeNetworkPolicy();
+  if (policy.networkPolicyMode === "open") return policy;
+
+  const matched = policy.networkDomains.find((rule) => domainMatches(hostname, rule));
+  if (policy.networkPolicyMode === "denylist" && matched) {
+    throw new Error(`Outbound host blocked by Security Policy denylist (${matched})`);
+  }
+  if (policy.networkPolicyMode === "allowlist" && !matched) {
+    throw new Error("Outbound host blocked by Security Policy allowlist");
+  }
+  return policy;
+}
+```
+
+#### 4. Ranh giới riêng tư `Local-Only` chống rò rỉ dữ liệu nhạy cảm lên Cloud AI (`privacy-guard.ts`)
+
+Nếu An đánh dấu sổ khám bệnh của con là `local_only`, làm sao bảo đảm 100% rằng kể cả khi mở chế độ hỏi toàn Môn học (chứa sổ đó) hay kích hoạt mô hình dự phòng/sửa JSON, dữ liệu vẫn không bao giờ bay ra OpenAI/Google/Anthropic? Xem [`src/features/sovereignty/privacy-guard.ts`](../src/features/sovereignty/privacy-guard.ts#L14-L33) và [`enforcePrivacyBoundaryForAiTask`](../src/features/sovereignty/privacy-guard.ts#L143-L204):
+
+**Trích mã nguồn thật · isLocalLoopbackProvider — CHỈ tin hostname loopback thật (127.0.0.1/localhost/::1), không tin tên hiển thị** — [`src/features/sovereignty/privacy-guard.ts` (dòng 14–33)](../src/features/sovereignty/privacy-guard.ts#L14-L33)
+
+```ts
+export function isLocalLoopbackProvider(
+  provider:
+    | Pick<ResolvedProviderConfig, "providerType" | "baseUrl">
+    | null
+    | undefined
+): boolean {
+  if (!provider) return false;
+  if (provider.providerType !== "openai-compatible") return false;
+  const raw = (provider.baseUrl ?? "").trim();
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+```
+
+**Trích mã nguồn thật · Tự lọc bỏ mọi fallback/repair cloud và ném 403 PRIVACY_LOCAL_ONLY_BLOCKED nếu không còn provider cục bộ** — [`src/features/sovereignty/privacy-guard.ts` (dòng 172–204)](../src/features/sovereignty/privacy-guard.ts#L172-L204)
+
+```ts
+  const localFallbacks = opts.fallbackProviders.filter((p) =>
+    isLocalLoopbackProvider(p)
+  );
+  const localRepair = isLocalLoopbackProvider(opts.repairConfig)
+    ? opts.repairConfig
+    : null;
+
+  if (opts.config && !isLocalLoopbackProvider(opts.config)) {
+    const replacement = localFallbacks[0] ?? null;
+    if (replacement) {
+      return {
+        isLocalOnly: true,
+        config: replacement,
+        fallbackProviders: localFallbacks.slice(1),
+        repairConfig: localRepair ?? replacement,
+      };
+    }
+
+    const locale = opts.locale ?? "vi";
+    const message =
+      locale === "en"
+        ? "Blocked by Local-Only Privacy Guard: this item is marked Local-Only and cannot be sent to a cloud AI provider. Configure a local loopback provider (e.g. Ollama on http://127.0.0.1:11434) or change its privacy scope in Settings."
+        : "Đã chặn bởi Ranh giới Riêng tư Local-Only: nội dung này được khóa chỉ chạy cục bộ và không được phép gửi lên Cloud AI. Hãy cấu hình provider cục bộ (VD: Ollama tại http://127.0.0.1:11434) hoặc đổi quyền riêng tư trong Cài đặt.";
+    throw new ApiError(403, message, "PRIVACY_LOCAL_ONLY_BLOCKED");
+  }
+
+  return {
+    isLocalOnly: true,
+    config: opts.config,
+    fallbackProviders: localFallbacks,
+    repairConfig: localRepair,
+  };
+}
+```
+
+```mermaid
+flowchart TD
+    AI["resolveAiTaskRuntime(taskId, { documentId, courseId, noteIds })"] --> SC["resolveContextPrivacyScope() kiểm Doc + Course + các Doc trong Course + Notes"]
+    SC --> Q{"Có bất kỳ đối tượng nào gắn local_only?"}
+    Q -- "Không" --> OPEN["Giữ nguyên primary + fallbacks + repairConfig"]
+    Q -- "Có" --> FILT["Lọc chỉ giữ provider qua được isLocalLoopbackProvider()"]
+    FILT --> CHK{"Primary có phải loopback cục bộ?"}
+    CHK -- "Đúng" --> RUN1["Chạy primary cục bộ + chỉ fallback/repair cục bộ"]
+    CHK -- "Không (Primary là Cloud)" --> REP{"Có fallback cục bộ thay thế?"}
+    REP -- "Có" --> RUN2["Tự chuyển sang fallback cục bộ đầu tiên"]
+    REP -- "Không có" --> BLK["Ném ApiError(403, PRIVACY_LOCAL_ONLY_BLOCKED)"]
+```
+
+```mermaid
+flowchart LR
+    EXP["Xuất gói pwkb-v1 (.zip)"] --> VER["Kiểm manifest + checksum SHA-256 + schema version"]
+    VER --> DRY["Chế độ Dry-Run (mô phỏng đếm xung đột trước khi ghi)"]
+    DRY --> RST["Đóng WAL sạch -> Khôi phục trên kho đích -> Kiểm đọc lại tài liệu & ghi chú"]
+```
+
 <a id="chu-du-an-12"></a>
 
 ### 12.8 Góc chủ dự án · Làm chủ bảo mật, riêng tư & chủ quyền dữ liệu (`pwkb-v1`)
@@ -16655,6 +20333,36 @@ Lấy một bộ dữ liệu giả gồm ghi chú N dẫn tới ảnh P và tài
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Người dùng chọn app cục bộ như PageWise vì họ muốn **toàn quyền sở hữu tri thức của mình suốt 10–20 năm mà không bị khóa chặt vào bất kỳ hãng đám mây nào**. Bảo vệ tốt gói xuất mở `pwkb-v1`, rào `local_only` và quy trình phục hồi ZIP chính là lời hứa danh dự của chủ dự án.
+
+<a id="lab-12"></a>
+
+### 12.9 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Chạy trực tiếp các bộ kiểm thử phòng thủ SSRF, bảo vệ quyền riêng tư `Local-Only` và sao lưu/phục hồi gói dữ liệu `pwkb-v1`.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch12-security-sovereignty
+   ```
+2. **Chạy trọn bộ kiểm thử bảo mật, chủ quyền dữ liệu và sao lưu**:
+   ```bash
+   npx vitest run tests/phase2-security.test.ts tests/sovereignty.test.ts tests/settings-backup.test.ts
+   ```
+3. **Thí nghiệm đọc mã tình huống thực chiến**:
+   - Mở [`src/features/sovereignty/privacy-guard.ts`](../src/features/sovereignty/privacy-guard.ts#L14-L33): nếu người dùng tạo một provider kiểu `openai-compatible`, đặt tên hiển thị là `"Local Ollama"`, nhưng nhập `baseUrl = "https://my-ollama-proxy.example.com/v1"`, hàm `isLocalLoopbackProvider` trả `true` hay `false`?
+   - Mở [`src/lib/security/safe-fetch.ts`](../src/lib/security/safe-fetch.ts#L47-L56): nếu một máy chủ độc hại gửi header `Content-Encoding: gzip, gzip, gzip, gzip` (4 lớp nén lồng nhau), hàm `decodeHttpBody` xử lý ra sao?
+4. **Đảm bảo kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 12</summary>
+
+- **`my-ollama-proxy.example.com`**: `isLocalLoopbackProvider` trả về **`false`** vì `parsed.hostname` không thuộc `LOOPBACK_HOSTS` (`localhost`, `127.0.0.1`, `::1`, `[::1]`). Tên hiển thị do người dùng gõ không bao giờ được tin để vượt ranh giới bảo mật!
+- **Header nén 4 lớp**: Dòng 49 của `safe-fetch.ts` kiểm `if (layers.length > 3) throw new Error("Unsupported content encoding")` và chặn ngay trước khi giải nén bất kỳ byte nào — kết hợp `maxOutputLength: limit` ở dòng 54 để chống nổ RAM bởi Zip-Bomb.
+
+</details>
 
 <a id="phieu-c-12"></a>
 
@@ -16732,7 +20440,9 @@ flowchart TD
 - [13.6 Phân tích hồi quy qua các cặp số](#muc-13-06)
 - [13.7 Giải phẫu bộ câu hỏi truy hồi song ngữ](#muc-13-07)
 - [13.8 Kiểm thử cả người chấm](#muc-13-08)
+- [13.8b Giải phẫu mã nguồn · Kiến trúc 10 trục Eval, Ngân sách cứng và Bộ bắt thoái hóa Baseline](#muc-13-code)
 - [13.9 Góc chủ dự án · Làm chủ 5 trụ cột Eval & quản trị mốc chuẩn (Baseline)](#chu-du-an-13)
+- [13.10 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-13)
 - [Phiếu C · Chấm câu trả lời có điều kiện](#phieu-c-13)
 
 <a id="muc-13-01"></a>
@@ -17580,6 +21290,9 @@ Truy vấn giả này kiểm khả năng từ chối. Đừng tính như một b
 
 Hãy thử dự đoán kết luận khi có điểm cao nhưng một điều kiện bắt buộc không đạt. Tìm chỗ phân biệt đánh giá có thiếu dữ liệu.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 27 dòng trong <code>tests/eval-system.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L27**](../tests/eval-system.test.ts#L27) | **enforces tier hierarchy correctly** | — |
@@ -17610,6 +21323,8 @@ Hãy thử dự đoán kết luận khi có điểm cao nhưng một điều ki�
 | [L290](../tests/eval-system.test.ts#L290) | `historyLines` | độ dài `1` |
 | [L291](../tests/eval-system.test.ts#L291) | `formatMarkdownReport(report)` | chứa `"PageWise Unified Eval Report"` |
 
+</details>
+
 **Cách đọc kết quả** · Giữ đủ ba dòng điểm, trạng thái và độ phủ. Điểm không thay cho quyết định phát hành.
 
 <a id="muc-13-08-02"></a>
@@ -17617,6 +21332,9 @@ Hãy thử dự đoán kết luận khi có điểm cao nhưng một điều ki�
 #### Tính độc lập của bài đo
 
 Một chương trình con có thể thừa hưởng môi trường của tiến trình chính. Tại sao điều này có thể làm sai cả chi phí lẫn tính tái lập?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 61 dòng trong <code>tests/eval-benchmark.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -17682,6 +21400,8 @@ Một chương trình con có thể thừa hưởng môi trường của tiến 
 | [L104](../tests/eval-benchmark.test.ts#L104) | `auc([positive, { ...positive, correct: false }])` | đồng nhất `.5` |
 | [L105](../tests/eval-benchmark.test.ts#L105) | `auc([positive, { prediction: .1, correct: false }])` | đồng nhất `1` |
 
+</details>
+
 **Cách đọc kết quả** · Tách lượng dữ liệu được cấp, môi trường chạy và loại bằng chứng. Dùng bộ giả khi không có thông tin cho phép đo thật.
 
 <a id="muc-13-08-03"></a>
@@ -17689,6 +21409,9 @@ Một chương trình con có thể thừa hưởng môi trường của tiến 
 #### Kết quả dài hạn
 
 Thiếu nguồn quan sát và tỷ lệ thành công bằng 0 dẫn đến hai kết luận khác nhau. Dòng nào trong mã giữ được sự khác biệt?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 54 dòng trong <code>tests/eval-observations.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -17747,6 +21470,8 @@ Thiếu nguồn quan sát và tỷ lệ thành công bằng 0 dẫn đến hai k
 | [L167](../tests/eval-observations.test.ts#L167) | `result.metrics.find(m => m.id === "ai.live.all.success")?.value` | đồng nhất `1` |
 | [L168](../tests/eval-observations.test.ts#L168) | `JSON.stringify(result)` | phủ định · chứa `file` |
 
+</details>
+
 **Cách đọc kết quả** · Đánh dấu những bài có hỗ trợ, kết quả lộ trước và những trường hợp chưa đủ ngày. Lưu mẫu số cùng chỉ số.
 
 <a id="muc-13-08-04"></a>
@@ -17754,6 +21479,9 @@ Thiếu nguồn quan sát và tỷ lệ thành công bằng 0 dẫn đến hai k
 #### Kiểm định phạm vi mã
 
 Tạo giả thuyết một tệp được thêm nhưng chưa có nơi gọi. So tác dụng của import kiểu, import giá trị và khai báo trong manifest.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 32 dòng trong <code>tests/codebase-audit.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -17790,6 +21518,8 @@ Tạo giả thuyết một tệp được thêm nhưng chưa có nơi gọi. So 
 | [L261](../tests/codebase-audit.test.ts#L261) | `result.gates.every((g) => g.passed)` | đồng nhất `true` |
 | [L262](../tests/codebase-audit.test.ts#L262) | `fs.existsSync(path.join(outDir, "codebase-audit.md"))` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Phép kiểm tĩnh cần tập điểm vào đúng. So báo cáo với đồ thị phụ thuộc và các ngoại lệ đã giải thích trước khi quyết định thay đổi.
 
 <a id="muc-13-08-05"></a>
@@ -17797,6 +21527,9 @@ Tạo giả thuyết một tệp được thêm nhưng chưa có nơi gọi. So 
 #### Thước đo có bắt được lỗi thật không?
 
 Chọn một ca Office có biểu thức sai và một ca trình bày kém. Kiểm xem điều kiện mong đợi chỉ yêu cầu báo lỗi hay có mã lỗi cụ thể.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 35 dòng trong <code>tests/artifact-ai-office-ops.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -17836,7 +21569,296 @@ Chọn một ca Office có biểu thức sai và một ca trình bày kém. Ki�
 | [L165](../tests/artifact-ai-office-ops.test.ts#L165) | `patched.qaReport?.ok` | đồng nhất `true` |
 | [L166](../tests/artifact-ai-office-ops.test.ts#L166) | `patched.__pwArtifact` | chứa `"q4-sheet"` |
 
+</details>
+
 **Cách đọc kết quả** · Cần cả mẫu hợp lệ để chống báo sai và mẫu hỏng để chống bỏ lọt. Kết quả đạt trên bộ này không thay cho mở tệp đầu cuối.
+
+<a id="muc-13-code"></a>
+
+### 13.8b Giải phẫu mã nguồn · Kiến trúc 10 trục Eval, Ngân sách cứng và Bộ bắt thoái hóa Baseline
+
+Một bài test đơn lẻ chạy xanh chỉ chứng minh **một điều nhỏ** không hỏng. Để tự tin phát hành cả một nền tảng học tập có AI, PageWise sở hữu hẳn một **hệ thống chấm điểm định lượng (Eval Harness)** trong `evals/` với 10 trục chất lượng (gom vào 5 trụ cột lớn), bộ ngân sách cứng (`EVAL_BUDGETS`) và cơ chế chống thoái hóa tự động đối chiếu với `evals/baseline.json`.
+
+#### 1. Bản đồ trọng số 10 trục và Ngân sách cứng (`evals/config.ts`)
+
+Điểm tổng hợp để đủ chuẩn phát hành (`RELEASE_MIN_SCORE = 90`) là tổng có trọng số của 10 trục chất lượng ($\sum_{p=1}^{10} w_p = 1{,}00$):
+
+$$
+S_{\text{total}} = \sum_{p \in \mathcal{P}} w_p \cdot S_p, \qquad \text{đạt chuẩn phát hành} \iff \Big(\text{mọi Hard Gate đạt}\Big) \land \Big(\text{0 chỉ số vượt } \text{failDelta}\Big) \land \Big(S_{\text{total}} \ge 90\Big)
+$$
+
+Hãy xem trực tiếp bảng trọng số và toàn bộ ngưỡng cứng trong [`evals/config.ts`](../evals/config.ts#L8-L89):
+
+**Trích mã nguồn thật · Trọng số 10 trục chất lượng (tổng = 1.00) và toàn bộ Hard/Soft Budgets của PageWise** — [`evals/config.ts` (dòng 8–89)](../evals/config.ts#L8-L89)
+
+```ts
+export const PILLAR_META: Record<PillarId, { label: string; shortLabel: string; weight: number }> = {
+  engineering: { label: "Engineering Quality", shortLabel: "Engineering", weight: 0.10 },
+  architecture: { label: "Architecture & Maintenance", shortLabel: "Architecture", weight: 0.10 },
+  functional: { label: "Functional Reliability", shortLabel: "Functional", weight: 0.10 },
+  security: { label: "Security & Privacy", shortLabel: "Security", weight: 0.10 },
+  integrity: { label: "Data Integrity & Longevity", shortLabel: "Integrity", weight: 0.10 },
+  ai_quality: { label: "AI & RAG Quality", shortLabel: "AI Quality", weight: 0.15 },
+  learning: { label: "Learning Efficacy", shortLabel: "Learning", weight: 0.15 },
+  independence: { label: "Cognitive Independence", shortLabel: "Independence", weight: 0.05 },
+  performance: { label: "Performance & Efficiency", shortLabel: "Performance", weight: 0.07 },
+  ux_a11y: { label: "UX & Accessibility", shortLabel: "UX & A11y", weight: 0.08 },
+};
+
+export const TIER_ORDER: Record<EvalTier, number> = {
+  quick: 1, standard: 2, deep: 3, nightly: 4, release: 5, longitudinal: 6,
+};
+
+export const RELEASE_MIN_SCORE = 90;
+
+/**
+ * Central quality thresholds & budgets for PageWise.
+ * Adjust deliberately via PRs; do not loosen gates without documented justification.
+ */
+export const EVAL_BUDGETS = {
+  engineering: {
+    maxLintErrors: 0,
+    maxLintWarningsSoft: 40,
+    maxOversizedFilesSoft: 25,
+    maxLineTarget: 450,
+    maxI18nMissingKeys: 0,
+  },
+  codebase: {
+    maxFileLoc: 450,
+    nearLimitFileLoc: 350,
+    maxFunctionLoc: 150,
+    maxComponentLoc: 250,
+    maxCyclomatic: 35,
+    maxApiRouteLoc: 150,
+    maxExplicitAnyHard: 0,
+    maxTsSuppressionsHard: 0,
+    maxUnusedDependenciesHard: 0,
+    maxRawReactMarkdownHard: 0,
+    maxFeaturesMissingBarrelHard: 0,
+    maxDeadFilesHard: 5,
+    maxDeadFilesSoft: 0,
+    maxDuplicationPercentHard: 2.0,
+    maxDuplicationPercentSoft: 1.0,
+    maxRuntimeCyclesSoft: 4,
+    maxUnusedValueExportsSoft: 320,
+    maxBloatedFunctionsSoft: 310,
+    maxHighComplexityFunctionsSoft: 135,
+    maxBloatedApiRoutesSoft: 8,
+    maxEslintDisablesSoft: 40,
+  },
+  aiQuality: {
+    minRagRecallAt5: 0.9,
+    minRagMrr: 0.85,
+    minRagGroundedAnchorRate: 0.85,
+    minJsonRepairPassRate: 1.0,
+    minMermaidSanitizePassRate: 1.0,
+    minOfficeQaPassRate: 1.0,
+    minLiveLlmPassRate: 0.8,
+    minLiveLlmJudgeScore: 3.8,
+  },
+  performance: {
+    maxCanvasGroupScanMs: 15,
+    maxCanvasPanCullingMs: 30,
+    maxRagQueryP95Ms: 80,
+    maxFsrsBatchMs: 25,
+    maxNextStaticJsKb: 16500,
+    maxServerColdStartMs: 15000,
+    maxApiHealthP95Ms: 250,
+  },
+  uxA11y: {
+    maxConsoleErrors: 0,
+    maxPageErrors: 0,
+    maxHorizontalOverflowRoutes: 0,
+    maxAxeCriticalViolations: 0,
+    maxAxeSeriousViolations: 0,
+    maxAxeModerateSoft: 10,
+  },
+} as const;
+```
+
+- **Đọc những ranh giới thép mà mọi lần chạy eval đều khóa chặt**:
+  - **Codebase (dòng 40–50)**: `maxExplicitAnyHard: 0`, `maxTsSuppressionsHard: 0`, `maxRawReactMarkdownHard: 0`, `maxFeaturesMissingBarrelHard: 0` — nghĩa là chỉ cần lọt 1 chỗ `any` trần hay 1 `<ReactMarkdown>` lậu là lập tức trượt!
+  - **AI Quality (dòng 62–71)**: `minRagRecallAt5: 0.90`, `minRagMrr: 0.85`, `minRagGroundedAnchorRate: 0.85`, và bộ sửa JSON/Mermaid/Office QA phải đạt **100%** (`1.0`)!
+  - **Performance (dòng 72–80)**: RAG p95 $\le 80\text{ ms}$, FSRS 500 lượt $\le 25\text{ ms}$, Canvas pan culling $\le 30\text{ ms}$, `.next/static` JS $\le 16.500\text{ KB}$.
+  - **UX & A11y (dòng 81–88)**: `0` console errors, `0` page errors, `0` trang tràn ngang, `0` lỗi axe WCAG critical/serious!
+
+```mermaid
+flowchart TB
+    subgraph Tiers["6 tầng chạy Eval (TIER_ORDER)"]
+        T1["1. quick (~30-60s): tsc, eslint, vitest, offline RAG/JSON/Mermaid, micro-bench"]
+        T2["2. standard: + next build, smoke:local, E2E, cold-start/TTFB, Playwright UI & axe"]
+        T3["3. deep: + smoke:office + Live LLM Judge (nếu bật EVAL_LLM_*)"]
+        T4["4..6. nightly / release (>= 90đ) / longitudinal (tách biệt)"]
+    end
+    T1 --> T2 --> T3 --> T4
+```
+
+#### 2. Bộ so sánh chống thoái hóa thông minh có sàn lọc nhiễu (`evals/core/scoring.ts`)
+
+Nếu RAG p95 hôm qua là `12 ms` và hôm nay là `14 ms` (+16%), có nên chặn PR không? Không — vì ở thang mili giây nhỏ, biến động `2 ms` chỉ là nhiễu CPU! Hãy xem cách [`compareAgainstBaseline`](../evals/core/scoring.ts#L13-L94) xử lý tinh tế cả 3 cơ chế: hướng tốt/xấu (`higher`/`lower`), sàn lọc nhiễu (`minAbsDelta`), và phân cấp cảnh báo (`warnDelta`) vs chặn đỏ (`failDelta`):
+
+$$
+\Delta = v_{\text{now}} - v_{\text{base}}, \qquad \Delta_{\%} = \frac{v_{\text{now}} - v_{\text{base}}}{|v_{\text{base}}|} \times 100\%
+$$
+
+**Trích mã nguồn thật · Hàm shouldRunInTier và compareAgainstBaseline — phân biệt cải thiện, nhiễu nhỏ, cảnh báo và thoái hóa chặn phát hành** — [`evals/core/scoring.ts` (dòng 13–94)](../evals/core/scoring.ts#L13-L94)
+
+```ts
+export function shouldRunInTier(minTier: EvalTier, activeTier: EvalTier): boolean {
+  if (activeTier === "longitudinal" || minTier === "longitudinal") return activeTier === minTier;
+  return TIER_ORDER[minTier] <= TIER_ORDER[activeTier];
+}
+
+export function clampScore(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Number(Math.max(0, Math.min(100, value)).toFixed(1));
+}
+
+export function roundNum(value: number, decimals = 3): number {
+  if (!Number.isFinite(value)) return 0;
+  return Number(value.toFixed(decimals));
+}
+
+export function compareAgainstBaseline(
+  suites: EvalSuiteResult[],
+  baseline: BaselineFile | null
+): {
+  deltas: MetricDelta[];
+  regressionFailures: string[];
+  regressionWarnings: string[];
+} {
+  if (!baseline) {
+    return { deltas: [], regressionFailures: [], regressionWarnings: [] };
+  }
+
+  const deltas: MetricDelta[] = [];
+  const regressionFailures: string[] = [];
+  const regressionWarnings: string[] = [];
+
+  for (const suite of suites) {
+    if (suite.status === "skip" || suite.status === "inconclusive") continue;
+    for (const metric of suite.metrics) {
+      const baseEntry = baseline.metrics[metric.id];
+      if (!baseEntry) continue;
+
+      const delta = roundNum(metric.value - baseEntry.value, 4);
+      const deltaPercent =
+        Math.abs(baseEntry.value) > 1e-9
+          ? roundNum(((metric.value - baseEntry.value) / Math.abs(baseEntry.value)) * 100, 2)
+          : null;
+
+      let status: MetricDelta["status"] = "unchanged";
+      let thresholdNote: string | undefined;
+
+      if (metric.direction !== "neutral" && Math.abs(delta) > 1e-9) {
+        const isWorse =
+          (metric.direction === "higher" && delta < 0) ||
+          (metric.direction === "lower" && delta > 0);
+
+        if (!isWorse) {
+          status = "improved";
+        } else {
+          const mode = metric.deltaMode ?? "absolute";
+          const withinNoiseFloor =
+            mode === "percent" &&
+            metric.minAbsDelta !== undefined &&
+            Math.abs(delta) < metric.minAbsDelta;
+          const magnitude =
+            mode === "percent"
+              ? deltaPercent !== null
+                ? Math.abs(deltaPercent)
+                : Math.abs(delta)
+              : Math.abs(delta);
+
+          if (!withinNoiseFloor && metric.failDelta !== undefined && magnitude > metric.failDelta) {
+            status = "regressed";
+            thresholdNote = `exceeded failDelta (${metric.failDelta}${mode === "percent" ? "%" : metric.unit ? " " + metric.unit : ""})`;
+            regressionFailures.push(
+              `${metric.label} (${metric.id}): ${baseEntry.value} -> ${metric.value} ${metric.unit} (${thresholdNote})`
+            );
+          } else if (!withinNoiseFloor && metric.warnDelta !== undefined && magnitude > metric.warnDelta) {
+            status = "warn";
+            thresholdNote = `exceeded warnDelta (${metric.warnDelta}${mode === "percent" ? "%" : metric.unit ? " " + metric.unit : ""})`;
+            regressionWarnings.push(
+              `${metric.label} (${metric.id}): ${baseEntry.value} -> ${metric.value} ${metric.unit} (${thresholdNote})`
+            );
+          }
+        }
+      }
+
+```
+
+- **Vì sao dòng 68–71 (`withinNoiseFloor`) cực kỳ quan trọng trong thực tế?**
+  - Khi so sánh theo phần trăm (`mode === "percent"`), nếu độ lệch tuyệt đối $|\Delta| < \text{minAbsDelta}$, hệ thống coi là nằm trong vùng nhiễu nền và **không báo động giả**!
+  - Đồng thời, dòng 45 bỏ qua các suite có trạng thái `"skip"` hoặc `"inconclusive"` (ví dụ không có API key để chạy Live LLM) để không bao giờ ghi đè baseline bằng số `0` giả tạo!
+
+```mermaid
+flowchart TD
+    M["Chỉ số mới vs evals/baseline.json"] --> D{"Hướng xấu đi? (higher mà giảm / lower mà tăng)"}
+    D -- "Không" --> IMP["unchanged / improved (Xanh)"]
+    D -- "Có" --> NOISE{"deltaMode='percent' & |delta| < minAbsDelta?"}
+    NOISE -- "Trong vùng nhiễu" --> OK["Không báo động giả"]
+    NOISE -- "Vượt nhiễu" --> FAIL{"magnitude > failDelta?"}
+    FAIL -- "Có" --> RED["status = regressed -> CHẶN ĐỎ toàn bộ lần chạy Eval"]
+    FAIL -- "Không" --> WARN{"magnitude > warnDelta?"}
+    WARN -- "Có" --> YEL["status = warn -> Ghi cảnh báo vào báo cáo"]
+    WARN -- "Không" --> OK
+```
+
+#### 3. Thứ tự chạy 31 bộ đánh giá trong `evals/suites/index.ts`
+
+Mỗi khi bạn thêm tính năng mới bằng `npm run scaffold:feature -- <tên>`, bạn phải thay bản stub trong `evals/suites/<tên>.eval.ts` và đăng ký vào [`EVAL_SUITES`](../evals/suites/index.ts#L33-L70) — chú ý thứ tự chạy: `functionalSuite` phải đứng trước `performanceRuntimeSuite` và `uxA11ySuite` vì nó chịu trách nhiệm chạy `next build` dựng `.next` dùng chung:
+
+**Trích mã nguồn thật · Danh sách 31 Eval Suite hợp nhất — thứ tự sắp xếp đảm bảo dùng lại bản .next build không lãng phí** — [`evals/suites/index.ts` (dòng 33–70)](../evals/suites/index.ts#L33-L70)
+
+```ts
+/**
+ * Central registry of all PageWise evaluation suites.
+ * Execution order matters: `functionalSuite` builds `.next` before `performanceRuntimeSuite` and `uxA11ySuite`.
+ * Register new feature eval suites here so they automatically join the unified scorecard.
+ */
+export const EVAL_SUITES: EvalSuite[] = [
+  engineeringSuite,
+  codebaseAuditSuite,
+  sandboxSuite,
+  harnessSuite,
+  aiQualityOfflineSuite,
+  studyCoreOfflineSuite,
+  sovereigntySuite,
+  memorySuite,
+  learnerModelSuite,
+  epistemicSuite,
+  pedagogyV2Suite,
+  learningEfficacySuite,
+  performanceMicroSuite,
+  functionalSuite,
+  performanceRuntimeSuite,
+  uxA11ySuite,
+  aiLiveLlmSuite,
+  scaleSuite,
+  learningStudy,
+  independenceStudy,
+  uxStudy,
+  simulationSuite,
+  materialsSuite,
+  mutationSuite,
+  stabilitySuite,
+  ingestionSuite,
+  pipelineSuite,
+  pluginSuite,
+  guardSuite,
+  journeySuite,
+  durabilitySuite,
+];
+```
+
+```mermaid
+flowchart LR
+    DEV["Sửa mã nguồn"] --> Q["npm run eval:quick (Bắt buộc mọi thay đổi)"]
+    Q --> S["npm run eval:standard (Khi chạm UI, Route, DB, Build, Pre-PR)"]
+    S --> D["npm run eval:deep (Khi chạm AI Prompt, RAG, Structured Output)"]
+    D --> BASE["Chỉ nâng mốc khi cải thiện thật: npm run eval:baseline:update -- --tier=standard"]
+```
 
 <a id="chu-du-an-13"></a>
 
@@ -17864,6 +21886,34 @@ flowchart LR
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Một dự án phần mềm + AI mà không có thước đo cố định thì mỗi lần sửa một tính năng mới sẽ âm thầm làm hỏng hai tính năng cũ. Bộ **31 eval suite cùng 195 tệp kiểm thử tự động** của PageWise (bao gồm cả các bộ kiểm thử mới cho Agent Harness v2: [`harness-context-engine.test.ts`](../tests/harness-context-engine.test.ts), [`harness-execution-modes.test.ts`](../tests/harness-execution-modes.test.ts), [`harness-subagents.test.ts`](../tests/harness-subagents.test.ts), [`harness-turn-rewind.test.ts`](../tests/harness-turn-rewind.test.ts), [`harness-durable-hooks-mcp.test.ts`](../tests/harness-durable-hooks-mcp.test.ts); Vault & Web: [`notes-attachments-trash-sync.test.ts`](../tests/notes-attachments-trash-sync.test.ts), [`web-smart-media.test.ts`](../tests/web-smart-media.test.ts); Settings/Chat mới: [`settings-hub-phase5.test.ts`](../tests/settings-hub-phase5.test.ts), [`ui-theme-studio.test.ts`](../tests/ui-theme-studio.test.ts), [`standalone-chat-settings-redesign.test.ts`](../tests/standalone-chat-settings-redesign.test.ts), [`chat-grill-me-and-skill-pills.test.ts`](../tests/chat-grill-me-and-skill-pills.test.ts), [`chat-comprehensive-skills-and-palette.test.ts`](../tests/chat-comprehensive-skills-and-palette.test.ts); và bộ kiểm thử hợp đồng/ranh giới: [`learning-api-contracts.test.ts`](../tests/learning-api-contracts.test.ts), [`workspace-boundaries.test.ts`](../tests/workspace-boundaries.test.ts)) chính là **"hệ miễn dịch tự động"** giúp một mình bạn vẫn kiểm soát chất lượng vững vàng như cả một đội ngũ lớn.
+
+<a id="lab-13"></a>
+
+### 13.10 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng chính "người chấm điểm" (`evals/core/scoring.ts`) bằng bộ kiểm thử tự thân của hệ thống Eval, rồi chạy thử cổng kiểm định nhanh `eval:quick`.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch13-eval-system
+   ```
+2. **Chạy bộ kiểm thử cho chính hệ thống Eval**:
+   ```bash
+   npx vitest run tests/eval-system.test.ts tests/eval-benchmark.test.ts tests/eval-observations.test.ts
+   ```
+3. **Chạy cổng kiểm định nhanh bắt buộc của PageWise**:
+   ```bash
+   npm run eval:quick
+   ```
+4. **Đọc đối chiếu `shouldRunInTier`**: Mở [`evals/core/scoring.ts`](../evals/core/scoring.ts#L13-L16) và giải thích vì sao tầng `"longitudinal"` (đánh giá học tập dài hạn nhiều tuần) lại có câu lệnh `if` riêng ở dòng 14 thay vì so sánh bằng `TIER_ORDER[minTier] <= TIER_ORDER[activeTier]`.
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 13</summary>
+
+- Tầng `"longitudinal"` là bài đánh giá theo dõi tiến bộ học tập dài hạn chuyên biệt. Nhờ dòng 14 (`if (activeTier === "longitudinal" || minTier === "longitudinal") return activeTier === minTier;`), khi chạy `--tier=release` hệ thống không vô tình chạy các suite `longitudinal`, và ngược lại khi chạy `--tier=longitudinal` chỉ chạy đúng các suite dài hạn mà không kéo theo cả bộ build/E2E!
+- Khi `npm run eval:quick` hoàn tất, hãy chú ý phần tóm tắt Hard Gates và Regression Deltas — đó chính là "bảng xét nghiệm sức khỏe" mà `AGENTS.md` yêu cầu kiểm tra trước khi chốt mọi thay đổi.
+
+</details>
 
 <a id="phieu-c-13"></a>
 
@@ -17934,7 +21984,9 @@ flowchart TD
 - [14.1 Một hồ sơ điều tra hoàn chỉnh](#muc-14-01)
 - [14.2 Trực hỗ trợ · Mười bốn biên bản điều tra](#muc-14-02)
 - [14.3 Phòng trực · Gói tin đến đủ nhưng màn hình vẫn sai](#dao-sau-14)
+- [14.3b Giải phẫu mã nguồn · 4 điểm hay gây lỗi tinh vi nhất: Luồng UTF-8, Sửa JSON, Sửa Mermaid và Chặn vòng lặp vô hạn](#muc-14-code)
 - [14.4 Góc chủ dự án · Sổ tay trực sự cố & quy tắc "1 lỗi = 1 bài test chống tái phát"](#chu-du-an-14)
+- [14.5 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-14)
 - [Phiếu C · Điều tra lỗi chỉ xuất hiện sau khi đổi nguồn](#phieu-c-14)
 
 | Triệu chứng | Phép thử đầu tiên | Nếu kết quả trái dự đoán |
@@ -18943,6 +22995,324 @@ Chỉ dùng lượt giả. Lập biên bản sau khi chạy bằng tay mẫu đ�
 
 Không cần ghi nguyên văn hội thoại của người dùng để giải thích ba số thứ tự trong biên bản này. Giữ dữ liệu thật ngoài báo cáo học tập.
 
+<a id="muc-14-code"></a>
+
+### 14.3b Giải phẫu mã nguồn · 4 điểm hay gây lỗi tinh vi nhất: Luồng UTF-8, Sửa JSON, Sửa Mermaid và Chặn vòng lặp vô hạn
+
+Khi điều tra sự cố thực chiến, 80% các lỗi "khó tái hiện" ở ứng dụng AI cục bộ rơi vào đúng 4 vùng: **gói tin stream bị chẻ ngang**, **model trả JSON lẫn thẻ `<think>` hoặc dấu phẩy thừa**, **sơ đồ Mermaid chứa ngoặc/từ khóa cấm**, và **agent kẹt vào vòng lặp gọi lại cùng 1 công cụ**. Hãy đọc thẳng 4 tệp mã nguồn giải cứu chúng!
+
+#### 1. Bộ đọc luồng NDJSON chống vỡ ký tự tiếng Việt UTF-8 (`stream-client-reader.ts`)
+
+Một ký tự tiếng Việt như chữ `"ọ"` chiếm **3 byte** trong UTF-8. Đường mạng có thể cắt đúng giữa byte 1 và byte 2 sang hai gói `Uint8Array` khác nhau! Xem cách 43 dòng trong [`src/features/chat/stream-client-reader.ts`](../src/features/chat/stream-client-reader.ts#L3-L43) xử lý trọn vẹn cả 3 tình huống: chẻ byte UTF-8, chẻ giữa dòng JSON, và người dùng bấm Hủy đột ngột:
+
+**Trích mã nguồn thật · consumeChatEventStream — giải mã UTF-8 chế độ stream: true, giữ phần đuôi chưa hết dòng và giải phóng reader lock trong finally** — [`src/features/chat/stream-client-reader.ts` (dòng 3–43)](../src/features/chat/stream-client-reader.ts#L3-L43)
+
+```ts
+export async function consumeChatEventStream(
+  res: Response,
+  onEvent: (ev: ChatStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted();
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const dispatch = (line: string) => {
+    signal?.throwIfAborted();
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as ChatStreamEvent;
+    if (!event || typeof event.type !== "string") {
+      throw new SyntaxError("Invalid chat event");
+    }
+    onEvent(event);
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) dispatch(line);
+    }
+    dispatch(buffer + decoder.decode());
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
+```
+
+- **4 chi tiết kỹ thuật bắt buộc soi khi debug lỗi mất chữ hoặc treo luồng**:
+  1. **Dòng 30 (`decoder.decode(value, { stream: true })`)**: Cờ `{ stream: true }` giữ lại các byte dở dang cuối gói để ghép tiếp với gói kế — thiếu cờ này là chữ tiếng Việt biến thành dấu ``!
+  2. **Dòng 31–32 (`lines.pop() ?? ""`)**: Giữ phần dòng chưa có ký tự `\n` ở cuối lại vào `buffer` thay vì vội đem đi `JSON.parse()`!
+  3. **Dòng 35 (`dispatch(buffer + decoder.decode())`)**: Khi stream đóng (`done === true`), xả nốt những byte còn sót trong decoder và dòng cuối cùng không có `\n` ở đuôi!
+  4. **Dòng 39–42 (`finally { removeEventListener; reader.releaseLock(); }`)**: Dọn sạch listener và nhả khóa luồng kể cả khi xảy ra lỗi, tránh rò rỉ bộ nhớ trình duyệt.
+
+```mermaid
+sequenceDiagram
+    participant NET as Mạng (Uint8Array chunks)
+    participant DEC as TextDecoder(stream: true)
+    participant BUF as Line Buffer (NDJSON)
+    participant UI as StreamAccumulator
+    NET->>DEC: Gói 1 — đầu dòng JSON tới chữ h + 2 byte đầu của chữ ọ
+    DEC->>BUF: Giải mã chữ h, giữ tạm 2 byte dở dang chưa xuất
+    BUF->>BUF: Chưa thấy ký tự xuống dòng -> giữ nguyên trong buffer
+    NET->>DEC: Gói 2 — byte thứ 3 của chữ ọ + cuối dòng JSON + dòng done
+    DEC->>BUF: Ghép trọn chữ ọ -> hoàn chỉnh dòng JSON thứ nhất
+    BUF->>UI: JSON.parse(dòng 1) -> vẽ chữ học
+    NET->>DEC: Stream kết thúc (done = true)
+    DEC->>BUF: decoder.decode() xả đuôi + dòng cuối done
+    BUF->>UI: Hoàn tất phiên & reader.releaseLock()
+```
+
+#### 2. Phẫu thuật JSON bẩn từ Reasoning Models mà không phá chuỗi bên trong (`json-repair.ts`)
+
+Các model suy luận (DeepSeek-R1, Qwen3, Ollama reasoning...) hay xuất thêm `<think>...</think>` hoặc ngắt giữa chừng khi chạm `maxOutputTokens`, kèm dấu phẩy thừa `,}` trước ngoặc đóng. Nếu dùng regex ngây thơ `.replace(/,\s*}/g, "}")`, bạn sẽ **phá hỏng cả nội dung văn bản** bên trong chuỗi JSON! Hãy xem cách [`src/lib/ai/json-repair.ts`](../src/lib/ai/json-repair.ts#L10-L83) chỉ sửa **bên ngoài chuỗi JSON**:
+
+**Trích mã nguồn thật · Gỡ thẻ <think> (kể cả thẻ chưa kịp đóng) và xóa dấu phẩy thừa nghiêm ngặt BÊN NGOÀI chuỗi trích dẫn** — [`src/lib/ai/json-repair.ts` (dòng 10–83)](../src/lib/ai/json-repair.ts#L10-L83)
+
+```ts
+export function stripReasoningAndOuterFence(raw: string): string {
+  let cleaned = raw
+    .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|<(think|thought)>[\s\S]*?<\/\1>/gi,
+      (match) => match.startsWith('"') ? match : ""
+    )
+    .trim();
+
+  // Strip an unclosed trailing <think>/<thought> block outside string literals
+  // (happens when a reasoning model hits maxOutputTokens before closing the tag).
+  cleaned = cleaned
+    .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|<(think|thought)>[\s\S]*$/gi,
+      (match) => match.startsWith('"') ? match : ""
+    )
+    .trim();
+
+  // Strip a single outer ```json ... ``` fence wrapper if the entire payload is fenced
+  const outerFence = cleaned.match(/^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i);
+  if (outerFence) {
+    cleaned = outerFence[1].trim();
+  } else if (/^```(?:json)?\s*[\r\n]?/i.test(cleaned)) {
+    // Handle prose before/after a top-level fenced block
+    const fencedBlock = cleaned.match(/```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i);
+    if (fencedBlock) {
+      const inner = fencedBlock[1].trim();
+      if (inner.startsWith("{") || inner.startsWith("[")) {
+        cleaned = inner;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
+/**
+ * Removes trailing commas before `}` or `]` strictly OUTSIDE JSON string literals.
+ */
+function stripTrailingCommasOutsideStrings(jsonText: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < jsonText.length; i++) {
+    const ch = jsonText[i];
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < jsonText.length && /\s/.test(jsonText[j])) j++;
+      if (jsonText[j] === "}" || jsonText[j] === "]") {
+        continue;
+      }
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+```
+
+- **Mẹo regex cực sắc ở dòng 12–14**: `"[^"\\]*(?:\\.[^"\\]*)*"|<(think|thought)>...` — khớp chuỗi JSON trước rồi trả nguyên xi (`match.startsWith('"') ? match : ""`), nên nếu câu hỏi/thẻ ghi nhớ của người dùng có viết ví dụ thẻ `<think>` bên trong chuỗi JSON, nó vẫn được bảo toàn nguyên vẹn!
+
+#### 3. Bộ vệ sinh sơ đồ Mermaid chống từ khóa cấm `end` (`mermaid-repair.ts`)
+
+Mermaid có một cái bẫy khét tiếng: nếu AI đặt ID một nút là `end[Kết thúc]`, toàn bộ sơ đồ vỡ tan vì `end` là từ khóa đóng `subgraph`! Xem cách [`sanitizeMermaidDiagram`](../src/lib/ai/mermaid-repair.ts#L20-L75) tự chữa hàng loạt lỗi cú pháp chỉ bằng bước xác định trước khi phải tốn token gọi AI sửa lại:
+
+**Trích mã nguồn thật · Lọc chỉ thị, bọc ngoặc kép nhãn có ký tự đặc biệt và đổi ID cấm 'end' sang 'EndNode'** — [`src/lib/ai/mermaid-repair.ts` (dòng 20–75)](../src/lib/ai/mermaid-repair.ts#L20-L75)
+
+```ts
+export function sanitizeMermaidDiagram(raw: string, fallbackTitle: string): string {
+  const cleaned = stripReasoningAndOuterFence(raw)
+    .replace(/```mermaid/gi, "")
+    .replace(/```/g, "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+
+  const rawLines = cleaned.split("\n");
+  const headerIdx = rawLines.findIndex((line) => {
+    const t = line.trim();
+    return (
+      t.startsWith("flowchart") ||
+      t.startsWith("graph") ||
+      t.startsWith("mindmap")
+    );
+  });
+
+  if (headerIdx === -1) {
+    const safeTitle =
+      fallbackTitle.replace(/[()[\]"{}]/g, "").slice(0, 42) || "Document";
+    return `flowchart LR\n  Root["${safeTitle}"] --> A["Key Concepts"]`;
+  }
+
+  // Keep any leading %%{init:...}%% directives before the diagram header
+  const leadingDirectives = rawLines
+    .slice(0, headerIdx)
+    .filter((l) => l.trim().startsWith("%%"));
+  const bodyLines = rawLines.slice(headerIdx);
+
+  const sanitizedBody = bodyLines.map((line, idx) => {
+    const trimmed = line.trim();
+    if (idx === 0 || !trimmed || trimmed.startsWith("%%")) return line;
+
+    let next = line;
+
+    // 1) Sanitize ["..."] labels including ones containing inner quotes or brackets
+    next = next.replace(/\["([^\n]*?)"\]/g, (_m, inner: string) => {
+      return `["${cleanMermaidLabelText(inner)}"]`;
+    });
+
+    // 2) Quote unquoted square labels that contain unsafe punctuation like () or :
+    next = next.replace(
+      /(\b[A-Za-z][A-Za-z0-9_]*)\[([^"\n\]]+)\]/g,
+      (_m, id: string, inner: string) => {
+        return `${id}["${cleanMermaidLabelText(inner)}"]`;
+      }
+    );
+
+    // 3) Avoid Mermaid reserved keyword `end` as a standalone node ID
+    next = next.replace(/\bend(?=\s*(\[|\(|-->|---))/g, "EndNode");
+
+    return next;
+  });
+
+  return [...leadingDirectives, ...sanitizedBody].join("\n").trim();
+}
+```
+
+#### 4. Cầu chì ngắt vòng lặp điên của Agent (`DoomLoopGuard` trong `doom-loop-guard.ts`)
+
+Khi trợ lý AI gọi sai tham số một công cụ và cứ thử đi thử lại 10 lần liên tiếp, không chỉ đốt sạch tiền token mà còn treo phiên chat! [`DoomLoopGuard`](../src/features/chat/harness/doom-loop-guard.ts#L36-L53) và [`checkBeforeCall`](../src/features/chat/harness/doom-loop-guard.ts#L77-L130) ngăn chặn triệt để bằng dấu vân tay tham số chuẩn hóa:
+
+{{SNIP:src/features/chat/harness/doom-loop-guard.ts:36:53:ts:stableStringify sắp xếp khóa object theo thứ tự bảng chữ cái để {a:1,b:2} và {b:2,a:1} cho cùng 1 dấu vân tay}}
+
+**Trích mã nguồn thật · Cầu chì chặn ở lần gọi giống hệt thứ 3, lỗi giống hệt thứ 2, hoặc lỗi liên tiếp thứ 4 — kèm gợi ý tự hồi phục** — [`src/features/chat/harness/doom-loop-guard.ts` (dòng 77–130)](../src/features/chat/harness/doom-loop-guard.ts#L77-L130)
+
+```ts
+  checkBeforeCall(
+    toolName: string,
+    args: unknown,
+    locale: "vi" | "en" = "en"
+  ): DoomLoopCheckResult {
+    const fp = fingerprintToolCall(toolName, args);
+    const matchingInWindow = this.recentCalls.filter((c) => c.fingerprint === fp);
+    const matchingErrors = matchingInWindow.filter((c) => !c.ok).length;
+
+    if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+      this.tripped = true;
+      return {
+        action: "block",
+        tripped: true,
+        reason:
+          locale === "vi"
+            ? `Công cụ đã gặp lỗi ${this.consecutiveErrors} lần liên tiếp. Dừng gọi thêm công cụ để tổng hợp câu trả lời.`
+            : `Tools failed ${this.consecutiveErrors} times consecutively. Stopping further tool calls to synthesize the answer.`,
+        recoveryHint:
+          "Stop calling tools and answer the user directly using the information you already gathered, noting any limitation clearly.",
+      };
+    }
+
+    if (this.tripped || matchingErrors >= 2 || matchingInWindow.length >= this.maxIdenticalCalls - 1) {
+      this.tripped = true;
+      return {
+        action: "block",
+        tripped: true,
+        reason:
+          locale === "vi"
+            ? `Phát hiện vòng lặp gọi lại cùng một công cụ "${toolName}" với tham số giống hệt nhau.`
+            : `Detected repeated identical calls to "${toolName}" with the same arguments.`,
+        recoveryHint:
+          `You already called "${toolName}" with identical arguments. Do not repeat it; either use different parameters or write your final response now.`,
+      };
+    }
+
+    return { action: "allow", tripped: false };
+  }
+
+  recordResult(toolName: string, args: unknown, ok: boolean): void {
+    const fp = fingerprintToolCall(toolName, args);
+    this.recentCalls.push({ toolName, fingerprint: fp, ok });
+    if (this.recentCalls.length > this.windowSize) {
+      this.recentCalls.shift();
+    }
+    if (ok) {
+      this.consecutiveErrors = 0;
+    } else {
+      this.consecutiveErrors += 1;
+      if (this.consecutiveErrors >= this.maxConsecutiveErrors) {
+        this.tripped = true;
+      }
+    }
+```
+
+```mermaid
+flowchart TD
+    TC["Agent chuẩn bị gọi tool(args)"] --> FP["stableStringify(args) -> fingerprint"]
+    FP --> C1{"consecutiveErrors >= 4?"}
+    C1 -- "Có" --> BLK1["BLOCK + tripped=true: Dừng gọi tool, tổng hợp trả lời bằng dữ liệu đã có"]
+    C1 -- "Không" --> C2{"Cùng fingerprint lỗi >= 2 lần HOẶC gọi lặp >= 2 lần trước đó?"}
+    C2 -- "Có" --> BLK2["BLOCK + tripped=true + recoveryHint đổi tham số / trả lời ngay"]
+    C2 -- "Không" --> ALLOW["ALLOW -> Thực thi tool -> recordResult(ok)"]
+    ALLOW --> RES{"ok === true?"}
+    RES -- "Có" --> Z["Reset consecutiveErrors = 0"]
+    RES -- "Không" --> INC["consecutiveErrors++ (cập nhật cửa sổ 12 lệnh gần nhất)"]
+```
+
+```mermaid
+flowchart LR
+    SYM["Triệu chứng lỗi AI / UI"] --> Q1{"Gói tin stream hỏng JSON / chữ vỡ?"}
+    Q1 -- "Có" --> F1["Soi stream-client-reader.ts (UTF-8 / NDJSON buffer)"]
+    Q1 -- "Không" --> Q2{"Structured Output / Mermaid lỗi cú pháp?"}
+    Q2 -- "Có" --> F2["Soi json-repair.ts / mermaid-repair.ts"]
+    Q2 -- "Không" --> Q3{"Agent chạy mãi không dừng?"}
+    Q3 -- "Có" --> F3["Soi doom-loop-guard.ts + chat_run_traces"]
+    Q3 -- "Không" --> F4["Soi luồng ngữ cảnh & DB (Ch 06–08)"]
+```
+
 <a id="chu-du-an-14"></a>
 
 ### 14.4 Góc chủ dự án · Sổ tay trực sự cố & quy tắc "1 lỗi = 1 bài test chống tái phát"
@@ -18968,6 +23338,36 @@ flowchart LR
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Phần mềm không bao giờ hết lỗi 100%, nhưng một chủ dự án bản lĩnh không bao giờ để **cùng một lỗi cắn mình hai lần**. Mỗi biên bản điều tra biến thành 1 bài kiểm thử tự động — đó là cách dự án càng chạy lâu càng cứng cáp.
+
+<a id="lab-14"></a>
+
+### 14.5 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng trực tiếp các bộ chống lỗi luồng stream, sửa JSON/Mermaid và cầu chì `DoomLoopGuard` bằng bộ kiểm thử hồi quy thật.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch14-differential-debugging
+   ```
+2. **Chạy kiểm thử biến thể luồng stream, sửa định dạng và cầu chì agent**:
+   ```bash
+   npx vitest run tests/chat-stream-variants.test.ts tests/phase1-chat-harness-fixes.test.ts tests/agent-harness-phase2.test.ts
+   ```
+3. **Thí nghiệm suy luận chẩn đoán trên mã thật**:
+   - Giả sử Agent gọi `search_document({ docId: "A", query: "500 mg" })`, sau đó ở bước 2 gọi `search_document({ query: "500 mg", docId: "A" })` (đảo thứ tự 2 khóa object). Mở [`src/features/chat/harness/doom-loop-guard.ts`](../src/features/chat/harness/doom-loop-guard.ts#L36-L53): hai lần gọi này có cho **cùng 1 `fingerprint`** không?
+   - Mở [`src/features/chat/stream-client-reader.ts`](../src/features/chat/stream-client-reader.ts#L35): nếu server gửi 1 dòng JSON hợp lệ duy nhất **không có `\n` ở cuối** rồi đóng kết nối, dòng đó có bị mất không?
+4. **Kiểm tra kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 14</summary>
+
+- **Đảo thứ tự khóa object**: Cho **cùng 1 `fingerprint`**! Vì dòng 43 trong `stableStringify` gọi `Object.keys(obj).sort()`, cả hai object đều chuẩn hóa về `search_document:{"docId":"A","query":"500 mg"}` — nên Agent không thể lách `DoomLoopGuard` chỉ bằng cách đảo vị trí tham số!
+- **Dòng JSON cuối thiếu `\n`**: **Không bị mất!** Nhờ dòng 35 `dispatch(buffer + decoder.decode())` sau vòng lặp `while`, phần còn lại trong `buffer` vẫn được phân tích và chuyển cho `onEvent`.
+
+</details>
 
 <a id="phieu-c-14"></a>
 
@@ -19039,7 +23439,9 @@ flowchart LR
 - [15.2 Xung đột Vault và giới hạn của một mốc đồng bộ](#muc-15-02)
 - [15.3 Hội đồng kiến trúc · 15 quyết định có thể bị bác bỏ](#muc-15-03)
 - [15.4 Một ghi chú biến mất · Phân biệt đổi tên, sao chép và xóa](#muc-15-04)
+- [15.4b Giải phẫu mã nguồn · Đồng bộ 2 chiều Vault (Đổi tên vs Sao chép) và Tua lại theo mốc phiên bản](#muc-15-code)
 - [15.5 Góc chủ dự án · Làm chủ các quyết định kiến trúc cốt lõi của PageWise](#chu-du-an-15)
+- [15.6 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-15)
 - [Phiếu C · Bảo vệ cách lưu đính chính](#phieu-c-15)
 
 | Quyết định quan sát được | Điều thuận lợi | Chi phí hoặc giới hạn | Khi nào mở lại quyết định? |
@@ -20102,6 +24504,198 @@ Theo [dịch vụ điều phối](../src/features/notes/vault-sync-service.ts#L5
 
 Giả sử DB đã ghi xong nhưng một lần ghi tệp sau đó thất bại. Người điều tra cần giữ riêng ba bằng chứng là tình trạng DB, các tệp đã ghi được và manifest cuối cùng đọc được. Một giao dịch DB thành công chỉ xác nhận phần việc thuộc DB. Khi trình bày [bài hai thiết bị](#tuan-41), hãy nêu rõ cơ chế bổ sung nào xử lý được khoảng hở này trong thiết kế của bạn.
 
+<a id="muc-15-code"></a>
+
+### 15.4b Giải phẫu mã nguồn · Đồng bộ 2 chiều Vault (Đổi tên vs Sao chép) và Tua lại theo mốc phiên bản
+
+Một quyết định kiến trúc tốt không bao giờ chỉ "chạy được ở ca đẹp", mà phải trả lời rành mạch: **chi phí lưu trữ đẩy về đâu, xung đột dữ liệu giải quyết thế nào, và làm sao không phá hỏng dữ liệu gốc của người học?** Hãy đọc 3 đoạn mã kiến trúc xuất sắc nhất của PageWise về đồng bộ Vault và Turn Rewind.
+
+#### 1. Phân biệt *sao chép tệp* với *đổi tên / di chuyển tệp* trong Vault Sync (`vault-sync-diff.ts`)
+
+Giả sử An dùng Obsidian/Explorer nhân bản tệp `so-tay-ha-sot.md` (bên trong frontmatter có sẵn `pw_id: note_123`) thành `so-tay-ha-sot-copy.md`. Bây giờ trên đĩa có **2 tệp cùng mang `pw_id: note_123`**! Nếu code ngây thơ cứ thấy `pw_id` là ghi đè lên `note_123`, bản sao sẽ **cướp đoạt và ghi đè** ghi chú gốc! Hãy xem cách [`matchDiskNote`](../src/features/notes/vault-sync-diff.ts#L9-L54) phân xử chính xác:
+
+**Trích mã nguồn thật · Luật phân biệt Move/Rename với Copy: đường dẫn trong manifest thắng pw_id nếu tệp gốc vẫn còn trên đĩa** — [`src/features/notes/vault-sync-diff.ts` (dòng 9–54)](../src/features/notes/vault-sync-diff.ts#L9-L54)
+
+```ts
+export function matchDiskNote(state: State, diskItem: DiskItem, handledNoteIds: Set<string>) {
+  const { noteByRelPath, noteById, manifest, diskByRelLower } = state;
+  const parsedFm = parseObsidianFrontmatter(diskItem.raw);
+  const pwIdProp = parsedFm.pwId?.trim() || "";
+  const relMatchedId = noteByRelPath.get(diskItem.relPath.toLowerCase()) || null;
+
+  // Path identity (from the manifest) wins over the in-file pw_id when the
+  // pw_id's own file is still present somewhere else — that is a copy, not
+  // a move, and must not hijack the original note. If the pw_id's old path
+  // disappeared, the file was moved/renamed and pw_id is the correct match.
+  let matchedNoteId: string | null = null;
+  if (relMatchedId && !handledNoteIds.has(relMatchedId)) {
+    const pwEntry = pwIdProp ? manifest.entries[pwIdProp] : undefined;
+    const pwIsUnhandledKnown =
+      Boolean(pwIdProp) &&
+      !handledNoteIds.has(pwIdProp) &&
+      (noteById.has(pwIdProp) || Boolean(pwEntry));
+    const pwPathStillOnDisk = Boolean(
+      pwEntry && diskByRelLower.has(pwEntry.relPath.toLowerCase())
+    );
+    if (
+      pwIsUnhandledKnown &&
+      pwIdProp !== relMatchedId &&
+      pwEntry &&
+      !pwPathStillOnDisk
+    ) {
+      matchedNoteId = pwIdProp;
+    } else {
+      matchedNoteId = relMatchedId;
+    }
+  } else if (
+    !relMatchedId &&
+    pwIdProp &&
+    !handledNoteIds.has(pwIdProp) &&
+    (noteById.has(pwIdProp) || manifest.entries[pwIdProp])
+  ) {
+    matchedNoteId = pwIdProp;
+  }
+
+  const fileBaseTitle = path.posix
+    .basename(diskItem.relPath)
+    .replace(/\.md$/i, "");
+  const relFolder = path.posix.dirname(diskItem.relPath);
+  const cleanRelFolder = relFolder === "." ? "" : relFolder;
+  return { parsedFm, matchedNoteId, fileBaseTitle, cleanRelFolder };
+}
+```
+
+- **Nguyên lý bất biến đằng sau 45 dòng này**:
+  - **Dòng 26–28 (`pwPathStillOnDisk`)**: Kiểm tra xem đường dẫn cũ của `pw_id` trong manifest còn tồn tại trên đĩa không.
+  - **Nếu đường dẫn cũ ĐÃ BIẾN MẤT (`!pwPathStillOnDisk`)**: Tệp vừa được **di chuyển hoặc đổi tên** → khớp theo `pw_id` để giữ nguyên lịch sử và liên kết của ghi chú!
+  - **Nếu đường dẫn cũ VẪN CÒN TRÊN ĐĨA**: Đây là một **bản sao (copy)** → không được cướp `pw_id` của bản gốc, phải coi là ghi chú mới độc lập!
+
+```mermaid
+flowchart TD
+    F["Tệp .md trên đĩa mang frontmatter pw_id = X"] --> C1{"Đường dẫn cũ của X trong manifest còn tồn tại trên đĩa?"}
+    C1 -- "Còn tồn tại" --> COPY["Đây là BẢN SAO (Copy) -> KHÔNG chiếm quyền X, tạo ghi chú mới"]
+    C1 -- "Đã biến mất" --> MOVE["Đây là ĐỔI TÊN / DI CHUYỂN -> Khớp vào ghi chú X, giữ nguyên ID & Backlinks"]
+```
+
+#### 2. So sánh 3 chiều bằng SHA-256 (`diffVaultNote`)
+
+Để biết một ghi chú chỉ đổi trên đĩa, chỉ đổi trong SQLite, hay **cả hai bên đều đổi kể từ lần đồng bộ trước (xung đột thật)**, PageWise không dựa vào đồng hồ `mtime` (vốn hay lệch giữa múi giờ/USB/cloud drive) mà so sánh bộ 4 mã băm SHA-256 trong [`diffVaultNote`](../src/features/notes/vault-sync-diff.ts#L56-L102):
+
+**Trích mã nguồn thật · So sánh 3 chiều (prevDiskHash, prevDbHash vs diskHash, dbHash) phát hiện xung đột thật và giữ cờ carryConflict** — [`src/features/notes/vault-sync-diff.ts` (dòng 56–102)](../src/features/notes/vault-sync-diff.ts#L56-L102)
+
+```ts
+export function diffVaultNote(
+  state: State, diskItem: DiskItem, note: State["dbNotes"][number],
+  parsedFm: ReturnType<typeof parseObsidianFrontmatter>, fileBaseTitle: string, cleanRelFolder: string
+) {
+  const { folderPathById, manifest } = state;
+  const dbSerialized = serializeNoteToObsidianMd(note);
+  const dbHash = sha256(dbSerialized);
+  const prevEntry = manifest.entries[note.id];
+  const prevDiskHash = prevEntry?.diskHash || "";
+  const prevDbHash = prevEntry?.dbHash || "";
+  const diskMoved =
+    Boolean(prevEntry) &&
+    diskItem.relPath.toLowerCase() !== prevEntry.relPath.toLowerCase();
+  const diskRenamed =
+    Boolean(prevEntry) &&
+    path.posix.basename(prevEntry.relPath).toLowerCase() !==
+      path.posix.basename(diskItem.relPath).toLowerCase();
+  const prevFolderPath = prevEntry
+    ? folderOfRelPath(prevEntry.relPath)
+    : cleanRelFolder;
+  const dbFolderPath = note.folderId
+    ? folderPathById.get(note.folderId) || ""
+    : "";
+  const dbTitleChanged =
+    Boolean(prevEntry) &&
+    prevEntry.title !== undefined &&
+    note.title !== prevEntry.title;
+  const dbFolderChanged =
+    Boolean(prevEntry) &&
+    dbFolderPath.toLowerCase() !== prevFolderPath.toLowerCase();
+  const diskTitle =
+    (parsedFm.title || "").trim() ||
+    (diskRenamed ? fileBaseTitle : note.title) ||
+    fileBaseTitle;
+  const diskChanged =
+    prevDiskHash !== "" ? diskItem.hash !== prevDiskHash : true;
+  const dbContentChanged =
+    prevDbHash !== "" ? dbHash !== prevDbHash : false;
+  const dbChanged =
+    dbContentChanged || dbTitleChanged || dbFolderChanged;
+  const contentEqual = diskItem.hash === dbHash;
+  const carryConflict = Boolean(prevEntry?.conflict);
+  return {
+    dbSerialized, dbHash, prevEntry, diskMoved, dbFolderPath, dbTitleChanged, dbFolderChanged,
+    diskTitle, diskChanged, dbChanged, contentEqual, carryConflict,
+  };
+}
+```
+
+```mermaid
+flowchart LR
+    M["Lần sync trước: prevDiskHash & prevDbHash"] --> CHK{"So sánh hiện tại: diskChanged vs dbChanged"}
+    CHK -- "Chỉ diskChanged" --> PULL["Pull từ đĩa -> cập nhật SQLite"]
+    CHK -- "Chỉ dbChanged" --> PUSH["Push từ SQLite -> ghi tệp .md trên đĩa"]
+    CHK -- "Cả 2 đổi & diskHash === dbHash" --> EQ["Hội tụ (contentEqual) -> không xung đột"]
+    CHK -- "Cả 2 đổi & khác nội dung" --> CONF["XUNG ĐỘT (carryConflict) -> bảo toàn cả 2 bản để người dùng quyết"]
+```
+
+#### 3. Đánh đổi kiến trúc: Lưu "mốc phiên bản tối đa" thay vì nhân bản toàn bộ dữ liệu (`turn-rewind-service.ts`)
+
+Khi thiết kế tính năng **Tua lại cả lượt chat (`Turn Rewind`)**, một giải pháp thô sơ là chụp bản sao toàn bộ mọi file artifact (DOCX/PPTX/XLSX nặng hàng MB) ở mỗi lượt chat — chỉ sau 20 lượt chat SQLite sẽ phình hàng trăm MB! Thay vào đó, [`turn-rewind-service.ts`](../src/features/chat/harness/turn-rewind-service.ts#L44-L79) tận dụng bảng phiên bản bất biến có sẵn (`chat_artifact_revisions`), chỉ lưu đúng cặp `{ artifactKey, previousMaxVersion }` và cắt trần 30 mốc/phiên:
+
+**Trích mã nguồn thật · Chỉ ghi lại số phiên bản cao nhất (vài trăm byte JSON) và tự cắt tỉa trần 30 checkpoint/phiên** — [`src/features/chat/harness/turn-rewind-service.ts` (dòng 44–79)](../src/features/chat/harness/turn-rewind-service.ts#L44-L79)
+
+```ts
+function collectArtifactBaselines(sessionId: string): TurnCheckpointArtifactBaseline[] {
+  const rows = getDb()
+    .select({
+      artifactKey: schema.chatArtifactRevisions.artifactKey,
+      version: schema.chatArtifactRevisions.version,
+    })
+    .from(schema.chatArtifactRevisions)
+    .where(eq(schema.chatArtifactRevisions.sessionId, sessionId))
+    .all();
+
+  const maxByKey = new Map<string, number>();
+  for (const r of rows) {
+    const prev = maxByKey.get(r.artifactKey) ?? 0;
+    if (r.version > prev) maxByKey.set(r.artifactKey, r.version);
+  }
+  return Array.from(maxByKey.entries()).map(([artifactKey, previousMaxVersion]) => ({
+    artifactKey,
+    previousMaxVersion,
+  }));
+}
+
+function pruneOldTurnCheckpoints(sessionId: string): void {
+  const db = getDb();
+  const rows = db
+    .select({ id: schema.chatTurnCheckpoints.id })
+    .from(schema.chatTurnCheckpoints)
+    .where(eq(schema.chatTurnCheckpoints.sessionId, sessionId))
+    .orderBy(desc(schema.chatTurnCheckpoints.createdAt))
+    .all();
+  if (rows.length <= MAX_TURN_CHECKPOINTS_PER_SESSION) return;
+  for (const stale of rows.slice(MAX_TURN_CHECKPOINTS_PER_SESSION)) {
+    db.delete(schema.chatTurnCheckpoints)
+      .where(eq(schema.chatTurnCheckpoints.id, stale.id))
+      .run();
+  }
+}
+```
+
+```mermaid
+flowchart LR
+    T["Bắt đầu 1 lượt AI mới"] --> B1["collectArtifactBaselines() -> chỉ lưu { artifactKey, maxVersion } (~200 byte)"]
+    T --> B2["Chụp noteBaselines chỉ cho ghi chú bị chạm"]
+    T --> B3["Chụp sandboxSnapshotId cô lập"]
+    B1 & B2 & B3 --> PRUNE["pruneOldTurnCheckpoints() -> giữ tối đa 30 mốc/phiên"]
+    PRUNE --> RW["Khi bấm Rewind: xóa revision > previousMaxVersion + hoàn nguyên note & sandbox"]
+```
+
 <a id="chu-du-an-15"></a>
 
 ### 15.5 Góc chủ dự án · Làm chủ các quyết định kiến trúc cốt lõi của PageWise
@@ -20119,6 +24713,36 @@ Giả sử DB đã ghi xong nhưng một lần ghi tệp sau đó thất bại. 
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Kiến trúc tốt không phải kiến trúc "xịn nhất trên báo công nghệ", mà là kiến trúc **vừa vặn với bài toán hiện tại và đủ gọn để 6 tháng sau chính bạn mở lại vẫn hiểu và sửa được trong một buổi chiều**.
+
+<a id="lab-15"></a>
+
+### 15.6 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng đồng thời cả hai quyết định kiến trúc kinh điển của Chương 15 — đồng bộ Vault 2 chiều (xử lý rename/copy/conflict) và Turn Rewind theo mốc phiên bản.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch15-sync-and-rewind-adr
+   ```
+2. **Chạy bộ kiểm thử Vault Sync và Turn Rewind**:
+   ```bash
+   npx vitest run tests/notes-sync-and-services.test.ts tests/harness-turn-rewind.test.ts
+   ```
+3. **Thí nghiệm đọc mã phân tích đánh đổi**:
+   - Mở [`src/features/notes/vault-sync-diff.ts`](../src/features/notes/vault-sync-diff.ts#L90-L96): nếu An sửa cùng một câu y hệt nhau ở cả Obsidian lẫn PageWise (khiến cả `diskChanged = true` và `dbChanged = true`), cờ nào ở dòng 96 giúp hệ thống nhận ra **không có xung đột thật**?
+   - Mở [`src/features/chat/harness/turn-rewind-service.ts`](../src/features/chat/harness/turn-rewind-service.ts#L65-L79): nếu một phiên chat đã kéo dài 35 lượt, có bao nhiêu `chat_turn_checkpoints` còn được giữ trong SQLite?
+4. **Kiểm tra trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 15</summary>
+
+- **Sửa giống hệt nhau ở hai nơi**: Cờ `contentEqual = diskItem.hash === dbHash` (dòng 96) trả `true` — cho phép hợp nhất sạch sẽ mà không làm phiền người học bằng hộp thoại xung đột giả!
+- **Giới hạn Turn Checkpoints**: Dòng 15 & 73–78 giữ tối đa đúng **`30` mốc mới nhất** (`MAX_TURN_CHECKPOINTS_PER_SESSION = 30`) theo `createdAt` giảm dần, tự động xóa 5 mốc cũ nhất để DB không phình vô hạn.
+
+</details>
 
 <a id="phieu-c-15"></a>
 
@@ -20193,7 +24817,9 @@ flowchart LR
 - [16.4 Phòng đo độ trễ · Đọc cả phần đuôi phân bố](#muc-16-04)
 - [16.5 Ngân sách cho một trăm câu có nguồn](#muc-16-05)
 - [16.6 Đặt điều kiện đúng trước khi tối ưu](#muc-16-06)
+- [16.6b Giải phẫu mã nguồn · Ngân sách Token ngữ cảnh, Offload đầu ra lớn và Kế toán chi phí Micro-USD](#muc-16-code)
 - [16.7 Góc chủ dự án · Làm chủ ngân sách hiệu năng & chi phí vận hành](#chu-du-an-16)
+- [16.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-16)
 - [Phiếu C · Tính chi phí đọc thêm một nguồn](#phieu-c-16)
 
 <a id="muc-16-01"></a>
@@ -20759,6 +25385,9 @@ Mỗi lượt nền dùng 1200 vào và 300 ra. Có 10 lần gọi phụ, 65 câ
 
 Trước khi giảm số hình được vẽ, hãy đổi một điểm từ màn hình sang không gian tài liệu rồi đổi ngược. Xem dung sai được kiểm.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 54 dòng trong <code>tests/canvas-geometry-layout.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L42**](../tests/canvas-geometry-layout.test.ts#L42) | **round-trips screen &lt;-&gt; world coordinates accurately** | — |
@@ -20816,6 +25445,8 @@ Trước khi giảm số hình được vẽ, hãy đổi một điểm từ mà
 | [L190](../tests/canvas-geometry-layout.test.ts#L190) | `width` | lớn hơn `400` |
 | [L191](../tests/canvas-geometry-layout.test.ts#L191) | `height` | lớn hơn `300` |
 
+</details>
+
 **Cách đọc kết quả** · Cùng mức zoom, chọn nhầm nút đã là lỗi dù tốc độ tăng. Kiểm phép chọn sát cạnh khi mức thu phóng khác một.
 
 <a id="muc-16-06-02"></a>
@@ -20823,6 +25454,9 @@ Trước khi giảm số hình được vẽ, hãy đổi một điểm từ mà
 #### Loại đối tượng ngoài vùng nhìn
 
 Khi hai đầu của đường nối nằm ngoài vùng, đoạn nối còn có thể đi xuyên màn hình. Xem bộ thử đang kiểm trường hợp nào.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 27 dòng trong <code>tests/canvas-perf-layers.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -20854,6 +25488,8 @@ Khi hai đầu của đường nối nằm ngoài vùng, đoạn nối còn có 
 | [L118](../tests/canvas-perf-layers.test.ts#L118) | `isNodeEffectivelyHidden({ pwLayerId: "l1" }, lookup.hiddenLayerIds)` | đồng nhất `true` |
 | [L132](../tests/canvas-perf-layers.test.ts#L132) | `zFront` | lớn hơn `zBack` |
 
+</details>
+
 **Cách đọc kết quả** · So tập id cần vẽ, tập đang chọn và số cạnh bị loại. Kiểm cả lớp ẩn để tránh tối ưu làm lộ đối tượng.
 
 <a id="muc-16-06-03"></a>
@@ -20861,6 +25497,9 @@ Khi hai đầu của đường nối nằm ngoài vùng, đoạn nối còn có 
 #### Giảm chi phí giao hình
 
 Nếu chỉ kiểm hình chữ nhật bao ngoài thay đường biên thật thì điểm gắn cạnh nào có thể sai?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 77 dòng trong <code>tests/canvas-v2-engine.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -20942,6 +25581,8 @@ Nếu chỉ kiểm hình chữ nhật bao ngoài thay đường biên thật th�
 | [L312](../tests/canvas-v2-engine.test.ts#L312) | `svg` | chứa `"feTurbulence"` |
 | [L313](../tests/canvas-v2-engine.test.ts#L313) | `svg` | chứa `"feDisplacementMap"` |
 
+</details>
+
 **Cách đọc kết quả** · Dùng kiểm thô để loại sớm, giữ kiểm chính xác nơi gần đường biên. Nêu sai số chấp nhận bằng đơn vị của hình.
 
 <a id="muc-16-06-04"></a>
@@ -20949,6 +25590,9 @@ Nếu chỉ kiểm hình chữ nhật bao ngoài thay đường biên thật th�
 #### Giữ trạng thái khi chia nhỏ vùng vẽ
 
 Tách dữ liệu phải giữ sau lưu khỏi dữ liệu có thể tính lại khi mở một trang khác. So chi phí chuyển trang với việc dựng mọi trang.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 67 dòng trong <code>tests/canvas-studio-overhaul.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21020,6 +25664,8 @@ Tách dữ liệu phải giữ sau lưu khỏi dữ liệu có thể tính lại
 | [L270](../tests/canvas-studio-overhaul.test.ts#L270) | `svg` | chứa `"#0f172a"` |
 | [L277](../tests/canvas-studio-overhaul.test.ts#L277) | `slides.map((s) => s.id)` | bằng theo cấu trúc `["s1", "s2"]` |
 
+</details>
+
 **Cách đọc kết quả** · Giảm khối lượng vẽ không đồng nghĩa loại khỏi tài liệu gốc. Đo số đối tượng lưu và kiểm mở lại các lớp không hiện.
 
 <a id="muc-16-06-05"></a>
@@ -21027,6 +25673,9 @@ Tách dữ liệu phải giữ sau lưu khỏi dữ liệu có thể tính lại
 #### Gộp yêu cầu cùng lượt
 
 Hai lần hỏi cùng một dữ kiện trong một lượt và hai lần ở hai lượt có được dùng chung kết quả đã lưu tạm không?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 10 dòng trong <code>tests/chat-performance.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21041,6 +25690,8 @@ Hai lần hỏi cùng một dữ kiện trong một lượt và hai lần ở ha
 | [L26](../tests/chat-performance.test.ts#L26) | `fetch` | số lần gọi `1` |
 | [L27](../tests/chat-performance.test.ts#L27) | `await fetchAppSettingsApi()` | bằng theo cấu trúc `{ theme: "light" }` |
 
+</details>
+
 **Cách đọc kết quả** · Chọn khóa và vòng đời theo khả năng thay đổi của dữ liệu. Đếm số lời gọi thực sự đi qua ranh giới I/O.
 
 <a id="muc-16-06-06"></a>
@@ -21048,6 +25699,9 @@ Hai lần hỏi cùng một dữ kiện trong một lượt và hai lần ở ha
 #### Giới hạn đầu ra và chạy nền
 
 Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt tham số trước khi tính ngân sách.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 32 dòng trong <code>tests/standalone-chat-background-and-params.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21084,6 +25738,8 @@ Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt
 | [L195](../tests/standalone-chat-background-and-params.test.ts#L195) | `abortB.signal.aborted` | đồng nhất `true` |
 | [L196](../tests/standalone-chat-background-and-params.test.ts#L196) | `getRunningSessionIds()` | bằng theo cấu trúc `[]` |
 
+</details>
+
 **Cách đọc kết quả** · Báo thời gian từ lúc người dùng yêu cầu và thời gian làm việc riêng. Độ trễ hàng chờ vẫn thuộc trải nghiệm dù worker chạy nhanh.
 
 <a id="muc-16-06-07"></a>
@@ -21091,6 +25747,9 @@ Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt
 #### Ngữ cảnh trong lượt dài
 
 Đếm phần lịch sử, chỉ dẫn công cụ và kết quả lặp. Dự đoán dữ kiện nào cần còn sau khi nén.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 59 dòng trong <code>tests/harness-workspace.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21154,6 +25813,8 @@ Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt
 | [L345](../tests/harness-workspace.test.ts#L345) | `execRes?.autoResumePrompt` | chứa `"create_course"` |
 | [L346](../tests/harness-workspace.test.ts#L346) | `(execRes?.output as { title?: string })?.title` | đồng nhất `"Auto-Resumed Course"` |
 
+</details>
+
 **Cách đọc kết quả** · So cả dung lượng tiết kiệm lẫn khả năng thực hiện một chỉ dẫn nằm sớm trong phiên. Nhớ sai ràng buộc có thể làm phát sinh vòng sửa tốn kém hơn.
 
 <a id="muc-16-06-08"></a>
@@ -21161,6 +25822,9 @@ Người dùng đổi model sau khi xếp một việc. Xác định nơi chốt
 #### Độ trễ song song
 
 Với ba nhánh 2, 3 và 5 giây, lập cận dưới khi đủ tài nguyên, rồi thêm thời gian tổng hợp một giây.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 12 dòng trong <code>tests/chat-parallel-subagents.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21177,6 +25841,8 @@ Với ba nhánh 2, 3 và 5 giây, lập cận dưới khi đủ tài nguyên, r�
 | [L110](../tests/chat-parallel-subagents.test.ts#L110) | `events.filter((e) => e.status === "done")` | độ dài `3` |
 | [L111](../tests/chat-parallel-subagents.test.ts#L111) | `events.filter((e) => e.status === "error")` | độ dài `1` |
 
+</details>
+
 **Cách đọc kết quả** · Cận lý tưởng là 6 giây nếu ba nhánh bắt đầu cùng lúc. Tổng thời gian công việc vẫn 11 giây. So số công cụ được cấp và giới hạn song song trước khi áp dụng.
 
 <a id="muc-16-06-09"></a>
@@ -21184,6 +25850,9 @@ Với ba nhánh 2, 3 và 5 giây, lập cận dưới khi đủ tài nguyên, r�
 #### Sách dài và biểu diễn ảnh
 
 Chọn ba chương lệch độ dài và một ảnh có nội dung quan trọng. Cách chia có bỏ sót chương ngắn không?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 29 dòng trong <code>tests/phase4-synthesis-and-vision.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -21217,7 +25886,251 @@ Chọn ba chương lệch độ dài và một ảnh có nội dung quan trọng
 | [L253](../tests/phase4-synthesis-and-vision.test.ts#L253) | `() => parseAndValidateImageDataUrl(oversized, "en")` | ném lỗi `/4 MB/i` |
 | [L307](../tests/phase4-synthesis-and-vision.test.ts#L307) | `runVisionAnalysis(payload)` | khi bị từ chối, ném lỗi `/does not support Vision/i` |
 
+</details>
+
 **Cách đọc kết quả** · Đo khối lượng mỗi nhóm, số lời gọi và độ phủ nguồn. Với ảnh, xét cả kích thước giải nén và bộ nhớ giữ đồng thời.
+
+<a id="muc-16-code"></a>
+
+### 16.6b Giải phẫu mã nguồn · Ngân sách Token ngữ cảnh, Offload đầu ra lớn và Kế toán chi phí Micro-USD
+
+Trong ứng dụng AI, một câu trả lời trông "rẻ hơn mỗi token" nhưng kéo theo 5 bước gọi lại công cụ với đầu ra 30 KB mỗi bước sẽ tốn tiền gấp 10 lần và làm tràn cửa sổ ngữ cảnh! PageWise giải quyết hiệu năng & kinh tế AI bằng **3 cơ chế đo đạc chính xác** ngay trong `src/features/chat/harness/`.
+
+#### 1. Bộ tính ngân sách cửa sổ ngữ cảnh 5 ngăn (`computeContextBudget`)
+
+Thay vì chờ API nhà cung cấp ném lỗi `context_length_exceeded` mới cuống cuồng xử lý, [`context-engine.ts`](../src/features/chat/harness/context-engine.ts#L5-L82) liên tục ước lượng tỷ lệ lấp đầy cửa sổ ngữ cảnh $\rho \in [0, 1]$ theo 5 ngăn tách biệt:
+
+$$
+\rho = \min\!\left(1,\; \frac{T_{\text{system}} + T_{\text{memory}} + T_{\text{rag}} + T_{\text{history}} + T_{\text{tool}}}{W_{\text{context}}}\right), \qquad T_{\text{text}} \approx \left\lceil \frac{\text{length}}{3{,}6} \right\rceil
+$$
+
+**Trích mã nguồn thật · Ước lượng token đa phương thức (3.6 ký tự/token, ảnh = 850, tệp = 1200) và tỷ lệ lấp đầy 5 ngăn ngữ cảnh** — [`src/features/chat/harness/context-engine.ts` (dòng 5–82)](../src/features/chat/harness/context-engine.ts#L5-L82)
+
+```ts
+const CHARS_PER_TOKEN = 3.6;
+const DEFAULT_CONTEXT_WINDOW = 128_000;
+const DEFAULT_OFFLOAD_THRESHOLD_CHARS = 14_000;
+const DEFAULT_MAX_OFFLOAD_ENTRIES = 24;
+
+function estimateTokens(text: string | undefined | null): number {
+  if (!text) return 0;
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
+}
+
+function estimateMessageTokens(msg: ModelMessage): number {
+  if (typeof msg.content === "string") {
+    return estimateTokens(msg.content) + 4;
+  }
+  if (!Array.isArray(msg.content)) return 8;
+  let total = 4;
+  for (const part of msg.content) {
+    if (!part || typeof part !== "object") continue;
+    const p = part as Record<string, unknown>;
+    if (p.type === "text" && typeof p.text === "string") {
+      total += estimateTokens(p.text);
+    } else if (p.type === "image") {
+      total += 850;
+    } else if (p.type === "file") {
+      total += 1200;
+    } else {
+      try {
+        total += estimateTokens(JSON.stringify(p));
+      } catch {
+        total += 64;
+      }
+    }
+  }
+  return total;
+}
+
+export function computeContextBudget(args: {
+  contextWindow?: number | null;
+  systemText?: string;
+  memoryText?: string;
+  ragText?: string;
+  messages: ModelMessage[];
+  toolOutputChars?: number;
+  compacted?: boolean;
+  offloadedOutputs?: number;
+}): ContextBudgetSnapshot {
+  const contextWindow =
+    args.contextWindow && args.contextWindow >= 4096
+      ? args.contextWindow
+      : DEFAULT_CONTEXT_WINDOW;
+  const systemTokens = estimateTokens(args.systemText);
+  const memoryTokens = estimateTokens(args.memoryText);
+  const ragTokens = estimateTokens(args.ragText);
+  const historyTokens = args.messages.reduce(
+    (sum, m) => sum + estimateMessageTokens(m),
+    0
+  );
+  const toolOutputTokens = Math.ceil((args.toolOutputChars ?? 0) / CHARS_PER_TOKEN);
+  const totalEstimatedTokens =
+    systemTokens + memoryTokens + ragTokens + historyTokens + toolOutputTokens;
+  const utilizationRatio = Math.min(
+    1,
+    Number((totalEstimatedTokens / contextWindow).toFixed(4))
+  );
+
+  return {
+    contextWindow,
+    systemTokens,
+    memoryTokens,
+    ragTokens,
+    historyTokens,
+    toolOutputTokens,
+    totalEstimatedTokens,
+    utilizationRatio,
+    compacted: args.compacted,
+    offloadedOutputs: args.offloadedOutputs,
+  };
+}
+```
+
+- **Vì sao chọn hằng số `CHARS_PER_TOKEN = 3.6` (thay vì `4.0` như sách tiếng Anh)?** Tiếng Việt có dấu mã hóa UTF-8 thường tốn nhiều token BPE hơn tiếng Anh (~3,2–3,8 ký tự/token). Chọn `3.6` hơi bảo thủ hơn một chút để kích hoạt nén nhẹ (`micro-compact`) **trước** khi thực sự đụng trần model!
+
+#### 2. Kho đẩy đầu ra công cụ quá khổ (`ToolOutputOffloadStore`)
+
+Nếu trợ lý gọi một công cụ đọc trang web trả về `80.000` ký tự (~22.000 token) rồi nhét nguyên xi vào lịch sử hội thoại, mọi lượt hỏi tiếp theo đều phải trả tiền gửi lại `22.000` token đó! [`ToolOutputOffloadStore`](../src/features/chat/harness/context-engine.ts#L92-L130) tự động tách mọi đầu ra vượt ngưỡng `14.000` ký tự ra kho ngoài cửa sổ chat (giữ tối đa 24 mục), chỉ để lại bản tóm tắt + mã tham chiếu `out_1` cho Agent đọc từng lát khi thật sự cần:
+
+**Trích mã nguồn thật · Kho ToolOutputOffloadStore — tự đẩy đầu ra > 14.000 ký tự ra ngoài cửa sổ ngữ cảnh, tránh đốt token lặp lại** — [`src/features/chat/harness/context-engine.ts` (dòng 92–130)](../src/features/chat/harness/context-engine.ts#L92-L130)
+
+```ts
+/**
+ * Per-run store for oversized tool outputs so the agent loop never blows up
+ * the context window. The agent can read back any slice via `read_tool_output`.
+ */
+export class ToolOutputOffloadStore {
+  private readonly entries = new Map<string, OffloadedToolEntry>();
+  private readonly order: string[] = [];
+  private readonly maxEntries: number;
+  private readonly thresholdChars: number;
+  private counter = 0;
+
+  constructor(opts?: { thresholdChars?: number; maxEntries?: number }) {
+    this.thresholdChars = Math.max(
+      2_000,
+      opts?.thresholdChars ?? DEFAULT_OFFLOAD_THRESHOLD_CHARS
+    );
+    this.maxEntries = Math.max(4, opts?.maxEntries ?? DEFAULT_MAX_OFFLOAD_ENTRIES);
+  }
+
+  get threshold(): number {
+    return this.thresholdChars;
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  exportEntries(): OffloadedToolEntry[] {
+    return this.order
+      .map((id) => this.entries.get(id))
+      .filter((e): e is OffloadedToolEntry => Boolean(e));
+  }
+
+  importEntries(entries: readonly OffloadedToolEntry[]): void {
+    for (const entry of entries.slice(-this.maxEntries)) {
+      if (!entry?.id || typeof entry.content !== "string") continue;
+      this.entries.set(entry.id, entry);
+      if (!this.order.includes(entry.id)) this.order.push(entry.id);
+      const match = /^out_(\d+)$/.exec(entry.id);
+```
+
+```mermaid
+flowchart LR
+    TO["Kết quả Tool trả về (ví dụ 80.000 ký tự)"] --> CHK{"length > 14.000 ký tự?"}
+    CHK -- "Nhỏ gọn" --> INL["Giữ trực tiếp trong lịch sử tin nhắn"]
+    CHK -- "Quá khổ" --> OFF["Lưu vào ToolOutputOffloadStore (id = out_1, trần 24 mục)"]
+    OFF --> STUB["Chỉ chèn tóm tắt ngắn + gợi ý read_tool_output('out_1', offset, limit)"]
+    STUB --> SAVE["Tiết kiệm > 85% token lịch sử ở mọi lượt tiếp theo!"]
+```
+
+#### 3. Ghi dấu vết từng bước & Kế toán chi phí bằng số nguyên `micro-USD` (`trace-recorder.ts`)
+
+Tại sao cột `estimated_cost_usd` trong SQLite lại lưu bằng **số nguyên phần triệu đô la (`micro-USD`)** thay vì số thực dấu phẩy động (`REAL`)? Vì trong IEEE-754 floating-point, `0.0001 + 0.0002 = 0.00030000000000000003` — cộng dồn hàng nghìn bước sẽ sinh sai số làm tròn khó kiểm thử! Xem [`trace-recorder.ts`](../src/features/chat/harness/trace-recorder.ts#L135-L171):
+
+$$
+\text{microUSD} = \text{round}\!\big(\text{USD} \times 10^6\big) \in \mathbb{Z}_{\ge 0}, \qquad \text{Cost}_{\text{USD}} = \frac{T_{\text{in,uncached}} \cdot p_{\text{in}} + T_{\text{cache\_read}} \cdot p_{\text{cache}} + T_{\text{out}} \cdot p_{\text{out}}}{10^6}
+$$
+
+**Trích mã nguồn thật · Lưu chi phí bằng số nguyên micro-USD, tách riêng cacheReadTokens và bọc try/catch để telemetry không bao giờ làm hỏng chat** — [`src/features/chat/harness/trace-recorder.ts` (dòng 135–171)](../src/features/chat/harness/trace-recorder.ts#L135-L171)
+
+```ts
+export function finishRunTrace(input: {
+  runId: string;
+  status: RunTraceStatus;
+  totalSteps?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  estimatedCostUsd?: number;
+  compactionCount?: number;
+  doomLoopTrips?: number;
+  errorMessage?: string | null;
+}): void {
+  try {
+    const microUsd = Math.max(
+      0,
+      Math.round((input.estimatedCostUsd ?? 0) * 1_000_000)
+    );
+    getDb()
+      .update(schema.chatRunTraces)
+      .set({
+        status: input.status,
+        finishedAt: Date.now(),
+        totalSteps: Math.max(0, Math.round(input.totalSteps ?? 0)),
+        inputTokens: Math.max(0, Math.round(input.inputTokens ?? 0)),
+        outputTokens: Math.max(0, Math.round(input.outputTokens ?? 0)),
+        cacheReadTokens: Math.max(0, Math.round(input.cacheReadTokens ?? 0)),
+        estimatedCostUsd: microUsd,
+        compactionCount: Math.max(0, Math.round(input.compactionCount ?? 0)),
+        doomLoopTrips: Math.max(0, Math.round(input.doomLoopTrips ?? 0)),
+        errorMessage: input.errorMessage ? input.errorMessage.slice(0, 500) : null,
+      })
+      .where(eq(schema.chatRunTraces.id, input.runId))
+      .run();
+  } catch {
+    // non-fatal
+  }
+}
+```
+
+- **Hai nguyên tắc vận hành chuẩn mực ở dòng 147–170**:
+  1. **Telemetry không bao giờ được làm sập đường chạy chính**: Toàn bộ ghi trace đều bọc `try { ... } catch { // non-fatal }` — kể cả nếu DB bận ghi trace, người học vẫn nhận trọn vẹn câu trả lời!
+  2. **Đo cả `cacheReadTokens`, `compactionCount`, `doomLoopTrips`**: Nhờ có đủ 3 con số này, bạn nhìn ra ngay một phiên chat đắt là do *hụt prompt cache*, *ngữ cảnh quá phình phải nén nhiều lần*, hay *agent bị kẹt vòng lặp*.
+
+```mermaid
+flowchart TB
+    subgraph Budget["Ngân sách hiệu năng cứng (evals/config.ts)"]
+        P1["Canvas Group Scan <= 15 ms"]
+        P2["Canvas Pan Culling <= 30 ms"]
+        P3["Hybrid RAG p95 <= 80 ms"]
+        P4["FSRS 500-review batch <= 25 ms"]
+        P5["API Health TTFB p95 <= 250 ms"]
+        P6[".next/static JS <= 16.500 KB"]
+    end
+    subgraph Cost["Kiểm soát chi phí AI (Harness v2)"]
+        C1["computeContextBudget (5 ngăn token)"]
+        C2["ToolOutputOffloadStore (> 14K ký tự)"]
+        C3["trace-recorder (micro-USD + cacheReadTokens)"]
+    end
+    Budget --> EVAL["Cổng đo tự động performanceMicroSuite + performanceRuntimeSuite"]
+    Cost --> EVAL
+```
+
+```mermaid
+sequenceDiagram
+    participant U as Lượt hỏi của An
+    participant CE as context-engine.ts
+    participant AI as Provider (Prompt Cache)
+    participant TR as trace-recorder.ts
+    U->>CE: Đếm 5 ngăn token (system, memory, rag, history, tool)
+    CE->>CE: Nếu tool output > 14K -> đẩy vào OffloadStore
+    CE->>AI: Gửi ngữ cảnh gọn + tiền tố cố định ăn Prompt Cache
+    AI-->>TR: Trả usage { inputTokens, cacheReadTokens, outputTokens }
+    TR->>TR: Quy đổi microUsd nguyên & ghi chat_run_traces (trần 25/phiên)
+```
 
 <a id="chu-du-an-16"></a>
 
@@ -21243,6 +26156,41 @@ flowchart TD
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Độ mượt của một công cụ học tập nằm ở **cảm giác phản hồi tức thì khi lật trang, kéo Canvas và tìm ghi chú**. Bảo vệ 7 ngưỡng cứng trong `evals/config.ts` giúp PageWise giữ được cảm giác nhẹ tay của phần mềm desktop dù chạy bằng công nghệ web.
+
+<a id="lab-16"></a>
+
+### 16.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng trực tiếp động cơ quản lý ngân sách ngữ cảnh (`context-engine.ts`), hiệu năng lớp Canvas (ngân sách 15 ms / 30 ms) và tính tay độ lấp đầy token.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch16-perf-and-token-budget
+   ```
+2. **Chạy bộ kiểm thử Context Engine và hiệu năng Canvas**:
+   ```bash
+   npx vitest run tests/harness-context-engine.test.ts tests/canvas-perf-layers.test.ts
+   ```
+3. **Thí nghiệm tính tay theo mã nguồn thật**:
+   - Mở [`src/features/chat/harness/context-engine.ts`](../src/features/chat/harness/context-engine.ts#L5-L68): giả sử một phiên chat dùng model cửa sổ `128.000` token có `systemText` dài `3.600` ký tự, `ragText` dài `7.200` ký tự, 1 tin nhắn người dùng chứa **2 ảnh** (không chữ), và `toolOutputChars = 14.400`. Tổng `totalEstimatedTokens` và `utilizationRatio` là bao nhiêu?
+   - Mở [`src/features/chat/harness/trace-recorder.ts`](../src/features/chat/harness/trace-recorder.ts#L52): nếu DB lưu `estimatedCostUsd = 1250` (micro-USD), hàm `rowToTrace` trả về bao nhiêu USD?
+4. **Kiểm tra trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 16</summary>
+
+- **Tính tay `computeContextBudget`**:
+  - `systemTokens = ceil(3600 / 3.6) = 1.000`
+  - `ragTokens = ceil(7200 / 3.6) = 2.000`
+  - `historyTokens = 4 + 2 × 850 = 1.704` (mỗi ảnh tính `850` token + `4` token khung tin nhắn ở dòng 20 & 27)
+  - `toolOutputTokens = ceil(14400 / 3.6) = 4.000`
+  - Tổng = `1.000 + 2.000 + 1.704 + 4.000 = 8.704` token → `utilizationRatio = 8704 / 128000 = 0.068` (`6,8%`).
+- **`rowToTrace` với `1250` micro-USD**: `1250 / 1_000_000 = 0.00125` USD (chính xác tới chữ số thập phân thứ 6, không bị sai số dấu phẩy động!).
+
+</details>
 
 <a id="phieu-c-16"></a>
 
@@ -21327,7 +26275,9 @@ stateDiagram-v2
 - [17.7 Phòng mô phỏng · Đọc từng bước chuyển trạng thái của một khái niệm](#muc-17-07)
 - [17.8 Kiểm chứng bằng nhiều tầng dữ liệu](#muc-17-08)
 - [17.9 Cùng một lượt ôn, ba cách chấm và một phép thử mô hình](#dao-sau-17)
+- [17.9b Giải phẫu mã nguồn · 4 động cơ khoa học học tập: DSR/Brier, Phát hiện mâu thuẫn 0-token, Độc lập nhận thức & Thí nghiệm N-of-1](#muc-17-code)
 - [17.10 Góc chủ dự án · Làm chủ mô hình người học, trí nhớ cá nhân & nghiên cứu N-of-1](#chu-du-an-17)
+- [17.11 Phòng thí nghiệm đọc & sửa mã trên nhánh Git](#lab-17)
 - [Phiếu C · Đánh giá lại một lần trả lời cũ](#phieu-c-17)
 
 [Màn hình Mastery](../src/app/mastery/page.tsx) trong cây làm việc có các tab về mức độ nắm vững, chẩn đoán, trí nhớ cá nhân, phản biện và hiệu quả. Các phần mở rộng ở đây có mã trong cây khảo sát. Hãy kiểm tình trạng phát hành của bản bạn đang dùng trước khi trông đợi đủ các tab.
@@ -21954,6 +26904,9 @@ Chuyển giao trước đó vẫn được tính ở lần xác nhận lại. C�
 
 Hai tài liệu cùng có tiêu đề “Mở đầu”. Tìm bằng chứng để quyết định có nên hợp nhất hai ý.
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 56 dòng trong <code>tests/learning-first-phase2.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L80**](../tests/learning-first-phase2.test.ts#L80) | **seeds concepts offline from TOC/headings with 0 AI calls and stays idempotent** | — |
@@ -22013,6 +26966,8 @@ Hai tài liệu cùng có tiêu đề “Mở đầu”. Tìm bằng chứng đ�
 | [L405](../tests/learning-first-phase2.test.ts#L405) | `(await listRes.json()).totalConcepts` | ít nhất `2` |
 | [L411](../tests/learning-first-phase2.test.ts#L411) | `delRes.status` | đồng nhất `200` |
 
+</details>
+
 **Cách đọc kết quả** · Lấy mẫu từ mục, từ trích xuất và từ liên kết môn. Cần xác nhận nội dung, không gộp chỉ vì tiêu đề giống.
 
 <a id="muc-17-08-02"></a>
@@ -22020,6 +26975,9 @@ Hai tài liệu cùng có tiêu đề “Mở đầu”. Tìm bằng chứng đ�
 #### So bộ ước lượng
 
 Điểm dự đoán thấp có thể xuất phát từ khái niệm tiên quyết chưa vững. Thử giải thích bằng đồ thị ba nút.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 23 dòng trong <code>tests/learner-model.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22047,6 +27005,8 @@ Hai tài liệu cùng có tiêu đề “Mở đầu”. Tìm bằng chứng đ�
 | [L232](../tests/learner-model.test.ts#L232) | `v2.prereqRootCauseRecall` | đồng nhất `1` |
 | [L233](../tests/learner-model.test.ts#L233) | `v2.prereqRootCauseRecall` | lớn hơn `v1.prereqRootCauseRecall` |
 
+</details>
+
 **Cách đọc kết quả** · Tách xác suất được ước lượng khỏi mối quan hệ nhân quả. Hãy dùng một bài kiểm tiền đề trước khi kết luận cần dạy lại toàn bộ chủ đề.
 
 <a id="muc-17-08-03"></a>
@@ -22054,6 +27014,9 @@ Hai tài liệu cùng có tiêu đề “Mở đầu”. Tìm bằng chứng đ�
 #### Từ lịch ôn tới báo cáo
 
 Trong ba thẻ, một thẻ mới, một thẻ được ôn và một thẻ vừa hoàn tác. Dự đoán bằng chứng còn lại.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 33 dòng trong <code>tests/phase2-adaptive-mastery.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22091,6 +27054,8 @@ Trong ba thẻ, một thẻ mới, một thẻ được ôn và một thẻ vừ
 | [L207](../tests/phase2-adaptive-mastery.test.ts#L207) | `aiCtxVi` | chứa `"48"` |
 | [L209](../tests/phase2-adaptive-mastery.test.ts#L209) | `aiCtxEn` | chứa `"Priority knowledge gaps"` |
 
+</details>
+
 **Cách đọc kết quả** · Tính theo lịch sử hợp lệ sau hoàn tác. Dữ liệu trống của thẻ mới không cho phép mặc định người học đã thành thạo.
 
 <a id="muc-17-08-04"></a>
@@ -22098,6 +27063,9 @@ Trong ba thẻ, một thẻ mới, một thẻ được ôn và một thẻ vừ
 #### Triage phiên học
 
 Lấy ba trăm thẻ đang chờ và mười phút. Chọn mục tiêu trước khi chọn thuật toán xếp hạng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 39 dòng trong <code>tests/learning-first-phase5.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22141,6 +27109,8 @@ Lấy ba trăm thẻ đang chờ và mười phút. Chọn mục tiêu trước 
 | [L296](../tests/learning-first-phase5.test.ts#L296) | `finishRes.status` | đồng nhất `200` |
 | [L297](../tests/learning-first-phase5.test.ts#L297) | `(await finishRes.json()).session.status` | đồng nhất `"completed"` |
 
+</details>
+
 **Cách đọc kết quả** · Đo cả phần chưa được phục vụ và tính đa dạng khái niệm. Đúng ngân sách không đảm bảo đủ độ phủ.
 
 <a id="muc-17-08-05"></a>
@@ -22148,6 +27118,9 @@ Lấy ba trăm thẻ đang chờ và mười phút. Chọn mục tiêu trước 
 #### Số liệu tổng hợp
 
 Phân biệt chuỗi ngày hoạt động, số phút và tỷ lệ nhớ. Ghi cửa sổ của mỗi đại lượng.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 40 dòng trong <code>tests/dashboard-service.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22192,6 +27165,8 @@ Phân biệt chuỗi ngày hoạt động, số phút và tỷ lệ nhớ. Ghi c
 | [L273](../tests/dashboard-service.test.ts#L273) | `res.status` | đồng nhất `200` |
 | [L275](../tests/dashboard-service.test.ts#L275) | `() => dashboardSummarySchema.parse(body)` | phủ định · ném lỗi |
 
+</details>
+
 **Cách đọc kết quả** · Dùng trạng thái chưa có dữ liệu làm ca chuẩn. Một tỷ lệ cần điều kiện có mẫu, một bộ đếm có thể bắt đầu từ 0.
 
 <a id="muc-17-08-06"></a>
@@ -22199,6 +27174,9 @@ Phân biệt chuỗi ngày hoạt động, số phút và tỷ lệ nhớ. Ghi c
 #### Lịch sử một nhận định
 
 An sửa niềm tin sau khi nhận phản ví dụ. Có nên ghi đè mọi bản cũ để báo cáo nhất quán?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 34 dòng trong <code>tests/memory.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22237,6 +27215,8 @@ An sửa niềm tin sau khi nhận phản ví dụ. Có nên ghi đè mọi bả
 | [L222](../tests/memory.test.ts#L222) | `fs.existsSync(path.join(memDir, "note-revisions.jsonl"))` | đồng nhất `true` |
 | [L225](../tests/memory.test.ts#L225) | `verify.valid` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Cần khả năng nhìn lại bằng chứng tại thời điểm hình thành ý kiến. Đối chiếu lịch sử nhận định với ảnh chụp ghi chú.
 
 <a id="muc-17-08-07"></a>
@@ -22244,6 +27224,9 @@ An sửa niềm tin sau khi nhận phản ví dụ. Có nên ghi đè mọi bả
 #### Mâu thuẫn hay hai phạm vi
 
 Một nguồn ghi 20, một nguồn ghi 40. Trước khi đưa cảnh báo, xác định hai số có cùng chủ thể không.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 20 dòng trong <code>tests/epistemic.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22268,6 +27251,8 @@ Một nguồn ghi 20, một nguồn ghi 40. Trước khi đưa cảnh báo, xác
 | [L152](../tests/epistemic.test.ts#L152) | `verify.valid` | đồng nhất `true` |
 | [L153](../tests/epistemic.test.ts#L153) | `fs.existsSync( path.join( outDir, "extensions", "epistemic-cognitive-au…cognitive-independence.jsonl" ) )` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Mâu thuẫn là giả thuyết cần người học xem lại. Kiểm cả trường hợp không được dùng nguồn ngoài phạm vi cho phép.
 
 <a id="muc-17-08-08"></a>
@@ -22275,6 +27260,9 @@ Một nguồn ghi 20, một nguồn ghi 40. Trước khi đưa cảnh báo, xác
 #### Đo hiệu quả cá nhân
 
 Viết trước giả thuyết, phép so và điều kiện dừng. Kiểm một trường hợp phân nhóm có kế hoạch nhưng làm sai phương pháp.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 23 dòng trong <code>tests/efficacy.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22302,6 +27290,8 @@ Viết trước giả thuyết, phép so và điều kiện dừng. Kiểm một
 | [L195](../tests/efficacy.test.ts#L195) | `stdout` | chứa `"OK: pwkb-v1 bundle verified"` |
 | [L199](../tests/efficacy.test.ts#L199) | `() => execFileSync(process.execPath, [scriptPath, outDir], { stdio: "pipe" })` | ném lỗi |
 
+</details>
+
 **Cách đọc kết quả** · Tách quyết định mô tả của phần mềm khỏi kết luận thực nghiệm. Báo độ lệch giữa phân nhóm dự kiến và hành vi thật.
 
 <a id="muc-17-08-09"></a>
@@ -22309,6 +27299,9 @@ Viết trước giả thuyết, phép so và điều kiện dừng. Kiểm một
 #### Từ thẻ đến bản xuất
 
 Chọn một thẻ có biểu diễn đặc biệt. Chỉ ra dữ kiện cần giữ cho lần ôn tiếp và dữ kiện chỉ phục vụ trình bày.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 39 dòng trong <code>tests/learning.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22352,6 +27345,8 @@ Chọn một thẻ có biểu diễn đặc biệt. Chỉ ra dữ kiện cần g
 | [L170](../tests/learning.test.ts#L170) | `pdfUnits[3].displayLabel` | đồng nhất `"Trang 4 · Chương 2: Kiến trúc"` |
 | [L173](../tests/learning.test.ts#L173) | `fallback.displayLabel` | đồng nhất `"Trang 99"` |
 
+</details>
+
 **Cách đọc kết quả** · Bản xuất hữu ích cho đọc lại có thể thiếu trạng thái lập lịch. Không gán lịch mới cho thẻ chỉ vì mở được văn bản cũ.
 
 <a id="muc-17-08-10"></a>
@@ -22359,6 +27354,9 @@ Chọn một thẻ có biểu diễn đặc biệt. Chỉ ra dữ kiện cần g
 #### Buổi tiếp theo của An
 
 Khi đạt chỉ tiêu ngày mà còn thời gian, có nên biến phần luyện thêm thành bắt buộc?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 7 dòng trong <code>tests/daily-session.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -22369,6 +27367,8 @@ Khi đạt chỉ tiêu ngày mà còn thời gian, có nên biến phần luyệ
 | [L44](../tests/daily-session.test.ts#L44) | `doc` | ← `await ingestDocument({ buffer: Buffer.from("# Recall lesson"), fileName: "recall.md" })` |
 | [L47](../tests/daily-session.test.ts#L47) | `buildDailyGuidedSession(5, now).steps[0].kind` | đồng nhất `"cards"` |
 | [L49](../tests/daily-session.test.ts#L49) | `buildDailyGuidedSession(5, now).steps.some(s => s.kind === "cards")` | đồng nhất `false` |
+
+</details>
 
 **Cách đọc kết quả** · Tách mục tiêu hoàn thành với khả năng tiếp tục luyện. Ghi phần tự chọn riêng nếu dùng dữ liệu để so hiệu quả giữa hai người.
 
@@ -22438,6 +27438,301 @@ Tự chấm bốn dự báo giả định sau. Ký hiệu y chỉ nhãn sau phé
 
 Để tái lập thí nghiệm, ghi mã động cơ, hạt giống sinh dữ liệu (mặc định 42), số sự kiện và quy tắc đặt nhãn. Phép dò lỗ hổng kiến thức tiên quyết còn có mốc quan sát riêng sau sự kiện cuối một ngày, khi hệ thống so danh sách chẩn đoán với tiền đề yếu đã cài sẵn. Kết quả trên nhóm giả lập cho biết động cơ xử lý các giả định ấy ra sao. Muốn kết luận An học tốt hơn, quay lại thiết kế quan sát ở [mục 17.6](#muc-17-06).
 
+<a id="muc-17-code"></a>
+
+### 17.9b Giải phẫu mã nguồn · 4 động cơ khoa học học tập: DSR/Brier, Phát hiện mâu thuẫn 0-token, Độc lập nhận thức & Thí nghiệm N-of-1
+
+Chương 17 khép lại vòng tròn từ câu hỏi mở đầu của cuốn sách (*"từ một sự kiện học có thể suy xa đến đâu?"*) bằng **4 phân hệ khoa học học tập chạy 100% xác định cục bộ (0 token AI)** trong PageWise.
+
+#### 1. Cập nhật Hiệu chuẩn Brier EMA và Trạng thái DSR (`learner-model.ts`)
+
+Mỗi khi An làm một câu kiểm tra không gợi ý kèm mức tự tin $c \in \{1, 2, 3\} \mapsto p \in \{0{,}25,\; 0{,}60,\; 0{,}92\}$ và đạt điểm $y \in [0, 1]$, hàm [`applyCalibrationUpdate`](../src/features/concepts/learner-model.ts#L98-L177) cập nhật sai số Brier trượt, thiên lệch tự tin quá mức (*overconfidence bias*), độ bền trí nhớ $S$ có thưởng độ trễ (*spacing effect*), và mức giàn giáo (*fading scaffold* $L4 \to L1$):
+
+$$
+\text{Brier}_t = (p_t - y_t)^2, \qquad \alpha_t = \begin{cases} \dfrac{1}{n + 1} & n < 4 \\[6pt] 0{,}25 & n \ge 4 \end{cases}, \qquad S_{\text{next}}^{\text{pass}} = \text{clamp}_{[1,365]}\!\Big(S \cdot \big(1{,}35 + 1{,}5(y - 0{,}7)\big) \cdot \underbrace{\min\!\big(2{,}4,\; 1 + \tfrac{\Delta h}{168}\big)}_{\text{delayBoost khi } \Delta h \ge 24}\Big)
+$$
+
+**Trích mã nguồn thật · Brier EMA, tăng trưởng độ bền S theo khoảng trễ (spacing effect), giảm 0.45x khi trượt và phục hồi giàn giáo** — [`src/features/concepts/learner-model.ts` (dòng 98–177)](../src/features/concepts/learner-model.ts#L98-L177)
+
+```ts
+function applyCalibrationUpdate(
+  current: ConceptStateSnapshot,
+  next: ConceptStateSnapshot,
+  score: number,
+  confidenceLevel: 1 | 2 | 3 | null
+): void {
+  const prob = confidenceLevelToProb(confidenceLevel);
+  if (prob === null) return;
+  const brier = (prob - score) ** 2;
+  const bias = prob - score;
+  const alpha = current.calibrationSamples < 4 ? 1 / (current.calibrationSamples + 1) : 0.25;
+  next.calibrationSamples = current.calibrationSamples + 1;
+  next.brierScoreEma =
+    current.brierScoreEma === null
+      ? brier
+      : current.brierScoreEma * (1 - alpha) + brier * alpha;
+  next.overconfidenceBias =
+    current.calibrationSamples === 0
+      ? bias
+      : current.overconfidenceBias * (1 - alpha) + bias * alpha;
+}
+
+function resolvePassedScaffoldLevel(
+  next: ConceptStateSnapshot,
+  delayHours: number
+): number {
+  const kappa = computeCalibrationKappa(next.brierScoreEma);
+  if (next.scaffoldLevel === 4) return 3;
+  if (next.scaffoldLevel === 3 && next.unassistedStreak >= 2 && delayHours >= 24) {
+    return 2;
+  }
+  if (
+    next.scaffoldLevel === 2 &&
+    next.transferPassedCount >= 1 &&
+    (kappa === null || kappa >= 0.7)
+  ) {
+    return 1;
+  }
+  return next.scaffoldLevel;
+}
+
+function applyPassedTransition(
+  current: ConceptStateSnapshot,
+  next: ConceptStateSnapshot,
+  event: EvidenceTransitionInput,
+  score: number,
+  delayHours: number,
+  nowMs: number
+): void {
+  next.unassistedStreak = current.unassistedStreak + 1;
+  const delayBoost = delayHours >= 24 ? Math.min(2.4, 1 + delayHours / 168) : 1.15;
+  const baseStability = Math.max(1, current.stabilityDays || 1);
+  next.stabilityDays = Number(
+    clamp(baseStability * (1.35 + (score - 0.7) * 1.5) * delayBoost, 1, 365).toFixed(2)
+  );
+  next.difficulty = Number(clamp(current.difficulty - 0.25, 1, 10).toFixed(2));
+  next.retrievabilityCache = Number(clamp(0.85 + score * 0.15, 0, 1).toFixed(3));
+  const reviewRatio = event.learningMode === "exam_cram" ? 0.55 : 0.85;
+  const reviewDays = Math.max(1, Math.round(next.stabilityDays * reviewRatio));
+  next.nextReviewAt = nowMs + reviewDays * DAY_MS;
+
+  if (event.eventType === "transfer_probe") {
+    next.transferPassedCount = current.transferPassedCount + 1;
+  }
+  next.scaffoldLevel = resolvePassedScaffoldLevel(next, delayHours);
+}
+
+function applyFailedTransition(
+  current: ConceptStateSnapshot,
+  next: ConceptStateSnapshot,
+  score: number,
+  nowMs: number
+): void {
+  next.unassistedStreak = 0;
+  next.stabilityDays = Number(Math.max(0.5, (current.stabilityDays || 1) * 0.45).toFixed(2));
+  next.difficulty = Number(clamp(current.difficulty + 0.6, 1, 10).toFixed(2));
+  next.retrievabilityCache = Number(clamp(score, 0, 0.55).toFixed(3));
+  next.nextReviewAt = nowMs + Math.max(4, Math.round(next.stabilityDays * 24)) * HOUR_MS;
+  next.scaffoldLevel = Math.min(4, current.scaffoldLevel + 1);
+}
+```
+
+- **Chú ý hai hiệu ứng tâm lý nhận thức được lập trình thành công thức**:
+  - **Hiệu ứng giãn cách (*Spacing Effect*, dòng 148)**: Nếu An tự nhớ lại sau dưới 24 giờ, hệ số thưởng chỉ là `1.15`; nếu tự nhớ lại sau 7 ngày (`168 giờ`), hệ số vọt lên `2.0` (tối đa `2.4`) — thưởng xứng đáng cho trí nhớ dài hạn!
+  - **Tự động nâng giàn giáo khi trượt (dòng 172 & 176)**: Làm sai cắt ngay `stabilityDays` xuống `0.45×`, đẩy lịch ôn về sớm (`>= 4 giờ`) và tăng `scaffoldLevel` lên 1 bậc (tối đa `L4`) để hỗ trợ lại đúng chỗ yếu.
+
+#### 2. Bộ phát hiện mâu thuẫn trong Trí nhớ tri thức cá nhân — 0 token AI (`contradiction-detector.ts`)
+
+Khi An viết một nhận định mới (ví dụ *"Siro hạ sốt luôn hiệu quả hơn viên nén 500 mg"*), làm sao PageWise cảnh báo ngay nếu nó mâu thuẫn với một tri thức cũ An từng xác nhận trong `knowledge_claims` mà **không tốn một xu AI nào**? Xem [`detectMemoryContradictions`](../src/features/epistemic/contradiction-detector.ts#L44-L106):
+
+$$
+\text{Tension} = \min\!\Big(1,\; 0{,}55 \cdot \frac{|A \cap B|}{\min(|A|, |B|)} + 0{,}38 \cdot \mathbb{I}_{\text{polarity}} + 0{,}20 \cdot \mathbb{I}_{\text{rejected}}\Big) \ge 0{,}42
+$$
+
+**Trích mã nguồn thật · Phát hiện xung đột phủ định / cặp từ trái nghĩa song ngữ Việt–Anh chạy 100% ngoại tuyến** — [`src/features/epistemic/contradiction-detector.ts` (dòng 44–106)](../src/features/epistemic/contradiction-detector.ts#L44-L106)
+
+```ts
+function hasPolarityConflict(a: string, b: string): boolean {
+  const fa = foldText(a);
+  const fb = foldText(b);
+  if (NEGATION_RE.test(fa) !== NEGATION_RE.test(fb)) return true;
+  for (const [left, right] of ANTONYM_PAIRS) {
+    if ((left.test(fa) && right.test(fb)) || (right.test(fa) && left.test(fb))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Scans the user's active Personal Intellectual Memory (`knowledge_claims`)
+ * deterministically (0 AI tokens, works 100% offline) to detect contradictions
+ * or unresolved tensions with the new argument.
+ */
+export function detectMemoryContradictions(
+  userArgument: string,
+  opts?: { excludeClaimId?: string | null; locale?: "vi" | "en" }
+): ContradictionMatch[] {
+  const db = getDb();
+  const locale = opts?.locale ?? "vi";
+  const argTokens = tokenizeContent(userArgument);
+  if (argTokens.size === 0) return [];
+
+  const activeClaims = db
+    .select()
+    .from(schema.knowledgeClaims)
+    .where(eq(schema.knowledgeClaims.status, "active"))
+    .all();
+
+  const matches: ContradictionMatch[] = [];
+
+  for (const claim of activeClaims) {
+    if (opts?.excludeClaimId && claim.id === opts.excludeClaimId) continue;
+    const claimTokens = tokenizeContent(claim.statement);
+    if (claimTokens.size === 0) continue;
+
+    const shared: string[] = [];
+    for (const tok of argTokens) {
+      if (claimTokens.has(tok)) shared.push(tok);
+    }
+    if (shared.length < 2) continue;
+
+    const overlapRatio = shared.length / Math.min(argTokens.size, claimTokens.size);
+    const polarityConflict = hasPolarityConflict(userArgument, claim.statement);
+    const stanceConflict = claim.stance === "rejected";
+
+    if (!polarityConflict && !stanceConflict && overlapRatio < 0.45) continue;
+
+    const tensionScore = Math.min(
+      1,
+      Number(
+        (
+          overlapRatio * 0.55 +
+          (polarityConflict ? 0.38 : 0) +
+          (stanceConflict ? 0.2 : 0)
+        ).toFixed(2)
+      )
+    );
+    if (tensionScore < 0.42) continue;
+
+```
+
+#### 3. Chỉ số Độc lập nhận thức (`Cognitive Independence Index`) chống lệ thuộc AI (`independence-service.ts`)
+
+Một nỗi lo có thật khi dùng gia sư AI: *liệu người học có đang tự suy nghĩ trước hay chỉ bấm "AI giải hộ" mọi lúc?* [`getCognitiveIndependenceSummary`](../src/features/epistemic/independence-service.ts#L49-L99) đo tỷ lệ hành vi tự lực (`think_first_draft`, `self_explanation`, `epistemic_critique`, `contradiction_resolved`) trên tổng hành vi (cộng thêm `ai_offload`, `escape_hatch`) trong cửa sổ 14 ngày:
+
+$$
+I_{\text{indep}} = \text{round}\!\left(\frac{N_{\text{independent}}}{N_{\text{independent}} + N_{\text{offload}}} \times 100\right), \qquad \text{Trạng thái} = \begin{cases} \text{independent} & I \ge 70 \\ \text{balanced} & 45 \le I < 70 \\ \text{over\_reliant} & I < 45 \end{cases} \quad (\text{khi tổng } \ge 3)
+$$
+
+**Trích mã nguồn thật · Đo mức độ tự chủ tư duy trong 14 ngày — cảnh báo over_reliant khi tỷ lệ tự lực rớt dưới 45%** — [`src/features/epistemic/independence-service.ts` (dòng 49–99)](../src/features/epistemic/independence-service.ts#L49-L99)
+
+```ts
+export function getCognitiveIndependenceSummary(
+  windowDays = 14,
+  nowMs = Date.now()
+): CognitiveIndependenceSummary {
+  const db = getDb();
+  const cutoff = nowMs - windowDays * DAY_MS;
+
+  const rows = db
+    .select()
+    .from(schema.cognitiveIndependenceEvents)
+    .where(gte(schema.cognitiveIndependenceEvents.createdAt, cutoff))
+    .all();
+
+  let independentCount = 0;
+  let offloadCount = 0;
+  let userCharsSum = 0;
+  let userDraftCount = 0;
+
+  for (const r of rows) {
+    const kind = r.eventKind as IndependenceEventKind;
+    if (INDEPENDENT_KINDS.has(kind)) independentCount += 1;
+    else if (OFFLOAD_KINDS.has(kind)) offloadCount += 1;
+
+    if (r.userChars > 0) {
+      userCharsSum += r.userChars;
+      userDraftCount += 1;
+    }
+  }
+
+  const total = independentCount + offloadCount;
+  const independenceIndex =
+    total > 0 ? Math.round((independentCount / total) * 100) : null;
+
+  let status: CognitiveIndependenceSummary["status"] = "insufficient";
+  if (total >= 3 && independenceIndex !== null) {
+    if (independenceIndex >= 70) status = "independent";
+    else if (independenceIndex >= 45) status = "balanced";
+    else status = "over_reliant";
+  }
+
+  return {
+    windowDays,
+    independenceIndex,
+    status,
+    independentEventsCount: independentCount,
+    offloadEventsCount: offloadCount,
+    totalEventsCount: rows.length,
+    avgUserDraftChars:
+      userDraftCount > 0 ? Math.round(userCharsSum / userDraftCount) : 0,
+  };
+}
+```
+
+#### 4. Phân nhánh thí nghiệm tự kiểm chứng `N-of-1` tất định bằng FNV-1a (`efficacy-analytics.ts`)
+
+An muốn tự kiểm chứng xem **Flashcard điền khuyết (nhánh A)** hay **Giải thích Feynman (nhánh B)** giúp *chính bản thân mình* nhớ lâu hơn sau 7 ngày. Thay vì tung đồng xu ngẫu nhiên (khiến mở lại trang bị đổi nhánh!), [`assignConceptToExperimentArm`](../src/features/efficacy/efficacy-analytics.ts#L63-L79) dùng hàm băm FNV-1a 32-bit trên bộ ba `(experimentId, seed, conceptId)`:
+
+**Trích mã nguồn thật · Phân nhánh A/B 50-50 tất định theo FNV-1a — nhất quán qua mọi phiên học mà không cần lưu bảng gán riêng** — [`src/features/efficacy/efficacy-analytics.ts` (dòng 63–79)](../src/features/efficacy/efficacy-analytics.ts#L63-L79)
+
+```ts
+/**
+ * Deterministic 50/50 concept arm assignment for N-of-1 Self-Experiments.
+ * Stable across sessions for the same `(experimentId, seed, conceptId)`.
+ */
+export function assignConceptToExperimentArm(
+  experimentId: string,
+  seed: number,
+  conceptId: string
+): "A" | "B" {
+  const key = `${experimentId}:${seed}:${conceptId}`;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % 2 === 0 ? "A" : "B";
+}
+```
+
+```mermaid
+flowchart LR
+    EV["Sự kiện học (learning_evidence_events)"] --> LM["learner-model.ts (DSR + Brier EMA + Scaffold L4->L1)"]
+    EV --> EF["efficacy-analytics.ts (Thang Bloom 7 bậc + Thí nghiệm N-of-1 A/B)"]
+    CL["Lập luận mới của An"] --> CD["contradiction-detector.ts (0-token xung đột với knowledge_claims)"]
+    ACT["Tương tác với AI"] --> CI["independence-service.ts (Đo independent vs over_reliant)"]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> insufficient: Tổng sự kiện độc lập + offload < 3
+    insufficient --> independent: Tổng >= 3 và I >= 70%
+    insufficient --> balanced: Tổng >= 3 và 45% <= I < 70%
+    insufficient --> over_reliant: Tổng >= 3 và I < 45% (Cảnh báo lệ thuộc AI!)
+    over_reliant --> balanced: Tăng lượt Think-First & Self-Explanation
+    balanced --> independent: Duy trì tự giải trước khi hỏi AI
+```
+
+```mermaid
+flowchart TD
+    B1["1. Access (Tiếp cận)"] --> B2["2. Understand (Feynman / Quiz / Socratic)"]
+    B2 --> B3["3. Remember (FSRS Q&A / Cloze / Occlusion)"]
+    B3 --> B4["4. Apply (Transfer Probe tình huống mới)"]
+    B4 --> B5["5. Analyze"] --> B6["6. Evaluate"] --> B7["7. Create"]
+```
+
 <a id="chu-du-an-17"></a>
 
 ### 17.10 Góc chủ dự án · Làm chủ mô hình người học, trí nhớ cá nhân & nghiên cứu N-of-1
@@ -22461,6 +27756,36 @@ flowchart LR
 
 > [!SUCCESS] Quyết định sống còn của chủ dự án
 > Đây là "linh hồn" làm nên sự khác biệt của PageWise so với hàng trăm app đọc PDF + chat AI thông thường. Sở hữu chương này nghĩa là bạn không chỉ làm chủ mã nguồn, mà làm chủ cả **triết lý sư phạm và tiêu chuẩn khoa học** đứng phía sau sản phẩm.
+
+<a id="lab-17"></a>
+
+### 17.11 Phòng thí nghiệm đọc & sửa mã trên nhánh Git
+
+**Mục tiêu thực hành**: Kiểm chứng toàn bộ cụm khoa học học tập sâu của PageWise: mô hình người học dài hạn, phát hiện mâu thuẫn tri thức 0-token, độc lập nhận thức và phân tích hiệu quả N-of-1.
+
+1. **Tạo nhánh thí nghiệm**:
+   ```bash
+   git checkout -b lab/ch17-learner-epistemic-efficacy
+   ```
+2. **Chạy trọn bộ 4 tệp kiểm thử khoa học học tập**:
+   ```bash
+   npx vitest run tests/learner-model.test.ts tests/epistemic.test.ts tests/efficacy.test.ts tests/phase3-deep-pedagogy.test.ts
+   ```
+3. **Thí nghiệm đọc mã & tính tay**:
+   - Mở [`src/features/epistemic/independence-service.ts`](../src/features/epistemic/independence-service.ts#L82-L87): nếu trong 14 ngày qua An mới có đúng `2` lượt `ai_offload` và `0` lượt `independent`, trạng thái `status` là `"over_reliant"` hay `"insufficient"`? Vì sao thiết kế như vậy?
+   - Mở [`src/features/efficacy/efficacy-analytics.ts`](../src/features/efficacy/efficacy-analytics.ts#L97-L99): lượt ôn có mở gợi ý (`assisted === 1`) có được tính vào thang 7 bậc Bloom không?
+4. **Kiểm tra trạng thái kho sạch**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 17</summary>
+
+- **Chỉ có 2 lượt `ai_offload`**: `total = 2 < 3`, nên dòng 83 **không** nhảy vào nhánh phân loại mà giữ nguyên `status = "insufficient"`! Nguyên lý thống kê: tuyệt đối không dán nhãn tiêu cực `"over_reliant"` cho người học khi cỡ mẫu quá nhỏ ($n < 3$).
+- **Thang 7 bậc Bloom**: Dòng 97–99 lọc cứng `e.assisted === 0 && e.outcomeScore !== null` — nhất quán 100% từ Chương 01 đến Chương 17 rằng chỉ năng lực tự lực không gợi ý mới được tính làm bằng chứng thành thạo!
+
+</details>
 
 <a id="phieu-c-17"></a>
 
@@ -22537,7 +27862,9 @@ flowchart LR
 - [18.5 Bàn giao kết quả để người khác có thể kiểm lại](#muc-18-05)
 - [Bài đối chứng · Trả lại bộ tài liệu Office dù đã qua kiểm tra](#doi-chung-office)
 - [18.6 Lời kết của hội đồng](#muc-18-06)
+- [18.6b Giải phẫu mã nguồn · Dấu vân tay phát hành (`start-standalone.mjs`) và Chẩn đoán bàn giao (`doctor.mjs`)](#muc-18-code)
 - [18.7 Góc chủ dự án · Sổ tay bàn giao, phát hành & tiếp quản trọn đời](#chu-du-an-18)
+- [18.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git (Diễn tập bàn giao trọn bộ)](#lab-18)
 - [Phiếu C · Bảo vệ trước một người chưa đọc tài liệu](#phieu-c-18)
 
 <a id="muc-18-01"></a>
@@ -23108,6 +28435,9 @@ Giả sử người tiếp quản không dự buổi trình bày. Họ nhận m�
 
 Tưởng tượng hội đồng chỉ có tên môn và tên sản phẩm. Mở lại đúng bản, trích được một mục và xác định phiên bản đã sửa bằng cách nào?
 
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 35 dòng trong <code>tests/course-studio-reader.test.ts</code></summary>
+
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
 | [**L77**](../tests/course-studio-reader.test.ts#L77) | **extracts structured payloads (mindmap, edited slide_deck, data_table, audio, infographic)** | — |
@@ -23146,6 +28476,8 @@ Tưởng tượng hội đồng chỉ có tên môn và tên sản phẩm. Mở 
 | [L312](../tests/course-studio-reader.test.ts#L312) | `courseRead.ok` | đồng nhất `true` |
 | [L313](../tests/course-studio-reader.test.ts#L313) | `courseRead.items[0]?.id` | đồng nhất `"csi_phys"` |
 
+</details>
+
 **Cách đọc kết quả** · Ghi danh tính môn, loại sản phẩm, thời điểm và đoạn kiểm chứng. Đính kèm đường đi từ danh sách tới sản phẩm. Chỉ một ảnh bìa không giúp người tiếp nhận xác minh dữ liệu.
 
 <a id="muc-18-05-02"></a>
@@ -23153,6 +28485,9 @@ Tưởng tượng hội đồng chỉ có tên môn và tên sản phẩm. Mở 
 #### Chứng minh tài liệu học có căn cứ
 
 Với kết luận về tiến bộ, tách nguồn cho nội dung bài học khỏi nguồn cho kết quả người học. Chúng có cùng vai trò không?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 22 dòng trong <code>tests/course-studio-v2-and-mastery.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23179,6 +28514,8 @@ Với kết luận về tiến bộ, tách nguồn cho nội dung bài học kh�
 | [L121](../tests/course-studio-v2-and-mastery.test.ts#L121) | `saved.payload.turns` | độ dài `1` |
 | [L122](../tests/course-studio-v2-and-mastery.test.ts#L122) | `saved.citations` | độ dài `2` |
 
+</details>
+
 **Cách đọc kết quả** · Yêu cầu một câu truy về nguồn và một sự kiện học truy về người học giả. Một tài liệu có trích dẫn tốt chưa tự chứng minh người học đã làm được.
 
 <a id="muc-18-05-03"></a>
@@ -23186,6 +28523,9 @@ Với kết luận về tiến bộ, tách nguồn cho nội dung bài học kh�
 #### Giữ đúng bản của từng người biên tập
 
 Hội đồng yêu cầu sửa một ô trong bản A giữa lúc bản B cũng đang mở. Nêu phép kiểm giữ bản nháp và phạm vi hoàn tác.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 37 dòng trong <code>tests/artifact-interactions.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23227,6 +28567,8 @@ Hội đồng yêu cầu sửa một ô trong bản A giữa lúc bản B cũng 
 | [L168](../tests/artifact-interactions.test.ts#L168) | `host.textContent` | phủ định · chứa `"Sheet2"` |
 | [L170](../tests/artifact-interactions.test.ts#L170) | `host.textContent` | chứa `"Sheet2"` |
 
+</details>
+
 **Cách đọc kết quả** · Dùng hai bản có nội dung giống nhau ở đầu nhưng khác ở cuối. Kiểm tên, định danh và dấu hiệu cuối trang sau khi đổi qua lại.
 
 <a id="muc-18-05-04"></a>
@@ -23234,6 +28576,9 @@ Hội đồng yêu cầu sửa một ô trong bản A giữa lúc bản B cũng 
 #### Phục hồi sau chỉnh sửa
 
 Gõ liên tiếp một câu rồi thực hiện một thao tác rời. Dự đoán một lần hoàn tác xóa phần nào. Lập thêm ca có số 0 ở đầu mã hồ sơ.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 49 dòng trong <code>tests/artifact-editing.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23287,6 +28632,8 @@ Gõ liên tiếp một câu rồi thực hiện một thao tác rời. Dự đo�
 | [L95](../tests/artifact-editing.test.ts#L95) | `exportDeck(61)` | khi bị từ chối, ném lỗi `"60 slides"` |
 | [L96](../tests/artifact-editing.test.ts#L96) | `buildExportedArtifactBinary({ format: "xlsx", title: "Book", content: J… [Array(101).fill("x")] }] }), })` | khi bị từ chối, ném lỗi `"100 columns"` |
 
+</details>
+
 **Cách đọc kết quả** · Kiểm soát nhóm hành động và giữ loại dữ liệu. Mã định danh như 001 phải bảo toàn ý nghĩa khi đi qua bảng tính và văn bản.
 
 <a id="muc-18-05-05"></a>
@@ -23294,6 +28641,9 @@ Gõ liên tiếp một câu rồi thực hiện một thao tác rời. Dự đo�
 #### Bảo vệ phép tính
 
 Biến bảng p95 thành bảng tính có tham chiếu giữa sheet. Hội đồng đổi tên một sheet, chèn một hàng và sửa dữ kiện. Hãy giải thích các vùng tham chiếu.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 65 dòng trong <code>tests/artifact-office-depth.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23363,6 +28713,8 @@ Biến bảng p95 thành bảng tính có tham chiếu giữa sheet. Hội đồ
 | [L151](../tests/artifact-office-depth.test.ts#L151) | `xml` | chứa `'<p:push dir="l"/>'` |
 | [L152](../tests/artifact-office-depth.test.ts#L152) | `JSON.parse(code).slides` | khớp các trường `slides` |
 
+</details>
+
 **Cách đọc kết quả** · Tính lại một dòng bằng tay. Kiểm cả tham chiếu tương đối, tuyệt đối, lỗi vòng và kết quả sau đổi tên. Một con số cũ hiển thị đúng chưa đủ bảo vệ công thức.
 
 <a id="muc-18-05-06"></a>
@@ -23370,6 +28722,9 @@ Biến bảng p95 thành bảng tính có tham chiếu giữa sheet. Hội đồ
 #### Bảo vệ hình minh họa
 
 Tạo hai chuỗi cùng tên hiển thị nhưng khác đơn vị. Nếu bỏ một hàng trống, nhãn và số có còn khớp?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 34 dòng trong <code>tests/artifact-visuals.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23408,6 +28763,8 @@ Tạo hai chuỗi cùng tên hiển thị nhưng khác đơn vị. Nếu bỏ m�
 | [L94](../tests/artifact-visuals.test.ts#L94) | `next.layers.at(-1)` | bằng theo cấu trúc `scene.layers.at(-1)` |
 | [L95](../tests/artifact-visuals.test.ts#L95) | `sceneSchema.safeParse(next).success` | đồng nhất `true` |
 
+</details>
+
 **Cách đọc kết quả** · Tái tạo một điểm trên hình từ bảng. Giữ đơn vị, mẫu số và quy ước thiếu dữ liệu trên cùng trang. Đưa bảng chữ cho người không đọc được biểu đồ.
 
 <a id="muc-18-05-07"></a>
@@ -23415,6 +28772,9 @@ Tạo hai chuỗi cùng tên hiển thị nhưng khác đơn vị. Nếu bỏ m�
 #### Giao tệp cho phần mềm khác
 
 Lập bảng tiêu chí cho văn bản, bảng tính và trình chiếu. Tách các kiểm tra có thể tự động hóa khỏi những điều cần xem trực tiếp.
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 40 dòng trong <code>tests/artifact-office.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23459,6 +28819,8 @@ Lập bảng tiêu chí cho văn bản, bảng tính và trình chiếu. Tách c
 | [L81](../tests/artifact-office.test.ts#L81) | `svg` | phủ định · chứa `'<g id="A">'` |
 | [L82](../tests/artifact-office.test.ts#L82) | `svg` | chứa `"data-pw-layer"` |
 
+</details>
+
 **Cách đọc kết quả** · Một bảng phải còn là bảng nếu người nhận cần sửa ô. Chọn một phép chỉnh rồi mở lại để kiểm khả năng tiếp tục sử dụng.
 
 <a id="muc-18-05-08"></a>
@@ -23466,6 +28828,9 @@ Lập bảng tiêu chí cho văn bản, bảng tính và trình chiếu. Tách c
 #### Nghiệm thu gói cuối
 
 Một người chỉ đọc bản cố định, người kia cần sửa. Có thể dùng một tiêu chí mở được cho cả hai không?
+
+<details>
+<summary>Bằng chứng kiểm thử chi tiết · Đối chiếu 48 dòng trong <code>tests/file-generation-formats.test.ts</code></summary>
 
 | Dòng | Ca, biến hoặc biểu thức | Khởi tạo (←) hoặc điều kiện kiểm tra |
 | --- | --- | --- |
@@ -23518,6 +28883,8 @@ Một người chỉ đọc bản cố định, người kia cần sửa. Có th
 | [L255](../tests/file-generation-formats.test.ts#L255) | `mmdRes.ok` | đồng nhất `true` |
 | [L256](../tests/file-generation-formats.test.ts#L256) | `mmdRes.__pwGeneratedFile.language` | đồng nhất `"mermaid"` |
 
+</details>
+
 **Cách đọc kết quả** · Chốt định dạng cho từng nhu cầu. So nội dung có thể tìm, bố cục, ghi chú diễn giả và khả năng chỉnh sửa. Ghi phiên bản phần mềm dùng để xem lại.
 
 <a id="doi-chung-office"></a>
@@ -23568,6 +28935,192 @@ Một câu trả lời mẫu cho hồ sơ hàng ôn có thể viết như sau. �
 
 Bạn đã hoàn tất phần lý thuyết khi một người khác có thể dùng chính những dẫn chứng bạn cung cấp để kiểm tra và, nếu cần, bác bỏ kết luận ấy. [Bắt đầu xưởng thực hành](#lich-hoc) hoặc [thử bài bảo vệ độc lập](#bao-ve).
 
+<a id="muc-18-code"></a>
+
+### 18.6b Giải phẫu mã nguồn · Dấu vân tay phát hành (`start-standalone.mjs`) và Chẩn đoán bàn giao (`doctor.mjs`)
+
+Chương cuối cùng đứng ở vai trò **chủ dự án vận hành & bàn giao trọn đời**: khi bạn đóng gói PageWise giao cho người dùng hoặc kỹ sư kế nhiệm chạy lệnh `npm start` trên một máy hoàn toàn mới, làm sao hệ thống tự biết *khi nào cần build lại*, *khi nào dùng ngay `.next` sẵn có*, và *làm sao tự chẩn đoán trước khi người dùng gặp lỗi khó hiểu*?
+
+#### 1. Tự nhận diện mã nguồn cũ/mới bằng dấu vân tay SHA-256 (`scripts/start-standalone.mjs`)
+
+Nếu mỗi lần gõ `npm start` lại tốn 60 giây chạy `next build`, người dùng sẽ bực bội; ngược lại, nếu bạn vừa nâng cấp Node.js hoặc thêm migration mới trong `drizzle/` mà `npm start` vẫn chạy bản `.next` cũ, ứng dụng sẽ vỡ ngầm! Hãy xem cách [`computeSourceFingerprint`](../scripts/start-standalone.mjs#L48-L108) giải bài toán cân bằng tốc độ khởi động và độ an toàn phát hành:
+
+**Trích mã nguồn thật · Tính SHA-256 trên toàn bộ src/, public/, drizzle/, tệp cấu hình VÀ cặp (Node version + OS + CPU arch)** — [`scripts/start-standalone.mjs` (dòng 48–108)](../scripts/start-standalone.mjs#L48-L108)
+
+```js
+const WATCHED_DIRS = ["src", "public", "drizzle"];
+const WATCHED_FILES = [
+  "scripts/run-next.mjs",
+  "scripts/local-runtime.mjs",
+  "package-lock.json",
+  "scripts/verify-traces.mjs",
+  "package.json",
+  "next.config.ts",
+  "tsconfig.json",
+  "postcss.config.mjs",
+];
+const IGNORED_FILES = new Set(["public/pdf.worker.min.mjs"]);
+
+function collectFiles(relDir, out) {
+  const absDir = path.join(rootDir, relDir);
+  if (!fs.existsSync(absDir)) return;
+
+  const entries = fs.readdirSync(absDir, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    const relPath = `${relDir}/${entry.name}`;
+    if (IGNORED_FILES.has(relPath)) continue;
+
+    if (entry.isDirectory()) {
+      collectFiles(relPath, out);
+    } else if (entry.isFile()) {
+      out.push(relPath);
+    }
+  }
+}
+
+function computeSourceFingerprint() {
+  const files = [];
+  for (const dir of WATCHED_DIRS) {
+    collectFiles(dir, files);
+  }
+  for (const file of WATCHED_FILES) {
+    if (fs.existsSync(path.join(rootDir, file))) {
+      files.push(file);
+    }
+  }
+  files.sort();
+
+  const hash = crypto.createHash("sha256");
+  hash.update(`node:${process.version}:${process.platform}:${process.arch}\n`);
+
+  let maxMtimeMs = 0;
+  for (const relPath of files) {
+    const stat = fs.statSync(path.join(rootDir, relPath));
+    const mtimeMs = Math.trunc(stat.mtimeMs);
+    if (mtimeMs > maxMtimeMs) maxMtimeMs = mtimeMs;
+    hash.update(`${relPath}:${stat.size}:${mtimeMs}\n`);
+  }
+
+  return {
+    fingerprint: hash.digest("hex"),
+    maxMtimeMs,
+  };
+}
+```
+
+- **Chi tiết bàn giao cực kỳ thực tế ở dòng 94 (`node:${process.version}:${process.platform}:${process.arch}`)**:
+  - Giả sử kỹ sư bàn giao chép thư mục dự án từ Windows x64 sang macOS ARM64 hoặc nâng cấp từ Node 22 lên Node 24 — ngay cả khi không sửa một dòng `src/` nào, dấu vân tay ở dòng 94 lập tức đổi khác và buộc `start-standalone.mjs` dựng lại bản build tương thích sạch sẽ!
+  - Đồng thời dòng 59 loại trừ `public/pdf.worker.min.mjs` khỏi danh sách theo dõi vì tệp đó được `syncPdfWorker` tự đồng bộ mỗi lần chạy — tránh vòng lặp build lại vô ích!
+
+```mermaid
+flowchart TD
+    ST["Người dùng chạy npm start (scripts/start-standalone.mjs)"] --> DEP["ensureDependencies() + syncPdfWorker()"]
+    DEP --> FP["computeSourceFingerprint() (SHA-256: src + public + drizzle + config + Node/OS/Arch)"]
+    FP --> CHK{"--no-build hoặc .next/BUILD_ID khớp stamp hiện tại?"}
+    CHK -- "Khớp & không --rebuild" --> BOOT["Khởi động ngay Next.js production server (~1-3s)"]
+    CHK -- "Lệch vân tay / chưa build" --> BLD["Tự động chạy next build + verifyTraces() + writeStamp()"]
+    BLD --> BOOT
+    BOOT --> PORT["Tự kiểm tra cổng + probe /api/health -> mở trình duyệt nếu --open"]
+```
+
+#### 2. Bài kiểm tra sức khỏe đa nền tảng trước khi bàn giao (`scripts/doctor.mjs`)
+
+Trước khi nói *"máy mới đã sẵn sàng chạy PageWise"*, lệnh `npm run doctor` chạy loạt kiểm tra không phá hủy trong [`scripts/doctor.mjs`](../scripts/doctor.mjs#L17-L100) — kiểm tra Node version, quyền ghi thật vào thư mục dữ liệu (bằng tệp probe tạm rồi xóa ngay), gói native `better-sqlite3` & `sqlite-vec`, và tự dò trình duyệt có sẵn trên Windows/macOS/Linux cho tính năng nhập trang web JS:
+
+**Trích mã nguồn thật · Tự phát hiện Edge/Chrome/Chromium trên cả 3 hệ điều hành hoặc tắt gọn bằng PAGEWISE_URL_RENDER=0** — [`scripts/doctor.mjs` (dòng 17–66)](../scripts/doctor.mjs#L17-L66)
+
+```js
+function detectSystemBrowser(env = process.env, platform = process.platform) {
+  if (env.PAGEWISE_URL_RENDER === "0") {
+    return { status: "pass", detail: "Browser rendering disabled via PAGEWISE_URL_RENDER=0" };
+  }
+  const configured = env.PAGEWISE_CHROMIUM_PATH?.trim();
+  if (configured) {
+    if (fs.existsSync(configured)) {
+      return { status: "pass", detail: `Using PAGEWISE_CHROMIUM_PATH (${configured})` };
+    }
+    return {
+      status: "warn",
+      detail: `PAGEWISE_CHROMIUM_PATH does not exist: ${configured}`,
+      hint: "Update PAGEWISE_CHROMIUM_PATH or run `npm run browser:install`.",
+    };
+  }
+
+  const candidates = [];
+  if (platform === "win32") {
+    const pf = env["ProgramFiles"] || "C:\\Program Files";
+    const pfx86 = env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+    const localAppData = env["LOCALAPPDATA"] || "";
+    candidates.push(
+      path.join(pfx86, "Microsoft", "Edge", "Application", "msedge.exe"),
+      path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+      path.join(pf, "Google", "Chrome", "Application", "chrome.exe"),
+      path.join(pfx86, "Google", "Chrome", "Application", "chrome.exe")
+    );
+    if (localAppData) {
+      candidates.push(path.join(localAppData, "Google", "Chrome", "Application", "chrome.exe"));
+    }
+  } else if (platform === "darwin") {
+    candidates.push(
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "/Applications/Chromium.app/Contents/MacOS/Chromium"
+    );
+  } else {
+    candidates.push(
+      "/usr/bin/chromium",
+      "/usr/bin/chromium-browser",
+      "/usr/bin/google-chrome",
+      "/usr/bin/microsoft-edge"
+    );
+  }
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return { status: "pass", detail: `Detected local browser (${candidate})` };
+    }
+  }
+```
+
+**Trích mã nguồn thật · checkDirectoryWritable — kiểm tra quyền ghi thật bằng tệp probe rồi tự xóa sạch** — [`scripts/doctor.mjs` (dòng 93–100)](../scripts/doctor.mjs#L93-L100)
+
+```js
+function checkDirectoryWritable(dirPath) {
+  try {
+    fs.mkdirSync(dirPath, { recursive: true });
+    const probe = path.join(dirPath, `.pagewise-write-probe-${process.pid}-${Date.now()}`);
+    fs.writeFileSync(probe, "ok", "utf8");
+    fs.unlinkSync(probe);
+    return { ok: true, error: null };
+  } catch (err) {
+```
+
+#### 3. Dây chuyền kiểm chứng phát hành 3 tầng (`evals/suites/index.ts`)
+
+Để bảo vệ quyết định kỹ thuật trước hội đồng hoặc người tiếp quản, bạn không bao giờ dựa vào cảm tính *"em thấy chạy ổn"* mà xuất trọn bộ biên bản từ 31 suite trong [`evals/suites/index.ts`](../evals/suites/index.ts#L38-L70):
+
+```mermaid
+flowchart LR
+    G1["Tầng 1 · Pre-commit: npm run doctor + npm run eval:quick (~45s)"] --> G2["Tầng 2 · Pre-PR: npm run eval:standard (build + E2E + bundle + axe A11y)"]
+    G2 --> G3["Tầng 3 · Pre-Release: npm run eval:deep (+ smoke:office + Live LLM)"]
+    G3 --> G4["Phát hành khi: 0 Hard Gate trượt + 0 Regression + Score >= 90"]
+    G4 --> G5["Bàn giao kèm: git rev-parse HEAD + evals/history.jsonl + gói sao lưu pwkb-v1"]
+```
+
+```mermaid
+flowchart TB
+    subgraph Handoff["Hồ sơ bàn giao chủ dự án có thể kiểm sai (Falsifiable Handoff)"]
+        H1["1. Bối cảnh & Mốc HEAD (git log, package.json, migration 0045)"]
+        H2["2. Các quyết định & chi phí đánh đổi (ADR + phạm vi không hỗ trợ)"]
+        H3["3. Cổng kiểm định tái lập được (eval:quick / standard / deep + baseline)"]
+        H4["4. Kịch bản quay lui & phục hồi khẩn cấp (git revert + pwkb-v1 dry-run)"]
+    end
+    H1 --> H2 --> H3 --> H4
+```
+
 <a id="chu-du-an-18"></a>
 
 ### 18.7 Góc chủ dự án · Sổ tay bàn giao, phát hành & tiếp quản trọn đời
@@ -23590,6 +29143,40 @@ flowchart TD
 
 > [!SUCCESS] Bạn đã hoàn thành chặng 18/18 — nhưng làm chủ thật sự nằm ở tay làm
 > Hãy mở [Phần V · Xưởng thực hành 365 ngày](#lich-hoc) để biến kiến thức thành phản xạ, hoặc mở [Phần VI · Sổ tra cứu toàn dự án](#tinh-nang) bất cứ khi nào bạn chạm tay vào mã nguồn PageWise thật.
+
+<a id="lab-18"></a>
+
+### 18.8 Phòng thí nghiệm đọc & sửa mã trên nhánh Git (Diễn tập bàn giao trọn bộ)
+
+**Mục tiêu thực hành**: Đóng vai chủ dự án chuẩn bị bàn giao PageWise — chạy trọn vẹn chuỗi kiểm định môi trường, hợp đồng kiến trúc, khởi chạy và cổng `eval:quick` để tạo ra một biên bản bàn giao có thể kiểm chứng độc lập.
+
+1. **Tạo nhánh diễn tập bàn giao**:
+   ```bash
+   git checkout -b lab/ch18-release-handoff
+   ```
+2. **Chạy trọn chuỗi kiểm tra sẵn sàng bàn giao (3 lệnh liên tiếp)**:
+   ```bash
+   npm run doctor
+   npx vitest run tests/architecture-contracts.test.ts tests/install-experience.test.ts tests/eval-system.test.ts
+   npm run eval:quick
+   ```
+3. **Lập hồ sơ bàn giao 4 dòng** dựa trên kết quả vừa chạy thực tế (không chép lại số cũ trong sách):
+   - Mốc mã nguồn (`git rev-parse --short HEAD`)
+   - Kết quả `npm run doctor` (Node, SQLite, `sqlite-vec`, trình duyệt, quyền ghi thư mục dữ liệu)
+   - Trạng thái `npm run eval:quick` (Hard Gates, điểm tổng hợp, số Regression)
+   - Điều kiện dừng / kế hoạch quay lui nếu người tiếp quản gặp lỗi trên máy mới.
+4. **Dọn nhánh thí nghiệm khi hoàn tất diễn tập**:
+   ```bash
+   git status --short
+   ```
+
+<details>
+<summary>Đáp án đối chiếu cho Phòng thí nghiệm Chương 18</summary>
+
+- Một biên bản bàn giao đạt chuẩn kỹ sư **bắt buộc phải tách rõ hai phần**: (a) điều đã chạy kiểm chứng trực tiếp trên môi trường hiện tại kèm mốc `HEAD`, và (b) những tầng chưa chạy ở lần này (ví dụ `eval:standard` E2E hoặc Live LLM nếu chưa cấu hình khóa API).
+- Tuyệt đối không kết luận *"hệ thống không có lỗi"* — hãy kết luận chính xác phạm vi bảo vệ mà các cổng vừa chạy xanh đã xác nhận, kèm lệnh để người tiếp quản tự chạy lại và kiểm sai kết luận của bạn trong 2 phút!
+
+</details>
 
 <a id="phieu-c-18"></a>
 
@@ -23737,6 +29324,13 @@ Tháng 1–2 luyện đọc và truy vết. Tháng 3–4 luyện tự triển kh
 | [Bảo vệ độc lập](#bao-ve) | 365 | Sau tuần 52 | Tình huống mới, quyết định kỹ thuật và điểm hồ sơ |
 
 **Cách đọc các liên kết.** Mở mã để đối chiếu từng phần liên quan trong tuần. Các đường dẫn tương đối tính từ thư mục docs. Những ví dụ có số liệu giả dùng để luyện tính. Khi làm bài đo, ghi số quan sát riêng và môi trường đã chạy.
+
+> [!TIP] Kết hợp Phần V (365 ngày) với 18 mục Giải phẫu mã nguồn & Phòng thí nghiệm Git mới (mốc `HEAD 0c7c7ad`)
+> Khi đi qua từng tháng của xưởng 365 ngày, hãy mở song song đúng mục giải phẫu mã nguồn thật và bài Git Lab tương ứng để đối chiếu từng dòng `src/` chạy thật:
+> - **Tháng 01–02 (Lập trình, Web, React & Next.js)** → [Ch 02 · Điều hướng & Lazy Studio](#muc-02-code) · [Ch 03 · Build cô lập & AppProvider](#muc-03-code) · [Ch 07 · 4 trạm HTTP → SQLite](#muc-07-code) · [Git Lab 07](#lab-07)
+> - **Tháng 03–04 (SQLite, Backend & Kiến trúc)** → [Ch 05 · Hàng rào ESLint Dual Barrel](#muc-05-code) · [Ch 06 · SQLite WAL & Migrations](#muc-06-code) · [Ch 10 · Settings Module & i18n](#muc-10-code) · [Ch 11 · Ổ cắm & Sandbox](#muc-11-code)
+> - **Tháng 05–06 (AI, RAG, Eval & Debug)** → [Ch 08 · Chunking UTF-16, FTS5 d/đ & RRF](#muc-08-code) · [Ch 09 · Timeout, Retry, Harness & FSRS](#muc-09-code) · [Ch 13 · 10 trục Eval & Baseline](#muc-13-code) · [Ch 14 · Stream UTF-8, JSON/Mermaid & DoomLoop](#muc-14-code)
+> - **Tháng 07–12 (Hiệu năng, Đồng bộ, Mô hình người học & Bàn giao)** → [Ch 12 · 4 lớp bảo mật & Local-Only](#muc-12-code) · [Ch 15 · Vault Sync & Turn Rewind](#muc-15-code) · [Ch 16 · Token Budget & Micro-USD](#muc-16-code) · [Ch 17 · DSR/Brier, Mâu thuẫn 0-token & N-of-1](#muc-17-code) · [Ch 18 · Dấu vân tay phát hành & Doctor](#muc-18-code) · [Mục lục đầy đủ 18 bài](#ban-do-ma-nguon)
 
 <a id="thang-01"></a>
 
@@ -27895,6 +33489,33 @@ Cho đủ điểm nếu có toàn bộ bằng chứng trong hàng, nửa điểm
 > - **Mục C & D:** Muốn xem 73 bảng SQLite và 203 cửa API (đã bọc gọn theo nhóm trong hộp thu gọn để cuộn cực nhẹ).
 > - **Mục E, F, G:** Tra 33 tác vụ AI, 31 bộ kiểm định Eval và toàn bộ lệnh `npm run ...`.
 > - **Mục H, I, J, K:** Từ điển đời thường, ma trận 6 mức làm chủ, sổ điểm và bài tự thi 60 câu độc lập.
+
+<a id="ban-do-ma-nguon"></a>
+
+### Bản đồ tra nhanh 18 Giải phẫu mã nguồn thật & 18 Phòng thí nghiệm Git (mốc `HEAD 0c7c7ad`)
+
+Dùng bảng này khi bạn muốn nhảy thẳng tới đúng đoạn mã thật trong `src/`, `evals/`, `scripts/` cùng lệnh kiểm thử `vitest` / `eval` tương ứng:
+
+| Ch | Giải phẫu mã nguồn thật (Code Walkthrough) | Tệp mã nguồn trọng tâm được mổ xẻ | Phòng thí nghiệm Git |
+| --- | --- | --- | --- |
+| 01 | [1.5b Vì sao không đánh đồng đọc hết với đã hiểu?](#muc-01-code) | [`mastery.ts`](../src/lib/learning/mastery.ts) · [`masteryHelpers.ts`](../src/lib/learning/masteryHelpers.ts) · [`retention.ts`](../src/lib/learning/retention.ts) · [`learner-model.ts`](../src/features/concepts/learner-model.ts) | [Lab 01](#lab-01) |
+| 02 | [2.6b Điều hướng, Lazy Studio, Wikilink & RichMarkdown](#muc-02-code) | [`nav-config.ts`](../src/components/layout/nav-config.ts) · [`tab-registry.tsx`](../src/features/workspace/tab-registry.tsx) · [`link-index-service.ts`](../src/features/notes/link-index-service.ts) · [`RichMarkdown.tsx`](../src/components/shared/RichMarkdown.tsx) | [Lab 02](#lab-02) |
+| 03 | [3.6b Trình khởi chạy, Build cô lập & 2 tầng lưu cấu hình](#muc-03-code) | [`run-next.mjs`](../scripts/run-next.mjs) · [`next.config.ts`](../next.config.ts) · [`data-dir.ts`](../src/db/data-dir.ts) · [`db/index.ts`](../src/db/index.ts) · [`AppProvider.tsx`](../src/components/providers/AppProvider.tsx) | [Lab 03](#lab-03) |
+| 04 | [4.4b Hợp đồng 3 giá trị tiến độ, cạm bẫy mặc định & API Error](#muc-04-code) | [`retention.ts`](../src/lib/learning/retention.ts) · [`documents-service.ts`](../src/features/library/documents-service.ts) · [`compile-highlights.ts`](../src/features/notes/compile-highlights.ts) · [`route-handler.ts`](../src/shared/api/route-handler.ts) | [Lab 04](#lab-04) |
+| 05 | [5.5b Hàng rào ESLint 25 miền tính năng & Lõi thuần túy](#muc-05-code) | [`eslint.config.mjs`](../eslint.config.mjs) · [`bookmarks/index.ts`](../src/features/bookmarks/index.ts) · [`bookmarks/server.ts`](../src/features/bookmarks/server.ts) · [`core/registry.ts`](../src/core/registry.ts) | [Lab 05](#lab-05) |
+| 06 | [6.7b SQLite WAL, Migrate an toàn, Khóa ngoại & sqlite-vec](#muc-06-code) | [`db/index.ts`](../src/db/index.ts) · [`schema/notes.ts`](../src/db/schema/notes.ts) · [`db/vec.ts`](../src/db/vec.ts) | [Lab 06](#lab-06) |
+| 07 | [7.6b Trọn vẹn 4 trạm kiểm soát từ `apiFetch` đến SQLite](#muc-07-code) | [`http-client.ts`](../src/shared/api/http-client.ts) · [`middleware.ts`](../src/middleware.ts) · [`api/bookmarks/route.ts`](../src/app/api/bookmarks/route.ts) · [`bookmarks/service.ts`](../src/features/bookmarks/service.ts) | [Lab 07](#lab-07) |
+| 08 | [8.8b Cắt đoạn UTF-16, FTS5 tiếng Việt d/đ, Cosine & RRF](#muc-08-code) | [`adapters/types.ts`](../src/lib/adapters/types.ts) · [`retrieval/fts.ts`](../src/lib/ai/retrieval/fts.ts) · [`vector-search.ts`](../src/lib/ai/retrieval/vector-search.ts) · [`hybrid.ts`](../src/lib/ai/retrieval/hybrid.ts) | [Lab 08](#lab-08) |
+| 09 | [9.11b Timeout, Retry/Abort, Cổng quyền Harness & FSRS-6](#muc-09-code) | [`ai-task-runtime.ts`](../src/features/settings/ai-task-runtime.ts) · [`ai-task-execution.ts`](../src/features/settings/ai-task-execution.ts) · [`agent-harness/index.ts`](../src/core/agent-harness/index.ts) · [`fsrs.ts`](../src/lib/learning/fsrs.ts) | [Lab 09](#lab-09) |
+| 10 | [10.9b Settings Module không cần DB mới & Khóa song ngữ i18n](#muc-10-code) | [`modules/study-core.ts`](../src/features/settings/modules/study-core.ts) · [`modules/index.ts`](../src/features/settings/modules/index.ts) · [`translations.ts`](../src/lib/i18n/translations.ts) | [Lab 10](#lab-10) |
+| 11 | [11.6b Ổ cắm Chat Extensions, Web Clipper & Quyền Sandbox](#muc-11-code) | [`chat-extensions/index.ts`](../src/core/chat-extensions/index.ts) · [`clipper-service.ts`](../src/features/library/clipper-service.ts) · [`modules/sandbox.ts`](../src/features/settings/modules/sandbox.ts) | [Lab 11](#lab-11) |
+| 12 | [12.7b 4 lớp giáp bảo mật: SSRF, Pinned DNS, Zip-Bomb & Local-Only](#muc-12-code) | [`url-guard.ts`](../src/lib/security/url-guard.ts) · [`safe-fetch.ts`](../src/lib/security/safe-fetch.ts) · [`network-policy.ts`](../src/lib/security/network-policy.ts) · [`privacy-guard.ts`](../src/features/sovereignty/privacy-guard.ts) | [Lab 12](#lab-12) |
+| 13 | [13.8b 10 trục Eval, Ngân sách cứng & Bộ bắt thoái hóa Baseline](#muc-13-code) | [`evals/config.ts`](../evals/config.ts) · [`evals/core/scoring.ts`](../evals/core/scoring.ts) · [`evals/suites/index.ts`](../evals/suites/index.ts) | [Lab 13](#lab-13) |
+| 14 | [14.3b Luồng UTF-8 NDJSON, Sửa JSON/Mermaid & DoomLoopGuard](#muc-14-code) | [`stream-client-reader.ts`](../src/features/chat/stream-client-reader.ts) · [`json-repair.ts`](../src/lib/ai/json-repair.ts) · [`mermaid-repair.ts`](../src/lib/ai/mermaid-repair.ts) · [`doom-loop-guard.ts`](../src/features/chat/harness/doom-loop-guard.ts) | [Lab 14](#lab-14) |
+| 15 | [15.4b Vault Sync (Copy vs Move/Rename) & Turn Rewind phiên bản](#muc-15-code) | [`vault-sync-diff.ts`](../src/features/notes/vault-sync-diff.ts) · [`turn-rewind-service.ts`](../src/features/chat/harness/turn-rewind-service.ts) | [Lab 15](#lab-15) |
+| 16 | [16.6b Ngân sách Token 5 ngăn, OffloadStore & Chi phí Micro-USD](#muc-16-code) | [`context-engine.ts`](../src/features/chat/harness/context-engine.ts) · [`trace-recorder.ts`](../src/features/chat/harness/trace-recorder.ts) | [Lab 16](#lab-16) |
+| 17 | [17.9b DSR/Brier, Mâu thuẫn 0-token, Độc lập nhận thức & N-of-1](#muc-17-code) | [`learner-model.ts`](../src/features/concepts/learner-model.ts) · [`contradiction-detector.ts`](../src/features/epistemic/contradiction-detector.ts) · [`independence-service.ts`](../src/features/epistemic/independence-service.ts) · [`efficacy-analytics.ts`](../src/features/efficacy/efficacy-analytics.ts) | [Lab 17](#lab-17) |
+| 18 | [18.6b Dấu vân tay phát hành `start-standalone` & `doctor.mjs`](#muc-18-code) | [`start-standalone.mjs`](../scripts/start-standalone.mjs) · [`doctor.mjs`](../scripts/doctor.mjs) · [`evals/suites/index.ts`](../evals/suites/index.ts) | [Lab 18](#lab-18) |
 
 <a id="tinh-nang"></a>
 
