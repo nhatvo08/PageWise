@@ -20,16 +20,17 @@ export function VaultTreeHeader({
 }: VaultTreeHeaderProps) {
   return (
     <div
-      className="flex items-center justify-between border-b px-2.5 py-2 shrink-0"
+      className="flex min-w-0 items-center justify-between gap-1 border-b px-2 py-2 shrink-0"
       style={{ borderColor: "var(--border-subtle)" }}
     >
       <span
-        className="text-[11px] font-bold uppercase tracking-wider"
+        className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wider"
         style={{ color: "var(--text-muted)" }}
+        title={t("vaultTitle")}
       >
         {t("vaultTitle")}
       </span>
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={() =>
