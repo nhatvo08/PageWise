@@ -1,6 +1,11 @@
 export { StandaloneChatWorkspace } from "./components/StandaloneChatWorkspace";
 export { QuickChatLauncher } from "./components/QuickChatLauncher";
-export { resolveEffectiveSlashCommands, matchStandaloneSlashCommand } from "./presets";
+export {
+  resolveEffectiveSlashCommands,
+  matchStandaloneSlashCommand,
+  listBuiltInAssistants,
+  resolveBuiltInAssistant,
+} from "./presets";
 export type {
   WorkspaceRefItem,
   StandaloneRuntimeOptions,

@@ -87,7 +87,7 @@ export function useArtifactPanelActions({
         locale,
       });
       stickToBottomRef.current = true;
-      void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+      void sendMessage(prompt, { preserveDraft: true, onStreamChunk: scrollIfNearBottom });
     },
     [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
   );
@@ -101,7 +101,7 @@ export function useArtifactPanelActions({
         locale,
       });
       stickToBottomRef.current = true;
-      void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+      void sendMessage(prompt, { preserveDraft: true, onStreamChunk: scrollIfNearBottom });
     },
     [locale, scrollIfNearBottom, sendMessage, stickToBottomRef]
   );
@@ -228,7 +228,7 @@ export function AIChatPanelDrawers(props: {
           onAskAiPrompt={(prompt) => {
             props.onCloseSandbox();
             stickToBottomRef.current = true;
-            void chat.sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+            void chat.sendMessage(prompt, { preserveDraft: true, onStreamChunk: scrollIfNearBottom });
           }}
           onClose={props.onCloseSandbox}
         />

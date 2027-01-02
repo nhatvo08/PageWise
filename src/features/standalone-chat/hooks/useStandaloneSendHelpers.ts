@@ -16,6 +16,8 @@ import { receiveReply } from "./receive-reply";
 import type { StandaloneChatState } from "./useStandaloneChatState";
 
 export interface SendMessageOpts {
+  preserveDraft?: boolean;
+  claimQueueItem?: () => boolean;
   regenerate?: boolean;
   editMessageId?: string;
   onChunk?: () => void;
@@ -323,7 +325,8 @@ export async function executeSingleModelStream(params: {
     if (reply.error) setErrorMsg(reply.error);
     const detail = await fetchSessionDetailApi(sessionId).catch(() => null);
     if (ctrl.signal.aborted) return;
-    if (detail && !detail.activeRuns.length) setMessages(detail.messages);
+    const persisted = detail?.messages.some((msg) => msg.id === reply.messageId);
+    if (detail && !detail.activeRuns.length && (!reply.visible || persisted)) setMessages(detail.messages);
     if (detail?.activeRuns.length && reply.error) {
       viewStreamControllersRef.current = [];
       detached = true;
@@ -333,7 +336,7 @@ export async function executeSingleModelStream(params: {
     if (
       !reply.visible &&
       !detail?.activeRuns.length &&
-      !detail?.messages.some((msg) => msg.id === reply.messageId)
+      !persisted
     ) {
       if (!detail) setMessages(messagesSnapshot);
       restoreComposerDraft();

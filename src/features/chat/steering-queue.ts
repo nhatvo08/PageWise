@@ -92,7 +92,8 @@ function findTargetRun(
 ): ActiveSteerableRun | undefined {
   const reg = getRegistry();
   if (runId && runId !== "active") {
-    return reg.byRunId.get(runId);
+    const run = reg.byRunId.get(runId);
+    return sessionId && run?.sessionId !== sessionId ? undefined : run;
   }
   if (!sessionId) return undefined;
   const runIds = reg.bySessionId.get(sessionId);

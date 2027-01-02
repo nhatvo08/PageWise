@@ -5,7 +5,7 @@ import { translations } from "@/lib/i18n/translations";
 import { ApiError } from "@/shared/api/route-handler";
 import {
   DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult, repairLegacyMessageParents,
-  resolveActiveMessageChain, resolveEditBranchPosition,
+  resolveActiveMessageChain, resolveEditBranchPosition, truncateChatTitle,
 } from "@/features/chat/server";
 import type { StandaloneStreamRequestInput } from "./schemas";
 import type { ParsedImageDataUrl } from "@/lib/ai/vision-utils";
@@ -256,7 +256,7 @@ function resolveFreshUserTurn(params: {
     pendingUserRow,
     assistantParentId: pendingUserRow.id,
     resolvedSessionTitle: shouldAutoTitle
-      ? parsed.message.replace(/\s+/g, " ").trim().slice(0, 60)
+      ? truncateChatTitle(parsed.message.replace(/\s+/g, " ").trim())
       : undefined,
   };
 }

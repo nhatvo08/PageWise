@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
+import { assertChatSessionIdle } from "./run-manager";
 import { ApiError } from "@/shared/api/route-handler";
 
 export type ChatMessageRow = typeof schema.chatMessages.$inferSelect;
@@ -141,6 +142,7 @@ export function switchActiveBranch(
   targetMessageId: string
 ): BranchedMessageRow[] {
   const db = getDb();
+  assertChatSessionIdle(sessionId);
   const sqlite = getSqlite();
   repairLegacyMessageParents(sessionId);
 

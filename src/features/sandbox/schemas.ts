@@ -122,6 +122,9 @@ export interface SandboxCapabilitiesStatus {
   localPythonVersion: string | null;
   localAllowNetwork: boolean;
   localTimeoutSec: number;
+  kernelIdleMinutes?: number;
+  uvAvailable?: boolean;
+  uvVersion?: string | null;
   strictOffline: boolean;
   defaultRuntime: "browser" | "local";
   autoOpenOnRun: boolean;
@@ -312,6 +315,8 @@ export const sandboxExecuteRequestSchema = z.discriminatedUnion("runtime", [
     projectId: z.string().trim().min(1).max(120).optional(),
     code: z.string().min(1).max(60_000),
     entryFile: z.string().max(240).optional(),
-    timeoutSec: z.number().int().min(2).max(120).optional(),
+    timeoutSec: z.number().int().min(2).max(300).optional(),
   }),
 ]);
+
+export * from "./ide-schemas";

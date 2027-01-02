@@ -1,5 +1,6 @@
 import type { streamText } from "ai";
 import { hasReplyContent } from "./message-parts";
+import { encodeChatTitle } from "./service-helpers";
 import { extractDsmlToolCalls } from "./dsml";
 import { computeContextBudget } from "./harness";
 import { buildFinalParts } from "./stream-event-helpers";
@@ -351,7 +352,7 @@ export function buildTextStreamResponse(
   if (args.resolvedSessionTitle) {
     response.headers.set(
       "X-Pagewise-Session-Title",
-      encodeURIComponent(args.resolvedSessionTitle.slice(0, 120))
+      encodeChatTitle(args.resolvedSessionTitle)
     );
   }
   if (!response.body) return response;
@@ -370,7 +371,7 @@ export function buildTextStreamResponse(
 }
 
 export function buildNdjsonStreamResponse(
-  result: ReturnType<typeof streamText>,
+  fullStream: ReturnType<typeof streamText>["fullStream"],
   state: StreamRuntimeState,
   args: StreamRunnerArgs,
   filterResponse: boolean | undefined
@@ -387,7 +388,7 @@ export function buildNdjsonStreamResponse(
         args,
         initialBudget: state.initialBudget,
         warnings: state.warnings,
-        result,
+        fullStream,
         appendTimelineReasoning: (delta, stepIdx) =>
           appendTimelinePart(state.timelineParts, "reasoning", delta, stepIdx),
         toolPartsMap: state.toolPartsMap,
@@ -418,7 +419,7 @@ export function buildNdjsonStreamResponse(
   if (args.resolvedSessionTitle) {
     headers.set(
       "X-Pagewise-Session-Title",
-      encodeURIComponent(args.resolvedSessionTitle.slice(0, 120))
+      encodeChatTitle(args.resolvedSessionTitle)
     );
   }
   return new Response(stream, { status: 200, headers });

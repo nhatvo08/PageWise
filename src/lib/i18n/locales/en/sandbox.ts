@@ -1,6 +1,10 @@
 import type { viSandbox } from "../vi/sandbox";
 
 export const enSandbox = {
+  sandboxLoadError: "Could not load Sandbox. Try again.",
+  sandboxActionError: "This action failed. Try again.",
+  sandboxReadOnlyFile: "Binary, oversized or unavailable files cannot be edited.",
+  sandboxFileExists: "A file with this name already exists.",
   sandboxTitle: "Sandbox",
   sandboxModeIde: "IDE",
   sandboxModeNotebook: "Notebook",
@@ -61,4 +65,16 @@ export const enSandbox = {
   sandboxStageExecuting: "Running Python code...",
   sandboxLocalPythonReady: "Local Python ready",
   sandboxLocalPythonMissing: "No Python 3 found on PATH",
+  sandboxTabVariables: "Variables",
+  sandboxTabDebugger: "Debugger",
+  sandboxTabPackages: "Env & Packages",
+  sandboxStop: "Stop",
+  sandboxRunClean: "Run Clean",
+  sandboxRunCleanHint: "Execute in a fresh isolated Python process (no cached RAM variables)",
+  sandboxDebugRun: "Run Step Debugger (pause at breakpoints)",
+  sandboxFormatCode: "Format & quick-fix with Ruff (Shift+Alt+F)",
+  sandboxWorkspacesTitle: "Sandbox Projects",
+  sandboxNewWorkspace: "New Sandbox project",
+  sandboxWorkspaceNamePlaceholder: "Project name (e.g. Data Analysis)...",
+  sandboxStarterDefault: "Default Python starter (# %% cells)",
 } as const satisfies Record<keyof typeof viSandbox, string>;

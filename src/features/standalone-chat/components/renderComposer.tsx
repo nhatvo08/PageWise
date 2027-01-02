@@ -61,7 +61,7 @@ export function renderComposer({
         interimText={voice.interimText}
         onInputChange={chat.setInput}
         onSend={handleSend}
-        onSendQueued={(text) => void chat.sendMessage(text)}
+        onSendQueued={(text, claimQueueItem) => chat.sendMessage(text, { preserveDraft: true, claimQueueItem })}
         onStop={() => void chat.handleStop()}
         onUploadFiles={(files) => void chat.handleUploadFiles(files)}
         onUploadWorkspaceEntries={(entries) =>

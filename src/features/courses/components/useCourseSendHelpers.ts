@@ -3,13 +3,9 @@
 import type React from "react";
 import type { TutorMode } from "@/contracts";
 import {
-  applyStreamEvent,
-  buildAccumulatorParts,
-  consumeChatEventStream,
-  createStreamAccumulator,
+  consumeChatReply,
   type ChatCitation,
   type ChatRuntimeOptions,
-  type StreamAccumulator,
   type WorkspaceUiAction,
 } from "@/features/chat";
 import { createCourseChatSessionApi, getCourseChatSessionApi } from "../api";
@@ -47,63 +43,6 @@ function parseCitationsHeader(res: Response): CrossDocCitation[] {
   }
 }
 
-function createStreamSyncScheduler(opts: {
-  acc: StreamAccumulator;
-  headerCitations: CrossDocCitation[];
-  tempAssistantId: string;
-  controller: AbortController;
-  courseRef: React.RefObject<CourseDetail>;
-  setMessages: React.Dispatch<React.SetStateAction<CourseChatMessage[]>>;
-  scrollEndRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const { acc, headerCitations, tempAssistantId, controller, courseRef, setMessages, scrollEndRef } = opts;
-  let frame: number | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let publishedAt = -Infinity;
-  let pending = false;
-
-  const syncUi = () => {
-    frame = undefined;
-    if (!pending) return;
-    pending = false;
-    publishedAt = performance.now();
-    const currentCitations =
-      acc.citations.length > 0 ? toCrossDocCitations(acc.citations, courseRef.current) : headerCitations;
-    const parts = buildAccumulatorParts(acc);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === tempAssistantId || m.id === acc.messageId
-          ? { ...m, id: acc.messageId || m.id, content: acc.content, citations: currentCitations, parts, meta: acc.meta }
-          : m
-      )
-    );
-    scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
-  };
-
-  const requestFrame = () => {
-    timer = undefined;
-    if (!controller.signal.aborted) frame = requestAnimationFrame(syncUi);
-  };
-
-  const scheduleSync = () => {
-    pending = true;
-    if (frame !== undefined || timer !== undefined || typeof requestAnimationFrame !== "function") return;
-    const len = acc.content.length + acc.reasoning.length;
-    const interval = len > 8000 ? 125 : len > 1500 ? 75 : 32;
-    const wait = interval - (performance.now() - publishedAt);
-    if (wait <= 0) requestFrame();
-    else timer = setTimeout(requestFrame, wait);
-  };
-
-  const flush = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    if (frame !== undefined) cancelAnimationFrame(frame);
-    if (pending && !controller.signal.aborted) syncUi();
-  };
-
-  return { scheduleSync, flush };
-}
-
 export async function consumeCourseStreamResponse(opts: {
   res: Response;
   tempAssistantId: string;
@@ -136,67 +75,41 @@ export async function consumeCourseStreamResponse(opts: {
   } = opts;
 
   const headerCitations = parseCitationsHeader(res);
-  const acc = createStreamAccumulator(
-    tempAssistantId,
-    headerCitations.map((c) => ({ ...c }))
-  );
-  const scheduler = createStreamSyncScheduler({
-    acc,
-    headerCitations,
-    tempAssistantId,
-    controller,
-    courseRef,
-    setMessages,
-    scrollEndRef,
+  let assistantId = tempAssistantId;
+  let finalCitations = headerCitations;
+  const reply = await consumeChatReply(res, {
+    initialId: tempAssistantId,
+    initialCitations: headerCitations,
+    locale,
+    signal: controller.signal,
+    onUiAction: (action) => onCourseUiActionRef.current?.(action),
+    onUpdate(snapshot) {
+      const previousId = assistantId;
+      assistantId = snapshot.id;
+      const citations = toCrossDocCitations(snapshot.citations, courseRef.current);
+      finalCitations = citations;
+      setMessages((prev) => prev.map((m) =>
+        m.id === previousId ? { ...m, ...snapshot, citations } : m
+      ));
+      scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
+    },
   });
-
-  try {
-    await consumeChatEventStream(
-      res,
-      (ev) => {
-        applyStreamEvent(acc, ev, {
-          onUiAction: (action) => onCourseUiActionRef.current?.(action),
-        });
-        scheduler.scheduleSync();
-      },
-      controller.signal
-    );
-  } finally {
-    scheduler.flush();
-  }
-
-  if (acc.error) setErrorMsg(acc.error);
-
-  const finalCitations =
-    acc.citations.length > 0 ? toCrossDocCitations(acc.citations, courseRef.current) : headerCitations;
-
-  if (!acc.content.trim() && acc.timelineParts.length === 0) {
-    setMessages((prev) => prev.filter((m) => m.id !== tempAssistantId && m.id !== acc.messageId));
-    if (!acc.error) {
-      setErrorMsg(
-        locale === "vi"
-          ? "AI không trả về nội dung (kiểm tra API key, quota hoặc model)."
-          : "AI returned an empty response (check API key, quota, or model)."
-      );
-    }
-    return;
-  }
-
+  if (controller.signal.aborted) return;
+  if (reply.error) setErrorMsg(reply.error);
   const detail = await getCourseChatSessionApi(courseId, sessionId).catch(() => null);
-  if (detail?.session) {
+  if (controller.signal.aborted) return;
+  if (detail?.session && (!reply.visible || detail.session.messages.some(m => m.id === reply.messageId))) {
     setMessages(detail.session.messages);
+  } else if (reply.visible) {
+    const nextFollowups = followups(reply.content, finalCitations, locale);
+    setMessages((prev) => prev.map((m) =>
+      m.id === reply.messageId ? { ...m, followups: nextFollowups } : m
+    ));
   } else {
-    const nextFollowups = followups(acc.content, finalCitations, locale);
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === tempAssistantId || m.id === acc.messageId
-          ? { ...m, id: acc.messageId || m.id, citations: finalCitations, followups: nextFollowups }
-          : m
-      )
-    );
+    setMessages((prev) => prev.filter((m) => m.id !== reply.messageId));
   }
 
-  if (shouldRefreshStudio) window.dispatchEvent(new Event("pw-studio"));
+  if (shouldRefreshStudio && !reply.error) window.dispatchEvent(new Event("pw-studio"));
   void refreshSessionsRef.current(false);
 }
 
@@ -216,6 +129,7 @@ async function ensureCourseSession(opts: {
 }): Promise<string | null> {
   const existing = opts.activeSessionIdRef.current ?? opts.activeSessionId;
   if (existing) return existing;
+  const seq = opts.sessionLoadSeqRef.current;
   try {
     const created = await createCourseChatSessionApi(opts.courseId, {
       title: opts.locale === "vi" ? "Cuộc trò chuyện mới" : "New Chat",
@@ -224,6 +138,7 @@ async function ensureCourseSession(opts: {
       providerId: opts.selectedProviderId || null,
       settings: opts.runtimeOptions,
     });
+    if (seq !== opts.sessionLoadSeqRef.current) return null;
     const sessionId = created.session.id;
     opts.sessionLoadSeqRef.current += 1;
     opts.activeSessionIdRef.current = sessionId;
@@ -233,7 +148,7 @@ async function ensureCourseSession(opts: {
     );
     return sessionId;
   } catch (err) {
-    opts.setErrorMsg(err instanceof Error ? err.message : "Failed to start chat session");
+    if (seq === opts.sessionLoadSeqRef.current) opts.setErrorMsg(err instanceof Error ? err.message : "Failed to start chat session");
     return null;
   }
 }
@@ -363,7 +278,7 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
   const scope = turnOpts?.ids ?? p.selectedDocIds;
   const isRegen = Boolean(turnOpts?.regenerate);
   const text = isRegen ? "regenerate" : (promptText ?? p.inputRef.current).trim();
-  if (!text || p.streaming || p.sendingRef.current || !p.hasDocuments) return;
+  if (!text || p.streaming || p.sendingRef.current || p.abortRef.current || !p.hasDocuments) return;
   if (scope.length === 0) {
     p.setErrorMsg(
       p.locale === "vi"
@@ -374,7 +289,10 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
   }
 
   p.sendingRef.current = true;
-  if (!isRegen) p.setInput("");
+  const usesDraft = !isRegen && !turnOpts?.preserveDraft && !turnOpts?.editMessageId;
+  const draft = p.inputRef.current;
+  const controller = new AbortController();
+  p.abortRef.current = controller;
   p.setErrorMsg(null);
 
   try {
@@ -392,7 +310,9 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
       setSessions: p.setSessions,
       setErrorMsg: p.setErrorMsg,
     });
-    if (!sessionId) return;
+    if (!sessionId || controller.signal.aborted || p.activeSessionIdRef.current !== sessionId) return;
+    if (turnOpts?.claimQueueItem && !turnOpts.claimQueueItem()) return;
+    if (usesDraft && draft.trim() === text) p.setInput((prev) => prev === draft ? "" : prev);
 
     const assistantId = `a_${Date.now() + 1}`;
     const curMessages = p.messagesRef.current;
@@ -413,8 +333,7 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
     });
 
     p.setStreaming(true);
-    const controller = new AbortController();
-    p.abortRef.current = controller;
+    let accepted = false;
 
     try {
       const res = await postCourseChatTurn({
@@ -431,6 +350,7 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
         turnOpts,
         signal: controller.signal,
       });
+      accepted = true;
       await p.consumeResponseIntoMessage(
         res,
         assistantId,
@@ -439,6 +359,11 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
         Boolean(turnOpts?.deep && turnOpts?.save)
       );
     } catch (err) {
+      if (controller.signal.aborted || p.activeSessionIdRef.current !== sessionId) return;
+      if (!accepted) {
+        p.setMessages(curMessages);
+        if (usesDraft || turnOpts?.claimQueueItem) p.setInput((prev) => prev || text);
+      }
       if ((err as Error).name !== "AbortError") {
         p.setErrorMsg(err instanceof Error ? err.message : "Failed to stream reply");
       }
@@ -447,8 +372,10 @@ export async function executeCourseSendTurn(p: ExecuteCourseSendParams): Promise
       );
     }
   } finally {
-    p.sendingRef.current = false;
-    p.setStreaming(false);
-    p.abortRef.current = null;
+    if (p.abortRef.current === controller) {
+      p.sendingRef.current = false;
+      p.setStreaming(false);
+      p.abortRef.current = null;
+    }
   }
 }

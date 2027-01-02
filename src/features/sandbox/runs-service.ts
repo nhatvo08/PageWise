@@ -3,6 +3,7 @@ import { getDb, schema } from "@/db";
 import { resolveSetting } from "@/features/settings/server";
 import { createId, safeJsonParse } from "@/lib/utils";
 import { detectLocalPythonRuntime } from "./local-python-detect";
+import { detectUvBinary } from "./python-env-detect";
 import type {
   SandboxCapabilitiesStatus,
   SandboxNotebookCell,
@@ -32,18 +33,36 @@ function parseBoolSetting(key: string, fallback: boolean): boolean {
 
 export function getSandboxCapabilitiesStatus(): SandboxCapabilitiesStatus {
   const localRuntimeAllowedByEnv = isLocalSandboxAllowedByEnv();
-  const enableLocalSetting = parseBoolSetting("sandboxEnableLocalRuntime", false);
+  const enableLocalSetting = parseBoolSetting(
+    "sandboxEnableLocalRuntime",
+    localRuntimeAllowedByEnv
+  );
+  const defaultRuntimeRaw = resolveSetting("sandboxDefaultRuntime").value;
   const defaultRuntime =
-    resolveSetting("sandboxDefaultRuntime").value === "local" ? "local" : "browser";
+    defaultRuntimeRaw === "browser"
+      ? "browser"
+      : localRuntimeAllowedByEnv
+        ? "local"
+        : "browser";
   const strictOffline = parseBoolSetting("sandboxStrictOffline", false);
-  const localAllowNetwork = parseBoolSetting("sandboxLocalAllowNetwork", false);
-  const rawTimeout = Number(resolveSetting("sandboxLocalTimeoutSec").value ?? 30);
+  const localAllowNetwork = parseBoolSetting(
+    "sandboxLocalAllowNetwork",
+    localRuntimeAllowedByEnv
+  );
+  const rawTimeout = Number(resolveSetting("sandboxLocalTimeoutSec").value ?? 60);
   const localTimeoutSec = Number.isFinite(rawTimeout)
-    ? Math.max(5, Math.min(120, Math.round(rawTimeout)))
-    : 30;
+    ? Math.max(5, Math.min(300, Math.round(rawTimeout)))
+    : 60;
+  const rawIdleMin = Number(resolveSetting("sandboxKernelIdleMinutes").value ?? 20);
+  const kernelIdleMinutes = Number.isFinite(rawIdleMin)
+    ? Math.max(5, Math.min(120, Math.round(rawIdleMin)))
+    : 20;
   const autoOpenOnRun = parseBoolSetting("sandboxAutoOpenOnRun", true);
   const localPython = localRuntimeAllowedByEnv
     ? detectLocalPythonRuntime()
+    : { available: false, version: null };
+  const uvInfo = localRuntimeAllowedByEnv
+    ? detectUvBinary()
     : { available: false, version: null };
 
   return {
@@ -53,6 +72,9 @@ export function getSandboxCapabilitiesStatus(): SandboxCapabilitiesStatus {
     localPythonVersion: localPython.version,
     localAllowNetwork,
     localTimeoutSec,
+    kernelIdleMinutes,
+    uvAvailable: uvInfo.available,
+    uvVersion: uvInfo.version,
     strictOffline,
     defaultRuntime,
     autoOpenOnRun,

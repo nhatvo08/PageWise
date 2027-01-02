@@ -122,6 +122,7 @@ export function ReaderConversation({
                       return;
                     }
                     void chat.sendMessage(prompt, {
+                      preserveDraft: true,
                       onStreamChunk: scrollIfNearBottom,
                     });
                   }}
@@ -188,6 +189,7 @@ export function ReaderConversation({
                   onClick={() => {
                     stickToBottomRef.current = true;
                     void chat.sendMessage(q, {
+                      preserveDraft: true,
                       onStreamChunk: scrollIfNearBottom,
                     });
                   }}

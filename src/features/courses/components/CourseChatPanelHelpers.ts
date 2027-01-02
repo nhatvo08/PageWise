@@ -34,6 +34,7 @@ async function fetchCourseChatProviders(): Promise<ChatProviderOption[]> {
 }
 
 export async function runCourseStatefulResume(params: {
+  abortRef: React.RefObject<AbortController | null>;
   detail: HarnessStatefulResumeDetail;
   activeSessionId: string | null;
   locale: "vi" | "en";
@@ -54,10 +55,11 @@ export async function runCourseStatefulResume(params: {
     loadSessionDetail,
   } = params;
   const sid = detail.sessionId || activeSessionId;
-  if (!sid) return;
+  if (!sid || sid !== activeSessionId || params.abortRef.current) return;
   setStreaming(true);
   setErrorMsg(null);
   const ctrl = new AbortController();
+  params.abortRef.current = ctrl;
   try {
     const res = await consumeStatefulContinuationStream({
       detail,
@@ -67,13 +69,20 @@ export async function runCourseStatefulResume(params: {
       onChunk: () => scrollEndRef.current?.scrollIntoView({ behavior: "auto" }),
     });
     if (!ctrl.signal.aborted && res.error) setErrorMsg(res.error);
-    if (!ctrl.signal.aborted) await loadSessionDetail(sid);
+    if (!ctrl.signal.aborted) {
+      params.abortRef.current = null;
+      setStreaming(false);
+      await loadSessionDetail(sid);
+    }
   } catch (err) {
     if (!ctrl.signal.aborted) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     }
   } finally {
-    setStreaming(false);
+    if (params.abortRef.current === ctrl) {
+      params.abortRef.current = null;
+      setStreaming(false);
+    }
   }
 }
 
@@ -105,13 +114,13 @@ export async function reconnectCourseChatRun(params: {
     setMessages,
     consumeResponseIntoMessage,
   } = params;
+  const controller = new AbortController();
   try {
     const { runs } = await listCourseChatActiveRunsApi(courseId, sessionId);
-    if (seq !== sessionLoadSeqRef.current || runs.length === 0) return;
+    if (seq !== sessionLoadSeqRef.current || runs.length === 0 || abortRef.current) return;
     const activeRun = runs[0];
     setReconnecting(true);
     setStreaming(true);
-    const controller = new AbortController();
     abortRef.current = controller;
 
     setMessages((prev) => {
@@ -132,7 +141,10 @@ export async function reconnectCourseChatRun(params: {
       `/api/courses/${encodeURIComponent(courseId)}/sessions/${encodeURIComponent(sessionId)}/runs?runId=${encodeURIComponent(activeRun.runId)}`,
       { method: "POST", signal: controller.signal }
     );
-    if (res.ok && seq === sessionLoadSeqRef.current) {
+    if (!res.ok && seq === sessionLoadSeqRef.current && !controller.signal.aborted) {
+      const detail = await getCourseChatSessionApi(courseId, sessionId);
+      if (!controller.signal.aborted && seq === sessionLoadSeqRef.current) setMessages(detail.session.messages);
+    } else if (res.ok && seq === sessionLoadSeqRef.current) {
       await consumeResponseIntoMessage(
         res,
         activeRun.assistantId,
@@ -144,9 +156,12 @@ export async function reconnectCourseChatRun(params: {
   } catch {
     // non-fatal on reconnect
   } finally {
-    setReconnecting(false);
-    setStreaming(false);
-    abortRef.current = null;
+    if (seq === sessionLoadSeqRef.current && controller.signal.aborted) setReconnecting(false);
+    if (abortRef.current === controller) {
+      setReconnecting(false);
+      setStreaming(false);
+      abortRef.current = null;
+    }
   }
 }
 
@@ -349,7 +364,10 @@ export function useCourseChatLifecycleEffects(params: {
     return () => { cancelled = true; };
   }, [setProviders]);
 
-  useEffect(() => () => { abortRef.current?.abort(); }, [abortRef]);
+  useEffect(() => () => {
+    sessionLoadSeqRef.current += 1;
+    abortRef.current?.abort();
+  }, [abortRef, courseId, sessionLoadSeqRef]);
 
   const prevActiveRef = useRef(active);
   useEffect(() => {

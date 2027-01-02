@@ -2,10 +2,12 @@
 
 import React, { useState } from "react";
 import { Check, CornerDownRight, ListOrdered, Pencil, Play, Trash2, X } from "lucide-react";
+import { translations } from "@/lib/i18n/translations";
 import type { QueuedChatMessage } from "../hooks/useChatQueueAndSteer";
 
 interface ChatQueueBarProps {
   queue: QueuedChatMessage[];
+  full?: boolean;
   lastSteeredNotice?: string | null;
   locale: "vi" | "en";
   onEdit: (id: string, nextText: string) => void;
@@ -16,6 +18,7 @@ interface ChatQueueBarProps {
 
 export function ChatQueueBar({
   queue,
+  full,
   lastSteeredNotice,
   locale,
   onEdit,
@@ -27,10 +30,11 @@ export function ChatQueueBar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
-  if (queue.length === 0 && !lastSteeredNotice) return null;
+  if (!full && queue.length === 0 && !lastSteeredNotice) return null;
 
   return (
     <div className="mb-1.5 space-y-1.5 text-[11.5px]">
+      {full && <p role="status">{translations[locale].chatQueueFull}</p>}
       {lastSteeredNotice && (
         <div
           className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5"

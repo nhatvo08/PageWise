@@ -6,7 +6,7 @@ export function useReaderSessionActions({
   sessions, activeSessionId, savingTitle, editingTitle, setIsEditingTitle, setSavingTitle,
   setErrorMsg, setSessions, sessionsRef, creatingSession, deletingSession, cancelPendingAsync,
   resetComposerContext, lastUserSelectionRef, activeSessionIdRef, setMessages,
-  setActiveSessionId,
+  setActiveSessionId, applyRestoredDraft, drafts, uploadEpochRef, setMessageRetry,
 }: ReaderChatState) {
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
 
@@ -59,9 +59,10 @@ export function useReaderSessionActions({
     lastUserSelectionRef.current = null;
     setIsEditingTitle(false);
     setErrorMsg(null);
+    const epoch = uploadEpochRef.current;
     const toDelete = activeSessionId;
     try {
-      const res = await fetch(`/api/ai/sessions?sessionId=${toDelete}`, {
+      const res = await fetch(`/api/ai/sessions?sessionId=${encodeURIComponent(toDelete)}`, {
         method: "DELETE",
       });
       if (!res.ok) {
@@ -78,14 +79,16 @@ export function useReaderSessionActions({
         setActiveSessionId(nextActive);
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Failed to delete session"
-      );
+      if (epoch !== uploadEpochRef.current || activeSessionIdRef.current !== toDelete) return;
+      applyRestoredDraft(drafts.restoreForKey(sessionDraftKey(toDelete)));
+      setMessageRetry((value) => value + 1);
+      setErrorMsg(err instanceof Error ? err.message : "Failed to delete session");
     } finally {
       deletingSession.current = false;
     }
   }, [
     activeSessionId, activeSessionIdRef, cancelPendingAsync, creatingSession, deletingSession,
+    applyRestoredDraft, drafts, uploadEpochRef, setMessageRetry,
     lastUserSelectionRef, resetComposerContext, sessionsRef, setActiveSessionId, setErrorMsg,
     setIsEditingTitle, setMessages, setSessions,
   ]);

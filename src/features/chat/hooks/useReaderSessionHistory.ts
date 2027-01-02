@@ -20,7 +20,7 @@ function fetchOrCreateDocumentSessions(
   if (existing) return existing;
 
   const promise = (async () => {
-    const res = await fetch(`/api/ai/sessions?documentId=${documentId}`);
+    const res = await fetch(`/api/ai/sessions?documentId=${encodeURIComponent(documentId)}`);
     if (!res.ok) return null;
     const data = await res.json();
     const running: string[] = Array.isArray(data.runningSessionIds) ? data.runningSessionIds : [];
@@ -95,12 +95,14 @@ async function reconnectActiveRun(opts: {
     ctrl.signal.throwIfAborted();
     if (activeSessionIdRef.current === targetSessionId && !isCancelled()) {
       const finalRes = await fetch(
-        `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`
+        `/api/ai/sessions?sessionId=${encodeURIComponent(targetSessionId)}`,
+        { signal: ctrl.signal }
       );
-      const finalData = finalRes.ok ? await finalRes.json() : null;
+      if (!finalRes.ok) throw new Error();
+      const finalData = await finalRes.json();
       if (
         !ctrl.signal.aborted &&
-        finalData?.messages &&
+        !isCancelled() && Array.isArray(finalData?.messages) && !finalData.activeRuns?.length &&
         activeSessionIdRef.current === targetSessionId
       ) {
         setMessages(finalData.messages);

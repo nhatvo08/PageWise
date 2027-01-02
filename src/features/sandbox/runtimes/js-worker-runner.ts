@@ -97,8 +97,11 @@ export function bundleWorkspaceJsModules(
       .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, "");
   };
 
-  const mainBody = processSource(entryCode, entryPath);
-  return [...chunks, mainBody].join("\n\n");
+  // Traversal appends dependencies. Keep the final read after traversal even
+  // when a production minifier inlines the entry expression.
+  visited.add(entryPath);
+  chunks.push(processSource(entryCode, entryPath));
+  return chunks.join("\n\n");
 }
 
 const JS_WORKER_SCRIPT = `
@@ -206,8 +209,13 @@ self.onmessage = async (event) => {
 let jsWorker: Worker | null = null;
 let jsWorkerUrl: string | null = null;
 let jsReqCounter = 0;
+let workerSession: string | null = null;
+const pending = new Set<() => void>();
 
 export function resetJsKernel(): void {
+  for (const cancel of pending) cancel();
+  pending.clear();
+  workerSession = null;
   if (jsWorker) {
     jsWorker.terminate();
     jsWorker = null;
@@ -218,7 +226,9 @@ export function resetJsKernel(): void {
   }
 }
 
-function getJsWorker(): Worker {
+function getJsWorker(sessionId: string | null): Worker {
+  if (workerSession !== sessionId) resetJsKernel();
+  workerSession = sessionId;
   if (!jsWorker) {
     const blob = new Blob([JS_WORKER_SCRIPT], { type: "application/javascript" });
     jsWorkerUrl = URL.createObjectURL(blob);
@@ -228,6 +238,7 @@ function getJsWorker(): Worker {
 }
 
 export async function runBrowserJsWorker(args: {
+  sessionId?: string;
   code: string;
   entryPath?: string;
   workspaceTextFiles?: Record<string, string>;
@@ -248,7 +259,7 @@ export async function runBrowserJsWorker(args: {
     args.workspaceTextFiles ?? {},
     args.entryPath ?? "main.ts"
   );
-  const worker = getJsWorker();
+  const worker = getJsWorker(args.sessionId ?? null);
   const id = ++jsReqCounter;
   const timeoutMs = Math.max(1_000, Math.min(30_000, args.timeoutMs ?? 8_000));
 
@@ -257,6 +268,7 @@ export async function runBrowserJsWorker(args: {
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      cleanup();
       resetJsKernel();
       resolve({
         outcome: "timeout",
@@ -270,9 +282,7 @@ export async function runBrowserJsWorker(args: {
     const onMessage = (ev: MessageEvent<{ id: number; result?: BrowserJsExecutionResult }>) => {
       if (ev.data?.id !== id || settled) return;
       settled = true;
-      clearTimeout(timer);
-      worker.removeEventListener("message", onMessage);
-      worker.removeEventListener("error", onError);
+      cleanup();
       resolve(
         ev.data.result ?? {
           outcome: "error",
@@ -287,9 +297,7 @@ export async function runBrowserJsWorker(args: {
     const onError = (err: ErrorEvent) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
-      worker.removeEventListener("message", onMessage);
-      worker.removeEventListener("error", onError);
+      cleanup();
       resetJsKernel();
       resolve({
         outcome: "error",
@@ -300,6 +308,19 @@ export async function runBrowserJsWorker(args: {
       });
     };
 
+    const cleanup = () => {
+      pending.delete(cancel);
+      clearTimeout(timer);
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+    };
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ outcome: "error", stdout: "", stderr: "Execution interrupted.", writtenFiles: [], durationMs: 0 });
+    };
+    pending.add(cancel);
     worker.addEventListener("message", onMessage);
     worker.addEventListener("error", onError);
     worker.postMessage({

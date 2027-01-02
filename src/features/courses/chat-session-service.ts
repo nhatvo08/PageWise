@@ -1,5 +1,6 @@
 import { asc, desc, eq, and, isNull } from "drizzle-orm";
 import { getDb, getSqlite, schema } from "@/db";
+import { assertChatSessionIdle, stopSessionChatRuns } from "@/features/chat/server";
 import type { TutorMode } from "@/contracts";
 import type {
   ChatAttachmentItem,
@@ -310,6 +311,7 @@ export function deleteCourseChatSession(courseId: string, sessionId: string) {
   if (!existing) {
     throw new ApiError(404, "Chat session not found");
   }
+  stopSessionChatRuns(sessionId);
   db.delete(schema.courseChatSessions)
     .where(eq(schema.courseChatSessions.id, sessionId))
     .run();
@@ -334,6 +336,7 @@ export function switchCourseActiveBranch(
     .get();
   if (!session) throw new ApiError(404, "Chat session not found");
 
+  assertChatSessionIdle(sessionId);
   repairLegacyCourseMessageParents(sessionId);
 
   const target = db

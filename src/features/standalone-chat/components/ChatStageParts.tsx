@@ -113,7 +113,7 @@ export function EmptyHeroView({
                 type="button"
                 onClick={() => {
                   stickToBottomRef.current = true;
-                  void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+                  void chat.sendMessage(prompt, { preserveDraft: true, onChunk: scrollIfNearBottom });
                 }}
                 className="max-w-xs truncate rounded-full border px-3.5 py-2 text-xs transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer"
                 style={{

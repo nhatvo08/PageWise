@@ -15,14 +15,14 @@ export const sandbox = section(
       ...labels(
         "Môi trường chạy mặc định",
         "Default execution runtime",
-        "Sandbox trình duyệt an toàn (Pyodide/Worker/Iframe) hoặc ưu tiên Local Runtime khi đã bật trên máy cá nhân.",
-        "Safe browser sandbox (Pyodide/Worker/Iframe) by default, or prefer Local Runtime when enabled on a local machine."
+        "Ưu tiên Local Python Native (nhanh như IDE cài trên máy) khi chạy local, tự động lùi về Pyodide WASM trình duyệt khi ở chế độ cloud hoặc chưa cài Python.",
+        "Prefer Native Local Python (native IDE speed) on local installs, automatically falling back to browser Pyodide WASM in cloud mode or when Python is unavailable."
       ),
       valueType: "enum",
-      defaultValue: "browser",
+      defaultValue: "local",
       enumOptions: choices(
-        ["browser", "Trình duyệt cô lập (Mặc định)", "Isolated Browser (Default)"],
-        ["local", "Local Runtime (Nếu đã bật)", "Local Runtime (When enabled)"]
+        ["local", "Local Python Native (Mặc định local)", "Local Native Python (Local default)"],
+        ["browser", "Trình duyệt cô lập (Pyodide WASM)", "Isolated Browser (Pyodide WASM)"]
       ),
     },
     sandboxStrictOffline: {
@@ -37,13 +37,13 @@ export const sandbox = section(
     },
     sandboxEnableLocalRuntime: {
       ...labels(
-        "Cho phép Local Runtime (Node / Python / Shell cục bộ)",
-        "Enable Local Runtime (Node / Python / Shell)",
-        "Chỉ hoạt động trên máy chạy local (tự tắt ở chế độ public/cloud). Chạy lệnh trong thư mục cô lập theo phiên và mặc định hỏi duyệt từng lệnh AI.",
-        "Local installations only (auto-disabled in public/cloud mode). Runs commands in an isolated per-session folder and requires approval for AI commands."
+        "Cho phép Local Runtime (Native Python Kernel / Node / Shell)",
+        "Enable Local Runtime (Native Python Kernel / Node / Shell)",
+        "Chỉ hoạt động trên máy chạy local (tự khóa cứng ở chế độ public/cloud). Chạy Python daemon nền & lệnh trong thư mục cô lập theo phiên; AI chạy shell vẫn cần phê duyệt.",
+        "Local installations only (hard-disabled in public/cloud mode). Runs persistent Python kernel & commands in an isolated per-session folder; AI shell commands still require approval."
       ),
       valueType: "boolean",
-      defaultValue: false,
+      defaultValue: true,
       tier: "advanced",
     },
     sandboxLocalTimeoutSec: {
@@ -54,20 +54,33 @@ export const sandbox = section(
         "Automatically terminate local sandbox processes that exceed this duration."
       ),
       valueType: "number",
-      defaultValue: 30,
+      defaultValue: 60,
+      min: 5,
+      max: 300,
+      tier: "advanced",
+    },
+    sandboxKernelIdleMinutes: {
+      ...labels(
+        "Thời gian giữ Kernel Python chạy nền (phút)",
+        "Persistent Python kernel idle TTL (minutes)",
+        "Tự giải phóng tiến trình Python chạy nền sau khoảng thời gian không hoạt động để tiết kiệm RAM.",
+        "Automatically recycle idle persistent Python kernel daemons after this inactivity window to free RAM."
+      ),
+      valueType: "number",
+      defaultValue: 20,
       min: 5,
       max: 120,
       tier: "advanced",
     },
     sandboxLocalAllowNetwork: {
       ...labels(
-        "Cho phép mạng ngoài trong Local Runtime",
-        "Allow outbound network in Local Runtime",
-        "Mặc định tắt để chặn lệnh cài gói/gọi mạng ngoài ý muốn. Chỉ bật khi bạn cần pip/npm hoặc gọi API công khai trong sandbox local.",
-        "Disabled by default to prevent unintended network calls or installs. Enable only when you need pip/npm or public network access locally."
+        "Cho phép mạng ngoài trong Local Runtime (uv / pip / API)",
+        "Allow outbound network in Local Runtime (uv / pip / API)",
+        "Cho phép cài thư viện nhanh qua uv/pip và gọi mạng trong sandbox local. Tắt nếu muốn cô lập mạng tuyệt đối.",
+        "Allow fast package installs via uv/pip and outbound requests in local sandbox. Disable for strict network isolation."
       ),
       valueType: "boolean",
-      defaultValue: false,
+      defaultValue: true,
       tier: "advanced",
     },
     sandboxAutoOpenOnRun: {

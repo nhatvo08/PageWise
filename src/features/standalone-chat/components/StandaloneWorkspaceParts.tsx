@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useEventCallback } from "@/shared/useEventCallback";
 import { extensionTranslations } from "@/lib/i18n/translations";
 import type { MissionControlTabId, TurnCheckpointSummary } from "@/core";
 import type { useArtifactStudio, VersionedStudioArtifact } from "@/features/artifacts";
-import { subscribeOpenSandbox } from "@/features/sandbox";
+import { subscribeOpenSandbox, type OpenSandboxDetail } from "@/features/sandbox";
 import { useInlineProviderDrawer } from "../hooks/useInlineProviderDrawer";
 import { useStandaloneChat } from "../hooks/useStandaloneChat";
 import { useVoiceIO } from "../hooks/useVoiceIO";
@@ -125,6 +126,7 @@ export function useWorkspaceAutoEffects({
 }
 
 export function useMissionPaneState(
+  sessionId: string | null,
   artifactsOpen: boolean,
   setArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>>
 ) {
@@ -132,67 +134,45 @@ export function useMissionPaneState(
   const [missionOpen, setMissionOpen] = useState(false);
   const [missionTab, setMissionTab] = useState<MissionControlTabId>("plan");
 
-  const handleOpenMissionControl = useCallback((tab?: MissionControlTabId) => {
-    setMissionOpen(true);
-    if (tab) setMissionTab(tab);
-  }, []);
+  const [sandboxRequest, setSandboxRequest] = useState<OpenSandboxDetail>();
 
-  const handleSelectMissionTab = useCallback(
-    (tab: MissionControlTabId) => {
-      setMissionTab(tab);
-      setSandboxOpen(tab === "sandbox");
-      setArtifactsOpen(tab === "artifacts");
-    },
-    [setArtifactsOpen]
-  );
+  const handleSelectMissionTab = useCallback((tab: MissionControlTabId) => {
+    setMissionOpen(true);
+    setMissionTab(tab);
+    setSandboxOpen(tab === "sandbox");
+    setArtifactsOpen(tab === "artifacts");
+  }, [setArtifactsOpen]);
+
+  const handleOpenMissionControl = useCallback((tab?: MissionControlTabId) => {
+    handleSelectMissionTab(tab ?? missionTab);
+  }, [handleSelectMissionTab, missionTab]);
 
   const handleCloseRightPane = useCallback(() => {
     setMissionOpen(false);
     setSandboxOpen(false);
     setArtifactsOpen(false);
+    setSandboxRequest(undefined);
   }, [setArtifactsOpen]);
 
   const handleToggleSandbox = useCallback(() => {
-    setSandboxOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        setArtifactsOpen(false);
-        setMissionOpen(true);
-        setMissionTab("sandbox");
-      } else if (missionTab === "sandbox") {
-        setMissionOpen(false);
-      }
-      return next;
-    });
-  }, [missionTab, setArtifactsOpen]);
+    if (sandboxOpen) handleCloseRightPane();
+    else handleSelectMissionTab("sandbox");
+  }, [sandboxOpen, handleCloseRightPane, handleSelectMissionTab]);
 
-  const handleSetArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>> =
-    useCallback(
-      (updater) =>
-        setArtifactsOpen((prev) => {
-          const next = typeof updater === "function" ? updater(prev) : updater;
-          if (next) {
-            setSandboxOpen(false);
-            setMissionOpen(true);
-            setMissionTab("artifacts");
-          } else if (missionTab === "artifacts") {
-            setMissionOpen(false);
-          }
-          return next;
-        }),
-      [missionTab, setArtifactsOpen]
-    );
-
-  useEffect(
-    () =>
-      subscribeOpenSandbox(() => {
-        setArtifactsOpen(false);
-        setSandboxOpen(true);
-        setMissionOpen(true);
-        setMissionTab("sandbox");
-      }),
-    [setArtifactsOpen]
+  const handleSetArtifactsOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback(
+    (updater) => {
+      const next = typeof updater === "function" ? updater(artifactsOpen) : updater;
+      if (next) handleSelectMissionTab("artifacts");
+      else if (artifactsOpen) handleCloseRightPane();
+    },
+    [artifactsOpen, handleCloseRightPane, handleSelectMissionTab]
   );
+
+  useEffect(() => subscribeOpenSandbox((request) => {
+    if (request.sessionId && request.sessionId !== sessionId) return;
+    setSandboxRequest({ ...request, sessionId });
+    handleSelectMissionTab("sandbox");
+  }), [handleSelectMissionTab, sessionId]);
 
   const prevArtifactsOpenRef = useRef(artifactsOpen);
   useEffect(() => {
@@ -211,6 +191,7 @@ export function useMissionPaneState(
 
   return {
     sandboxOpen,
+    sandboxRequest,
     setSandboxOpen,
     showRightPane,
     effectiveMissionTab,
@@ -294,6 +275,7 @@ export function StandaloneWorkspaceModals({
 
 export function StandaloneRightMissionPane({
   effectiveMissionTab,
+  sandboxRequest,
   onSelectTab,
   onClose,
   chat,
@@ -309,6 +291,7 @@ export function StandaloneRightMissionPane({
   onRefineArtifact,
 }: {
   effectiveMissionTab: MissionControlTabId;
+  sandboxRequest?: OpenSandboxDetail;
   onSelectTab: (tab: MissionControlTabId) => void;
   onClose: () => void;
   chat: ReturnType<typeof useStandaloneChat>;
@@ -327,10 +310,13 @@ export function StandaloneRightMissionPane({
     latestCode: string
   ) => void;
 }) {
+  const askSandboxAi = useEventCallback(onAskSandboxAi);
+  const ensureSession = useEventCallback(chat.ensureSession);
   return (
     <div className="h-full max-md:fixed max-md:inset-0 max-md:z-50">
       <MissionControlWorkbench
         activeTab={effectiveMissionTab}
+        streaming={chat.streaming}
         onSelectTab={onSelectTab}
         onClose={onClose}
         sessionId={chat.activeSessionId || null}
@@ -347,13 +333,15 @@ export function StandaloneRightMissionPane({
         sandboxFileCount={sandboxFileCount}
         sandboxPaneNode={
           <SandboxWorkbench
+            visible={effectiveMissionTab === "sandbox"}
+            openRequest={sandboxRequest}
             sessionId={chat.activeSessionId || null}
             projectId={chat.activeSession?.projectId || null}
             locale={locale}
             isDark={theme === "dark"}
-            ensureSession={chat.ensureSession}
+            ensureSession={ensureSession}
             onFilesMutated={onFilesMutated}
-            onAskAiPrompt={onAskSandboxAi}
+            onAskAiPrompt={askSandboxAi}
             onClose={onClose}
           />
         }

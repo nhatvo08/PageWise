@@ -14,6 +14,7 @@ import {
 import { streamChatReply } from "@/features/chat/server";
 
 const streamMock = vi.hoisted(() => ({
+  fullStreamReads: 0,
   lastOptions: null as Record<string, unknown> | null,
 }));
 
@@ -58,7 +59,10 @@ vi.mock("ai", async (importOriginal) => {
       }
 
       return {
-        fullStream: makeFullStream(),
+        get fullStream() {
+          streamMock.fullStreamReads++;
+          return makeFullStream();
+        },
         toTextStreamResponse: () =>
           new Response("Here is the grounded answer.", {
             status: 200,
@@ -116,6 +120,7 @@ describe("Phase 1: Model Capabilities, Native Options & NDJSON Event Stream", ()
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pagewise-p1-chat-"));
     process.env.PAGEWISE_DATA_DIR = tmpDir;
     resetDbForTests();
+    streamMock.fullStreamReads = 0;
     streamMock.lastOptions = null;
 
     const doc = await ingestDocument({
@@ -438,6 +443,7 @@ describe("Phase 1: Model Capabilities, Native Options & NDJSON Event Stream", ()
       },
     });
     await res.text();
+    expect(streamMock.fullStreamReads).toBe(1);
     const options = streamMock.lastOptions as {
       tools?: Record<string, unknown>;
     };

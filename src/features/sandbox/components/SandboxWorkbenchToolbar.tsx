@@ -15,6 +15,7 @@ import {
 import { translations } from "@/lib/i18n/translations";
 import { getSandboxExportZipUrl } from "../api";
 import { SANDBOX_TEMPLATES } from "../templates";
+import type { PythonEnvDescriptor } from "../ide-schemas";
 import type { SandboxCapabilitiesStatus, SandboxTemplateId } from "../schemas";
 import type { SandboxWorkbenchMode } from "../hooks/useSandboxWorkspace";
 import type { PythonEngineMode } from "../hooks/useSandboxWorkspaceHelpers";
@@ -28,6 +29,8 @@ interface SandboxWorkbenchToolbarProps {
   capabilities: SandboxCapabilitiesStatus;
   pythonEngine: PythonEngineMode;
   onChangePythonEngine: (engine: PythonEngineMode) => void;
+  environments?: PythonEnvDescriptor[];
+  onSwitchEnvironment?: (executable: string) => void;
   strictOffline: boolean;
   onToggleStrictOffline: () => void;
   hasFiles: boolean;
@@ -47,6 +50,8 @@ export const SandboxWorkbenchToolbar = React.memo(function SandboxWorkbenchToolb
   capabilities,
   pythonEngine,
   onChangePythonEngine,
+  environments = [],
+  onSwitchEnvironment,
   strictOffline,
   onToggleStrictOffline,
   hasFiles,
@@ -115,7 +120,7 @@ export const SandboxWorkbenchToolbar = React.memo(function SandboxWorkbenchToolb
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex max-w-full items-center gap-1 overflow-x-auto [&>*]:shrink-0">
         <select
           value=""
           onChange={(e) => {
@@ -123,7 +128,7 @@ export const SandboxWorkbenchToolbar = React.memo(function SandboxWorkbenchToolb
             if (id) onApplyTemplate(id);
           }}
           aria-label={t.sandboxTemplates}
-          className="rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
+          className="max-w-28 rounded-lg border px-2 py-1 text-[11px] outline-none cursor-pointer"
           style={{
             backgroundColor: "var(--bg-secondary)",
             borderColor: "var(--border-subtle)",
@@ -151,11 +156,32 @@ export const SandboxWorkbenchToolbar = React.memo(function SandboxWorkbenchToolb
               color: "var(--text-primary)",
             }}
           >
-            <option value="pyodide">{t.sandboxPyEnginePyodide}</option>
             <option value="local">
               {t.sandboxPyEngineLocal}
               {capabilities.localPythonVersion ? ` ${capabilities.localPythonVersion}` : ""}
             </option>
+            <option value="pyodide">{t.sandboxPyEnginePyodide}</option>
+          </select>
+        )}
+
+        {pythonEngine === "local" && environments.length > 1 && onSwitchEnvironment && (
+          <select
+            value={environments.find((e) => e.isActive)?.executable ?? environments[0].executable}
+            onChange={(e) => onSwitchEnvironment(e.target.value)}
+            aria-label="Python interpreter"
+            title="Switch Python interpreter / .venv"
+            className="hidden @[600px]:block rounded-lg border px-2 py-1 font-mono text-[10.5px] outline-none cursor-pointer max-w-[170px]"
+            style={{
+              backgroundColor: "var(--bg-secondary)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--accent)",
+            }}
+          >
+            {environments.map((env) => (
+              <option key={env.executable} value={env.executable}>
+                {env.label}
+              </option>
+            ))}
           </select>
         )}
 
@@ -171,7 +197,7 @@ export const SandboxWorkbenchToolbar = React.memo(function SandboxWorkbenchToolb
           title={t.sandboxStrictOfflineToggle}
         >
           {strictOffline ? <Shield className="h-3 w-3" /> : <ShieldOff className="h-3 w-3" />}
-          <span className="hidden sm:inline">{strictOffline ? "Offline" : "CDN"}</span>
+          <span className="hidden @[520px]:inline">{strictOffline ? "Offline" : "CDN"}</span>
         </button>
 
         {sessionId && hasFiles && (

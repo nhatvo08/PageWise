@@ -4,6 +4,7 @@ import { z } from "zod";
 import { executeSandboxedJavaScript } from "@/lib/ai/fallback-tools";
 import { awaitClientSandboxExecution } from "./live-bridge";
 import { executeLocalSandboxCommand } from "./local-runtime-service";
+import { getPythonKernelManager } from "./python-kernel-manager";
 import { getSandboxCapabilitiesStatus, recordSandboxRun } from "./runs-service";
 import {
   buildUnifiedJsBridge,
@@ -111,6 +112,42 @@ function createPythonExecutor(
     execOpts: { toolCallId?: string }
   ) => {
     const startedAt = Date.now();
+    const caps = getSandboxCapabilitiesStatus();
+
+    // Native Local-First path: reuse the fast Persistent Local Python Kernel directly
+    if (caps.localRuntimeEnabled && caps.localPythonAvailable && caps.defaultRuntime === "local") {
+      const res = await getPythonKernelManager().streamExecute({
+        scope,
+        code,
+        entryFile,
+        mode: "warm",
+        trigger: "ai",
+        onEvent: () => {},
+      });
+      return {
+        ok: res.outcome === "ok",
+        language: "python",
+        runtime: "python_local",
+        code,
+        outcome: res.outcome,
+        stdout: res.stdout,
+        stderr: res.stderr,
+        durationMs: res.durationMs,
+        imageCount: res.images.length,
+        images: res.images,
+        syncedFiles: res.syncedFiles,
+        __pwSandboxLiveHandled: true,
+        summary:
+          res.outcome === "ok"
+            ? isVi
+              ? `Chạy Native Python thành công (${res.durationMs}ms)${res.images.length ? ` · ${res.images.length} biểu đồ` : ""}`
+              : `Native Python succeeded (${res.durationMs}ms)${res.images.length ? ` · ${res.images.length} chart(s)` : ""}`
+            : isVi
+              ? "Native Python gặp lỗi thực thi — xem stderr để sửa"
+              : "Native Python execution failed — inspect stderr to fix",
+      };
+    }
+
     const workspaceFiles = listSandboxFiles(scope)
       .filter((f) => f.size <= MAX_PYTHON_BRIDGE_FILE_BYTES)
       .slice(0, MAX_PYTHON_BRIDGE_FILES)

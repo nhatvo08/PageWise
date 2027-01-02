@@ -1,5 +1,8 @@
 import type { z } from "zod";
-import { ensureChatPluginsRegistered, runChatStream } from "@/features/chat/server";
+import {
+  ensureChatPluginsRegistered, releaseSessionTurn, reserveSessionTurn,
+  runChatStream, trackForegroundTurn, type ChatTurnLock,
+} from "@/features/chat/server";
 import { createId } from "@/lib/utils";
 import { encodeCrossDocCitationsHeader } from "./course-citation-registry";
 import {
@@ -20,11 +23,35 @@ export async function streamCourseChatReply(
   rawInput: z.input<typeof courseChatRequestSchema>,
   abortSignal?: AbortSignal
 ): Promise<Response> {
+  const input = courseChatRequestSchema.parse(rawInput);
+  if (!input.sessionId) return startCourseChat(courseId, input, abortSignal);
+  const lock = reserveSessionTurn(input.sessionId);
+  const background = input.streamFormat === "events" && input.backgroundRun !== false;
+  try {
+    const signal = !background && abortSignal
+      ? AbortSignal.any([abortSignal, lock.abortController.signal])
+      : lock.abortController.signal;
+    const response = await startCourseChat(courseId, input, signal, lock);
+    return background ? response : trackForegroundTurn(response, lock);
+  } catch (error) {
+    releaseSessionTurn(lock);
+    throw error;
+  }
+}
+
+async function startCourseChat(
+  courseId: string,
+  rawInput: z.input<typeof courseChatRequestSchema>,
+  abortSignal?: AbortSignal,
+  turnLock?: ChatTurnLock
+): Promise<Response> {
   ensureChatPluginsRegistered();
 
   const ctx = await resolveCourseExecutionContext(courseId, rawInput);
+  abortSignal?.throwIfAborted();
   const retrieval = await retrieveCourseContextAndTools(ctx);
-  const built = buildCoursePromptAndCallParams(ctx, retrieval, abortSignal);
+  abortSignal?.throwIfAborted();
+  const built = buildCoursePromptAndCallParams(ctx, retrieval, abortSignal, turnLock);
 
   const {
     turn,
@@ -88,7 +115,6 @@ export async function streamCourseChatReply(
         toChatCitations(citationRegistry.finalizeForText(finalText)),
       onPersistAssistant: ({ text, parts, meta }) => {
         if (persisted || !sessionRow || !parsed.sessionId) return;
-        persisted = true;
         persistCourseAssistantMessage({
           courseId,
           parsed,
@@ -99,6 +125,7 @@ export async function streamCourseChatReply(
           parts,
           meta,
         });
+        persisted = true;
       },
       onCleanupFailedUser: () => {
         if (!persisted) prepared.cleanupFailedUser();
@@ -111,6 +138,7 @@ export async function streamCourseChatReply(
         sessionId: parsed.sessionId,
         prepared,
         providerCfg,
+        turnLock,
         runAbortController: built.runAbortController,
         sourceResponse,
         initialCitations,

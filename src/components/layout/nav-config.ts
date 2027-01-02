@@ -13,6 +13,7 @@ import {
   MessageSquarePlus,
   FolderPlus,
   Target,
+  TerminalSquare,
 } from "lucide-react";
 import type { TranslationKey } from "@/lib/i18n/translations";
 
@@ -129,6 +130,14 @@ export const PRIMARY_NAV_ITEMS: NavItemConfig[] = [
     section: "primary",
     keywords: ["ai", "assistant", "hoi dap", "tro chuyen"],
   },
+  {
+    id: "sandbox",
+    href: "/sandbox",
+    labelKey: "navSandbox",
+    icon: TerminalSquare,
+    section: "primary",
+    keywords: ["sandbox", "ide", "python", "code", "terminal", "lap trinh"],
+  },
 ];
 
 export const MORE_NAV_ITEMS: NavItemConfig[] = [];
@@ -181,6 +190,14 @@ export const QUICK_CREATE_ACTIONS: QuickCreateActionConfig[] = [
     icon: FolderPlus,
     keywords: ["course", "collection", "mon hoc moi"],
   },
+  {
+    id: "quick-sandbox",
+    href: "/sandbox?new=1",
+    labelKey: "navQuickNewSandbox",
+    descriptionKey: "navQuickNewSandboxDesc",
+    icon: TerminalSquare,
+    keywords: ["sandbox", "python", "ide", "code", "lap trinh"],
+  },
 ];
 
 export function isNavItemActive(
@@ -199,6 +216,7 @@ export function isNavItemActive(
 export function isFullBleedWorkspacePath(pathname: string): boolean {
   if (pathname === "/chat" || pathname.startsWith("/chat/")) return true;
   if (pathname === "/notes" || pathname.startsWith("/notes/")) return true;
+  if (pathname === "/sandbox" || pathname.startsWith("/sandbox/")) return true;
   if (pathname.startsWith("/courses/") && pathname !== "/courses/") return true;
   return false;
 }

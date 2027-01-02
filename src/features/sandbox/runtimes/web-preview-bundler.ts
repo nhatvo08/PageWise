@@ -128,11 +128,8 @@ function bundleReactWorkspace(
   };
 
   visited.add(entryFile);
-  const entryCompiled = processFile(entryFile, true);
-  return {
-    code: [...orderedModules, `// --- ${entryFile} ---\n${entryCompiled}`].join("\n\n"),
-    cssChunks,
-  };
+  orderedModules.push(`// --- ${entryFile} ---\n${processFile(entryFile, true)}`);
+  return { code: orderedModules.join("\n\n"), cssChunks };
 }
 
 export interface BuildMultiFilePreviewOptions {

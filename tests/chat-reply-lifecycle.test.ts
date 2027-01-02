@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { consumeChatEventStream, consumeChatReply, hasTimelineParts } from "@/features/chat";
-import { hasVisibleAssistantResult } from "@/features/chat/server";
+import { hasVisibleAssistantResult, trackForegroundTurn } from "@/features/chat/server";
 import {
   bindStandaloneCompareTurn,
   prepareStandaloneCompareTurn,
@@ -107,6 +107,21 @@ describe("chat live event processing", () => {
 
 describe("comparison lifecycle", () => {
   afterEach(resetRunManagerForTests);
+
+  it("holds a foreground turn until drain, including during cancellation", async () => {
+    const lock = reserveStandaloneSessionTurn("s");
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    const response = trackForegroundTurn(new Response(new ReadableStream<Uint8Array>({
+      start(controller) { source = controller; },
+    })), lock);
+    expect(() => reserveStandaloneSessionTurn("s")).toThrow();
+    await response.body!.cancel();
+    expect(lock.abortController.signal.aborted).toBe(true);
+    expect(() => reserveStandaloneSessionTurn("s")).toThrow();
+    source.close();
+    await Promise.resolve();
+    expect(() => reserveStandaloneSessionTurn("s")).not.toThrow();
+  });
 
   it("rejects partial, conflicting or empty requests", () => {
     const request = { sessionId: "s", message: "test" };

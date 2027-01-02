@@ -9,6 +9,11 @@ import {
 } from "@/lib/chat-files/workspace-file-storage";
 import { createId } from "@/lib/utils";
 import type { SandboxFileEntry } from "./schemas";
+import {
+  mirrorSingleFileDelete,
+  mirrorSingleFileRename,
+  mirrorSingleFileWrite,
+} from "./workspace-mirror-fs";
 
 const MAX_SANDBOX_FILES_PER_SCOPE = 80;
 const MAX_TEXT_WRITE_BYTES = 4 * 1024 * 1024;
@@ -282,6 +287,7 @@ export function writeSandboxFileBuffer(args: {
   scope: SandboxScope;
   relativePath: string;
   buffer: Buffer;
+  skipMirrorWrite?: boolean;
 }): SandboxFileEntry {
   const norm = normalizeSandboxRelativePath(args.relativePath);
   if (args.buffer.byteLength > MAX_TEXT_WRITE_BYTES) {
@@ -350,6 +356,9 @@ export function writeSandboxFileBuffer(args: {
       .from(schema.chatWorkspaceFiles)
       .where(eq(schema.chatWorkspaceFiles.id, existing.id))
       .get()!;
+    if (!args.skipMirrorWrite) {
+      mirrorSingleFileWrite(args.scope.sessionId, norm, args.buffer);
+    }
     return rowToSandboxFile(updated, "session");
   }
 
@@ -368,6 +377,9 @@ export function writeSandboxFileBuffer(args: {
     createdAt: now,
   };
   db.insert(schema.chatWorkspaceFiles).values(row).run();
+  if (!args.skipMirrorWrite) {
+    mirrorSingleFileWrite(args.scope.sessionId, norm, args.buffer);
+  }
   return rowToSandboxFile(row, "session");
 }
 
@@ -437,6 +449,7 @@ export function renameSandboxFile(args: {
     .from(schema.chatWorkspaceFiles)
     .where(eq(schema.chatWorkspaceFiles.id, resolved.entry.id))
     .get()!;
+  mirrorSingleFileRename(args.scope.sessionId, resolved.entry.relativePath, nextRel);
   return rowToSandboxFile(updated, "session");
 }
 
@@ -448,6 +461,7 @@ export function deleteSandboxFile(scope: SandboxScope, targetPath: string): bool
     .where(eq(schema.chatWorkspaceFiles.id, resolved.entry.id))
     .run();
   deleteDiskIfUnreferenced(resolved.storedFileName);
+  mirrorSingleFileDelete(scope.sessionId, resolved.entry.relativePath);
   return true;
 }
 

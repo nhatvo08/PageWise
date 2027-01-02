@@ -253,9 +253,8 @@ export function useChatSession(args: UseChatSessionArgs) {
 
   const resumeStatefulRun = useCallback(
     async (detail: HarnessStatefulResumeDetail, onStreamChunk?: () => void) => {
-      if (isStreamingRef.current) return;
-      const sid = detail.sessionId || state.activeSessionIdRef.current;
-      if (!sid) return;
+      const sid = state.activeSessionIdRef.current;
+      if (!sid || sid !== detail.sessionId || isStreamingRef.current || state.sendInFlightRef.current) return;
       isStreamingRef.current = true;
       state.setStreaming(true);
       state.setRunningSessionIds((prev) => {
@@ -278,14 +277,15 @@ export function useChatSession(args: UseChatSessionArgs) {
         if (!ctrl.signal.aborted && res.error) state.setErrorMsg(res.error);
         if (!ctrl.signal.aborted) {
           const histRes = await fetch(
-            `/api/ai/sessions/${encodeURIComponent(sid)}/messages`,
+            `/api/ai/sessions?sessionId=${encodeURIComponent(sid)}`,
             { signal: ctrl.signal }
           ).catch(() => null);
           if (histRes?.ok) {
             const data = (await histRes.json().catch(() => null)) as {
               messages?: typeof state.messages;
+              activeRuns?: unknown[];
             } | null;
-            if (Array.isArray(data?.messages) && state.activeSessionIdRef.current === sid) {
+            if (!ctrl.signal.aborted && Array.isArray(data?.messages) && !data.activeRuns?.length && state.activeSessionIdRef.current === sid) {
               state.setMessages(data.messages);
             }
           }
@@ -297,15 +297,15 @@ export function useChatSession(args: UseChatSessionArgs) {
       } finally {
         if (state.abortControllerRef.current === ctrl) {
           state.abortControllerRef.current = null;
+          isStreamingRef.current = false;
+          state.setStreaming(false);
+          state.setRunningSessionIds((prev) => {
+            if (!prev.has(sid)) return prev;
+            const next = new Set(prev);
+            next.delete(sid);
+            return next;
+          });
         }
-        isStreamingRef.current = false;
-        state.setStreaming(false);
-        state.setRunningSessionIds((prev) => {
-          if (!prev.has(sid)) return prev;
-          const next = new Set(prev);
-          next.delete(sid);
-          return next;
-        });
       }
     },
     [isStreamingRef, state]

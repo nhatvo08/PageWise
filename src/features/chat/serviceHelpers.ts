@@ -15,7 +15,7 @@ import { combineAbortSignals } from "@/lib/ai/abort";
 import { parseAndValidateImageDataUrl } from "@/lib/ai/vision-utils";
 import { ApiError } from "@/shared/api/route-handler";
 import type { ChatRequestInput } from "./schemas";
-import { buildCompactHeaderCitations } from "./service-helpers";
+import { buildCompactHeaderCitations, encodeChatTitle } from "./service-helpers";
 import {
   DEFAULT_SESSION_TITLES,
   type prepareChatHistory,
@@ -413,9 +413,7 @@ export function registerAndRespondBackgroundRun(opts: {
     "X-Pagewise-Citations": buildCompactHeaderCitations(allUniqueCitations),
   };
   if (resolvedSessionTitle) {
-    extraHeaders["X-Pagewise-Session-Title"] = encodeURIComponent(
-      resolvedSessionTitle.slice(0, 120)
-    );
+    extraHeaders["X-Pagewise-Session-Title"] = encodeChatTitle(resolvedSessionTitle);
   }
   return createChatRunStreamResponse(runId, extraHeaders);
 }

@@ -24,6 +24,8 @@ import { useSessionEdits, type SessionEdits } from "../session-edits";
 
 export interface ReaderSendOptions {
   preserveDraft?: boolean;
+  claimQueueItem?: () => boolean;
+  queued?: boolean;
   overrideScope?: "selection" | "unit" | "book";
   overrideSelection?: TextSelectionInfo | null;
   overrideImage?: string | null;

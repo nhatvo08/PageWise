@@ -103,7 +103,7 @@ async function reconnectCompareRuns(
   if (failed) ctx.setErrorMsg(String(failed.reason));
   const refreshed = await fetchSessionDetailApi(ctx.sessionId).catch(() => null);
   if (controllers.some((ctrl) => ctrl.signal.aborted)) return;
-  ctx.setMessages(refreshed?.messages ?? ctx.baseMessages);
+  if (refreshed && !refreshed.activeRuns.length) ctx.setMessages(refreshed.messages);
   ctx.viewStreamControllersRef.current = [];
   ctx.markSessionRunning(ctx.sessionId, false);
   await ctx.refreshSessions();
@@ -152,7 +152,7 @@ async function reconnectSingleRun(
   }
   const refreshed = await fetchSessionDetailApi(ctx.sessionId).catch(() => null);
   if (ctrl.signal.aborted) return;
-  if (refreshed) ctx.setMessages(refreshed.messages);
+  if (refreshed && !refreshed.activeRuns.length) ctx.setMessages(refreshed.messages);
   else {
     ctx.setMessages((prev) =>
       prev.filter((msg) => msg.id !== run.assistantId || msg.content || msg.parts?.length)

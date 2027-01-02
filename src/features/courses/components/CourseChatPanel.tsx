@@ -85,6 +85,7 @@ function CourseChatFollowupsBar({
 }
 
 function useCourseChatBridges(params: {
+  abortRef: React.RefObject<AbortController | null>;
   courseId: string;
   activeSessionId: string | null;
   streaming: boolean;
@@ -130,12 +131,13 @@ function useCourseChatBridges(params: {
 
   useEffect(() => subscribeOpenSandbox(() => setSandboxOpen(true)), [setSandboxOpen]);
   const handleHarnessAutoResume = useEventCallback((prompt: string) => {
-    void sendMessage(prompt, { deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
+    void sendMessage(prompt, { preserveDraft: true, deep: false, web: Boolean(runtimeOptions.webSearch), save: false });
   });
   const handleHarnessStatefulResume = useEventCallback(
     (detail: HarnessStatefulResumeDetail) => {
       if (streaming) return;
       void runCourseStatefulResume({
+        abortRef: params.abortRef,
         detail,
         activeSessionId,
         locale,
@@ -295,6 +297,7 @@ export function CourseChatPanel({
   });
 
   const { followups, clearSuggestions } = useCourseChatBridges({
+    abortRef,
     courseId: course.id,
     activeSessionId,
     streaming,

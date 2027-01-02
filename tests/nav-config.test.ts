@@ -19,6 +19,7 @@ describe("nav-config", () => {
       "/notes",
       "/flashcards",
       "/chat",
+      "/sandbox",
     ]);
     expect(MORE_NAV_ITEMS).toEqual([]);
     expect(QUICK_CREATE_ACTIONS.length).toBeGreaterThanOrEqual(4);
@@ -37,6 +38,7 @@ describe("nav-config", () => {
   it("identifies full-bleed workspace paths vs centered content pages", () => {
     expect(isFullBleedWorkspacePath("/chat")).toBe(true);
     expect(isFullBleedWorkspacePath("/notes")).toBe(true);
+    expect(isFullBleedWorkspacePath("/sandbox")).toBe(true);
     expect(isFullBleedWorkspacePath("/courses/course-1")).toBe(true);
     expect(isFullBleedWorkspacePath("/courses")).toBe(false);
     expect(isFullBleedWorkspacePath("/")).toBe(false);

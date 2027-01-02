@@ -30,7 +30,7 @@ export function useHarnessClientBridge(args: {
   useEffect(() => {
     return subscribeHarnessAutoResume((detail) => {
       if (streaming) return;
-      if (detail.sessionId && sessionId && detail.sessionId !== sessionId) return;
+      if (!sessionId || detail.sessionId !== sessionId) return;
       onAutoResume(detail.prompt);
     });
   }, [onAutoResume, sessionId, streaming]);
@@ -39,7 +39,7 @@ export function useHarnessClientBridge(args: {
     if (!onStatefulResume) return;
     return subscribeHarnessStatefulResume((detail) => {
       if (streaming) return;
-      if (detail.sessionId && sessionId && detail.sessionId !== sessionId) return;
+      if (!sessionId || detail.sessionId !== sessionId) return;
       onStatefulResume(detail);
     });
   }, [onStatefulResume, sessionId, streaming]);
@@ -47,7 +47,7 @@ export function useHarnessClientBridge(args: {
   useEffect(() => {
     if (!onTurnRewound) return;
     return subscribeTurnRewound((detail) => {
-      if (sessionId && detail.sessionId !== sessionId) return;
+      if (!sessionId || detail.sessionId !== sessionId) return;
       onTurnRewound({
         checkpointId: detail.checkpointId,
         restoredPrompt: detail.restoredPrompt,

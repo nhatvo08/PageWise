@@ -1,10 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
-import { getDb, schema } from "@/db";
+import { getDb, getSqlite, schema } from "@/db";
 import { prepareTurn } from "@/features/chat-extensions/server";
 import {
   createChatRunStreamResponse,
   registerChatRun,
+  encodeChatTitle,
+  type ChatTurnLock,
   resolveChatAutoRouting,
   type ChatCitation,
   type ChatRuntimeOptions,
@@ -86,6 +88,7 @@ export async function resolveCourseExecutionContext(
         .get()
     : null;
 
+  if (parsed.sessionId && !sessionRow) throw new ApiError(404, "Chat session not found");
   const sessionSettings = safeJsonParse<ChatRuntimeOptions>(sessionRow?.settingsJson, {});
   const runtimeOpts: ChatRuntimeOptions = {
     ...sessionSettings,
@@ -268,7 +271,8 @@ export async function retrieveCourseContextAndTools(
 export function buildCoursePromptAndCallParams(
   ctx: Awaited<ReturnType<typeof resolveCourseExecutionContext>>,
   retrieval: Awaited<ReturnType<typeof retrieveCourseContextAndTools>>,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  turnLock?: ChatTurnLock
 ) {
   const { course, targetDocs, parsed, prepared, providerCfg, runtimeOpts, aiTask } = ctx;
   const { numberedContextBlock, toolBundle } = retrieval;
@@ -347,7 +351,7 @@ export function buildCoursePromptAndCallParams(
 
   const isEvents = parsed.streamFormat === "events";
   const useBackgroundRun = Boolean(isEvents && parsed.backgroundRun !== false && parsed.sessionId);
-  const runAbortController = useBackgroundRun ? new AbortController() : undefined;
+  const runAbortController = useBackgroundRun ? turnLock?.abortController ?? new AbortController() : undefined;
   const timeoutMs =
     aiTask.timeoutMs === 0
       ? 0
@@ -386,17 +390,18 @@ export function persistCourseAssistantMessage(opts: {
   meta: unknown;
 }) {
   const { courseId, parsed, prepared, citationRegistry, targetDocIds, text, parts, meta } = opts;
-  if (!parsed.sessionId) return;
+  const sessionId = parsed.sessionId;
+  if (!sessionId) return;
   const db = getDb();
   const finalCitations = citationRegistry.finalizeForText(text);
   const nextFollowups = followups(text, finalCitations, parsed.locale);
-  try {
+  getSqlite().transaction(() => {
     const branch = prepared.prepareAssistantBranch();
     branch.deactivateSiblings();
     db.insert(schema.courseChatMessages)
       .values({
         id: prepared.assistantId,
-        sessionId: parsed.sessionId,
+        sessionId,
         role: "assistant",
         content: text,
         citationsJson: JSON.stringify(finalCitations),
@@ -413,9 +418,11 @@ export function persistCourseAssistantMessage(opts: {
       .run();
     db.update(schema.courseChatSessions)
       .set({ updatedAt: Date.now() })
-      .where(eq(schema.courseChatSessions.id, parsed.sessionId))
+      .where(eq(schema.courseChatSessions.id, sessionId))
       .run();
+  })();
 
+  try {
     if (parsed.deepResearch && parsed.save && text.trim().length >= 40) {
       insertCourseStudioItem({
         courseId,
@@ -427,7 +434,7 @@ export function persistCourseAssistantMessage(opts: {
       });
     }
   } catch {
-    // Do not break stream completion if persistence fails
+    // A failed optional studio export must not roll back the chat turn.
   }
 }
 
@@ -437,6 +444,7 @@ export function registerCourseBackgroundRun(opts: {
   prepared: PreparedCourseTurn;
   providerCfg: { id: string; name: string; model: string };
   runAbortController: AbortController;
+  turnLock?: ChatTurnLock;
   sourceResponse: Response;
   initialCitations: CrossDocCitation[];
 }) {
@@ -460,15 +468,14 @@ export function registerCourseBackgroundRun(opts: {
       model: providerCfg.model,
     },
     abortController: runAbortController,
+    turnLock: opts.turnLock,
     sourceResponse,
   });
   const extraHeaders: Record<string, string> = {
     "X-Pagewise-Citations": encodeCrossDocCitationsHeader(initialCitations),
   };
   if (prepared.resolvedSessionTitle) {
-    extraHeaders["X-Pagewise-Session-Title"] = encodeURIComponent(
-      prepared.resolvedSessionTitle.slice(0, 120)
-    );
+    extraHeaders["X-Pagewise-Session-Title"] = encodeChatTitle(prepared.resolvedSessionTitle);
   }
   return createChatRunStreamResponse(runId, extraHeaders);
 }

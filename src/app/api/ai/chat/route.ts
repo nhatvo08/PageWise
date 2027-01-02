@@ -7,6 +7,7 @@ import {
   reserveSessionTurn,
   stopSessionChatRuns,
   streamChatReply,
+  trackForegroundTurn,
   waitForChatSessionRunsToSettle,
 } from "@/features/chat/server";
 
@@ -25,14 +26,14 @@ export const POST = withApiHandler(async (req: Request) => {
   const useBackground = (parsed.streamFormat ?? "text") === "events";
   const turnLock = reserveSessionTurn(parsed.sessionId);
   try {
-    const res = await streamChatReply(parsed, req.signal, {
+    const signal = useBackground
+      ? turnLock.abortController.signal
+      : AbortSignal.any([req.signal, turnLock.abortController.signal]);
+    const res = await streamChatReply(parsed, signal, {
       turnLock,
       backgroundRun: useBackground,
     });
-    if (!useBackground) {
-      releaseSessionTurn(turnLock);
-    }
-    return res;
+    return useBackground ? res : trackForegroundTurn(res, turnLock);
   } catch (err) {
     releaseSessionTurn(turnLock);
     throw err;

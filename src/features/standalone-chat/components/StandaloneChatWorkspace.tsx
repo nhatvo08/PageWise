@@ -75,7 +75,7 @@ function useStandaloneWorkspaceCallbacks(params: {
           latestCode: art.code,
           locale,
         }),
-        { onChunk: scrollIfNearBottom }
+        { preserveDraft: true, onChunk: scrollIfNearBottom }
       );
     },
     [chat, locale, scrollIfNearBottom, stickToBottomRef]
@@ -86,7 +86,7 @@ function useStandaloneWorkspaceCallbacks(params: {
       stickToBottomRef.current = true;
       void chat.sendMessage(
         buildArtifactRefinePrompt({ artifact: art, instruction, latestCode, locale }),
-        { onChunk: scrollIfNearBottom }
+        { preserveDraft: true, onChunk: scrollIfNearBottom }
       );
     },
     [chat, locale, scrollIfNearBottom, stickToBottomRef]
@@ -113,7 +113,7 @@ function useStandaloneWorkspaceCallbacks(params: {
   const handleAskSandboxAi = useCallback(
     (prompt: string) => {
       stickToBottomRef.current = true;
-      void chat.sendMessage(prompt, { onChunk: scrollIfNearBottom });
+      void chat.sendMessage(prompt, { preserveDraft: true, onChunk: scrollIfNearBottom });
     },
     [chat, scrollIfNearBottom, stickToBottomRef]
   );
@@ -240,6 +240,7 @@ export function StandaloneChatWorkspace({
   const setActiveArtifactId = artifactStudio.setActiveArtifactId;
   const {
     sandboxOpen,
+    sandboxRequest,
     setSandboxOpen,
     showRightPane,
     effectiveMissionTab,
@@ -248,7 +249,7 @@ export function StandaloneChatWorkspace({
     handleCloseRightPane,
     handleToggleSandbox,
     handleSetArtifactsOpen,
-  } = useMissionPaneState(artifactsOpen, setArtifactsOpen);
+  } = useMissionPaneState(chat.activeSessionId || null, artifactsOpen, setArtifactsOpen);
 
   useWorkspaceAutoEffects({
     startNew,
@@ -365,6 +366,7 @@ export function StandaloneChatWorkspace({
               <Panel id="standalone-chat-right-pane" order={2} defaultSize={58} minSize={35}>
                 <StandaloneRightMissionPane
                   effectiveMissionTab={effectiveMissionTab}
+                  sandboxRequest={sandboxRequest}
                   onSelectTab={handleSelectMissionTab}
                   onClose={handleCloseRightPane}
                   chat={chat}
@@ -374,7 +376,7 @@ export function StandaloneChatWorkspace({
                   onRequestRewind={(cpId) => setRewindCheckpointId(cpId)}
                   artifactStudio={artifactStudio}
                   sandboxFileCount={workspaceFiles.files.length}
-                  onFilesMutated={() => void workspaceFiles.refresh()}
+                  onFilesMutated={workspaceFiles.refresh}
                   onAskSandboxAi={handleAskSandboxAi}
                   onAskAiFixArtifactError={handleAskAiFixArtifactError}
                   onRefineArtifact={handleRefineArtifact}

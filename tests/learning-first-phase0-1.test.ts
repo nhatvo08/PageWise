@@ -19,7 +19,7 @@ import {
   QUICK_CREATE_ACTIONS,
   STUDY_PRIMARY_NAV_ITEMS,
 } from "@/components/layout/nav-config";
-import { STUDY_CORE_TAB_KEYS } from "@/features/workspace/tab-registry";
+import { STUDIO_TABS } from "@/features/workspace/tab-registry";
 
 const DAY_MS = 86_400_000;
 
@@ -280,7 +280,7 @@ describe("Phase 1: Dual Learning Modes & Switchable Workspace Surface", () => {
     expect(studyIds).not.toContain("chat");
 
     const fullIds = PRIMARY_NAV_ITEMS.map((i) => i.id);
-    expect(fullIds).toEqual(["library", "courses", "notes", "flashcards", "chat"]);
+    expect(fullIds).toEqual(["library", "courses", "notes", "flashcards", "chat", "sandbox"]);
 
     // Preserve all quick-create targets for backwards compatibility
     const quickHrefs = QUICK_CREATE_ACTIONS.map((a) => a.href);
@@ -288,11 +288,13 @@ describe("Phase 1: Dual Learning Modes & Switchable Workspace Surface", () => {
     expect(quickHrefs).toContain("/notes?new=1");
     expect(quickHrefs).toContain("/courses?new=1");
 
-    // Streamlined Reader Study Mode core tabs
-    expect(Array.from(STUDY_CORE_TAB_KEYS)).toEqual([
+    // Reader Studio always displays all tabs without collapse/expand hiding
+    expect(STUDIO_TABS.map((t) => t.key)).toEqual([
       "chat",
-      "quiz",
+      "notes",
       "flashcards",
+      "quiz",
+      "mindmap",
       "coach",
     ]);
   });

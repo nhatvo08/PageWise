@@ -11,7 +11,6 @@ import { StudioAiActionToast, StudioTabPanels } from "./StudioPaneParts";
 
 export function StudioPane() {
   const { locale } = useApp();
-  const [showExtraStudyTabs, setShowExtraStudyTabs] = useState(false);
   const workspace = useWorkspace();
   const {
     doc,
@@ -157,8 +156,6 @@ export function StudioPane() {
       <StudioTabBar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        showExtraStudyTabs={showExtraStudyTabs}
-        onToggleExtraStudyTabs={() => setShowExtraStudyTabs((v) => !v)}
         notesCount={notes.length + highlights.length}
         weakSpotCount={weakSpotCount}
       />

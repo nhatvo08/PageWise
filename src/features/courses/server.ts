@@ -133,3 +133,4 @@ export {graphInput,planInput,planPatch} from "./mastery-models";
 export {mentionedIds,parseCourseCommand,followups} from "./course-commands";
 
 export {citationAnchor} from "./citation-anchor";
+export { buildCourseChatSystemPrompt } from "./prompts";

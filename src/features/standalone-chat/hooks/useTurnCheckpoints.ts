@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TurnCheckpointSummary } from "@/core";
 
 export function useTurnCheckpoints(sessionId: string | null) {
   const [checkpoints, setCheckpoints] = useState<TurnCheckpointSummary[]>([]);
 
+  const version = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++version.current;
     if (!sessionId) {
       setCheckpoints([]);
       return;
@@ -18,7 +20,7 @@ export function useTurnCheckpoints(sessionId: string | null) {
       );
       if (!res.ok) return;
       const data = (await res.json()) as { checkpoints?: TurnCheckpointSummary[] };
-      if (Array.isArray(data.checkpoints)) {
+      if (request === version.current && Array.isArray(data.checkpoints)) {
         setCheckpoints(data.checkpoints);
       }
     } catch {
@@ -26,14 +28,18 @@ export function useTurnCheckpoints(sessionId: string | null) {
     }
   }, [sessionId]);
 
+  const invalidateRequest = useCallback(() => { version.current++; }, []);
   useEffect(() => {
+    setCheckpoints([]);
     void refresh();
-  }, [refresh]);
+    return invalidateRequest;
+  }, [invalidateRequest, refresh]);
 
   useEffect(() => {
     const onCheckpoint = (ev: Event) => {
       const cp = (ev as CustomEvent<TurnCheckpointSummary>).detail;
-      if (!cp || (sessionId && cp.sessionId !== sessionId)) return;
+      if (!cp || !sessionId || cp.sessionId !== sessionId) return;
+      version.current++;
       setCheckpoints((prev) => {
         const filtered = prev.filter((item) => item.id !== cp.id);
         return [cp, ...filtered].slice(0, 30);

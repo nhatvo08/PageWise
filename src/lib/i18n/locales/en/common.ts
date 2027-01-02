@@ -28,6 +28,7 @@ export const enCommon = {
   tagline: "AI-Powered Deep Book Learning Workspace",
   navDashboard: "Dashboard",
   navChat: "AI Chat",
+  navSandbox: "Sandbox IDE",
   navLibrary: "Library",
   navCourses: "Courses",
   navNotes: "Notes",
@@ -45,6 +46,8 @@ export const enCommon = {
   navQuickNewChatDesc: "Start a conversation with AI assistant",
   navQuickNewCourse: "New course",
   navQuickNewCourseDesc: "Group study materials for Cross-Doc RAG",
+  navQuickNewSandbox: "Open Python Sandbox IDE",
+  navQuickNewSandboxDesc: "Native-speed Python IDE, debugger & DataFrame explorer",
   navSearchTrigger: "Quick jump...",
   navCommandPlaceholder: "Search pages, documents, courses, notes, or actions...",
   navCommandEmpty: "No matching results",
@@ -373,6 +376,4 @@ export const enCommon = {
   readerUnitDone: "Unit done",
   readerMarkUnitDone: "Mark done",
   readerPositionLabel: "Position",
-  readerShowExtraTabs: "More tools",
-  readerHideExtraTabs: "Focus",
 } as const satisfies Record<keyof typeof viCommon, string>;

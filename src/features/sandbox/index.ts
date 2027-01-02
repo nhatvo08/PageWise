@@ -1,6 +1,7 @@
 export * from "./schemas";
 export * from "./templates";
 export * from "./api";
+export * from "./ide-api";
 export {
   runStatefulPythonKernel,
   resetPythonKernel,
@@ -40,3 +41,4 @@ export {
 export { useSandboxWorkspace } from "./hooks/useSandboxWorkspace";
 export { SandboxWorkbench, type SandboxWorkbenchProps } from "./components/SandboxWorkbench";
 export { SandboxDrawer, type SandboxDrawerProps } from "./components/SandboxDrawer";
+export { StandaloneSandboxPage } from "./components/StandaloneSandboxPage";

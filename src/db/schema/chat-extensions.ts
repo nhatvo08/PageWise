@@ -180,3 +180,26 @@ export const chatSandboxNotebooks = sqliteTable(
     index("idx_chat_sandbox_notebooks_session").on(table.sessionId),
   ]
 );
+
+export const sandboxWorkspaces = sqliteTable(
+  "sandbox_workspaces",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    pythonExecutable: text("python_executable").default("").notNull(),
+    venvPath: text("venv_path").default("").notNull(),
+    activeFile: text("active_file").default("").notNull(),
+    openTabsJson: text("open_tabs_json").default("[]").notNull(),
+    breakpointsJson: text("breakpoints_json").default("{}").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_sandbox_workspaces_updated").on(table.updatedAt),
+    index("idx_sandbox_workspaces_session").on(table.sessionId),
+  ]
+);

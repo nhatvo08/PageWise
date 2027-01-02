@@ -1,20 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
+  Braces,
+  Bug,
   Database,
   Globe,
   History,
   Image as ImageIcon,
-  Loader2,
   MessageSquarePlus,
-  Send,
+  Package,
   ShieldAlert,
   Sparkles,
   Terminal,
   Trash2,
 } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
+import type {
+  KernelVariableInfo,
+  PythonDebugPausedState,
+  PythonEnvDescriptor,
+  PythonPackageInfo,
+} from "../ide-schemas";
 import type {
   SandboxCapabilitiesStatus,
   SandboxFileEntry,
@@ -26,21 +33,24 @@ import type {
 } from "../schemas";
 import type { SandboxConsoleEntry, SandboxOutputTab } from "../hooks/useSandboxWorkspace";
 import type { PyodideKernelStage } from "../runtimes/pyodide-kernel";
+import { SandboxConsoleTab } from "./SandboxConsoleTab";
+import { SandboxDebuggerPanel } from "./SandboxDebuggerPanel";
+import { SandboxHistoryTab, SandboxLocalTerminalTab } from "./SandboxHistoryTerminalPanels";
+import { SandboxPackagesPanel } from "./SandboxPackagesPanel";
 import { SandboxPreviewPanel } from "./SandboxPreviewPanel";
 import { SandboxSqlPanel } from "./SandboxSqlPanel";
-import {
-  SandboxHistoryTab,
-  SandboxLocalTerminalTab,
-} from "./SandboxHistoryTerminalPanels";
+import { SandboxVariablesPanel } from "./SandboxVariablesPanel";
 
 interface SandboxOutputPanelProps {
   sessionId: string;
+  projectId?: string | null;
   locale: "vi" | "en";
   isDark: boolean;
   activeTab: SandboxOutputTab;
   onChangeTab: (tab: SandboxOutputTab) => void;
   capabilities: SandboxCapabilitiesStatus;
   strictOffline: boolean;
+  canInterrupt: boolean;
   files: SandboxFileEntry[];
   fileContents: Record<string, string>;
   previewEntry: string | null;
@@ -48,8 +58,34 @@ interface SandboxOutputPanelProps {
   onSelectPreviewEntry: (path: string) => void;
   onRefreshPreview: () => void;
   consoleLogs: SandboxConsoleEntry[];
+  richHtmlBlocks: string[];
   onClearConsole: () => void;
   onAppendLog: (level: SandboxConsoleEntry["level"], text: string, runtime?: string) => void;
+  stdinPrompt: string | null;
+  onInterruptKernel: () => void;
+  onSubmitStdin: (value: string) => void;
+  variables: KernelVariableInfo[];
+  varsLoading: boolean;
+  onRefreshVars: () => void;
+  debugPaused: PythonDebugPausedState | null;
+  breakpoints: Record<string, number[]>;
+  onStartDebug: () => void;
+  onDebugCommand: (cmd: "continue" | "next" | "step" | "return" | "stop") => void;
+  onClearBreakpoints: () => void;
+  onJumpToFileLine?: (file: string, line: number) => void;
+  environments: PythonEnvDescriptor[];
+  packages: PythonPackageInfo[];
+  uvInfo: { available: boolean; version: string | null };
+  envsLoading: boolean;
+  pkgInstalling: boolean;
+  pkgInstallLog: string;
+  onRefreshEnvs: () => void;
+  onSwitchEnv: (executable: string) => void;
+  onCreateVenv: () => void;
+  onInstallPackages: (specs: string[]) => void;
+  onUninstallPackage: (name: string) => void;
+  onInstallDevTools: () => void;
+  onInstallRequirements: () => void;
   latestImages: SandboxImageOutput[];
   lastError: string | null;
   sqlSchema: SandboxSqlSchemaTable[];
@@ -74,11 +110,16 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
   props: SandboxOutputPanelProps
 ) {
   const {
-    sessionId, locale, isDark, activeTab, onChangeTab, capabilities, strictOffline,
-    files, fileContents, previewEntry, previewNonce, onSelectPreviewEntry, onRefreshPreview,
-    consoleLogs, onClearConsole, onAppendLog, latestImages, lastError, sqlSchema, sqlQuery,
-    sqlResults, onChangeSql, onRunSql, onRunRepl, onRunLocalCommand, runs, snapshots,
-    onRestoreSnapshot, onClearRuns, running, kernelStage, kernelStageDetail, onAskAiFixError, onSendOutputToChat,
+    sessionId, projectId, locale, isDark, activeTab, onChangeTab, capabilities, strictOffline,
+    canInterrupt, files, fileContents, previewEntry, previewNonce, onSelectPreviewEntry,
+    onRefreshPreview, consoleLogs, richHtmlBlocks, onClearConsole, onAppendLog, stdinPrompt,
+    onInterruptKernel, onSubmitStdin, variables, varsLoading, onRefreshVars, debugPaused,
+    breakpoints, onStartDebug, onDebugCommand, onClearBreakpoints, onJumpToFileLine,
+    environments, packages, uvInfo, envsLoading, pkgInstalling, pkgInstallLog, onRefreshEnvs,
+    onSwitchEnv, onCreateVenv, onInstallPackages, onUninstallPackage, onInstallDevTools,
+    onInstallRequirements, latestImages, lastError, sqlSchema, sqlQuery, sqlResults, onChangeSql,
+    onRunSql, onRunRepl, runs, snapshots, onRestoreSnapshot, onClearRuns, running, kernelStage,
+    kernelStageDetail, onAskAiFixError, onSendOutputToChat,
   } = props;
 
   const t = translations[locale];
@@ -90,36 +131,37 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
         : kernelStage === "executing"
           ? t.sandboxStageExecuting
           : t.sandboxRunning;
-  const [replLang, setReplLang] = useState<"python" | "javascript">("python");
-  const [replInput, setReplInput] = useState("");
 
-  const tabs: Array<{ id: SandboxOutputTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
+  const totalBps = Object.values(breakpoints).reduce((sum, list) => sum + list.length, 0);
+  const hasRequirementsFile = files.some((f) => f.relativePath.toLowerCase() === "requirements.txt");
+
+  const tabs: Array<{
+    id: SandboxOutputTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+  }> = [
     { id: "console", label: t.sandboxTabConsole, icon: Terminal, badge: consoleLogs.length || undefined },
-    { id: "preview", label: t.sandboxTabPreview, icon: Globe },
-    { id: "charts", label: t.sandboxTabCharts, icon: ImageIcon, badge: latestImages.length || undefined },
-    { id: "sql", label: "SQL", icon: Database, badge: sqlSchema.length || undefined },
+    { id: "variables", label: t.sandboxTabVariables, icon: Braces, badge: variables.length || undefined },
+    { id: "debugger", label: t.sandboxTabDebugger, icon: Bug, badge: debugPaused ? 1 : totalBps || undefined },
+    { id: "packages", label: t.sandboxTabPackages, icon: Package, badge: packages.length || undefined },
     { id: "terminal", label: t.sandboxTabLocal, icon: ShieldAlert },
+    { id: "charts", label: t.sandboxTabCharts, icon: ImageIcon, badge: latestImages.length || undefined },
+    { id: "preview", label: t.sandboxTabPreview, icon: Globe },
+    { id: "sql", label: "SQL", icon: Database, badge: sqlSchema.length || undefined },
     { id: "history", label: t.sandboxTabHistory, icon: History, badge: snapshots.length || undefined },
   ];
 
-  const handleSubmitRepl = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replInput.trim() || running) return;
-    onAppendLog("info", `${replLang === "python" ? ">>>" : ">"} ${replInput}`, replLang);
-    onRunRepl(replLang, replInput);
-    setReplInput("");
-  };
-
   return (
     <div
-      className="flex h-full flex-col border-t min-h-0"
+      className="@container flex h-full flex-col border-t min-h-0"
       style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
     >
       <div
-        className="flex items-center justify-between gap-2 border-b px-2 py-1 shrink-0 overflow-x-auto"
+        className="flex items-center justify-between gap-1 border-b px-1 py-1 shrink-0"
         style={{ backgroundColor: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
       >
-        <div className="flex items-center gap-0.5">
+        <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -127,6 +169,9 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
               <button
                 key={tab.id}
                 type="button"
+                aria-label={tab.label}
+                aria-pressed={active}
+                title={tab.label}
                 onClick={() => onChangeTab(tab.id)}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap"
                 style={{
@@ -134,11 +179,11 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
                   color: active ? "var(--accent)" : "var(--text-secondary)",
                 }}
               >
-                <Icon className="h-3 w-3" />
-                <span>{tab.label}</span>
+                <Icon className="h-3.5 w-3.5" />
+                <span className={active ? "hidden @[390px]:inline" : "hidden @[1050px]:inline"}>{tab.label}</span>
                 {tab.badge !== undefined && tab.badge > 0 && (
                   <span
-                    className="rounded-full px-1.5 text-[9.5px] font-semibold"
+                    className={`rounded-full px-1.5 text-[9.5px] font-semibold ${active ? "" : "hidden @[700px]:inline"}`}
                     style={{ backgroundColor: "var(--bg-secondary)", color: "var(--text-muted)" }}
                   >
                     {tab.badge}
@@ -153,12 +198,13 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
           {lastError && onAskAiFixError && (
             <button
               type="button"
+              title={t.sandboxAskAiFix}
               onClick={() => onAskAiFixError(lastError)}
               className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer"
               style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
             >
               <Sparkles className="h-3 w-3" />
-              <span>{t.sandboxAskAiFix}</span>
+              <span className="hidden @[660px]:inline">{t.sandboxAskAiFix}</span>
             </button>
           )}
           {consoleLogs.length > 0 && onSendOutputToChat && (
@@ -188,72 +234,63 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
 
       <div className="flex-1 min-h-0 overflow-hidden">
         {activeTab === "console" && (
-          <div className="flex h-full flex-col">
-            <div className="flex-1 overflow-y-auto pw-chat-scroll-subtle p-2.5 font-mono text-[12px] space-y-1">
-              {consoleLogs.length === 0 ? (
-                <div className="text-[11.5px] py-4 text-center" style={{ color: "var(--text-muted)" }}>
-                  {t.sandboxConsoleEmpty}
-                </div>
-              ) : (
-                consoleLogs.map((entry) => (
-                  <pre
-                    key={entry.id}
-                    className="m-0 whitespace-pre-wrap break-words leading-relaxed"
-                    style={{
-                      color:
-                        entry.level === "stderr"
-                          ? "var(--danger)"
-                          : entry.level === "info"
-                            ? "var(--accent)"
-                            : "var(--text-primary)",
-                    }}
-                  >
-                    {entry.text}
-                  </pre>
-                ))
-              )}
-              {running && (
-                <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  <Loader2 className="h-3 w-3 animate-spin text-[var(--accent)]" />
-                  <span>{runningLabel}</span>
-                </div>
-              )}
-            </div>
+          <SandboxConsoleTab
+            locale={locale}
+            consoleLogs={consoleLogs}
+            richHtmlBlocks={richHtmlBlocks}
+            running={running}
+            runningLabel={runningLabel}
+            canInterrupt={canInterrupt}
+            stdinPrompt={stdinPrompt}
+            onInterrupt={onInterruptKernel}
+            onSubmitStdin={onSubmitStdin}
+            onAppendLog={onAppendLog}
+            onRunRepl={onRunRepl}
+          />
+        )}
 
-            <form
-              onSubmit={handleSubmitRepl}
-              className="flex items-center gap-1.5 border-t px-2 py-1.5"
-              style={{ backgroundColor: "var(--bg-secondary)", borderColor: "var(--border-subtle)" }}
-            >
-              <select
-                value={replLang}
-                onChange={(e) => setReplLang(e.target.value as "python" | "javascript")}
-                aria-label="REPL language"
-                className="rounded-md border px-1.5 py-1 font-mono text-[11px] outline-none"
-                style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-              >
-                <option value="python">py &gt;&gt;&gt;</option>
-                <option value="javascript">js &gt;</option>
-              </select>
-              <input
-                type="text"
-                value={replInput}
-                onChange={(e) => setReplInput(e.target.value)}
-                placeholder={t.sandboxReplPlaceholder}
-                className="flex-1 bg-transparent font-mono text-[12px] outline-none"
-                style={{ color: "var(--text-primary)" }}
-              />
-              <button
-                type="submit"
-                disabled={running || !replInput.trim()}
-                className="rounded-md p-1.5 cursor-pointer disabled:opacity-40"
-                style={{ color: "var(--accent)" }}
-                title="Run expression"
-              >
-                <Send className="h-3.5 w-3.5" />
-              </button>
-            </form>
-          </div>
+        {activeTab === "variables" && (
+          <SandboxVariablesPanel
+            sessionId={sessionId}
+            projectId={projectId}
+            locale={locale}
+            variables={variables}
+            loading={varsLoading}
+            onRefresh={onRefreshVars}
+          />
+        )}
+
+        {activeTab === "debugger" && (
+          <SandboxDebuggerPanel
+            locale={locale}
+            pausedState={debugPaused}
+            breakpoints={breakpoints}
+            running={running}
+            onStartDebug={onStartDebug}
+            onDebugCommand={onDebugCommand}
+            onClearBreakpoints={onClearBreakpoints}
+            onJumpToFileLine={onJumpToFileLine}
+          />
+        )}
+
+        {activeTab === "packages" && (
+          <SandboxPackagesPanel
+            locale={locale}
+            environments={environments}
+            packages={packages}
+            uvInfo={uvInfo}
+            loading={envsLoading}
+            installing={pkgInstalling}
+            installLog={pkgInstallLog}
+            hasRequirementsFile={hasRequirementsFile}
+            onRefresh={onRefreshEnvs}
+            onSwitchEnv={onSwitchEnv}
+            onCreateVenv={onCreateVenv}
+            onInstallPackages={onInstallPackages}
+            onUninstallPackage={onUninstallPackage}
+            onInstallDevTools={onInstallDevTools}
+            onInstallRequirements={onInstallRequirements}
+          />
         )}
 
         {activeTab === "preview" && (
@@ -309,11 +346,10 @@ export const SandboxOutputPanel = React.memo(function SandboxOutputPanel(
 
         {activeTab === "terminal" && (
           <SandboxLocalTerminalTab
+            sessionId={sessionId}
+            projectId={projectId}
             locale={locale}
             capabilities={capabilities}
-            consoleLogs={consoleLogs}
-            running={running}
-            onRunLocalCommand={onRunLocalCommand}
           />
         )}
 

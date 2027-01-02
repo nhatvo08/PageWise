@@ -22,7 +22,7 @@ interface SandboxNotebookViewProps {
   cells: SandboxNotebookCell[];
   running: boolean;
   onChangeCells: (cells: SandboxNotebookCell[]) => void;
-  onRunCell: (cellId: string) => void;
+  onRunCell: (cellId: string) => Promise<boolean>;
   onAddCell: (kind: SandboxCellKind) => void;
   onResetKernels: () => void;
   onAskAiAboutCell?: (cell: SandboxNotebookCell) => void;
@@ -151,7 +151,7 @@ function SandboxNotebookCellCard({
         value={cell.source}
         onChange={(e) => onUpdateSource(cell.id, e.target.value)}
         onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && cell.kind !== "markdown") {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !running && cell.kind !== "markdown") {
             e.preventDefault();
             onRunCell(cell.id);
           }
@@ -286,7 +286,7 @@ export const SandboxNotebookView = React.memo(function SandboxNotebookView({
   const runAll = async () => {
     for (const c of cells) {
       if (c.kind !== "markdown") {
-        await onRunCell(c.id);
+        if (!(await onRunCell(c.id))) break;
       }
     }
   };

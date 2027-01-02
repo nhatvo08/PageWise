@@ -1,36 +1,125 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Clock,
   RotateCcw,
   ShieldAlert,
+  Square,
+  Trash2,
 } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
+import { sendTerminalActionApi } from "../ide-api";
+import { dispatchSandboxChanged } from "../runtimes/sandbox-events";
 import type {
   SandboxCapabilitiesStatus,
   SandboxRunRecord,
   SandboxSnapshotItem,
 } from "../schemas";
-import type { SandboxConsoleEntry } from "../hooks/useSandboxWorkspace";
+import type { SandboxConsoleEntry } from "../hooks/useSandboxWorkspaceHelpers";
+
+const ANSI_COLORS: Record<number, string> = {
+  30: "#64748b", 31: "#ef4444", 32: "#10b981", 33: "#f59e0b",
+  34: "#3b82f6", 35: "#a855f7", 36: "#06b6d4", 37: "#e2e8f0",
+  90: "#94a3b8", 91: "#f87171", 92: "#34d399", 93: "#fbbf24",
+  94: "#60a5fa", 95: "#c084fc", 96: "#22d3ee", 97: "#f8fafc",
+};
+
+function renderAnsiText(text: string): React.ReactNode {
+  const parts = text.split(/\x1b\[([0-9;]*)m/);
+  if (parts.length === 1) return text;
+  const nodes: React.ReactNode[] = [];
+  let color: string | undefined;
+  let bold = false;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (i % 2 === 1) {
+      const codes = parts[i].split(";").map((c) => Number.parseInt(c || "0", 10));
+      for (const code of codes) {
+        if (code === 0) { color = undefined; bold = false; }
+        else if (code === 1) bold = true;
+        else if (ANSI_COLORS[code]) color = ANSI_COLORS[code];
+      }
+    } else if (parts[i]) {
+      nodes.push(
+        <span key={i} style={{ color, fontWeight: bold ? 600 : undefined }}>
+          {parts[i]}
+        </span>
+      );
+    }
+  }
+  return nodes;
+}
+
+interface TermLine {
+  id: string;
+  type: "stdout" | "stderr" | "info" | "exit";
+  text: string;
+}
 
 export function SandboxLocalTerminalTab({
+  sessionId,
+  projectId,
   locale,
   capabilities,
-  consoleLogs,
-  running,
-  onRunLocalCommand,
 }: {
+  sessionId: string;
+  projectId?: string | null;
   locale: "vi" | "en";
   capabilities: SandboxCapabilitiesStatus;
-  consoleLogs: SandboxConsoleEntry[];
-  running: boolean;
-  onRunLocalCommand: (cmd: string) => void;
+  consoleLogs?: SandboxConsoleEntry[];
+  running?: boolean;
+  onRunLocalCommand?: (cmd: string) => void;
 }) {
   const t = translations[locale];
-  const [localCmd, setLocalCmd] = useState("");
+  const [lines, setLines] = useState<TermLine[]>([]);
+  const [cmdInput, setCmdInput] = useState("");
+  const [cmdHistory, setCmdHistory] = useState<string[]>([]);
+  const [histIdx, setHistIdx] = useState(-1);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!capabilities.localRuntimeAllowedByEnv || !capabilities.localRuntimeEnabled || !sessionId || sessionId === "draft") {
+      return;
+    }
+    const qs = new URLSearchParams({ sessionId });
+    if (projectId) qs.set("projectId", projectId);
+    const es = new EventSource(`/api/sandbox/terminal?${qs.toString()}`);
+
+    es.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(ev.data) as {
+          type: "stdout" | "stderr" | "info" | "exit" | "synced_files";
+          text?: string;
+        };
+        if (data.type === "synced_files") {
+          dispatchSandboxChanged({ sessionId, reason: "terminal-sync" });
+          return;
+        }
+        const lineType: TermLine["type"] = data.type;
+        if (data.text) {
+          const textVal = data.text;
+          setLines((prev) => [
+            ...prev.slice(-300),
+            { id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, type: lineType, text: textVal },
+          ]);
+        }
+      } catch {
+        // ignore malformed sse chunk
+      }
+    };
+
+    return () => {
+      es.close();
+    };
+  }, [capabilities.localRuntimeAllowedByEnv, capabilities.localRuntimeEnabled, projectId, sessionId]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
 
   if (!capabilities.localRuntimeAllowedByEnv) {
     return (
@@ -65,63 +154,139 @@ export function SandboxLocalTerminalTab({
     );
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submitCommand = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!localCmd.trim() || running) return;
-    onRunLocalCommand(localCmd);
-    setLocalCmd("");
+    const trimmed = cmdInput.trim();
+    if (!trimmed) return;
+    setErrMsg(null);
+    setCmdHistory((prev) => [trimmed, ...prev.slice(0, 49)]);
+    setHistIdx(-1);
+    setCmdInput("");
+    try {
+      await sendTerminalActionApi({ action: "input", sessionId, projectId, data: trimmed });
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowUp" && cmdHistory.length > 0) {
+      e.preventDefault();
+      const next = Math.min(cmdHistory.length - 1, histIdx + 1);
+      setHistIdx(next);
+      setCmdInput(cmdHistory[next]);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (histIdx <= 0) {
+        setHistIdx(-1);
+        setCmdInput("");
+      } else {
+        const next = histIdx - 1;
+        setHistIdx(next);
+        setCmdInput(cmdHistory[next]);
+      }
+    }
   };
 
   return (
-    <div className="flex h-full flex-col p-3 gap-2.5 text-xs">
-      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-        {t.sandboxLocalHint} · Timeout: {capabilities.localTimeoutSec}s ·{" "}
-        {capabilities.localAllowNetwork ? "Network ON" : "Network OFF"} ·{" "}
-        {capabilities.localPythonAvailable
-          ? `${t.sandboxLocalPythonReady} (${capabilities.localPythonVersion ?? "3.x"})`
-          : t.sandboxLocalPythonMissing}
+    <div className="flex h-full flex-col text-xs">
+      <div
+        className="flex items-center justify-between gap-2 border-b px-2.5 py-1 text-[10.5px] shrink-0"
+        style={{ backgroundColor: "var(--bg-secondary)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+      >
+        <span className="truncate">
+          {t.sandboxLocalHint} · {capabilities.localAllowNetwork ? "Network ON" : "Network OFF"} ·{" "}
+          {capabilities.localPythonAvailable
+            ? `${t.sandboxLocalPythonReady} (${capabilities.localPythonVersion ?? "3.x"})`
+            : t.sandboxLocalPythonMissing}
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void sendTerminalActionApi({ action: "interrupt", sessionId })}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 cursor-pointer hover:bg-[var(--bg-elevated)]"
+            style={{ color: "var(--danger)" }}
+            title="Send Ctrl+C"
+          >
+            <Square className="h-2.5 w-2.5 fill-current" />
+            <span>Ctrl+C</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLines([])}
+            className="rounded p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+            title="Clear terminal"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLines([]);
+              void sendTerminalActionApi({ action: "restart", sessionId, projectId });
+            }}
+            className="rounded p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
+            title="Restart shell"
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        </div>
       </div>
-      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto pw-chat-scroll-subtle p-2.5 font-mono text-[11.5px] leading-relaxed"
+        style={{ backgroundColor: "var(--bg-primary)" }}
+      >
+        {lines.map((l) => (
+          <pre
+            key={l.id}
+            className="m-0 whitespace-pre-wrap break-words"
+            style={{
+              color:
+                l.type === "stderr"
+                  ? "var(--danger)"
+                  : l.type === "info"
+                    ? "var(--accent)"
+                    : "var(--text-primary)",
+            }}
+          >
+            {renderAnsiText(l.text)}
+          </pre>
+        ))}
+        {errMsg && (
+          <div className="mt-1 text-[11px]" style={{ color: "var(--danger)" }}>
+            {errMsg}
+          </div>
+        )}
+      </div>
+
+      <form
+        onSubmit={submitCommand}
+        className="flex items-center gap-2 border-t px-2.5 py-1.5 shrink-0"
+        style={{ backgroundColor: "var(--bg-secondary)", borderColor: "var(--border-subtle)" }}
+      >
+        <span className="font-mono text-[12px] font-bold" style={{ color: "var(--accent)" }}>
+          $
+        </span>
         <input
           type="text"
-          value={localCmd}
-          onChange={(e) => setLocalCmd(e.target.value)}
-          placeholder="node main.js / python analysis.py / dir"
-          className="flex-1 rounded-xl border px-3 py-1.5 font-mono text-[12px] outline-none"
-          style={{
-            backgroundColor: "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-primary)",
-          }}
+          value={cmdInput}
+          onChange={(e) => setCmdInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="python main.py / pytest / uv pip list / dir"
+          className="flex-1 bg-transparent font-mono text-[12px] outline-none"
+          style={{ color: "var(--text-primary)" }}
         />
         <button
           type="submit"
-          disabled={running || !localCmd.trim()}
-          className="rounded-xl px-3 py-1.5 text-[11.5px] font-semibold cursor-pointer disabled:opacity-50"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
+          disabled={!cmdInput.trim()}
+          className="rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-45"
+          style={{ backgroundColor: "var(--accent)", color: "var(--accent-foreground)" }}
         >
           {t.sandboxRun}
         </button>
       </form>
-      <div
-        className="flex-1 overflow-y-auto rounded-xl border p-2.5 font-mono text-[11.5px] space-y-1"
-        style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-secondary)" }}
-      >
-        {consoleLogs
-          .filter((l) => l.runtime === "local")
-          .map((l) => (
-            <pre
-              key={l.id}
-              className="m-0 whitespace-pre-wrap"
-              style={{ color: l.level === "stderr" ? "var(--danger)" : "var(--text-primary)" }}
-            >
-              {l.text}
-            </pre>
-          ))}
-      </div>
     </div>
   );
 }

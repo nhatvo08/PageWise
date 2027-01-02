@@ -27,6 +27,8 @@ import {
 } from "./CourseChatComposerParts";
 
 export interface TurnOptions {
+  claimQueueItem?: () => boolean;
+  preserveDraft?: boolean;
   ids?: string[];
   deep: boolean;
   web: boolean;
@@ -308,9 +310,7 @@ export function CourseChatComposer({
     e.preventDefault();
     if (!input.trim()) return;
     if (streaming) {
-      const text = input.trim();
-      setInput("");
-      void queueCtrl.submitWhileStreaming(text, "auto");
+      handleSteerOrQueue("auto");
       return;
     }
     const payloadImage = imageDataUrl;
@@ -330,8 +330,9 @@ export function CourseChatComposer({
   const queueCtrl = useChatQueueAndSteer({
     sessionId,
     streaming,
-    onSendQueued: (queuedText) => {
-      void sendMessage(queuedText.slice(0, 8000), {
+    onSendQueued: (queuedText, claimQueueItem) => {
+      return sendMessage(queuedText.slice(0, 8000), {
+        claimQueueItem, preserveDraft: true,
         deep: isDeep,
         web: webEnabled,
         save: saveDeep,
@@ -350,8 +351,7 @@ export function CourseChatComposer({
   const handleSteerOrQueue = (mode: "auto" | "queue") => {
     const text = input.trim();
     if (!text) return;
-    setInput("");
-    void queueCtrl.submitWhileStreaming(text, mode);
+    void queueCtrl.submitWhileStreaming(text, mode, () => setInput(""));
   };
 
   return (
@@ -393,6 +393,7 @@ export function CourseChatComposer({
 
       <ChatQueueBar
         queue={queueCtrl.queue}
+        full={queueCtrl.full}
         lastSteeredNotice={queueCtrl.lastSteeredNotice}
         locale={locale}
         onEdit={queueCtrl.editQueued}

@@ -24,6 +24,7 @@ export interface ChatTurnLock {
   compareGroupId?: string;
   compareSlots?: Set<"A" | "B">;
   compareExpired?: boolean;
+  expiryTimer?: ReturnType<typeof setTimeout>;
   pending: number;
   runIds: Set<string>;
   abortController: AbortController;
@@ -69,6 +70,7 @@ function maybeDeleteTurnLock(lock: ChatTurnLock): void {
     lock.runIds.size === 0 &&
     state.turnLocks.get(lock.sessionId) === lock
   ) {
+    clearTimeout(lock.expiryTimer);
     state.turnLocks.delete(lock.sessionId);
     for (const resolve of lock.idleWaiters) resolve();
     lock.idleWaiters.clear();
@@ -80,14 +82,18 @@ function maybeDeleteTurnLock(lock: ChatTurnLock): void {
   }
 }
 
-export function prepareSessionCompareTurn(sessionId: string): ChatTurnLock {
-  const state = getState();
-  if (state.turnLocks.has(sessionId)) {
+export function assertChatSessionIdle(sessionId: string): void {
+  if (getState().turnLocks.has(sessionId) || getActiveChatRunsForSession(sessionId).length) {
     throw new ApiError(
       409,
       "This conversation is already generating a response. Wait for it to finish or stop it first."
     );
   }
+}
+
+export function prepareSessionCompareTurn(sessionId: string): ChatTurnLock {
+  const state = getState();
+  assertChatSessionIdle(sessionId);
   const lock: ChatTurnLock = {
     sessionId,
     kind: "compare",
@@ -106,11 +112,11 @@ export function bindSessionCompareTurn(
   compareGroupId: string
 ): void {
   lock.compareGroupId = compareGroupId;
-  const timer = setTimeout(() => {
+  lock.expiryTimer = setTimeout(() => {
     lock.compareExpired = true;
     maybeDeleteTurnLock(lock);
   }, 45_000);
-  if (typeof timer.unref === "function") timer.unref();
+  lock.expiryTimer.unref?.();
 }
 
 export function cancelSessionTurn(lock: ChatTurnLock): void {
@@ -132,16 +138,11 @@ export function reserveSessionTurn(
     }
     (existing.compareSlots ??= new Set()).add(compareSlot);
   }
-  if (existing) {
-    if (compareGroupId && existing.compareGroupId === compareGroupId) {
-      existing.pending += 1;
-      return existing;
-    }
-    throw new ApiError(
-      409,
-      "This conversation is already generating a response. Wait for it to finish or stop it first."
-    );
+  if (existing && compareGroupId && existing.compareGroupId === compareGroupId) {
+    existing.pending += 1;
+    return existing;
   }
+  assertChatSessionIdle(sessionId);
   const lock: ChatTurnLock = {
     sessionId,
     kind: compareGroupId ? "compare" : "single",
@@ -248,14 +249,14 @@ async function pumpRunResponse(
         ? "error"
         : "done";
     finalizeRun(run, nextStatus);
-  } catch (err) {
+  } catch {
     if (run.abortController.signal.aborted) {
       finalizeRun(run, "aborted");
       return;
     }
     emitToRun(run, {
       type: "error",
-      message: err instanceof Error ? err.message : "Stream interrupted",
+      message: "Stream interrupted",
     });
     finalizeRun(run, "error");
   }
@@ -306,11 +307,12 @@ export function registerChatRun(args: {
 
 export function createChatRunStreamResponse(
   runId: string,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
+  expectedSessionId?: string
 ): Response {
   const state = getState();
   const run = state.runsById.get(runId);
-  if (!run) {
+  if (!run || (expectedSessionId && run.summary.sessionId !== expectedSessionId)) {
     throw new ApiError(404, "Chat run not found or already completed");
   }
 
@@ -341,7 +343,8 @@ export function createChatRunStreamResponse(
       };
 
       for (const ev of run.events) {
-        safeEnqueue(ev);
+        // Navigation is a one-time action. Reconnecting must not reopen a preview or leave the page.
+        if (ev.type !== "ui-action" && ev.type !== "viewer-navigate") safeEnqueue(ev);
       }
 
       if (run.summary.status !== "running") {
@@ -482,6 +485,7 @@ export function resetChatRunManagerForTests(): void {
   state.runsById.clear();
   state.runsBySessionId.clear();
   for (const lock of state.turnLocks.values()) {
+    clearTimeout(lock.expiryTimer);
     for (const resolve of lock.idleWaiters) resolve();
     lock.idleWaiters.clear();
   }

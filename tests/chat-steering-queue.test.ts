@@ -15,6 +15,12 @@ afterEach(() => {
 });
 
 describe("Mid-Run Steering & Queue Registry", () => {
+  it("never injects a steering message for a different session", () => {
+    registerSteerableRun({ runId: "run", sessionId: "original", steerable: true });
+    expect(submitRunSteering({ runId: "run", sessionId: "other", text: "private" }).accepted).toBe(false);
+    expect(drainRunSteering("run")).toEqual([]);
+  });
+
   it("accepts steering while steerable and drains into prepareStep messages", async () => {
     registerSteerableRun({ runId: "run_1", sessionId: "sess_1", steerable: true });
 

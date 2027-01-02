@@ -99,6 +99,7 @@ async function runSendMessageTurn(
     : standaloneNewDraftKey(state.syncLocation);
   const retry = {
     text: rawText,
+    preserveDraft: opts?.preserveDraft,
     regenerate: opts?.regenerate,
     editMessageId: opts?.editMessageId,
   };
@@ -111,7 +112,7 @@ async function runSendMessageTurn(
     if (epoch !== viewEpochRef.current) return;
   } catch (err) {
     if (epoch !== viewEpochRef.current) return;
-    setRetryTurn(retry);
+    if (!opts?.claimQueueItem) setRetryTurn(retry);
     setErrorMsg(
       err instanceof Error ? err.message : "Failed to initialize chat session"
     );
@@ -119,19 +120,21 @@ async function runSendMessageTurn(
   }
 
   const normalTurn = !opts?.regenerate && !opts?.editMessageId;
-  const currentAttachments = normalTurn ? attachments : [];
-  const currentImage = normalTurn ? attachedImage : null;
-  const currentRefs = normalTurn ? workspaceRefs : [];
+  if (opts?.claimQueueItem && !opts.claimQueueItem()) return;
+  const useDraft = normalTurn && !opts?.preserveDraft;
+  const currentAttachments = useDraft ? attachments : [];
+  const currentImage = useDraft ? attachedImage : null;
+  const currentRefs = useDraft ? workspaceRefs : [];
   const restoreComposerDraft = () => {
     if (epoch !== viewEpochRef.current) return;
     setRetryTurn(retry);
-    if (!normalTurn) return;
+    if (!useDraft) return;
     setInput((prev) => (prev.trim() ? prev : draftSnapshot));
     setAttachments((prev) => (prev.length > 0 ? prev : attachmentsSnapshot));
     setAttachedImage((prev) => prev ?? imageSnapshot);
   };
 
-  if (normalTurn) {
+  if (useDraft) {
     state.drafts.clear(draftKeyBeforeSend);
     state.drafts.clear(sessionDraftKey(sessionId));
     setInput((value) => (value === input ? "" : value));
@@ -246,9 +249,9 @@ export function useStandaloneSend(
 
   const resumeStatefulRun = useCallback(
     async (detail: HarnessStatefulResumeDetail, onChunk?: () => void) => {
-      if (sendInFlightRef.current) return;
-      const sessionId = detail.sessionId || state.activeSessionIdRef.current;
-      if (!sessionId) return;
+      const sessionId = state.activeSessionIdRef.current;
+      if (!sessionId || sessionId !== detail.sessionId || sendInFlightRef.current ||
+          state.viewStreamControllersRef.current.length || state.stopPendingRef.current) return;
       const epoch = viewEpochRef.current;
       sendInFlightRef.current = true;
       state.setErrorMsg(null);
@@ -275,9 +278,13 @@ export function useStandaloneSend(
           state.setErrorMsg(err instanceof Error ? err.message : String(err));
         }
       } finally {
-        state.viewStreamControllersRef.current = [];
-        state.markSessionRunning(sessionId, false);
-        if (epoch === viewEpochRef.current) sendInFlightRef.current = false;
+        if (epoch === viewEpochRef.current) {
+          sendInFlightRef.current = false;
+          if (state.viewStreamControllersRef.current[0] === ctrl) {
+            state.viewStreamControllersRef.current = [];
+            state.markSessionRunning(sessionId, false);
+          }
+        }
       }
     },
     [refreshSessions, sendInFlightRef, state, viewEpochRef]

@@ -10,6 +10,7 @@ import {
   recordSavedNote,
   repairLegacyMessageParents,
   resolveActiveMessageChain,
+  switchActiveBranch,
 } from "@/features/chat/server";
 import {
   buildStandaloneSystemPrompt,
@@ -18,6 +19,7 @@ import {
   releaseStandaloneSessionTurn,
   reserveStandaloneSessionTurn,
   resetRunManagerForTests,
+  stopStandaloneSessionRuns,
 } from "@/features/standalone-chat/server";
 import { parseChatMemoryItems } from "@/features/settings";
 import { POST as prepareComparePost } from "@/app/api/chat/compare/prepare/route";
@@ -244,6 +246,26 @@ describe("Chat hardening and shared memory", () => {
       .where(eq(schema.chatMessages.id, "msg_card_1"))
       .get();
     expect(JSON.parse(row!.partsJson)[0].status).toBe("saved");
+  });
+
+  it.each([true, false])("rolls back a cancelled comparison and respects concurrent rename=%s", async (rename) => {
+    const session = createStandaloneSession({ locale: "en" });
+    const prepared = await prepareComparePost(new Request("http://localhost/api/chat/compare/prepare", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: session.id, message: "Compare me", locale: "en" }),
+    }));
+    expect(prepared.status).toBe(201);
+    const data = await prepared.json();
+    expect(data.sessionTitle).toBe("Compare me");
+    expect(() => switchActiveBranch(session.id, data.userMessageId)).toThrow(/generating/);
+    const db = getDb();
+    if (rename) {
+      db.update(schema.chatSessions).set({ title: "My title" }).where(eq(schema.chatSessions.id, session.id)).run();
+    }
+    stopStandaloneSessionRuns(session.id);
+    expect(db.select().from(schema.chatMessages).where(eq(schema.chatMessages.sessionId, session.id)).all()).toEqual([]);
+    expect(db.select().from(schema.chatSessions).where(eq(schema.chatSessions.id, session.id)).get()?.title)
+      .toBe(rename ? "My title" : session.title);
   });
 
   it("holds the session turn while compare-mode preparation inserts its user message", async () => {

@@ -26,6 +26,7 @@ export const viCommon = {
   tagline: "Không gian học tập từ sách tích hợp AI",
   navDashboard: "Tổng quan",
   navChat: "AI Chat",
+  navSandbox: "Sandbox IDE",
   navLibrary: "Thư viện",
   navCourses: "Môn học",
   navNotes: "Ghi chú",
@@ -43,6 +44,8 @@ export const viCommon = {
   navQuickNewChatDesc: "Trò chuyện trực tiếp cùng trợ lý AI",
   navQuickNewCourse: "Tạo môn học mới",
   navQuickNewCourseDesc: "Gom nhiều tài liệu học tập với Cross-Doc RAG",
+  navQuickNewSandbox: "Mở Python Sandbox IDE",
+  navQuickNewSandboxDesc: "Lập trình Python tốc độ native, debugger & DataFrame",
   navSearchTrigger: "Tìm nhanh...",
   navCommandPlaceholder: "Tìm trang, tài liệu, môn học, ghi chú hoặc lệnh...",
   navCommandEmpty: "Không tìm thấy kết quả phù hợp",
@@ -371,6 +374,4 @@ export const viCommon = {
   readerUnitDone: "Đã học mục này",
   readerMarkUnitDone: "Đánh dấu đã học",
   readerPositionLabel: "Vị trí",
-  readerShowExtraTabs: "Mở rộng",
-  readerHideExtraTabs: "Thu gọn",
 } as const;

@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback } from "react";
+import { translations } from "@/lib/i18n/translations";
+import { useCallback, useRef, useState } from "react";
 import {
   applySandboxTemplateApi,
   createSandboxSnapshotApi,
   deleteSandboxFileApi,
   executeSandboxSqlApi,
+  listSandboxRunsApi,
   readSandboxFileApi,
   renameSandboxFileApi,
   restoreSandboxSnapshotApi,
@@ -21,7 +23,8 @@ import type {
   SandboxSqlTableResult,
   SandboxTemplateId,
 } from "../schemas";
-import type { PyodideKernelStage } from "../runtimes/pyodide-kernel";
+import { resetPythonKernel, type PyodideKernelStage } from "../runtimes/pyodide-kernel";
+import { resetJsKernel } from "../runtimes/js-worker-runner";
 import { getSandboxTemplate } from "../templates";
 import {
   detectRuntimeForPath,
@@ -38,13 +41,14 @@ export function useSandboxFileActions(args: {
   projectId?: string | null;
   locale: "vi" | "en";
   activePath: string | null;
-  fileContents: Record<string, string>;
+  setLastError: (message: string | null) => void;
   filesRef: React.RefObject<SandboxFileEntry[]>;
   fileContentsRef: React.RefObject<Record<string, string>>;
-  hydrateNotebookRef: React.RefObject<((cells: SandboxNotebookCell[]) => void) | null>;
+  hydrateNotebookRef: React.RefObject<((cells: SandboxNotebookCell[], force?: boolean) => void) | null>;
   setFiles: React.Dispatch<React.SetStateAction<SandboxFileEntry[]>>;
   setFileContents: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setActivePath: React.Dispatch<React.SetStateAction<string | null>>;
+  setOpenTabs: React.Dispatch<React.SetStateAction<string[]>>;
   setDirtyPaths: React.Dispatch<React.SetStateAction<Set<string>>>;
   setOutputTab: React.Dispatch<React.SetStateAction<SandboxOutputTab>>;
   setPreviewEntry: React.Dispatch<React.SetStateAction<string | null>>;
@@ -54,66 +58,92 @@ export function useSandboxFileActions(args: {
   onFilesMutated?: () => void;
 }) {
   const {
-    sessionId, projectId, locale, activePath, fileContents, filesRef, fileContentsRef,
-    hydrateNotebookRef, setFiles, setFileContents, setActivePath, setDirtyPaths,
+    sessionId, projectId, locale, activePath, setLastError, filesRef, fileContentsRef,
+    hydrateNotebookRef, setFiles, setFileContents, setActivePath, setOpenTabs, setDirtyPaths,
     setOutputTab, setPreviewEntry, setPreviewNonce, resolveActiveSessionId,
     refreshAll, onFilesMutated,
   } = args;
 
+  const t = translations[locale];
+  const writes = useRef(new Map<string, Promise<boolean>>());
   const selectFile = useCallback(
     async (relPath: string) => {
       setActivePath(relPath);
-      if (!sessionId || Object.prototype.hasOwnProperty.call(fileContents, relPath)) return;
+      setOpenTabs((prev) => (prev.includes(relPath) ? prev : [...prev, relPath]));
+      if (!sessionId || Object.hasOwn(fileContentsRef.current, relPath) || !filesRef.current.find((f) => f.relativePath === relPath)?.isText) return;
       try {
         const res = await readSandboxFileApi({ sessionId, projectId, path: relPath });
-        setFileContents((prev) => ({ ...prev, [relPath]: res.content }));
+        if (res.truncated) return;
+        setFileContents((prev) => Object.hasOwn(prev, relPath) ? prev : { ...prev, [relPath]: res.content });
       } catch {
         // binary or unreadable
       }
     },
-    [fileContents, projectId, sessionId, setActivePath, setFileContents]
+    [fileContentsRef, filesRef, projectId, sessionId, setActivePath, setFileContents, setOpenTabs]
   );
 
   const editFileContent = useCallback(
     (relPath: string, nextContent: string) => {
+      fileContentsRef.current = { ...fileContentsRef.current, [relPath]: nextContent };
       setFileContents((prev) => ({ ...prev, [relPath]: nextContent }));
-      setDirtyPaths((prev) => new Set(prev).add(relPath));
+      setDirtyPaths((prev) => prev.has(relPath) ? prev : new Set(prev).add(relPath));
     },
-    [setDirtyPaths, setFileContents]
+    [fileContentsRef, setDirtyPaths, setFileContents]
   );
 
   const saveFile = useCallback(
     async (relPath: string, contentOverride?: string) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return false;
-      await writeSandboxFileApi({
-        sessionId: sid, projectId, path: relPath, content: contentOverride ?? fileContents[relPath] ?? "",
-      });
-      setDirtyPaths((prev) => {
-        const next = new Set(prev);
-        next.delete(relPath);
-        return next;
-      });
-      setPreviewNonce((n) => n + 1);
-      onFilesMutated?.();
-      await refreshAll(sid);
-      return true;
+      const content = contentOverride ?? fileContentsRef.current[relPath];
+      if (content === undefined) return false;
+      const pending = writes.current.get(relPath);
+      const save = async () => {
+        try {
+          if (pending) await pending;
+          const sid = await resolveActiveSessionId();
+          if (!sid) return false;
+          const { file } = await writeSandboxFileApi({ sessionId: sid, projectId, path: relPath, content });
+          setFiles((prev) => [...prev.filter((item) => item.relativePath !== relPath), file]);
+          if (fileContentsRef.current[relPath] === content) {
+            setDirtyPaths((prev) => {
+              const next = new Set(prev);
+              next.delete(relPath);
+              return next;
+            });
+          }
+          setPreviewNonce((n) => n + 1);
+          onFilesMutated?.();
+          return true;
+        } catch {
+          setLastError(t.sandboxActionError);
+          return false;
+        }
+      };
+      const task = save();
+      writes.current.set(relPath, task);
+      const ok = await task;
+      if (writes.current.get(relPath) === task) writes.current.delete(relPath);
+      return ok;
     },
-    [fileContents, onFilesMutated, projectId, refreshAll, resolveActiveSessionId, setDirtyPaths, setPreviewNonce]
+    [fileContentsRef, onFilesMutated, projectId, resolveActiveSessionId, setDirtyPaths, setFiles, setLastError, setPreviewNonce, t]
   );
 
   const createFile = useCallback(
     async (relPath: string, initialContent = "") => {
       const sid = await resolveActiveSessionId();
       if (!sid) return;
+      if (filesRef.current.some((f) => f.relativePath === relPath)) {
+        setLastError(t.sandboxFileExists);
+        return;
+      }
       const res = await writeSandboxFileApi({ sessionId: sid, projectId, path: relPath, content: initialContent });
       setFileContents((prev) => ({ ...prev, [res.file.relativePath]: initialContent }));
       setActivePath(res.file.relativePath);
+      setOpenTabs((prev) => (prev.includes(res.file.relativePath) ? prev : [...prev, res.file.relativePath]));
       if (/\.(html|htm|tsx|jsx|svg)$/i.test(res.file.relativePath)) setPreviewEntry(res.file.relativePath);
       onFilesMutated?.();
       await refreshAll(sid);
     },
-    [onFilesMutated, projectId, refreshAll, resolveActiveSessionId, setActivePath, setFileContents, setPreviewEntry]
+    [filesRef, setLastError, t, onFilesMutated, projectId, refreshAll, resolveActiveSessionId, setActivePath, setFileContents, setOpenTabs, setPreviewEntry]
   );
 
   const renameFile = useCallback(
@@ -125,11 +155,19 @@ export function useSandboxFileActions(args: {
         if (oldPath in next) { next[res.file.relativePath] = next[oldPath]; delete next[oldPath]; }
         return next;
       });
+      setDirtyPaths((prev) => {
+        if (!prev.has(oldPath)) return prev;
+        const next = new Set(prev);
+        next.delete(oldPath);
+        return next.add(res.file.relativePath);
+      });
+      setPreviewEntry((prev) => prev === oldPath ? res.file.relativePath : prev);
+      setOpenTabs((prev) => prev.map((p) => (p === oldPath ? res.file.relativePath : p)));
       if (activePath === oldPath) setActivePath(res.file.relativePath);
       onFilesMutated?.();
       await refreshAll();
     },
-    [activePath, onFilesMutated, projectId, refreshAll, sessionId, setActivePath, setFileContents]
+    [activePath, setDirtyPaths, setPreviewEntry, onFilesMutated, projectId, refreshAll, sessionId, setActivePath, setFileContents, setOpenTabs]
   );
 
   const deleteFile = useCallback(
@@ -137,11 +175,13 @@ export function useSandboxFileActions(args: {
       if (!sessionId) return;
       await deleteSandboxFileApi({ sessionId, projectId, path: relPath, createSnapshot: true });
       setFileContents((prev) => { const next = { ...prev }; delete next[relPath]; return next; });
+      setDirtyPaths((prev) => { const next = new Set(prev); next.delete(relPath); return next; });
+      setOpenTabs((prev) => prev.filter((p) => p !== relPath));
       if (activePath === relPath) setActivePath(null);
       onFilesMutated?.();
       await refreshAll();
     },
-    [activePath, onFilesMutated, projectId, refreshAll, sessionId, setActivePath, setFileContents]
+    [activePath, setDirtyPaths, onFilesMutated, projectId, refreshAll, sessionId, setActivePath, setFileContents, setOpenTabs]
   );
 
   const applyTemplate = useCallback(
@@ -156,15 +196,17 @@ export function useSandboxFileActions(args: {
       setFileContents((prev) => ({ ...prev, ...seededContents }));
       filesRef.current = res.files;
       setFiles(res.files);
+      setDirtyPaths((prev) => new Set([...prev].filter((p) => !Object.hasOwn(seededContents, p))));
       setActivePath(res.defaultEntry);
+      setOpenTabs((prev) => prev.includes(res.defaultEntry) ? prev : [...prev, res.defaultEntry]);
       setOutputTab(res.defaultOutputTab);
       if (res.defaultOutputTab === "preview") { setPreviewEntry(res.defaultEntry); setPreviewNonce((n) => n + 1); }
-      hydrateNotebookRef.current?.(res.notebookCells);
+      hydrateNotebookRef.current?.(res.notebookCells, true);
       onFilesMutated?.();
       await refreshAll(sid);
     },
     [
-      fileContentsRef, filesRef, hydrateNotebookRef, locale, onFilesMutated, projectId,
+      setDirtyPaths, setOpenTabs, fileContentsRef, filesRef, hydrateNotebookRef, locale, onFilesMutated, projectId,
       refreshAll, resolveActiveSessionId, setActivePath, setFileContents, setFiles,
       setOutputTab, setPreviewEntry, setPreviewNonce,
     ]
@@ -193,6 +235,7 @@ export function useSandboxFileActions(args: {
 }
 
 export function useSandboxExecutionActions(args: {
+  locale: "vi" | "en";
   sessionId: string | null;
   projectId?: string | null;
   activePath: string | null;
@@ -220,26 +263,50 @@ export function useSandboxExecutionActions(args: {
   resolveActiveSessionId: () => Promise<string | null>;
   saveFile: (relPath: string, contentOverride?: string) => Promise<boolean>;
   refreshAll: (overrideSessionId?: string) => Promise<void>;
+  interruptNative: () => void;
+  runNativePythonStream?: (opts: {
+    sid: string;
+    code: string;
+    entryFile?: string;
+    mode?: "warm" | "clean" | "cell" | "debug";
+  }) => Promise<{
+    outcome: "ok" | "error" | "timeout";
+    stdout: string;
+    stderr: string;
+    images: SandboxImageOutput[];
+    tables: SandboxSqlTableResult[];
+    durationMs: number;
+  }>;
 }) {
   const {
-    sessionId, projectId, activePath, dirtyPaths, previewEntry, capabilities, pythonEngine,
-    strictOffline, filesRef, fileContentsRef, setFileContents, setRunning, setLastError,
+    locale, projectId, activePath, previewEntry, capabilities, pythonEngine,
+    strictOffline, filesRef, fileContentsRef, setRunning, setLastError,
     setPreviewEntry, setPreviewNonce, setOutputTab, setSqlQuery, setSqlResults, setSqlSchema,
     setLatestImages, setRuns, setKernelStage, setKernelStageDetail, appendLog,
-    resolveActiveSessionId, saveFile, refreshAll,
+    resolveActiveSessionId, saveFile, runNativePythonStream, interruptNative,
   } = args;
 
+  const busy = useRef(false);
+  const [stopExecution, setStopExecution] = useState<(() => void) | null>(null);
   const executeCodeSnippet = useCallback(
-    async (opts: { kind: "python" | "javascript" | "typescript" | "sql" | "web"; code: string; entryFile?: string }) => {
-      const sid = await resolveActiveSessionId();
-      if (!sid) return null;
+    async (opts: {
+      kind: "python" | "javascript" | "typescript" | "sql" | "web";
+      code: string;
+      entryFile?: string;
+      pythonMode?: "warm" | "clean" | "cell" | "debug";
+      saveEntry?: boolean;
+    }) => {
+      if (busy.current) return null;
+      busy.current = true;
       setRunning(true);
       setLastError(null);
       try {
+        const sid = await resolveActiveSessionId();
+        if (!sid) return null;
+        if (opts.saveEntry && opts.entryFile && !(await saveFile(opts.entryFile, opts.code))) return null;
         if (opts.kind === "web") {
           const entry = opts.entryFile || activePath || previewEntry;
           if (entry) {
-            if (dirtyPaths.has(entry)) await saveFile(entry);
             setPreviewEntry(entry);
             setPreviewNonce((n) => n + 1);
             setOutputTab("preview");
@@ -256,7 +323,7 @@ export function useSandboxExecutionActions(args: {
             setLastError(res.error || "SQL Error");
             appendLog("stderr", res.error || "SQL Error", "sql");
           }
-          await refreshAll(sid);
+          void listSandboxRunsApi(sid).then((r) => setRuns(r.runs)).catch(() => {});
           return {
             outcome: (res.ok ? "ok" : "error") as "ok" | "error",
             stdout: res.ok ? `${res.tables.length} result set(s)` : "",
@@ -271,6 +338,20 @@ export function useSandboxExecutionActions(args: {
             pythonEngine === "local" && capabilities.localRuntimeEnabled && capabilities.localPythonAvailable
               ? "local"
               : "pyodide";
+          if (effectiveEngine === "local" && runNativePythonStream) {
+            setStopExecution(() => interruptNative);
+            setKernelStage("executing");
+            setKernelStageDetail("native");
+            const res = await runNativePythonStream({
+              sid,
+              code: opts.code,
+              entryFile: opts.entryFile,
+              mode: opts.pythonMode ?? "warm",
+            });
+            setKernelStage(res.outcome === "ok" ? "ready" : "error");
+            return res;
+          }
+          setStopExecution(() => () => resetPythonKernel({ hard: true }));
           const res = await runPythonWorkspaceSnippet({
             sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile,
             files: filesRef.current, fileContents: fileContentsRef.current, strictOffline,
@@ -283,42 +364,46 @@ export function useSandboxExecutionActions(args: {
           return res;
         }
         setOutputTab("console");
+        setStopExecution(() => resetJsKernel);
         return await runJsWorkspaceSnippet({
           sessionId: sid, projectId, code: opts.code, entryFile: opts.entryFile,
           fileContents: fileContentsRef.current, onLog: appendLog, onError: setLastError, onRunsUpdated: setRuns,
         });
+      } catch {
+        const message = translations[locale].sandboxActionError;
+        setLastError(message);
+        appendLog("stderr", message);
+        setKernelStage("error");
+        return null;
       } finally {
+        setStopExecution(null);
+        busy.current = false;
         setRunning(false);
       }
     },
     [
-      activePath, appendLog, capabilities.localPythonAvailable, capabilities.localRuntimeEnabled,
-      dirtyPaths, fileContentsRef, filesRef, previewEntry, projectId, pythonEngine, refreshAll,
-      resolveActiveSessionId, saveFile, setKernelStage, setKernelStageDetail, setLastError,
+      activePath, appendLog, interruptNative, capabilities.localPythonAvailable, capabilities.localRuntimeEnabled,
+      locale, fileContentsRef, filesRef, previewEntry, projectId, pythonEngine,
+      resolveActiveSessionId, runNativePythonStream, saveFile, setKernelStage, setKernelStageDetail, setLastError,
       setLatestImages, setOutputTab, setPreviewEntry, setPreviewNonce, setRunning, setRuns,
       setSqlResults, setSqlSchema, strictOffline,
     ]
   );
 
-  const runActiveFile = useCallback(async () => {
+  const runActiveFile = useCallback(async (pythonMode: "warm" | "clean" | "debug" = "warm") => {
     if (!activePath) return;
-    if (dirtyPaths.has(activePath)) await saveFile(activePath);
-    let content = fileContentsRef.current[activePath];
-    if (content === undefined && sessionId) {
-      try {
-        const loaded = await readSandboxFileApi({ sessionId, projectId, path: activePath });
-        content = loaded.content;
-        fileContentsRef.current = { ...fileContentsRef.current, [activePath]: content };
-        setFileContents((prev) => ({ ...prev, [activePath]: content! }));
-      } catch {
-        content = "";
-      }
-    }
-    const finalCode = content ?? "";
+    const finalCode = fileContentsRef.current[activePath];
+    if (finalCode === undefined) return;
     const kind = detectRuntimeForPath(activePath);
     if (kind === "sql") setSqlQuery(finalCode);
-    await executeCodeSnippet({ kind: kind === "js" ? "typescript" : kind, code: finalCode, entryFile: activePath });
-  }, [activePath, dirtyPaths, executeCodeSnippet, fileContentsRef, projectId, saveFile, sessionId, setFileContents, setSqlQuery]);
+    await executeCodeSnippet({
+      kind: kind === "js" ? "typescript" : kind,
+      code: finalCode,
+      entryFile: activePath,
+      saveEntry: args.dirtyPaths.has(activePath),
+      pythonMode,
+    });
+  }, [activePath, args.dirtyPaths, executeCodeSnippet, fileContentsRef, setSqlQuery]);
 
   const runLocalCommand = useCallback(
     async (command: string) => {
@@ -337,5 +422,5 @@ export function useSandboxExecutionActions(args: {
     [appendLog, projectId, resolveActiveSessionId, setLastError, setRunning, setRuns]
   );
 
-  return { executeCodeSnippet, runActiveFile, runLocalCommand };
+  return { executeCodeSnippet, runActiveFile, runLocalCommand, stopExecution };
 }

@@ -96,6 +96,37 @@ describe("Standalone chat background run manager", () => {
     resetRunManagerForTests();
   });
 
+  it("delivers navigation live but never replays it on reconnect", async () => {
+    const source = createControllableNdjsonStream();
+    registerStandaloneRun({
+      summary: { runId: "nav", sessionId: "s", assistantId: "a" },
+      abortController: new AbortController(), sourceResponse: source.response,
+    });
+    expect(() => createRunStreamResponse("nav", undefined, "another")).toThrow();
+    const live = readNdjsonEvents(createRunStreamResponse("nav"));
+    source.push({ type: "ui-action", action: { kind: "navigate_route", route: "/notes" } });
+    source.push({ type: "viewer-navigate", unitIndex: 2 });
+    source.push({ type: "text-delta", text: "answer" });
+    source.push({ type: "done", messageId: "a", meta: {} });
+    source.close();
+    expect(await live).toHaveLength(4);
+    const replay = await readNdjsonEvents(createRunStreamResponse("nav"));
+    expect(replay.map(event => event.type)).toEqual(["text-delta", "done"]);
+  });
+
+  it("never returns raw server exceptions from a failed stream", async () => {
+    registerStandaloneRun({
+      summary: { runId: "broken", sessionId: "s", assistantId: "a" },
+      abortController: new AbortController(),
+      sourceResponse: new Response(new ReadableStream({
+        start(controller) { controller.error(new Error("sensitive diagnostic")); },
+      })),
+    });
+    const events = await readNdjsonEvents(createRunStreamResponse("broken"));
+    expect(events[0]?.type).toBe("error");
+    expect(JSON.stringify(events)).not.toContain("sensitive diagnostic");
+  });
+
   it("keeps running on server when a subscriber disconnects and replays buffered + live events on reconnect", async () => {
     const source = createControllableNdjsonStream();
     const runAbort = new AbortController();

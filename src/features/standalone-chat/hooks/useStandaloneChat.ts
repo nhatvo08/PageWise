@@ -127,7 +127,7 @@ export function useStandaloneChat(args: StandaloneChatArgs) {
     sendMessage,
     resumeStatefulRun,
     retryFailedTurn: retryTurn && !loadingMessages && !streaming &&
-      (retryTurn.regenerate || retryTurn.editMessageId || input === retryTurn.text)
+      (retryTurn.preserveDraft || retryTurn.regenerate || retryTurn.editMessageId || input === retryTurn.text)
       ? (onChunk?: () => void) => sendMessage(retryTurn.text, { ...retryTurn, onChunk })
       : null,
     handleStop,

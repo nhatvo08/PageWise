@@ -5,7 +5,8 @@ import { applyModelSystemPrefix } from "@/lib/ai/provider-factory";
 import { parseAndValidateImageDataUrl } from "@/lib/ai/vision-utils";
 import { ApiError } from "@/shared/api/route-handler";
 import {
-  ensureChatPluginsRegistered, extractAutoMemoriesFromTurn, repairLegacyMessageParents,
+  encodeChatTitle, ensureChatPluginsRegistered, extractAutoMemoriesFromTurn, repairLegacyMessageParents,
+  truncateChatTitle,
   resolveActiveMessageChain, resolveActivePermissionRules, runChatStream, shapeToolsForModel,
 } from "@/features/chat/server";
 import { resolveExecutionMode } from "@/core";
@@ -29,7 +30,8 @@ import {
  */
 export function cleanupPreparedCompareUserMessage(
   sessionId: string,
-  userMessageId: string
+  userMessageId: string,
+  autoTitle?: { original: string; generated: string }
 ): void {
   const db = getDb();
   const user = db
@@ -55,12 +57,16 @@ export function cleanupPreparedCompareUserMessage(
     )
     .get();
   if (child) return;
-  db.delete(schema.chatMessages)
-    .where(eq(schema.chatMessages.id, userMessageId))
-    .run();
+  getSqlite().transaction(() => {
+    db.delete(schema.chatMessages).where(eq(schema.chatMessages.id, userMessageId)).run();
+    if (autoTitle) {
+      db.update(schema.chatSessions).set({ title: autoTitle.original })
+        .where(and(eq(schema.chatSessions.id, sessionId), eq(schema.chatSessions.title, autoTitle.generated))).run();
+    }
+  })();
 }
 
-export function prepareCompareTurn(input: PrepareCompareTurnInput): {
+export function prepareCompareTurn(input: PrepareCompareTurnInput, lock?: StandaloneTurnLock): {
   userMessageId: string;
   compareGroupId: string;
   sessionTitle: string;
@@ -119,7 +125,7 @@ export function prepareCompareTurn(input: PrepareCompareTurnInput): {
     activeChain.length === 0 &&
     (!sessionRow.title.trim() || DEFAULT_TITLES.has(sessionRow.title.trim()));
   if (shouldAutoTitle) {
-    sessionTitle = input.message.replace(/\s+/g, " ").trim().slice(0, 60);
+    sessionTitle = truncateChatTitle(input.message.replace(/\s+/g, " ").trim());
     db.update(schema.chatSessions)
       .set({ title: sessionTitle, updatedAt: now })
       .where(eq(schema.chatSessions.id, input.sessionId))
@@ -131,6 +137,10 @@ export function prepareCompareTurn(input: PrepareCompareTurnInput): {
       .run();
   }
 
+  if (lock) {
+    const autoTitle = shouldAutoTitle ? { original: sessionRow.title, generated: sessionTitle } : undefined;
+    lock.onDispose = () => cleanupPreparedCompareUserMessage(input.sessionId, userMessageId, autoTitle);
+  }
   return { userMessageId, compareGroupId, sessionTitle };
 }
 
@@ -190,9 +200,7 @@ function finalizeStandaloneStreamResponse(args: {
 
   const extraHeaders: Record<string, string> = {};
   if (args.resolvedSessionTitle) {
-    extraHeaders["X-Pagewise-Session-Title"] = encodeURIComponent(
-      args.resolvedSessionTitle.slice(0, 120)
-    );
+    extraHeaders["X-Pagewise-Session-Title"] = encodeChatTitle(args.resolvedSessionTitle);
   }
   return createRunStreamResponse(args.runId, extraHeaders);
 }

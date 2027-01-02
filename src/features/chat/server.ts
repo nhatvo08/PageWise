@@ -10,7 +10,8 @@ export {
 export { buildChatSystemPrompt } from "./prompts";
 export { videoTask } from "./video-lesson";
 export { streamChatReply } from "./service";
-export { DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult } from "./service-helpers";
+export { DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult, truncateChatTitle, encodeChatTitle } from "./service-helpers";
+export { trackForegroundTurn } from "./foreground-turn";
 export { runChatStream } from "./stream-runner";
 export {
   MAX_ATTACHMENT_BYTES,
@@ -131,6 +132,7 @@ export {
   type SteerableRunPhase,
 } from "./steering-queue";
 export {
+  assertChatSessionIdle,
   prepareSessionCompareTurn,
   bindSessionCompareTurn,
   cancelSessionTurn,

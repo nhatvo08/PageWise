@@ -6,8 +6,9 @@ import { smokeChatHistory } from "./smoke-chat-history.mjs";
 async function checkChatDialogs(page) {
   const open = page.getByRole("button", { name: /Tùy chỉnh Chat AI|AI Chat Preferences/ }).first();
   const dialog = page.getByRole("dialog", { name: /Cài đặt Chat AI|AI Chat Settings/ });
+  const session = /Phiên hiện tại & Ngữ cảnh|Active Session & Context/;
   const general = /Chung & Giọng nói|General & Voice/;
-  const models = "Models & Providers";
+  const models = "Models & Routing";
   const timings = [];
 
   // Measure from the actual click, excluding Playwright's time waiting for the button.
@@ -28,12 +29,12 @@ async function checkChatDialogs(page) {
     })));
   }
 
-  await switchTo(open, general);
+  await switchTo(open, session);
   for (const name of [/Giao diện|Appearance/, models, general, models]) {
     await switchTo(dialog.getByRole("button", { name, exact: true }), name);
   }
   await dialog.getByRole("button", { name: /Thêm Provider|Add Provider/ }).click();
-  const modes = page.getByRole("tablist").filter({ has: page.getByRole("tab") }).last();
+  const modes = page.getByRole("tablist", { name: /Kết nối API AI|Connect AI API/ });
   for (const index of [0, 1, 0]) {
     const tab = modes.getByRole("tab").nth(index);
     await tab.click();
@@ -44,7 +45,7 @@ async function checkChatDialogs(page) {
   await dialog.getByRole("heading", { name: models }).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await switchTo(open, general);
+  await switchTo(open, models);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   console.log("Chat settings open, tab changes and reopen (ms):", timings.join(", "));

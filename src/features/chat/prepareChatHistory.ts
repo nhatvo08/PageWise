@@ -4,7 +4,7 @@ import { createId, safeJsonParse } from "@/lib/utils";
 import { translations } from "@/lib/i18n/translations";
 import { ApiError } from "@/shared/api/route-handler";
 import type { ChatRequestInput } from "./schemas";
-import { DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult } from "./service-helpers";
+import { DEFAULT_CHAT_SESSION_TITLES, hasVisibleAssistantResult, truncateChatTitle } from "./service-helpers";
 import {
   repairLegacyMessageParents,
   resolveActiveMessageChain,
@@ -222,7 +222,7 @@ function prepareNewUserTurn(
     assistantParentId: userMsgId,
     shouldAutoTitle,
     resolvedSessionTitle: shouldAutoTitle
-      ? parsed.message.slice(0, 60)
+      ? truncateChatTitle(parsed.message)
       : sessionRow.title || "",
   };
 }

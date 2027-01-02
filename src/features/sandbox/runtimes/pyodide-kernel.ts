@@ -39,8 +39,11 @@ let sharedWorker: Worker | null = null;
 let sharedWorkerUrl: string | null = null;
 let activeKernelSessionId: string | null = null;
 let reqCounter = 0;
+const pending = new Set<() => void>();
 
 function terminateWorker(): void {
+  for (const cancel of pending) cancel();
+  pending.clear();
   if (sharedWorker) {
     sharedWorker.terminate();
     sharedWorker = null;
@@ -59,7 +62,7 @@ function terminateWorker(): void {
  * - Hard reset (`{ hard: true }`): terminates and recreates the Web Worker.
  */
 export function resetPythonKernel(opts?: { hard?: boolean }): void {
-  if (opts?.hard || !sharedWorker) {
+  if (opts?.hard || !sharedWorker || pending.size) {
     terminateWorker();
     return;
   }
@@ -72,9 +75,7 @@ export function resetPythonKernel(opts?: { hard?: boolean }): void {
 }
 
 function getOrCreateWorker(sessionId?: string): Worker {
-  if (sessionId && activeKernelSessionId && activeKernelSessionId !== sessionId) {
-    // Soft-reset namespace when switching sessions if worker is healthy;
-    // hard-reset avoids leaking stale files/modules across sessions.
+  if (activeKernelSessionId !== (sessionId ?? null)) {
     terminateWorker();
   }
   if (!sharedWorker) {
@@ -83,8 +84,6 @@ function getOrCreateWorker(sessionId?: string): Worker {
     sharedWorkerUrl = URL.createObjectURL(blob);
     sharedWorker = new Worker(sharedWorkerUrl);
     activeKernelSessionId = sessionId ?? null;
-  } else if (sessionId && !activeKernelSessionId) {
-    activeKernelSessionId = sessionId;
   }
   return sharedWorker;
 }
@@ -117,7 +116,8 @@ async function fetchWorkspaceBytes(
       }
     }
     try {
-      const res = await fetch(f.url, { cache: "no-store" });
+      if (!/^\/api\/chat\/workspace-files\/[\w-]+$/.test(f.url)) continue;
+      const res = await fetch(f.url, { cache: "no-store", redirect: "error" });
       if (!res.ok) continue;
       const buf = await res.arrayBuffer();
       if (buf.byteLength <= MAX_BRIDGE_FILE_BYTES) {
@@ -211,6 +211,7 @@ export async function runStatefulPythonKernel(args: {
     };
 
     const cleanup = () => {
+      pending.delete(cancel);
       if (activeTimer) {
         clearTimeout(activeTimer);
         activeTimer = null;
@@ -274,6 +275,17 @@ export async function runStatefulPythonKernel(args: {
       });
     };
 
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      args.onStatus?.("idle");
+      resolve({
+        outcome: "error", stdout: "", stderr: "Execution interrupted.",
+        images: [], outputFiles: [], durationMs: 0,
+      });
+    };
+    pending.add(cancel);
     armTimer(bootstrapTimeoutMs, "Pyodide runtime initialization timed out");
     worker.addEventListener("message", onMessage);
     worker.addEventListener("error", onError);

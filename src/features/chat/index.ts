@@ -1,3 +1,7 @@
+export {
+  buildCoreDeepReasoningDirective,
+  buildDeepEcosystemSystemPrompt,
+} from "./deep-reasoning-prompt";
 export { useChatScroll } from "./hooks/useChatScroll";
 export {
   useChatQueueAndSteer,

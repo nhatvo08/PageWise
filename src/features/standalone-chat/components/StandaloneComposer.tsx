@@ -47,7 +47,7 @@ interface StandaloneComposerProps {
   contentWidth?: ChatContentWidth;
   onInputChange: (val: string) => void;
   onSend: () => void;
-  onSendQueued?: (text: string) => void;
+  onSendQueued?: (text: string, claim: () => boolean) => Promise<void>;
   onStop: () => void;
   onUploadFiles: (files: File[]) => void;
   onUploadWorkspaceEntries?: (entries: UploadableWorkspaceEntry[]) => void;
@@ -207,17 +207,15 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
   const queueCtrl = useChatQueueAndSteer({
     sessionId,
     streaming,
-    onSendQueued: (text) => {
-      if (onSendQueued) onSendQueued(text);
-    },
+    blocked: loadingMessages || uploadingAttachments || workspaceUploading,
+    onSendQueued: (text, claim) => onSendQueued?.(text, claim),
     onStop,
   });
 
   const handleSteerOrQueue = async (mode: "auto" | "queue") => {
     const text = input.trim();
     if (!text) return;
-    onInputChange("");
-    await queueCtrl.submitWhileStreaming(text, mode);
+    await queueCtrl.submitWhileStreaming(text, mode, () => onInputChange(""));
   };
 
   return (
@@ -234,6 +232,7 @@ export const StandaloneComposer = React.memo(function StandaloneComposer({
     >
       <ChatQueueBar
         queue={queueCtrl.queue}
+        full={queueCtrl.full}
         lastSteeredNotice={queueCtrl.lastSteeredNotice}
         locale={locale}
         onEdit={queueCtrl.editQueued}

@@ -2,17 +2,11 @@
 
 import { useApp } from "@/components/providers/AppProvider";
 import type { StudioTab } from "@/contracts";
-import {
-  STUDIO_TABS,
-  STUDY_CORE_TAB_KEYS,
-  warmStudioTab,
-} from "../tab-registry";
+import { STUDIO_TABS, warmStudioTab } from "../tab-registry";
 
 interface StudioTabBarProps {
   activeTab: StudioTab;
   setActiveTab: (tab: StudioTab) => void;
-  showExtraStudyTabs: boolean;
-  onToggleExtraStudyTabs: () => void;
   notesCount: number;
   weakSpotCount: number;
 }
@@ -20,25 +14,16 @@ interface StudioTabBarProps {
 export function StudioTabBar({
   activeTab,
   setActiveTab,
-  showExtraStudyTabs,
-  onToggleExtraStudyTabs,
   notesCount,
   weakSpotCount,
 }: StudioTabBarProps) {
-  const { t, workspaceMode } = useApp();
+  const { t } = useApp();
 
   const getTabBadge = (key: string): number | undefined => {
     if (key === "notes") return notesCount || undefined;
     if (key === "coach") return weakSpotCount > 0 ? weakSpotCount : undefined;
     return undefined;
   };
-
-  const isStreamlinedStudy = workspaceMode === "study" && !showExtraStudyTabs;
-  const visibleTabs = isStreamlinedStudy
-    ? STUDIO_TABS.filter(
-        (tab) => STUDY_CORE_TAB_KEYS.has(tab.key) || tab.key === activeTab
-      )
-    : STUDIO_TABS;
 
   return (
     <div
@@ -48,14 +33,8 @@ export function StudioTabBar({
         borderColor: "var(--border-subtle)",
       }}
     >
-      <div
-        className={
-          isStreamlinedStudy
-            ? "grid flex-1 min-w-0 grid-cols-4 gap-0.5"
-            : "grid flex-1 min-w-0 grid-cols-3 @[520px]:grid-cols-6 gap-0.5"
-        }
-      >
-        {visibleTabs.map((tab) => {
+      <div className="grid flex-1 min-w-0 grid-cols-3 @[520px]:grid-cols-6 gap-0.5">
+        {STUDIO_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.key;
           const badge = getTabBadge(tab.key);
@@ -104,25 +83,6 @@ export function StudioTabBar({
           );
         })}
       </div>
-      {workspaceMode === "study" && (
-        <button
-          type="button"
-          onClick={onToggleExtraStudyTabs}
-          title={
-            showExtraStudyTabs
-              ? t("readerHideExtraTabs")
-              : t("readerShowExtraTabs")
-          }
-          className="shrink-0 rounded-lg border px-2 py-1.5 text-[10.5px] font-medium cursor-pointer hover:opacity-85"
-          style={{
-            backgroundColor: "var(--bg-secondary)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          {showExtraStudyTabs ? "−" : "+"}
-        </button>
-      )}
     </div>
   );
 }

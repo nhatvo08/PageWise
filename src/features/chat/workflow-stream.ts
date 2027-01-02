@@ -1,4 +1,7 @@
 import { auxiliaryModel } from "./task-model";
+import { encodeChatTitle } from "./service-helpers";
+import { translations } from "@/lib/i18n/translations";
+import { getAiFailure } from "@/lib/ai/provider-error";
 import { generateText } from "ai";
 import { HookConfirmation, isCard, runWorkflow } from "@/features/chat-extensions/server";
 import { saveRunCheckpoint } from "./harness";
@@ -114,7 +117,7 @@ export function workflowStream(args: StreamRunnerArgs) {
           emit({ type: "done", messageId: args.assistantId, meta });
           return;
         }
-        const message = error instanceof Error ? error.message : "Workflow failed";
+        const message = getAiFailure(error, args.locale)?.message ?? translations[args.locale].chatInterrupted;
         finish(message);
         args.onCleanupFailedUser();
         emit({ type: "error", message });
@@ -124,6 +127,6 @@ export function workflowStream(args: StreamRunnerArgs) {
   return new Response(stream, { headers: {
     "Content-Type": events ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
     "X-Pagewise-Message-Id": args.assistantId, "X-Pagewise-Citations": args.compactHeaderCitations,
-    "X-Pagewise-Session-Title": encodeURIComponent(args.resolvedSessionTitle.slice(0,120)),
+    "X-Pagewise-Session-Title": encodeChatTitle(args.resolvedSessionTitle),
   } });
 }

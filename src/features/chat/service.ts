@@ -175,7 +175,7 @@ export async function streamChatReply(
     insertedUserMsgId,
     previousActiveSiblingId: history.previousActiveSiblingId,
     shouldAutoTitle: history.shouldAutoTitle,
-    resolvedSessionTitle,
+    resolvedSessionTitle: history.resolvedSessionTitle,
     originalSessionTitle: sessionRow.title,
   });
 

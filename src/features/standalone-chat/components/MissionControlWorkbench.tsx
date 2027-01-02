@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Bot,
@@ -29,6 +29,7 @@ import { MissionControlTraceTab } from "./MissionControlTraceTab";
 
 export interface MissionControlWorkbenchProps {
   activeTab: MissionControlTabId;
+  streaming: boolean;
   onSelectTab: (tab: MissionControlTabId) => void;
   onClose: () => void;
   sessionId: string | null;
@@ -137,6 +138,7 @@ function MissionSubagentsTab({
         </span>
         <button
           type="button"
+          aria-label={translations[locale].chatMissionRefresh}
           onClick={onReload}
           className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-secondary)]"
         >
@@ -187,6 +189,7 @@ function MissionSubagentsTab({
 
 export function MissionControlWorkbench({
   activeTab,
+  streaming,
   onSelectTab,
   onClose,
   sessionId,
@@ -206,7 +209,21 @@ export function MissionControlWorkbench({
   const [subagents, setSubagents] = useState<SubagentRunRecord[]>([]);
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
 
+  const [sandboxVisited, setSandboxVisited] = useState(false);
+  const request = useRef(0);
+  const activeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeButton.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    if (activeTab === "sandbox") setSandboxVisited(true);
+  }, [activeTab]);
+  useEffect(() => {
+    request.current++;
+    setSelectedSubId(null);
+    setSubagents([]);
+  }, [sessionId]);
+
   const loadSubagents = useCallback(async () => {
+    const seq = ++request.current;
     if (!sessionId) {
       setSubagents([]);
       return;
@@ -218,32 +235,34 @@ export function MissionControlWorkbench({
       );
       if (res.ok) {
         const data = (await res.json()) as { runs?: SubagentRunRecord[] };
-        if (Array.isArray(data.runs)) {
-          setSubagents(data.runs);
-          if (!selectedSubId && data.runs[0]) setSelectedSubId(data.runs[0].id);
+        const runs = data.runs;
+        if (seq === request.current && Array.isArray(runs)) {
+          setSubagents(runs);
+          setSelectedSubId((prev) => runs.some((r) => r.id === prev) ? prev : runs[0]?.id ?? null);
         }
       }
     } catch {
       // non-fatal
     }
-  }, [selectedSubId, sessionId]);
+  }, [sessionId]);
 
   useEffect(() => {
     if (activeTab === "subagents") {
       void loadSubagents();
     }
-  }, [activeTab, loadSubagents]);
+  }, [activeTab, loadSubagents, streaming]);
 
   // Extract latest plans across assistant messages
-  const planParts: Array<ChatTaskPlanPart | ChatInteractivePlanPart> = [];
-  for (const m of messages) {
-    if (m.role !== "assistant" || !m.parts) continue;
-    for (const p of m.parts) {
-      if (p.type === "task-plan" || p.type === "plan-proposal") {
-        planParts.push(p);
+  const planParts = useMemo(() => {
+    const parts = new Map<string, ChatTaskPlanPart | ChatInteractivePlanPart>();
+    for (const m of messages) {
+      if (m.role !== "assistant" || !m.parts) continue;
+      for (const p of m.parts) {
+        if (p.type === "task-plan" || p.type === "plan-proposal") parts.set(p.id, p);
       }
     }
-  }
+    return Array.from(parts.values()).reverse();
+  }, [messages]);
 
   const tabs: Array<{
     id: MissionControlTabId;
@@ -275,15 +294,17 @@ export function MissionControlWorkbench({
           borderColor: "var(--border-subtle)",
         }}
       >
-        <div className="flex items-center gap-0.5 overflow-x-auto pw-chat-scroll-subtle">
+        <div className="flex min-w-0 flex-wrap items-center gap-0.5">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={active ? activeButton : undefined}
+                aria-pressed={active}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer whitespace-nowrap transition-colors"
+                className="inline-flex min-h-7 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: active ? "var(--accent-soft)" : "transparent",
                   color: active ? "var(--accent)" : "var(--text-secondary)",
@@ -319,12 +340,15 @@ export function MissionControlWorkbench({
 
       {/* Tab Body */}
       <div className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === "artifacts" ? (
+        {(sandboxVisited || activeTab === "sandbox") && (
+          <div className="h-full" hidden={activeTab !== "sandbox"}>{sandboxPaneNode}</div>
+        )}
+        {activeTab === "sandbox" ? null : activeTab === "artifacts" ? (
           artifactsPaneNode
-        ) : activeTab === "sandbox" ? (
-          sandboxPaneNode
         ) : activeTab === "trace" ? (
           <MissionControlTraceTab
+            key={sessionId}
+            streaming={streaming}
             sessionId={sessionId}
             contextWindow={contextWindow}
             locale={locale}
@@ -338,7 +362,7 @@ export function MissionControlWorkbench({
                   : "No plans in this session yet. Switch to Plan mode or use /goal to generate an interactive plan."}
               </p>
             ) : (
-              [...planParts].reverse().map((p) =>
+              planParts.map((p) =>
                 p.type === "plan-proposal" ? (
                   <InteractivePlanCard key={p.id} part={p} locale={locale} />
                 ) : (

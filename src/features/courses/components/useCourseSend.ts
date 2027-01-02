@@ -3,7 +3,8 @@
 import React, { useCallback, useRef } from "react";
 import type { TutorMode } from "@/contracts";
 import type { ChatRuntimeOptions, WorkspaceUiAction } from "@/features/chat";
-import { stopCourseChatRunsApi } from "../api";
+import { translations } from "@/lib/i18n/translations";
+import { getCourseChatSessionApi, stopCourseChatRunsApi } from "../api";
 import type {
   CourseChatMessage,
   CourseChatSessionSummary,
@@ -114,11 +115,31 @@ export function useCourseSend(args: UseCourseSendArgs) {
     [args, consumeResponseIntoMessage]
   );
 
-  const stopGeneration = useCallback(() => {
-    args.abortRef.current?.abort();
-    const sid = args.activeSessionIdRef.current ?? args.activeSessionId;
-    if (sid) void stopCourseChatRunsApi(args.course.id, sid).catch(() => {});
-  }, [args.abortRef, args.activeSessionId, args.activeSessionIdRef, args.course.id]);
+  const stopping = useRef(false);
+  const stopGeneration = useCallback(async () => {
+    const sid = args.activeSessionIdRef.current;
+    if (!sid || stopping.current || !args.abortRef.current) return;
+    stopping.current = true;
+    args.abortRef.current.abort();
+    const stop = new AbortController();
+    args.abortRef.current = stop;
+    try {
+      await stopCourseChatRunsApi(args.course.id, sid);
+      const detail = await getCourseChatSessionApi(args.course.id, sid);
+      if (!stop.signal.aborted && args.activeSessionIdRef.current === sid) {
+        args.setMessages(detail.session.messages);
+      }
+    } catch {
+      if (!stop.signal.aborted) args.setErrorMsg(translations[args.locale].chatStopFailed);
+    } finally {
+      stopping.current = false;
+      if (args.abortRef.current === stop) {
+        args.abortRef.current = null;
+        args.sendingRef.current = false;
+        args.setStreaming(false);
+      }
+    }
+  }, [args]);
 
   return { sendMessage, stopGeneration, consumeResponseIntoMessage };
 }

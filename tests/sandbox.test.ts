@@ -305,8 +305,14 @@ describe("Comprehensive AI & User Sandbox", () => {
     expect(tools.run_workspace_python).toBeDefined();
     expect(tools.sandbox_run_sql).toBeDefined();
     expect(tools.sandbox_preview_web).toBeDefined();
-    // Local runtime tool is NOT exposed when setting is disabled by default
-    expect(tools.sandbox_run_local_command).toBeUndefined();
+    // Local-first default exposes local shell tool on local installs (always dangerous/approval-gated)
+    expect(tools.sandbox_run_local_command).toBeDefined();
+
+    // Public/cloud mode removes local shell tool unconditionally
+    process.env.PAGEWISE_PUBLIC = "1";
+    const cloudTools = buildSandboxTools({ sessionId, locale: "en" });
+    expect(cloudTools.sandbox_run_local_command).toBeUndefined();
+    delete process.env.PAGEWISE_PUBLIC;
   });
 
   it("generates valid Pyodide worker JS and syntax-valid embedded Python harness scripts", () => {

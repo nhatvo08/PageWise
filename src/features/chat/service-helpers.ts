@@ -11,6 +11,16 @@ export const DEFAULT_CHAT_SESSION_TITLES = new Set([
 
 const MAX_HEADER_CITATIONS_BYTES = 1800;
 
+// A UTF-16 slice can split an emoji and make encodeURIComponent throw after
+// the user turn has already been committed.
+export function truncateChatTitle(text: string, limit = 60): string {
+  return text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "").toWellFormed();
+}
+
+export function encodeChatTitle(title: string): string {
+  return encodeURIComponent(truncateChatTitle(title, 120));
+}
+
 /**
  * Checks whether an assistant message row contains anything user-visible
  * including file-only replies and pending approvals.

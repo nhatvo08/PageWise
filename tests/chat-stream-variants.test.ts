@@ -5,7 +5,8 @@ import path from "path";
 import { asc, eq } from "drizzle-orm";
 import { getDb, resetDbForTests, schema } from "@/db";
 import { ingestDocument } from "@/lib/adapters";
-import { streamChatReply } from "@/features/chat/server";
+import { createCourse, createCourseChatSession, streamCourseChatReply } from "@/features/courses/server";
+import { streamChatReply, listRunTracesForSession } from "@/features/chat/server";
 import {
   createStandaloneSession,
   resetRunManagerForTests,
@@ -125,6 +126,49 @@ describe("Chat streaming persistence and response variants", () => {
     resetRunManagerForTests();
     resetDbForTests();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("serializes course turns and rejects stale branches without adding messages", async () => {
+    const course = createCourse({ title: "Course", color: "#2563eb", description: "", documentIds: [docId] });
+    const session = createCourseChatSession(course.id, { title: "New Chat", mode: "standard" });
+    const input = { message: "hello", sessionId: session.id, documentIds: [docId] };
+    const first = streamCourseChatReply(course.id, input);
+    await expect(streamCourseChatReply(course.id, input)).rejects.toMatchObject({ status: 409 });
+    await (await first).text();
+    await expect(streamCourseChatReply(course.id, { ...input, editMessageId: "missing" }))
+      .rejects.toMatchObject({ status: 409 });
+    await expect(streamCourseChatReply(course.id, { ...input, sessionId: "deleted" }))
+      .rejects.toMatchObject({ status: 404 });
+    const rows = getDb().select().from(schema.courseChatMessages)
+      .where(eq(schema.courseChatMessages.sessionId, session.id)).all();
+    expect(rows.map(row => row.role).sort()).toEqual(["assistant", "user"]);
+  });
+
+  it("cleans up a synchronous provider failure and leaves no running trace", async () => {
+    const session = createStandaloneSession({ locale: "en" });
+    aiState.throwNext = true;
+    await expect(streamStandaloneChatReply({
+      sessionId: session.id, message: "hello", locale: "en", regenerate: false,
+    })).rejects.toThrow("provider down");
+    expect(listRunTracesForSession(session.id)[0]?.status).toBe("error");
+  });
+
+  it("safely truncates titles at emoji boundaries in the reader and standalone chat", async () => {
+    const message = "x".repeat(59) + "📖 more";
+    const reader = await streamChatReply({
+      documentId: docId, sessionId: docSessionId, message, scope: "unit",
+      mode: "standard", currentUnit: 1, includeNotes: false, regenerate: false, locale: "en",
+    });
+    await reader.text();
+    expect(decodeURIComponent(reader.headers.get("X-Pagewise-Session-Title")!)).toBe("x".repeat(59));
+    const session = createStandaloneSession({ locale: "en" });
+    const res = await streamStandaloneChatReply({ sessionId: session.id, message, locale: "en", regenerate: false });
+    await res.text();
+    expect(decodeURIComponent(res.headers.get("X-Pagewise-Session-Title")!)).toBe("x".repeat(59));
+    const rows = getDb().select().from(schema.chatMessages)
+      .where(eq(schema.chatMessages.sessionId, session.id)).all();
+    expect(rows.find(row => row.role === "user")?.content).toBe(message);
+    expect(rows.find(row => row.role === "assistant")?.content).toBe(aiState.replyText);
   });
 
   it("persists text from every tool step instead of only the final step", async () => {

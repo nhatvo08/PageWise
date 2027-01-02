@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Monitor, RefreshCw, ShieldCheck, Smartphone, Sparkles, Tablet } from "lucide-react";
 import { translations } from "@/lib/i18n/translations";
 import type { SandboxFileEntry } from "../schemas";
@@ -41,6 +41,20 @@ export const SandboxPreviewPanel = React.memo(function SandboxPreviewPanel({
   const [viewport, setViewport] = useState<ViewportKind>("desktop");
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
 
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [previewFiles, setPreviewFiles] = useState(fileContents);
+  const lastPreview = useRef({ previewNonce, entryFile });
+  useEffect(() => {
+    const previous = lastPreview.current;
+    lastPreview.current = { previewNonce, entryFile };
+    if (previous.previewNonce !== previewNonce || previous.entryFile !== entryFile) {
+      setPreviewFiles(fileContents);
+      return;
+    }
+    const timer = setTimeout(() => setPreviewFiles(fileContents), 300);
+    return () => clearTimeout(timer);
+  }, [fileContents, previewNonce, entryFile]);
+
   const webEntries = useMemo(
     () => files.filter((f) => /\.(html|htm|tsx|jsx|svg)$/i.test(f.relativePath)),
     [files]
@@ -63,7 +77,7 @@ export const SandboxPreviewPanel = React.memo(function SandboxPreviewPanel({
         level?: string;
         message?: string;
       } | null;
-      if (!data?.__pwSandboxPreviewEvent || data.sessionId !== sessionId) return;
+      if (ev.source !== frame.current?.contentWindow || !data?.__pwSandboxPreviewEvent || data.sessionId !== sessionId) return;
       if (data.level === "error") {
         setRuntimeError(data.message || "Preview runtime error");
         onPreviewLog("stderr", `[Preview] ${data.message || "Error"}`);
@@ -80,11 +94,11 @@ export const SandboxPreviewPanel = React.memo(function SandboxPreviewPanel({
     return buildMultiFilePreviewDoc({
       sessionId,
       entryFile: resolvedEntry,
-      files: fileContents,
+      files: previewFiles,
       strictOffline,
       isDark,
     });
-  }, [fileContents, isDark, resolvedEntry, sessionId, strictOffline]);
+  }, [previewFiles, isDark, resolvedEntry, sessionId, strictOffline]);
 
   if (!resolvedEntry) {
     return (
@@ -203,6 +217,7 @@ export const SandboxPreviewPanel = React.memo(function SandboxPreviewPanel({
         style={{ backgroundColor: "var(--bg-secondary)" }}
       >
         <iframe
+          ref={frame}
           key={`${resolvedEntry}-${previewNonce}-${strictOffline ? "1" : "0"}-${isDark ? "d" : "l"}`}
           title={`Sandbox Preview: ${resolvedEntry}`}
           sandbox="allow-scripts allow-forms allow-modals"

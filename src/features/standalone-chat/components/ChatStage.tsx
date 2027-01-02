@@ -223,7 +223,7 @@ export function ChatStage({
                     onClick={() => {
                       clearSuggestions();
                       stickToBottomRef.current = true;
-                      void chat.sendMessage(q, { onChunk: scrollIfNearBottom });
+                      void chat.sendMessage(q, { preserveDraft: true, onChunk: scrollIfNearBottom });
                     }}
                     className="rounded-full border px-3 py-1 text-xs cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                     style={{

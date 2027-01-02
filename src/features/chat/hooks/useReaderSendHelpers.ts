@@ -20,7 +20,7 @@ type ReaderSendDeps = Pick<
   | "setMessages" | "documentId" | "tutorMode" | "includeNotes" | "customSystemPrompt"
   | "studioContextRef" | "setSessions" | "onNavigate" | "onUiActionRef"
   | "setAttachedSelection" | "setAttachedImage" | "setAttachments" | "setPageSnapshot"
-  | "setPageSnapshotUnit" | "setScope" | "studyMode" | "drafts"
+  | "setMessageRetry" | "setPageSnapshotUnit" | "setScope" | "studyMode" | "drafts"
 >;
 
 type FetchFollowupsFn = (
@@ -48,8 +48,9 @@ function resolveSendContext(
         : null;
   const useAttachments = isNormalTurn ? deps.attachments : [];
   const usePinnedContexts = isNormalTurn ? deps.pinnedContexts : [];
-  const parsedLeading = isNormalTurn ? extractLeadingSkillTokens(textToSend) : null;
-  const slashParsed = isNormalTurn
+  const parseCommands = isNormalTurn || Boolean(opts?.queued);
+  const parsedLeading = parseCommands ? extractLeadingSkillTokens(textToSend) : null;
+  const slashParsed = parseCommands
     ? matchSlashCommand(textToSend, deps.pluginCommands)
     : null;
   const isBuiltInOrSkill = Boolean(
@@ -84,11 +85,9 @@ function resolveSendContext(
   const useSelection =
     opts?.overrideSelection !== undefined
       ? opts.overrideSelection
-      : isRegenerateTurn
+      : isRegenerateTurn && !opts?.regenerateMessageId
         ? deps.lastUserSelectionRef.current
-        : isEditTurn
-          ? null
-          : deps.attachedSelection;
+        : isNormalTurn ? deps.attachedSelection : null;
 
   const rawScope = opts?.overrideScope ?? slashParsed?.cmd.overrideScope ?? deps.scope;
   const effectiveScope: "selection" | "unit" | "book" = useSelection
@@ -274,21 +273,29 @@ async function reconcileSessionAfterStream(params: {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
   if (signal.aborted || deps.activeSessionIdRef.current !== sessionId) return;
-  if (detail?.messages && !detail.activeRuns?.length) deps.setMessages(detail.messages);
+  if (reply.error && detail?.activeRuns?.length) {
+    // The reader disconnected while the server was still generating.
+    deps.setMessageRetry((value) => value + 1);
+  }
   const replyPersisted = detail?.messages?.some(
     (m: ChatMessageItem) => m.id === reply.messageId
   );
+  if (Array.isArray(detail?.messages) && !detail.activeRuns?.length && (!reply.visible || replyPersisted)) {
+    deps.setMessages(detail.messages);
+  }
   if (!reply.visible && !detail?.activeRuns?.length && !replyPersisted) {
     if (!detail?.messages) deps.setMessages(messagesSnapshot);
     restoreTurn();
     return;
   }
   if (ctx.isNormalTurn) {
-    deps.setAttachedSelection(null);
+    deps.setAttachedSelection((prev) => prev === ctx.useSelection ? null : prev);
     deps.setAttachedImage((prev) => (prev === ctx.useImage ? null : prev));
     deps.setAttachments((prev) => prev.filter((item) => !ctx.useAttachments.includes(item)));
-    deps.setPageSnapshot(null);
-    deps.setPageSnapshotUnit(null);
+    if (ctx.initialPageSnapshot) {
+      deps.setPageSnapshot((prev) => prev === ctx.initialPageSnapshot ? null : prev);
+      deps.setPageSnapshotUnit((prev) => prev === deps.pageSnapshotUnit ? null : prev);
+    }
     deps.setScope((prev) =>
       prev === "selection" ? deps.lastNonSelectionScopeRef.current : prev
     );
@@ -326,7 +333,8 @@ export async function executeReaderSend(
   ) {
     return;
   }
-  if (ctx.isNormalTurn) {
+  if (opts?.claimQueueItem && !opts.claimQueueItem()) return;
+  if (!opts?.regenerate && !opts?.regenerateMessageId) {
     deps.lastUserSelectionRef.current = ctx.useSelection ?? null;
   }
 
@@ -345,7 +353,7 @@ export async function executeReaderSend(
   const previousInput = deps.input;
   const restoreTurn = () => {
     const draft = previousInput || (ctx.isNormalTurn ? textToSend : "");
-    deps.setFailedTurn({ text: textToSend, draft, options: opts });
+    deps.setFailedTurn({ text: textToSend, draft, options: opts?.claimQueueItem ? { ...opts, claimQueueItem: undefined } : opts });
     if (ctx.isNormalTurn) deps.setInput((current) => current || draft);
   };
   if (ctx.isNormalTurn) {

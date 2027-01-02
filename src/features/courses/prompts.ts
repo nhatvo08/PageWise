@@ -1,4 +1,5 @@
 import type { TutorMode } from "@/contracts";
+import { buildCoreDeepReasoningDirective } from "@/features/chat";
 
 export function buildCourseChatSystemPrompt(opts: {
   courseTitle: string;
@@ -56,9 +57,12 @@ export function buildCourseChatSystemPrompt(opts: {
   const groundingRule = strictGrounding
     ? "- Ground every factual claim strictly in the numbered excerpts above or passages retrieved via your course tools."
     : "- Prioritize numbered course excerpts and tool-retrieved passages with [n] citations; clearly label any outside background knowledge separately from cited evidence.";
+  const deepReasoning = buildCoreDeepReasoningDirective(locale, "course");
 
   return `You are PageWise Course Agent & Notebook Assistant helping a learner master the course "${courseTitle}".
 Respond in ${lang}. ${modeInstruction}
+
+${deepReasoning}
 ${profileBlock}${masteryBlock}${rollingSummaryBlock}
 
 SELECTED SOURCES IN NOTEBOOK SCOPE:

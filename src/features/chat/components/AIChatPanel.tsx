@@ -203,7 +203,7 @@ export const AIChatPanel = React.memo(function AIChatPanel({
   const autoApproveSafeWrites = Boolean(chat.runtimeOptions.autoApproveSafeWrites);
   const handleAutoResume = useEventCallback((prompt: string) => {
     stickToBottomRef.current = true;
-    void sendMessage(prompt, { onStreamChunk: scrollIfNearBottom });
+    void sendMessage(prompt, { preserveDraft: true, onStreamChunk: scrollIfNearBottom });
   });
   const handleStatefulResume = useEventCallback(
     (detail: Parameters<typeof chat.resumeStatefulRun>[0]) => {

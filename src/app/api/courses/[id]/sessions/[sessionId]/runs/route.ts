@@ -4,6 +4,7 @@ import {
   createChatRunStreamResponse,
   getActiveChatRunsForSession,
   stopSessionChatRuns,
+  waitForChatSessionRunsToSettle,
 } from "@/features/chat/server";
 import { getCourseChatSession } from "@/features/courses/server";
 
@@ -36,7 +37,7 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
-    return createChatRunStreamResponse(targetRunId);
+    return createChatRunStreamResponse(targetRunId, undefined, sessionId);
   }
 );
 
@@ -48,6 +49,7 @@ export const DELETE = withApiHandler(
     const { id, sessionId } = await context.params;
     getCourseChatSession(id, sessionId);
     const result = stopSessionChatRuns(sessionId);
+    await waitForChatSessionRunsToSettle(sessionId);
     return NextResponse.json({ ok: true, ...result });
   }
 );

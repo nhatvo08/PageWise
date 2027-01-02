@@ -22,7 +22,16 @@ import { dispatchSandboxChanged } from "../runtimes/sandbox-events";
 
 export type PythonEngineMode = "pyodide" | "local";
 export type SandboxWorkbenchMode = "ide" | "notebook";
-export type SandboxOutputTab = "console" | "preview" | "charts" | "sql" | "terminal" | "history";
+export type SandboxOutputTab =
+  | "console"
+  | "variables"
+  | "debugger"
+  | "packages"
+  | "terminal"
+  | "preview"
+  | "charts"
+  | "sql"
+  | "history";
 
 export interface SandboxConsoleEntry {
   id: string;
@@ -34,13 +43,16 @@ export interface SandboxConsoleEntry {
 
 export const DEFAULT_SANDBOX_CAPS: SandboxCapabilitiesStatus = {
   localRuntimeAllowedByEnv: true,
-  localRuntimeEnabled: false,
+  localRuntimeEnabled: true,
   localPythonAvailable: false,
   localPythonVersion: null,
-  localAllowNetwork: false,
-  localTimeoutSec: 30,
+  localAllowNetwork: true,
+  localTimeoutSec: 60,
+  kernelIdleMinutes: 20,
+  uvAvailable: false,
+  uvVersion: null,
   strictOffline: false,
-  defaultRuntime: "browser",
+  defaultRuntime: "local",
   autoOpenOnRun: true,
 };
 
@@ -59,7 +71,7 @@ export async function fetchSandboxTextFilesMap(args: {
           projectId: args.projectId,
           path: f.relativePath,
         });
-        loaded[f.relativePath] = res.content;
+        if (!res.truncated) loaded[f.relativePath] = res.content;
       } catch {
         // ignore unreadable file
       }
@@ -219,6 +231,7 @@ export async function runJsWorkspaceSnippet(args: {
   onRunsUpdated: (runs: SandboxRunRecord[]) => void;
 }): Promise<SnippetExecutionOutcome> {
   const jsRes = await runBrowserJsWorker({
+    sessionId: args.sessionId,
     code: args.code,
     entryPath: args.entryFile ?? "main.ts",
     workspaceTextFiles: args.fileContents,

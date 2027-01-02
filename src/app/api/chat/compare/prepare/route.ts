@@ -3,7 +3,6 @@ import { withApiHandler } from "@/shared/api/route-handler";
 import {
   bindStandaloneCompareTurn,
   cancelStandaloneSessionTurn,
-  cleanupPreparedCompareUserMessage,
   prepareCompareTurn,
   prepareCompareTurnSchema,
   prepareStandaloneCompareTurn,
@@ -17,9 +16,8 @@ export const POST = withApiHandler(async (req: Request) => {
   const lock = prepareStandaloneCompareTurn(parsed.sessionId);
   let result: ReturnType<typeof prepareCompareTurn>;
   try {
-    result = prepareCompareTurn(parsed);
+    result = prepareCompareTurn(parsed, lock);
     bindStandaloneCompareTurn(lock, result.compareGroupId);
-    lock.onDispose = () => cleanupPreparedCompareUserMessage(parsed.sessionId, result.userMessageId);
   } catch (err) {
     cancelStandaloneSessionTurn(lock);
     throw err;

@@ -43,9 +43,10 @@ export function ReaderComposer({
   const queueCtrl = useChatQueueAndSteer({
     sessionId: chat.activeSessionId,
     streaming: chat.streaming,
-    onSendQueued: (queuedText) => {
+    blocked: !chat.ready || chat.uploadingAttachments || workspaceFiles.uploading,
+    onSendQueued: (queuedText, claimQueueItem) => {
       stickToBottomRef.current = true;
-      void chat.sendMessage(queuedText, { onStreamChunk: scrollIfNearBottom });
+      return chat.sendMessage(queuedText, { claimQueueItem, queued: true, preserveDraft: true, onStreamChunk: scrollIfNearBottom });
     },
     onStop: chat.handleStopStreaming,
   });
@@ -60,8 +61,7 @@ export function ReaderComposer({
   const handleSteerOrQueue = async (mode: "auto" | "queue") => {
     const text = chat.input.trim();
     if (!text) return;
-    chat.setInput("");
-    await queueCtrl.submitWhileStreaming(text, mode);
+    await queueCtrl.submitWhileStreaming(text, mode, () => chat.setInput(""));
   };
 
   const handleEscapeHatch = () => {
@@ -120,6 +120,7 @@ export function ReaderComposer({
       <div className="px-3 pt-1">
         <ChatQueueBar
           queue={queueCtrl.queue}
+          full={queueCtrl.full}
           lastSteeredNotice={queueCtrl.lastSteeredNotice}
           locale={locale}
           onEdit={queueCtrl.editQueued}

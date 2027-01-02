@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Clock, Coins, RefreshCw, Sparkles } from "lucide-react";
 import type { RunTraceRecord } from "@/core";
 import { ContextInspectorSection } from "@/features/chat";
@@ -8,6 +8,7 @@ import { translations } from "@/lib/i18n/translations";
 
 export interface MissionControlTraceTabProps {
   sessionId: string | null;
+  streaming?: boolean;
   contextWindow?: number | null;
   locale: "vi" | "en";
 }
@@ -20,6 +21,7 @@ function fmtTokens(n: number): string {
 
 export function MissionControlTraceTab({
   sessionId,
+  streaming,
   contextWindow,
   locale,
 }: MissionControlTraceTabProps) {
@@ -28,7 +30,9 @@ export function MissionControlTraceTab({
   const [traces, setTraces] = useState<RunTraceRecord[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++request.current;
     if (!sessionId) {
       setTraces([]);
       return;
@@ -41,18 +45,18 @@ export function MissionControlTraceTab({
       );
       if (res.ok) {
         const data = (await res.json()) as { traces?: RunTraceRecord[] };
-        if (Array.isArray(data.traces)) setTraces(data.traces);
+        if (seq === request.current && Array.isArray(data.traces)) setTraces(data.traces);
       }
     } catch {
       // non-fatal
     } finally {
-      setLoading(false);
+      if (seq === request.current) setLoading(false);
     }
   }, [sessionId]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, streaming]);
 
   const totals = traces.reduce(
     (acc, tr) => ({

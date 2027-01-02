@@ -1,24 +1,20 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import {
-  FolderTree,
-  Loader2,
-  Play,
-  RotateCcw,
-  Save,
-  Sparkles,
-} from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { ExpandedPreviewDialog } from "@/components/shared/ExpandedPreviewDialog";
 import { translations } from "@/lib/i18n/translations";
-import { SANDBOX_TEMPLATES } from "../templates";
 import type { SandboxNotebookCell } from "../schemas";
 import { useSandboxWorkspace } from "../hooks/useSandboxWorkspace";
-import { subscribeOpenSandbox } from "../runtimes/sandbox-events";
+import { subscribeOpenSandbox, type OpenSandboxDetail } from "../runtimes/sandbox-events";
 import { SandboxCodeEditor } from "./SandboxCodeEditor";
+import { SandboxEditorTabs } from "./SandboxEditorTabs";
 import { SandboxFileExplorer } from "./SandboxFileExplorer";
 import { SandboxNotebookView } from "./SandboxNotebookView";
 import { SandboxOutputPanel } from "./SandboxOutputPanel";
+import { SandboxQuickOpen } from "./SandboxQuickOpen";
+import { SandboxStatusBar } from "./SandboxStatusBar";
+import { SandboxEmptyState, SandboxIdeActionBar } from "./SandboxWorkbenchParts";
 import { SandboxWorkbenchToolbar } from "./SandboxWorkbenchToolbar";
 
 export interface SandboxWorkbenchProps {
@@ -30,143 +26,22 @@ export interface SandboxWorkbenchProps {
   onFilesMutated?: () => void;
   onAskAiPrompt?: (prompt: string) => void;
   onClose?: () => void;
-  /** Optional header switch slot (e.g. Artifacts | Sandbox switcher in Standalone Chat) */
   headerLeftExtra?: React.ReactNode;
+  visible?: boolean;
+  openRequest?: OpenSandboxDetail;
 }
 
-function SandboxIdeActionBar(props: {
-  t: (typeof translations)[keyof typeof translations];
-  explorerOpen: boolean;
-  activePath: string | null;
-  isDirty: boolean;
-  running: boolean;
-  canAskAi: boolean;
-  onToggleExplorer: () => void;
-  onAskAiAboutFile: () => void;
-  onSaveFile: () => void;
-  onResetKernels: () => void;
-  onRunActiveFile: () => void;
-}) {
-  const { t, explorerOpen, activePath, isDirty, running, canAskAi } = props;
-  return (
-    <div
-      className="flex items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs shrink-0"
-      style={{
-        backgroundColor: "var(--bg-secondary)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <div className="flex items-center gap-1.5 min-w-0">
-        <button
-          type="button"
-          onClick={props.onToggleExplorer}
-          className="rounded-md p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-          style={{ color: explorerOpen ? "var(--accent)" : "var(--text-muted)" }}
-          title={t.sandboxToggleExplorer}
-          aria-label={t.sandboxToggleExplorer}
-        >
-          <FolderTree className="h-3.5 w-3.5" />
-        </button>
-        <span className="truncate font-mono text-[11.5px] font-medium">
-          {activePath ?? t.sandboxNoFileSelected}
-        </span>
-        {isDirty && (
-          <span className="text-[10px]" style={{ color: "var(--accent)" }}>
-            ({t.sandboxUnsaved})
-          </span>
-        )}
-      </div>
+export const SandboxWorkbench = React.memo(function SandboxWorkbench(props: SandboxWorkbenchProps) {
+  // A draft can acquire an ID during its first write. Keep that editor alive,
+  // but never reuse a saved session's buffers, console or debugger for another.
+  const [scope, setScope] = useState({ id: props.sessionId, key: 0 });
+  if (scope.id !== props.sessionId) {
+    setScope({ id: props.sessionId, key: scope.id ? scope.key + 1 : scope.key });
+  }
+  return <SessionWorkbench key={scope.key} {...props} />;
+});
 
-      <div className="flex items-center gap-1 shrink-0">
-        {activePath && canAskAi && (
-          <button
-            type="button"
-            onClick={props.onAskAiAboutFile}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
-            style={{
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            <Sparkles className="h-3 w-3" />
-            <span className="hidden sm:inline">{t.sandboxAskAiFile}</span>
-          </button>
-        )}
-        {activePath && isDirty && (
-          <button
-            type="button"
-            onClick={props.onSaveFile}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] cursor-pointer hover:border-[var(--accent)]"
-            style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-          >
-            <Save className="h-3 w-3" />
-            <span>{t.sandboxSave}</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={props.onResetKernels}
-          className="rounded-lg p-1 cursor-pointer hover:bg-[var(--bg-elevated)]"
-          style={{ color: "var(--text-muted)" }}
-          title={t.sandboxRestartKernel}
-          aria-label={t.sandboxRestartKernel}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={running || !activePath}
-          onClick={props.onRunActiveFile}
-          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-45"
-          style={{
-            backgroundColor: "var(--accent)",
-            color: "var(--accent-foreground)",
-          }}
-        >
-          {running ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-          <span>{t.sandboxRun}</span>
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function SandboxEmptyState({
-  welcomeDesc,
-  locale,
-  onApplyTemplate,
-}: {
-  welcomeDesc: string;
-  locale: "vi" | "en";
-  onApplyTemplate: (id: (typeof SANDBOX_TEMPLATES)[number]["id"]) => void;
-}) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-xs">
-      <p className="max-w-sm" style={{ color: "var(--text-muted)" }}>
-        {welcomeDesc}
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {SANDBOX_TEMPLATES.slice(0, 4).map((tpl) => (
-          <button
-            key={tpl.id}
-            type="button"
-            onClick={() => onApplyTemplate(tpl.id)}
-            className="rounded-full border px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-            style={{
-              backgroundColor: "var(--bg-elevated)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-primary)",
-            }}
-          >
-            {locale === "vi" ? tpl.nameVi : tpl.nameEn}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export const SandboxWorkbench = React.memo(function SandboxWorkbench({
+function SessionWorkbench({
   sessionId,
   projectId,
   locale,
@@ -176,10 +51,14 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
   onAskAiPrompt,
   onClose,
   headerLeftExtra,
+  visible = true,
+  openRequest,
 }: SandboxWorkbenchProps) {
   const t = translations[locale];
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
 
   const sb = useSandboxWorkspace({
     sessionId,
@@ -190,17 +69,47 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
   });
 
   useEffect(() => {
-    return subscribeOpenSandbox((detail) => {
-      if (detail.sessionId && sessionId && detail.sessionId !== sessionId) return;
-      if (detail.mode) sb.setMode(detail.mode);
-      if (detail.outputTab) sb.setOutputTab(detail.outputTab);
-      if (detail.entryFile) {
-        void sb.selectFile(detail.entryFile);
-        sb.setPreviewEntry(detail.entryFile);
-        sb.setPreviewNonce((n) => n + 1);
+    if (!visible) {
+      setQuickOpen(false);
+      setFullscreen(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setQuickOpen(true);
       }
-    });
-  }, [sb, sessionId]);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [visible]);
+
+  const [eventRequest, setEventRequest] = useState<OpenSandboxDetail>();
+  const handled = useRef<OpenSandboxDetail | undefined>(undefined);
+  useEffect(() => {
+    if (openRequest) return;
+    return subscribeOpenSandbox(setEventRequest);
+  }, [openRequest]);
+  const request = openRequest ?? eventRequest;
+  useEffect(() => {
+    if (!visible || !request || handled.current === request) return;
+    if (request.sessionId && request.sessionId !== sessionId) return;
+    handled.current = request;
+    if (request.mode) sb.setMode(request.mode);
+    if (request.outputTab) sb.setOutputTab(request.outputTab);
+    if (request.entryFile) {
+      void sb.selectFile(request.entryFile);
+      sb.setPreviewEntry(request.entryFile);
+      sb.setPreviewNonce((n) => n + 1);
+    }
+  }, [request, sb, sessionId, visible]);
+
+  const showPackages = () => {
+    sb.setOutputTab("packages");
+    void sb.ide.refreshEnvs({ includePackages: true });
+  };
+  const available = sb.activePath && Object.hasOwn(sb.fileContents, sb.activePath);
+  const reportFailure = () => sb.setLastError(t.sandboxActionError);
 
   const handleAskAiFixError = (errorText: string) => {
     if (!onAskAiPrompt) return;
@@ -241,142 +150,297 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
   };
 
   const isDirty = Boolean(sb.activePath && sb.dirtyPaths.has(sb.activePath));
+  const isPythonActive = Boolean(sb.activePath?.toLowerCase().endsWith(".py"));
+  const activeBreakpoints = sb.activePath ? sb.ide.breakpoints[sb.activePath] : undefined;
+  const activeDebugLine =
+    sb.ide.debugPaused && sb.activePath && sb.ide.debugPaused.file === sb.activePath
+      ? sb.ide.debugPaused.line
+      : null;
 
   const content = (
     <div
-      className="flex h-full w-full flex-col overflow-hidden border-l"
-      style={{
-        backgroundColor: "var(--bg-primary)",
-        borderColor: "var(--border-subtle)",
-      }}
+      className="@container flex h-full w-full flex-col overflow-hidden border-l"
+      style={{ backgroundColor: "var(--bg-primary)", borderColor: "var(--border-subtle)" }}
     >
       <SandboxWorkbenchToolbar
         sessionId={sessionId}
         projectId={projectId}
         locale={locale}
         mode={sb.mode}
-        onChangeMode={sb.setMode}
+        onChangeMode={(mode) => {
+          sb.setMode(mode);
+          if (mode === "notebook" && !sessionId) void ensureSession?.().catch(reportFailure);
+        }}
         capabilities={sb.capabilities}
         pythonEngine={sb.pythonEngine}
         onChangePythonEngine={sb.setPythonEngine}
+        environments={sb.ide.environments}
+        onSwitchEnvironment={(exe) => void sb.ide.switchInterpreter(exe).catch(reportFailure)}
         strictOffline={sb.strictOffline}
         onToggleStrictOffline={() => sb.setStrictOffline((v) => !v)}
         hasFiles={sb.files.length > 0}
         fullscreen={fullscreen}
         onToggleFullscreen={() => setFullscreen((v) => !v)}
-        onApplyTemplate={(id) => void sb.applyTemplate(id)}
+        onApplyTemplate={(id) => void sb.applyTemplate(id).catch(reportFailure)}
         onClose={onClose}
         headerLeftExtra={headerLeftExtra}
       />
 
-      {/* Main Body */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {sb.mode === "ide" && explorerOpen && (
-          <SandboxFileExplorer
-            files={sb.files}
-            activePath={sb.activePath}
-            dirtyPaths={sb.dirtyPaths}
+      {sb.lastError && (
+        <div role="alert" className="flex items-center gap-2 px-3 py-1 text-xs text-[var(--danger)]">
+          <span className="flex-1 truncate" title={sb.lastError}>{sb.lastError}</span>
+          {sb.lastError === t.sandboxLoadError && (
+            <button type="button" onClick={() => { sb.setLastError(null); void sb.refreshAll(); }}>
+              {t.chatMissionRefresh}
+            </button>
+          )}
+          <button type="button" aria-label={t.sandboxClose} onClick={() => sb.setLastError(null)}>×</button>
+        </div>
+      )}
+      <div className="flex-1 min-h-0 overflow-hidden">
+        {sb.mode === "notebook" && sb.ide.stdinPrompt === null ? (
+          <SandboxNotebookView
             locale={locale}
-            onSelectFile={(p) => void sb.selectFile(p)}
-            onCreateFile={(p) => void sb.createFile(p)}
-            onRenameFile={(oldP, newP) => void sb.renameFile(oldP, newP)}
-            onDeleteFile={(p) => void sb.deleteFile(p)}
-            onCreateSnapshot={() => void sb.createSnapshot()}
+            cells={sb.notebookCells}
+            running={sb.running}
+            onChangeCells={sb.persistNotebookCells}
+            onRunCell={sb.runNotebookCell}
+            onAddCell={sb.addNotebookCell}
+            onResetKernels={sb.resetKernels}
+            onAskAiAboutCell={onAskAiPrompt ? handleAskAiAboutCell : undefined}
           />
-        )}
-
-        <div className="flex flex-1 min-w-0 min-h-0 flex-col">
-          {sb.mode === "notebook" ? (
-            <SandboxNotebookView
-              locale={locale}
-              cells={sb.notebookCells}
-              running={sb.running}
-              onChangeCells={sb.persistNotebookCells}
-              onRunCell={(id) => void sb.runNotebookCell(id)}
-              onAddCell={sb.addNotebookCell}
-              onResetKernels={sb.resetKernels}
-              onAskAiAboutCell={onAskAiPrompt ? handleAskAiAboutCell : undefined}
-            />
-          ) : (
-            <>
-              <SandboxIdeActionBar
-                t={t}
-                explorerOpen={explorerOpen}
-                activePath={sb.activePath}
-                isDirty={isDirty}
-                running={sb.running}
-                canAskAi={Boolean(onAskAiPrompt)}
-                onToggleExplorer={() => setExplorerOpen((v) => !v)}
-                onAskAiAboutFile={handleAskAiAboutFile}
-                onSaveFile={() => void sb.saveFile(sb.activePath!)}
-                onResetKernels={sb.resetKernels}
-                onRunActiveFile={() => void sb.runActiveFile()}
-              />
-
-              {/* Split Editor + Output */}
-              <div className="flex flex-1 min-h-0 flex-col">
-                <div className="flex-1 min-h-[160px] overflow-hidden">
-                  {sb.activePath ? (
-                    <SandboxCodeEditor
-                      value={sb.activeContent}
-                      filePath={sb.activePath}
-                      isDark={isDark}
-                      onChange={(val) => sb.editFileContent(sb.activePath!, val)}
-                      onRunShortcut={() => void sb.runActiveFile()}
-                      onSaveShortcut={() => void sb.saveFile(sb.activePath!)}
-                    />
-                  ) : (
-                    <SandboxEmptyState
-                      welcomeDesc={t.sandboxWelcomeDesc}
-                      locale={locale}
-                      onApplyTemplate={(id) => void sb.applyTemplate(id)}
-                    />
-                  )}
-                </div>
-
-                <div className="h-[46%] min-h-[180px] shrink-0">
-                  <SandboxOutputPanel
-                    sessionId={sessionId ?? "draft"}
-                    locale={locale}
-                    isDark={isDark}
-                    activeTab={sb.outputTab}
-                    onChangeTab={sb.setOutputTab}
-                    capabilities={sb.capabilities}
-                    strictOffline={sb.strictOffline}
+        ) : (
+          <PanelGroup direction="horizontal" autoSaveId="pw-sandbox-h-split">
+            {explorerOpen && (
+              <>
+                <Panel defaultSize={20} minSize={12} maxSize={38}>
+                  <SandboxFileExplorer
                     files={sb.files}
-                    fileContents={sb.fileContents}
-                    previewEntry={sb.previewEntry}
-                    previewNonce={sb.previewNonce}
-                    onSelectPreviewEntry={sb.setPreviewEntry}
-                    onRefreshPreview={() => sb.setPreviewNonce((n) => n + 1)}
-                    consoleLogs={sb.consoleLogs}
-                    onClearConsole={() => sb.setConsoleLogs([])}
-                    onAppendLog={sb.appendLog}
-                    latestImages={sb.latestImages}
-                    lastError={sb.lastError}
-                    sqlSchema={sb.sqlSchema}
-                    sqlQuery={sb.sqlQuery}
-                    sqlResults={sb.sqlResults}
-                    onChangeSql={sb.setSqlQuery}
-                    onRunSql={(sql) => void sb.executeCodeSnippet({ kind: "sql", code: sql })}
-                    onRunRepl={(kind, code) => void sb.executeCodeSnippet({ kind, code })}
-                    onRunLocalCommand={(cmd) => void sb.runLocalCommand(cmd)}
-                    runs={sb.runs}
-                    snapshots={sb.snapshots}
-                    onRestoreSnapshot={(id) => void sb.restoreSnapshot(id)}
-                    onClearRuns={() => void sb.clearRuns()}
-                    running={sb.running}
-                    kernelStage={sb.kernelStage}
-                    kernelStageDetail={sb.kernelStageDetail}
-                    onAskAiFixError={onAskAiPrompt ? handleAskAiFixError : undefined}
-                    onSendOutputToChat={onAskAiPrompt ? handleSendOutputToChat : undefined}
+                    activePath={sb.activePath}
+                    dirtyPaths={sb.dirtyPaths}
+                    locale={locale}
+                    onSelectFile={(p) => void sb.selectFile(p)}
+                    onCreateFile={(p) => void sb.createFile(p).catch(reportFailure)}
+                    onRenameFile={(oldP, newP) => void sb.renameFile(oldP, newP).catch(reportFailure)}
+                    onDeleteFile={(p) => void sb.deleteFile(p).catch(reportFailure)}
+                    onCreateSnapshot={() => void sb.createSnapshot().catch(reportFailure)}
                   />
+                </Panel>
+                <PanelResizeHandle className="w-1 cursor-col-resize bg-transparent hover:bg-[var(--accent)]/40 transition-colors" />
+              </>
+            )}
+
+            <Panel defaultSize={explorerOpen ? 80 : 100} minSize={40}>
+              <div className="flex h-full min-w-0 flex-col">
+                <SandboxIdeActionBar
+                  t={t}
+                  explorerOpen={explorerOpen}
+                  activePath={available ? sb.activePath : null}
+                  isPythonActive={isPythonActive}
+                  localPythonReady={sb.localPythonReady}
+                  isDirty={isDirty}
+                  running={sb.running}
+                  canAskAi={Boolean(onAskAiPrompt)}
+                  onToggleExplorer={() => setExplorerOpen((v) => !v)}
+                  onOpenQuickOpen={() => setQuickOpen(true)}
+                  onAskAiAboutFile={handleAskAiAboutFile}
+                  onSaveFile={() => void sb.saveFile(sb.activePath!)}
+                  onFormatFile={() => void sb.formatActiveFile(true)}
+                  onResetKernels={sb.resetKernels}
+                  onInterrupt={sb.stopExecution}
+                  onRunActiveFile={() => void sb.runActiveFile("warm")}
+                  onRunClean={() => void sb.runActiveFile("clean")}
+                  onDebugActiveFile={() => void sb.runActiveFile("debug")}
+                />
+
+                <SandboxEditorTabs
+                  openTabs={sb.openTabs}
+                  activePath={sb.activePath}
+                  dirtyPaths={sb.dirtyPaths}
+                  onSelectTab={(p) => void sb.selectFile(p)}
+                  onCloseTab={sb.closeTab}
+                />
+
+                <div className="flex-1 min-h-0">
+                  <PanelGroup direction="vertical" autoSaveId="pw-sandbox-v-split">
+                    <Panel defaultSize={56} minSize={22}>
+                      <div className="h-full w-full overflow-hidden">
+                        {sb.activePath && !available ? (
+                          <div className="p-4 text-xs text-[var(--text-muted)]" role="status">
+                            {sb.loading ? "…" : t.sandboxReadOnlyFile}
+                          </div>
+                        ) : sb.activePath ? (
+                          <SandboxCodeEditor
+                            value={sb.activeContent}
+                            filePath={sb.activePath}
+                            sessionId={sessionId}
+                            projectId={projectId}
+                            pythonLspEnabled={sb.localPythonReady}
+                            breakpoints={activeBreakpoints}
+                            activeDebugLine={activeDebugLine}
+                            isDark={isDark}
+                            onChange={(val) => sb.editFileContent(sb.activePath!, val)}
+                            onRunShortcut={() => void sb.runActiveFile("warm")}
+                            onRunSelectionOrCell={(snippet) =>
+                              void sb.executeCodeSnippet({
+                                kind: "python",
+                                code: snippet,
+                                entryFile: sb.activePath ?? undefined,
+                                pythonMode: "cell",
+                              })
+                            }
+                            onSaveShortcut={() => void sb.saveFile(sb.activePath!)}
+                            onFormatShortcut={() => void sb.formatActiveFile(true)}
+                            onToggleBreakpoint={(ln) => sb.ide.toggleBreakpoint(sb.activePath!, ln)}
+                            onCursorChange={setCursorPos}
+                          />
+                        ) : (
+                          <SandboxEmptyState
+                            welcomeDesc={t.sandboxWelcomeDesc}
+                            locale={locale}
+                            onApplyTemplate={(id) => void sb.applyTemplate(id).catch(reportFailure)}
+                          />
+                        )}
+                      </div>
+                    </Panel>
+
+                    <PanelResizeHandle className="h-1 cursor-row-resize bg-transparent hover:bg-[var(--accent)]/40 transition-colors" />
+
+                    <Panel defaultSize={44} minSize={20}>
+                      <SandboxOutputPanel
+                        sessionId={sessionId ?? "draft"}
+                        projectId={projectId}
+                        locale={locale}
+                        isDark={isDark}
+                        activeTab={sb.outputTab}
+                        onChangeTab={(tab) => {
+                          if (tab === "packages") return showPackages();
+                          sb.setOutputTab(tab);
+                          if (tab === "terminal" && !sessionId) void ensureSession?.().catch(reportFailure);
+                        }}
+                        capabilities={sb.capabilities}
+                        strictOffline={sb.strictOffline}
+                        canInterrupt={Boolean(sb.stopExecution)}
+                        files={sb.files}
+                        fileContents={sb.fileContents}
+                        previewEntry={sb.previewEntry}
+                        previewNonce={sb.previewNonce}
+                        onSelectPreviewEntry={sb.setPreviewEntry}
+                        onRefreshPreview={() => sb.setPreviewNonce((n) => n + 1)}
+                        consoleLogs={sb.consoleLogs}
+                        richHtmlBlocks={sb.ide.richHtmlBlocks}
+                        onClearConsole={() => {
+                          sb.setConsoleLogs([]);
+                          sb.ide.setRichHtmlBlocks([]);
+                        }}
+                        onAppendLog={sb.appendLog}
+                        stdinPrompt={sb.ide.stdinPrompt}
+                        onInterruptKernel={() => sb.stopExecution?.()}
+                        onSubmitStdin={(val) => void sb.ide.submitStdin(val)}
+                        variables={sb.ide.variables}
+                        varsLoading={sb.ide.varsLoading}
+                        onRefreshVars={() => void sb.ide.refreshStatsAndVars()}
+                        debugPaused={sb.ide.debugPaused}
+                        breakpoints={sb.ide.breakpoints}
+                        onStartDebug={() => void sb.runActiveFile("debug")}
+                        onDebugCommand={(cmd) => void sb.ide.sendDebugCmd(cmd)}
+                        onClearBreakpoints={sb.ide.clearBreakpoints}
+                        onJumpToFileLine={(file) => void sb.selectFile(file)}
+                        environments={sb.ide.environments}
+                        packages={sb.ide.packages}
+                        uvInfo={sb.ide.uvInfo}
+                        envsLoading={sb.ide.envsLoading}
+                        pkgInstalling={sb.ide.pkgInstalling}
+                        pkgInstallLog={sb.ide.pkgInstallLog}
+                        onRefreshEnvs={() => void sb.ide.refreshEnvs({ includePackages: true, refresh: true })}
+                        onSwitchEnv={(exe) => void sb.ide.switchInterpreter(exe).catch(reportFailure)}
+                        onCreateVenv={() =>
+                          sessionId && void sb.ide.runEnvStreamAction({ action: "create_venv", sessionId })
+                        }
+                        onInstallPackages={(specs) =>
+                          sessionId &&
+                          void sb.ide.runEnvStreamAction({
+                            action: "install",
+                            sessionId,
+                            packages: specs,
+                            executable: sb.ide.activeEnv?.executable,
+                          })
+                        }
+                        onUninstallPackage={(name) =>
+                          sessionId &&
+                          void sb.ide.runEnvStreamAction({
+                            action: "uninstall",
+                            sessionId,
+                            packages: [name],
+                            executable: sb.ide.activeEnv?.executable,
+                          })
+                        }
+                        onInstallDevTools={() =>
+                          sessionId &&
+                          void sb.ide.runEnvStreamAction({
+                            action: "install_dev_tools",
+                            sessionId,
+                            executable: sb.ide.activeEnv?.executable,
+                          })
+                        }
+                        onInstallRequirements={() =>
+                          sessionId &&
+                          void sb.ide.runEnvStreamAction({
+                            action: "install_requirements",
+                            sessionId,
+                            projectId,
+                            executable: sb.ide.activeEnv?.executable,
+                          })
+                        }
+                        latestImages={sb.latestImages}
+                        lastError={sb.lastError}
+                        sqlSchema={sb.sqlSchema}
+                        sqlQuery={sb.sqlQuery}
+                        sqlResults={sb.sqlResults}
+                        onChangeSql={sb.setSqlQuery}
+                        onRunSql={(sql) => void sb.executeCodeSnippet({ kind: "sql", code: sql })}
+                        onRunRepl={(kind, code) => void sb.executeCodeSnippet({ kind, code })}
+                        onRunLocalCommand={(cmd) => void sb.runLocalCommand(cmd)}
+                        runs={sb.runs}
+                        snapshots={sb.snapshots}
+                        onRestoreSnapshot={(id) => void sb.restoreSnapshot(id).catch(reportFailure)}
+                        onClearRuns={() => void sb.clearRuns().catch(reportFailure)}
+                        running={sb.running}
+                        kernelStage={sb.kernelStage}
+                        kernelStageDetail={sb.kernelStageDetail}
+                        onAskAiFixError={onAskAiPrompt ? handleAskAiFixError : undefined}
+                        onSendOutputToChat={onAskAiPrompt ? handleSendOutputToChat : undefined}
+                      />
+                    </Panel>
+                  </PanelGroup>
                 </div>
               </div>
-            </>
-          )}
-        </div>
+            </Panel>
+          </PanelGroup>
+        )}
       </div>
+
+      <SandboxStatusBar
+        locale={locale}
+        pythonEngine={sb.pythonEngine}
+        kernelStats={sb.ide.kernelStats}
+        activeEnv={sb.ide.activeEnv}
+        running={sb.running}
+        debugging={Boolean(sb.ide.debugPaused)}
+        lastDurationMs={sb.ide.lastDurationMs}
+        cursorPos={cursorPos}
+        isPythonActive={isPythonActive}
+        onOpenPackages={showPackages}
+        onFormatCode={() => void sb.formatActiveFile(true)}
+      />
+
+      <SandboxQuickOpen
+        open={quickOpen}
+        files={sb.files}
+        locale={locale}
+        onClose={() => setQuickOpen(false)}
+        onSelectFile={(p) => void sb.selectFile(p)}
+      />
     </div>
   );
 
@@ -389,4 +453,4 @@ export const SandboxWorkbench = React.memo(function SandboxWorkbench({
   }
 
   return content;
-});
+}

@@ -1,5 +1,6 @@
 import type { TutorMode } from "@/contracts";
 import { buildStudioFormatHint } from "@/features/artifacts/server";
+import { buildCoreDeepReasoningDirective } from "./deep-reasoning-prompt";
 
 function buildTutorModeInstruction(
   mode: TutorMode,
@@ -91,6 +92,7 @@ export function buildChatSystemPrompt(opts: {
     : "";
 
   const isGeneral = mode === "general";
+  const deepReasoning = buildCoreDeepReasoningDirective(locale, "reader");
 
   if (locale === "vi") {
     const header = isGeneral
@@ -99,6 +101,7 @@ export function buildChatSystemPrompt(opts: {
 
     return `${header}
 ${buildStudioFormatHint(locale)}
+${deepReasoning}
 Hãy trả lời chính xác, rõ ràng, có cấu trúc bằng Markdown (hỗ trợ LaTeX $...$, bảng, code block, sơ đồ Mermaid) và tận dụng tối đa khả năng suy luận/công cụ được cấp. Nếu một chi tiết không nằm trực tiếp trong tài liệu, hãy phân biệt rõ phần từ tài liệu và phần kiến thức mở rộng/tìm kiếm web.
 
 QUY TẮC TRÍCH DẪN: Khi nhắc tới thông tin lấy từ tài liệu, chèn thẻ trích dẫn dạng [[unit:SỐ|NHÃN]] ngay sau ý đó (ví dụ: [[unit:12|Trang 12]] hoặc [[unit:3|Slide 3]]). Không bịa đặt số trang.${modeInstruction}${customBlock}${toolsHintBlock}
@@ -115,6 +118,7 @@ ${contextBlock || "(Không có đoạn trích phù hợp trong chỉ mục)"}${s
 
   return `${header}
 ${buildStudioFormatHint(locale)}
+${deepReasoning}
 Answer clearly, accurately, and cleanly in Markdown (LaTeX math $...$, tables, code blocks, Mermaid diagrams supported). When referencing details outside the document, explicitly distinguish document content from general knowledge or web search results.
 
 CITATION FORMAT: Whenever referencing information from the document, insert an exact citation tag [[unit:NUMBER|LABEL]] (e.g., [[unit:12|Page 12]] or [[unit:3|Slide 3]]). Never fabricate page numbers.${modeInstruction}${customBlock}${toolsHintBlock}

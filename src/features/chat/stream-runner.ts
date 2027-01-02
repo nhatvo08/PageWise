@@ -8,6 +8,7 @@ import {
   startRunTrace,
   type OffloadedToolEntry,
 } from "./harness";
+import { translations } from "@/lib/i18n/translations";
 import { getAiFailure } from "@/lib/ai/provider-error";
 import { resolveExecutionMode, type ChatSurface, type ToolPermissionPolicy } from "@/core";
 import { createId } from "@/lib/utils";
@@ -110,7 +111,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
   }
   const isPlainTextStream = args.streamFormat === "text";
 
-  const result = streamText({
+  const startStream = () => streamText({
     maxRetries: 0,
     model: args.model,
     system: args.system,
@@ -135,7 +136,7 @@ export function runChatStream(args: StreamRunnerArgs): Response {
       state.progress.streamErrored = true;
       const errMsg =
         getAiFailure(error, args.locale)?.message ??
-        (error instanceof Error ? error.message : String(error));
+        translations[args.locale].chatInterrupted;
       if (args.sessionId) {
         finishRunTrace({ runId: effectiveRunId, status: "error", errorMessage: errMsg });
       }
@@ -181,24 +182,21 @@ export function runChatStream(args: StreamRunnerArgs): Response {
     },
   });
 
-  // Backward-compatible plain text stream (default when streamFormat="text" or legacy mocks without fullStream)
-  if (
-    args.streamFormat === "text" ||
-    !("fullStream" in result) ||
-    !result.fullStream
-  ) {
-    return buildTextStreamResponse(
-      result,
-      state,
-      args,
-      Boolean(filterResponse)
-    );
+  try {
+    const result = startStream();
+    // Accessing the SDK getter creates a new stream branch on every read.
+    const fullStream = args.streamFormat === "events" ? result.fullStream : undefined;
+    return fullStream
+      ? buildNdjsonStreamResponse(fullStream, state, args, Boolean(filterResponse))
+      : buildTextStreamResponse(result, state, args, Boolean(filterResponse));
+  } catch (error) {
+    unregisterSteerableRun(effectiveRunId);
+    if (args.sessionId) {
+      finishRunTrace({
+        runId: effectiveRunId, status: "error",
+        errorMessage: getAiFailure(error, args.locale)?.message ?? translations[args.locale].chatInterrupted,
+      });
+    }
+    throw error;
   }
-
-  return buildNdjsonStreamResponse(
-    result,
-    state,
-    args,
-    Boolean(filterResponse)
-  );
 }

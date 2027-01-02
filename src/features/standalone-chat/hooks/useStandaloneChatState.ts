@@ -92,6 +92,7 @@ export function useStandaloneChatState(args: StandaloneChatArgs) {
   const [loadingMessages, setLoadingMessages] = useState(Boolean(initialSessionId));
   const [retryTurn, setRetryTurn] = useState<{
     text: string;
+    preserveDraft?: boolean;
     regenerate?: boolean;
     editMessageId?: string;
   } | null>(null);

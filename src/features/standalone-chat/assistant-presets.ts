@@ -1,3 +1,4 @@
+import { buildDeepEcosystemSystemPrompt } from "@/features/chat";
 import type { ChatAssistantItem, StandaloneRuntimeOptions } from "./types";
 
 export interface BuiltInAssistantPreset {
@@ -15,6 +16,35 @@ export interface BuiltInAssistantPreset {
 }
 
 const BUILTIN_ASSISTANTS: readonly BuiltInAssistantPreset[] = [
+  {
+    id: "deep-architect",
+    nameVi: "Suy luận Sâu & Hệ sinh thái",
+    nameEn: "Deep Ecosystem Reasoner",
+    descVi:
+      "Suy luận nguyên lý gốc tối đa, tự phản biện đối kháng, kiểm chứng Sandbox và khai thác trọn vẹn 11 domain PageWise",
+    descEn:
+      "Maximum first-principles reasoning, adversarial self-critique, sandbox verification, and full 11-domain PageWise orchestration",
+    icon: "brain",
+    systemPromptVi: buildDeepEcosystemSystemPrompt("vi"),
+    systemPromptEn: buildDeepEcosystemSystemPrompt("en"),
+    defaultRuntime: {
+      workspaceTools: true,
+      webSearch: true,
+      urlContext: true,
+      codeExecution: true,
+      reasoningEffort: "high",
+    },
+    starterPromptsVi: [
+      "Quét toàn bộ thư viện, ghi chú và lỗ hổng Mastery của mình về chủ đề này, phân tích từ nguyên lý gốc rồi đề xuất ghi chú + lộ trình ôn tập",
+      "Đối chiếu đa nguồn (tài liệu PageWise + web mới nhất), phản biện các giả định ngầm và lập báo cáo kèm biểu đồ/bảng đánh đổi trong Studio",
+      "Phân tích bài toán/dữ liệu sau bằng Python Sandbox để kiểm chứng số liệu, chỉ ra edge cases và rủi ro bậc hai",
+    ],
+    starterPromptsEn: [
+      "Audit my library, notes, and Mastery weak spots on this topic, reason from first principles, and propose a linked note + study plan",
+      "Cross-reference my PageWise sources with live web evidence, red-team hidden assumptions, and build a Studio report with comparison charts",
+      "Verify this math/dataset in the Python Sandbox, surface edge cases and second-order risks, and summarize actionable decisions",
+    ],
+  },
   {
     id: "general",
     nameVi: "Trợ lý Đa năng",

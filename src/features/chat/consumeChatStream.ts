@@ -21,7 +21,7 @@ interface ConsumeChatStreamArgs {
   args: StreamRunnerArgs;
   initialBudget: ContextBudgetSnapshot;
   warnings: string[];
-  result: ReturnType<typeof streamText>;
+  fullStream: ReturnType<typeof streamText>["fullStream"];
   appendTimelineReasoning: (delta: string, stepIdx: number) => void;
   toolPartsMap: Map<string, { part: ChatToolInvocationPart; startedAt: number; rawInput?: unknown; }>;
   timelineParts: ChatMessagePart[];
@@ -227,9 +227,7 @@ function handleStreamPart(part: StreamPart, ctx: StreamPartContext): void {
       progress.streamErrored = true;
       const errMsg =
         getAiFailure(part.error, args.locale)?.message ??
-        (part.error instanceof Error
-          ? part.error.message
-          : String(part.error || "Stream error"));
+        translations[args.locale].chatInterrupted;
       ctx.emit({ type: "error", message: errMsg });
       break;
     }
@@ -322,7 +320,7 @@ async function handleStreamError(
       type: "error",
       message:
         getAiFailure(err, input.args.locale)?.message ??
-        (err instanceof Error ? err.message : "Stream interrupted"),
+        translations[input.args.locale].chatInterrupted,
     });
   }
 }
@@ -330,7 +328,7 @@ async function handleStreamError(
 export async function consumeChatStream(input: ConsumeChatStreamArgs) {
   const {
     controller, encoder, filterResponse, appendTimelineText, args, initialBudget,
-    warnings, result, progress,
+    warnings, fullStream, progress,
   } = input;
   const emit: EmitFn = (ev) => {
     try {
@@ -378,7 +376,7 @@ export async function consumeChatStream(input: ConsumeChatStreamArgs) {
   };
 
   try {
-    for await (const rawPart of result.fullStream) {
+    for await (const rawPart of fullStream) {
       handleStreamPart(rawPart as unknown as StreamPart, partCtx);
     }
     textFilter.flush(emitFilteredText);

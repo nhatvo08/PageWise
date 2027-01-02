@@ -1,5 +1,6 @@
 import type { WorkspaceToolPermissions } from "@/features/settings";
 import { buildStudioFormatHint } from "@/features/artifacts/server";
+import { buildCoreDeepReasoningDirective } from "@/features/chat";
 
 export interface BuildStandalonePromptArgs {
   locale: "vi" | "en";
@@ -21,16 +22,21 @@ export interface BuildStandalonePromptArgs {
 }
 
 function buildBaseInstruction(locale: "vi" | "en"): string {
+  const deepReasoning = buildCoreDeepReasoningDirective(locale, "standalone");
   return locale === "vi"
     ? `Bạn là trợ lý AI đa năng cao cấp bên trong PageWise AI Chat Studio.
 Nguyên tắc cốt lõi:
 - Trả lời chính xác, sâu sắc, mạch lạc và đi thẳng vào trọng tâm.
 - Dùng Markdown chuẩn, bảng biểu, LaTeX ($...$ / $$...$$), sơ đồ Mermaid (\`\`\`mermaid) hoặc khối code rõ ràng khi phù hợp.
+
+${deepReasoning}
 `
     : `You are a versatile, high-capability AI assistant inside PageWise AI Chat Studio.
 Core principles:
 - Be accurate, insightful, clear, and direct.
 - Use crisp Markdown, tables, LaTeX ($...$ / $$...$$), Mermaid diagrams (\`\`\`mermaid), and clean code blocks whenever helpful.
+
+${deepReasoning}
 `;
 }
 

@@ -47,7 +47,13 @@ export async function smokeChatHistory(page, origin, sessionId) {
   await nav.getByText("Câu hỏi 2", { exact: true }).waitFor();
   await nav.getByText("Câu hỏi 10", { exact: true }).waitFor();
   assert.deepEqual(await tickPosition(), collapsedTick);
-  assert.equal(await strip.evaluate(el => getComputedStyle(el).scrollbarWidth), "thin");
+  const scrollbar = await strip.evaluate(el => {
+    if (CSS.supports("selector(::-webkit-scrollbar)")) {
+      return { actual: getComputedStyle(el, "::-webkit-scrollbar").width, expected: "7px" };
+    }
+    return { actual: getComputedStyle(el).scrollbarWidth, expected: "thin" };
+  });
+  assert.equal(scrollbar.actual, scrollbar.expected);
   await strip.hover({ position: { x: 140, y: height / 2 } });
   assert.ok(await strip.evaluate(el => el.clientWidth) > collapsedWidth);
   assert.equal(await strip.evaluate(el => el.clientHeight), height);

@@ -147,7 +147,7 @@ export async function sendComparison({
     if (errors.length) setErrorMsg(errors.join(" | "));
     const detail = await fetchSessionDetailApi(sessionId).catch(() => null);
     if (ctrlA.signal.aborted || ctrlB.signal.aborted) return;
-    if (detail) setMessages(detail.messages);
+    if (detail && !detail.activeRuns.length) setMessages(detail.messages);
     if (errors.length === 2 && !detail?.messages.some((m) => m.id === prep.userMessageId)) {
       if (!detail) setMessages(messagesSnapshot);
       restoreComposerDraft();

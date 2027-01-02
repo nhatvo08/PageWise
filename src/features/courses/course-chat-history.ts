@@ -4,8 +4,11 @@ import { getDb, getSqlite, schema } from "@/db";
 import {
   buildAttachmentModelParts,
   compactConversationHistory,
+  truncateChatTitle,
   type ChatAttachmentItem,
 } from "@/features/chat/server";
+import { ApiError } from "@/shared/api/route-handler";
+import { translations } from "@/lib/i18n/translations";
 import type { ModelCapabilities } from "@/lib/ai/model-capabilities";
 import type { ResolvedProviderConfig } from "@/lib/ai/provider-factory";
 import { parseAndValidateImageDataUrl, type ParsedImageDataUrl } from "@/lib/ai/vision-utils";
@@ -97,37 +100,43 @@ function resolveCourseTurnBranching(
   let effectiveImageDataUrl: string | null = parsed.imageDataUrl ?? null;
   let effectiveAttachments = attachments;
 
+  if (parsed.regenerate && parsed.editMessageId) throw new ApiError(400, "Conflicting turn options");
   if (parsed.regenerate) {
     const lastUser = [...activeChain].reverse().find((r) => r.role === "user");
-    if (lastUser) {
-      const lastUserIdx = activeChain.findIndex((r) => r.id === lastUser.id);
-      historyRows = activeChain.slice(0, lastUserIdx);
-      userMessageText = lastUser.content;
-      assistantParentId = lastUser.id;
-      assistantBranchIndex = allRows.filter((r) => r.parentMessageId === lastUser.id).length;
-      deactivateAssistantSiblingsParentId = lastUser.id;
-      if (!effectiveImage && lastUser.imageDataUrl) {
-        effectiveImageDataUrl = lastUser.imageDataUrl;
-        try {
-          effectiveImage = parseAndValidateImageDataUrl(lastUser.imageDataUrl, parsed.locale);
-        } catch {
-          effectiveImage = null;
-        }
-      }
-      if (effectiveAttachments.length === 0) {
-        effectiveAttachments = safeJsonParse<ChatAttachmentItem[]>(lastUser.attachmentsJson, []);
+    if (!lastUser) throw new ApiError(409, translations[parsed.locale].chatMissingPrompt);
+    const lastUserIdx = activeChain.findIndex((r) => r.id === lastUser.id);
+    historyRows = activeChain.slice(0, lastUserIdx);
+    userMessageText = lastUser.content;
+    assistantParentId = lastUser.id;
+    assistantBranchIndex = allRows.filter((r) => r.parentMessageId === lastUser.id).length;
+    deactivateAssistantSiblingsParentId = lastUser.id;
+    if (!effectiveImage && lastUser.imageDataUrl) {
+      effectiveImageDataUrl = lastUser.imageDataUrl;
+      try {
+        effectiveImage = parseAndValidateImageDataUrl(lastUser.imageDataUrl, parsed.locale);
+      } catch {
+        effectiveImage = null;
       }
     }
+    if (effectiveAttachments.length === 0) {
+      effectiveAttachments = safeJsonParse<ChatAttachmentItem[]>(lastUser.attachmentsJson, []);
+    }
   } else if (parsed.editMessageId) {
-    const edited = allRows.find((r) => r.id === parsed.editMessageId && r.role === "user");
-    if (edited) {
-      userParentId = edited.parentMessageId ?? null;
-      const siblings = allRows.filter((r) => (r.parentMessageId ?? null) === userParentId);
-      userBranchIndex = siblings.length;
-      deactivateUserSiblingsParentId = userParentId;
-      previousActiveUserSiblingId = siblings.find((s) => s.isActiveBranch !== 0)?.id ?? null;
-      const editIdx = activeChain.findIndex((r) => r.id === edited.id);
-      historyRows = editIdx >= 0 ? activeChain.slice(0, editIdx) : [];
+    const edited = activeChain.find((r) => r.id === parsed.editMessageId && r.role === "user");
+    if (!edited) throw new ApiError(409, translations[parsed.locale].chatMissingPrompt);
+    userParentId = edited.parentMessageId ?? null;
+    const siblings = allRows.filter((r) => (r.parentMessageId ?? null) === userParentId);
+    userBranchIndex = siblings.length;
+    deactivateUserSiblingsParentId = userParentId;
+    previousActiveUserSiblingId = siblings.find((s) => s.isActiveBranch !== 0)?.id ?? null;
+    const editIdx = activeChain.findIndex((r) => r.id === edited.id);
+    historyRows = activeChain.slice(0, editIdx);
+    if (!effectiveImage && edited.imageDataUrl) {
+      effectiveImageDataUrl = edited.imageDataUrl;
+      effectiveImage = parseAndValidateImageDataUrl(edited.imageDataUrl, parsed.locale);
+    }
+    if (!effectiveAttachments.length) {
+      effectiveAttachments = safeJsonParse<ChatAttachmentItem[]>(edited.attachmentsJson, []);
     }
     pendingUserId = createId("ccm");
     assistantParentId = pendingUserId;
@@ -258,7 +267,7 @@ export async function prepareCourseChatTurn(opts: {
     (sessionRow.title === "New Chat" || sessionRow.title === "Cuộc trò chuyện mới");
   if (shouldAutoTitle) {
     const cleaned = branch.userMessageText.replace(/\s+/g, " ").trim();
-    resolvedSessionTitle = cleaned.length > 60 ? `${cleaned.slice(0, 57)}...` : cleaned;
+    resolvedSessionTitle = cleaned.length > 60 ? `${truncateChatTitle(cleaned, 57)}...` : cleaned;
   }
 
   const { compactedMessages, rollingSummaryBlock } = await compactCourseSessionHistory(
@@ -305,7 +314,10 @@ export async function prepareCourseChatTurn(opts: {
         mode: parsed.mode,
         updatedAt: now,
       };
-      if (shouldAutoTitle) patch.title = resolvedSessionTitle;
+      if (shouldAutoTitle) {
+        db.update(schema.courseChatSessions).set({ title: resolvedSessionTitle })
+          .where(and(eq(schema.courseChatSessions.id, sessionRow.id), eq(schema.courseChatSessions.title, sessionRow.title))).run();
+      }
       if (parsed.providerId) patch.providerId = parsed.providerId;
       db.update(schema.courseChatSessions)
         .set(patch)
@@ -321,6 +333,10 @@ export async function prepareCourseChatTurn(opts: {
       db.delete(schema.courseChatMessages)
         .where(eq(schema.courseChatMessages.id, branch.pendingUserId))
         .run();
+      if (shouldAutoTitle) {
+        db.update(schema.courseChatSessions).set({ title: sessionRow.title })
+          .where(and(eq(schema.courseChatSessions.id, sessionRow.id), eq(schema.courseChatSessions.title, resolvedSessionTitle))).run();
+      }
       if (branch.previousActiveUserSiblingId) {
         db.update(schema.courseChatMessages)
           .set({ isActiveBranch: 1 })

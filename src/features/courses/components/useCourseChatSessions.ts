@@ -86,8 +86,9 @@ function useCourseSessionLoaders(params: CourseChatSessionControlsParams) {
   reconnectActiveRunRef.current = reconnectActiveRun;
 
   const loadSessionDetail = useCallback(
-    (sessionId: string) =>
-      loadCourseChatSession({
+    (sessionId: string) => {
+      abortRef.current?.abort();
+      return loadCourseChatSession({
         courseId,
         sessionId,
         sessionLoadSeqRef,
@@ -101,8 +102,10 @@ function useCourseSessionLoaders(params: CourseChatSessionControlsParams) {
         onReconnect: (id, seq) => {
           void reconnectActiveRun(id, seq);
         },
-      }),
+      });
+    },
     [
+      abortRef,
       activeSessionIdRef,
       courseId,
       reconnectActiveRun,
@@ -116,10 +119,13 @@ function useCourseSessionLoaders(params: CourseChatSessionControlsParams) {
     ]
   );
 
+  const refreshSeq = useRef(0);
   const refreshSessions = useCallback(
     async (selectFirst = false) => {
+      const requestId = ++refreshSeq.current;
       try {
         const res = await listCourseChatSessionsApi(courseId);
+        if (requestId !== refreshSeq.current) return;
         setSessions(res.sessions);
         if (selectFirst && res.sessions.length > 0 && !activeSessionIdRef.current) {
           await loadSessionDetail(res.sessions[0].id);
@@ -127,7 +133,7 @@ function useCourseSessionLoaders(params: CourseChatSessionControlsParams) {
       } catch {
         // Non-fatal on initial load
       } finally {
-        setLoadingSessions(false);
+        if (requestId === refreshSeq.current) setLoadingSessions(false);
       }
     },
     [activeSessionIdRef, courseId, loadSessionDetail, setLoadingSessions, setSessions]

@@ -118,6 +118,7 @@ function mergeStudioArtifacts(
 }
 
 function useArtifactOpeners(
+  sessionId: string | null,
   artifacts: VersionedStudioArtifact[],
   setOpen: (open: boolean) => void,
   setLoadingFile: (loading: boolean) => void,
@@ -125,17 +126,24 @@ function useArtifactOpeners(
   setInspectedArtifacts: Dispatch<SetStateAction<StudioArtifact[]>>,
   setActiveArtifactId: (id: string | null) => void,
 ) {
+  const inspection = useRef(0);
+  useEffect(() => {
+    inspection.current++;
+  }, [sessionId]);
+
   const openInspectedFile = useCallback(
     async (
       source: "generated" | "workspace" | "attachment",
       ref: string,
       opts?: { displayName?: string; preferredId?: string }
     ) => {
+      const request = ++inspection.current;
       setOpen(true);
       setLoadingFile(true);
       setInspectError(null);
       try {
         const fetched = await inspectStoredArtifactApi(source, ref, opts?.displayName);
+        if (request !== inspection.current) return;
         const artifact: StudioArtifact = opts?.preferredId
           ? { ...fetched, id: opts.preferredId }
           : fetched;
@@ -145,9 +153,10 @@ function useArtifactOpeners(
         });
         setActiveArtifactId(artifact.id);
       } catch (err) {
+        if (request !== inspection.current) return;
         setInspectError(err instanceof Error ? err.message : "Failed to load file preview");
       } finally {
-        setLoadingFile(false);
+        if (request === inspection.current) setLoadingFile(false);
       }
     },
     [setOpen, setLoadingFile, setInspectError, setInspectedArtifacts, setActiveArtifactId]
@@ -155,6 +164,8 @@ function useArtifactOpeners(
 
   const openArtifactById = useCallback(
     (id: string) => {
+      inspection.current++;
+      setLoadingFile(false);
       setInspectError(null);
       setActiveArtifactId(id);
       setOpen(true);
@@ -171,7 +182,7 @@ function useArtifactOpeners(
         }
       }
     },
-    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+    [artifacts, openInspectedFile, setLoadingFile, setInspectError, setActiveArtifactId, setOpen]
   );
 
   const openGeneratedFile = useCallback(
@@ -207,14 +218,12 @@ function useArtifactOpeners(
     (fileId: string, displayName?: string) => {
       const existing = artifacts.find((a) => a.id === `ws:${fileId}`);
       if (existing) {
-        setInspectError(null);
-        setActiveArtifactId(existing.id);
-        setOpen(true);
+        openArtifactById(existing.id);
         return;
       }
       void openInspectedFile("workspace", fileId, { displayName });
     },
-    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+    [artifacts, openInspectedFile, openArtifactById]
   );
 
   const openAttachmentFile = useCallback(
@@ -222,14 +231,12 @@ function useArtifactOpeners(
       const storedName = decodeURIComponent(urlOrFileName.split("/").pop() || urlOrFileName);
       const existing = artifacts.find((a) => a.id === `att:${storedName}`);
       if (existing) {
-        setInspectError(null);
-        setActiveArtifactId(existing.id);
-        setOpen(true);
+        openArtifactById(existing.id);
         return;
       }
       void openInspectedFile("attachment", storedName, { displayName });
     },
-    [artifacts, openInspectedFile, setInspectError, setActiveArtifactId, setOpen]
+    [artifacts, openInspectedFile, openArtifactById]
   );
 
   return { openInspectedFile, openArtifactById, openGeneratedFile, openWorkspaceFile, openAttachmentFile };
@@ -297,7 +304,7 @@ export function useArtifactStudio({
   }, [aiArtifacts, autoOpen, sessionId, prevSessionRef, setActiveArtifactId, setOpen]);
 
   const openers = useArtifactOpeners(
-    artifacts, setOpen, setLoadingFile, setInspectError, setInspectedArtifacts, setActiveArtifactId
+    sessionId, artifacts, setOpen, setLoadingFile, setInspectError, setInspectedArtifacts, setActiveArtifactId
   );
 
   const saveUserRevision = useCallback(
